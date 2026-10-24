@@ -1,0 +1,179 @@
+Version
+4.5.9
+Github
+Timepicker
+Timepicker component that allows you to select time.
+Show code
+Name	Description	Default	
+Control
+
+
+Hide properties items
+PROPERTIES
+	
+Hide properties items
+
+value	
+
+Accepts a date value in the format H:i
+
+Where H is in 24hr format
+
+This property can be bound to, to fetch the selected time. Output is in the same format as input.
+
+string
+	
+""
+	
+
+style	
+Inline CSS for the input
+string
+	
+""
+	
+
+class	
+CSS classes for the input
+string
+	
+""
+	
+
+placeholder	
+Placeholder text for the input
+string
+	
+Select Time..
+	
+
+disabled	
+Disables the component
+boolean
+	
+false
+	
+FalseTrue
+time_24hr	
+Display time selection UI in 24hr format
+boolean
+	
+false
+	
+FalseTrue
+min_time	
+
+Set earliest selectable time as string
+
+Example: "01:00 PM" or "13:00"`
+
+any
+		
+
+max_time	
+
+Set latest selectable time as string
+
+Example: "03:00 PM" or "15:00"`
+
+any
+		
+
+options	
+
+Extended set of options as supported by Flatpicker
+
+See: https://flatpickr.js.org/options/
+
+object
+		
+RAW
+options : {
+}
+
+ui_color	
+Colour of popup time selection UI
+ColorOptions
+	
+primary
+	
+Choose option...
+primary
+success
+warning
+info
+danger
+dark
+light
+white
+black
+link
+
+color	
+Colour of the Time picker input
+ColorOptions
+	
+""
+	
+Choose option...
+primary
+success
+warning
+info
+danger
+dark
+light
+white
+black
+link
+
+readonly	
+Make input value read-only
+boolean
+	
+false
+	
+FalseTrue
+
+Hide events items
+EVENTS
+	
+Hide events items
+
+timeChange	
+Triggered when time changes
+-
+	-	-
+ready	
+Triggered when UI is ready
+-
+	-	-
+open	
+Triggered when popup UI opens
+-
+	-	-
+close	
+Triggered when popup UI closes
+-
+	-	-
+change	
+Native input change event
+-
+	-	-
+Usage
+Import the SCSS:
+Note: Need to import flatpicker SCSS file first
+@use 'flatpickr/dist/flatpickr';
+Copy
+Import the SCSS:
+
+Default values shown as example
+
+@use '@kws3/ui/styles/Timepicker.scss' with (
+  $theme-colors: dv.$colors,
+  $background: cv.getVar("scheme-main-ter"),
+  $text: cv.getVar("text"),
+  $shadow: cv.getVar("shadow"),
+  $radius: cv.getVar("radius"),
+);
+Copy

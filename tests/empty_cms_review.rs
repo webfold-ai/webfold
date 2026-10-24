@@ -21,7 +21,7 @@ fn page(nodes: serde_json::Value) -> String {
 #[test]
 fn frozen_cms_article_keeps_ordered_sections_links_and_images() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-16/input.html"
+        "../tests/fixtures/review/live-pages/static/page-16/input.html"
     ));
     let mut tail = md.as_str();
     for literal in [
@@ -119,7 +119,7 @@ fn deep_or_oversized_trees_refuse_the_whole_payload() {
 #[test]
 fn cms_tree_recovery_is_explicitly_unavailable_without_native_json() {
     assert!(markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-16/input.html"
+        "../tests/fixtures/review/live-pages/static/page-16/input.html"
     ))
     .is_empty());
 }

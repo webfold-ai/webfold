@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html  lang="zh-HK">
+<head id="Head"><meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+<meta name="REVISIT-AFTER" content="1 DAYS" />
+<meta name="RATING" content="GENERAL" />
+<meta name="RESOURCE-TYPE" content="DOCUMENT" />
+<meta content="text/javascript" http-equiv="Content-Script-Type" />
+<meta content="text/css" http-equiv="Content-Style-Type" />
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-DYWYLBPRBH"></script> <script> window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-DYWYLBPRBH'); </script><title>
+	Login
+</title><meta id="MetaDescription" name="description" content="Login" /><meta id="MetaKeywords" name="keywords" content="Login" /><meta id="MetaRobots" name="robots" content="INDEX, FOLLOW" /><link href="/Resources/Shared/stylesheets/dnndefault/7.0.0/default.css?cdv=622" type="text/css" rel="stylesheet"/><link href="/DesktopModules/EAALogin/module.css?cdv=622" type="text/css" rel="stylesheet"/><link href="/Resources/Search/SearchSkinObjectPreview.css?cdv=622" type="text/css" rel="stylesheet"/><link href="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/skin.css?cdv=622" type="text/css" rel="stylesheet"/><link href="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/EAAEservice.css?cdv=622" type="text/css" rel="stylesheet"/><link href="/Portals/0/portal.css?cdv=622" type="text/css" rel="stylesheet"/><link href="https://fonts.googleapis.com/css?family=Open+Sans&amp;cdv=622" type="text/css" rel="stylesheet"/><script src="/Resources/libraries/jQuery/03_07_01/jquery.js?cdv=622" type="text/javascript"></script><script src="/Resources/libraries/jQuery-Migrate/03_04_01/jquery-migrate.js?cdv=622" type="text/javascript"></script><script src="/Resources/libraries/jQuery-UI/01_13_03/jquery-ui.min.js?cdv=622" type="text/javascript"></script><script src="/Resources/libraries/HoverIntent/01_10_01/jquery.hoverIntent.min.js?cdv=622" type="text/javascript"></script><!--[if LT IE 9]><link id="IE6Minus" rel="stylesheet" type="text/css" href="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/ie.css" /><![endif]-->     
+        
+			    <script type="text/javascript">
+			      var _gaq = _gaq || [];
+			      _gaq.push(['_setAccount', 'UA-23590570-2']);
+			      _gaq.push(['_trackPageview']);
+			 
+			      (function() {
+				    var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+				    ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+				    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+			      })();
+			    </script>
+        
+		  <meta name="viewport" content="width=device-width,height=device-height, minimum-scale=1.0, maximum-scale=1.0" /><meta http-equiv="X-UA-Compatible" content="IE=edge" /></head>
+<body id="Body">
+
+    <form method="post" action="/zh-hk/login?returnurl=%2fzh-hk%2fInformation-Centre%2fPress-Releases" id="Form" enctype="multipart/form-data">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="M91J7Ea9scmFIi6+UwR5mHvnDRQOJVh7ZU/xSGtksCLF67RDiatUuTip6n2CBT1lkBsozSZla4ARvELElIoai6QkekCLh+DXdIKFNR5jvdfvO6lMM7OkbwErvyIN1BJxFzFk8fFEizZ1UvqtxWlXUf1v7CFLXpCw5G8kZWJjr9uH8C7S40NblcGjIcYKCbLEpiT2Hltf7/2Pn30399tcBMmd9geD8eFD1wQRb59htJRlcZ9XQxOyAifgDY/P7qNaiNcIodGHETR0qAThizw2mVV9mHfzYuuOJtWrL8LcL+rSk7UMAFe1rBN6aOt+rxKx7l9zGGqt6do55VuwXXndUEplY+yKmyxMrx/H2OFeGxzLMm977HhuTArW3yWh3WUor4t8BIf3yygcblFnHQZ9UaU962RoXia5ds2aw6vkWQhFUEINMRTTjmOM3Lf87yI8b5PI2tDTa7jk4IXwpF5S7KlCC9Nhl7areN8QajczNhxXXvJ9wpAuhAp4UsRWCNMK0zsBYLMEi1wNycXsmGNMJHOJMXNXXmTAZFwtftSDFhRUCoJJG6JqnbfatYMEORheXzP9I2BzqCY5UtwPBhc7eWefUmL7voMAPb1Bu1JjST1ztrTIIk2P81mWHGMbRR9dXWRiS8T4uwDMD6F69JcIpZ7zPPE4jSY16fprcMu/+3iX1bbZDz6/K55VyNxT8AW9uXgPawOdsMxELIzWqQ+pRKVG0FAa1G7qiWqmA53MJbEfugEozeSDtONvYHrc4k032si4uTwzgzOFtftxikT9WWO0Tzxi/BTByxtKjMvddupJ000dpNI/bCSwe/ZPiHmmYI6X948T8M54r54xFheZKYYP2muCFhQrMbFUt1hI/YLPpIbta1oZtG+PH2/qj+N9rVT1d+oF9UlOjkfe8pvffGFCRJi0out3iUxDyGjEhvHB1h/ms4rqQYYb1MgiphbrWfEzK9sq0bgYu4fru9k7cpvtcLpQhoeIxKoBQcNVF/TG8aY8043Ebr8TXjDLKWjeewgcZVp27dWY+/0oe/8jjPPO4EIjWbR0S3xkGIECrgr5CTAUw5OPzBPe648VK8QpnJ8UhDhU33psxjY/ZdF+BuwmRxvc3KdTQyjGzISDzU0H13ek" />
+
+
+<script type="text/javascript">
+//<![CDATA[
+var __cultureInfo = {"name":"zh-HK","numberFormat":{"CurrencyDecimalDigits":2,"CurrencyDecimalSeparator":".","IsReadOnly":false,"CurrencyGroupSizes":[3],"NumberGroupSizes":[3],"PercentGroupSizes":[3],"CurrencyGroupSeparator":",","CurrencySymbol":"HK$","NaNSymbol":"非數字","CurrencyNegativePattern":0,"NumberNegativePattern":1,"PercentPositivePattern":1,"PercentNegativePattern":1,"NegativeInfinitySymbol":"負無窮大","NegativeSign":"-","NumberDecimalDigits":2,"NumberDecimalSeparator":".","NumberGroupSeparator":",","CurrencyPositivePattern":0,"PositiveInfinitySymbol":"正無窮大","PositiveSign":"+","PercentDecimalDigits":2,"PercentDecimalSeparator":".","PercentGroupSeparator":",","PercentSymbol":"%","PerMilleSymbol":"‰","NativeDigits":["0","1","2","3","4","5","6","7","8","9"],"DigitSubstitution":1},"dateTimeFormat":{"AMDesignator":"上午","Calendar":{"MinSupportedDateTime":"\/Date(-62135596800000)\/","MaxSupportedDateTime":"\/Date(253402271999999)\/","AlgorithmType":1,"CalendarType":1,"Eras":[1],"TwoDigitYearMax":2029,"IsReadOnly":false},"DateSeparator":"/","FirstDayOfWeek":0,"CalendarWeekRule":0,"FullDateTimePattern":"yyyy\u0027年\u0027M\u0027月\u0027d\u0027日\u0027 H:mm:ss","LongDatePattern":"yyyy\u0027年\u0027M\u0027月\u0027d\u0027日\u0027","LongTimePattern":"H:mm:ss","MonthDayPattern":"M\u0027月\u0027d\u0027日\u0027","PMDesignator":"下午","RFC1123Pattern":"ddd, dd MMM yyyy HH\u0027:\u0027mm\u0027:\u0027ss \u0027GMT\u0027","ShortDatePattern":"d/M/yyyy","ShortTimePattern":"H:mm","SortableDateTimePattern":"yyyy\u0027-\u0027MM\u0027-\u0027dd\u0027T\u0027HH\u0027:\u0027mm\u0027:\u0027ss","TimeSeparator":":","UniversalSortableDateTimePattern":"yyyy\u0027-\u0027MM\u0027-\u0027dd HH\u0027:\u0027mm\u0027:\u0027ss\u0027Z\u0027","YearMonthPattern":"yyyy\u0027年\u0027M\u0027月\u0027","AbbreviatedDayNames":["週日","週一","週二","週三","週四","週五","週六"],"ShortestDayNames":["日","一","二","三","四","五","六"],"DayNames":["星期日","星期一","星期二","星期三","星期四","星期五","星期六"],"AbbreviatedMonthNames":["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月",""],"MonthNames":["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月",""],"IsReadOnly":false,"NativeCalendarName":"西曆","AbbreviatedMonthGenitiveNames":["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月",""],"MonthGenitiveNames":["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月",""]},"eras":[1,"公元",null,0]};//]]>
+</script>
+
+<script src="/ScriptResource.axd?d=uHIkleVeDJcH5Gn7SGsTungka8NnsUeYL0wrwJkTCIN-eAMLuEcrOfU16Q-9uujQmq7jz0sZAjB0LZ5cMaataYB-wDGXkNMuscyvADIfboabViNUEvcWZBDk1r7_8OMCHBhuIw2&amp;t=ffffffffe6d5a9ac" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=Jw6tUGWnA17pDo5wHV4QZdXu3_UCPXfpcxFp2N579J6J3vmuse1GHSasx4lR7FzHH5di_Mi1-C1KXJ6Zf1UAgltWhgvYxH6Pdj7bcMM5PwqiUOZ7eY3KCt_GfLoPv2v-DHtcTL0MBCOfhEay0&amp;t=ffffffffe6d5a9ac" type="text/javascript"></script>
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="CA0B0334" />
+<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="UXjmkoHXLCM6eT2840UPSEem4l4N0gEil/l+KQRUn1EeUKJdcrj9XY9LNs4oHvD5AXHzmHtqu3LhNTH0z2Bd1vSeA5aOnGF/dFvvJFAi5lgvOs98VjlyQkamshYDs2waSvePlTWxFNxjIiFzH1e5jvYDzH70F1XI16xthGR3PXvK+89SLbc+V8fpgZufr7pQf+lmBgyKKjTxrOlS8ncV8bh8px4L9aL/DmXyAkIw6vhyPtmpLfDRRFNZuUif8uJxGyzRSzVnrgG+7KyWGLKY4j/O6eMsyKz2LcbA7wH1uH9btvX6JinGrB+JY9BxjQaONlQUy1hQKv/cyvSf4PMBOWkCEmk=" /><script src="/js/dnn.js?cdv=622" type="text/javascript"></script><script src="/js/dnn.modalpopup.js?cdv=622" type="text/javascript"></script><script src="/js/dnncore.js?cdv=622" type="text/javascript"></script><script src="/Resources/Search/SearchSkinObjectPreview.js?cdv=622" type="text/javascript"></script><script src="/js/dnn.servicesframework.js?cdv=622" type="text/javascript"></script><script src="/Resources/libraries/DnnPlugins/09_13_04/dnn.jquery.js?cdv=622" type="text/javascript"></script>
+<script type="text/javascript">
+//<![CDATA[
+Sys.WebForms.PageRequestManager._initialize('ScriptManager', 'Form', [], [], [], 90, '');
+//]]>
+</script>
+
+        
+        
+        
+
+ 
+
+
+<script type="text/javascript" src="//maps.google.com/maps/api/js?sensor=false"></script> 
+<!--[if lt IE 9]>
+<script src="https://html5shim.googlecode.com/svn/trunk/html5.js"></script>
+<![endif]-->
+
+
+<div class="body_bg full">
+	  <div id="dnn_wrapper" class="insidepage"> 
+    
+     <!--header-->
+    <header>       
+            <!--header2-->
+      <div class="header2">
+        <div class="head_top  ">
+          <div class="dnn_layout">
+            <div class="head_mid clearfix">
+              <div class="pulldownmobile visible-xs">
+                <div id="mobile_icon" class="mobilebut"><span class="fa fa-list"></span></div>
+                <div id="mobile_out" class="mobilehBox">
+                  <div id="mobile_menu" class=" ">
+                    <div>
+	<ul class="" id="dnn_dnnNAV2_ctldnnNAV2">
+		<li id="dnn_dnnNAV2_ctldnnNAV2ctr41"><a href="https://www.eaa.org.hk/zh-hk/"><span>主頁</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr64"><a><span>關於監管局</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub64">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr75"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Milestones"><span>里程碑</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr76"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Vision-and-mission"><span>抱負及使命</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr78"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Membership"><span>監管局成員</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr815"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Committees-and-Panel"><span>常設委員會</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr80"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Organisational-chart"><span>組織架構</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr79"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Corporate-governance"><span>機構管治</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr81"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Performance-pledge"><span>服務承諾</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr82"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Privacy-policy-statement"><span>私隱政策聲明</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr83"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Careers"><span>職位空缺</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr84"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Tenders"><span>投標</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr85"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Code-on-access-to-information"><span>公開資料守則</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr137"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Contact-Us"><span>聯絡我們</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr66"><a><span>考試</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub66">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr2606"><a href="https://www.eaa.org.hk/zh-hk/Examination/Exam"><span>考試</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2607"><a href="https://www.eaa.org.hk/zh-hk/Examination/Forthcoming-qualifying-examination-schedules"><span>即將舉行的資格考試時間表</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2608"><a href="https://www.eaa.org.hk/zh-hk/Examination/Registration-details-post-registration-matters"><span>報名詳情及報名後的事宜</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2610"><a href="https://www.eaa.org.hk/zh-hk/Examination/Preparing-for-qualifying-examinations"><span>準備資格考試</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2611"><a href="https://www.eaa.org.hk/zh-hk/Examination/Online-Mock-Examination"><span>網上模擬考試</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2612"><a href="https://www.eaa.org.hk/zh-hk/Examination/Examination-Handbook"><span>考試手冊</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2613"><a href="https://www.eaa.org.hk/zh-hk/Examination/Instructions-to-Candidates"><span>考生須知及守則</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2614"><a href="https://www.eaa.org.hk/zh-hk/Examination/Qualifying-examinations-syllabi"><span>資格考試內容綱要</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2616"><a href="https://www.eaa.org.hk/zh-hk/Examination/Qualifying-examinations-figures"><span>資格考試數據</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr90"><a href="https://www.eaa.org.hk/zh-hk/Examination/Qualifying-examinations-results"><span>資格考試結果</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2609"><a href="https://www.eaa.org.hk/zh-hk/Examination/Special-Notice"><span>特別通告</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr709"><a href="https://www.eaa.org.hk/zh-hk/Examination/FAQs"><span>提問與解答</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr67"><a><span>發牌</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub67">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr1394"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licensing"><span>發牌</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1379"><a href="https://www.eaa.org.hk/zh-hk/Licensing/E-application"><span>網上牌照申請</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr91"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Types-of-licences"><span>牌照種類</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr711"><a href="https://www.eaa.org.hk/zh-hk/Licensing/SPOB"><span>營業詳情說明書</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr92"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licensing-requirements"><span>發牌條件</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr129"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Estate-agent-card"><span>地產代理證</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr93"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licence-fees"><span>牌照費用</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr94"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Application-procedure"><span>牌照申請及批核程序</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr823"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licence-expiry-and-renewal"><span>牌照有效期屆滿及續期</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr705"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Guide-to-completing-licence-application-form"><span>如何填寫牌照申請表格</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr95"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Download-forms"><span>申請表格</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2685"><a href="https://www.eaa.org.hk/zh-hk/Licence-list"><span>牌照目錄</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr97"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licence-register"><span>登記冊</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2825"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Complying-with-CPD-Conditions-Points-to-Note"><span>履行牌照上的進修條件需注意事項</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr749"><a href="https://www.eaa.org.hk/zh-hk/Licensing/e-Services"><span>電子服務</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr99"><a href="https://www.eaa.org.hk/zh-hk/Licensing/FAQs"><span>提問與解答</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2884"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Verification-of-Electronic-Licence"><span>核證電子牌照</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr68"><a><span>規管</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub68">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr1396"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Compliance"><span>規管</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr100"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Code-of-ethics"><span>操守守則</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr101"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Practice-circulars"><span>執業通告</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr102"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Prescribed-forms"><span>標準文件</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr103"><a href="https://www.eaa.org.hk/zh-hk/Compliance/IT-security-policy-guideline-pdf"><span>地產代理資訊保安及私隱保護政策與指引</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr874"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Effective-control-by-managers"><span>經理的有效控制</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr104"><a href="https://www.eaa.org.hk/zh-hk/Compliance/S40-requirements-and-forms"><span>第40條的要求及表格</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr69"><a><span>投訴</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub69">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr1397"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Complaint"><span>投訴</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr105"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Steps-of-complaint-investigation"><span>如何處理投訴</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr668"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Determination-of-commission-disputes"><span>裁定佣金爭議的機制</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr723"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Notes-to-Complainants"><span>投訴人須知</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr814"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Notes-to-Complainees"><span>被投訴人須知</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr70"><a><span>紀律研訊</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub70">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr2897"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Notice-of-Substituted-Service"><span>替代送達公告</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr119"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Notice-of-inquiry-hearings"><span>研訊通知</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1398"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Inquiry-Hearing"><span>紀律研訊</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr122"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/General-Etiquette-for-Inquiry-Hearings"><span>一般研訊禮儀</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1427"><a href="https://www.eaa.org.hk/zh-hk/Search-for-Inquiry-Hearing-Results"><span>近期的紀律研訊結果</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2683"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Reasons-for-Decisions-of-Past-Inquiry-Hearing-Cases"><span>過往的紀律研訊案件的裁決理由</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr748"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Arrangements-for-IH-during-Typhoon-Severe-Weather"><span>研訊於颱風 / 惡劣天氣 /「極端情況」時的安排</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr977"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/New-Scheme-for-Disciplinary-Cases"><span>紀律處分新計劃</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2962"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Monetary-Sanction-Reduction-Mechanism-for-Disciplinary-Cases"><span>紀律研訊案件的罰款制裁寬減機制</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr71"><a><span>持續專業進修計劃</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub71">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr2674"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/CPD-WHAT-S-NEW"><span>最新消息</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1399"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Voluntary-CPD-Scheme"><span>持續專業進修計劃 (自願性)</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr2876"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Mandatory-CPD-Scheme"><span>持續專業進修計劃 (強制性)</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr143"><a href="https://www.eaa.org.hk/zh-hk/cpd-events"><span>監管局即將舉行的持續專業進修活動</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1413"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/EAAs-Certificate-Programme-in-Practice"><span>地產代理監管局實務證書課程</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr780"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/e-Learning-programmes"><span>網上學習活動</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr110"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/e-Quiz"><span>網上個案研習</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1338"><a href="https://www.eaa.org.hk/zh-hk/cpd-activities"><span>獲認可的持續專業進修活動</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr676"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Integrity-Management-Programme"><span>地產代理誠信管理計劃</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr138"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/CPD-Attainment-Symbol"><span>嘉許證書、嘉許獎章及優越嘉許獎章</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr132"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/CPD-Mark-for-Estate-Agencies-Award-Scheme"><span>「地產代理商舖專業進修嘉許獎章」及「地產代理商舖專業進修優越嘉許獎章」計劃</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr149"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Questions-and-Answers-on-CPD-Scheme"><span>進修問與答</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1370"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/FAQs-about-Practices"><span>從業員執業常問問題</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr118"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Download-Area"><span>下載專區</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr72"><a><span>資訊中心</span></a><ul id="dnn_dnnNAV2_ctldnnNAV2sub72">
+			<li id="dnn_dnnNAV2_ctldnnNAV2ctr1400"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Information-Centre"><span>資訊中心</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr123"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Press-Releases"><span>新聞稿</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr180"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Publications"><span>監管局刊物</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr804"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Videos"><span>短片</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr179"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Key-Figures"><span>主要數字</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr176"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Forms1"><span>常用表格</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1180"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Special-Notice"><span>特別公布</span></a></li>
+		</ul></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1444"><a href="http://smart.eaa.org.hk/"><span>消費者教育網站</span></a></li><li id="dnn_dnnNAV2_ctldnnNAV2ctr1386"><a href="https://www.eaa.org.hk/zh-hk/Event-Calendar"><span>活動月曆</span></a></li>
+	</ul>
+</div>
+                  </div>
+                </div>
+              </div>
+              <div id="dnn_HeadPane" class="HeadPane  ">
+			    <ul class="top_a">
+				  <li><span class="fa fa-phone"></span>2111 2777</li>
+                  <li><span class="fa fa-envelope"></span><a href="mailto:enquiry@eaa.org.hk">enquiry@eaa.org.hk</a></li>
+			    </ul>
+			  </div>
+              <div id="dnn_HeadIconPane" class="HeadIconPane   DNNEmptyPane"></div>
+              
+              <div class="pulldownlanguage  ">
+                <div class="languagebut" id="languageicon">
+                  <div class="language-object" >
+
+<span class="Language" title="English (United States)"><a href="https://www.eaa.org.hk/en-us/login" ><img src="/images/Flags/en-US.gif" alt="en-US" /></a></span><span class="Language selected" title="中文(香港特別行政區)" ><img src="/images/Flags/zh-HK.gif" alt="zh-HK" /></span><span class="Language" title="中文(中华人民共和国)"><a href="https://www.eaa.org.hk/zh-cn/login" ><img src="/images/Flags/zh-CN.gif" alt="zh-CN" /></a></span>
+</div>
+                </div>
+              </div>
+              
+              <div class="pulldownsearch  ">
+                <div class="searchbut" id="searchicon" title='搜尋' ><span class="fa fa-search"></span></div>
+                <div class="searchBox" id="search">
+                  <!--<span id="dnn_dnnSEARCH1_ClassicSearch">
+    
+    
+    <span class="searchInputContainer" data-moreresults="See More Results" data-noresult="No Results Found">
+        <input name="dnn$dnnSEARCH1$txtSearch" type="text" maxlength="255" size="20" id="dnn_dnnSEARCH1_txtSearch" class="NormalTextBox" aria-label="Search" autocomplete="off" placeholder="Search..." />
+        <a class="dnnSearchBoxClearText" title="Clear search text"></a>
+    </span>
+    <a id="dnn_dnnSEARCH1_cmdSearch" class="search" href="javascript:__doPostBack(&#39;dnn$dnnSEARCH1$cmdSearch&#39;,&#39;&#39;)"> </a>
+</span>
+
+
+<script type="text/javascript">
+    $(function() {
+        if (typeof dnn != "undefined" && typeof dnn.searchSkinObject != "undefined") {
+            var searchSkinObject = new dnn.searchSkinObject({
+                delayTriggerAutoSearch : 400,
+                minCharRequiredTriggerAutoSearch : 2,
+                searchType: 'S',
+                enableWildSearch: true,
+                cultureCode: 'zh-HK',
+                portalId: -1
+                }
+            );
+            searchSkinObject.init();
+            
+            
+            // attach classic search
+            var siteBtn = $('#dnn_dnnSEARCH1_SiteRadioButton');
+            var webBtn = $('#dnn_dnnSEARCH1_WebRadioButton');
+            var clickHandler = function() {
+                if (siteBtn.is(':checked')) searchSkinObject.settings.searchType = 'S';
+                else searchSkinObject.settings.searchType = 'W';
+            };
+            siteBtn.on('change', clickHandler);
+            webBtn.on('change', clickHandler);
+            
+            
+        }
+    });
+</script>
+-->
+                  <span id="dnn_dnnSEARCH1_ClassicSearch">
+				    <div class="searchInputContainer">
+					  <input name="dnn$txtSearch" type="text" maxlength="255" id="dnn_txtSearch" class="NormalTextBox" size="20" autocomplete="off" placeholder="請輸入..." />
+					</div> 
+					<a onclick="return submit_google();" id="dnn_lnkSubmit" title="搜尋" class="search" href="javascript:__doPostBack(&#39;dnn$lnkSubmit&#39;,&#39;&#39;)">搜尋</a>
+				  </span>
+                </div>
+              </div>
+              <div class="pulldownlogin  ">
+                <div class="loginbut" id="loginicon" title='電子服務' ><span class="fa fa-user"></span></div>
+                <span class="loginmove">
+                <div class="Login" id="loginBox">
+                  
+<div id="dnn_dnnUser_registerGroup" class="registerGroup">
+    <ul class="buttonGroup">
+        
+        
+    	<li class="userDisplayName"><a id="dnn_dnnUser_enhancedRegisterLink" title="註冊" rel="nofollow" href="https://www.eaa.org.hk/zh-hk/register?returnurl=https%3a%2f%2fwww.eaa.org.hk%2fzh-hk%2flogin">註冊</a></li>
+                                               
+    </ul>
+</div>
+                  <span class="sep">|</span>
+                  
+<div id="dnn_dnnLogin_loginGroup" class="loginGroup">
+    <a id="dnn_dnnLogin_enhancedLoginLink" title="登入" class="LoginLink" rel="nofollow" onclick="this.disabled=true;" href="https://www.eaa.org.hk/zh-hk/login?returnurl=%2fzh-hk%2flogin">登入</a>
+</div>
+                </div>
+                </span> </div>
+            </div>
+          </div>
+        </div>
+        <div class="roll_menu  ">
+          <div class="head_nav  ">
+            <div class="dnn_layout">
+              <div class="head_mid clearfix">
+                <div class="dnn_logo    ">
+                  <a id="dnn_dnnLOGO_hypLogo" title="EAA" aria-label="EAA" href="https://www.eaa.org.hk/zh-hk/"><img id="dnn_dnnLOGO_imgLogo" src="/Portals/0/logo.gif?ver=L6a1wUNu58fiUB0gG-YU8A%3d%3d" alt="EAA" border="0" /></a>
+                </div>
+                <div class="visible-xs logobottom">
+                  <div class="HeadIconPane_mobile  "></div>
+                  <div class="HeadPane_mobile  ">
+			    <ul class="top_a">
+				  <li><span class="fa fa-phone"></span>2111 2777</li>
+                  <li><span class="fa fa-envelope"></span><a href="mailto:enquiry@eaa.org.hk">enquiry@eaa.org.hk</a></li>
+			    </ul>
+			  </div>
+                </div>
+                <div id="dnngo_megamenu" class="hidden-xs IHide-sm IHide-md langage_menu">
+                 <div>
+	<ul class="" id="dnn_dnnNAV_ctldnnNAV">
+		<li id="dnn_dnnNAV_ctldnnNAVctr41"><a href="https://www.eaa.org.hk/zh-hk/"><span>主頁</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr64"><a><span>關於監管局</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub64">
+			<li id="dnn_dnnNAV_ctldnnNAVctr75"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Milestones"><span>里程碑</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr76"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Vision-and-mission"><span>抱負及使命</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr78"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Membership"><span>監管局成員</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr815"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Committees-and-Panel"><span>常設委員會</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr80"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Organisational-chart"><span>組織架構</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr79"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Corporate-governance"><span>機構管治</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr81"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Performance-pledge"><span>服務承諾</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr82"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Privacy-policy-statement"><span>私隱政策聲明</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr83"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Careers"><span>職位空缺</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr84"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Tenders"><span>投標</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr85"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Code-on-access-to-information"><span>公開資料守則</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr137"><a href="https://www.eaa.org.hk/zh-hk/About-EAA/Contact-Us"><span>聯絡我們</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr66"><a><span>考試</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub66">
+			<li id="dnn_dnnNAV_ctldnnNAVctr2606"><a href="https://www.eaa.org.hk/zh-hk/Examination/Exam"><span>考試</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2607"><a href="https://www.eaa.org.hk/zh-hk/Examination/Forthcoming-qualifying-examination-schedules"><span>即將舉行的資格考試時間表</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2608"><a href="https://www.eaa.org.hk/zh-hk/Examination/Registration-details-post-registration-matters"><span>報名詳情及報名後的事宜</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2610"><a href="https://www.eaa.org.hk/zh-hk/Examination/Preparing-for-qualifying-examinations"><span>準備資格考試</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2611"><a href="https://www.eaa.org.hk/zh-hk/Examination/Online-Mock-Examination"><span>網上模擬考試</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2612"><a href="https://www.eaa.org.hk/zh-hk/Examination/Examination-Handbook"><span>考試手冊</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2613"><a href="https://www.eaa.org.hk/zh-hk/Examination/Instructions-to-Candidates"><span>考生須知及守則</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2614"><a href="https://www.eaa.org.hk/zh-hk/Examination/Qualifying-examinations-syllabi"><span>資格考試內容綱要</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2616"><a href="https://www.eaa.org.hk/zh-hk/Examination/Qualifying-examinations-figures"><span>資格考試數據</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr90"><a href="https://www.eaa.org.hk/zh-hk/Examination/Qualifying-examinations-results"><span>資格考試結果</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2609"><a href="https://www.eaa.org.hk/zh-hk/Examination/Special-Notice"><span>特別通告</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr709"><a href="https://www.eaa.org.hk/zh-hk/Examination/FAQs"><span>提問與解答</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr67"><a><span>發牌</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub67">
+			<li id="dnn_dnnNAV_ctldnnNAVctr1394"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licensing"><span>發牌</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1379"><a href="https://www.eaa.org.hk/zh-hk/Licensing/E-application"><span>網上牌照申請</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr91"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Types-of-licences"><span>牌照種類</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr711"><a href="https://www.eaa.org.hk/zh-hk/Licensing/SPOB"><span>營業詳情說明書</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr92"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licensing-requirements"><span>發牌條件</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr129"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Estate-agent-card"><span>地產代理證</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr93"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licence-fees"><span>牌照費用</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr94"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Application-procedure"><span>牌照申請及批核程序</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr823"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licence-expiry-and-renewal"><span>牌照有效期屆滿及續期</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr705"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Guide-to-completing-licence-application-form"><span>如何填寫牌照申請表格</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr95"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Download-forms"><span>申請表格</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2685"><a href="https://www.eaa.org.hk/zh-hk/Licence-list"><span>牌照目錄</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr97"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Licence-register"><span>登記冊</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2825"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Complying-with-CPD-Conditions-Points-to-Note"><span>履行牌照上的進修條件需注意事項</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr749"><a href="https://www.eaa.org.hk/zh-hk/Licensing/e-Services"><span>電子服務</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr99"><a href="https://www.eaa.org.hk/zh-hk/Licensing/FAQs"><span>提問與解答</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2884"><a href="https://www.eaa.org.hk/zh-hk/Licensing/Verification-of-Electronic-Licence"><span>核證電子牌照</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr68"><a><span>規管</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub68">
+			<li id="dnn_dnnNAV_ctldnnNAVctr1396"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Compliance"><span>規管</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr100"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Code-of-ethics"><span>操守守則</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr101"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Practice-circulars"><span>執業通告</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr102"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Prescribed-forms"><span>標準文件</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr103"><a href="https://www.eaa.org.hk/zh-hk/Compliance/IT-security-policy-guideline-pdf"><span>地產代理資訊保安及私隱保護政策與指引</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr874"><a href="https://www.eaa.org.hk/zh-hk/Compliance/Effective-control-by-managers"><span>經理的有效控制</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr104"><a href="https://www.eaa.org.hk/zh-hk/Compliance/S40-requirements-and-forms"><span>第40條的要求及表格</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr69"><a><span>投訴</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub69">
+			<li id="dnn_dnnNAV_ctldnnNAVctr1397"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Complaint"><span>投訴</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr105"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Steps-of-complaint-investigation"><span>如何處理投訴</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr668"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Determination-of-commission-disputes"><span>裁定佣金爭議的機制</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr723"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Notes-to-Complainants"><span>投訴人須知</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr814"><a href="https://www.eaa.org.hk/zh-hk/Complaint/Notes-to-Complainees"><span>被投訴人須知</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr70"><a><span>紀律研訊</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub70">
+			<li id="dnn_dnnNAV_ctldnnNAVctr2897"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Notice-of-Substituted-Service"><span>替代送達公告</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr119"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Notice-of-inquiry-hearings"><span>研訊通知</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1398"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Inquiry-Hearing"><span>紀律研訊</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr122"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/General-Etiquette-for-Inquiry-Hearings"><span>一般研訊禮儀</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1427"><a href="https://www.eaa.org.hk/zh-hk/Search-for-Inquiry-Hearing-Results"><span>近期的紀律研訊結果</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2683"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Reasons-for-Decisions-of-Past-Inquiry-Hearing-Cases"><span>過往的紀律研訊案件的裁決理由</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr748"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Arrangements-for-IH-during-Typhoon-Severe-Weather"><span>研訊於颱風 / 惡劣天氣 /「極端情況」時的安排</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr977"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/New-Scheme-for-Disciplinary-Cases"><span>紀律處分新計劃</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2962"><a href="https://www.eaa.org.hk/zh-hk/Inquiry-Hearing/Monetary-Sanction-Reduction-Mechanism-for-Disciplinary-Cases"><span>紀律研訊案件的罰款制裁寬減機制</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr71"><a><span>持續專業進修計劃</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub71">
+			<li id="dnn_dnnNAV_ctldnnNAVctr2674"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/CPD-WHAT-S-NEW"><span>最新消息</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1399"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Voluntary-CPD-Scheme"><span>持續專業進修計劃 (自願性)</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr2876"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Mandatory-CPD-Scheme"><span>持續專業進修計劃 (強制性)</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr143"><a href="https://www.eaa.org.hk/zh-hk/cpd-events"><span>監管局即將舉行的持續專業進修活動</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1413"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/EAAs-Certificate-Programme-in-Practice"><span>地產代理監管局實務證書課程</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr780"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/e-Learning-programmes"><span>網上學習活動</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr110"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/e-Quiz"><span>網上個案研習</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1338"><a href="https://www.eaa.org.hk/zh-hk/cpd-activities"><span>獲認可的持續專業進修活動</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr676"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Integrity-Management-Programme"><span>地產代理誠信管理計劃</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr138"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/CPD-Attainment-Symbol"><span>嘉許證書、嘉許獎章及優越嘉許獎章</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr132"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/CPD-Mark-for-Estate-Agencies-Award-Scheme"><span>「地產代理商舖專業進修嘉許獎章」及「地產代理商舖專業進修優越嘉許獎章」計劃</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr149"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Questions-and-Answers-on-CPD-Scheme"><span>進修問與答</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1370"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/FAQs-about-Practices"><span>從業員執業常問問題</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr118"><a href="https://www.eaa.org.hk/zh-hk/CPD-Scheme/Download-Area"><span>下載專區</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr72"><a><span>資訊中心</span></a><ul id="dnn_dnnNAV_ctldnnNAVsub72">
+			<li id="dnn_dnnNAV_ctldnnNAVctr1400"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Information-Centre"><span>資訊中心</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr123"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Press-Releases"><span>新聞稿</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr180"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Publications"><span>監管局刊物</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr804"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Videos"><span>短片</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr179"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Key-Figures"><span>主要數字</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr176"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Forms1"><span>常用表格</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1180"><a href="https://www.eaa.org.hk/zh-hk/Information-Centre/Special-Notice"><span>特別公布</span></a></li>
+		</ul></li><li id="dnn_dnnNAV_ctldnnNAVctr1444"><a href="http://smart.eaa.org.hk/"><span>消費者教育網站</span></a></li><li id="dnn_dnnNAV_ctldnnNAVctr1386"><a href="https://www.eaa.org.hk/zh-hk/Event-Calendar"><span>活動月曆</span></a></li>
+	</ul>
+</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- header2 End --> 
+            
+            
+            
+            
+                    </header>
+    <!--header end-->
+
+    <!--breadcrumb--> 
+        <!--breadcrumb1-->
+    <div class="breadcrumb_box    ">
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="breadcrumb_out clearfix">	
+          <!-- h1 class="breadcrumb_left"> <span class="icon"></span> <a href="https://www.eaa.org.hk/zh-hk/login" >EAALogin</a> </h1 -->
+          <div class="breadcrumb_right"> <a class="fa fa-home" href="https://www.eaa.org.hk/zh-hk/"></a>
+            <span id="dnn_dnnBREADCRUMB_lblBreadCrumb"><a href="https://www.eaa.org.hk/zh-hk/e-service-home" class="breadcrumb">電子服務</a>   >   <a href="https://www.eaa.org.hk/zh-hk/login" class="breadcrumb">用戶登入</a></span>
+
+          </div>
+		  <div class="breadcrumbPadding" ></div>
+		  <h1 class="breadcrumb_left">
+			<a href='/zh-HK/eventcalendar.aspx' title='活動月曆'><span class="fa fa-calendar" /></a>
+			<a href='/zh-HK/licensees.aspx' title='持牌人專區'><span class="fa fa-briefcase" /></a>
+			<a href='/zh-HK/consumercorner.aspx' title='消費者專區'><span class="fa fa-male" /></a>
+			<a href='/zh-HK/prospectivelicensees.aspx' title='考生專區'><span class="fa fa-book" /></a>
+		  </h1>
+          </div>
+        </div>
+      </div>
+      
+	    </div>
+
+    <!--breadcrumb1 end--> 
+        
+        
+        
+        
+        <!--breadcrumb end-->
+    
+    <section id="dnn_banner" class=" ">
+      <div id="dnn_BannerPane" class="BannerPane DNNEmptyPane"></div>
+    </section>
+    
+    <!--content-->
+    <section id="dnn_content">
+          <div id="dnn_Full_Screen_PaneA" class="Full_Screen_PaneA DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-12">
+                <div id="dnn_TopPane" class="TopPane DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneB" class="Full_Screen_PaneB DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-3">
+                <div id="dnn_RowOne_Grid3_Pane" class="RowOne_Grid3_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-9">
+                <div id="dnn_RowOne_Grid9_Pane" class="RowOne_Grid9_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-4">
+                <div id="dnn_RowTwo_Grid4_Pane" class="RowTwo_Grid4_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-8">
+                <div id="dnn_RowTwo_Grid8_Pane" class="RowTwo_Grid8_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-5">
+                <div id="dnn_RowThree_Grid5_Pane" class="RowThree_Grid5_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-7">
+                <div id="dnn_RowThree_Grid7_Pane" class="RowThree_Grid7_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-6">
+                <div id="dnn_RowFour_Grid6_Pane1" class="RowFour_Grid6_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-6">
+                <div id="dnn_RowFour_Grid6_Pane2" class="RowFour_Grid6_Pane2 DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-7">
+                <div id="dnn_RowFive_Grid7_Pane" class="RowFive_Grid7_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-5">
+                <div id="dnn_RowFive_Grid5_Pane" class="RowFive_Grid5_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-8">
+                <div id="dnn_RowSix_Grid8_Pane" class="RowSix_Grid8_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_RowSix_Grid4_Pane" class="RowSix_Grid4_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-9">
+                <div id="dnn_RowSeven_Grid9_Pane" class="RowSeven_Grid9_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-3">
+                <div id="dnn_RowSeven_Grid3_Pane" class="RowSeven_Grid3_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneC" class="Full_Screen_PaneC DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-4">
+                <div id="dnn_RowEight_Grid4_Pane1" class="RowEight_Grid4_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_RowEight_Grid4_Pane2" class="RowEight_Grid4_Pane2 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_RowEight_Grid4_Pane3" class="RowEight_Grid4_Pane3 DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-3">
+                <div id="dnn_RowNine_Grid3_Pane1" class="RowNine_Grid3_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-6">
+                <div id="dnn_RowNine_Grid6_Pane" class="RowNine_Grid6_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-3">
+                <div id="dnn_RowNine_Grid3_Pane2" class="RowNine_Grid3_Pane2 DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowTen_Grid3_Pane1" class="RowTen_Grid3_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowTen_Grid3_Pane2" class="RowTen_Grid3_Pane2 DNNEmptyPane"></div>
+              </div>
+              <div class="clearfix visible-sm"></div>
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowTen_Grid3_Pane3" class="RowTen_Grid3_Pane3 DNNEmptyPane"></div>
+              </div>
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowTen_Grid3_Pane4" class="RowTen_Grid3_Pane4 DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneD" class="Full_Screen_PaneD DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-12">
+                <div id="dnn_ContentPane" class="ContentPane"><div class="DnnModule DnnModule-EAALogin DnnModule-2486"><a name="2486"></a><div id="dnn_ctr2486_ContentPane"><!-- Start_Module_2486 --><div id="dnn_ctr2486_ModuleContent" onkeydown="return __dnn_KeyDown(&#39;13&#39;, &#39;javascript:__doPostBack(%27dnn$ctr2486$ViewLogin$cmdLogin%27,%27%27)&#39;, event);" class="DNNModuleContent ModEAALoginC">
+	
+
+    <h2 class="resultFormItem">
+        <span id="dnn_ctr2486_ViewLogin_lblEaaLogin">用戶登入</span>
+    </h2>
+
+    <div class="row total-col-4-in-total-group-1">
+	    <div>
+            <label for="dnn_ctr2486_ViewLogin_txtUserId" id="dnn_ctr2486_ViewLogin_plUserId" class="col-sm-2">用戶帳號︰</label>
+            <input name="dnn$ctr2486$ViewLogin$txtUserId" type="text" id="dnn_ctr2486_ViewLogin_txtUserId" class="col-sm-2" />
+		</div>
+    </div>
+
+    <div class="row total-col-4-in-total-group-1">
+	    <div>
+            <label for="dnn_ctr2486_ViewLogin_txtPassword" id="dnn_ctr2486_ViewLogin_plPassword" class="col-sm-2">密碼：<br/>(注意大小寫)</label>
+            <input name="dnn$ctr2486$ViewLogin$txtPassword" type="password" id="dnn_ctr2486_ViewLogin_txtPassword" class="col-sm-2" />
+		</div>
+    </div>
+
+    <div class="row total-col-4-in-total-group-1" id="divCaptcha">
+        <div>
+            <label for="dnn_ctr2486_ViewLogin_ctlCaptcha" id="dnn_ctr2486_ViewLogin_plCaptcha" class="col-sm-2">驗證碼︰</label>
+            <div class="Normal" class="dnnLeft">
+		<img src="/DesktopModules/EAALogin/ImageChallenge.captcha.aspx?captcha=05B19718F0D7247FC55DE00C1E4ACF2DC892865643644C8EBFE7E09AC459C50361CD20270C81CB88B99533E975191E6230EBBF545CA74A8AE54F12F78D7C900BC8BBF6640FC6346893FAB90AB491C5810A49D7C088EFAB76EF1F4994D94D485111642A95934B2DB6DED439132A420C6478FE268CECEB0628AA1BC8D7&amp;alias=www.eaa.org.hk/zh-hk" border="0" alt="CAPTCHA image" /><div>
+			請輸入以上顯示的驗證碼︰<br/>(注意大小寫)
+		</div><input type="text" maxlength="6" name="dnn$ctr2486$ViewLogin$ctlCaptcha" value="" style="width:" />
+	</div>
+        </div>
+    </div>
+
+    
+
+    <div class="buttonList">
+        <input type="button" name="dnn$ctr2486$ViewLogin$cmdLogin" value="登入" onclick="this.disabled = true;__doPostBack(&#39;dnn$ctr2486$ViewLogin$cmdLogin&#39;,&#39;&#39;)" id="dnn_ctr2486_ViewLogin_cmdLogin" />
+        <input type="submit" name="dnn$ctr2486$ViewLogin$cmdCancel" value="取消" onclick="JavaScript: window.open(&#39;about:blank&#39;,&#39;_self&#39;).close();" id="dnn_ctr2486_ViewLogin_cmdCancel" />
+    </div>
+<p />
+
+    <div class="linkGroup row total-col-4-in-total-group-1">
+        <div>
+            <span id="dnn_ctr2486_ViewLogin_plRegister" class="col-sm-2" controlname="txtRegister">未有電子服務戶口？</span>
+            <a id="dnn_ctr2486_ViewLogin_cmdRegister" title="註冊" class="btn btn-link" href="javascript:__doPostBack(&#39;dnn$ctr2486$ViewLogin$cmdRegister&#39;,&#39;&#39;)">註冊</a>
+        </div>
+    </div>
+    <div class="linkGroup row total-col-4-in-total-group-1">
+        <div>
+            <span id="dnn_ctr2486_ViewLogin_plRetrieveId" class="col-sm-2" controlname="txtRetrieveId">忘記用戶帳號？</span>
+            <a id="dnn_ctr2486_ViewLogin_cmdRetrieveId" title="取回用戶帳號" class="btn btn-link" href="javascript:__doPostBack(&#39;dnn$ctr2486$ViewLogin$cmdRetrieveId&#39;,&#39;&#39;)">取回用戶帳號</a>
+        </div>
+    </div>
+    <div class="linkGroup row total-col-4-in-total-group-1">
+        <div>
+            <span id="dnn_ctr2486_ViewLogin_plForgotPwd" class="col-sm-2" controlname="txtForgotPwd">忘記密碼？</span>
+            <a id="dnn_ctr2486_ViewLogin_cmdForgotPassword" title="重設密碼" class="btn btn-link" href="javascript:__doPostBack(&#39;dnn$ctr2486$ViewLogin$cmdForgotPassword&#39;,&#39;&#39;)">重設密碼</a>
+        </div>
+    </div>
+
+<!-- script type="text/javascript">
+    $("enterKey", function () {
+        $('#dnn_ctr2486_ViewLogin_txtUserId').attr('disabled', 'disabled');
+        $('#dnn_ctr2486_ViewLogin_txtPassword').attr('disabled', 'disabled');
+        $('#dnn_ctr2486_ViewLogin_ctlCaptcha').attr('disabled', 'disabled');
+    });
+
+    $('#dnn_ctr2486_ViewLogin_txtUserId').keyup(function (e) {
+        if (e.keyCode == 13) {
+            $(this).trigger("enterKey");
+        }
+    });
+    $('#dnn_ctr2486_ViewLogin_txtPassword').keyup(function (e) {
+        if (e.keyCode == 13) {
+            $(this).trigger("enterKey");
+        }
+    });
+    $('#dnn_ctr2486_ViewLogin_ctlCaptcha').keyup(function (e) {
+        if (e.keyCode == 13) {
+            $(this).trigger("enterKey");
+        }
+    });
+    if ($('#dnn_ctr2486_ViewLogin_divLoginErrorMsgs').is(":visible") == true) {
+        $('#dnn_ctr2486_ViewLogin_txtUserId').removeAttr('disabled');
+        $('#dnn_ctr2486_ViewLogin_txtPassword').removeAttr('disabled');
+        $('#dnn_ctr2486_ViewLogin_ctlCaptcha').removeAttr('disabled');
+    }
+
+</!-->
+</div><!-- End_Module_2486 --></div>
+</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneE" class="Full_Screen_PaneE DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowEleven_Grid3_Pane1" class="RowEleven_Grid3_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowEleven_Grid3_Pane2" class="RowEleven_Grid3_Pane2 DNNEmptyPane"></div>
+              </div>
+              <div class="clearfix visible-sm"></div>
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowEleven_Grid3_Pane3" class="RowEleven_Grid3_Pane3 DNNEmptyPane"></div>
+              </div>
+              <div class="col-md-3 col-sm-6">
+                <div id="dnn_RowEleven_Grid3_Pane4" class="RowEleven_Grid3_Pane4 DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-3">
+                <div id="dnn_RowTwelve_Grid3_Pane1" class="RowTwelve_Grid3_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-6">
+                <div id="dnn_RowTwelve_Grid6_Pane" class="RowTwelve_Grid6_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-3">
+                <div id="dnn_RowTwelve_Grid3_Pane2" class="RowTwelve_Grid3_Pane2 DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-4">
+                <div id="dnn_RowThirteen_Grid4_Pane1" class="RowThirteen_Grid4_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_RowThirteen_Grid4_Pane2" class="RowThirteen_Grid4_Pane2 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_RowThirteen_Grid4_Pane3" class="RowThirteen_Grid4_Pane3 DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneF" class="Full_Screen_PaneF DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-9">
+                <div id="dnn_RowFourteen_Grid9_Pane" class="RowFourteen_Grid9_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-3">
+                <div id="dnn_RowFourteen_Grid3_Pane" class="RowFourteen_Grid3_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-8">
+                <div id="dnn_RowFifteen_Grid8_Pane" class="RowFifteen_Grid8_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_RowFifteen_Grid4_Pane" class="RowFifteen_Grid4_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-7">
+                <div id="dnn_RowSixteen_Grid7_Pane" class="RowSixteen_Grid7_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-5">
+                <div id="dnn_RowSixteen_Grid5_Pane" class="RowSixteen_Grid5_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-6">
+                <div id="dnn_RowSeventeen_Grid6_Pane1" class="RowSeventeen_Grid6_Pane1 DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-6">
+                <div id="dnn_RowSeventeen_Grid6_Pane2" class="RowSeventeen_Grid6_Pane2 DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-5">
+                <div id="dnn_RowEighteen_Grid5_Pane" class="RowEighteen_Grid5_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-7">
+                <div id="dnn_RowEighteen_Grid7_Pane" class="RowEighteen_Grid7_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-4">
+                <div id="dnn_RowNineteen_Grid4_Pane" class="RowNineteen_Grid4_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-8">
+                <div id="dnn_RowNineteen_Grid8_Pane" class="RowNineteen_Grid8_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-3">
+                <div id="dnn_RowTwenty_Grid3_Pane" class="RowTwenty_Grid3_Pane DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-9">
+                <div id="dnn_RowTwenty_Grid9_Pane" class="RowTwenty_Grid9_Pane DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneG" class="Full_Screen_PaneG DNNEmptyPane"></div>
+      <div class="dnn_layout">
+        <div class="content_mid clearfix">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-12">
+                <div id="dnn_BottomPane" class="BottomPane DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="dnn_Full_Screen_PaneH" class="Full_Screen_PaneH DNNEmptyPane"></div>
+      <div id="dnn_Full_Screen_PaneI" class="Full_Screen_PaneI DNNEmptyPane"></div>
+    </section>
+    <!--content end--> 
+    
+    <!--bottom-->
+    <section id="dnn_bottom" class=" ">
+	<div style="padding-top: 2%" /></div>
+      <div class="dnn_layout">
+        <div class="clearfix bottom_mid bottom_colors">
+          <div class="pane_layout">
+            <div class="row">
+              <div class="col-sm-12">
+                <div id="dnn_BottomPaneE" class="BottomPaneE   DNNEmptyPane"></div>
+              </div>
+            </div>
+            <div class="row bottombox">
+			  <div class="bottomBorder">
+                <div class="col-md-3 col-sm-6">
+                  <div id="dnn_BottomPaneA" class="BottomPaneA  "><div class="DnnModule DnnModule-efforityWF_HTMLTextEx DnnModule-2480"><a name="2480"></a><div id="dnn_ctr2480_ContentPane"><!-- Start_Module_2480 --><div id="dnn_ctr2480_ModuleContent" class="DNNModuleContent ModefforityWFHTMLTextExC">
+	
+<div class="dnnLabel">    
+    <label id="dnn_ctr2480_HtmlModuleEx_lblContent_label">
+        <span id="dnn_ctr2480_HtmlModuleEx_lblContent_lblLabel" class="Normal"></span>   
+    </label>
+    
+    
+</div>
+
+<div class="con_a clearfix">
+<div class="right" style="width: 100%;">
+<div class="box">
+<a href="https://www.eaa.org.hk/zh-hk/Licence-list">
+<div class="icon iconColour5"> <span class="fa fa-list-alt"></span> </div>
+</a>
+<a href="https://www.eaa.org.hk/zh-hk/Licence-list">
+<h6 class="title">牌照目錄</h6>
+</a>
+<p class="text">確認相關人士現時是否持有有效牌照及牌照的詳情</p>
+<a href="https://www.eaa.org.hk/zh-hk/Licence-list" class="link">更多</a> </div>
+<div>
+</div>
+</div>
+</div>
+</div><!-- End_Module_2480 --></div>
+</div></div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                  <div id="dnn_BottomPaneB" class="BottomPaneB  "><div class="DnnModule DnnModule-efforityWF_HTMLTextEx DnnModule-410"><a name="410"></a><div id="dnn_ctr410_ContentPane"><!-- Start_Module_410 --><div id="dnn_ctr410_ModuleContent" class="DNNModuleContent ModefforityWFHTMLTextExC">
+	
+<div class="dnnLabel">    
+    <label id="dnn_ctr410_HtmlModuleEx_lblContent_label">
+        <span id="dnn_ctr410_HtmlModuleEx_lblContent_lblLabel" class="Normal"></span>   
+    </label>
+    
+    
+</div>
+
+<div class="con_a clearfix">
+<div class="right" style="width: 100%;">
+<div class="box">
+<div class="icon iconColour2"><a href="/uat/Licensees/tabid/154/language/zh-HK/Default.aspx"><span class="fa fa-briefcase"></span> </a></div>
+
+<h6 class="title"><a href="/uat/Licensees/tabid/154/language/zh-HK/Default.aspx" style="color: black;">持牌人專區</a></h6>
+
+<p class="text">持牌人常用快速連結</p>
+<a class="link" href="/uat/Licensees/tabid/154/language/zh-HK/Default.aspx">更多</a></div>
+
+<div>&nbsp;</div>
+</div>
+</div>
+
+</div><!-- End_Module_410 --></div>
+</div></div>
+                </div>
+                <div class="clearfix visible-sm"></div>
+                <div class="col-md-3 col-sm-6">
+                  <div id="dnn_BottomPaneC" class="BottomPaneC  "><div class="DnnModule DnnModule-efforityWF_HTMLTextEx DnnModule-406"><a name="406"></a><div id="dnn_ctr406_ContentPane"><!-- Start_Module_406 --><div id="dnn_ctr406_ModuleContent" class="DNNModuleContent ModefforityWFHTMLTextExC">
+	
+<div class="dnnLabel">    
+    <label id="dnn_ctr406_HtmlModuleEx_lblContent_label">
+        <span id="dnn_ctr406_HtmlModuleEx_lblContent_lblLabel" class="Normal"></span>   
+    </label>
+    
+    
+</div>
+
+<div class="con_a clearfix">
+<div class="right" style="width: 100%;">
+<div class="box">
+<a href="/eaa/ProspectiveLicensees/tabid/157/language/zh-HK/Default.aspx">
+<div class="icon iconColour4"> <span class="fa fa-book"></span> </div>
+</a>
+<a href="/eaa/ProspectiveLicensees/tabid/157/language/zh-HK/Default.aspx">
+<h6 class="title">考生專區</h6>
+</a>
+<p class="text">成為持牌人前的有用資料</p>
+<a href="/eaa/ProspectiveLicensees/tabid/157/language/zh-HK/Default.aspx" class="link">更多</a> </div>
+<div>
+</div>
+</div>
+</div>
+</div><!-- End_Module_406 --></div>
+</div></div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                  <div id="dnn_BottomPaneD" class="BottomPaneD  "><div class="DnnModule DnnModule-efforityWF_HTMLTextEx DnnModule-405"><a name="405"></a><div id="dnn_ctr405_ContentPane"><!-- Start_Module_405 --><div id="dnn_ctr405_ModuleContent" class="DNNModuleContent ModefforityWFHTMLTextExC">
+	
+<div class="dnnLabel">    
+    <label id="dnn_ctr405_HtmlModuleEx_lblContent_label">
+        <span id="dnn_ctr405_HtmlModuleEx_lblContent_lblLabel" class="Normal"></span>   
+    </label>
+    
+    
+</div>
+
+<div class="con_a clearfix">
+<div class="right" style="width: 100%;">
+<div class="box">
+<a href="http://smart.eaa.org.hk/zh-hant/" target="_blank">
+</a>
+<div class="icon iconColour3"><a href="http://smart.eaa.org.hk/zh-hant/" target="_blank"> <span class="fa fa-male" style="color: white;"></span> </a></div>
+<a href="http://smart.eaa.org.hk/zh-hant" target="_blank">
+</a>
+<h6 class="title"><a href="http://smart.eaa.org.hk/zh-hant/" style="color: black;" target="_blank">消費者教育網站</a></h6>
+<p class="text">給消費者的有用資訊及提議</p>
+<a href="http://smart.eaa.org.hk/zh-hant/" class="link" target="_blank">更多</a> </div>
+<div>
+</div>
+</div>
+</div>
+</div><!-- End_Module_405 --></div>
+</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="col-sm-4">
+                <div id="dnn_BottomPaneF" class="BottomPaneF   DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_BottomPaneG" class="BottomPaneG   DNNEmptyPane"></div>
+              </div>
+              <div class="col-sm-4">
+                <div id="dnn_BottomPaneH" class="BottomPaneH   DNNEmptyPane"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!--bottom end--> 
+    
+    <!--footer-->
+    <footer class=" ">
+      <div class="dnn_layout">
+        <div class="clearfix footer_mid" >
+          <!-- div class="copyright_style">
+            <span id="dnn_dnnCOPYRIGHT_lblCopyright" class="footer  ">Copyright © 2011-2012 Estate Agents Authority.</span>
+
+            <span class="sep  ">|</span>
+            <a id="dnn_dnnPRIVACY_hypPrivacy" class="terms  " rel="nofollow" href="https://www.eaa.org.hk/zh-hk/Privacy">Privacy Statement</a>
+            <span class="sep    ">|</span>
+            <a id="dnn_dnnTERMS_hypTerms" class="terms  " rel="nofollow" href="https://www.eaa.org.hk/zh-hk/Terms">Terms Of Use</a>
+            
+          </div -->
+		  <div id="dnn_BottomPaneII" class="BottomPaneII  " align="right">
+			<img src="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/MD_Eng_4C.png" style="padding-top:10px" width=56px" height="90px">
+			<img src="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/caring_organisation_logo.png" width=115px" height="60px">	  	
+		  </div>
+          <div id="dnn_BottomPaneI" class="BottomPaneI  "><div class="DnnModule DnnModule-efforityWF_HTMLTextEx DnnModule-2481"><a name="2481"></a><div id="dnn_ctr2481_ContentPane"><!-- Start_Module_2481 --><div id="dnn_ctr2481_ModuleContent" class="DNNModuleContent ModefforityWFHTMLTextExC">
+	
+<div class="dnnLabel">    
+    <label id="dnn_ctr2481_HtmlModuleEx_lblContent_label">
+        <span id="dnn_ctr2481_HtmlModuleEx_lblContent_lblLabel" class="Normal"></span>   
+    </label>
+    
+    
+</div>
+
+
+</div><!-- End_Module_2481 --></div>
+</div><div class="DnnModule DnnModule-efforityWF_HTMLTextEx DnnModule-2482"><a name="2482"></a><div id="dnn_ctr2482_ContentPane"><!-- Start_Module_2482 --><div id="dnn_ctr2482_ModuleContent" class="DNNModuleContent ModefforityWFHTMLTextExC">
+	
+<div class="dnnLabel">    
+    <label id="dnn_ctr2482_HtmlModuleEx_lblContent_label">
+        <span id="dnn_ctr2482_HtmlModuleEx_lblContent_lblLabel" class="Normal"></span>   
+    </label>
+    
+    
+</div>
+
+<div class="copyright_style"> <a href="/AboutEAA/TermsofUse/tabid/1029/language/zh-HK/Default.aspx" class="terms">使用條款</a> | <a href="/Home/Links/tabid/241/language/zh-HK/Default.aspx" class="terms">連結</a> | <a href="/ContactUs/tabid/137/language/zh-HK/Default.aspx" class="terms">聯絡我們</a> | <a href="/Sitedirection/tabid/661/language/zh-HK/Default.aspx" class="terms">網站地圖</a> | <a href="http://smart.eaa.org.hk/zh-hant/" class="terms">消費者教育網站</a> </div>
+</div><!-- End_Module_2482 --></div>
+</div></div>
+        </div>
+        <div class="to_topmain  ">
+          <div id="to_top"></div>
+        </div>
+      </div>
+    </footer>
+    <!--footer end--> 
+    
+	<!-- label for define lang when in calendar -->
+	<span id="dnn_lblSysLang" class="zh-HK"></span>
+	<!-- label for define lang when in calendar end -->
+	
+  </div>
+</div>
+
+<script type="text/javascript" src="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/scripts/script.js"></script> 
+<script type="text/javascript" src="/Portals/_default/Skins/20068-UnlimitedColorsPack-050/scripts/custom.js"></script>
+
+
+<script type="text/javascript">
+    function submit_google() {
+        var customsearchid = '011504345131470663754:lppnge50ckm';
+        var promptfornewwindow = '';
+        if (promptfornewwindow == "") {
+            promptfornewwindow = "Y";
+        }
+        var keywords = document.getElementById('dnn_txtSearch').value;
+        var url = '';
+        
+        url = 'http://www.google.com/cse' + '?cx=' + customsearchid + '&ie=UTF-8&q=' + keywords;
+
+        if (promptfornewwindow == 'Y') {
+            window.open(encodeURI(url), '', '', '');
+            return false;
+        }
+        else {
+            return true;
+        }
+    } 
+</script> 
+<script type="text/javascript">
+
+  var _gaq = _gaq || [];
+  _gaq.push(['_setAccount', 'UA-23590570-2']);
+  _gaq.push(['_trackPageview']);
+
+  (function() {
+    var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
+    ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
+    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
+  })();
+
+</script>
+
+
+
+
+
+
+
+
+        <input name="ScrollTop" type="hidden" id="ScrollTop" />
+        <input name="__dnnVariable" type="hidden" id="__dnnVariable" autocomplete="off" value="`{`__scdoff`:`1`,`sf_siteRoot`:`/zh-hk/`,`sf_tabId`:`159`}" />
+        <input name="__RequestVerificationToken" type="hidden" value="RZfDAhTcuWifa1GD6MJeICZZwFopyPE1WQo4jIXYe6_U7RX-KpxXF8lkjv45P0XmfxiKVw2" />
+    </form>
+    <!--CDF(Javascript|/js/dnncore.js?cdv=622|DnnBodyProvider|100)--><!--CDF(Javascript|/js/dnn.modalpopup.js?cdv=622|DnnBodyProvider|50)--><!--CDF(Css|/Resources/Shared/stylesheets/dnndefault/7.0.0/default.css?cdv=622|DnnPageHeaderProvider|5)--><!--CDF(Css|/Portals/_default/Skins/20068-UnlimitedColorsPack-050/skin.css?cdv=622|DnnPageHeaderProvider|15)--><!--CDF(Css|/Portals/_default/Skins/20068-UnlimitedColorsPack-050/EAAEservice.css?cdv=622|DnnPageHeaderProvider|20)--><!--CDF(Css|/DesktopModules/EAALogin/module.css?cdv=622|DnnPageHeaderProvider|10)--><!--CDF(Css|/DesktopModules/EAALogin/module.css?cdv=622|DnnPageHeaderProvider|10)--><!--CDF(Css|/Portals/0/portal.css?cdv=622|DnnPageHeaderProvider|35)--><!--CDF(Css|https://fonts.googleapis.com/css?family=Open+Sans&cdv=622|DnnPageHeaderProvider|100)--><!--CDF(Css|/Resources/Search/SearchSkinObjectPreview.css?cdv=622|DnnPageHeaderProvider|10)--><!--CDF(Javascript|/Resources/Search/SearchSkinObjectPreview.js?cdv=622|DnnBodyProvider|100)--><!--CDF(Javascript|/js/dnn.js?cdv=622|DnnBodyProvider|12)--><!--CDF(Javascript|/js/dnn.servicesframework.js?cdv=622|DnnBodyProvider|100)--><!--CDF(Javascript|/Resources/libraries/jQuery/03_07_01/jquery.js?cdv=622|DnnPageHeaderProvider|5)--><!--CDF(Javascript|/Resources/libraries/jQuery-Migrate/03_04_01/jquery-migrate.js?cdv=622|DnnPageHeaderProvider|6)--><!--CDF(Javascript|/Resources/libraries/jQuery-UI/01_13_03/jquery-ui.min.js?cdv=622|DnnPageHeaderProvider|10)--><!--CDF(Javascript|/Resources/libraries/DnnPlugins/09_13_04/dnn.jquery.js?cdv=622|DnnBodyProvider|438)--><!--CDF(Javascript|/Resources/libraries/HoverIntent/01_10_01/jquery.hoverIntent.min.js?cdv=622|DnnPageHeaderProvider|55)-->
+    
+</body>
+</html>

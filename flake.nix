@@ -127,12 +127,8 @@
       # doc: the library's doc gate appends `--workspace` itself and cargo rejects it twice, so it cannot
       # share the pipeline above (tas-nix defect 06). Its dependency build is therefore a second one.
       pdoc = tas-nix.lib.mkRustPipeline (common // { bins = { }; oci = { }; });
-      # test: this checkout cannot build 19 of the 77 integration tests. They `include_str!` files under
-      # benchmarks/review/, which is git-ignored and materialised by tools/webfold/check.sh from
-      # benchmarks/review-bundle/, and that bundle is not in the repository (`git ls-files benchmarks` is
-      # empty), so `cargo test --workspace --locked` fails to compile in a clean clone (docs/NIX.md,
-      # finding F1). The test gate runs the library, the binaries' unit tests and the 58 integration tests
-      # that do not reference benchmarks/review; the 19 are excluded by a grep in the build shell, not by hand.
+      # test: the whole workspace's tests, with the names below skipped for what the sandbox lacks. A
+      # separate pipeline only because testSkip applies to it alone.
       pt = tas-nix.lib.mkRustPipeline (
         common
         // {
@@ -177,8 +173,7 @@
             "shipped_cli_refuses_loopback_without_contacting_fixture"
             "test_massive_document_throughput_and_scaling"
           ];
-          cargoExtraArgs = ''
-            --locked --lib --bins $(for f in tests/*.rs; do [ -f "$f" ] && ! grep -q benchmarks/review "$f" && printf -- '--test %s ' "$(basename "$f" .rs)"; done)'';
+          cargoExtraArgs = "--locked --workspace";
         }
       );
       checks = p.checks // {

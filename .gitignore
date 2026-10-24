@@ -46,4 +46,10 @@ webfold-dag/tools/target/
 # webfold-bench checkout and its links (tools/webfold/link_bench.sh)
 /.webfold-bench/
 /benchmarks
-/bench
+/bench/*
+# Test fixtures read by src/crawl_index.rs tests (copied from webfold-bench).
+!/bench/dev-search-bench/
+/bench/dev-search-bench/*
+!/bench/dev-search-bench/fixtures/
+/bench/dev-search-bench/fixtures/*
+!/bench/dev-search-bench/fixtures/gearhaven/

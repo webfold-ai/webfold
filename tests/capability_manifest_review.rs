@@ -18,11 +18,14 @@ use std::path::{Path, PathBuf};
 
 const MANIFEST: &str = "docs/runtime-capability-manifest.json";
 const ACCEPTANCE_REPORT: &str =
-    "benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json";
-const CENSUS: &str = "benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json";
-const RECIPE_457_INPUT: &str = "benchmarks/review/live-pages/static/page-457/input.html";
+    "tests/fixtures/review/repairs/recovery-native-trace/cumulative-native-final/report.json";
+const CENSUS: &str = "tests/fixtures/review/repairs/empty-wave6/visibility/frozen47-census.json";
+const RECIPE_457_INPUT: &str = "tests/fixtures/review/live-pages/static/page-457/input.html";
+// The manifest records where the frozen input was captured; the bytes are checked in at
+// RECIPE_457_INPUT.
+const RECIPE_457_RECORDED: &str = "benchmarks/review/live-pages/static/page-457/input.html";
 const RECIPE_457_LATER: &str =
-    "benchmarks/review/repairs/empty-fresh1/root/late/0457/rendered.html";
+    "tests/fixtures/review/repairs/empty-fresh1/root/late/0457/rendered.html";
 
 fn repo(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
@@ -235,7 +238,7 @@ fn capability_manifest_recipe_457_fixture_requires_external_script_capability() 
     assert_eq!(string(recipe, "class"), "client_shell");
     assert_eq!(string(recipe, "status"), "unavailable");
     let frozen = &recipe["frozen_source"];
-    assert_eq!(string(frozen, "path"), RECIPE_457_INPUT);
+    assert_eq!(string(frozen, "path"), RECIPE_457_RECORDED);
     let input = read(RECIPE_457_INPUT);
     assert_eq!(
         input.len(),

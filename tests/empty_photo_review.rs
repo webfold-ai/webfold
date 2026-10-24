@@ -38,7 +38,7 @@ mod native {
 
     #[test]
     fn frozen_public_photo_matches_complete_literal_source_body() {
-        let source = include_str!("../benchmarks/review/live-pages/static/page-710/input.html");
+        let source = include_str!("../tests/fixtures/review/live-pages/static/page-710/input.html");
         assert_eq!(
             format!("{:x}", Sha256::digest(source.as_bytes())),
             "3898b2d61544dcaae6c2a57170c5e13a8151c6dca43e5165a652933691b65cf1"
@@ -57,7 +57,7 @@ mod native {
         );
         // The slug does not supply authority; the numeric photo identity does.
         let tracker: Value = serde_json::from_str(include_str!(
-            "../benchmarks/review/repairs/empty-wave3/original58.json"
+            "../tests/fixtures/review/repairs/empty-wave3/original58.json"
         ))
         .unwrap();
         let row = tracker["rows"]
@@ -297,7 +297,7 @@ mod native {
 #[cfg(not(feature = "native"))]
 #[test]
 fn literal_photo_state_is_explicitly_unsupported_without_native() {
-    let source = include_str!("../benchmarks/review/live-pages/static/page-710/input.html");
+    let source = include_str!("../tests/fixtures/review/live-pages/static/page-710/input.html");
     assert!(markdown(
         source,
         "https://facebook.com/schlussgang/photos/source-story/2255824521157442/"

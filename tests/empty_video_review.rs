@@ -37,7 +37,7 @@ mod native {
 
     #[test]
     fn frozen_video_preserves_entire_description_and_timestamp_order() {
-        let html = include_str!("../benchmarks/review/live-pages/static/page-455/input.html");
+        let html = include_str!("../tests/fixtures/review/live-pages/static/page-455/input.html");
         // Independent reference read from the frozen source, without the helper.
         let literal = html.split_once("var ytInitialPlayerResponse = ").unwrap().1;
         let value: Value = serde_json::Deserializer::from_str(literal)

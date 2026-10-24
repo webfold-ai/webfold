@@ -35,7 +35,7 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).
 - Three pipelines are composed because of tas-nix defect 06 (a `--workspace` in `cargoExtraArgs` breaks the doc
   gate): binaries/SBOM/images/clippy/fmt/deny/audit with `--locked --workspace` (AGENTS.md section 6), `doc` with
-  the defaults, `test` with `--lib --bins` plus the integration tests that can be built (F1).
+  the defaults, `test` with `--locked --workspace` and the sandbox skips.
 - One `TEMPORARY` input wrapper in `flake.nix`, for tas-nix defect 02 (below): the same tree at the same rev with
   one path made loadable. (The defect-07 wrapper is gone: superdocuments@3eaa826 has no path dependency.)
 - `crateNativeBuildInputs = [ curl ]`: `src/headless.rs` shells out to `curl`; its test blocks forever on a loopback
@@ -63,18 +63,16 @@ No gate was weakened and no product file was edited.
 
 ### Findings in the repository (not caused by the build layer)
 
-- **F1** `benchmarks/review/` is git-ignored and materialised by `tools/webfold/check.sh` from
-  `benchmarks/review-bundle/`, but the bundle is not in the repository (`git ls-files benchmarks` is empty).
-  19 of the 77 integration tests `include_str!` files from it and do not compile in a clean clone, so
-  `cargo test --workspace --locked` and `cargo clippy --all-targets` fail there. The Nix test gate leaves the 19
-  out (a `grep` in the build shell); restore the bundle (or make the tests tolerant) and delete that.
-- **F2** `crawl_index::tests::crawls_full_gearhaven_fixture_offline` and `..search_ranks_best_match_first_on_gearhaven_fixture`
-  read `bench/dev-search-bench/fixtures/gearhaven/`, which is not in the repository (fetched 0 pages, expected 6).
-- **F3** `tests/cdp_lifecycle.rs navigation_emits_chrome_ordered_lifecycle_with_one_loader_id`: the emitted order is
-  `frameStartedLoading, lifecycle:init, executionContextsCleared, frameNavigated, executionContextCreated,
-  lifecycle:commit, domContentEventFired, ..., lifecycle:networkIdle` and the test rejects it.
-- **F4** `tests/fetch_metadata_review.rs proxy_metadata_uses_same_curl_transfer_without_corrupting_body`: the status
-  is 201, the test expects 200 (curl from nixpkgs; not investigated whether this is curl-version dependent).
+- **F1** (fixed) 19 integration tests `include_str!`/read files from the git-ignored `benchmarks/review/`, so they did
+  not compile in a clean clone. The 40 files they read are checked in under `tests/fixtures/review/` (extracted from
+  `benchmarks/review-bundle/` of webfold-bench and checked against its sha256s); manifests still record the original
+  `benchmarks/review/...` capture paths.
+- **F2** (fixed) the gearhaven crawl tests read `bench/dev-search-bench/fixtures/gearhaven/`, which was git-ignored and
+  absent; the 32 KiB fixture is now tracked.
+- **F3** (fixed) `tests/cdp_lifecycle.rs` expected `lifecycle:networkIdle` before `Page.frameStoppedLoading`; Chrome
+  (and `src/cdp/lifecycle.rs`) report networkIdle last.
+- **F4** (fixed) `tests/fetch_metadata_review.rs` asserted the proxy route's old synthetic 200; the route now reports the
+  origin's status (201, and 404 for the failure case).
 - **F5** `tests/render_determinism.rs golden_hashes_match`: the golden hash of the rendered text differs from
   `fixtures/render/golden.txt` (the failure message says to regenerate if intended).
 

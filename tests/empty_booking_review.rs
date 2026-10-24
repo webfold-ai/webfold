@@ -28,7 +28,7 @@ mod native {
 
     #[test]
     fn frozen_public_catalogue_retains_services_and_full_declared_descriptions() {
-        let html = include_str!("../benchmarks/review/live-pages/static/page-97/input.html");
+        let html = include_str!("../tests/fixtures/review/live-pages/static/page-97/input.html");
         let md = markdown(html, "https://kailecustoms.as.me/");
         let terms = [
             "### Sewing class",
@@ -285,7 +285,7 @@ mod native {
 #[test]
 fn booking_catalogue_recovery_is_unavailable_without_native_json() {
     assert!(markdown(
-        include_str!("../benchmarks/review/live-pages/static/page-97/input.html"),
+        include_str!("../tests/fixtures/review/live-pages/static/page-97/input.html"),
         "https://kailecustoms.as.me/"
     )
     .is_empty());

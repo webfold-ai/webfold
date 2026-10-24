@@ -7,7 +7,7 @@ fn markdown(html: &str) -> String {
 #[test]
 fn static_root_cookie_state_preserves_services() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-158/input.html"
+        "../tests/fixtures/review/live-pages/static/page-158/input.html"
     ));
     for term in [
         "# [Leistungen]",
@@ -22,7 +22,7 @@ fn static_root_cookie_state_preserves_services() {
 #[test]
 fn rendered_root_cookie_state_preserves_services() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/visual-harsh/0158/rendered.html"
+        "../tests/fixtures/review/live-pages/visual-harsh/0158/rendered.html"
     ));
     assert!(md.contains("# [Leistungen]"));
     assert!(md.contains("Systembau"));
@@ -31,7 +31,7 @@ fn rendered_root_cookie_state_preserves_services() {
 #[test]
 fn static_main_inside_aside_preserves_services() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-511/input.html"
+        "../tests/fixtures/review/live-pages/static/page-511/input.html"
     ));
     for term in [
         "AI Solutions: Transforming Business",
@@ -45,7 +45,7 @@ fn static_main_inside_aside_preserves_services() {
 #[test]
 fn rendered_main_inside_aside_preserves_services() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/visual-harsh/0511/rendered.html"
+        "../tests/fixtures/review/live-pages/visual-harsh/0511/rendered.html"
     ));
     assert!(md.contains("Comprehensive AI Strategy"));
     assert!(md.contains("AI Innovation Workflow"));
@@ -54,7 +54,7 @@ fn rendered_main_inside_aside_preserves_services() {
 #[test]
 fn omitted_head_close_preserves_profile_content() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-208/input.html"
+        "../tests/fixtures/review/live-pages/static/page-208/input.html"
     ));
     assert!(md.contains("Senior Scientist Solar Technology Applications"));
 }
@@ -62,7 +62,7 @@ fn omitted_head_close_preserves_profile_content() {
 #[test]
 fn enclosing_container_close_releases_unclosed_header() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-258/input.html"
+        "../tests/fixtures/review/live-pages/static/page-258/input.html"
     ));
     assert!(md.contains("# Resources"));
     assert!(md.contains("Does Your Project Need Design Thinking? A Simple Test."));
@@ -71,7 +71,7 @@ fn enclosing_container_close_releases_unclosed_header() {
 #[test]
 fn static_hidden_cards_remain_excluded_and_zero_font_descendants_survive() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-401/input.html"
+        "../tests/fixtures/review/live-pages/static/page-401/input.html"
     ));
     assert!(!md
         .contains("Data consistency for grocers: why it matters, and how to actually achieve it"));
@@ -84,7 +84,7 @@ fn static_hidden_cards_remain_excluded_and_zero_font_descendants_survive() {
 #[test]
 fn static_oauth_code_retains_identifiers_order_and_indentation() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-28/input.html"
+        "../tests/fixtures/review/live-pages/static/page-28/input.html"
     ));
     assert!(md.contains("supabase.auth.signInWithOAuth({\n  provider: 'google',\n})"));
     assert!(md.contains("await supabase.auth.signInWithOAuth({\n  provider,\n  options: {\n    redirectTo: `http://example.com/auth/callback`,\n  },\n})"));
@@ -93,7 +93,7 @@ fn static_oauth_code_retains_identifiers_order_and_indentation() {
 #[test]
 fn rendered_oauth_code_retains_identifiers_order_and_indentation() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/visual-v4/0028/rendered.html"
+        "../tests/fixtures/review/live-pages/visual-v4/0028/rendered.html"
     ));
     assert!(md.contains("supabase.auth.signInWithOAuth({\n  provider: 'google',\n})"));
 }

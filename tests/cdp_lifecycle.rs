@@ -55,8 +55,10 @@ async fn navigation_emits_chrome_ordered_lifecycle_with_one_loader_id() {
         "lifecycle:DOMContentLoaded",
         "Page.loadEventFired",
         "lifecycle:load",
-        "lifecycle:networkIdle",
+        // Chrome stops loading the frame at load and reports networkIdle only after the
+        // network has been quiet, so networkIdle comes last (src/cdp/lifecycle.rs).
         "Page.frameStoppedLoading",
+        "lifecycle:networkIdle",
     ];
     let positions: Vec<usize> = order.iter().map(|n| pos(n)).collect();
     assert!(
