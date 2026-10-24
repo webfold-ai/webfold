@@ -404,7 +404,20 @@ impl Inner {
             .ok()
             .flatten()
             .is_some();
+        let had_table = self.nft.as_deref().is_some_and(|nft| {
+            std::process::Command::new(nft)
+                .args(["list", "table", "inet", &table])
+                .env_clear()
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+        });
         remove_plumbing(self.nft.as_deref(), &table, &veth);
+        if had_table {
+            report.tables += 1;
+        }
         if had_link {
             report.veths += 1;
         }
@@ -457,58 +470,6 @@ impl Inner {
                 rep.cgroups += r2.cgroups;
                 rep.veths += r2.veths;
                 rep.failed.extend(r2.failed);
-            }
-        }
-        // Interfaces and tables named like ours that belong to nobody.
-        let mine: BTreeSet<String> = live
-            .iter()
-            .map(|c| {
-                Plumbing::new(
-                    c,
-                    std::net::Ipv4Addr::UNSPECIFIED,
-                    std::net::Ipv4Addr::UNSPECIFIED,
-                )
-                .veth
-            })
-            .collect();
-        if let Ok(mut nl) = crate::netlink::Netlink::open() {
-            for (_, name) in nl.link_names().unwrap_or_default() {
-                if name.starts_with("tcv") && name.len() == 11 && !mine.contains(&name) {
-                    let _ = nl.del_link(&name);
-                    rep.veths += 1;
-                }
-            }
-        }
-        if let Some(nft) = &self.nft {
-            let mine_t: BTreeSet<String> = live
-                .iter()
-                .map(|c| {
-                    Plumbing::new(
-                        c,
-                        std::net::Ipv4Addr::UNSPECIFIED,
-                        std::net::Ipv4Addr::UNSPECIFIED,
-                    )
-                    .table
-                })
-                .collect();
-            if let Ok(out) = std::process::Command::new(nft)
-                .args(["list", "tables"])
-                .env_clear()
-                .stdin(std::process::Stdio::null())
-                .output()
-            {
-                for l in String::from_utf8_lossy(&out.stdout).lines() {
-                    if let Some(t) = l
-                        .split_whitespace()
-                        .last()
-                        .filter(|t| t.starts_with("tcc_") && t.len() == 12)
-                    {
-                        if !mine_t.contains(t) {
-                            remove_plumbing(Some(nft), t, "");
-                            rep.tables += 1;
-                        }
-                    }
-                }
             }
         }
         rep

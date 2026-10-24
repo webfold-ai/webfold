@@ -289,6 +289,24 @@ impl RootfsSource for HostClosure {
 
     fn materialize(&self, cache_dir: &Path) -> Result<Rootfs, OciError> {
         mkdir_p(cache_dir)?;
+        // A cheap key from what the inputs are (paths, sizes, modification times, and the library
+        // closure `ldd` reports), so an unchanged closure is not rebuilt. The content digest is
+        // still computed and checked on every use: it is what detects a modified cache.
+        let key = self.input_key()?;
+        let dir = cache_dir.join(format!("k-{key}"));
+        let digest_file = cache_dir.join(format!("k-{key}.digest"));
+        if dir.exists() {
+            let want = fs::read_to_string(&digest_file)
+                .map_err(|e| OciError::Rootfs(format!("{}: {e}", digest_file.display())))?;
+            let got = tree_digest(&dir)?;
+            if got != want.trim() {
+                return Err(OciError::Rootfs(format!(
+                    "cached rootfs {} does not match its digest; remove it",
+                    dir.display()
+                )));
+            }
+            return Ok(Rootfs { path: dir, id: got });
+        }
         let tmp = cache_dir.join(format!(".build-{}-{}", std::process::id(), nonce()));
         let _ = fs::remove_dir_all(&tmp);
         let built = self.build(&tmp).and_then(|()| tree_digest(&tmp));
@@ -299,27 +317,90 @@ impl RootfsSource for HostClosure {
                 return Err(e);
             }
         };
-        let final_dir = cache_dir.join(&id);
-        if final_dir.exists() {
-            // Already built (possibly by another process). Make sure it is what its name says.
+        // Publish the digest before the directory, so a reader that sees the directory sees it.
+        write_file(&digest_file, id.as_bytes(), 0o644)?;
+        if let Err(e) = fs::rename(&tmp, &dir) {
             let _ = fs::remove_dir_all(&tmp);
-            if tree_digest(&final_dir)? != id {
-                return Err(OciError::Rootfs(format!(
-                    "cached rootfs {} does not match its digest; remove it",
-                    final_dir.display()
-                )));
-            }
-        } else if let Err(e) = fs::rename(&tmp, &final_dir) {
-            let _ = fs::remove_dir_all(&tmp);
-            // A concurrent builder may have won the race.
-            if !final_dir.exists() {
+            // A concurrent builder may have won the race; its tree must match the digest we read.
+            if !dir.exists() {
                 return Err(e.into());
             }
+            if tree_digest(&dir)? != id {
+                return Err(OciError::Rootfs(format!(
+                    "cached rootfs {} does not match its digest; remove it",
+                    dir.display()
+                )));
+            }
         }
-        Ok(Rootfs {
-            path: final_dir,
-            id,
-        })
+        Ok(Rootfs { path: dir, id })
+    }
+}
+
+impl HostClosure {
+    /// A hash of what this closure is made from, without reading file contents.
+    fn input_key(&self) -> Result<String, OciError> {
+        fn meta(h: &mut Sha256, p: &Path) -> Result<(), OciError> {
+            let md =
+                fs::metadata(p).map_err(|e| OciError::Rootfs(format!("{}: {e}", p.display())))?;
+            h.update(p.as_os_str().as_encoded_bytes());
+            h.update(md.len().to_le_bytes());
+            h.update(md.mtime().to_le_bytes());
+            h.update(md.mtime_nsec().to_le_bytes());
+            Ok(())
+        }
+        fn walk(h: &mut Sha256, d: &Path) -> Result<(), OciError> {
+            let mut es: Vec<_> = fs::read_dir(d)?.collect::<Result<Vec<_>, _>>()?;
+            es.sort_by_key(fs::DirEntry::file_name);
+            for e in es {
+                let p = e.path();
+                let md = p.symlink_metadata()?;
+                if md.is_dir() {
+                    h.update(p.as_os_str().as_encoded_bytes());
+                    walk(h, &p)?;
+                } else if md.is_file() {
+                    meta(h, &p)?;
+                } else {
+                    h.update(p.as_os_str().as_encoded_bytes());
+                    h.update(
+                        fs::read_link(&p)
+                            .unwrap_or_default()
+                            .as_os_str()
+                            .as_encoded_bytes(),
+                    );
+                }
+            }
+            Ok(())
+        }
+        let mut h = Sha256::new();
+        h.update(b"computer-oci host closure v1");
+        for e in &self.entries {
+            match e {
+                Entry::Binary { host, dest } => {
+                    h.update(b"B");
+                    h.update(dest.as_os_str().as_encoded_bytes());
+                    meta(&mut h, host)?;
+                    for lib in ldd_closure(host)? {
+                        meta(&mut h, &lib)?;
+                    }
+                }
+                Entry::File { host, dest } => {
+                    h.update(b"F");
+                    h.update(dest.as_os_str().as_encoded_bytes());
+                    meta(&mut h, host)?;
+                }
+                Entry::Tree { host, dest } => {
+                    h.update(b"T");
+                    h.update(dest.as_os_str().as_encoded_bytes());
+                    walk(&mut h, host)?;
+                }
+                Entry::Link { path, target } => {
+                    h.update(b"L");
+                    h.update(path.as_os_str().as_encoded_bytes());
+                    h.update(target.as_os_str().as_encoded_bytes());
+                }
+            }
+        }
+        Ok(hex(&h.finalize()[..12]))
     }
 }
 

@@ -90,6 +90,10 @@ pub fn bin(name: &str) -> PathBuf {
 }
 
 pub fn closure() -> HostClosure {
+    closure_with(false)
+}
+
+pub fn closure_with(x11_probe: bool) -> HostClosure {
     let mut c = HostClosure::new()
         .binary("/usr/bin/Xvfb", "/usr/bin/Xvfb")
         .binary("/usr/bin/xkbcomp", "/usr/bin/xkbcomp")
@@ -101,7 +105,7 @@ pub fn closure() -> HostClosure {
         )
         .binary(env!("CARGO_BIN_EXE_oci-probe"), PROBE);
     // The gateway's X11 test client, when the end-to-end test needs it.
-    if std::env::var("COMPUTER_OCI_WITH_X11_PROBE").is_ok() {
+    if x11_probe {
         c = c.binary(bin("computer-probe"), "/usr/libexec/computer-probe");
     }
     c
@@ -120,6 +124,13 @@ pub fn config(base: &Path) -> OciConfig {
     let mut cfg = OciConfig::new(base.to_path_buf(), Arc::new(closure()));
     cfg.rootfs_cache = Some(rootfs_cache());
     // Tests read what the probe writes from the host side.
+    cfg.scratch = ScratchKind::HostDir;
+    cfg
+}
+
+pub fn config_with_x11_probe(base: &Path) -> OciConfig {
+    let mut cfg = OciConfig::new(base.to_path_buf(), Arc::new(closure_with(true)));
+    cfg.rootfs_cache = Some(rootfs_cache());
     cfg.scratch = ScratchKind::HostDir;
     cfg
 }
