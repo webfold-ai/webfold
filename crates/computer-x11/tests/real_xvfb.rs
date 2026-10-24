@@ -225,7 +225,14 @@ fn damage_reports_changes_and_polling_fallback_reports_unknown() {
     let root = conn.setup().roots[sn].root;
     let mut frames = X11Frames::connect(fx.xvfb.addr(), true).unwrap();
     assert!(frames.has_damage(), "Xvfb has the DAMAGE extension");
+    // DAMAGE reports only what is new relative to the server-side region that is still pending
+    // (initially the whole screen), and `damage()` empties that region with a request that is
+    // not waited for. The window below is created on another connection, and the server does
+    // not order requests across connections, so without a round trip here the map can be
+    // handled before the subtract; its damage is then merged into the pending region and
+    // cleared without an event. Wait for the subtract to be handled first.
     let _ = frames.damage().unwrap();
+    frames.size().unwrap();
     let win = window(
         &conn,
         root,
@@ -285,6 +292,36 @@ fn damage_reports_changes_and_polling_fallback_reports_unknown() {
     let mut polling = X11Frames::connect(fx.xvfb.addr(), false).unwrap();
     assert!(!polling.has_damage());
     assert_eq!(polling.damage().unwrap(), Damage::Unknown);
+}
+
+#[test]
+fn a_change_merged_into_the_pending_region_is_still_seen_by_the_next_grab() {
+    // The first `damage()` on a fresh connection reports the whole screen. A change that the
+    // server handles while that region is still pending adds no event of its own and is cleared
+    // by the subtract, so correctness rests on the caller grabbing after `damage()` returns.
+    let fx = fixture();
+    let (conn, sn) = fx.xvfb.addr().connect().unwrap();
+    let root = conn.setup().roots[sn].root;
+    let mut frames = X11Frames::connect(fx.xvfb.addr(), true).unwrap();
+    assert!(frames.has_damage());
+    let r = Rect {
+        x: 200,
+        y: 150,
+        w: 60,
+        h: 40,
+    };
+    window(&conn, root, r, 0x00ff_0000, EventMask::EXPOSURE);
+    let first = frames.damage().unwrap();
+    assert!(
+        matches!(&first, Damage::Rects(rs) if rs.iter().any(|d| d.x == 0 && d.y == 0 && d.w >= 640 && d.h >= 480)),
+        "{first:?}"
+    );
+    assert_eq!(frames.damage().unwrap(), Damage::None);
+    let px = frames.grab(r).unwrap();
+    assert!(
+        px.chunks_exact(4).all(|p| p[..3] == [0x00, 0x00, 0xff]),
+        "the grab after damage() must show the window"
+    );
 }
 
 // ---- input ---------------------------------------------------------------------------------

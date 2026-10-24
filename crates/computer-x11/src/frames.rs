@@ -115,6 +115,10 @@ impl FrameSource for X11Frames {
         Ok(reply.data)
     }
 
+    /// Reads the pending DAMAGE events and empties the server-side damage region. DAMAGE only
+    /// reports what is new relative to that region, so a change the server handles before the
+    /// subtract below gets no event of its own. It is not lost: it is already visible to any
+    /// `grab` issued after this call, which is how callers use the answer.
     fn damage(&mut self) -> Result<Damage, SourceError> {
         let Some(id) = self.damage else {
             return Ok(Damage::Unknown);
