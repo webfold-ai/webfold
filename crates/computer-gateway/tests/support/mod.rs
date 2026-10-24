@@ -129,6 +129,14 @@ impl Fixture {
         if let Some(a) = &audit {
             manager = manager.with_audit(a.factory());
         }
+        if let Some(w) = &cfg.warm_pool {
+            manager = manager
+                .with_pool(
+                    computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
+                        .class(computer_gateway::app::default_spec(&cfg.landlock), w.size),
+                )
+                .unwrap();
+        }
         let mgr = Arc::new(manager);
         let state = AppState::new(cfg.clone(), mgr.clone());
         let listener = server::bind(cfg.listen).await.unwrap();

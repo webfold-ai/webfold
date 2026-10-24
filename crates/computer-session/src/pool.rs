@@ -132,6 +132,8 @@ pub struct PoolStats {
     pub evicted: u64,
     /// Member creations that failed.
     pub refill_failures: u64,
+    /// Why the latest member creation failed.
+    pub last_error: Option<String>,
 }
 
 /// An unclaimed desktop.
@@ -360,6 +362,7 @@ impl Core {
                 }
                 Err(e) => {
                     r.pool.stats.refill_failures += 1;
+                    r.pool.stats.last_error = Some(e.clone());
                     if let Some(c) = r.pool.classes.get_mut(class) {
                         c.retry_after = Some(Instant::now() + RETRY_AFTER_FAILURE);
                     }

@@ -476,9 +476,17 @@ fn concurrent_claims_never_hand_one_desktop_to_two_tenants() {
     );
     let s = r.mgr.pool_stats().unwrap();
     assert_eq!(s.claimed, 6);
-    for c in &got {
-        assert_eq!(c.tenant().as_str().len() > 0, true);
-    }
+    let mut tenants: Vec<_> = got
+        .iter()
+        .map(|c| c.tenant().as_str().to_string())
+        .collect();
+    tenants.sort();
+    tenants.dedup();
+    assert_eq!(
+        tenants.len(),
+        n,
+        "each Computer belongs to its own claimant"
+    );
 }
 
 #[test]
