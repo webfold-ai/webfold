@@ -1040,6 +1040,7 @@ mod tests {
         assert!(r.contains("counter name denied reject with icmp type admin-prohibited"));
         assert!(r.contains("counter name denied drop\n\t}"));
         // Spoofed sources and IPv6 are dropped before any allow rule.
+        assert!(r.contains("ip saddr != 10.200.0.2 counter name denied drop"));
         let spoof = r.find("ip saddr != 10.200.0.2").unwrap();
         let allow_rule = r.find("ip daddr 198.51.100.0/24").unwrap();
         assert!(spoof < allow_rule);
