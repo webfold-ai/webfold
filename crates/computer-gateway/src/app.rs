@@ -221,7 +221,12 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
-    let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    // Exactly one credential: two Authorization headers are an ambiguity attack, not a request.
+    let mut all = headers.get_all(header::AUTHORIZATION).iter();
+    let (Some(first), None) = (all.next(), all.next()) else {
+        return None;
+    };
+    let v = first.to_str().ok()?;
     let t = v.strip_prefix("Bearer ")?;
     (t.len() <= MAX_TOKEN_LEN).then_some(t)
 }
@@ -257,7 +262,14 @@ async fn read_json<T: for<'de> Deserialize<'de> + Default>(
     if bytes.is_empty() {
         return Ok(T::default());
     }
-    serde_json::from_slice(&bytes).map_err(|_| err(StatusCode::BAD_REQUEST, "bad_json"))
+    // A body is a JSON object. serde would also build a struct from an array (`[true]`), which no
+    // client has a reason to send and a parser-differential attack would love.
+    let value: Value =
+        serde_json::from_slice(&bytes).map_err(|_| err(StatusCode::BAD_REQUEST, "bad_json"))?;
+    if !value.is_object() {
+        return Err(err(StatusCode::BAD_REQUEST, "bad_json"));
+    }
+    serde_json::from_value(value).map_err(|_| err(StatusCode::BAD_REQUEST, "bad_json"))
 }
 
 fn status_json(c: &Computer) -> Value {
