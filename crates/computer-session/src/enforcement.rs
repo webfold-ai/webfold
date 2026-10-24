@@ -82,6 +82,11 @@ pub enum GapCode {
     CgroupControllerMissing,
     /// A limit file could not be written or did not read back as written.
     CgroupWriteFailed,
+    /// The gateway cannot switch to another uid (it is not root and lacks `CAP_SETUID`,
+    /// `CAP_SETGID` or `CAP_CHOWN`), so the Computers share the gateway's uid.
+    UidSwitchUnavailable,
+    /// Every uid of the private range is in use.
+    UidRangeExhausted,
 }
 
 impl GapCode {
@@ -104,6 +109,8 @@ impl GapCode {
             Self::CgroupNotDelegated => "cgroup_not_delegated",
             Self::CgroupControllerMissing => "cgroup_controller_missing",
             Self::CgroupWriteFailed => "cgroup_write_failed",
+            Self::UidSwitchUnavailable => "uid_switch_unavailable",
+            Self::UidRangeExhausted => "uid_range_exhausted",
         }
     }
 }
@@ -329,6 +336,10 @@ pub struct EnforcementReport {
     pub seccomp: ControlReport,
     /// cgroup limits.
     pub cgroup: ControlReport,
+    /// A private uid and gid per Computer (process tier): what keeps one Computer's workloads
+    /// from connecting to another Computer's X socket, accessibility bus or files. Not counted in
+    /// the per-control metrics.
+    pub uid: ControlReport,
     /// What the decisions were based on.
     pub kernel: KernelFacts,
 }
@@ -341,6 +352,7 @@ impl EnforcementReport {
             landlock: ControlReport::not_reported(),
             seccomp: ControlReport::not_reported(),
             cgroup: ControlReport::not_reported(),
+            uid: ControlReport::not_reported(),
             kernel: KernelFacts::unknown(),
         }
     }
@@ -352,6 +364,20 @@ impl EnforcementReport {
             .iter()
             .chain(&self.seccomp.gaps)
             .chain(&self.cgroup.gaps)
+            .chain(&self.uid.gaps)
+    }
+
+    /// Whether one Computer's workloads are kept from connecting to another Computer's display and
+    /// accessibility bus sockets: `"enforced"` when each Computer has its own uid, `"partial"`
+    /// otherwise (the sockets are then protected by unguessable paths, the X cookie and Landlock's
+    /// view of the filesystem, but not by the kernel's permission check on `connect`).
+    #[must_use]
+    pub fn a11y_cross_computer_isolation(&self) -> &'static str {
+        match self.uid.state {
+            EnforcementState::Enforced => "enforced",
+            EnforcementState::NotReported => "not_reported",
+            _ => "partial",
+        }
     }
 
     /// True when something the operator wanted is not in force (a control turned off on
@@ -369,6 +395,8 @@ impl EnforcementReport {
             "landlock": self.landlock.to_json(),
             "seccomp": self.seccomp.to_json(),
             "cgroup": self.cgroup.to_json(),
+            "uid": self.uid.to_json(),
+            "a11y_cross_computer_isolation": self.a11y_cross_computer_isolation(),
             "not_enforced": self.not_enforced().map(gap_json).collect::<Vec<_>>(),
             "degraded": self.degraded(),
             "kernel": {
@@ -392,10 +420,11 @@ impl EnforcementReport {
             .map(|g| format!("{}:{}", g.control, g.code.as_str()))
             .collect();
         format!(
-            "landlock={} seccomp={} cgroup={} not_enforced={}",
+            "landlock={} seccomp={} cgroup={} uid={} not_enforced={}",
             self.landlock.state.as_str(),
             self.seccomp.state.as_str(),
             self.cgroup.state.as_str(),
+            self.uid.state.as_str(),
             if gaps.is_empty() {
                 "none".to_string()
             } else {
@@ -542,6 +571,7 @@ mod tests {
                 gaps: vec![],
             },
             cgroup: ControlReport::off("cgroup"),
+            uid: ControlReport::off("uid_isolation"),
             kernel: KernelFacts::unknown(),
         }
     }
@@ -581,7 +611,8 @@ mod tests {
         let mut r = report(ControlReport::off("landlock"));
         r.cgroup = ControlReport::off("cgroup");
         assert!(!r.degraded());
-        assert_eq!(r.not_enforced().count(), 2);
+        // landlock, cgroup and the uid control (off in this report) are each listed.
+        assert_eq!(r.not_enforced().count(), 3);
         assert!(r.log_line().contains("landlock:disabled_by_policy"));
     }
 

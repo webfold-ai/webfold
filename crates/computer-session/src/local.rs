@@ -12,7 +12,8 @@
 use crate::backend::*;
 use crate::cgroup::{self, CgFs, Cgroup, CgroupHost, RealFs};
 use crate::enforcement::{
-    hardening_metrics, ControlReport, EnforceMode, EnforcementReport, HardeningRefusal, KernelFacts,
+    hardening_metrics, ControlReport, EnforceMode, EnforcementReport, EnforcementState, GapCode,
+    HardeningRefusal, KernelFacts, NotEnforced,
 };
 use crate::harden::{install, ChildPolicy, Rlimit};
 use crate::ids::ComputerId;
@@ -74,6 +75,14 @@ pub struct LocalConfig {
     pub probe: Arc<dyn KernelProbe>,
     /// Where the cgroup facts are read from, and an optional delegated parent cgroup (v2).
     pub cgroup_host: CgroupHost,
+    /// First uid (and gid) of the private range Computers draw from when
+    /// [`Hardening::private_uid`] is on. Pick a range nothing else on the host uses.
+    pub uid_base: u32,
+    /// How many Computers may hold a uid at once.
+    pub uid_slots: u32,
+    /// Whether this process may run children under other uids. `None` asks the process (root, or
+    /// the needed capabilities); tests script the answer with `Some(Err(reason))`.
+    pub uid_switch: Option<Result<(), String>>,
 }
 
 impl LocalConfig {
@@ -88,7 +97,88 @@ impl LocalConfig {
             start_timeout: Duration::from_secs(15),
             probe: Arc::new(SystemProbe::default()),
             cgroup_host: CgroupHost::default(),
+            uid_base: 0x5000_0000,
+            uid_slots: 4096,
+            uid_switch: None,
         }
+    }
+}
+
+/// Capabilities the gateway needs to run Computers under other uids: change uid and gid, hand
+/// files over, and keep reading them afterwards (the Computer's directories are 0700 its own).
+const UID_CAPS: &[(u32, &str)] = &[
+    (0, "CAP_CHOWN"),
+    (1, "CAP_DAC_OVERRIDE"),
+    (3, "CAP_FOWNER"),
+    (6, "CAP_SETGID"),
+    (7, "CAP_SETUID"),
+];
+
+/// `Ok` when this process can run children under other uids.
+fn can_switch_uid() -> Result<(), String> {
+    let status = fs::read_to_string("/proc/self/status")
+        .map_err(|e| format!("cannot read /proc/self/status: {e}"))?;
+    let eff = status
+        .lines()
+        .find_map(|l| l.strip_prefix("CapEff:"))
+        .and_then(|v| u64::from_str_radix(v.trim(), 16).ok())
+        .ok_or_else(|| "cannot read the effective capabilities".to_string())?;
+    let missing: Vec<&str> = UID_CAPS
+        .iter()
+        .filter(|(bit, _)| eff & (1u64 << bit) == 0)
+        .map(|(_, n)| *n)
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the gateway (uid {}) lacks {}",
+            rustix::process::geteuid().as_raw(),
+            missing.join(", ")
+        ))
+    }
+}
+
+/// The uids currently handed out, shared by every Computer of one backend.
+#[derive(Default)]
+struct UidPool {
+    used: std::sync::Mutex<std::collections::BTreeSet<u32>>,
+}
+
+/// One Computer's uid; returned to the pool when dropped.
+struct UidLease {
+    pool: Arc<UidPool>,
+    slot: u32,
+    uid: u32,
+}
+
+impl Drop for UidLease {
+    fn drop(&mut self) {
+        self.pool
+            .used
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.slot);
+    }
+}
+
+impl UidPool {
+    fn lease(self: &Arc<Self>, base: u32, slots: u32) -> Option<UidLease> {
+        let mut used = self.used.lock().unwrap_or_else(|p| p.into_inner());
+        // Start somewhere different each time so a uid is not reused at once by the next
+        // Computer: leftovers of the last owner (a straggler process) would then be its neighbour's.
+        let start = (std::process::id().wrapping_add(used.len() as u32))
+            .wrapping_mul(2_654_435_761)
+            % slots.max(1);
+        let slot = (0..slots)
+            .map(|i| (start + i) % slots)
+            .find(|s| !used.contains(s))?;
+        used.insert(slot);
+        Some(UidLease {
+            pool: self.clone(),
+            slot,
+            uid: base + slot,
+        })
     }
 }
 
@@ -96,6 +186,7 @@ impl LocalConfig {
 pub struct LocalXvfbBackend {
     cfg: LocalConfig,
     cgroup_fs: Arc<dyn CgFs>,
+    uids: Arc<UidPool>,
 }
 
 impl LocalXvfbBackend {
@@ -111,7 +202,9 @@ impl LocalXvfbBackend {
             })?;
         let md = fs::metadata(&cfg.base_dir)
             .map_err(|e| BackendError::Failed(format!("{}: {e}", cfg.base_dir.display())))?;
-        if md.permissions().mode() & 0o077 != 0 {
+        // Others may pass through (`--x`, which Computers with their own uid need to reach their
+        // directory) but not list or read.
+        if md.permissions().mode() & 0o066 != 0 {
             return Err(BackendError::Failed(format!(
                 "{} must not be accessible to group or others",
                 cfg.base_dir.display()
@@ -126,6 +219,7 @@ impl LocalXvfbBackend {
         Ok(Self {
             cfg,
             cgroup_fs: Arc::new(RealFs),
+            uids: Arc::default(),
         })
     }
 
@@ -156,6 +250,54 @@ impl LocalXvfbBackend {
                 Err(refused(HardeningRefusal { gaps }))
             }
         }
+    }
+
+    /// Decides whether this Computer gets a uid of its own, before anything is created.
+    fn decide_uid(&self, h: &Hardening) -> Result<(Option<UidLease>, ControlReport), BackendError> {
+        let mode = match h.private_uid {
+            PrivateUid::Off => return Ok((None, ControlReport::off("uid_isolation"))),
+            PrivateUid::BestEffort => EnforceMode::BestEffort,
+            PrivateUid::Required => EnforceMode::Required,
+        };
+        let gap = |code: GapCode, detail: String| NotEnforced::new("uid_isolation", code, detail);
+        let supported = match &self.cfg.uid_switch {
+            Some(answer) => answer.clone(),
+            None => can_switch_uid(),
+        };
+        let problem = match supported {
+            Err(why) => Some(gap(GapCode::UidSwitchUnavailable, why)),
+            Ok(()) => match self.uids.lease(self.cfg.uid_base, self.cfg.uid_slots) {
+                Some(lease) => {
+                    let report = ControlReport {
+                        mode,
+                        state: EnforcementState::Enforced,
+                        enforced: vec![format!("uid={}", lease.uid), format!("gid={}", lease.uid)],
+                        gaps: Vec::new(),
+                    };
+                    return Ok((Some(lease), report));
+                }
+                None => Some(gap(
+                    GapCode::UidRangeExhausted,
+                    format!(
+                        "all {} uids of the private range are in use",
+                        self.cfg.uid_slots
+                    ),
+                )),
+            },
+        };
+        let gap = problem.into_iter().collect::<Vec<_>>();
+        if mode == EnforceMode::Required {
+            return Err(refused(HardeningRefusal { gaps: gap }));
+        }
+        Ok((
+            None,
+            ControlReport {
+                mode,
+                state: EnforcementState::Unavailable,
+                enforced: Vec::new(),
+                gaps: gap,
+            },
+        ))
     }
 
     /// Kills and removes sessions left behind by a gateway that died without cleaning up. A
@@ -203,6 +345,15 @@ impl LocalXvfbBackend {
         }
         removed
     }
+}
+
+fn chown_path(p: &Path, uid: u32, gid: u32) -> Result<(), BackendError> {
+    rustix::fs::chown(
+        p,
+        Some(rustix::fs::Uid::from_raw(uid)),
+        Some(rustix::fs::Gid::from_raw(gid)),
+    )
+    .map_err(|e| BackendError::Failed(format!("chown {}: {e}", p.display())))
 }
 
 /// Start time (clock ticks since boot) of a process, from `/proc/<pid>/stat`.
@@ -266,6 +417,7 @@ impl ComputerBackend for LocalXvfbBackend {
         spec.validate()?;
         let mut ph = crate::Stopwatch::new();
         let confinement = self.preflight(&spec.hardening)?;
+        let (lease, uid_report) = self.decide_uid(&spec.hardening)?;
         ph.mark("preflight");
         let cg = cgroup::setup(
             &spec.hardening.cgroup,
@@ -280,6 +432,7 @@ impl ComputerBackend for LocalXvfbBackend {
             landlock: confinement.landlock_report.clone(),
             seccomp: confinement.seccomp_report.clone(),
             cgroup: cg.report,
+            uid: uid_report,
             kernel: KernelFacts::from_caps(&confinement.caps, cg.layout),
         };
         let destroy_cgroup = |c: &Option<Arc<Cgroup>>| {
@@ -294,6 +447,7 @@ impl ComputerBackend for LocalXvfbBackend {
                 .create(p)
                 .map_err(|e| BackendError::Failed(format!("cannot create {}: {e}", p.display())))
         };
+        let identity = lease.as_ref().map(|l| (l.uid, l.uid));
         if let Err(e) = mk(&dir) {
             destroy_cgroup(&cgroup);
             return Err(e);
@@ -301,6 +455,15 @@ impl ComputerBackend for LocalXvfbBackend {
         let result = (|| {
             mk(&dir.join("home"))?;
             mk(&dir.join("tmp"))?;
+            if let Some((uid, gid)) = identity {
+                // The Computer's own directories belong to its uid and nobody else may enter; the
+                // base directory is passable (`--x`) so that uid can reach them.
+                fs::set_permissions(&self.cfg.base_dir, fs::Permissions::from_mode(0o711))
+                    .map_err(|e| BackendError::Failed(format!("base directory: {e}")))?;
+                for p in [dir.clone(), dir.join("home"), dir.join("tmp")] {
+                    chown_path(&p, uid, gid)?;
+                }
+            }
             ph.mark("dirs");
             let mut o = XvfbOptions::new(dir.clone());
             o.width = spec.width;
@@ -310,6 +473,7 @@ impl ComputerBackend for LocalXvfbBackend {
             o.socket_dir = self.cfg.socket_dir.clone();
             o.display_range = self.cfg.display_range.clone();
             o.start_timeout = self.cfg.start_timeout;
+            o.owner = identity;
             let xvfb_seccomp = confinement.seccomp.clone();
             let xvfb_procs = cgroup.as_ref().map(|c| c.procs());
             o.configure = Some(std::sync::Arc::new(move |cmd: &mut Command| {
@@ -320,6 +484,7 @@ impl ComputerBackend for LocalXvfbBackend {
                         landlock: None,
                         seccomp: xvfb_seccomp.clone(),
                         cgroup_procs: xvfb_procs.clone(),
+                        identity,
                     },
                 );
             }));
@@ -343,6 +508,8 @@ impl ComputerBackend for LocalXvfbBackend {
                 cgroup: cgroup.clone(),
                 report: report.clone(),
                 timings: None,
+                identity,
+                _lease: lease,
             };
             inst.write_pids()?;
             ph.mark("pids_file");
@@ -403,6 +570,9 @@ struct LocalInstance {
     cgroup: Option<Arc<Cgroup>>,
     report: EnforcementReport,
     timings: Option<crate::CreateTimings>,
+    /// The Computer's private uid and gid, when it has one.
+    identity: Option<(u32, u32)>,
+    _lease: Option<UidLease>,
 }
 
 impl LocalInstance {
@@ -493,6 +663,10 @@ impl Instance for LocalInstance {
         Some(self.xvfb.addr().clone())
     }
 
+    fn identity(&self) -> Option<(u32, u32)> {
+        self.identity
+    }
+
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError> {
         spec.validate()?;
         if self.destroyed {
@@ -534,6 +708,7 @@ impl Instance for LocalInstance {
                 landlock: self.landlock_rules(spec)?,
                 seccomp: self.seccomp.clone(),
                 cgroup_procs: self.cgroup.as_ref().map(|c| c.procs()),
+                identity: self.identity,
             },
         );
         let child = cmd.spawn().map_err(|e| {

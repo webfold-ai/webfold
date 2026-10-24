@@ -120,6 +120,24 @@ pub struct Hardening {
     /// is shared by every Computer on the host, so a file is only as private as its random name:
     /// grant this to Computers that run a compositor, not by default.
     pub extra_shm_dirs: Vec<PathBuf>,
+    /// Run the Computer's processes (display, accessibility bus, workloads) under a uid and gid of
+    /// their own, taken from a private range. This is what makes the kernel refuse a `connect` to
+    /// another Computer's unix sockets (Landlock does not mediate unix-socket connects) and gives
+    /// `RLIMIT_NPROC` a per-Computer meaning. Needs a gateway that is root (or holds `CAP_SETUID`,
+    /// `CAP_SETGID`, `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_FOWNER`). `BestEffort` falls back to
+    /// the gateway's uid and reports `uid_isolation` as unavailable; `Required` refuses.
+    pub private_uid: PrivateUid,
+}
+
+/// See [`Hardening::private_uid`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrivateUid {
+    /// Share the gateway's uid.
+    Off,
+    /// Use a private uid when the host allows it, otherwise report why not.
+    BestEffort,
+    /// Refuse to create the Computer without one.
+    Required,
 }
 
 impl Default for Hardening {
@@ -131,6 +149,7 @@ impl Default for Hardening {
             extra_read_paths: Vec::new(),
             extra_exec_paths: Vec::new(),
             extra_shm_dirs: Vec::new(),
+            private_uid: PrivateUid::BestEffort,
         }
     }
 }
@@ -360,6 +379,11 @@ pub trait Instance: Send {
 
     /// X11 address and cookie, when the backend is X11-based (for in-process agent actuators).
     fn x11_addr(&self) -> Option<DisplayAddr>;
+
+    /// The uid and gid the Computer's processes run as, when it has a private one.
+    fn identity(&self) -> Option<(u32, u32)> {
+        None
+    }
 
     /// Address of the Computer's private accessibility bus (`unix:path=…`), when it has one.
     fn a11y_address(&self) -> Option<String> {

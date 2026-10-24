@@ -58,8 +58,8 @@ pub mod a11y;
 pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
-    LandlockMode, LandlockStatus, Limits, Terminator, WindowManager, WorkloadId, WorkloadSpec,
-    WorkloadStatus, MAX_WORKLOADS,
+    LandlockMode, LandlockStatus, Limits, PrivateUid, Terminator, WindowManager, WorkloadId,
+    WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,

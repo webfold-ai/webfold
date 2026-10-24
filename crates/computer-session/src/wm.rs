@@ -186,6 +186,14 @@ impl<B: ComputerBackend> WmBackend<B> {
         std::fs::create_dir_all(&runtime).map_err(|e| fail("runtime directory", e))?;
         std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700))
             .map_err(|e| fail("runtime directory", e))?;
+        if let Some((uid, gid)) = inst.identity() {
+            rustix::fs::chown(
+                &runtime,
+                Some(rustix::fs::Uid::from_raw(uid)),
+                Some(rustix::fs::Gid::from_raw(gid)),
+            )
+            .map_err(|e| fail("runtime directory owner", e.into()))?;
+        }
         let mut w = WorkloadSpec::new(
             self.cfg
                 .sway

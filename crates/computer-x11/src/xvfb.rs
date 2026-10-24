@@ -42,6 +42,10 @@ pub struct XvfbOptions {
     /// Clients that need GL fall back to their own software rendering; pass an empty list to get
     /// GLX back.
     pub extra_args: Vec<String>,
+    /// The uid and gid the server runs as (set by `configure`). The Xauthority file is handed to
+    /// that user, and the unix socket, which X creates world-accessible in a directory shared by
+    /// every display, is restricted to it, so only that user can `connect` to it.
+    pub owner: Option<(u32, u32)>,
 }
 
 /// The default [`XvfbOptions::extra_args`].
@@ -62,6 +66,7 @@ impl XvfbOptions {
             start_timeout: Duration::from_secs(15),
             configure: None,
             extra_args: default_extra_args(),
+            owner: None,
         }
     }
 }
@@ -125,11 +130,29 @@ impl XvfbServer {
             // A fresh auth file for every attempt: the entry names the display number.
             let _ = std::fs::remove_file(&auth_path);
             write_xauthority(&auth_path, number, &cookie)?;
+            if let Some((uid, gid)) = opts.owner {
+                rustix::fs::chown(
+                    &auth_path,
+                    Some(rustix::fs::Uid::from_raw(uid)),
+                    Some(rustix::fs::Gid::from_raw(gid)),
+                )
+                .map_err(|e| X11Error::Setup(format!("Xauthority owner: {e}")))?;
+            }
             let mut cmd = Command::new(&opts.xvfb);
             cmd.arg(format!(":{number}"))
                 .args(["-screen", "0"])
                 .arg(format!("{}x{}x24", opts.width, opts.height))
-                .args(["-nolisten", "tcp", "-noreset", "-auth"])
+                // No tcp, and no abstract socket either (`local`): an abstract socket has no
+                // file permissions, so any process in the network namespace could connect to it.
+                // Clients fall back to the socket file.
+                .args([
+                    "-nolisten",
+                    "tcp",
+                    "-nolisten",
+                    "local",
+                    "-noreset",
+                    "-auth",
+                ])
                 .arg(&auth_path)
                 .args(&opts.extra_args)
                 .stdin(Stdio::null())
@@ -164,6 +187,11 @@ impl XvfbServer {
             };
             match waited {
                 Ok(()) => {
+                    if let Some((uid, gid)) = opts.owner {
+                        // X made the socket 0777; only its owner may connect from now on. The
+                        // cookie still guards the window before this runs.
+                        restrict_socket(&sock, uid, gid)?;
+                    }
                     return Ok(XvfbServer {
                         child: Some(child),
                         addr,
@@ -245,6 +273,17 @@ impl Drop for XvfbServer {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+fn restrict_socket(sock: &std::path::Path, uid: u32, gid: u32) -> Result<(), X11Error> {
+    let fail = |e: &dyn std::fmt::Display| X11Error::Setup(format!("display socket: {e}"));
+    rustix::fs::chown(
+        sock,
+        Some(rustix::fs::Uid::from_raw(uid)),
+        Some(rustix::fs::Gid::from_raw(gid)),
+    )
+    .map_err(|e| fail(&e))?;
+    std::fs::set_permissions(sock, std::fs::Permissions::from_mode(0o700)).map_err(|e| fail(&e))
 }
 
 /// SIGTERM the group, wait briefly, SIGKILL the group, reap, remove leftovers.
