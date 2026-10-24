@@ -241,7 +241,7 @@ fn chunked_bodies_and_oversized_bodies_are_refused_as_upstream_errors() {
         Err(FetchError::Upstream(_))
     ));
     let mut big = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
-    big.extend(std::iter::repeat(b'x').take(2000));
+    big.extend(std::iter::repeat_n(b'x', 2000));
     let (e, _, _) = svc(&["93.184.216.34"], &big);
     assert!(matches!(
         e.fetch("http://api.example.com/"),

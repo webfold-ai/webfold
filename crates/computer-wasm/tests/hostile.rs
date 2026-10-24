@@ -250,7 +250,7 @@ fn an_oversized_module_is_refused_before_it_is_compiled() {
     bytes.push(0);
     bytes.push(0xff);
     bytes.push(0x0f);
-    bytes.extend(std::iter::repeat(0u8).take(2048));
+    bytes.extend(std::iter::repeat_n(0u8, 2048));
     assert!(bytes.len() > 1024);
     let before = b.engine().compiles();
     assert!(b.engine().put(&bytes).is_err());
