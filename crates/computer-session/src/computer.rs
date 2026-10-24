@@ -291,6 +291,8 @@ impl Computer {
         };
         // The record of a Computer's existence is durable (and anchored) before anyone can use it.
         if let Err(e) = core.flush_audit(Flush::Transition) {
+            // Nothing was handed out yet: tear the desktop down again rather than leak it.
+            core.instance.destroy();
             return Err(ComputerError::Audit(e.to_string()));
         }
         Ok(Computer {

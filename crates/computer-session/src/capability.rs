@@ -555,4 +555,78 @@ mod tests {
         assert_eq!(s.verify(&a.token, &c, &t, 1), Err(TokenError::Revoked));
         assert_eq!(s.verify(&b.token, &c, &t, 1), Err(TokenError::Revoked));
     }
+
+    #[test]
+    fn revocation_is_idempotent_and_revoked_tokens_stay_listed_until_expiry() {
+        let (c, t) = ids();
+        let mut s = TokenStore::new(8, 3_600_000);
+        let m = s.mint(&c, &t, Scope::Agent, 1000, 0).unwrap();
+        assert_eq!(s.revoke_outcome(&m.id, 10), RevokeOutcome::Revoked);
+        assert_eq!(s.revoke_outcome(&m.id, 11), RevokeOutcome::AlreadyRevoked);
+        assert_eq!(
+            s.revoke_outcome("0000000000000000", 11),
+            RevokeOutcome::Unknown
+        );
+        assert_eq!(s.verify(&m.token, &c, &t, 12), Err(TokenError::Revoked));
+        // A later mint purges, but a revoked token is kept (marked) until it would have expired.
+        s.mint(&c, &t, Scope::View, 1000, 20).unwrap();
+        let list = s.list(30);
+        assert_eq!(list.len(), 2);
+        assert!(list
+            .iter()
+            .any(|i| i.id == m.id && i.revoked && i.scope == Scope::Agent));
+        assert_eq!(
+            s.revoke_outcome(&m.id, 1_001),
+            RevokeOutcome::AlreadyRevoked,
+            "expired counts as dead"
+        );
+        assert_eq!(s.list(1_001).iter().filter(|i| i.id == m.id).count(), 0);
+    }
+
+    #[test]
+    fn revoked_tokens_do_not_count_against_the_live_limit_but_tombstones_are_capped() {
+        let (c, t) = ids();
+        let mut s = TokenStore::new(2, 3_600_000);
+        let a = s.mint(&c, &t, Scope::View, 100_000, 0).unwrap();
+        let b = s.mint(&c, &t, Scope::View, 100_000, 0).unwrap();
+        assert_eq!(
+            s.mint(&c, &t, Scope::View, 100_000, 1).unwrap_err(),
+            TokenError::TooMany
+        );
+        s.revoke(&a.id);
+        let third = s.mint(&c, &t, Scope::View, 100_000, 2).unwrap();
+        s.revoke(&third.id);
+        // Churn: the table never exceeds 4 x the live limit.
+        for i in 0..50u64 {
+            let m = s.mint(&c, &t, Scope::View, 100_000, 3 + i).unwrap();
+            s.revoke(&m.id);
+        }
+        assert!(s.len() <= 2 * 4 + 1, "{}", s.len());
+        assert_eq!(s.live_count(100), 1);
+        assert!(s.verify(&b.token, &c, &t, 100).is_ok());
+    }
+
+    #[test]
+    fn revoke_all_except_spares_only_the_named_and_lists_what_it_revoked() {
+        let (c, t) = ids();
+        let mut s = TokenStore::new(8, 3_600_000);
+        let keep = s.mint(&c, &t, Scope::Operator, 1000, 0).unwrap();
+        let a = s.mint(&c, &t, Scope::View, 1000, 0).unwrap();
+        let b = s.mint(&c, &t, Scope::Agent, 1000, 0).unwrap();
+        let mut got = s.revoke_all_except(&[keep.id.as_str()], 5);
+        got.sort();
+        let mut want = vec![a.id.clone(), b.id.clone()];
+        want.sort();
+        assert_eq!(got, want);
+        assert!(s.revoke_all_except(&[keep.id.as_str()], 5).is_empty());
+        assert!(s.verify(&keep.token, &c, &t, 5).is_ok());
+    }
+
+    #[test]
+    fn the_agent_scope_parses_and_is_distinct() {
+        assert_eq!(Scope::parse("agent"), Some(Scope::Agent));
+        assert_eq!(Scope::Agent.as_str(), "agent");
+        assert_ne!(Scope::Agent, Scope::Operator);
+        assert_eq!(Scope::parse("Agent"), None);
+    }
 }
