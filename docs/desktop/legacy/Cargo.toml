@@ -6,6 +6,7 @@ members = [
     "crates/mobile-perception",
     "crates/mobile-action",
     "crates/computer-android",
+    "crates/computer-adb",
     "crates/atspi-perception",
     "crates/atspi-controls",
     "crates/uinput-action",

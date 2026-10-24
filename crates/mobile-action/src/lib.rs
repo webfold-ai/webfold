@@ -226,8 +226,7 @@ impl<'a> Actor<'a> {
     /// Presses a navigation key (down, then up).
     pub fn press(&mut self, key: NavKey) -> Report {
         let code = key.keycode();
-        let mut delivered = 0;
-        for down in [true, false] {
+        for (delivered, down) in [true, false].into_iter().enumerate() {
             let o = self.key_event(&KeyEvent::Keycode { code, down });
             if o != Outcome::Completed {
                 // A key left down must come up.
@@ -238,7 +237,6 @@ impl<'a> Actor<'a> {
                     outcome: o,
                 };
             }
-            delivered += 1;
         }
         Report {
             frames_delivered: 2,

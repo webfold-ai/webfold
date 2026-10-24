@@ -456,6 +456,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer-adb"
+version = "0.1.0"
+dependencies = [
+ "computer-mobile-core",
+ "tempfile",
+]
+
+[[package]]
 name = "computer-android"
 version = "0.1.0"
 dependencies = [
