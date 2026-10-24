@@ -10,10 +10,11 @@ pub const TILE: usize = 64;
 /// Palette sizes above this are not attempted (they would not pay for themselves per tile).
 const MAX_PALETTE: usize = 16;
 
-/// A ZRLE encoder. Holds the connection-long zlib compressor.
+/// A ZRLE encoder. Holds the connection-long zlib compressor and the buffers it reuses.
 pub struct ZrleEncoder {
     z: Compress,
     scratch: Vec<u8>,
+    tile: Vec<u32>,
 }
 
 impl ZrleEncoder {
@@ -22,6 +23,7 @@ impl ZrleEncoder {
         Self {
             z: Compress::new(Compression::new(1), true),
             scratch: Vec::new(),
+            tile: Vec::with_capacity(TILE * TILE),
         }
     }
 
@@ -38,6 +40,26 @@ impl ZrleEncoder {
         if src.len() != w * h * 4 {
             return Err(RfbError::Protocol("ZRLE region size mismatch".into()));
         }
+        self.encode_rect_strided(fmt, src, w * 4, 0, 0, w, h, out)
+    }
+
+    /// Like [`ZrleEncoder::encode_rect`] for the `w` x `h` rectangle at `(x, y)` inside a larger
+    /// buffer whose rows are `stride` bytes apart, so a caller need not copy the rectangle out.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_rect_strided(
+        &mut self,
+        fmt: &PixelFormat,
+        src: &[u8],
+        stride: usize,
+        x: usize,
+        y: usize,
+        w: usize,
+        h: usize,
+        out: &mut Vec<u8>,
+    ) -> Result<(), RfbError> {
+        if w == 0 || h == 0 || src.len() < (y + h - 1) * stride + (x + w) * 4 {
+            return Err(RfbError::Protocol("ZRLE region outside the buffer".into()));
+        }
         self.scratch.clear();
         let mut ty = 0;
         while ty < h {
@@ -45,7 +67,18 @@ impl ZrleEncoder {
             let mut tx = 0;
             while tx < w {
                 let tw = (w - tx).min(TILE);
-                encode_tile(fmt, src, w, tx, ty, tw, th, &mut self.scratch);
+                self.tile.clear();
+                for row in 0..th {
+                    let o = (y + ty + row) * stride + (x + tx) * 4;
+                    let line = src
+                        .get(o..o + tw * 4)
+                        .ok_or_else(|| RfbError::Protocol("ZRLE tile outside the buffer".into()))?;
+                    self.tile.extend(
+                        line.chunks_exact(4)
+                            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], 0])),
+                    );
+                }
+                encode_tile(fmt, &self.tile, tw, th, &mut self.scratch);
                 tx += TILE;
             }
             ty += TILE;
@@ -86,11 +119,6 @@ fn deflate_sync(z: &mut Compress, input: &[u8], out: &mut Vec<u8>) -> Result<(),
     }
 }
 
-fn pixel_at(src: &[u8], w: usize, x: usize, y: usize) -> [u8; 3] {
-    let i = (y * w + x) * 4;
-    [src[i], src[i + 1], src[i + 2]]
-}
-
 fn run_len_bytes(len: usize) -> usize {
     (len - 1) / 255 + 1
 }
@@ -104,98 +132,91 @@ fn push_run_len(out: &mut Vec<u8>, len: usize) {
     out.push(rest as u8);
 }
 
-#[allow(clippy::too_many_arguments)]
-fn encode_tile(
-    fmt: &PixelFormat,
-    src: &[u8],
-    stride_px: usize,
-    tx: usize,
-    ty: usize,
-    tw: usize,
-    th: usize,
-    out: &mut Vec<u8>,
-) {
-    // Gather the tile's pixels, its palette (capped) and its runs.
-    let mut px: Vec<[u8; 3]> = Vec::with_capacity(tw * th);
-    for y in 0..th {
-        for x in 0..tw {
-            px.push(pixel_at(src, stride_px, tx + x, ty + y));
+#[inline]
+fn push_px(fmt: &PixelFormat, out: &mut Vec<u8>, p: u32) {
+    fmt.push_cpixel(out, p as u8, (p >> 8) as u8, (p >> 16) as u8);
+}
+
+/// Calls `f(start, length)` for each run of equal pixels in `px`, in order.
+#[inline]
+fn for_each_run(px: &[u32], mut f: impl FnMut(usize, usize)) {
+    let n = px.len();
+    let mut i = 0;
+    while i < n {
+        let first = px[i];
+        let mut j = i + 1;
+        while j < n && px[j] == first {
+            j += 1;
         }
+        f(i, j - i);
+        i = j;
     }
-    let mut palette: Vec<[u8; 3]> = Vec::new();
+}
+
+/// Encodes one tile whose pixels (`0x00RRGGBB`-style, `B` in the low byte) are `px`, row-major,
+/// `tw` x `th`. The choice among raw, solid, packed palette, plain RLE and palette RLE is the
+/// smallest encoding, as before; only the work to find it changed (no allocation, one pass for the
+/// palette and one for the run sizes).
+fn encode_tile(fmt: &PixelFormat, px: &[u32], tw: usize, th: usize, out: &mut Vec<u8>) {
+    let mut palette = [0u32; MAX_PALETTE];
+    let mut k = 0usize;
     let mut too_many = false;
-    for p in &px {
-        if !palette.contains(p) {
-            if palette.len() == MAX_PALETTE {
-                too_many = true;
-                break;
+    'scan: for &p in px {
+        for c in &palette[..k] {
+            if *c == p {
+                continue 'scan;
             }
-            palette.push(*p);
         }
+        if k == MAX_PALETTE {
+            too_many = true;
+            break;
+        }
+        palette[k] = p;
+        k += 1;
     }
     let n = px.len();
     let cp = 3usize;
 
-    if !too_many && palette.len() == 1 {
+    if !too_many && k == 1 {
         out.push(1);
-        fmt.push_cpixel(out, palette[0][0], palette[0][1], palette[0][2]);
+        push_px(fmt, out, palette[0]);
         return;
     }
 
-    // Runs of equal pixels over the tile in row-major order.
-    let mut runs: Vec<(usize, usize)> = Vec::new(); // (start index, length)
-    let mut i = 0;
-    while i < n {
-        let mut j = i + 1;
-        while j < n && px[j] == px[i] {
-            j += 1;
-        }
-        runs.push((i, j - i));
-        i = j;
-    }
-
+    let mut plain_rle_size = 1usize;
+    let mut palette_rle_size = 1 + k * cp;
+    for_each_run(px, |_, l| {
+        plain_rle_size += cp + run_len_bytes(l);
+        palette_rle_size += if l == 1 { 1 } else { 1 + run_len_bytes(l) };
+    });
     let raw_size = 1 + n * cp;
-    let plain_rle_size = 1 + runs
-        .iter()
-        .map(|&(_, l)| cp + run_len_bytes(l))
-        .sum::<usize>();
     let (packed_size, palette_rle_size, bits) = if too_many {
         (usize::MAX, usize::MAX, 0)
     } else {
-        let k = palette.len();
         let bits = match k {
             2 => 1,
             3..=4 => 2,
             _ => 4,
         };
         let row_bytes = (tw * bits).div_ceil(8);
-        let packed = 1 + k * cp + row_bytes * th;
-        let prle = 1
-            + k * cp
-            + runs
-                .iter()
-                .map(|&(_, l)| if l == 1 { 1 } else { 1 + run_len_bytes(l) })
-                .sum::<usize>();
-        (packed, prle, bits)
+        (1 + k * cp + row_bytes * th, palette_rle_size, bits)
     };
 
     let best = raw_size
         .min(plain_rle_size)
         .min(packed_size)
         .min(palette_rle_size);
+    let index_of = |p: u32| palette[..k].iter().position(|c| *c == p).unwrap_or(0) as u8;
     if best == packed_size {
-        let k = palette.len();
         out.push(k as u8);
-        for c in &palette {
-            fmt.push_cpixel(out, c[0], c[1], c[2]);
+        for c in &palette[..k] {
+            push_px(fmt, out, *c);
         }
         for y in 0..th {
             let mut acc = 0u8;
             let mut nbits = 0usize;
             for x in 0..tw {
-                let p = px[y * tw + x];
-                let idx = palette.iter().position(|c| *c == p).unwrap_or(0) as u8;
-                acc = (acc << bits) | idx;
+                acc = (acc << bits) | index_of(px[y * tw + x]);
                 nbits += bits;
                 if nbits == 8 {
                     out.push(acc);
@@ -208,30 +229,29 @@ fn encode_tile(
             }
         }
     } else if best == palette_rle_size {
-        out.push(128 + palette.len() as u8);
-        for c in &palette {
-            fmt.push_cpixel(out, c[0], c[1], c[2]);
+        out.push(128 + k as u8);
+        for c in &palette[..k] {
+            push_px(fmt, out, *c);
         }
-        for &(start, len) in &runs {
-            let idx = palette.iter().position(|c| *c == px[start]).unwrap_or(0) as u8;
+        for_each_run(px, |start, len| {
+            let idx = index_of(px[start]);
             if len == 1 {
                 out.push(idx);
             } else {
                 out.push(idx | 0x80);
                 push_run_len(out, len);
             }
-        }
+        });
     } else if best == plain_rle_size {
         out.push(128);
-        for &(start, len) in &runs {
-            let c = px[start];
-            fmt.push_cpixel(out, c[0], c[1], c[2]);
+        for_each_run(px, |start, len| {
+            push_px(fmt, out, px[start]);
             push_run_len(out, len);
-        }
+        });
     } else {
         out.push(0);
-        for c in &px {
-            fmt.push_cpixel(out, c[0], c[1], c[2]);
+        for &p in px {
+            push_px(fmt, out, p);
         }
     }
 }
@@ -518,6 +538,93 @@ mod tests {
             decode_tiles(&fmt, &tiles, 64, 64, &mut dst).unwrap();
             assert_eq!(dst, norm(src));
         }
+    }
+
+    /// The faster tile encoder must emit exactly the bytes the original one did, for every kind
+    /// of tile and every pixel format, including tiles cut short at the edge of a rectangle.
+    #[test]
+    fn the_tile_encoder_matches_the_original_byte_for_byte() {
+        use crate::zrle_reference::reference_encode_tile;
+        let mut seed = 0xfeed_u64;
+        let formats = [
+            PixelFormat::NATIVE,
+            PixelFormat {
+                big_endian: true,
+                red_shift: 0,
+                green_shift: 8,
+                blue_shift: 16,
+                ..PixelFormat::NATIVE
+            },
+        ];
+        for round in 0..400usize {
+            let tw = 1 + (lcg(&mut seed) as usize) % 64;
+            let th = 1 + (lcg(&mut seed) as usize) % 64;
+            let n = tw * th;
+            // Kinds: noise, 2..=16 colours, few colours in long runs, near-solid, gradient.
+            let colours = 1 + (lcg(&mut seed) as usize) % 20;
+            let pal: Vec<[u8; 3]> = (0..colours)
+                .map(|_| [lcg(&mut seed), lcg(&mut seed), lcg(&mut seed)])
+                .collect();
+            let src: Vec<u8> = (0..n)
+                .flat_map(|i| {
+                    let c = match round % 5 {
+                        0 => [lcg(&mut seed), lcg(&mut seed), lcg(&mut seed)],
+                        1 => pal[(lcg(&mut seed) as usize) % colours],
+                        2 => pal[(i / (1 + (round % 97))) % colours],
+                        3 => {
+                            if lcg(&mut seed) < 3 {
+                                pal[0]
+                            } else {
+                                pal[colours - 1]
+                            }
+                        }
+                        _ => [(i % 256) as u8, (i / 256) as u8, 7],
+                    };
+                    [c[0], c[1], c[2], lcg(&mut seed)] // noisy padding byte
+                })
+                .collect();
+            let px: Vec<u32> = src
+                .chunks_exact(4)
+                .map(|c| u32::from_le_bytes([c[0], c[1], c[2], 0]))
+                .collect();
+            for fmt in &formats {
+                let mut want = Vec::new();
+                reference_encode_tile(fmt, &src, tw, 0, 0, tw, th, &mut want);
+                let mut got = Vec::new();
+                encode_tile(fmt, &px, tw, th, &mut got);
+                assert_eq!(got, want, "round {round}: {tw}x{th} kind {}", round % 5);
+            }
+        }
+    }
+
+    #[test]
+    fn a_strided_rectangle_encodes_like_the_same_pixels_copied_out() {
+        let fmt = PixelFormat::NATIVE;
+        let mut seed = 5u64;
+        let (bw, bh) = (150usize, 130usize);
+        let buf: Vec<u8> = (0..bw * bh)
+            .flat_map(|i| {
+                if i % 7 < 4 {
+                    [9, 9, 9, 0]
+                } else {
+                    [lcg(&mut seed), lcg(&mut seed), 3, 0]
+                }
+            })
+            .collect();
+        let (x, y, w, h) = (13usize, 9usize, 100usize, 90usize);
+        let mut tight = Vec::new();
+        for row in y..y + h {
+            tight.extend_from_slice(&buf[(row * bw + x) * 4..(row * bw + x + w) * 4]);
+        }
+        let (mut a, mut b) = (ZrleEncoder::new(), ZrleEncoder::new());
+        let (mut wa, mut wb) = (Vec::new(), Vec::new());
+        a.encode_rect(&fmt, &tight, w, h, &mut wa).unwrap();
+        b.encode_rect_strided(&fmt, &buf, bw * 4, x, y, w, h, &mut wb)
+            .unwrap();
+        assert_eq!(wa, wb);
+        assert!(b
+            .encode_rect_strided(&fmt, &buf, bw * 4, 100, 100, 100, 100, &mut wb)
+            .is_err());
     }
 
     #[test]

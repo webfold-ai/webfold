@@ -10,7 +10,7 @@ rust-version.workspace = true
 
 [dependencies]
 flate2 = "1"
-tokio = { workspace = true, features = ["io-util", "time", "rt", "sync"] }
+tokio = { workspace = true, features = ["io-util", "time", "rt", "sync", "net"] }
 
 [features]
 # Per-hop timestamps for the latency harness (see `trace`). Off in production builds.

@@ -6,6 +6,7 @@
 
 use std::fmt;
 use std::io::Write;
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -96,12 +97,25 @@ impl DisplayAddr {
 
     /// Opens an authenticated connection. Returns the connection and the screen number.
     pub fn connect(&self) -> Result<(RustConnection, usize), X11Error> {
+        let (conn, screen, _fd) = self.connect_with_fd()?;
+        Ok((conn, screen))
+    }
+
+    /// Like [`DisplayAddr::connect`], and also returns a duplicate of the connection's socket
+    /// descriptor. It becomes readable whenever the server has sent something, so an async runtime
+    /// can wait on it instead of polling the connection.
+    pub fn connect_with_fd(&self) -> Result<(RustConnection, usize, OwnedFd), X11Error> {
         let stream = UnixStream::connect(self.socket_path()).map_err(|e| {
             X11Error::Setup(format!(
                 "cannot reach {}: {e}",
                 self.socket_path().display()
             ))
         })?;
+        let dup = OwnedFd::from(
+            stream
+                .try_clone()
+                .map_err(|e| X11Error::Setup(format!("socket: {e}")))?,
+        );
         let (stream, _peer) = DefaultStream::from_unix_stream(stream)
             .map_err(|e| X11Error::Setup(format!("socket: {e}")))?;
         let conn = RustConnection::connect_to_stream_with_auth_info(
@@ -111,7 +125,7 @@ impl DisplayAddr {
             self.cookie.expose().to_vec(),
         )
         .map_err(|e| X11Error::Setup(format!("X handshake refused: {e}")))?;
-        Ok((conn, 0))
+        Ok((conn, 0, dup))
     }
 }
 

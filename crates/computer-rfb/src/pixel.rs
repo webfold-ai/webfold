@@ -154,6 +154,30 @@ impl PixelFormat {
         }
     }
 
+    /// Converts the `w` x `h` source pixels at `(x, y)` of a buffer whose rows are `stride` bytes
+    /// apart, appending full wire pixels to `out`. The rectangle must lie inside the buffer.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn convert_rect(
+        &self,
+        src: &[u8],
+        stride: usize,
+        x: usize,
+        y: usize,
+        w: usize,
+        h: usize,
+        out: &mut Vec<u8>,
+    ) -> Result<(), RfbError> {
+        out.reserve(w * h * 4);
+        for row in 0..h {
+            let o = (y + row) * stride + x * 4;
+            let line = src
+                .get(o..o + w * 4)
+                .ok_or_else(|| RfbError::Protocol("rectangle outside the capture".into()))?;
+            self.convert(line, out);
+        }
+        Ok(())
+    }
+
     /// Reads one full wire pixel back to `[B, G, R, 0]` (used by the test client).
     pub fn decode_pixel(&self, bytes: &[u8]) -> Option<[u8; 4]> {
         let raw: [u8; 4] = bytes.get(..4)?.try_into().ok()?;

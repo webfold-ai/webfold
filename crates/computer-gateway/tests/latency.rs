@@ -12,7 +12,7 @@
 //! the machine is doing, so every table says both: for the headline numbers run
 //!
 //! ```text
-//! cargo test --release -p computer-gateway --test latency -- --nocapture --test-threads=1
+//! cargo test --release -p computer-gateway --test latency -- --include-ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `LATENCY_SAMPLES` (default 200) sets the sample count.
@@ -375,6 +375,7 @@ async fn sample_loop<F, Fut>(
     viewer: &mut RfbClient<DuplexStream>,
     n: usize,
     start: &[Hop],
+    gap_ms: (u64, u64),
     mut trigger: F,
 ) -> Run
 where
@@ -390,7 +391,7 @@ where
     };
     // Warm-up: the first few samples pay for thread start-up and cold caches.
     for i in 0..n + 10 {
-        tokio::time::sleep(Duration::from_millis(gaps.next_ms(6, 30))).await;
+        tokio::time::sleep(Duration::from_millis(gaps.next_ms(gap_ms.0, gap_ms.1))).await;
         let _ = trace::take();
         let t0 = Instant::now();
         mark(Hop::ClientSend);
@@ -445,7 +446,7 @@ async fn take_over(f: &Fixture, id: &str) -> String {
 }
 
 /// A human's key press at the WebSocket until the workload's repaint (300x200 window) is visible.
-async fn human_key(encodings: &[i32]) -> Stats {
+async fn human_key(encodings: &[i32], gap_ms: (u64, u64), n: usize) -> Stats {
     let (f, id, view) = start().await;
     let ctl = take_over(&f, &id).await;
     let mut v = viewer(&f, &id, &view).await;
@@ -455,10 +456,13 @@ async fn human_key(encodings: &[i32]) -> Stats {
         c.pixel(10, 10) == Some(bgr(COLOR_A))
     })
     .await;
-    let n = samples();
     let human = std::sync::Arc::new(tokio::sync::Mutex::new(human));
-    let run = sample_loop(&mut v, n, HUMAN, |i| {
-        let want = if i % 2 == 0 { COLOR_B } else { COLOR_A };
+    let run = sample_loop(&mut v, n, HUMAN, gap_ms, |i| {
+        let want = if i.is_multiple_of(2) {
+            COLOR_B
+        } else {
+            COLOR_A
+        };
         let human = human.clone();
         async move {
             let mut human = human.lock().await;
@@ -469,14 +473,14 @@ async fn human_key(encodings: &[i32]) -> Stats {
     })
     .await;
     report(
-        &format!("human key at the WebSocket -> pixels visible (workload repaints 300x200; encodings {encodings:?})"),
+        &format!("human key at the WebSocket -> pixels visible (workload repaints 300x200; encodings {encodings:?}; {}-{} ms between keys)", gap_ms.0, gap_ms.1),
         &run,
     )
 }
 
 /// An X client draws a `w` x `h` window; the viewer must show it. No input path, so this is the
 /// capture-to-glass pipeline on its own.
-async fn draw(w: u16, h: u16, encodings: &[i32]) -> Stats {
+async fn draw(w: u16, h: u16, encodings: &[i32], n: usize) -> Stats {
     let (f, id, view) = start().await;
     let addr = f.computer(&id).x11_addr().expect("an X11 Computer");
     let (conn, screen) = addr.connect().unwrap();
@@ -509,9 +513,12 @@ async fn draw(w: u16, h: u16, encodings: &[i32]) -> Stats {
         c.pixel(px, py) == Some(bgr(COLOR_A))
     })
     .await;
-    let n = samples();
-    let run = sample_loop(&mut v, n, DRAWN, |i| {
-        let want = if i % 2 == 0 { COLOR_B } else { COLOR_A };
+    let run = sample_loop(&mut v, n, DRAWN, TYPING_GAP_MS, |i| {
+        let want = if i.is_multiple_of(2) {
+            COLOR_B
+        } else {
+            COLOR_A
+        };
         let conn: &RustConnection = &conn;
         async move {
             conn.change_window_attributes(
@@ -534,7 +541,7 @@ async fn draw(w: u16, h: u16, encodings: &[i32]) -> Stats {
 }
 
 /// What an in-process agent does: XTEST straight into the display, no WebSocket and no RFB read.
-async fn agent_key() -> Stats {
+async fn agent_key(n: usize) -> Stats {
     let (f, id, view) = start().await;
     let addr = f.computer(&id).x11_addr().expect("an X11 Computer");
     let inj = X11Input::connect(&addr).unwrap();
@@ -544,10 +551,13 @@ async fn agent_key() -> Stats {
         c.pixel(10, 10) == Some(bgr(COLOR_A))
     })
     .await;
-    let n = samples();
     let inj = std::sync::Arc::new(std::sync::Mutex::new(inj));
-    let run = sample_loop(&mut v, n, AGENT, |i| {
-        let want = if i % 2 == 0 { COLOR_B } else { COLOR_A };
+    let run = sample_loop(&mut v, n, AGENT, TYPING_GAP_MS, |i| {
+        let want = if i.is_multiple_of(2) {
+            COLOR_B
+        } else {
+            COLOR_A
+        };
         let inj = inj.clone();
         async move {
             let mut inj = inj.lock().unwrap();
@@ -834,7 +844,11 @@ async fn throughput(encoding: i32, noise: bool, forced: bool, max_fps: u32) -> T
                 if noise {
                     paint_noise(&conn, win, gc, w, h, 100 + i);
                 } else {
-                    let col = if i % 2 == 0 { COLOR_B } else { COLOR_A };
+                    let col = if i.is_multiple_of(2) {
+                        COLOR_B
+                    } else {
+                        COLOR_A
+                    };
                     let _ = conn.change_window_attributes(
                         win,
                         &ChangeWindowAttributesAux::new().background_pixel(col),
@@ -892,8 +906,8 @@ async fn throughput(encoding: i32, noise: bool, forced: bool, max_fps: u32) -> T
     let n = frames.max(1) as f64;
     Throughput {
         fps: frames as f64 / secs,
-        server_cpu_ms_per_frame: (c1 - c0) as f64 * 10.0 / n,
-        xvfb_cpu_ms_per_frame: (x1 - x0) as f64 * 10.0 / n,
+        server_cpu_ms_per_frame: c1.saturating_sub(c0) as f64 * 10.0 / n,
+        xvfb_cpu_ms_per_frame: x1.saturating_sub(x0) as f64 * 10.0 / n,
         kib_per_frame: bytes as f64 / n / 1024.0,
     }
 }
@@ -913,6 +927,10 @@ fn print_throughput(rows: &[(&str, Throughput)]) {
 
 // ---- the tests ------------------------------------------------------------------------------
 
+/// The tests measure time and CPU, so they run one at a time even when the harness runs tests in
+/// parallel: another test's Xvfb and threads would otherwise be part of every number.
+static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Generous bounds: they catch a return to the old behaviour (a 33 ms pacing floor, a 250 ms idle
 /// poll) on a loaded debug build without flaking on a slow machine. See docs/computers/latency-pixels.md.
 fn guard(name: &str, s: &Stats, p50_ms: f64, p99_ms: f64) {
@@ -928,38 +946,68 @@ fn guard(name: &str, s: &Stats, p50_ms: f64, p99_ms: f64) {
     );
 }
 
+/// The regression guards that run with the ordinary test suite: 60 samples of a person typing, and
+/// 60 small draws with no input path. The bounds are generous (a debug build on a loaded shared VM
+/// must pass) and are meant to catch a return of the old behaviour, which polled for damage behind
+/// a 33 ms spacing and showed a small draw after a median of 14 ms even on an idle machine, against
+/// about 1 ms now. (`computer-rfb`'s own tests pin the mechanism: wake-ups instead of polling, and
+/// the burst allowance, independent of build profile and machine load.)
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn latency_human_key_to_pixels() {
-    let s = human_key(&[16, 0]).await;
-    guard("human key (ZRLE)", &s, GUARD_P50_MS, GUARD_P99_MS);
+async fn guard_key_to_pixels_latency() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let s = human_key(&[16, 0], TYPING_GAP_MS, 60).await;
+    guard("human key, typing", &s, 40.0, 400.0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn latency_human_key_to_pixels_raw() {
-    let s = human_key(&[0]).await;
+async fn guard_a_small_draw_is_shown_without_waiting_for_a_poll() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let s = draw(16, 16, &[16, 0], 60).await;
+    guard("16x16 draw", &s, 6.0, 100.0);
+}
+
+/// The full tables. Slow, so ignored by default: `-- --ignored --nocapture --test-threads=1`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement; run with --ignored"]
+async fn table_human_key_to_pixels() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let s = human_key(&[16, 0], TYPING_GAP_MS, samples()).await;
+    guard("human key (ZRLE)", &s, GUARD_P50_MS, GUARD_P99_MS);
+    let s = human_key(&[0], TYPING_GAP_MS, samples()).await;
     guard("human key (Raw)", &s, GUARD_P50_MS, GUARD_P99_MS);
 }
 
+/// Keys faster than the frame cap: the burst allowance, then the sustained cap, decide the latency.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn latency_agent_key_to_pixels() {
-    let s = agent_key().await;
+#[ignore = "measurement; run with --ignored"]
+async fn table_human_key_to_pixels_back_to_back() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let s = human_key(&[16, 0], (0, 4), samples()).await;
+    guard("human key, back to back", &s, GUARD_P50_MS, GUARD_P99_MS);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement; run with --ignored"]
+async fn table_agent_key_to_pixels() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let s = agent_key(samples()).await;
     guard("agent key", &s, GUARD_P50_MS, GUARD_P99_MS);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn latency_small_draw_to_pixels() {
-    let s = draw(16, 16, &[16, 0]).await;
+#[ignore = "measurement; run with --ignored"]
+async fn table_draws_to_pixels() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let s = draw(16, 16, &[16, 0], samples()).await;
     guard("16x16 draw", &s, GUARD_P50_MS, GUARD_P99_MS);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn latency_window_draw_to_pixels() {
-    let s = draw(300, 200, &[16, 0]).await;
+    let s = draw(300, 200, &[16, 0], samples()).await;
     guard("300x200 draw", &s, GUARD_P50_MS, GUARD_P99_MS);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn throughput_and_cpu_per_frame() {
+#[ignore = "measurement; run with --ignored"]
+async fn table_throughput_and_cpu_per_frame() {
+    let _one = ONE_AT_A_TIME.lock().await;
     header("full-screen 640x480 throughput and CPU per frame (3 s per row, after 0.5 s warm-up)");
     eprintln!("   gateway column = this test process (server plus a framing-only client); Xvfb = the X server");
     let mut rows = Vec::new();
@@ -982,6 +1030,7 @@ async fn throughput_and_cpu_per_frame() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_default_frame_cap_still_holds() {
+    let _one = ONE_AT_A_TIME.lock().await;
     // The configured cap must stay a cap: lowering latency is not a licence to exceed it for a
     // sustained stream. A cap of 5/s binds on any machine that can make 5 frames a second.
     let t = throughput(16, false, true, 5).await;
@@ -997,5 +1046,7 @@ async fn the_default_frame_cap_still_holds() {
     );
 }
 
+/// Gaps between inputs for a person typing (about 10 to 25 keys a second): under the frame cap.
+const TYPING_GAP_MS: (u64, u64) = (40, 90);
 const GUARD_P50_MS: f64 = 400.0;
 const GUARD_P99_MS: f64 = 1500.0;

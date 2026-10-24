@@ -2,6 +2,7 @@
 
 use crate::connect::{DisplayAddr, X11Error};
 use computer_rfb::{Damage, FrameSource, Rect, SourceError};
+use std::os::fd::OwnedFd;
 use x11rb::connection::Connection;
 use x11rb::protocol::damage::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
@@ -16,6 +17,8 @@ pub struct X11Frames {
     conn: RustConnection,
     root: Window,
     damage: Option<damage::Damage>,
+    /// A duplicate of the connection's socket, for [`FrameSource::wake_fd`].
+    wake: OwnedFd,
 }
 
 fn src_err(what: &str, e: impl std::fmt::Display) -> SourceError {
@@ -27,7 +30,7 @@ impl X11Frames {
     /// then returns as `B, G, R, X`), and starts damage tracking when `use_damage` is set and the
     /// server has the extension.
     pub fn connect(addr: &DisplayAddr, use_damage: bool) -> Result<Self, X11Error> {
-        let (conn, screen_num) = addr.connect()?;
+        let (conn, screen_num, wake) = addr.connect_with_fd()?;
         let (root, depth) = {
             let setup = conn.setup();
             let screen = setup
@@ -58,7 +61,12 @@ impl X11Frames {
         } else {
             None
         };
-        Ok(Self { conn, root, damage })
+        Ok(Self {
+            conn,
+            root,
+            damage,
+            wake,
+        })
     }
 
     fn start_damage(conn: &RustConnection, root: Window) -> Result<damage::Damage, X11Error> {
@@ -94,25 +102,49 @@ impl FrameSource for X11Frames {
     }
 
     fn grab(&mut self, rect: Rect) -> Result<Vec<u8>, SourceError> {
-        if rect.is_empty() {
-            return Ok(Vec::new());
+        let mut out = Vec::new();
+        self.grab_regions(&[rect], &mut out)?;
+        Ok(out)
+    }
+
+    /// Sends every `GetImage` before waiting for any reply, so several rectangles cost one round
+    /// trip, and hands a single rectangle's reply over without copying it.
+    fn grab_regions(&mut self, rects: &[Rect], out: &mut Vec<u8>) -> Result<(), SourceError> {
+        out.clear();
+        let mut cookies = Vec::with_capacity(rects.len());
+        for rect in rects.iter().filter(|r| !r.is_empty()) {
+            let x = i16::try_from(rect.x).map_err(|_| SourceError("x out of range".into()))?;
+            let y = i16::try_from(rect.y).map_err(|_| SourceError("y out of range".into()))?;
+            let cookie = self
+                .conn
+                .get_image(ImageFormat::Z_PIXMAP, self.root, x, y, rect.w, rect.h, !0)
+                .map_err(|e| src_err("GetImage", e))?;
+            cookies.push((*rect, cookie));
         }
-        let x = i16::try_from(rect.x).map_err(|_| SourceError("x out of range".into()))?;
-        let y = i16::try_from(rect.y).map_err(|_| SourceError("y out of range".into()))?;
-        let reply = self
-            .conn
-            .get_image(ImageFormat::Z_PIXMAP, self.root, x, y, rect.w, rect.h, !0)
-            .map_err(|e| src_err("GetImage", e))?
-            .reply()
-            .map_err(|e| src_err("GetImage", e))?;
-        if reply.data.len() != rect.area() * 4 {
-            return Err(SourceError(format!(
-                "GetImage returned {} bytes for {} pixels",
-                reply.data.len(),
-                rect.area()
-            )));
+        let single = cookies.len() == 1;
+        for (rect, cookie) in cookies {
+            let reply = cookie.reply().map_err(|e| src_err("GetImage", e))?;
+            if reply.data.len() != rect.area() * 4 {
+                return Err(SourceError(format!(
+                    "GetImage returned {} bytes for {} pixels",
+                    reply.data.len(),
+                    rect.area()
+                )));
+            }
+            if single {
+                *out = reply.data;
+            } else {
+                out.extend_from_slice(&reply.data);
+            }
         }
-        Ok(reply.data)
+        Ok(())
+    }
+
+    fn wake_fd(&self) -> Option<OwnedFd> {
+        // Without DAMAGE there is nothing to be woken for: `damage` says "unknown" and the
+        // server captures and diffs on its own schedule.
+        self.damage?;
+        self.wake.try_clone().ok()
     }
 
     /// Reads the pending DAMAGE events and empties the server-side damage region. DAMAGE only

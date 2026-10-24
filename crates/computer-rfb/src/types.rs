@@ -113,9 +113,40 @@ pub trait FrameSource: Send + 'static {
     /// `0x00RRGGBB`), `rect.w * rect.h * 4` bytes in total. `rect` is inside [`FrameSource::size`].
     fn grab(&mut self, rect: Rect) -> Result<Vec<u8>, SourceError>;
 
+    /// Grabs every rectangle of `rects` (each inside [`FrameSource::size`]) and leaves their
+    /// pixels, one after the other in the order given, in `out` (replacing its contents). The
+    /// default asks for them one at a time; a source that can ask for all of them before waiting
+    /// for any reply, or that can fill `out` without a copy, overrides it.
+    fn grab_regions(&mut self, rects: &[Rect], out: &mut Vec<u8>) -> Result<(), SourceError> {
+        out.clear();
+        for r in rects {
+            let px = self.grab(*r)?;
+            if px.len() != r.area() * 4 {
+                return Err(SourceError(
+                    "frame source returned a wrong-sized grab".into(),
+                ));
+            }
+            out.extend_from_slice(&px);
+        }
+        Ok(())
+    }
+
     /// Regions that may have changed since the previous call. Must not block.
     fn damage(&mut self) -> Result<Damage, SourceError> {
         Ok(Damage::Unknown)
+    }
+
+    /// A descriptor that becomes readable when [`FrameSource::damage`] may have something new, or
+    /// `None` for a source that has to be polled.
+    ///
+    /// A source that returns one promises that `damage` really never blocks (it only reads what is
+    /// already there), because the server then calls it on the async executor, straight after the
+    /// descriptor wakes it, instead of on a blocking thread on a timer. The descriptor may also
+    /// become readable for other reasons (a reply to a `grab` on the same connection); the server
+    /// treats every wake-up as a hint and asks `damage`.
+    #[cfg(unix)]
+    fn wake_fd(&self) -> Option<std::os::fd::OwnedFd> {
+        None
     }
 }
 
@@ -193,8 +224,15 @@ impl FrameSource for Box<dyn FrameSource> {
     fn grab(&mut self, rect: Rect) -> Result<Vec<u8>, SourceError> {
         (**self).grab(rect)
     }
+    fn grab_regions(&mut self, rects: &[Rect], out: &mut Vec<u8>) -> Result<(), SourceError> {
+        (**self).grab_regions(rects, out)
+    }
     fn damage(&mut self) -> Result<Damage, SourceError> {
         (**self).damage()
+    }
+    #[cfg(unix)]
+    fn wake_fd(&self) -> Option<std::os::fd::OwnedFd> {
+        (**self).wake_fd()
     }
 }
 

@@ -616,6 +616,8 @@ async fn frame_rate_is_capped() {
         &Sink::default(),
         RfbConfig {
             max_fps: 10,
+            // The sustained cap: no stored burst, so every update waits for its interval.
+            burst: 1,
             ..cfg()
         },
     )
@@ -829,4 +831,326 @@ async fn damage_hints_are_drained_while_the_client_asks_for_nothing() {
     assert_eq!(c.fb, screen.snapshot());
     drop(c);
     srv.await.unwrap().unwrap();
+}
+
+// ---- the latency pipeline: pacing, wake-ups, concurrent input, adaptive encoding ---------------
+
+/// An isolated change must not wait for the previous update's frame interval: the cap is a token
+/// bucket, so a few updates may follow each other at once after a quiet moment.
+#[tokio::test]
+async fn an_isolated_change_is_not_delayed_by_the_frame_interval() {
+    let screen = Screen::new(128, 128, Hint::Exact);
+    let (mut c, srv) = start(
+        &screen,
+        &Sink::default(),
+        RfbConfig {
+            max_fps: 30,
+            ..cfg()
+        },
+    )
+    .await;
+    c.set_encodings(&[0]).await.unwrap();
+    c.request_full().await.unwrap();
+    update(&mut c).await;
+    // Two changes right behind the first update (the bucket holds three).
+    for n in 0..2u8 {
+        c.request(true, Rect::full(128, 128)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(3)).await;
+        let t0 = Instant::now();
+        screen.paint(
+            Rect {
+                x: 10,
+                y: 10,
+                w: 4,
+                h: 4,
+            },
+            [n + 1, 0, 0],
+        );
+        update(&mut c).await;
+        let took = t0.elapsed();
+        assert!(
+            took < Duration::from_millis(20),
+            "change {n} took {took:?}: it waited for the 33 ms frame interval"
+        );
+    }
+    drop(c);
+    srv.await.unwrap().unwrap();
+}
+
+/// After the burst is spent the sustained cap applies again.
+#[tokio::test]
+async fn the_burst_is_bounded_and_then_the_cap_applies() {
+    let screen = Screen::new(128, 128, Hint::Exact);
+    let (mut c, srv) = start(
+        &screen,
+        &Sink::default(),
+        RfbConfig {
+            max_fps: 5,
+            burst: 3,
+            ..cfg()
+        },
+    )
+    .await;
+    c.set_encodings(&[0]).await.unwrap();
+    c.request_full().await.unwrap();
+    update(&mut c).await; // spends the first of three tokens
+    let t0 = Instant::now();
+    let mut times = Vec::new();
+    for n in 0..4u8 {
+        c.request(true, Rect::full(128, 128)).await.unwrap();
+        screen.paint(
+            Rect {
+                x: 0,
+                y: 0,
+                w: 2,
+                h: 2,
+            },
+            [n + 1, 0, 0],
+        );
+        update(&mut c).await;
+        times.push(t0.elapsed());
+    }
+    // Two stored tokens: the first two follow at once; the third and fourth wait 200 ms each.
+    assert!(times[1] < Duration::from_millis(100), "{times:?}");
+    assert!(times[2] > Duration::from_millis(120), "{times:?}");
+    assert!(times[3] > Duration::from_millis(320), "{times:?}");
+    drop(c);
+    srv.await.unwrap().unwrap();
+}
+
+/// A source with a wake descriptor is not polled: the server sleeps until the descriptor says
+/// there is news, and then sends at once.
+#[tokio::test]
+async fn a_source_with_a_wake_fd_is_woken_not_polled() {
+    use std::io::{Read, Write};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    struct Woken {
+        screen: Screen,
+        news: UnixStream,
+        calls: Arc<Mutex<usize>>,
+    }
+    impl FrameSource for Woken {
+        fn size(&mut self) -> Result<(u16, u16), SourceError> {
+            self.screen.size()
+        }
+        fn grab(&mut self, r: Rect) -> Result<Vec<u8>, SourceError> {
+            self.screen.grab(r)
+        }
+        fn damage(&mut self) -> Result<Damage, SourceError> {
+            *self.calls.lock().unwrap() += 1;
+            let mut sink = [0u8; 64];
+            while let Ok(n) = self.news.read(&mut sink) {
+                if n == 0 {
+                    break;
+                }
+            }
+            self.screen.damage()
+        }
+        fn wake_fd(&self) -> Option<OwnedFd> {
+            self.news.try_clone().ok().map(OwnedFd::from)
+        }
+    }
+
+    let screen = Screen::new(128, 128, Hint::Exact);
+    let (server_end, mut poke) = UnixStream::pair().unwrap();
+    server_end.set_nonblocking(true).unwrap();
+    let calls = Arc::new(Mutex::new(0usize));
+    let (a, b) = duplex(1 << 20);
+    let srv = tokio::spawn(serve(
+        b,
+        Woken {
+            screen: screen.clone(),
+            news: server_end,
+            calls: calls.clone(),
+        },
+        Sink::default(),
+        cfg(),
+    ));
+    let mut c = RfbClient::connect(a, "RFB 003.008\n").await.unwrap();
+    c.set_encodings(&[0]).await.unwrap();
+    c.request_full().await.unwrap();
+    update(&mut c).await;
+
+    // Idle with a request pending: nothing polls (the housekeeping drain runs every 250 ms).
+    c.request(true, Rect::full(128, 128)).await.unwrap();
+    let before = *calls.lock().unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let polled = *calls.lock().unwrap() - before;
+    assert!(
+        polled <= 4,
+        "{polled} damage calls in 600 ms of waiting: the source is being polled"
+    );
+
+    // News arrives: the update follows at once.
+    let t0 = Instant::now();
+    screen.paint(
+        Rect {
+            x: 20,
+            y: 20,
+            w: 6,
+            h: 6,
+        },
+        [4, 5, 6],
+    );
+    poke.write_all(b"x").unwrap();
+    update(&mut c).await;
+    let took = t0.elapsed();
+    assert!(
+        took < Duration::from_millis(40),
+        "update took {took:?} after the wake"
+    );
+    assert_eq!(c.fb, screen.snapshot());
+    drop(c);
+    srv.await.unwrap().unwrap();
+}
+
+/// Input is applied while a large update is stuck being written to a client that is not reading.
+#[tokio::test]
+async fn input_is_applied_while_an_update_is_being_written() {
+    let screen = Screen::new(512, 384, Hint::Exact);
+    let sink = Sink::default();
+    let (a, b) = duplex(4096); // far smaller than the 786 KB update
+    let srv = tokio::spawn(serve(
+        b,
+        screen.clone(),
+        sink.clone(),
+        RfbConfig {
+            write_timeout: Duration::from_secs(10),
+            ..cfg()
+        },
+    ));
+    let mut c = RfbClient::connect(a, "RFB 003.008\n").await.unwrap();
+    c.set_encodings(&[0]).await.unwrap();
+    c.request_full().await.unwrap();
+    // Do not read. Let the server fill the pipe and block on the write.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let t0 = Instant::now();
+    c.key(true, 0x61).await.unwrap();
+    c.key(false, 0x61).await.unwrap();
+    c.pointer(1, 5, 6).await.unwrap();
+    loop {
+        if sink.log.lock().unwrap().len() >= 3 {
+            break;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(2),
+            "input waited for the stuck write: {:?}",
+            sink.log.lock().unwrap()
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(
+        sink.log.lock().unwrap().clone(),
+        vec![
+            Ev::Key(true, 0x61),
+            Ev::Key(false, 0x61),
+            Ev::Pointer(1, 5, 6)
+        ]
+    );
+    // And the update still arrives intact once the client reads.
+    update(&mut c).await;
+    assert_eq!(c.fb, screen.snapshot());
+    drop(c);
+    srv.await.unwrap().unwrap();
+}
+
+/// Pixels of random-looking content, big enough to be a candidate for Raw.
+fn noise_screen(w: u16, h: u16) -> Screen {
+    let screen = Screen::new(w, h, Hint::Exact);
+    let mut s = 0x9e37_79b9_7f4a_7c15u64;
+    let mut g = screen.0.lock().unwrap();
+    for p in g.px.chunks_exact_mut(4) {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        p[..3].copy_from_slice(&s.to_le_bytes()[..3]);
+    }
+    drop(g);
+    screen
+}
+
+/// Runs two full-screen updates of `screen` over `stream_between` and returns the encodings of the
+/// rectangles of the second one.
+async fn second_update_encodings(screen: &Screen, slow_link: bool) -> Vec<i32> {
+    let (c_end, s_end) = if slow_link {
+        // A relay that moves the server's bytes in small pieces with a pause each: about 4 MB/s.
+        let (c_end, relay_c) = duplex(1 << 20);
+        let (relay_s, s_end) = duplex(8192);
+        let (mut from_server, mut to_server) = tokio::io::split(relay_s);
+        let (mut from_client, mut to_client) = tokio::io::split(relay_c);
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 8192];
+            loop {
+                let Ok(n) = from_server.read(&mut buf).await else {
+                    break;
+                };
+                if n == 0 || to_client.write_all(&buf[..n]).await.is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        });
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 8192];
+            loop {
+                let Ok(n) = from_client.read(&mut buf).await else {
+                    break;
+                };
+                if n == 0 || to_server.write_all(&buf[..n]).await.is_err() {
+                    break;
+                }
+            }
+        });
+        (c_end, s_end)
+    } else {
+        duplex(1 << 20)
+    };
+    let srv = tokio::spawn(serve(
+        s_end,
+        screen.clone(),
+        Sink::default(),
+        RfbConfig {
+            write_timeout: Duration::from_secs(30),
+            max_fps: 1000,
+            ..cfg()
+        },
+    ));
+    let mut c = RfbClient::connect(c_end, "RFB 003.008\n").await.unwrap();
+    c.set_encodings(&[16, 0]).await.unwrap();
+    c.request_full().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(30), c.read_update())
+        .await
+        .unwrap()
+        .unwrap();
+    c.request_full().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(30), c.read_update())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(c.fb, screen.snapshot(), "pixels must round-trip exactly");
+    let encs = c.last_rects.iter().map(|(_, e)| *e).collect();
+    drop(c);
+    srv.abort();
+    encs
+}
+
+/// Content ZRLE cannot shrink is sent Raw once the link has shown itself to be fast, and stays
+/// ZRLE on a slow one; compressible content stays ZRLE either way.
+#[tokio::test]
+async fn adaptive_encoding_uses_raw_for_noise_only_on_a_fast_link() {
+    let noise = noise_screen(640, 480); // 1.2 MB: large enough for the link estimate
+    let fast = second_update_encodings(&noise, false).await;
+    assert!(fast.iter().all(|e| *e == 0), "fast link, noise: {fast:?}");
+    let slow = second_update_encodings(&noise, true).await;
+    assert!(slow.iter().all(|e| *e == 16), "slow link, noise: {slow:?}");
+
+    let flat = Screen::new(640, 480, Hint::Exact);
+    flat.paint(Rect::full(640, 480), [3, 4, 5]);
+    let fast_flat = second_update_encodings(&flat, false).await;
+    assert!(
+        fast_flat.iter().all(|e| *e == 16),
+        "fast link, flat: {fast_flat:?}"
+    );
 }

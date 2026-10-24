@@ -15,12 +15,17 @@
 #![warn(missing_docs)]
 
 pub mod client;
+mod diff;
+mod pace;
 mod pixel;
 mod proto;
+mod region;
 mod server;
 pub mod trace;
 mod types;
 mod zrle;
+#[cfg(test)]
+mod zrle_reference;
 
 pub use pixel::PixelFormat;
 pub use proto::{ClientMsg, ClientParser, MAX_ENCODINGS, MAX_MESSAGE_LEN};
