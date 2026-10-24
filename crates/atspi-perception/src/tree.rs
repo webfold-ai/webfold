@@ -531,6 +531,7 @@ impl Perception {
                 return Ok(self.finish_node(fields, Vec::new(), None));
             };
             let mut children = Vec::with_capacity(child_refs.len());
+            let mut incomplete = false;
             for child_ref in child_refs {
                 let Some((bus_name, object_path)) = ref_parts(&child_ref) else {
                     continue; // a reference with no bus name cannot be addressed
@@ -538,11 +539,15 @@ impl Perception {
                 let Ok(child_proxy) = self.accessible_at(&bus_name, &object_path).await else {
                     continue; // a child that vanished/errors mid-walk is skipped, not fatal
                 };
-                if let Ok(child_node) = self.walk_into(child_proxy, remaining_depth - 1).await {
-                    children.push(child_node);
+                match self.walk_into(child_proxy, remaining_depth - 1).await {
+                    Ok(child_node) => children.push(child_node),
+                    // A child that stopped answering is not the same as one that is gone: say that
+                    // the list is incomplete, so the caller knows to look again (`truncated`).
+                    Err(Error::Zbus(e)) if is_unresponsive(&e) => incomplete = true,
+                    Err(_) => {}
                 }
             }
-            Ok(self.finish_node(fields, children, None))
+            Ok(self.finish_node(fields, children, incomplete.then_some(true)))
         })
     }
 
