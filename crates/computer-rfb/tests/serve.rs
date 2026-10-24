@@ -1082,10 +1082,7 @@ async fn second_update_encodings(screen: &Screen, slow_link: bool) -> Vec<i32> {
         let (mut from_client, mut to_client) = tokio::io::split(relay_c);
         tokio::spawn(async move {
             let mut buf = vec![0u8; 8192];
-            loop {
-                let Ok(n) = from_server.read(&mut buf).await else {
-                    break;
-                };
+            while let Ok(n) = from_server.read(&mut buf).await {
                 if n == 0 || to_client.write_all(&buf[..n]).await.is_err() {
                     break;
                 }
@@ -1094,10 +1091,7 @@ async fn second_update_encodings(screen: &Screen, slow_link: bool) -> Vec<i32> {
         });
         tokio::spawn(async move {
             let mut buf = vec![0u8; 8192];
-            loop {
-                let Ok(n) = from_client.read(&mut buf).await else {
-                    break;
-                };
+            while let Ok(n) = from_client.read(&mut buf).await {
                 if n == 0 || to_server.write_all(&buf[..n]).await.is_err() {
                     break;
                 }

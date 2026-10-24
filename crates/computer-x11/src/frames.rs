@@ -201,7 +201,7 @@ impl X11Frames {
         let fd = memfd_create("computer-x11-capture", MemfdFlags::CLOEXEC)
             .map_err(|e| format!("memfd_create: {e}"))?;
         ftruncate(&fd, len as u64).map_err(|e| format!("ftruncate: {e}"))?;
-        let file = File::from(OwnedFd::from(fd));
+        let file = File::from(fd);
         let for_server = file.try_clone().map_err(|e| format!("dup: {e}"))?;
         let seg = self.conn.generate_id().map_err(|e| e.to_string())?;
         self.conn
