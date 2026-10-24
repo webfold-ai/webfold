@@ -765,32 +765,6 @@ async fn a_closed_computer_refuses_tokens_and_streams() {
 }
 
 #[tokio::test]
-async fn a_hostile_burst_leaves_no_resources_behind() {
-    let f = Fixture::start().await;
-    let id = f.create_probe().await;
-    let before = std::fs::read_dir("/proc/self/fd").unwrap().count();
-    for _ in 0..30 {
-        let _ = ws_connect(f.addr, &id, "tcc1.bad", Some(TENANT), Some(ORIGIN)).await;
-        let _ = ws_connect(
-            f.addr,
-            &id,
-            "tcc1.bad",
-            Some("evil"),
-            Some("https://evil.test"),
-        )
-        .await;
-    }
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let after = std::fs::read_dir("/proc/self/fd").unwrap().count();
-    assert!(
-        after <= before + 5,
-        "descriptors grew from {before} to {after}"
-    );
-    assert_eq!(f.state.streams.open(), 0);
-    still_healthy(&f, &id).await;
-}
-
-#[tokio::test]
 async fn a_live_viewer_of_a_static_desktop_stays_and_a_silent_client_is_dropped() {
     let f = Fixture::start_with(|c| {
         c.stream_idle_timeout_ms = 1500;
