@@ -42,6 +42,7 @@ fn transition_table_is_pinned() {
         (AgentControl, MaxDuration, None),
         (AgentControl, Close, Some(Closed)),
         (AgentControl, InputRefused, None),
+        (AgentControl, TokenRevoked, None),
         (HumanControl, Create, None),
         (HumanControl, RequestTakeover, None),
         (HumanControl, Release, Some(Handback)),
@@ -53,6 +54,7 @@ fn transition_table_is_pinned() {
         (HumanControl, MaxDuration, Some(Handback)),
         (HumanControl, Close, Some(Closed)),
         (HumanControl, InputRefused, None),
+        (HumanControl, TokenRevoked, None),
         (Handback, Create, None),
         (Handback, RequestTakeover, Some(HumanControl)),
         (Handback, Release, None),
@@ -64,6 +66,7 @@ fn transition_table_is_pinned() {
         (Handback, MaxDuration, None),
         (Handback, Close, Some(Closed)),
         (Handback, InputRefused, None),
+        (Handback, TokenRevoked, None),
         (Suspended, Create, None),
         (Suspended, RequestTakeover, None),
         (Suspended, Release, None),
@@ -75,6 +78,7 @@ fn transition_table_is_pinned() {
         (Suspended, MaxDuration, None),
         (Suspended, Close, Some(Closed)),
         (Suspended, InputRefused, None),
+        (Suspended, TokenRevoked, None),
     ];
     for &(from, op, to) in expected {
         assert_eq!(next_state(from, op), to, "{from:?} --{op:?}-->");
@@ -1043,4 +1047,126 @@ fn external_refusals_are_recorded_rate_limited_and_chained() {
     assert_eq!(n, 16, "recorded at most 16 per epoch");
     assert!(m.suppressed_records() >= 984);
     verify_chain("computer-1", m.events()).unwrap();
+}
+
+// ---- durability hooks -----------------------------------------------------------------------
+
+#[test]
+fn acknowledge_keeps_unpersisted_events_and_the_chain_continues() {
+    let mut m = machine();
+    m.request_takeover(1, &p("alice"), "").unwrap();
+    let seen = m.events().to_vec();
+    assert_eq!(seen.len(), 2);
+    // A failed write: nothing acknowledged, nothing lost.
+    assert_eq!(m.events().len(), 2);
+    m.acknowledge(1);
+    assert_eq!(m.events().len(), 1);
+    assert_eq!(m.events()[0], seen[1]);
+    m.acknowledge(99); // over-acknowledging is harmless
+    assert!(m.events().is_empty());
+    m.release(2, &p("alice")).unwrap();
+    assert_eq!(m.events()[0].seq, 2);
+    assert_eq!(m.events()[0].prev, seen[1].hash);
+}
+
+#[test]
+fn token_revocation_is_a_note_that_changes_nothing_else() {
+    let mut m = machine();
+    let (state, epoch) = (m.state(), m.epoch());
+    m.record_token_revoked(5, "operator:op1", "token=abcd");
+    assert_eq!((m.state(), m.epoch()), (state, epoch));
+    let e = m.events().last().unwrap().clone();
+    assert_eq!(e.op, Op::TokenRevoked);
+    assert_eq!(e.outcome, Outcome::Applied);
+    assert_eq!((e.from, e.to, e.epoch), (state, state, epoch));
+    verify_chain("computer-1", m.events()).unwrap();
+    // It cannot be used to forge a state change: changing the op or detail breaks the chain.
+    let mut forged = m.events().to_vec();
+    forged.last_mut().unwrap().detail = "token=other".into();
+    assert!(verify_chain("computer-1", &forged).is_err());
+}
+
+#[test]
+fn token_revocation_notes_are_bounded() {
+    let mut m = machine();
+    for i in 0..200 {
+        m.record_token_revoked(i, "operator:op1", "t");
+    }
+    assert!(m.events().len() <= 64 + 8);
+    assert!(m.suppressed_records() > 0);
+    verify_chain("computer-1", m.events()).unwrap();
+}
+
+#[test]
+fn check_input_is_a_query_that_records_nothing() {
+    let mut m = machine();
+    let epoch = m.epoch();
+    let before = m.event_count();
+    assert_eq!(m.check_input(1, &Actor::Agent, epoch), Ok(()));
+    assert!(matches!(
+        m.check_input(1, &Actor::Agent, epoch + 5),
+        Err(Refusal::StaleEpoch { .. })
+    ));
+    assert_eq!(m.check_input(1, &human("alice"), epoch), Err(Refusal::AgentHolds));
+    assert_eq!(m.event_count(), before, "queries leave no audit noise");
+    m.request_takeover(2, &p("alice"), "").unwrap();
+    assert_eq!(m.check_input(3, &Actor::Agent, epoch), Err(Refusal::HumanHolds));
+}
+
+#[test]
+fn agent_resume_records_who_asked() {
+    let mut m = machine();
+    m.request_takeover(1, &p("alice"), "").unwrap();
+    m.release(2, &p("alice")).unwrap();
+    m.agent_request_resume_with(3, "token=ag1").unwrap();
+    let e = m.events().last().unwrap();
+    assert_eq!((e.op, e.detail.as_str()), (Op::AgentResume, "token=ag1"));
+    assert!(m.agent_request_resume_with(4, "bad\nline").is_err());
+}
+
+#[test]
+fn a_machine_recovered_from_the_last_event_continues_the_chain_and_can_only_be_sealed() {
+    let mut m = machine();
+    m.request_takeover(500, &p("alice"), "").unwrap();
+    let events = m.drain_events();
+    let last = events.last().unwrap().clone();
+    let head = verify_chain("computer-1", &events).unwrap();
+    // The process restarted: its clock reads 3 ms, below the previous process's last reading.
+    let mut r = Takeover::recover_for_sealing("computer-1", Config::default(), 3, &last).unwrap();
+    assert_eq!(r.head(), head);
+    assert_eq!(r.event_count(), events.len() as u64);
+    assert_eq!((r.state(), r.epoch()), (State::HumanControl, last.epoch));
+    // Nobody is authorised: the holder is unknown after a restart.
+    assert!(r.authorize_input(3, &Actor::Agent, r.epoch()).is_err());
+    assert!(r.authorize_input(3, &human("alice"), r.epoch()).is_err());
+    let before = r.drain_events();
+    r.close(4, "recovered").unwrap();
+    let mut seg = before;
+    seg.extend(r.drain_events());
+    let sealed = seg.last().unwrap();
+    assert_eq!((sealed.op, sealed.to), (Op::Close, State::Closed));
+    assert!(sealed.at_ms >= last.at_ms, "time never goes backwards across a restart");
+    // The whole thing, original plus recovered, is one valid chain.
+    let mut all = events;
+    all.extend(seg);
+    verify_chain("computer-1", &all).unwrap();
+}
+
+#[test]
+fn a_closed_log_cannot_be_recovered_for_sealing() {
+    let mut m = machine();
+    m.close(1, "done").unwrap();
+    let last = m.events().last().unwrap().clone();
+    assert_eq!(
+        Takeover::recover_for_sealing("computer-1", Config::default(), 0, &last).unwrap_err(),
+        Refusal::Closed
+    );
+}
+
+#[test]
+fn events_with_unknown_fields_are_rejected() {
+    let m = machine();
+    let mut v = serde_json::to_value(&m.events()[0]).unwrap();
+    v["extra"] = serde_json::json!(1);
+    assert!(serde_json::from_value::<Event>(v).is_err());
 }

@@ -91,7 +91,7 @@ pub fn next_state(from: State, op: Op) -> Option<State> {
     use State::*;
     match (from, op) {
         (Closed, _) => None,
-        (_, Create) | (_, InputRefused) => None,
+        (_, Create) | (_, InputRefused) | (_, TokenRevoked) => None,
         (AgentControl | Handback, RequestTakeover) => Some(HumanControl),
         (HumanControl, Release | ForceRevoke | IdleTimeout | MaxDuration) => Some(Handback),
         (Handback, AgentResume) => Some(AgentControl),
@@ -204,6 +204,56 @@ impl Takeover {
     /// [`Takeover::head`]; verify a drained segment with [`crate::verify_segment`].
     pub fn drain_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.log)
+    }
+
+    /// Discards the first `n` undrained events once they are durable somewhere else. Unlike
+    /// [`Takeover::drain_events`] this is the second half of a two-step hand-off: read
+    /// [`Takeover::events`], persist, then acknowledge, so a failed write loses nothing (the events
+    /// stay in memory, and the capacity limit fails the machine closed if the sink stays broken).
+    pub fn acknowledge(&mut self, n: usize) {
+        let n = n.min(self.log.len());
+        self.log.drain(..n);
+    }
+
+    /// Rebuilds a machine from the last event of a durable, already verified log, for the sole
+    /// purpose of sealing it after a crash. The state, epoch, sequence number and chain head
+    /// continue from `last`; the holder is unknown (nobody is authorised: call
+    /// [`Takeover::close`] next) and the timeouts are disarmed. The caller must have verified the
+    /// chain up to `last` (`verify_chain`); this constructor trusts it.
+    ///
+    /// `at_ms` of the events recorded afterwards never goes below `last.at_ms`: the machine clock
+    /// is per process, so after a restart it is floored at the previous process's last reading.
+    pub fn recover_for_sealing(
+        context: &str,
+        cfg: Config,
+        now: u64,
+        last: &Event,
+    ) -> Result<Self, Refusal> {
+        cfg.validate()?;
+        check_text(context, crate::MAX_PRINCIPAL_LEN, false)?;
+        if last.to == State::Closed {
+            return Err(Refusal::Closed);
+        }
+        let next_seq = last
+            .seq
+            .checked_add(1)
+            .ok_or(Refusal::InvalidInput("sequence overflow"))?;
+        let clock = now.max(last.at_ms);
+        Ok(Self {
+            cfg,
+            state: last.to,
+            epoch: last.epoch,
+            holder: None,
+            taken_at: clock,
+            last_input_at: clock,
+            clock,
+            log: Vec::new(),
+            next_seq,
+            head: last.hash,
+            noise_epoch: 0,
+            noise_count: 0,
+            suppressed: 0,
+        })
     }
 
     /// How many repeated denials/refusals were counted but not individually recorded.
@@ -381,15 +431,22 @@ impl Takeover {
     /// The agent asks to resume after a handback. In `AgentControl` this just returns the current
     /// grant (idempotent); in `HumanControl` it is refused.
     pub fn agent_request_resume(&mut self, now: u64) -> Result<Grant, Refusal> {
+        self.agent_request_resume_with(now, "")
+    }
+
+    /// Like [`Takeover::agent_request_resume`], recording `detail` (for example the id of the
+    /// credential the agent used) in the event.
+    pub fn agent_request_resume_with(&mut self, now: u64, detail: &str) -> Result<Grant, Refusal> {
+        check_text(detail, MAX_REASON_LEN, true)?;
         self.tick(now);
         if self.state == State::AgentControl {
             return Ok(self.grant());
         }
         let Some(target) = next_state(self.state, Op::AgentResume) else {
             let r = refusal_for(self.state, Op::AgentResume);
-            return Err(self.deny(Op::AgentResume, "agent", "", r));
+            return Err(self.deny(Op::AgentResume, "agent", detail, r));
         };
-        self.commit(Op::AgentResume, target, "agent", "")?;
+        self.commit(Op::AgentResume, target, "agent", detail)?;
         Ok(self.grant())
     }
 
@@ -478,6 +535,28 @@ impl Takeover {
         } else {
             self.suppressed = self.suppressed.saturating_add(1);
         }
+    }
+
+    /// Records that token(s) were revoked by `actor` (`detail` names them; never a secret). A note:
+    /// it changes neither the state nor the epoch. Not rate-limited as noise (revoking is a rare,
+    /// operator-only act that must always be recorded), but bounded: past the capacity limit plus
+    /// a small reserve it is counted in the next transition's `suppressed_records` instead.
+    pub fn record_token_revoked(&mut self, now: u64, actor: &str, detail: &str) {
+        self.tick(now);
+        if self.log.len() < self.cfg.max_undrained_events.saturating_add(8) {
+            let detail: String = detail.chars().take(MAX_REASON_LEN).collect();
+            self.append(Op::TokenRevoked, Outcome::Applied, self.state, actor, &detail);
+        } else {
+            self.suppressed = self.suppressed.saturating_add(1);
+        }
+    }
+
+    /// Whether `actor` presenting `epoch` could inject right now, without recording anything: a
+    /// query, not an attempt. Timeouts are applied first, as in [`Takeover::authorize_input`]. The
+    /// answer is a snapshot: only the decision made under the injector's lock is authoritative.
+    pub fn check_input(&mut self, now: u64, actor: &Actor, epoch: Epoch) -> Result<(), Refusal> {
+        self.tick(now);
+        self.verdict(actor, epoch)
     }
 
     /// Decides whether `actor` may inject input right now, presenting fencing token `epoch`.
