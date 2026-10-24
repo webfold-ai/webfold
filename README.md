@@ -97,6 +97,8 @@ cargo build --release
 ./target/release/webfold scrape https://example.com --render --recovery-json --screenshot
 ./target/release/webfold convert report.docx
 ./target/release/webfold headless serve 9222 --stealth
+./target/release/webfold view https://example.com --kind title
+./target/release/webfold osint ip 1.1.1.1
 ```
 
 Native `--render` uses an installed Chromium executable and a fresh isolated
@@ -127,6 +129,8 @@ unverified hosted CI setup.
 - Embedded hydration-data extraction on thin pages.
 - Webfold-owned HTML extraction and Markdown rendering; structured document conversion delegates to [superdocuments](https://github.com/Ptyktos/superdocuments), with a local legacy XLS adapter. See [document routes and limits](docs/STRUCTURED-CONVERSION.md).
 - Native fetching, crawl/index operations, SERP normalisation, MCP tools, WARC capture/replay and JSONL/Parquet/Iceberg sinks. Landlock sandboxing is available as an opt-in. The Tor/Arti adapter is isolated in the standalone optional `integrations/` package; it is outside the root workspace and remains unvalidated because its pinned source is inaccessible here.
+- The embedded view engine (`webfold::view`, `webfold view <url>`): acquisition, conversion and a structured-surface query API over the converted document, with its benches in `view-bench/` (specs in [docs/view](docs/view/SPEC.md)). Default feature `view`.
+- The OSINT faces (`webfold osint ip|phone|username|sites|calibrate`, `webfold::osint`) behind the collection policy in [docs/ee/EE-SCOPE.md](docs/ee/EE-SCOPE.md). Default feature `osint`. These were the separate `webfold-ee` and `webfold-view` crates; they are now ordinary features of this crate, with their history kept in `git log -- src/osint src/view`.
 - An in-process DOM/JavaScript engine and a **CDP subset**. Some CDP methods are
   no-ops, and `Page.printToPDF` is unsupported. Screenshots use Webfold's own
   renderer. Connecting a CDP client does not establish full browser compatibility.

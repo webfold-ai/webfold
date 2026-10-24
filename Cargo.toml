@@ -16,10 +16,10 @@ license-file = "LICENSE"
 # and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
-members = [".", "webfold-exad", "webfold-ee", "webfold-view"]
+members = [".", "webfold-exad"]
 
 [features]
-default = ["native", "bundled-fonts"]
+default = ["native", "bundled-fonts", "osint", "view"]
 # The twelve subset Liberation Fonts faces (assets/fonts, SIL OFL 1.1, ~210 KB) compiled into the
 # binary. `render::render_page` needs them: the renderer never reads host fonts. Without the
 # feature `render_page` returns `RenderError::FontsUnavailable`; the legacy bitmap-font
@@ -60,6 +60,46 @@ native = [
 # is the stub, the actual IP rotation / sticky-session lifecycle is a follow-up crate that owns
 # the provider SDKs. Same gate pattern as the existing `sandbox` and `scan-raw` features above.
 residential-proxy = []
+# The OSINT faces (ip, phone, username probes, sites, calibrate) and the collection policy that gates them.
+# Formerly the separate `webfold-ee` crate; the doctrine in docs/ee/EE-SCOPE.md still governs them.
+osint = ["native"]
+# The embedded render/interaction engine (formerly the separate webfold-view crate): src/view/, benches in view-bench/.
+view = ["native"]
+
+[[bin]]
+name = "view_m0_footprint"
+path = "view-bench/m0_footprint.rs"
+required-features = ["view"]
+
+[[bin]]
+name = "view_cdp_compat_matrix"
+path = "view-bench/cdp_compat_matrix.rs"
+required-features = ["view"]
+
+[[bin]]
+name = "view_fixture_registry"
+path = "view-bench/fixture_registry.rs"
+required-features = ["view"]
+
+[[bin]]
+name = "view_footprint_compare"
+path = "view-bench/footprint_compare.rs"
+required-features = ["view"]
+
+[[bin]]
+name = "view_quality_parity"
+path = "view-bench/quality_parity.rs"
+required-features = ["view"]
+
+[[bin]]
+name = "view_provenance_record"
+path = "view-bench/provenance_record.rs"
+required-features = ["view"]
+
+[[bin]]
+name = "view_dom_parity"
+path = "view-bench/dom_parity.rs"
+required-features = ["view"]
 
 [[bin]]
 name = "webfold"

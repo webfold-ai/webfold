@@ -1133,6 +1133,16 @@ fn main() {
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
         "username" => cli_username::username_cmd(&args),
+        #[cfg(feature = "view")]
+        "view" => {
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            std::process::exit(rt.block_on(webfold::view::cli::run(&args[2..])));
+        }
+        #[cfg(feature = "osint")]
+        "osint" => {
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            std::process::exit(rt.block_on(webfold::osint::cli::run(&args[2..])));
+        }
         "ask" => cli_ask::ask_cmd(&args),
         "route" => cli_route::route_cmd(&args),
         "search-eval" => search_eval_cmd(&args),
