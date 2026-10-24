@@ -266,6 +266,8 @@ pub struct GatewayConfig {
     pub workloads: HashMap<String, WorkloadPreset>,
     /// Frames per second ceiling for each stream.
     pub max_fps: u32,
+    /// Headless exec (the WASM tier): off unless `[exec] enabled` is set.
+    pub exec: Option<crate::exec::ExecSection>,
 }
 
 impl Default for Bucket {
@@ -322,6 +324,7 @@ impl Default for GatewayConfig {
             landlock: "best_effort".into(),
             workloads: HashMap::new(),
             max_fps: 30,
+            exec: None,
             audit: None,
             warm_pool: None,
             backend: crate::backends::BackendKind::default(),

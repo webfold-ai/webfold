@@ -58,6 +58,8 @@ pub struct AppState {
     pub metrics: GatewayMetrics,
     /// Push notification of revocations to open streams.
     pub revocations: Revocations,
+    /// The headless exec service, when `[exec]` is enabled (set once at start).
+    pub exec: std::sync::OnceLock<Arc<crate::exec::ExecService>>,
 }
 
 impl AppState {
@@ -74,6 +76,7 @@ impl AppState {
             streams,
             metrics: GatewayMetrics::default(),
             revocations: Revocations::default(),
+            exec: std::sync::OnceLock::new(),
             cfg,
             mgr,
         })
@@ -102,6 +105,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/computers/{id}/unsuspend", post(unsuspend))
         .route("/v1/computers/{id}/audit", get(audit))
         .route("/v1/computers/{id}/stream", get(stream::handler))
+        .route("/v1/exec", post(crate::exec::submit))
+        .route("/v1/exec/{id}/events", get(crate::exec::events))
+        .route("/v1/exec/{id}/cancel", post(crate::exec::cancel))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
         .layer(axum::middleware::map_response(harden_headers))
         .with_state(state)
@@ -220,7 +226,7 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
     state.mgr.get(&ctx.tenant, &id).map_err(|_| not_found())
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     // Exactly one credential: two Authorization headers are an ambiguity attack, not a request.
     let mut all = headers.get_all(header::AUTHORIZATION).iter();
     let (Some(first), None) = (all.next(), all.next()) else {
