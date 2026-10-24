@@ -8,11 +8,13 @@ members = [
     "crates/x11-action",
     "crates/mcp-server",
     "crates/computer-takeover",
+    "crates/computer-audit",
     "crates/computer-rfb",
     "crates/computer-x11",
     "crates/computer-session",
     "crates/computer-gateway",
     "crates/computer-a11y",
+    "crates/computer-oci",
 ]
 
 [workspace.package]

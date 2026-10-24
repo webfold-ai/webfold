@@ -14,14 +14,18 @@ use crate::enforcement::EnforcementReport;
 use crate::ids::{ComputerId, TenantId};
 use computer_rfb::{FrameSource, InputSink, SinkError};
 use computer_takeover::{
-    Actor, Config as TakeoverConfig, Digest, Epoch, Event, Grant, Principal, Refusal, State,
-    Takeover,
+    Actor, AnchorSummary, AuditHook, Config as TakeoverConfig, Digest, Epoch, Event, Flush, Grant,
+    HookError, Principal, Refusal, State, Takeover,
 };
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+
+#[path = "computer_ops.rs"]
+mod ops;
+pub use ops::{GuardReport, RevokedAll};
 
 /// Most live tokens per Computer.
 const MAX_LIVE_TOKENS: usize = 64;
@@ -33,6 +37,8 @@ const MAX_AUDIT_EVENTS: usize = 100_000;
 /// Why an operation on a Computer failed.
 #[derive(Debug)]
 pub enum ComputerError {
+    /// The audit trail could not be made durable (at creation: the Computer was not started).
+    Audit(String),
     /// The token was refused.
     Token(TokenError),
     /// The arbiter refused.
@@ -48,6 +54,7 @@ pub enum ComputerError {
 impl fmt::Display for ComputerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            ComputerError::Audit(m) => write!(f, "audit: {m}"),
             ComputerError::Token(e) => write!(f, "token: {e}"),
             ComputerError::Refused(r) => write!(f, "refused: {r}"),
             ComputerError::WrongScope => f.write_str("the token's scope does not allow this"),
@@ -126,6 +133,8 @@ pub struct Status {
     pub enforcement: EnforcementReport,
     /// Audit events recorded so far.
     pub audit_events: u64,
+    /// Durability of the audit trail.
+    pub audit: AuditStatus,
     /// Process ids of the desktop and workloads.
     pub pids: Vec<u32>,
 }
@@ -135,10 +144,27 @@ pub struct Status {
 pub struct AuditExport {
     /// The chain context (the Computer id).
     pub context: String,
-    /// Undrained events, oldest first.
+    /// Every event, oldest first: those already durable, then those not yet flushed.
     pub events: Vec<Event>,
     /// Digest of the newest event: anchor it where the writer cannot rewrite it.
     pub head: Digest,
+    /// The newest published anchor, if the audit is durable.
+    pub anchor: Option<AnchorSummary>,
+    /// Whether the audit is made durable at all.
+    pub durable: bool,
+}
+
+/// How the audit trail is faring.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AuditStatus {
+    /// Whether a durable, anchored audit is attached.
+    pub durable: bool,
+    /// The last persistence failure, while it lasts.
+    pub degraded: Option<String>,
+    /// Events held in memory that are not durable yet.
+    pub unflushed_events: usize,
+    /// The newest published anchor.
+    pub anchor: Option<AnchorSummary>,
 }
 
 struct Core {
@@ -150,6 +176,8 @@ struct Core {
     grants: HashMap<String, Epoch>,
     last_activity_ms: u64,
     closed: Option<String>,
+    audit: Option<Box<dyn AuditHook>>,
+    audit_degraded: Option<String>,
 }
 
 /// An injection running longer than this means the display is wedged (stopped or stuck): the tick
@@ -180,6 +208,24 @@ fn lock(m: &Mutex<Core>) -> MutexGuard<'_, Core> {
 }
 
 impl Core {
+    /// Makes the audit trail durable (and anchored, when the policy says so). Never blocks input
+    /// on a retry: a failure leaves the events in memory for the next flush.
+    fn flush_audit(&mut self, why: Flush) -> Result<(), HookError> {
+        let Some(h) = self.audit.as_mut() else {
+            return Ok(());
+        };
+        match h.flush(&mut self.machine, why) {
+            Ok(()) => {
+                self.audit_degraded = None;
+                Ok(())
+            }
+            Err(e) => {
+                self.audit_degraded = Some(e.to_string());
+                Err(e)
+            }
+        }
+    }
+
     /// After anything that may have moved the arbiter: if the human no longer holds control,
     /// everything they had pressed is released.
     fn sync_human(&mut self) {
@@ -217,6 +263,7 @@ impl Computer {
         instance: Box<dyn Instance>,
         spec: &crate::backend::ComputerSpec,
         clock: Arc<dyn Clock>,
+        audit: Option<Box<dyn AuditHook>>,
     ) -> Result<Computer, ComputerError> {
         let now = clock.now_ms();
         let machine = Takeover::new(
@@ -233,6 +280,24 @@ impl Computer {
             .map_err(|e| ComputerError::Backend(e.to_string()))?;
         let size = instance.size();
         let terminator = instance.terminator();
+        let mut core = Core {
+            machine,
+            instance,
+            human_input,
+            human_holding: false,
+            tokens: TokenStore::new(MAX_LIVE_TOKENS, ms(MAX_TOKEN_TTL)),
+            grants: HashMap::new(),
+            last_activity_ms: now,
+            closed: None,
+            audit,
+            audit_degraded: None,
+        };
+        // The record of a Computer's existence is durable (and anchored) before anyone can use it.
+        if let Err(e) = core.flush_audit(Flush::Transition) {
+            // Nothing was handed out yet: tear the desktop down again rather than leak it.
+            core.instance.destroy();
+            return Err(ComputerError::Audit(e.to_string()));
+        }
         Ok(Computer {
             shared: Arc::new(Shared {
                 closed_flag: std::sync::atomic::AtomicBool::new(false),
@@ -245,16 +310,7 @@ impl Computer {
                 max_lifetime_ms: ms(spec.max_lifetime),
                 idle_timeout_ms: ms(spec.idle_timeout),
                 size,
-                core: Mutex::new(Core {
-                    machine,
-                    instance,
-                    human_input,
-                    human_holding: false,
-                    tokens: TokenStore::new(MAX_LIVE_TOKENS, ms(MAX_TOKEN_TTL)),
-                    grants: HashMap::new(),
-                    last_activity_ms: now,
-                    closed: None,
-                }),
+                core: Mutex::new(core),
                 metrics: Metrics::default(),
             }),
         })
@@ -330,9 +386,15 @@ impl Computer {
     /// Revokes one token by id. If it belongs to the current holder, control is handed back at once.
     pub fn revoke_token(&self, id: &str) -> bool {
         let mut c = lock(&self.shared.core);
-        let existed = c.tokens.revoke(id);
+        let now = self.now();
+        let outcome = c.tokens.revoke_outcome(id, now);
+        if outcome == crate::capability::RevokeOutcome::Revoked {
+            c.machine
+                .record_token_revoked(now, "system", &format!("token={id}"));
+        }
         self.release_dead_holder(&mut c);
-        existed
+        let _ = c.flush_audit(Flush::Transition);
+        outcome != crate::capability::RevokeOutcome::Unknown
     }
 
     /// If the human who holds control no longer has a live token, take control away from them.
@@ -365,6 +427,7 @@ impl Computer {
         c.machine.tick(now);
         c.sync_human();
         let grant = c.machine.request_takeover(now, &who, reason);
+        let _ = c.flush_audit(Flush::Transition);
         let grant = grant?;
         c.grants.insert(token.id.clone(), grant.epoch);
         c.human_holding = true;
@@ -382,6 +445,7 @@ impl Computer {
         let who = Principal::new(token.id.clone())?;
         let r = c.machine.release(self.now(), &who);
         c.sync_human();
+        let _ = c.flush_audit(Flush::Transition);
         Ok(r?)
     }
 
@@ -414,6 +478,7 @@ impl Computer {
         let now = self.now();
         let r = f(&mut c.machine, now, &who);
         c.sync_human();
+        let _ = c.flush_audit(Flush::Transition);
         Ok(r?)
     }
 
@@ -440,6 +505,7 @@ impl Computer {
         let now = self.now();
         if let Err(e) = c.tokens.check_live(&token.id, now) {
             self.release_dead_holder(&mut c);
+            let _ = c.flush_audit(Flush::Transition);
             return Err(InputError::Token(e));
         }
         if token.scope != Scope::Control {
@@ -528,10 +594,17 @@ impl Computer {
     /// The audit trail.
     pub fn audit(&self) -> AuditExport {
         let c = lock(&self.shared.core);
+        let mut events = match &c.audit {
+            Some(h) => h.persisted().unwrap_or_default(),
+            None => Vec::new(),
+        };
+        events.extend_from_slice(c.machine.events());
         AuditExport {
             context: self.shared.id.as_str().to_string(),
-            events: c.machine.events().to_vec(),
+            events,
             head: c.machine.head(),
+            anchor: c.audit.as_ref().and_then(|h| h.last_anchor()),
+            durable: c.audit.is_some(),
         }
     }
 
@@ -552,8 +625,24 @@ impl Computer {
             hardening: c.instance.hardening(),
             enforcement: c.instance.enforcement(),
             audit_events: c.machine.event_count(),
+            audit: AuditStatus {
+                durable: c.audit.is_some(),
+                degraded: c.audit_degraded.clone(),
+                unflushed_events: c.machine.events().len(),
+                anchor: c.audit.as_ref().and_then(|h| h.last_anchor()),
+            },
             pids: c.instance.process_ids(),
         }
+    }
+
+    /// What the Computer consumes, as measured by its isolation boundary (`None`: unknown, or
+    /// the Computer is closed).
+    pub fn usage(&self) -> Option<crate::ResourceUsage> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return None;
+        }
+        c.instance.usage()
     }
 
     /// Applies timeouts: takeover idle/max duration, Computer idle timeout and maximum lifetime,
@@ -581,12 +670,18 @@ impl Computer {
         c.machine.tick(now);
         c.sync_human();
         self.release_dead_holder(&mut c);
-        let reason = if now.saturating_sub(self.shared.created_ms) >= self.shared.max_lifetime_ms {
+        // Refusals, timeouts and anything an input path recorded become durable here at the latest;
+        // a sink that has failed for longer than it tolerates closes the Computer rather than let it
+        // run unaudited.
+        let audit_fatal = matches!(c.flush_audit(Flush::Periodic), Err(HookError::Fatal(_)));
+        let reason = if audit_fatal {
+            Some("audit_unavailable")
+        } else if now.saturating_sub(self.shared.created_ms) >= self.shared.max_lifetime_ms {
             Some("max_lifetime")
         } else if now.saturating_sub(c.last_activity_ms) >= self.shared.idle_timeout_ms {
             Some("idle")
         } else if !c.instance.is_alive() {
-            Some("desktop_died")
+            Some(c.instance.fault().map_or("desktop_died", |f| f.reason()))
         } else {
             None
         };
@@ -618,6 +713,8 @@ impl Computer {
             return;
         }
         let _ = c.machine.close(now, reason);
+        // The final sealed record: the Close event, then the sealing anchor.
+        let _ = c.flush_audit(Flush::Seal);
         c.closed = Some(reason.to_string());
         shared_closed.store(true, Ordering::SeqCst);
         c.tokens.revoke_all();
@@ -634,8 +731,11 @@ impl Computer {
 
 impl Drop for Shared {
     fn drop(&mut self) {
+        let now = self.clock.now_ms();
         let c = self.core.get_mut().unwrap_or_else(|p| p.into_inner());
         if c.closed.is_none() {
+            let _ = c.machine.close(now, "dropped");
+            let _ = c.flush_audit(Flush::Seal);
             c.human_input.release_all();
             c.instance.destroy();
         }
@@ -675,6 +775,7 @@ impl AgentHandle {
         let now = self.shared.clock.now_ms();
         let g = c.machine.agent_request_resume(now);
         c.sync_human();
+        let _ = c.flush_audit(Flush::Transition);
         let g = g?;
         self.epoch.store(g.epoch, Ordering::SeqCst);
         Ok(g.epoch)

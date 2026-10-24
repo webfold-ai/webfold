@@ -24,7 +24,8 @@ Status labels used below, for every control:
  ┌────────────────────────────────────────────────────────────────────────────────────────────┐
  │ computer-gateway   (axum on hyper, tokio)                                                  │
  │   peer ∈ trusted proxies → rate limit → tenant header → Origin → token (scope, expiry)     │
- │   REST: create · status · delete · tokens · takeover · handback · revoke · suspend · audit │
+ │   REST: create · status · delete · tokens (mint/list/revoke) · takeover · handback · agent │
+ │         resume/guard · revoke · suspend · audit                                            │
  │   WS:   binary frames ⇄ in-process pipe ⇄ computer-rfb::serve                              │
  │         every 1 s: re-check token + Computer; pings; idle cut-off; bounded everything     │
  └──────────────┬──────────────────────────────────────────────────────────────┬──────────────┘
@@ -46,9 +47,11 @@ Status labels used below, for every control:
 
 | crate | what it is | unsafe |
 |---|---|---|
-| `computer-takeover` | the arbitration state machine, fencing tokens, hash-chained audit | none (`forbid`) |
+| `computer-takeover` | the arbitration state machine, fencing tokens, hash-chained audit, the `AuditHook` seam (no I/O) | none (`forbid`) |
+| `computer-audit` | durable audit: `fsync`ed append-only log, signed external head anchors, verifier + `computer-audit` CLI, crash recovery, HTTP shipping ([audit.md](audit.md)) | none (`forbid`) |
 | `computer-rfb` | server-side RFB 3.8 (Raw, ZRLE, DesktopSize), bounded parser, in-process test client; no display dependency | none (`forbid`) |
 | `computer-x11` | Xvfb launcher, `FrameSource` (GetImage + XDamage), `InputSink` (XTEST, keysym→keycode) | none (`forbid`) |
+| `computer-oci` | the container tier: an OCI-runtime backend (runc; crun/youki take the same bundle), cgroup limits, seccomp, per-Computer netns with deny-by-default egress, stale reaping | none (`forbid`) |
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
@@ -71,12 +74,17 @@ rate-limit by client address. The tenant is never taken from the path, query or 
 | `POST /v1/computers` | tenant | create. Body (all optional): `width`, `height`, `workload` (a configured preset name), `max_lifetime_secs`, `idle_timeout_secs`. `201` with the status. The caller cannot supply a program or arguments. |
 | `GET /v1/computers/{id}` | tenant | status: state, epoch, holder token id, size, remaining lifetime, workloads, **isolation tier**, hardening report (including whether Landlock is actually enforced), audit event count |
 | `DELETE /v1/computers/{id}` | tenant | close: kills every process, removes socket and files |
-| `POST /v1/computers/{id}/tokens` | tenant | mint a capability token `{scope: view|control|operator, ttl_secs}`; shown once; TTL clamped to the configured maximum |
+| `POST /v1/computers/{id}/tokens` | tenant | mint a capability token `{scope: view|control|operator|agent, ttl_secs}`; shown once; TTL clamped to the configured maximum |
+| `GET /v1/computers/{id}/tokens` | `operator` token | list this Computer's tokens: id, scope, `revoked`, `expires_in_ms`. Never a secret or a hash. Revoked tokens stay listed until they would have expired |
+| `DELETE /v1/computers/{id}/tokens/{token_id}` | `operator` token | revoke one token. Idempotent: `200 {"outcome": "revoked"|"already_revoked"|"unknown"}`. Audited once (`token_revoked`). Takes effect on open streams at once (push), and hands control back if it was the holder's. `token_id` is 16 lower-case hex digits, otherwise `400 bad_token_id` |
+| `POST /v1/computers/{id}/tokens/revoke-all` | `operator` token | revoke every live token except the caller's own, unless `{"include_self": true}`. `200 {revoked: [ids], count}` |
+| `POST /v1/computers/{id}/agent/resume` | `agent` token | the agent asks to resume after a handback (or learns the current grant): `{epoch, state}`; `409 human_holds` while a human has control; audited with the credential's id |
+| `GET /v1/computers/{id}/agent/guard[?epoch=N]` | `agent` token | may the agent inject right now with epoch `N` (default: the current one)? `{may_inject, reason, state, epoch, presented_epoch}`. A snapshot: it records nothing, and the decision under the Computer's lock at injection time stays authoritative |
 | `POST /v1/computers/{id}/takeover` | `control` token (Bearer) | human takes control; `{reason}`; returns `{epoch, state, hard_deadline_ms}` |
 | `POST /v1/computers/{id}/handback` | `control` token | holder hands control back; the agent must re-sync |
 | `POST /v1/computers/{id}/revoke` | `operator` token | removes the human holder (→ handback) |
 | `POST /v1/computers/{id}/suspend`, `/unsuspend` | `operator` token | freeze (nobody may inject) / lift (→ handback) |
-| `GET /v1/computers/{id}/audit` | `operator` token | the hash-chained log, its head digest and the chain context |
+| `GET /v1/computers/{id}/audit` | `operator` token | the hash-chained log (durable part plus not-yet-flushed), its head digest, the chain context, `durable`, and the newest anchor |
 | `GET /v1/computers/{id}/stream?token=…` | `view` or `control` token (query) | WebSocket upgrade; sub-protocol `binary`; RFB in binary frames |
 | `GET /healthz`, `GET /metrics` | none / trusted peer | liveness; Prometheus text |
 
@@ -84,7 +92,9 @@ Status codes: `401` for every token problem (missing, malformed, unknown, wrong 
 revoked, wrong scope, wrong Computer: one answer, no oracle); `404` for a Computer that does not exist
 **for the tenant** (including another tenant's); `409` when the arbiter refuses (`reason` is a stable
 code such as `already_held`, `not_holder`, `suspended`); `410` closed; `413`/`408` body too large or
-too slow; `429` a rate or concurrency limit; `403` untrusted peer or disallowed Origin.
+too slow; `429` a rate or concurrency limit; `403` untrusted peer or disallowed Origin; `503 audit_unavailable` a
+Computer was not started because its audit could not be made durable. Bodies must be JSON **objects**
+(an array is `400`), and two `Authorization` headers are `401`.
 
 **Stream.** `computer-rfb` speaks RFB 3.8 (3.7 and 3.3 handshakes are tolerated), security type **None only**, which is
 acceptable because the gateway authenticates before it bridges: by the time bytes reach the RFB code
@@ -100,11 +110,12 @@ lengths and oversized fields end the stream.
 
 ## Scopes and who may do what
 
-| scope | watch | inject input | take over / hand back | revoke / suspend / audit |
-|---|---|---|---|---|
-| `view` | yes | **never** (dropped server-side, audited as `view_only`) | no | no |
-| `control` | yes | only while it holds the takeover, with its fencing epoch | yes | no |
-| `operator` | no stream | no | no | yes |
+| scope | watch | inject input | take over / hand back | revoke / suspend / audit / manage tokens | resume / guard |
+|---|---|---|---|---|---|
+| `view` | yes | **never** (dropped server-side, audited as `view_only`) | no | no | no |
+| `control` | yes | only while it holds the takeover, with its fencing epoch | yes | no | no |
+| `operator` | no stream | no | no | yes | no |
+| `agent` | no stream | no (the agent injects through its own gated actuator; this token only synchronises it) | no | no | yes |
 
 A token has exactly one scope, is bound to one Computer and one tenant, and expires. `view` in noVNC's
 client-side `viewOnly` setting is a convenience; the server enforces it regardless.
@@ -134,7 +145,11 @@ client-side `viewOnly` setting is a convenience; the server enforces it regardle
 * **Audit.** Every transition and every (rate-limited) refusal is appended to a SHA-256 chain bound to
   the Computer id. Verify with `computer_takeover::verify_chain`. The log detects edits, removals,
   reordering and splicing, and impossible histories even when hashes are recomputed. **Truncating the
-  tail is only detectable against an externally anchored head digest**; no anchor store exists yet.
+  tail is only detectable against an externally anchored head digest.** With the gateway's `audit` section
+  configured, the chain is made durable and **anchored**: signed head checkpoints are published to a store in
+  another trust domain on every transition, every N events and on a timer, and a final sealed record + anchor is
+  written when the Computer closes. `computer-audit verify` checks a log against its anchors with only the
+  public key. See [audit.md](audit.md). Without the `audit` section the log is in memory only.
 
 ## Isolation, honestly
 
@@ -163,6 +178,11 @@ Known limits of the tier, all pinned by tests or stated in the rows below: the s
 anonymous memfds either way; root workloads keep their capabilities (the filter, not a capability drop, is
 what stops `mount`).
 
+`OciBackend` (crate `computer-oci`, [oci.md](oci.md)) is the **container** tier: its own user, pid, mount,
+ipc, uts, cgroup and network namespaces, a read-only root, a per-Computer X socket directory, seccomp,
+cgroup limits and no network interface but loopback by default. It still shares the host kernel, and its
+status says so (`"tier": "container", "shared_kernel": true`). The gateway does not know which backend it has.
+
 ## Threat model
 
 | # | abuse case | control | status |
@@ -174,7 +194,7 @@ what stops `mount`).
 | 5 | steal tokens from memory or a log | only `SHA-256(domain‖computer‖secret)` stored; `Debug` redacts; tokens never logged or in metrics | hash-only and metrics: enforced+tested; log hygiene: enforced-untested |
 | 6 | timing side channel on token compare | constant-time compare (`subtle`), dummy work for unknown ids | enforced-untested (no timing measurement) |
 | 7 | replay a token on another Computer or tenant | hash binds the Computer id; tenant checked | enforced+tested |
-| 8 | token expires or is revoked while a stream is open | re-check every `reauth_interval_ms`; close code 1008 | enforced+tested (measured 0.94 s revoke→close; expiry overshoot 55 ms) |
+| 8 | token expires or is revoked while a stream is open | HTTP revocation wakes the Computer's streams at once (push); expiry and in-process revocation are caught by the re-check every `reauth_interval_ms`; close code 1008 | enforced+tested (HTTP revoke→close well under a second even with a 5 s re-check interval; timer path 0.94 s; expiry overshoot 55 ms) |
 | 9 | view-only user sends input | scope enforced server-side per event; dropped and audited | enforced+tested, incl. real noVNC in Chromium |
 | 10 | control token injects without a takeover | arbiter refuses (`agent_holds`) | enforced+tested |
 | 11 | agent and human inject at once | one lock + one state machine; at most one authorised actor | enforced+tested (deterministic blocking test, 300 random sequences, oracle model check, concurrent stress) |
@@ -200,11 +220,27 @@ what stops `mount`).
 | 28 | gateway crashes and leaves processes | `reap_stale` at start, matching pid **and** start time so a recycled pid is never signalled | enforced+tested |
 | 29 | other local users use the X display | Xvfb `-auth` with a fresh 128-bit cookie in a 0600 file inside a 0700 directory; `-nolisten tcp` | cookie and flags: enforced+tested. The unix socket itself sits in the shared `/tmp/.X11-unix` (Xvfb hard-codes it) and Xvfb also listens on an abstract socket; the cookie is the only protection there |
 | 30 | display-number collision or squatting | random number, existing socket/lock skipped, retry; range capped below 59535 (client libraries overflow `6000+n` above that) | enforced+tested |
-| 31 | audit tampering | SHA-256 chain, context-bound, semantic checks | enforced+tested; tail truncation: documented-only (needs an external anchor) |
+| 31 | audit tampering | SHA-256 chain, context-bound, semantic checks | enforced+tested |
+| 36 | audit log truncated, rewritten, reordered, spliced or rolled back after the fact | signed external head anchors + `verify_with_anchor`; recovery refuses a record shorter than its anchors (`TamperSuspected`, quarantine) | enforced+tested for every case in the matrix in [audit.md](audit.md). **Not covered:** events after the newest anchor (bounded window); a consistent rollback of anchors and log together without a witness; an attacker holding log, anchors and key |
+| 37 | audit lost on a crash | `fsync`ed append-only log, torn-record repair, flock, poisoned-on-doubt; first record durable before a Computer starts; Computer closes if the sink stays broken | enforced+tested with real `kill -9` mid-write and real kernel write failures; **power loss: not tested** |
+| 38 | a leaked token keeps working | `DELETE …/tokens/{id}`, `revoke-all`: operator scope, idempotent, audited, immediate on open streams (push) | enforced+tested (scope confusion, cross-tenant, replay, double revoke, revoke during stream, 20 racing revokes) |
+| 39 | token listing leaks credentials | the listing carries ids, scopes, expiry and state only | enforced+tested |
+| 40 | a remote agent injects over a stale grant | `agent/guard` reports the fencing epoch and state; the injection itself is still decided under the Computer's lock | the endpoint: enforced+tested. A *remote injection path* is not built, so over HTTP the guard is advisory (documented-only) |
 | 32 | audit flooding | per-epoch cap on refusal records, fail-closed when full (transitions refused, close and timeouts still work) | enforced+tested |
 | 33 | resources leak after hostile bursts | RAII guards for connections and streams | enforced+tested (fd count, slot counters) |
 | 34 | a wedged display (a same-uid workload `SIGSTOP`s Xvfb) blocks the gateway | `is_closed` is lock-free; `tick` uses `try_lock` and closes a Computer whose injection has been stuck for 2 s; `close` kills the processes before taking the lock; the RFB server asks the display for its size off the async workers | enforced+tested (mock, and a real stopped Xvfb recovers in about 2 s). Until the tick fires, up to a few async workers can be parked in that Computer's injector: bounded, not eliminated |
 | 35 | viewer stops asking for updates and the X event queue grows | damage hints drained every 250 ms while idle | enforced+tested |
+| OCI-1 | workload sees or signals other processes, the gateway, or another Computer's | pid, mount, ipc, uts, cgroup namespaces; own user namespace with a private 65536-wide host uid range per Computer, never mapping host root | enforced+tested (namespace identities compared from the host; two Computers' ranges disjoint; process lists inside) |
+| OCI-2 | workload writes the image, drops and runs a binary, reaches `/sys`, kernel memory or host files | read-only shared root; `/tmp`, `/scratch`, `/dev/shm`, the xkb cache are `nosuid,noexec,nodev` tmpfs; masked and read-only `/proc` paths; no sysfs | enforced+tested (EROFS / EACCES from inside) |
+| OCI-3 | the shared `/tmp/.X11-unix` (row 29) exposes other displays or lets a neighbour connect | the X socket lives in the container's own mount namespace; only a per-Computer bind-mounted directory is visible to the gateway; the abstract socket is off (`-nolisten local`) and is per-netns anyway | enforced+tested (decoy socket on the host invisible inside; host directory unchanged) |
+| OCI-4 | escape or pivot through the syscall surface (`ptrace`, `mount`, `bpf`, `unshare`, `clone(CLONE_NEW*)`, `io_uring`, `keyctl`, `userfaultfd`, `perf_event_open`, netlink/packet/vsock/alg sockets, fileless exec, W+X) | seccomp allow-list with argument filters; `clone3` answered `ENOSYS`; denied set shared with the auditor (`DENIED_SYSCALLS`) | enforced+tested for ~40 syscalls on this kernel; the filter is x86-64 only (documented-only elsewhere) |
+| OCI-5 | privilege inside the container | no capabilities in any set, `no_new_privs`, non-root uid | enforced+tested (`/proc/self/status`, `setuid(0)` refused) |
+| OCI-6 | fork bomb / memory hog / CPU burner takes the host | cgroup `pids.max`, `memory.max` (swap zero), `cpu.max` | enforced+tested against the real kernel (cgroup v1 here): 60 of 64 forks, hog killed at 152 MiB of 160, 0.25 core held to 0.25 core. I/O weight: generated where the host has the file, **not enforceable on this host** (documented-only here) |
+| OCI-7 | workload reaches the host, host loopback, metadata address, internet or DNS | own network namespace with only loopback by default | enforced+tested (ECONNREFUSED on the container's own loopback, ENETUNREACH for everything else, no resolver) |
+| OCI-8 | egress allow-list is bypassed, or reaches internal space | veth routed (not bridged), default-drop nftables table scoped to it in the host namespace, anti-spoof and IPv6 drops, guest-to-host dropped, entries cannot overlap private/loopback/link-local/CGNAT space or be broader than a /16, DNS stub answers only exact allowed names | enforced+tested (second network namespace as the "internet"; masquerade, proxy mode and lateral movement between Computers included) |
+| OCI-9 | leaks after crash, kill or failed start | state file first; `reap` removes containers, veth, nft tables, cgroups, directories at start; RAII teardown | enforced+tested (gateway SIGKILLed; failed starts; 8 create/destroy cycles) |
+| OCI-10 | workload fills the host disk or RAM through scratch space | scratch is a size-capped tmpfs charged to the memory limit (default) | enforced+tested; the `HostDir` scratch mode used by tests is **unbounded** (documented-only quota) |
+| OCI-11 | the kernel itself | shared with the host | **not mitigated**: a kernel bug is an escape. Use the micro-VM tier for hostile tenants |
 
 ## Verified against real software
 
@@ -226,10 +262,10 @@ what stops `mount`).
 
 ## What is NOT done
 
-* **Micro-VM backend** (the tenant-grade tier). Only `oci::hardened_config`/`weaknesses` exist for the
-  container tier (generates and audits a hardened OCI `config.json`); there is no backend that starts it.
-  The follow-on is a `ComputerBackend` over `hosting-runtime`'s `sandbox-oci` and then the micro-VM lane.
-* **Network isolation and egress policy** (needs a namespace; see row 25).
+* **Micro-VM backend** (the tenant-grade tier). The container tier now exists (`computer-oci`,
+  [oci.md](oci.md)) and closes rows 25 and 27 for container-tier Computers; it shares the host kernel.
+  Pulling and verifying the digest-pinned image is `hosting-runtime`'s `sandbox-oci`; `computer-oci` takes
+  the unpacked directory (see oci.md, "Root filesystems").
 * **Gateway wiring of the new hardening surface**: the library exposes `Status.enforcement`, `render_hardening_metrics()`,
   `ManagerError::HardeningRefused` and the `seccomp`/`cgroup` knobs of `Hardening`; `computer-gateway` still renders only
   the older `hardening` block, has only the `landlock` config knob, and maps a refusal to `500 create_failed`. The snippet
@@ -239,10 +275,12 @@ what stops `mount`).
 * **WebRTC, audio, a custom tile protocol** (the design agent suggests one for later).
 * **Clipboard**: no server→client clipboard; client→server is dropped. A policy (per-tenant, audited) is open.
 * **Recording** of sessions or of human input.
-* **Persistence**: Computers, tokens and the audit log live in memory; a gateway restart reaps sessions.
-  `Takeover::drain_events` and `verify_segment` exist for shipping the log, but nothing ships it, and there is no external head-digest anchor.
-* **The agent over HTTP**: `resume` and the guarded injection are in-process (`AgentHandle`, `x11-action` gate). A remote
-  agent daemon needs endpoints, and the agent must be told when a takeover starts.
+* **Persistence of Computers and tokens**: they live in memory; a gateway restart reaps sessions. The **audit** is
+  durable and anchored when configured (see [audit.md](audit.md)); production anchoring to the platform's audit-chain
+  service, a `kleis`/remote-signer key provider, `https://` sinks and power-loss testing are not done.
+* **The agent over HTTP**: `agent/resume` and `agent/guard` exist (agent scope). The guarded *injection* is still
+  in-process (`AgentHandle`, `x11-action` gate); a remote agent daemon has no endpoint to inject through, the guard
+  is advisory for it, and the agent is not pushed a notification when a takeover starts (it polls the guard).
 * **TLS** (terminated by the platform proxy), **cursor shapes** (noVNC draws its own), **client-initiated
   resize**, **Tight/H.264**.
 * **AT-SPI**: now done for GTK 3 (private bus per Computer, perception, actions fenced by the takeover, MCP binding,

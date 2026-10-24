@@ -27,6 +27,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+mod audit_factory;
 mod backend;
 mod capability;
 pub mod cgroup;
@@ -43,6 +44,7 @@ pub mod oci;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;
+mod usage;
 
 #[cfg(feature = "x11-action-gate")]
 mod gate;
@@ -50,16 +52,20 @@ mod gate;
 #[cfg(feature = "a11y")]
 pub mod a11y;
 
+pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
     LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
     MAX_WORKLOADS,
 };
-pub use capability::{MintedToken, Scope, TokenError, TokenStore, Verified, MAX_TOKEN_LEN};
+pub use capability::{
+    MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,
+};
 pub use cgroup::{CgroupHost, CgroupLimits, CgroupPolicy};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use computer::{
-    AgentHandle, AuditExport, Computer, ComputerError, InputError, Metrics, Status,
+    AgentHandle, AuditExport, AuditStatus, Computer, ComputerError, GuardReport, InputError,
+    Metrics, RevokedAll, Status,
 };
 pub use enforcement::{
     hardening_metrics, render_hardening_metrics, ControlReport, EnforceMode, EnforcementReport,
@@ -73,3 +79,4 @@ pub use kernel_caps::{
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
+pub use usage::{InstanceFault, ResourceUsage};

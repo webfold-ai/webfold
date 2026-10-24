@@ -22,6 +22,7 @@
 #![warn(missing_docs)]
 
 mod event;
+mod hook;
 mod machine;
 mod types;
 
@@ -30,6 +31,7 @@ mod types;
 mod tests;
 
 pub use event::{genesis, verify_chain, verify_segment, ChainError, Event, Outcome};
+pub use hook::{AnchorSummary, AuditHook, Flush, HookError};
 pub use machine::{next_state, Config, Grant, Takeover};
 pub use types::{
     Actor, Digest, Epoch, Op, Principal, Refusal, State, MAX_PRINCIPAL_LEN, MAX_REASON_LEN,

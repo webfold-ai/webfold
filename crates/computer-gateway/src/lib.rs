@@ -18,9 +18,11 @@
 #![warn(missing_docs)]
 
 pub mod app;
+pub mod audit;
 pub mod config;
 pub mod limits;
 pub mod metrics;
+pub mod revocations;
 pub mod server;
 pub mod stream;
 

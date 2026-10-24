@@ -19,16 +19,17 @@
 use crate::config::{GatewayConfig, WorkloadPreset};
 use crate::limits::{KeyedLimiter, StreamLimits};
 use crate::metrics::GatewayMetrics;
+use crate::revocations::Revocations;
 use crate::stream;
 use axum::body::{Body, Bytes};
-use axum::extract::{Extension, Path, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Router;
 use computer_session::{
     Computer, ComputerError, ComputerId, ComputerManager, ComputerSpec, Hardening, LandlockMode,
-    ManagerError, Scope, TenantId, Verified, WorkloadSpec, MAX_TOKEN_LEN,
+    ManagerError, RevokeOutcome, Scope, TenantId, Verified, WorkloadSpec, MAX_TOKEN_LEN,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -55,6 +56,8 @@ pub struct AppState {
     pub streams: Arc<StreamLimits>,
     /// Counters.
     pub metrics: GatewayMetrics,
+    /// Push notification of revocations to open streams.
+    pub revocations: Revocations,
 }
 
 impl AppState {
@@ -70,6 +73,7 @@ impl AppState {
             upgrade_limiter: KeyedLimiter::new(cfg.rate_upgrades, 10_000),
             streams,
             metrics: GatewayMetrics::default(),
+            revocations: Revocations::default(),
             cfg,
             mgr,
         })
@@ -83,7 +87,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/metrics", get(metrics))
         .route("/v1/computers", post(create))
         .route("/v1/computers/{id}", get(status).delete(destroy))
-        .route("/v1/computers/{id}/tokens", post(mint))
+        .route("/v1/computers/{id}/tokens", post(mint).get(list_tokens))
+        .route(
+            "/v1/computers/{id}/tokens/revoke-all",
+            post(revoke_all_tokens),
+        )
+        .route("/v1/computers/{id}/tokens/{token_id}", delete(revoke_token))
+        .route("/v1/computers/{id}/agent/resume", post(agent_resume))
+        .route("/v1/computers/{id}/agent/guard", get(agent_guard))
         .route("/v1/computers/{id}/takeover", post(takeover))
         .route("/v1/computers/{id}/handback", post(handback))
         .route("/v1/computers/{id}/revoke", post(revoke))
@@ -210,7 +221,12 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
-    let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    // Exactly one credential: two Authorization headers are an ambiguity attack, not a request.
+    let mut all = headers.get_all(header::AUTHORIZATION).iter();
+    let (Some(first), None) = (all.next(), all.next()) else {
+        return None;
+    };
+    let v = first.to_str().ok()?;
     let t = v.strip_prefix("Bearer ")?;
     (t.len() <= MAX_TOKEN_LEN).then_some(t)
 }
@@ -246,7 +262,14 @@ async fn read_json<T: for<'de> Deserialize<'de> + Default>(
     if bytes.is_empty() {
         return Ok(T::default());
     }
-    serde_json::from_slice(&bytes).map_err(|_| err(StatusCode::BAD_REQUEST, "bad_json"))
+    // A body is a JSON object. serde would also build a struct from an array (`[true]`), which no
+    // client has a reason to send and a parser-differential attack would love.
+    let value: Value =
+        serde_json::from_slice(&bytes).map_err(|_| err(StatusCode::BAD_REQUEST, "bad_json"))?;
+    if !value.is_object() {
+        return Err(err(StatusCode::BAD_REQUEST, "bad_json"));
+    }
+    serde_json::from_value(value).map_err(|_| err(StatusCode::BAD_REQUEST, "bad_json"))
 }
 
 fn status_json(c: &Computer) -> Value {
@@ -281,11 +304,22 @@ fn status_json(c: &Computer) -> Value {
             },
         },
         "audit_events": s.audit_events,
+        "audit": {
+            "durable": s.audit.durable,
+            "degraded": s.audit.degraded,
+            "unflushed_events": s.audit.unflushed_events,
+            "anchor": s.audit.anchor.as_ref().map(anchor_json),
+        },
     })
+}
+
+fn anchor_json(a: &computer_takeover::AnchorSummary) -> Value {
+    json!({ "seq": a.seq, "size": a.size, "head": a.head, "wall_ms": a.wall_ms, "sealed": a.sealed })
 }
 
 fn computer_err(state: &AppState, e: ComputerError) -> Response {
     match e {
+        ComputerError::Audit(_) => err(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable"),
         ComputerError::Token(_) | ComputerError::WrongScope => unauthorized(state),
         ComputerError::Refused(r) => respond(
             StatusCode::CONFLICT,
@@ -446,6 +480,10 @@ async fn create(
             respond(StatusCode::CREATED, &status_json(&c))
         }
         Ok(Err(ManagerError::Limit(_))) => err(StatusCode::TOO_MANY_REQUESTS, "computer_limit"),
+        Ok(Err(ManagerError::Computer(ComputerError::Audit(m)))) => {
+            tracing::error!(error = %m, "a Computer was not started: its audit cannot be made durable");
+            err(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")
+        }
         Ok(Err(ManagerError::Backend(m))) if m.contains("invalid request") => {
             err(StatusCode::BAD_REQUEST, "invalid_spec")
         }
@@ -488,9 +526,12 @@ async fn destroy(
     };
     let mgr = state.mgr.clone();
     let tenant = ctx.tenant.clone();
+    let cid_text = cid.as_str().to_string();
     let r = tokio::task::spawn_blocking(move || mgr.destroy(&tenant, &cid, "deleted")).await;
     match r {
         Ok(Ok(())) => {
+            // The Computer is closed (and its audit sealed): end its streams now.
+            state.revocations.notify(&cid_text);
             state
                 .metrics
                 .computers_destroyed
@@ -705,8 +746,237 @@ async fn audit(
             "head": a.head,
             "count": a.events.len(),
             "events": a.events,
+            "durable": a.durable,
+            "anchor": a.anchor.as_ref().map(anchor_json),
         }),
     )
+}
+
+// ---- tokens: list, revoke, revoke all ----------------------------------------------------------
+
+/// A token id is exactly 16 lower-case hex digits; anything else is not worth looking up.
+fn valid_token_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+async fn list_tokens(
+    State(state): State<Arc<AppState>>,
+    Extension(peer): Extension<Peer>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let ctx = match prelude(&state, peer, &headers, false) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let c = match fetch(&state, &ctx, &id) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let v = match authn(&state, &c, &headers, &[Scope::Operator]) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match c.list_tokens(&v) {
+        Ok(list) => {
+            let now = c.clock_ms();
+            let tokens: Vec<Value> = list
+                .iter()
+                .map(|t| {
+                    json!({
+                        "token_id": t.id,
+                        "scope": t.scope.as_str(),
+                        "revoked": t.revoked,
+                        "expires_in_ms": t.expires_at_ms.saturating_sub(now),
+                    })
+                })
+                .collect();
+            respond(StatusCode::OK, &json!({ "tokens": tokens }))
+        }
+        Err(e) => computer_err(&state, e),
+    }
+}
+
+async fn revoke_token(
+    State(state): State<Arc<AppState>>,
+    Extension(peer): Extension<Peer>,
+    headers: HeaderMap,
+    Path((id, token_id)): Path<(String, String)>,
+) -> Response {
+    let ctx = match prelude(&state, peer, &headers, false) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let c = match fetch(&state, &ctx, &id) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let v = match authn(&state, &c, &headers, &[Scope::Operator]) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if !valid_token_id(&token_id) {
+        return err(StatusCode::BAD_REQUEST, "bad_token_id");
+    }
+    match c.revoke_token_as(&v, &token_id) {
+        Ok(outcome) => {
+            let name = match outcome {
+                RevokeOutcome::Revoked => {
+                    state.metrics.tokens_revoked.fetch_add(1, Ordering::Relaxed);
+                    "revoked"
+                }
+                RevokeOutcome::AlreadyRevoked => {
+                    state
+                        .metrics
+                        .token_revocations_repeated
+                        .fetch_add(1, Ordering::Relaxed);
+                    "already_revoked"
+                }
+                RevokeOutcome::Unknown => {
+                    state
+                        .metrics
+                        .token_revocations_repeated
+                        .fetch_add(1, Ordering::Relaxed);
+                    "unknown"
+                }
+            };
+            // The revocation is in effect; wake the streams so they close now, not at the next tick.
+            state.revocations.notify(c.id().as_str());
+            respond(
+                StatusCode::OK,
+                &json!({ "token_id": token_id, "outcome": name }),
+            )
+        }
+        Err(e) => computer_err(&state, e),
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RevokeAllBody {
+    include_self: bool,
+}
+
+async fn revoke_all_tokens(
+    State(state): State<Arc<AppState>>,
+    Extension(peer): Extension<Peer>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    req: Request<Body>,
+) -> Response {
+    let ctx = match prelude(&state, peer, &headers, false) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let c = match fetch(&state, &ctx, &id) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let v = match authn(&state, &c, &headers, &[Scope::Operator]) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let body: RevokeAllBody = match read_json(&state, req.into_body()).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    match c.revoke_all_tokens_as(&v, body.include_self) {
+        Ok(done) => {
+            state
+                .metrics
+                .tokens_revoked
+                .fetch_add(done.revoked.len() as u64, Ordering::Relaxed);
+            state.revocations.notify(c.id().as_str());
+            respond(
+                StatusCode::OK,
+                &json!({ "revoked": done.revoked, "count": done.revoked.len(), "include_self": body.include_self }),
+            )
+        }
+        Err(e) => computer_err(&state, e),
+    }
+}
+
+// ---- the agent's endpoints ---------------------------------------------------------------------
+
+async fn agent_resume(
+    State(state): State<Arc<AppState>>,
+    Extension(peer): Extension<Peer>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    let ctx = match prelude(&state, peer, &headers, false) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let c = match fetch(&state, &ctx, &id) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let v = match authn(&state, &c, &headers, &[Scope::Agent]) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match c.agent_resume(&v) {
+        Ok(g) => {
+            state.metrics.agent_resumes.fetch_add(1, Ordering::Relaxed);
+            respond(
+                StatusCode::OK,
+                &json!({ "epoch": g.epoch, "state": g.state }),
+            )
+        }
+        Err(e) => computer_err(&state, e),
+    }
+}
+
+/// Query string of the guard endpoint.
+#[derive(Deserialize, Default)]
+struct GuardQuery {
+    /// The fencing epoch the agent holds (default: the current one).
+    epoch: Option<String>,
+}
+
+async fn agent_guard(
+    State(state): State<Arc<AppState>>,
+    Extension(peer): Extension<Peer>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<GuardQuery>,
+) -> Response {
+    let ctx = match prelude(&state, peer, &headers, false) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let c = match fetch(&state, &ctx, &id) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let v = match authn(&state, &c, &headers, &[Scope::Agent]) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let presented = match q.epoch.as_deref() {
+        None => None,
+        Some(t) => match t.parse::<u64>() {
+            Ok(n) => Some(n),
+            Err(_) => return err(StatusCode::BAD_REQUEST, "bad_epoch"),
+        },
+    };
+    match c.agent_guard(&v, presented) {
+        Ok(g) => {
+            state.metrics.agent_guards.fetch_add(1, Ordering::Relaxed);
+            respond(
+                StatusCode::OK,
+                &json!({
+                    "may_inject": g.may_inject,
+                    "reason": g.reason,
+                    "state": g.state,
+                    "epoch": g.epoch,
+                    "presented_epoch": g.presented_epoch,
+                }),
+            )
+        }
+        Err(e) => computer_err(&state, e),
+    }
 }
 
 /// Query string of the stream endpoint.

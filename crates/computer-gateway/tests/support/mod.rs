@@ -1,7 +1,8 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A live gateway on a loopback port, a tiny HTTP client, and a WebSocket-to-RFB adapter.
 
-use computer_gateway::config::WorkloadPreset;
+use computer_gateway::audit::GatewayAudit;
+use computer_gateway::config::{AuditConfig, ShipConfig, TamperPolicy, WorkloadPreset};
 use computer_gateway::{server, AppState, GatewayConfig};
 use computer_rfb::client::RfbClient;
 use computer_session::{ComputerManager, LocalConfig, LocalXvfbBackend, ManagerLimits};
@@ -26,7 +27,15 @@ pub struct Fixture {
     pub mgr: Arc<ComputerManager>,
     pub state: Arc<AppState>,
     pub base: tempfile::TempDir,
+    pub audit: Option<Arc<GatewayAudit>>,
     stop: Option<oneshot::Sender<()>>,
+}
+
+/// What an audited fixture needs to know.
+#[derive(Clone, Default)]
+pub struct AuditOpts {
+    pub ship: Option<ShipConfig>,
+    pub fail_grace_secs: Option<u64>,
 }
 
 impl Fixture {
@@ -35,6 +44,26 @@ impl Fixture {
     }
 
     pub async fn start_with(tweak: impl FnOnce(&mut GatewayConfig)) -> Fixture {
+        Self::start_full(tweak, None).await
+    }
+
+    /// A gateway whose Computers have a durable, anchored audit under the fixture's directory.
+    pub async fn start_audited(tweak: impl FnOnce(&mut GatewayConfig)) -> Fixture {
+        Self::start_full(tweak, Some(AuditOpts::default())).await
+    }
+
+    pub fn audit_dir(&self) -> PathBuf {
+        self.base.path().join("audit")
+    }
+
+    pub fn anchor_dir(&self) -> PathBuf {
+        self.base.path().join("anchors")
+    }
+
+    pub async fn start_full(
+        tweak: impl FnOnce(&mut GatewayConfig),
+        audited: Option<AuditOpts>,
+    ) -> Fixture {
         let base = tempfile::tempdir().unwrap();
         let mut cfg = GatewayConfig {
             listen: "127.0.0.1:0".parse().unwrap(),
@@ -67,18 +96,40 @@ impl Fixture {
                 env: Default::default(),
             },
         );
+        if let Some(opts) = &audited {
+            let key = base.path().join("keys/anchor.key");
+            std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+            computer_audit::FileKeyProvider::create(&key, computer_audit::DEFAULT_KEY_NAME)
+                .unwrap();
+            cfg.audit = Some(AuditConfig {
+                dir: base.path().join("audit"),
+                anchor_dir: base.path().join("anchors"),
+                key_file: key,
+                anchor_every_events: 64,
+                anchor_interval_secs: 30,
+                anchor_on_transition: true,
+                fail_grace_secs: opts.fail_grace_secs.unwrap_or(60),
+                on_tamper: TamperPolicy::Refuse,
+                ship: opts.ship.clone(),
+            });
+        }
         tweak(&mut cfg);
         cfg.validate().unwrap();
         let mut local = LocalConfig::new(cfg.session_dir.clone());
         local.xvfb = cfg.xvfb.clone();
         let backend = LocalXvfbBackend::new(local).unwrap();
-        let mgr = Arc::new(ComputerManager::new(
+        let audit = cfg.audit.as_ref().map(|a| GatewayAudit::open(a).unwrap());
+        let mut manager = ComputerManager::new(
             Arc::new(backend),
             ManagerLimits {
                 max_total: cfg.max_computers,
                 max_per_tenant: cfg.max_computers_per_tenant,
             },
-        ));
+        );
+        if let Some(a) = &audit {
+            manager = manager.with_audit(a.factory());
+        }
+        let mgr = Arc::new(manager);
         let state = AppState::new(cfg.clone(), mgr.clone());
         let listener = server::bind(cfg.listen).await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -104,6 +155,7 @@ impl Fixture {
             mgr,
             state,
             base,
+            audit,
             stop: Some(stop),
         }
     }
@@ -200,6 +252,9 @@ impl Drop for Fixture {
             let _ = s.send(());
         }
         self.mgr.close_all("test_over");
+        if let Some(a) = &self.audit {
+            a.shutdown();
+        }
     }
 }
 

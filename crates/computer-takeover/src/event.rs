@@ -25,6 +25,7 @@ pub enum Outcome {
 
 /// One audit record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Event {
     /// Position in the log, starting at 0. Continues across drains.
     pub seq: u64,
