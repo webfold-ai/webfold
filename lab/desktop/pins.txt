@@ -1,0 +1,26 @@
+# What the lab uses, by exact Debian package version. `relock.sh` resolves each line through apt's
+# signed metadata (Release/InRelease verified against the Ubuntu archive keyring) and writes
+# `lab.lock` with the URL, size and SHA-256/SHA-512 of the .deb. `setup.sh` downloads exactly those
+# files and refuses anything whose hash differs.
+#
+# kind     package                                  version
+#
+# kernel: only /boot/vmlinuz-* is used (extracted, never installed). The set covers every
+# Landlock ABI from "not built" to 7: 5.4 none, 5.15 none or 1, 5.19 ABI 2, 6.2 ABI 3, 6.8 ABI 4,
+# 6.11 ABI 5, 6.14 ABI 6, 6.17 ABI 7. (The values are measured by booting, see docs/computers/lab.md.)
+kernel   linux-image-unsigned-5.4.0-216-generic    5.4.0-216.236
+kernel   linux-image-unsigned-5.15.0-198-generic   5.15.0-198.208
+kernel   linux-image-unsigned-5.19.0-50-generic    5.19.0-50.50
+kernel   linux-image-unsigned-6.2.0-39-generic     6.2.0-39.40
+kernel   linux-image-unsigned-6.8.0-147-generic    6.8.0-147.147
+kernel   linux-image-unsigned-6.11.0-29-generic    6.11.0-29.29
+kernel   linux-image-unsigned-6.14.0-37-generic    6.14.0-37.37~24.04.1
+kernel   linux-image-unsigned-6.17.0-42-generic    6.17.0-42.42
+# tool: the static busybox that is the guest's shell and init helper.
+tool     busybox-static                            1:1.36.1-6ubuntu3.1
+# python: the ladder's probe asks for a python3 to make the three syscalls no shell tool makes
+# (truncate(2) by path, an ioctl on an opened device, kill(2)). The Ubuntu 24.04 interpreter and the
+# two C modules it needs (fcntl, termios), not the host's python.
+python   python3.12-minimal                        3.12.3-1ubuntu0.17
+python   libpython3.12-minimal                     3.12.3-1ubuntu0.17
+python   libpython3.12-stdlib                      3.12.3-1ubuntu0.17
