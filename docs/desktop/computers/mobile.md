@@ -143,7 +143,7 @@ emulator first, never on a maintainer's phone. Status: **NOT RUN**.
 **P3. An emulator in a KVM container.** Needs: `/dev/kvm` in the container, the AOSP emulator and a
 system image in the image (not the Google-hosted images for a hosted service), `emulator_controller.proto`
 from the AOSP tree with its Apache-2.0 notice, a tonic client, and an `EmulatorGrpcFrames` source. The
-RFB encoding for H.264 (encoding 50, which noVNC 1.7.0 decodes) is a `EncodedFrameSource`; scrcpy's video
+RFB encoding for H.264 (encoding 50, which noVNC 1.7.0 decodes) needs an `EncodedFrameSource`; scrcpy's video
 socket is the other frame source. The container must report `tier: "container"` and `vm_guest: true`,
 and the OCI hardening tests must keep passing with a device inside. Status: documented-only.
 
@@ -254,9 +254,8 @@ disk was left for the browser harness), `cargo deny` advisories, the gated real-
   (`touch_sink`, `device_ctl`, `perception`, `vm_guest`), `Computer` gains `kind`, `profile`,
   `vm_guest`, `human_touch`, `human_device_op`, `agent_device_op`, `ui_tree`; new `lane.rs` and
   `computer_touch.rs`. The existing settings/viewport work (`settings.rs`, `viewport.rs`) is not
-  touched; a `ComputerSpec` literal elsewhere needs `kind: DeviceKind::Desktop, profile: None`
-  (every literal in this tree was updated in-branch, except those in files this branch does not touch,
-  which use `..Default::default()`).
+  touched. Every `ComputerSpec` literal in the workspace compiles with the new fields
+  (`cargo clippy --workspace --all-targets`); both default to `DeviceKind::Desktop` and `profile: None`.
 * `crates/computer-gateway`: `app.rs` (routes `tree` and `display`; `kind`/`profile` on create; `kind`,
   `profile`, `vm_guest` in status; `respond`, `authn`, `read_json` made `pub(crate)`), `stream.rs`
   (the `touch.v1` branch in `on_upgrade`; `binary` is unchanged), `lib.rs` (`pub mod mobile`), new
