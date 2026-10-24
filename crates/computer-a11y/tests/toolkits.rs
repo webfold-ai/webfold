@@ -81,65 +81,12 @@ impl Report {
 /// host (observed: a Qt application missing its 60 s start-up bound), so the scenarios take turns.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Qt 5 on Wayland finds the accessibility bus by an asynchronous question to the session bus, once,
-/// at start-up (on X11 it reads a property from the display synchronously). Measured on this host: it
-/// misses the bus in roughly half of the starts, and then never registers. The scenario therefore
-/// starts a fresh Computer, up to twelve times, until the application is on the bus, and says so.
-async fn exercise(tk: Toolkit, make_stack: fn() -> Stack) -> Report {
-    let attempts = if tk == Toolkit::Qt5 && make_stack().wm == computer_session::WindowManager::Sway
-    {
-        12
-    } else {
-        1
-    };
-    for attempt in 1..=attempts {
-        if let Some(mut rep) = exercise_once(tk, make_stack()).await {
-            if attempt > 1 {
-                rep.ok(
-                    "start-up",
-                    format!("registered with the bus on attempt {attempt} (Qt 5 on Wayland misses it at start about half of the time)"),
-                );
-            }
-            return rep;
-        }
-    }
-    let mut rep = Report::new();
-    rep.fail(
-        "start-up",
-        format!("the application never registered with the bus in {attempts} attempts"),
-    );
-    rep
-}
-
-/// `None` when the application did not appear on the bus within a short bound (a start-up race of
-/// the toolkit, see [`exercise`]).
-async fn exercise_once(tk: Toolkit, stack: Stack) -> Option<Report> {
+async fn exercise(tk: Toolkit, stack: Stack) -> Report {
     let _turn = ONE_AT_A_TIME.lock().await;
     let mut rep = Report::new();
     let c = stack.computer_for(tk, "acme");
     let app = stack.start_toolkit(&c, tk, "tkapp", 0);
     let name = app_name(tk, "tkapp");
-    if tk == Toolkit::Qt5 {
-        let p = Perception::connect_address(&c.a11y_address().unwrap(), Duration::from_secs(5))
-            .await
-            .unwrap();
-        let end = std::time::Instant::now() + Duration::from_secs(10);
-        loop {
-            if p.applications()
-                .await
-                .unwrap()
-                .iter()
-                .any(|a| a.name == name)
-            {
-                break;
-            }
-            if std::time::Instant::now() >= end {
-                c.close("test: application did not register");
-                return None;
-            }
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-    }
     let roles = tk.roles();
     let depth = if matches!(tk, Toolkit::Chromium | Toolkit::Electron) {
         30
@@ -519,7 +466,7 @@ async fn exercise_once(tk: Toolkit, stack: Stack) -> Option<Report> {
     }
 
     c.close("test");
-    Some(rep)
+    rep
 }
 
 macro_rules! toolkit_test {
@@ -530,7 +477,7 @@ macro_rules! toolkit_test {
                 eprintln!("SKIPPED: {why}");
                 return;
             }
-            let rep = exercise($tk, Stack::with_wm).await;
+            let rep = exercise($tk, Stack::with_wm()).await;
             rep.print(&format!("{} on X11 + Openbox", $tk.name()));
             let failures = rep.failures();
             assert!(failures.is_empty(), "{}: {failures:#?}", $tk.name());
@@ -550,7 +497,7 @@ macro_rules! wayland_test {
                 eprintln!("SKIPPED: sway is not installed");
                 return;
             }
-            let rep = exercise($tk, Stack::with_sway).await;
+            let rep = exercise($tk, Stack::with_sway()).await;
             rep.print(&format!("{} on Wayland + Sway", $tk.name()));
             let failures = rep.failures();
             assert!(failures.is_empty(), "{}: {failures:#?}", $tk.name());

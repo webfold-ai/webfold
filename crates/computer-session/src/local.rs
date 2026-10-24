@@ -726,6 +726,16 @@ impl Instance for LocalInstance {
         Ok(id)
     }
 
+    fn kill_workload(&mut self, id: WorkloadId) -> bool {
+        let Some(w) = self.workloads.iter_mut().find(|w| w.id == id) else {
+            return false;
+        };
+        kill_group(w.child.id());
+        let _ = w.child.kill();
+        let _ = w.child.wait();
+        true
+    }
+
     fn workloads(&mut self) -> Vec<WorkloadStatus> {
         self.workloads
             .iter_mut()

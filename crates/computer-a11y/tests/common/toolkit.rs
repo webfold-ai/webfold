@@ -388,7 +388,30 @@ impl Stack {
             }
         }
         tk.adjust_workload(&mut w);
-        let id = c.exec(&w).unwrap();
+        // The GUI toolkits that register under the --name they were given are started through the
+        // backend's registration check: an application that does not show on the bus is restarted
+        // there (bounded, logged), not here.
+        let id = if matches!(
+            tk,
+            Toolkit::Gtk3 | Toolkit::Gtk4 | Toolkit::Qt5 | Toolkit::Qt6
+        ) {
+            let (id, starts) = computer_session::a11y::exec_until_registered(
+                c,
+                &w,
+                name,
+                computer_session::a11y::RegistrationPolicy::default(),
+            )
+            .unwrap_or_else(|e| panic!("{}: {e}", tk.name()));
+            if starts > 1 {
+                eprintln!(
+                    "{}: registered on start {starts} (the backend restarted it)",
+                    tk.name()
+                );
+            }
+            id
+        } else {
+            c.exec(&w).unwrap()
+        };
         let app = App {
             name: name.to_string(),
             state,

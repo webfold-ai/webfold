@@ -651,6 +651,13 @@ impl Computer {
             .map_err(|e| ComputerError::Backend(e.to_string()))
     }
 
+    /// Kills one workload of this Computer (see [`Instance::kill_workload`]). `false` when there is
+    /// no such workload or the backend cannot kill one.
+    pub fn kill_workload(&self, id: WorkloadId) -> bool {
+        let mut c = lock(&self.shared.core);
+        c.instance.kill_workload(id)
+    }
+
     /// The audit trail.
     pub fn audit(&self) -> AuditExport {
         let c = lock(&self.shared.core);

@@ -393,6 +393,12 @@ pub trait Instance: Send {
     /// Starts a workload inside the Computer.
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError>;
 
+    /// Kills one workload (its whole process group) and reaps it. `false` when there is no such
+    /// workload or the backend cannot kill one by itself.
+    fn kill_workload(&mut self, _id: WorkloadId) -> bool {
+        false
+    }
+
     /// Status of every workload started so far.
     fn workloads(&mut self) -> Vec<WorkloadStatus>;
 
