@@ -22,18 +22,23 @@
 //! one that gives no hints at all is captured and diffed once per frame interval.
 
 use crate::diff::diff_region;
+use crate::ext::{DesktopControl, ResizeDenied, ServeOptions, StreamTuning, TouchEvent, ENC_EXT};
 use crate::pace::Pacer;
 use crate::pixel::PixelFormat;
 use crate::proto::{ClientMsg, ClientParser};
 use crate::region::Region;
 use crate::trace::{mark, Hop};
 use crate::types::{Damage, FrameSource, InputSink, Rect, RfbError, SinkError, SourceError};
+use crate::view::{ViewSpec, ViewTransform};
 use crate::zrle::ZrleEncoder;
+use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::unix::AsyncFd;
 use tokio::io::{
     split, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Interest, ReadHalf, WriteHalf,
 };
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep_until, timeout};
 
@@ -57,6 +62,10 @@ const RAW_MIN_PIXELS: usize = 16 * 1024;
 const ENC_RAW: i32 = 0;
 const ENC_ZRLE: i32 = 16;
 const ENC_DESKTOP_SIZE: i32 = -223;
+const ENC_EXTENDED_DESKTOP_SIZE: i32 = -308;
+const ENC_CONTINUOUS_UPDATES: i32 = -313;
+/// Server message type: EndOfContinuousUpdates.
+const MSG_END_OF_CONTINUOUS_UPDATES: u8 = 150;
 
 /// Per-connection limits and options.
 #[derive(Clone, Debug)]
@@ -176,10 +185,29 @@ fn looks_incompressible(px: &[u8], stride: usize, r: &Rect, ox: usize, oy: usize
 enum StepOut {
     /// Nothing to send (no change found, or the request area is quiet).
     Nothing,
-    /// The desktop has this size now.
+    /// The viewer's framebuffer has this size now (the screen was resized, or the view changed).
     Resized(u16, u16),
     /// `Pipeline::msg` holds a FramebufferUpdate of this many rectangles.
     Update(usize),
+}
+
+/// Resolves a view against a screen: `None` when the viewer sees the screen itself. A view that
+/// cannot be resolved (its crop no longer overlaps a shrunken screen) loses its crop; one that
+/// still cannot be resolved is the screen itself.
+fn resolve_view(spec: &ViewSpec, w: u16, h: u16) -> Option<ViewTransform> {
+    let t = ViewTransform::new(spec, w, h)
+        .or_else(|_| {
+            ViewTransform::new(
+                &ViewSpec {
+                    crop: None,
+                    ..*spec
+                },
+                w,
+                h,
+            )
+        })
+        .ok()?;
+    (!t.is_identity()).then_some(t)
 }
 
 /// Everything the blocking side owns: the source, the shadow framebuffer of what the client has,
@@ -187,11 +215,18 @@ enum StepOut {
 /// a step and back, so none of it is ever shared.
 struct Pipeline<F> {
     source: F,
+    /// The screen's size.
+    screen: (u16, u16),
+    /// The size of the viewer's framebuffer: the screen's, or the view's.
     size: (u16, u16),
-    /// What the client has, `B, G, R, X` rows.
+    /// What the viewer asked to see.
+    spec: ViewSpec,
+    /// `None`: the viewer sees the screen itself.
+    xf: Option<ViewTransform>,
+    /// What the client has, `B, G, R, X` rows of the viewer's framebuffer.
     shadow: Vec<u8>,
     primed: bool,
-    /// Damage reported by the source and not yet captured.
+    /// Damage reported by the source and not yet captured, in the viewer's coordinates.
     dirty: Region,
     /// Damage arrived since the last capture (so a quiet `dirty` is not captured again).
     fresh: bool,
@@ -203,16 +238,25 @@ struct Pipeline<F> {
     /// Set from the link estimate before each step.
     raw_when_incompressible: bool,
     grabbed: Vec<u8>,
+    /// The viewer's pixels of the captured regions, for a transformed view.
+    rendered: Vec<u8>,
+    /// The screen rectangles captured for a transformed view, one per region.
+    src_rects: Vec<Rect>,
     msg: Vec<u8>,
     changed: Vec<(Rect, usize)>,
 }
 
 impl<F: FrameSource> Pipeline<F> {
-    fn new(source: F, w: u16, h: u16) -> Self {
+    fn new(source: F, w: u16, h: u16, spec: ViewSpec) -> Self {
+        let xf = resolve_view(&spec, w, h);
+        let size = xf.map_or((w, h), |t| t.out);
         Self {
             source,
-            size: (w, h),
-            shadow: vec![0; usize::from(w) * usize::from(h) * 4],
+            screen: (w, h),
+            size,
+            spec,
+            xf,
+            shadow: vec![0; usize::from(size.0) * usize::from(size.1) * 4],
             primed: false,
             dirty: Region::default(),
             fresh: false,
@@ -222,22 +266,43 @@ impl<F: FrameSource> Pipeline<F> {
             zrle: ZrleEncoder::new(),
             raw_when_incompressible: false,
             grabbed: Vec::new(),
+            rendered: Vec::new(),
+            src_rects: Vec::new(),
             msg: Vec::new(),
             changed: Vec::new(),
         }
     }
 
-    fn resize(&mut self, w: u16, h: u16) {
-        self.size = (w, h);
-        self.shadow = vec![0; usize::from(w) * usize::from(h) * 4];
+    /// Starts again from nothing at the current screen size and view; returns the viewer's size.
+    fn rebuild(&mut self) -> (u16, u16) {
+        self.xf = resolve_view(&self.spec, self.screen.0, self.screen.1);
+        self.size = self.xf.map_or(self.screen, |t| t.out);
+        self.shadow = vec![0; usize::from(self.size.0) * usize::from(self.size.1) * 4];
         self.primed = false;
         self.dirty.clear();
         self.fresh = false;
+        if self.xf.is_none() {
+            // The scratch buffers of a view are not kept for a viewer that has none.
+            self.rendered = Vec::new();
+        }
+        self.size
+    }
+
+    /// The screen has a new size.
+    fn resize_screen(&mut self, screen: (u16, u16)) -> (u16, u16) {
+        self.screen = screen;
+        self.rebuild()
+    }
+
+    /// The viewer has a new view.
+    fn set_view(&mut self, spec: ViewSpec) -> (u16, u16) {
+        self.spec = spec;
+        self.rebuild()
     }
 
     /// Asks the source for damage and folds the answer into `dirty`.
     fn absorb_damage(&mut self) -> Result<(), SourceError> {
-        let full = Rect::full(self.size.0, self.size.1);
+        let full = Rect::full(self.screen.0, self.screen.1);
         match self.source.damage()? {
             Damage::Unknown => {
                 self.hinted = false;
@@ -249,6 +314,11 @@ impl<F: FrameSource> Pipeline<F> {
                 let mut added = false;
                 for r in rs {
                     let r = r.intersect(&full);
+                    // A transformed view shows the damage where its pixels are.
+                    let r = match &self.xf {
+                        Some(t) => t.out_rect_for(&r),
+                        None => r,
+                    };
                     if !r.is_empty() {
                         self.dirty.add(r);
                         added = true;
@@ -276,15 +346,19 @@ impl<F: FrameSource> Pipeline<F> {
                     .any(|d| !d.intersect(rect).is_empty()))
     }
 
-    /// Reads the damage, captures what changed inside `rect`, diffs it against the shadow and, if
-    /// anything differs, leaves a finished FramebufferUpdate in `msg`.
+    /// Reads the damage, captures what changed inside `rect` (the viewer's coordinates), diffs it
+    /// against the shadow and, if anything differs, leaves a finished FramebufferUpdate in `msg`.
     fn step(&mut self, rect: Rect, force_request: bool) -> Result<StepOut, RfbError> {
         mark(Hop::StepStart);
-        let size = self.source.size()?;
-        if size != self.size {
-            return Ok(StepOut::Resized(size.0, size.1));
+        let screen = self.source.size()?;
+        if screen != self.screen {
+            let (w, h) = self.resize_screen(screen);
+            return Ok(StepOut::Resized(w, h));
         }
-        let full = Rect::full(size.0, size.1);
+        // If the geometry changes while this step captures, what it captured may belong to either
+        // geometry: it is dropped (before it touches the shadow) and the step is tried again.
+        let epoch = self.source.epoch();
+        let full = Rect::full(self.size.0, self.size.1);
         let area = rect.intersect(&full);
         let force = force_request || !self.primed;
         self.absorb_damage()?;
@@ -304,23 +378,66 @@ impl<F: FrameSource> Pipeline<F> {
             return Ok(StepOut::Nothing);
         }
 
-        self.source.grab_regions(&regions, &mut self.grabbed)?;
+        let captured = match &self.xf {
+            None => self.source.grab_regions(&regions, &mut self.grabbed),
+            Some(t) => {
+                self.src_rects.clear();
+                self.src_rects
+                    .extend(regions.iter().map(|r| t.source_rect_for(r)));
+                self.source.grab_regions(&self.src_rects, &mut self.grabbed)
+            }
+        };
+        if let Err(e) = captured {
+            let moved = self.source.epoch() != epoch || self.source.size() != Ok(self.screen);
+            if moved {
+                // The grab failed because the screen changed under it: not an error.
+                self.hinted = false;
+                return Ok(StepOut::Nothing);
+            }
+            return Err(e.into());
+        }
         mark(Hop::Grabbed);
-        let want: usize = regions.iter().map(|r| r.area() * 4).sum();
+        if self.source.epoch() != epoch {
+            self.hinted = false;
+            return Ok(StepOut::Nothing);
+        }
+        let want: usize = match &self.xf {
+            None => regions.iter().map(|r| r.area() * 4).sum(),
+            Some(_) => self.src_rects.iter().map(|r| r.area() * 4).sum(),
+        };
         if self.grabbed.len() != want {
             return Err(RfbError::Source(SourceError(
                 "frame source returned a wrong-sized grab".into(),
             )));
         }
+        if let Some(t) = &self.xf {
+            // Build the viewer's pixels of every region from what was captured.
+            self.rendered.clear();
+            let mut at = 0usize;
+            for (region, src_rect) in regions.iter().zip(self.src_rects.iter()) {
+                let n = src_rect.area() * 4;
+                let px = self
+                    .grabbed
+                    .get(at..at + n)
+                    .ok_or_else(|| RfbError::Protocol("capture shorter than asked".into()))?;
+                t.render(px, src_rect, region, &mut self.rendered);
+                at += n;
+            }
+        }
+        let pixels: &[u8] = if self.xf.is_some() {
+            &self.rendered
+        } else {
+            &self.grabbed
+        };
 
         // Diff every region against the shadow.
-        let stride = usize::from(size.0) * 4;
+        let stride = usize::from(self.size.0) * 4;
         self.changed.clear();
         let mut offset = 0usize;
         let mut rects = Vec::new();
         for (i, region) in regions.iter().enumerate() {
             let n = region.area() * 4;
-            let Some(px) = self.grabbed.get(offset..offset + n) else {
+            let Some(px) = pixels.get(offset..offset + n) else {
                 break;
             };
             rects.clear();
@@ -352,8 +469,7 @@ impl<F: FrameSource> Pipeline<F> {
             };
             let rstride = usize::from(region.w) * 4;
             let end = start + region.area() * 4;
-            let px = self
-                .grabbed
+            let px = pixels
                 .get(start..end)
                 .ok_or_else(|| RfbError::Protocol("rectangle outside the capture".into()))?;
             let (ox, oy) = (usize::from(r.x - region.x), usize::from(r.y - region.y));
@@ -398,8 +514,16 @@ impl<F: FrameSource> Pipeline<F> {
 struct Conn<F> {
     pipe: Option<Box<Pipeline<F>>>,
     wake: Option<AsyncFd<std::os::fd::OwnedFd>>,
+    /// The size of the viewer's framebuffer (what the client believes).
     size: (u16, u16),
+    /// The viewer's view, for mapping its input back to the screen (`None`: the screen itself).
+    xf: Option<ViewTransform>,
     desktop_size: bool,
+    ext_desktop_size: bool,
+    /// The client listed [`ENC_EXT`].
+    ext: bool,
+    /// The server said (with EndOfContinuousUpdates) that it can do continuous updates.
+    cont_advertised: bool,
     pending: Option<Pending>,
     /// A request arrived since the pipeline last looked (it must look again).
     rerequested: bool,
@@ -412,8 +536,30 @@ struct Conn<F> {
     out: Vec<u8>,
     out_pos: usize,
     send_started: Option<Instant>,
-    use_zrle: bool,
+    /// The client offered ZRLE.
+    client_zrle: bool,
+    tuning: StreamTuning,
     stats: SessionStats,
+    // ---- what the connection may steer ----
+    viewer: u64,
+    control: Option<Arc<dyn DesktopControl>>,
+    allow_view_requests: bool,
+    tuning_rx: Option<watch::Receiver<StreamTuning>>,
+    view_rx: Option<watch::Receiver<ViewSpec>>,
+    /// The client asked for continuous updates of this area.
+    continuous: Option<Rect>,
+    /// ExtendedDesktopSize (reason, status) to send with the next update the client has asked for.
+    announce: Option<(u16, u16)>,
+    /// Standalone server messages to write when the stream is free.
+    ctl_out: VecDeque<Vec<u8>>,
+    /// The newest resize request, waiting for the one in flight to finish (newest wins).
+    next_resize: Option<(u16, u16)>,
+    /// What size the client last asked for, to answer a request that changes nothing.
+    asked_size: Option<(u16, u16)>,
+    /// The resize counter this connection has accounted for.
+    seen_resize: u64,
+    /// A view waiting for the pipeline to be back from a worker thread.
+    want_view: Option<ViewSpec>,
 }
 
 /// Registers the source's wake descriptor with the runtime. The `AsyncFd` owns the descriptor, so
@@ -431,10 +577,27 @@ type StepResult<F> = (Box<Pipeline<F>>, Result<StepOut, RfbError>);
 /// Calls `sink.release_all()` before returning, whatever the outcome, so no key or button stays
 /// down when a connection drops. A clean client disconnect is `Ok`.
 pub async fn serve<S, F, I>(
+    stream: S,
+    source: F,
+    sink: I,
+    cfg: RfbConfig,
+) -> Result<SessionStats, RfbError>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send,
+    F: FrameSource,
+    I: InputSink,
+{
+    serve_with(stream, source, sink, cfg, ServeOptions::default()).await
+}
+
+/// Like [`serve`], with a view, live settings and a hook for resizing the desktop
+/// ([`ServeOptions`]).
+pub async fn serve_with<S, F, I>(
     mut stream: S,
     source: F,
     mut sink: I,
     cfg: RfbConfig,
+    opts: ServeOptions,
 ) -> Result<SessionStats, RfbError>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send,
@@ -451,7 +614,7 @@ where
     .await
     .map_err(|e| RfbError::Source(SourceError(format!("frame source task failed: {e}"))))?;
     let (w, h) = size?;
-    let result = run(&mut stream, source, wake, w, h, &mut sink, &cfg).await;
+    let result = run(&mut stream, source, wake, w, h, &mut sink, &cfg, opts).await;
     sink.release_all();
     result
 }
@@ -470,6 +633,7 @@ fn check_size(cfg: &RfbConfig, w: u16, h: u16) -> Result<(), RfbError> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run<S, F, I>(
     stream: &mut S,
     source: F,
@@ -478,6 +642,7 @@ async fn run<S, F, I>(
     h: u16,
     sink: &mut I,
     cfg: &RfbConfig,
+    opts: ServeOptions,
 ) -> Result<SessionStats, RfbError>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send,
@@ -485,28 +650,58 @@ where
     I: InputSink,
 {
     check_size(cfg, w, h)?;
-    timeout(cfg.handshake_timeout, handshake(stream, cfg, w, h))
+    let pipe = Box::new(Pipeline::new(source, w, h, opts.view));
+    let (vw, vh) = pipe.size;
+    check_size(cfg, vw, vh)?;
+    timeout(cfg.handshake_timeout, handshake(stream, cfg, vw, vh))
         .await
         .map_err(|_| RfbError::Timeout("handshake"))??;
+    let mut tuning = StreamTuning {
+        max_fps: cfg.max_fps,
+        burst: cfg.burst,
+        ..StreamTuning::default()
+    };
+    let mut tuning_rx = opts.tuning;
+    if let Some(rx) = tuning_rx.as_mut() {
+        tuning = *rx.borrow_and_update();
+    }
+    let seen_resize = opts.control.as_ref().map_or(0, |c| c.last_resize().0);
     let mut conn = Conn {
-        pipe: Some(Box::new(Pipeline::new(source, w, h))),
+        xf: pipe.xf,
+        pipe: Some(pipe),
         wake: wake.and_then(register_wake),
-        size: (w, h),
+        size: (vw, vh),
         desktop_size: false,
+        ext_desktop_size: false,
+        ext: false,
+        cont_advertised: false,
         pending: None,
         rerequested: false,
         queued: Vec::new(),
-        pacer: Pacer::new(cfg.max_fps, cfg.burst, Instant::now()),
+        pacer: Pacer::new(tuning.max_fps, tuning.burst, Instant::now()),
         link: Link::default(),
         last_probe: None,
         out: Vec::new(),
         out_pos: 0,
         send_started: None,
-        use_zrle: false,
+        client_zrle: false,
+        tuning,
         stats: SessionStats {
             encoding: "raw",
             ..SessionStats::default()
         },
+        viewer: opts.viewer,
+        control: opts.control,
+        allow_view_requests: opts.allow_view_requests,
+        tuning_rx,
+        view_rx: opts.view_updates,
+        continuous: None,
+        announce: None,
+        ctl_out: VecDeque::new(),
+        next_resize: None,
+        asked_size: None,
+        seen_resize,
+        want_view: None,
     };
     let (rd, wr) = split(stream);
     conn.main_loop(rd, wr, sink, cfg).await
@@ -606,6 +801,24 @@ async fn join_step<F>(
     }
 }
 
+async fn join_resize(
+    h: &mut Option<JoinHandle<Result<(), ResizeDenied>>>,
+) -> Result<Result<(), ResizeDenied>, tokio::task::JoinError> {
+    match h {
+        Some(h) => h.await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn changed_or_never<T>(
+    rx: &mut Option<watch::Receiver<T>>,
+) -> Result<(), watch::error::RecvError> {
+    match rx {
+        Some(rx) => rx.changed().await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn wake_ready(w: &Option<AsyncFd<std::os::fd::OwnedFd>>, armed: bool) -> std::io::Result<()> {
     match w {
         Some(fd) if armed => {
@@ -652,26 +865,52 @@ impl<F: FrameSource> Conn<F> {
         self.out_pos < self.out.len()
     }
 
+    /// The encoding actually used for the client now.
+    fn zrle_now(&self) -> bool {
+        self.client_zrle && self.tuning.allow_zrle
+    }
+
     fn apply_config(&mut self, msg: ClientMsg) {
         let Some(pipe) = self.pipe.as_mut() else {
             self.queued.push(msg);
             return;
         };
-        match msg {
-            ClientMsg::SetPixelFormat(pf) => {
-                pipe.fmt = pf;
-                // Pixels already shown to the client are in the old format: resend everything.
-                pipe.primed = false;
+        if let ClientMsg::SetPixelFormat(pf) = msg {
+            pipe.fmt = pf;
+            // Pixels already shown to the client are in the old format: resend everything.
+            pipe.primed = false;
+        }
+    }
+
+    /// What the client says it understands. The client's order is its preference; ZRLE wins when
+    /// offered (and allowed), Raw is the mandatory fallback.
+    fn set_encodings(&mut self, encs: &[i32]) {
+        self.client_zrle = encs.contains(&ENC_ZRLE);
+        self.desktop_size = encs.contains(&ENC_DESKTOP_SIZE);
+        let ext_size = encs.contains(&ENC_EXTENDED_DESKTOP_SIZE);
+        if ext_size && !self.ext_desktop_size {
+            // Tell the client, with its first update, that it may ask for another size.
+            self.announce = Some((0, 0));
+        }
+        self.ext_desktop_size = ext_size;
+        self.ext = encs.contains(&ENC_EXT);
+        if encs.contains(&ENC_CONTINUOUS_UPDATES) && !self.cont_advertised {
+            self.cont_advertised = true;
+            self.ctl_out.push_back(vec![MSG_END_OF_CONTINUOUS_UPDATES]);
+        }
+        self.stats.encoding = if self.zrle_now() { "zrle" } else { "raw" };
+    }
+
+    /// With continuous updates on, the client's request never runs out.
+    fn refill_pending(&mut self) {
+        if self.pending.is_some() {
+            return;
+        }
+        if let Some(r) = self.continuous {
+            let rect = r.intersect(&Rect::full(self.size.0, self.size.1));
+            if !rect.is_empty() {
+                self.pending = Some(Pending { rect, force: false });
             }
-            ClientMsg::SetEncodings(encs) => {
-                // The client's order is its preference; ZRLE wins when offered, Raw is the
-                // mandatory fallback.
-                pipe.use_zrle = encs.contains(&ENC_ZRLE);
-                self.use_zrle = pipe.use_zrle;
-                self.desktop_size = encs.contains(&ENC_DESKTOP_SIZE);
-                self.stats.encoding = if pipe.use_zrle { "zrle" } else { "raw" };
-            }
-            _ => {}
         }
     }
 
@@ -754,6 +993,7 @@ impl<F: FrameSource> Conn<F> {
         let mut buf = vec![0u8; 16 * 1024];
         let mut last_rx = Instant::now();
         let mut inflight: Option<JoinHandle<StepResult<F>>> = None;
+        let mut resizing: Option<JoinHandle<Result<(), ResizeDenied>>> = None;
         let mut next_drain = Instant::now() + IDLE_DRAIN_EVERY;
         loop {
             let now = Instant::now();
@@ -770,11 +1010,16 @@ impl<F: FrameSource> Conn<F> {
                 next_drain = now + IDLE_DRAIN_EVERY;
                 self.housekeeping(&mut inflight)?;
             }
+            self.apply_view(cfg)?;
+            self.start_resize(&mut resizing);
+            self.refill_pending();
+            self.flush_control();
             let plan = self.plan(now);
             if let Some((rect, force)) = plan.start {
                 if let Some(mut pipe) = self.pipe.take() {
                     self.last_probe = Some(now);
-                    pipe.raw_when_incompressible = self.link.fast();
+                    pipe.raw_when_incompressible = self.link.fast() && self.tuning.adaptive_raw;
+                    pipe.use_zrle = self.zrle_now();
                     inflight = Some(tokio::task::spawn_blocking(move || {
                         let r = pipe.step(rect, force);
                         (pipe, r)
@@ -818,6 +1063,32 @@ impl<F: FrameSource> Conn<F> {
                             .await
                             .map_err(|_| RfbError::Timeout("write to client"))??;
                         self.sent();
+                    }
+                }
+                done = join_resize(&mut resizing), if resizing.is_some() => {
+                    resizing = None;
+                    self.resize_done(done);
+                }
+                changed = changed_or_never(&mut self.tuning_rx), if self.tuning_rx.is_some() => {
+                    match changed {
+                        Ok(()) => {
+                            if let Some(rx) = self.tuning_rx.as_mut() {
+                                self.tuning = *rx.borrow_and_update();
+                            }
+                            self.pacer.reconfigure(self.tuning.max_fps, self.tuning.burst);
+                            self.stats.encoding = if self.zrle_now() { "zrle" } else { "raw" };
+                        }
+                        Err(_) => self.tuning_rx = None,
+                    }
+                }
+                changed = changed_or_never(&mut self.view_rx), if self.view_rx.is_some() => {
+                    match changed {
+                        Ok(()) => {
+                            if let Some(rx) = self.view_rx.as_mut() {
+                                self.want_view = Some(*rx.borrow_and_update());
+                            }
+                        }
+                        Err(_) => self.view_rx = None,
                     }
                 }
                 woke = wake_ready(&self.wake, plan.arm_fd), if plan.arm_fd => {
@@ -880,13 +1151,25 @@ impl<F: FrameSource> Conn<F> {
 
     fn finish(&mut self) -> SessionStats {
         let mut s = self.stats.clone();
-        s.encoding = if self.use_zrle { "zrle" } else { "raw" };
+        s.encoding = if self.zrle_now() { "zrle" } else { "raw" };
         s
+    }
+
+    /// A viewer coordinate as a screen coordinate.
+    fn to_screen(&self, x: u16, y: u16) -> (u16, u16) {
+        match &self.xf {
+            Some(t) => t.to_source(x, y),
+            None => (
+                x.min(self.size.0.saturating_sub(1)),
+                y.min(self.size.1.saturating_sub(1)),
+            ),
+        }
     }
 
     fn handle<I: InputSink>(&mut self, msg: ClientMsg, sink: &mut I) -> Result<(), RfbError> {
         match msg {
-            ClientMsg::SetPixelFormat(_) | ClientMsg::SetEncodings(_) => self.apply_config(msg),
+            ClientMsg::SetPixelFormat(_) => self.apply_config(msg),
+            ClientMsg::SetEncodings(encs) => self.set_encodings(&encs),
             ClientMsg::UpdateRequest { incremental, rect } => {
                 let rect = rect.intersect(&Rect::full(self.size.0, self.size.1));
                 if rect.is_empty() {
@@ -912,13 +1195,86 @@ impl<F: FrameSource> Conn<F> {
             }
             ClientMsg::Pointer { buttons, x, y } => {
                 self.stats.pointers += 1;
-                let x = x.min(self.size.0.saturating_sub(1));
-                let y = y.min(self.size.1.saturating_sub(1));
+                let (x, y) = self.to_screen(x, y);
                 let r = sink.pointer(buttons, x, y);
                 mark(Hop::Injected);
                 self.sink_result(r)?;
             }
             ClientMsg::CutText { .. } => self.stats.cut_text_dropped += 1,
+            ClientMsg::SetDesktopSize {
+                width,
+                height,
+                screens,
+            } => {
+                if !self.ext_desktop_size {
+                    // A client that did not ask for ExtendedDesktopSize has no way to be answered.
+                    return Err(RfbError::Protocol(
+                        "SetDesktopSize without the ExtendedDesktopSize pseudo-encoding".into(),
+                    ));
+                }
+                let one = match screens.as_slice() {
+                    [s] => Some(*s),
+                    _ => None,
+                };
+                let layout_ok = width > 0
+                    && height > 0
+                    && one.is_some_and(|s| s.x == 0 && s.y == 0 && s.w == width && s.h == height);
+                if !layout_ok {
+                    self.announce = Some((1, ResizeDenied::InvalidLayout.status()));
+                } else if self.xf.is_some() {
+                    // This viewer sees a part, a shrunk copy or a turned copy of the screen: its
+                    // framebuffer size is not the screen's, so it cannot be used to resize it.
+                    self.announce = Some((1, ResizeDenied::Prohibited.status()));
+                } else {
+                    self.next_resize = Some((width, height));
+                }
+            }
+            ClientMsg::EnableContinuousUpdates { enable, rect } => {
+                if !self.cont_advertised {
+                    return Err(RfbError::Protocol(
+                        "EnableContinuousUpdates without the pseudo-encoding".into(),
+                    ));
+                }
+                if enable {
+                    self.continuous = Some(rect);
+                    let r = rect.intersect(&Rect::full(self.size.0, self.size.1));
+                    if !r.is_empty() {
+                        // Everything in the area is due once, as after a non-incremental request.
+                        self.rerequested = true;
+                        self.pending = Some(Pending {
+                            rect: r,
+                            force: true,
+                        });
+                    }
+                } else {
+                    self.continuous = None;
+                    self.ctl_out.push_back(vec![MSG_END_OF_CONTINUOUS_UPDATES]);
+                }
+            }
+            ClientMsg::ViewRequest(spec) => {
+                if !self.ext {
+                    return Err(RfbError::Protocol(
+                        "extension message without the pseudo-encoding".into(),
+                    ));
+                }
+                if !self.allow_view_requests || spec.validate().is_err() {
+                    self.stats.inputs_refused += 1;
+                } else {
+                    self.want_view = Some(spec);
+                }
+            }
+            ClientMsg::Touch(ev) => {
+                if !self.ext {
+                    return Err(RfbError::Protocol(
+                        "extension message without the pseudo-encoding".into(),
+                    ));
+                }
+                self.stats.pointers += 1;
+                let (x, y) = self.to_screen(ev.x, ev.y);
+                let r = sink.touch(TouchEvent { x, y, ..ev });
+                mark(Hop::Injected);
+                self.sink_result(r)?;
+            }
         }
         Ok(())
     }
@@ -934,32 +1290,174 @@ impl<F: FrameSource> Conn<F> {
         }
     }
 
+    /// Starts the newest queued resize request unless one is already running.
+    fn start_resize(&mut self, task: &mut Option<JoinHandle<Result<(), ResizeDenied>>>) {
+        if task.is_some() {
+            return;
+        }
+        let Some((w, h)) = self.next_resize.take() else {
+            return;
+        };
+        let Some(control) = self.control.clone() else {
+            self.announce = Some((1, ResizeDenied::Prohibited.status()));
+            return;
+        };
+        self.asked_size = Some((w, h));
+        let viewer = self.viewer;
+        *task = Some(tokio::task::spawn_blocking(move || {
+            control.resize(viewer, w, h)
+        }));
+    }
+
+    /// A resize request finished. On success the new size reaches the client when the pipeline
+    /// notices the screen has changed (the answer then carries "this client requested it"); a
+    /// request that changed nothing is answered here.
+    fn resize_done(&mut self, done: Result<Result<(), ResizeDenied>, tokio::task::JoinError>) {
+        match done {
+            Ok(Ok(())) => {
+                if self.asked_size == Some(self.size) {
+                    self.announce = Some((1, 0));
+                }
+            }
+            Ok(Err(d)) => self.announce = Some((1, d.status())),
+            Err(_) => self.announce = Some((1, ResizeDenied::OutOfResources.status())),
+        }
+    }
+
+    /// Puts a view that is waiting into effect, when the pipeline is here to take it.
+    fn apply_view(&mut self, cfg: &RfbConfig) -> Result<(), RfbError> {
+        let Some(spec) = self.want_view else {
+            return Ok(());
+        };
+        let Some(pipe) = self.pipe.as_mut() else {
+            return Ok(()); // a step has it; try again when it is back
+        };
+        self.want_view = None;
+        let before = self.size;
+        let after = pipe.set_view(spec);
+        self.xf = pipe.xf;
+        if after != before {
+            check_size(cfg, after.0, after.1)?;
+            if !self.desktop_size && !self.ext_desktop_size {
+                return Err(RfbError::Unsupported(
+                    "the view changed size and the client does not support DesktopSize".into(),
+                ));
+            }
+            self.size = after;
+            self.fit_continuous(before);
+            self.announce = Some((0, 0));
+        }
+        Ok(())
+    }
+
+    /// After a size change, keeps a continuous-updates area meaningful: an area that covered the
+    /// whole old framebuffer covers the whole new one, any other is cut to it.
+    fn fit_continuous(&mut self, old: (u16, u16)) {
+        if let Some(c) = self.continuous {
+            self.continuous = Some(if c == Rect::full(old.0, old.1) {
+                Rect::full(self.size.0, self.size.1)
+            } else {
+                c.intersect(&Rect::full(self.size.0, self.size.1))
+            });
+        }
+    }
+
+    /// Why the size just changed, as ExtendedDesktopSize says it: 1 this client asked, 2 another
+    /// client asked, 0 anything else.
+    fn resize_reason(&mut self) -> u16 {
+        let Some(c) = &self.control else {
+            return 0;
+        };
+        let (generation, who) = c.last_resize();
+        if generation == self.seen_resize {
+            return 0;
+        }
+        self.seen_resize = generation;
+        match who {
+            Some(v) if v == self.viewer => 1,
+            Some(_) => 2,
+            None => 0,
+        }
+    }
+
+    /// The message that tells the client the framebuffer size (`status` is ExtendedDesktopSize's),
+    /// or `None` when this client cannot be told.
+    fn size_message(&self, reason: u16, status: u16) -> Option<Vec<u8>> {
+        let (w, h) = self.size;
+        let mut msg = vec![0, 0, 0, 1];
+        if self.ext_desktop_size {
+            msg.extend(reason.to_be_bytes());
+            msg.extend(status.to_be_bytes());
+            msg.extend(w.to_be_bytes());
+            msg.extend(h.to_be_bytes());
+            msg.extend(ENC_EXTENDED_DESKTOP_SIZE.to_be_bytes());
+            msg.extend([1, 0, 0, 0]); // one screen
+            msg.extend(1u32.to_be_bytes()); // its id
+            msg.extend(0u16.to_be_bytes());
+            msg.extend(0u16.to_be_bytes());
+            msg.extend(w.to_be_bytes());
+            msg.extend(h.to_be_bytes());
+            msg.extend(0u32.to_be_bytes()); // flags
+            Some(msg)
+        } else if status == 0 && self.desktop_size {
+            msg.extend(0u16.to_be_bytes());
+            msg.extend(0u16.to_be_bytes());
+            msg.extend(w.to_be_bytes());
+            msg.extend(h.to_be_bytes());
+            msg.extend(ENC_DESKTOP_SIZE.to_be_bytes());
+            Some(msg)
+        } else {
+            None
+        }
+    }
+
+    /// Writes whatever the client is owed that is not pixels, when the stream is free: standalone
+    /// messages at once, and a size announcement with the update the client has asked for.
+    fn flush_control(&mut self) {
+        if self.writing() {
+            return;
+        }
+        if let Some(m) = self.ctl_out.pop_front() {
+            self.out = m;
+            self.out_pos = 0;
+            self.send_started = Some(Instant::now());
+            return;
+        }
+        let (Some((reason, status)), true) = (self.announce, self.pending.is_some()) else {
+            return;
+        };
+        self.announce = None;
+        if let Some(msg) = self.size_message(reason, status) {
+            // The announcement is the answer to the client's request.
+            self.pending = None;
+            self.stats.updates += 1;
+            self.stats.rects += 1;
+            self.begin_send(msg);
+        }
+    }
+
     /// Takes a finished step: queues the message for writing, or handles a resize.
     fn finish_step(&mut self, out: StepOut, cfg: &RfbConfig) -> Result<(), RfbError> {
         match out {
             StepOut::Nothing => Ok(()),
             StepOut::Resized(w, h) => {
                 check_size(cfg, w, h)?;
-                if !self.desktop_size {
+                if !self.desktop_size && !self.ext_desktop_size {
                     return Err(RfbError::Unsupported(
                         "the desktop was resized and the client does not support DesktopSize"
                             .into(),
                     ));
                 }
+                let before = self.size;
                 self.size = (w, h);
-                if let Some(pipe) = self.pipe.as_mut() {
-                    pipe.resize(w, h);
+                if let Some(pipe) = self.pipe.as_ref() {
+                    self.xf = pipe.xf;
                 }
-                let mut msg = vec![0, 0, 0, 1];
-                msg.extend(0u16.to_be_bytes());
-                msg.extend(0u16.to_be_bytes());
-                msg.extend(w.to_be_bytes());
-                msg.extend(h.to_be_bytes());
-                msg.extend(ENC_DESKTOP_SIZE.to_be_bytes());
-                self.pending = None;
-                self.stats.updates += 1;
-                self.stats.rects += 1;
-                self.begin_send(msg);
+                self.fit_continuous(before);
+                let reason = self.resize_reason();
+                self.announce = Some((reason, 0));
+                // A request is pending (the step ran for it): the announcement answers it.
+                self.flush_control();
                 Ok(())
             }
             StepOut::Update(n) => {

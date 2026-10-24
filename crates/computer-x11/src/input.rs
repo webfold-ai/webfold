@@ -12,7 +12,7 @@
 //! * everything that is held down is released by [`InputSink::release_all`].
 
 use crate::connect::{DisplayAddr, X11Error};
-use computer_rfb::{InputSink, SinkError};
+use computer_rfb::{InputSink, SinkError, TouchEvent, TouchToPointer};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
@@ -66,6 +66,7 @@ pub struct X11Input {
     buttons: u8,
     pos: Option<(u16, u16)>,
     size_checked: Instant,
+    touch: TouchToPointer,
 }
 
 /// Keysyms that produce text and so need the right Shift state. Function keys, keypad keys,
@@ -153,6 +154,7 @@ impl X11Input {
             buttons: 0,
             pos: None,
             size_checked: Instant::now(),
+            touch: TouchToPointer::new(),
         })
     }
 
@@ -312,6 +314,14 @@ impl InputSink for X11Input {
         // Bit 7 has no X button; remember it so a held bit does not retrigger.
         self.buttons = buttons & 0x7f;
         self.flush()
+    }
+
+    /// A desktop has one pointer: touch becomes that pointer (see [`TouchToPointer`]).
+    fn touch(&mut self, ev: TouchEvent) -> Result<(), SinkError> {
+        match self.touch.translate(ev) {
+            Some((buttons, x, y)) => self.pointer(buttons, x, y),
+            None => Err(SinkError::Refused),
+        }
     }
 
     fn release_all(&mut self) {

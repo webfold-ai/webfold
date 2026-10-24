@@ -53,6 +53,13 @@ impl Pacer {
         self.tokens = (self.tokens - 1.0).max(0.0);
     }
 
+    /// Changes the rate and the burst without forgetting what is stored (capped to the new burst).
+    pub(crate) fn reconfigure(&mut self, max_fps: u32, burst: u32) {
+        self.capacity = f64::from(burst.max(1));
+        self.per_second = f64::from(max_fps.clamp(1, 1000));
+        self.tokens = self.tokens.min(self.capacity);
+    }
+
     /// The gap between updates when the bucket is empty.
     pub(crate) fn interval(&self) -> Duration {
         Duration::from_secs_f64(1.0 / self.per_second)
@@ -101,6 +108,25 @@ mod tests {
             (30..=33).contains(&sent),
             "{sent} updates in a second at 30/s with burst 3"
         );
+    }
+
+    #[test]
+    fn the_rate_and_burst_can_change_while_running() {
+        let t0 = Instant::now();
+        let mut p = Pacer::new(10, 5, t0);
+        p.reconfigure(100, 2);
+        // The stored tokens were cut to the new burst.
+        p.spend(t0);
+        p.spend(t0);
+        let w = p.wait(t0);
+        assert!(
+            w >= Duration::from_millis(10) && w < Duration::from_millis(11),
+            "{w:?}"
+        );
+        assert_eq!(p.interval(), Duration::from_millis(10));
+        // And a higher burst does not conjure tokens.
+        p.reconfigure(100, 50);
+        assert!(p.wait(t0) > Duration::ZERO);
     }
 
     #[test]
