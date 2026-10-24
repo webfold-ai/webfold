@@ -337,6 +337,7 @@ fn the_replicator_ships_through_an_outage_and_the_receivers_copy_verifies_on_its
         interval: Duration::from_millis(20),
         batch_events: 5,
         backoff_max: Duration::from_millis(100),
+        ..ReplicatorConfig::default()
     };
     let rep = Replicator::spawn(
         w.log(),
@@ -417,6 +418,7 @@ fn the_replicator_notices_when_the_receiver_holds_different_history() {
             interval: Duration::from_millis(10),
             batch_events: 100,
             backoff_max: Duration::from_millis(50),
+            ..ReplicatorConfig::default()
         },
     );
     std::thread::sleep(Duration::from_millis(400));

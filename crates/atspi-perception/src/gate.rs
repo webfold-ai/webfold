@@ -41,3 +41,27 @@ pub fn refused(reason: impl std::fmt::Display) -> ActError {
         "another party holds the desktop, or control was handed back; re-observe, then resume",
     )
 }
+
+/// The window the display's window manager reports as active.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveWindowInfo {
+    /// The process that owns the window, when it says.
+    pub pid: Option<u32>,
+    /// The window's title, when it has one.
+    pub title: Option<String>,
+}
+
+/// Where the desktop's window manager says input is going. Some toolkits never report the
+/// accessibility `active` state on their windows (Chromium and Electron do not), although the
+/// window manager has activated them and keys reach them. An embedder that can read the window
+/// manager's answer implements this so that such an application's keys are not refused for a
+/// state it will never report.
+///
+/// It is consulted only when the element's own top-level window is not `active` **and** no
+/// top-level window of the application reports `active` (so a toolkit that does report it is
+/// believed over this), and only the owning process and, when both sides have one, the title must
+/// match.
+pub trait ActiveWindow: Send + Sync {
+    /// The active window, or `None` when there is no window manager or nothing is active.
+    fn active_window(&self) -> Option<ActiveWindowInfo>;
+}

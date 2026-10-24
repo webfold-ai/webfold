@@ -29,6 +29,7 @@ use crate::appendfile::read_if_exists;
 use crate::error::AuditError;
 use crate::keys::VerifierKey;
 use crate::sink::{parse_log, ParsedLog};
+use crate::trust::{KeyRejection, TrustSet};
 use crate::util::hex;
 use computer_takeover::{genesis, verify_chain, Digest, Op, State};
 use serde::{Deserialize, Serialize};
@@ -94,6 +95,14 @@ pub enum VerifyError {
     AnchorSignature {
         /// Position in the anchor file.
         index: usize,
+    },
+    /// A trusted key signed the anchor at `index`, but not within the window in which that key is
+    /// believed (see [`crate::TrustSet`]): the key was revoked, retired or not yet in service.
+    AnchorKeyRejected {
+        /// Position in the anchor file.
+        index: usize,
+        /// Why the key was not believed at the anchor's time.
+        reason: KeyRejection,
     },
     /// The anchor at `index` is for another Computer.
     AnchorWrongComputer {
@@ -195,6 +204,7 @@ impl VerifyError {
             | LogUnreadable { .. } => FailureClass::Chain,
             LogShorterThanAnchor { .. } | SealViolation { .. } => FailureClass::Truncation,
             AnchorSignature { .. }
+            | AnchorKeyRejected { .. }
             | AnchorWrongComputer { .. }
             | AnchorOutOfOrder { .. }
             | AnchorChainBroken { .. }
@@ -220,6 +230,11 @@ impl VerifyError {
             AnchorUnreadable { .. } => "anchor_unreadable",
             NoAnchors { .. } => "no_anchors",
             AnchorSignature { .. } => "anchor_signature",
+            AnchorKeyRejected { reason, .. } => match reason {
+                KeyRejection::Revoked { .. } => "anchor_key_revoked",
+                KeyRejection::Expired { .. } => "anchor_key_expired",
+                KeyRejection::NotYetValid { .. } => "anchor_key_not_yet_valid",
+            },
             AnchorWrongComputer { .. } => "anchor_wrong_computer",
             AnchorGap { .. } => "anchor_gap",
             AnchorOutOfOrder { .. } => "anchor_out_of_order",
@@ -258,6 +273,20 @@ impl fmt::Display for VerifyError {
             AnchorSignature { index } => {
                 write!(f, "anchor {index} is not signed by a trusted key (forged or wrong key)")
             }
+            AnchorKeyRejected { index, reason } => match reason {
+                KeyRejection::Revoked { revoked_at_ms } => write!(
+                    f,
+                    "anchor {index} was signed by a key that is revoked from {revoked_at_ms} ms on"
+                ),
+                KeyRejection::Expired { valid_until_ms } => write!(
+                    f,
+                    "anchor {index} was signed by a key whose window closed at {valid_until_ms} ms (rotated out)"
+                ),
+                KeyRejection::NotYetValid { valid_from_ms } => write!(
+                    f,
+                    "anchor {index} was signed by a key that is only valid from {valid_from_ms} ms"
+                ),
+            },
             AnchorWrongComputer { index, found } => {
                 write!(f, "anchor {index} is for another Computer ({found:?})")
             }
@@ -339,8 +368,11 @@ pub struct Witness {
 /// Options for [`verify_with_anchor`].
 #[derive(Clone, Debug)]
 pub struct VerifyOptions {
-    /// Keys trusted to have signed anchors.
+    /// Keys trusted to have signed anchors, with no time limit (a bare public key).
     pub trusted: Vec<VerifierKey>,
+    /// Keys with validity windows, revocations and a rotation chain. Used together with
+    /// `trusted`: a key in both counts with the window given here.
+    pub trust: Option<TrustSet>,
     /// Treat a log with events but no anchors as a failure (default true).
     pub require_anchors: bool,
     /// Fail with [`VerifyError::NotSealed`] unless the record is sealed.
@@ -359,12 +391,30 @@ impl VerifyOptions {
     pub fn new(trusted: Vec<VerifierKey>) -> Self {
         Self {
             trusted,
+            trust: None,
             require_anchors: true,
             require_sealed: false,
             max_unanchored: None,
             witness: None,
             expect_computer: None,
         }
+    }
+}
+
+impl VerifyOptions {
+    /// Defaults with a [`TrustSet`] (pinned keys with windows, rotation notes, revocations).
+    pub fn with_trust(trust: TrustSet) -> Self {
+        let mut o = Self::new(Vec::new());
+        o.trust = Some(trust);
+        o
+    }
+
+    fn effective_trust(&self) -> TrustSet {
+        let mut t = self.trust.clone().unwrap_or_default();
+        for k in &self.trusted {
+            t.pin_if_absent(k);
+        }
+        t
     }
 }
 
@@ -429,10 +479,13 @@ pub fn verify_with_anchor(
     if anchors.is_empty() && opts.require_anchors && n > 0 {
         return Err(VerifyError::NoAnchors { events: n });
     }
+    let trust = opts.effective_trust();
     for (i, a) in anchors.iter().enumerate() {
         let x = &a.anchor;
-        if !a.verify(&opts.trusted) {
-            return Err(VerifyError::AnchorSignature { index: i });
+        match a.verify_in(&trust) {
+            Ok(()) => {}
+            Err(None) => return Err(VerifyError::AnchorSignature { index: i }),
+            Err(Some(reason)) => return Err(VerifyError::AnchorKeyRejected { index: i, reason }),
         }
         if x.computer != context {
             return Err(VerifyError::AnchorWrongComputer {

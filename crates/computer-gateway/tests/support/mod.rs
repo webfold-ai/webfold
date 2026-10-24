@@ -5,7 +5,7 @@ use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::{AuditConfig, ShipConfig, TamperPolicy, WorkloadPreset};
 use computer_gateway::{server, AppState, GatewayConfig};
 use computer_rfb::client::RfbClient;
-use computer_session::{ComputerManager, LocalConfig, LocalXvfbBackend, ManagerLimits};
+use computer_session::{ComputerManager, ManagerLimits};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
@@ -36,6 +36,9 @@ pub struct Fixture {
 pub struct AuditOpts {
     pub ship: Option<ShipConfig>,
     pub fail_grace_secs: Option<u64>,
+    /// Adjusts the audit section (key source, trust list, ...) given the fixture's directory.
+    #[allow(clippy::type_complexity)]
+    pub tweak: Option<Arc<dyn Fn(&mut AuditConfig, &std::path::Path) + Send + Sync>>,
 }
 
 impl Fixture {
@@ -63,6 +66,18 @@ impl Fixture {
     pub async fn start_full(
         tweak: impl FnOnce(&mut GatewayConfig),
         audited: Option<AuditOpts>,
+    ) -> Fixture {
+        Self::start_built(tweak, audited, |c| {
+            computer_gateway::backends::build(c).unwrap()
+        })
+        .await
+    }
+
+    /// Like [`Fixture::start_full`], with the backend built by the caller from the final config.
+    pub async fn start_built(
+        tweak: impl FnOnce(&mut GatewayConfig),
+        audited: Option<AuditOpts>,
+        make_backend: impl FnOnce(&GatewayConfig) -> Arc<dyn computer_session::ComputerBackend>,
     ) -> Fixture {
         let base = tempfile::tempdir().unwrap();
         let mut cfg = GatewayConfig {
@@ -104,7 +119,10 @@ impl Fixture {
             cfg.audit = Some(AuditConfig {
                 dir: base.path().join("audit"),
                 anchor_dir: base.path().join("anchors"),
-                key_file: key,
+                key_file: Some(key),
+                key_kleis: None,
+                key_signer: None,
+                trust_list: None,
                 anchor_every_events: 64,
                 anchor_interval_secs: 30,
                 anchor_on_transition: true,
@@ -112,15 +130,16 @@ impl Fixture {
                 on_tamper: TamperPolicy::Refuse,
                 ship: opts.ship.clone(),
             });
+            if let (Some(t), Some(a)) = (&opts.tweak, cfg.audit.as_mut()) {
+                t(a, base.path());
+            }
         }
         tweak(&mut cfg);
         cfg.validate().unwrap();
-        let mut local = LocalConfig::new(cfg.session_dir.clone());
-        local.xvfb = cfg.xvfb.clone();
-        let backend = LocalXvfbBackend::new(local).unwrap();
+        let backend = make_backend(&cfg);
         let audit = cfg.audit.as_ref().map(|a| GatewayAudit::open(a).unwrap());
         let mut manager = ComputerManager::new(
-            Arc::new(backend),
+            backend,
             ManagerLimits {
                 max_total: cfg.max_computers,
                 max_per_tenant: cfg.max_computers_per_tenant,
@@ -128,6 +147,15 @@ impl Fixture {
         );
         if let Some(a) = &audit {
             manager = manager.with_audit(a.factory());
+        }
+        if let Some(w) = &cfg.warm_pool {
+            let class = computer_gateway::app::default_spec(&cfg).unwrap();
+            manager = manager
+                .with_pool(
+                    computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
+                        .class(class, w.size),
+                )
+                .unwrap();
         }
         let mgr = Arc::new(manager);
         let state = AppState::new(cfg.clone(), mgr.clone());

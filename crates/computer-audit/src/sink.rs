@@ -60,6 +60,17 @@ pub trait AuditSink: Send {
 
     /// Every durable event, oldest first, read back from the medium.
     fn read_all(&self) -> Result<Vec<Event>, AuditError>;
+
+    /// Positions a *remote* sink after `last`, an event it was already given in an earlier run
+    /// (the shipper resumes from a persisted offset). Local sinks know where they are; the
+    /// default does nothing.
+    fn resume_after(&mut self, _last: &Event) -> Result<(), AuditError> {
+        Ok(())
+    }
+
+    /// Forgets how far this remote sink got, so the next batch may start at the genesis event
+    /// (the receiver said it is behind). Local sinks ignore it.
+    fn rewind(&mut self) {}
 }
 
 /// Rejects a context (Computer id) that would not survive the log header or an anchor origin line.

@@ -1,9 +1,18 @@
 //! Provider-neutral HTTP shipping: a webhook-style audit sink and an anchor client.
 //!
-//! No vendor SDK and no TLS stack in this crate. [`HttpTransport`] is the seam: [`PlainHttp`] is a
-//! small, bounded HTTP/1.1 client over `std::net` for `http://` URLs (a loopback or mesh address, or
-//! a local TLS-terminating sidecar); anything that speaks `https` plugs in its own transport. A URL
-//! that says `https://` is refused by [`PlainHttp`] rather than quietly downgraded.
+//! No vendor SDK. [`HttpTransport`] is the seam: [`PlainHttp`] is a small, bounded HTTP/1.1 client
+//! over `std::net` for `http://` URLs (a loopback or mesh address); [`crate::TlsHttp`] is the same
+//! client over rustls for `https://` URLs (private CA bundle, system roots, optional SPKI pin);
+//! [`crate::AutoHttp`] picks by scheme. A URL that says `https://` is refused by [`PlainHttp`]
+//! rather than quietly downgraded, and `http://` is refused by [`crate::TlsHttp`].
+//!
+//! **In the platform**, outbound HTTP from a Rust service is supposed to go through `safe-fetch`
+//! (`hosting-runtime`). That crate is async (`reqwest`) and refuses private and loopback
+//! destinations unless an allow-list names them, so it is not linked here: the sinks only need an
+//! [`HttpTransport`], and a `SafeFetchTransport` adapter in `hosting-runtime` (blocking on
+//! `safe_fetch` with `max_redirects: Some(0)`, an `allowlist_env_key` naming the audit receiver,
+//! and the request's headers and body) replaces [`crate::AutoHttp`] without touching a sink. See
+//! `docs/computers/audit.md` for what each transport does and does not guarantee.
 //!
 //! **Audit batches** are `POST`ed as canonical JSON (object keys sorted, no whitespace: the form the
 //! platform's `audit-chain` hashes) and signed with the Standard Webhooks / Svix wire contract that
@@ -101,19 +110,42 @@ impl Default for PlainHttp {
 
 const MAX_HEAD: usize = 16 * 1024;
 
-/// `(host, port, path-and-query)` of an `http://` URL.
-pub(crate) fn parse_http_url(url: &str) -> Result<(String, u16, String), AuditError> {
+/// A parsed `http://` or `https://` URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ParsedUrl {
+    pub https: bool,
+    pub host: String,
+    pub port: u16,
+    pub path: String,
+}
+
+/// Query parameter names that must not carry a secret (`safe-fetch` refuses the same).
+const SENSITIVE_QUERY: &[&str] = &[
+    "token",
+    "access_token",
+    "api_key",
+    "apikey",
+    "key",
+    "secret",
+    "password",
+    "passwd",
+    "auth",
+    "signature",
+    "sig",
+];
+
+/// Parses a URL strictly: no whitespace or control characters, no credentials, no secret-looking
+/// query parameters, a plain host (DNS name, IPv4 or bracketed IPv6).
+pub(crate) fn parse_url(url: &str) -> Result<ParsedUrl, AuditError> {
     if url.bytes().any(|b| b <= b' ' || b >= 0x7f) {
         return Err(refused("URL contains whitespace or control characters"));
     }
-    let rest = if let Some(r) = url.strip_prefix("http://") {
-        r
-    } else if url.starts_with("https://") {
-        return Err(refused(
-            "https is not supported by PlainHttp: terminate TLS in a local sidecar or supply an HttpTransport",
-        ));
+    let (https, rest) = if let Some(r) = url.strip_prefix("http://") {
+        (false, r)
+    } else if let Some(r) = url.strip_prefix("https://") {
+        (true, r)
     } else {
-        return Err(refused("URL must start with http://"));
+        return Err(refused("URL must start with http:// or https://"));
     };
     let (authority, path) = match rest.find(['/', '?']) {
         Some(i) => (&rest[..i], &rest[i..]),
@@ -124,25 +156,37 @@ pub(crate) fn parse_http_url(url: &str) -> Result<(String, u16, String), AuditEr
     } else {
         format!("/{path}")
     };
+    if let Some((_, q)) = path.split_once('?') {
+        let q = q.split('#').next().unwrap_or("");
+        for pair in q.split('&') {
+            let name = pair.split('=').next().unwrap_or("").to_ascii_lowercase();
+            if SENSITIVE_QUERY.contains(&name.as_str()) {
+                return Err(refused(
+                    "the URL's query string carries a secret-looking parameter; use the bearer option",
+                ));
+            }
+        }
+    }
     if authority.contains('@') {
         return Err(refused(
             "credentials in URLs are not accepted; use the bearer option",
         ));
     }
+    let default_port = if https { 443 } else { 80 };
     let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
         let (h, after) = v6
             .split_once(']')
             .ok_or_else(|| refused("bad IPv6 literal"))?;
         let port = match after.strip_prefix(':') {
             Some(p) => p.parse().map_err(|_| refused("bad port"))?,
-            None if after.is_empty() => 80,
+            None if after.is_empty() => default_port,
             None => return Err(refused("bad authority")),
         };
         (h.to_string(), port)
     } else {
         match authority.rsplit_once(':') {
             Some((h, p)) => (h.to_string(), p.parse().map_err(|_| refused("bad port"))?),
-            None => (authority.to_string(), 80),
+            None => (authority.to_string(), default_port),
         }
     };
     if host.is_empty()
@@ -152,10 +196,26 @@ pub(crate) fn parse_http_url(url: &str) -> Result<(String, u16, String), AuditEr
     {
         return Err(refused("bad host"));
     }
-    Ok((host, port, path))
+    Ok(ParsedUrl {
+        https,
+        host,
+        port,
+        path,
+    })
 }
 
-fn check_header(name: &str, value: &str) -> Result<(), AuditError> {
+/// `(host, port, path-and-query)` of an `http://` URL.
+pub(crate) fn parse_http_url(url: &str) -> Result<(String, u16, String), AuditError> {
+    let u = parse_url(url)?;
+    if u.https {
+        return Err(refused(
+            "https is not supported by PlainHttp: use TlsHttp (or AutoHttp), terminate TLS in a local sidecar, or supply an HttpTransport",
+        ));
+    }
+    Ok((u.host, u.port, u.path))
+}
+
+pub(crate) fn check_header(name: &str, value: &str) -> Result<(), AuditError> {
     let name_ok = !name.is_empty()
         && name
             .bytes()
@@ -168,14 +228,10 @@ fn check_header(name: &str, value: &str) -> Result<(), AuditError> {
     }
 }
 
-impl HttpTransport for PlainHttp {
-    fn send(&self, req: &HttpRequest<'_>) -> Result<HttpResponse, AuditError> {
-        if !matches!(req.method, "GET" | "POST") {
-            return Err(refused("unsupported method"));
-        }
-        let (host, port, path) = parse_http_url(req.url)?;
-        let deadline = Instant::now() + self.total_timeout;
-        let addrs: Vec<_> = (host.as_str(), port)
+impl PlainHttp {
+    /// Opens a TCP connection with the configured timeouts (shared with the TLS transport).
+    pub(crate) fn connect(&self, host: &str, port: u16) -> Result<TcpStream, AuditError> {
+        let addrs: Vec<_> = (host, port)
             .to_socket_addrs()
             .map_err(|e| net(format!("resolving {host}: {e}")))?
             .collect();
@@ -190,12 +246,25 @@ impl HttpTransport for PlainHttp {
                 Err(e) => last = net(format!("connecting to {a}: {e}")),
             }
         }
-        let mut s = stream.ok_or(last)?;
+        let s = stream.ok_or(last)?;
         s.set_read_timeout(Some(self.io_timeout))
             .map_err(|e| net(e.to_string()))?;
         s.set_write_timeout(Some(self.io_timeout))
             .map_err(|e| net(e.to_string()))?;
         let _ = s.set_nodelay(true);
+        Ok(s)
+    }
+
+    /// Writes the request and reads the response over any byte stream.
+    pub(crate) fn exchange<S: Read + Write>(
+        &self,
+        s: &mut S,
+        host: &str,
+        port: u16,
+        path: &str,
+        req: &HttpRequest<'_>,
+        deadline: Instant,
+    ) -> Result<HttpResponse, AuditError> {
         let mut head = format!(
             "{} {path} HTTP/1.1\r\nHost: {host}:{port}\r\nConnection: close\r\nUser-Agent: computer-audit/1\r\nContent-Length: {}\r\n",
             req.method,
@@ -210,14 +279,26 @@ impl HttpTransport for PlainHttp {
             .and_then(|()| s.write_all(req.body))
             .and_then(|()| s.flush())
             .map_err(|e| net(format!("sending: {e}")))?;
-        self.read_response(&mut s, deadline)
+        self.read_response(s, deadline)
+    }
+}
+
+impl HttpTransport for PlainHttp {
+    fn send(&self, req: &HttpRequest<'_>) -> Result<HttpResponse, AuditError> {
+        if !matches!(req.method, "GET" | "POST") {
+            return Err(refused("unsupported method"));
+        }
+        let (host, port, path) = parse_http_url(req.url)?;
+        let deadline = Instant::now() + self.total_timeout;
+        let mut s = self.connect(&host, port)?;
+        self.exchange(&mut s, &host, port, &path, req, deadline)
     }
 }
 
 impl PlainHttp {
-    fn read_response(
+    fn read_response<S: Read>(
         &self,
-        s: &mut TcpStream,
+        s: &mut S,
         deadline: Instant,
     ) -> Result<HttpResponse, AuditError> {
         let mut buf: Vec<u8> = Vec::new();
@@ -430,6 +511,29 @@ fn write_canonical(out: &mut String, v: &Value) {
     }
 }
 
+/// `url?computer=<id>` (or `&computer=` when the URL already has a query).
+fn with_computer(url: &str, computer: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}computer={computer}")
+}
+
+/// The receiver's `409` carries `{"error":"gap","expected":N}` when it is merely behind this
+/// sender, and anything else (a conflict) when it holds different history.
+fn conflict_or_gap(body: &[u8], conflict: impl FnOnce() -> AuditError) -> AuditError {
+    #[derive(serde::Deserialize)]
+    struct Gap {
+        error: String,
+        expected: Option<u64>,
+    }
+    match serde_json::from_slice::<Gap>(body) {
+        Ok(Gap {
+            error,
+            expected: Some(n),
+        }) if error == "gap" => AuditError::ReceiverBehind { expected_seq: n },
+        _ => conflict(),
+    }
+}
+
 fn classify(status: u16, what: &str) -> AuditError {
     let retryable = matches!(status, 408 | 425 | 429) || status >= 500;
     AuditError::Http {
@@ -488,14 +592,8 @@ impl HttpAuditSink {
         transport: Box<dyn HttpTransport>,
     ) -> Result<Self, AuditError> {
         crate::sink::validate_context(context)?;
-        parse_http_url(&cfg.url).map(|_| ()).or_else(|e| {
-            // https URLs are fine for a custom transport; only malformed URLs are refused here.
-            if cfg.url.starts_with("https://") {
-                Ok(())
-            } else {
-                Err(e)
-            }
-        })?;
+        // Malformed URLs are refused here; whether the scheme can be served is the transport's call.
+        parse_url(&cfg.url)?;
         Ok(Self {
             cfg,
             transport,
@@ -551,12 +649,29 @@ impl AuditSink for HttpAuditSink {
                 }
                 Ok(())
             }
-            409 => Err(AuditError::Chain {
+            409 => Err(conflict_or_gap(&r.body, || AuditError::Chain {
                 index: 0,
                 reason: "the receiver holds different events for these sequence numbers".into(),
-            }),
+            })),
             s => Err(classify(s, "audit batch")),
         }
+    }
+
+    fn resume_after(&mut self, last: &Event) -> Result<(), AuditError> {
+        self.tail = Tail {
+            next_seq: last.seq.saturating_add(1),
+            head: last.hash,
+        };
+        self.last = Some(last.clone());
+        Ok(())
+    }
+
+    fn rewind(&mut self) {
+        self.tail = Tail {
+            next_seq: 0,
+            head: genesis(&self.context),
+        };
+        self.last = None;
     }
 
     fn tail(&self) -> Tail {
@@ -574,9 +689,10 @@ impl AuditSink for HttpAuditSink {
             b"",
             self.wall.as_ref(),
         )?;
+        let url = with_computer(&self.cfg.url, &self.context);
         let r = self.transport.send(&HttpRequest {
             method: "GET",
-            url: &self.cfg.url,
+            url: &url,
             headers: &headers,
             body: b"",
         })?;
@@ -599,6 +715,7 @@ pub struct HttpAnchorSink {
     transport: Box<dyn HttpTransport>,
     wall: Box<dyn WallClock>,
     last: Option<SignedAnchor>,
+    computer: Option<String>,
 }
 
 impl HttpAnchorSink {
@@ -609,7 +726,14 @@ impl HttpAnchorSink {
             transport,
             wall: Box::new(SystemWallClock),
             last: None,
+            computer: None,
         }
+    }
+
+    /// Names the Computer whose series this client reads back (`read_all`).
+    pub fn for_computer(mut self, computer: &str) -> Self {
+        self.computer = Some(computer.to_string());
+        self
     }
 
     /// Replaces the clock used for webhook timestamps (tests).
@@ -620,6 +744,14 @@ impl HttpAnchorSink {
 }
 
 impl AnchorSink for HttpAnchorSink {
+    fn resume_after(&mut self, last: &SignedAnchor) {
+        self.last = Some(last.clone());
+    }
+
+    fn rewind(&mut self) {
+        self.last = None;
+    }
+
     fn publish(&mut self, anchor: &SignedAnchor) -> Result<(), AuditError> {
         if check_publish(self.last.as_ref(), anchor)? == PublishAction::AlreadyStored {
             return Ok(());
@@ -639,18 +771,22 @@ impl AnchorSink for HttpAnchorSink {
                 self.last = Some(anchor.clone());
                 Ok(())
             }
-            409 => Err(AuditError::AnchorConflict {
+            409 => Err(conflict_or_gap(&r.body, || AuditError::AnchorConflict {
                 seq: anchor.anchor.seq,
-            }),
+            })),
             s => Err(classify(s, "anchor")),
         }
     }
 
     fn read_all(&self) -> Result<Vec<SignedAnchor>, AuditError> {
         let headers = auth_headers(&self.cfg, "anchors:read", b"", self.wall.as_ref())?;
+        let url = match &self.computer {
+            Some(c) => with_computer(&self.cfg.url, c),
+            None => self.cfg.url.clone(),
+        };
         let r = self.transport.send(&HttpRequest {
             method: "GET",
-            url: &self.cfg.url,
+            url: &url,
             headers: &headers,
             body: b"",
         })?;

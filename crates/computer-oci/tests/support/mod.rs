@@ -20,8 +20,13 @@ fn unsupported() -> Option<String> {
             h.euid
         ));
     }
-    if !Path::new("/usr/bin/runc").exists() {
-        return Some("/usr/bin/runc is not installed".into());
+    let rt = if std::env::var("COMPUTER_OCI_RUNTIME").as_deref() == Ok("crun") {
+        "/usr/bin/crun"
+    } else {
+        "/usr/bin/runc"
+    };
+    if !Path::new(rt).exists() {
+        return Some(format!("{rt} is not installed"));
     }
     if !h.userns_available {
         return Some("user namespaces are disabled".into());
@@ -125,13 +130,28 @@ pub fn config(base: &Path) -> OciConfig {
     cfg.rootfs_cache = Some(rootfs_cache());
     // Tests read what the probe writes from the host side.
     cfg.scratch = ScratchKind::HostDir;
+    runtime_from_env(&mut cfg);
     cfg
+}
+
+/// `COMPUTER_OCI_RUNTIME=crun` runs the whole suite on crun instead of runc.
+pub fn runtime_from_env(cfg: &mut OciConfig) {
+    cfg.runtime = runtime_config();
+}
+
+pub fn runtime_config() -> RuntimeConfig {
+    if std::env::var("COMPUTER_OCI_RUNTIME").as_deref() == Ok("crun") {
+        RuntimeConfig::crun()
+    } else {
+        RuntimeConfig::runc()
+    }
 }
 
 pub fn config_with_x11_probe(base: &Path) -> OciConfig {
     let mut cfg = OciConfig::new(base.to_path_buf(), Arc::new(closure_with(true)));
     cfg.rootfs_cache = Some(rootfs_cache());
     cfg.scratch = ScratchKind::HostDir;
+    runtime_from_env(&mut cfg);
     cfg
 }
 

@@ -191,17 +191,20 @@ fn seccomp_child() {
         libc::EPERM
     );
     // 3. Profile differences.
-    let rwx = unsafe {
-        libc::mmap(
-            std::ptr::null_mut(),
+    // The raw system call, not libc's `mmap`: musl turns the kernel's EPERM for an anonymous mapping
+    // into ENOMEM ("fixup incorrect EPERM"), which would hide the filter's answer on a musl build
+    // (found by running this file, built for musl, in the kernel lab).
+    let rwx_errno = try_call(
+        libc::SYS_mmap,
+        [
+            0,
             4096,
-            libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
-            libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+            i64::from(libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC),
+            i64::from(libc::MAP_PRIVATE | libc::MAP_ANONYMOUS),
             -1,
             0,
-        )
-    };
-    let rwx_errno = if rwx == libc::MAP_FAILED { errno() } else { 0 };
+        ],
+    );
     let rw = unsafe {
         libc::mmap(
             std::ptr::null_mut(),
@@ -233,9 +236,14 @@ fn seccomp_child() {
     let st = std::process::Command::new("/bin/true").status().unwrap();
     assert!(st.success(), "fork+exec must work under the filter");
     assert_eq!(unsafe { libc::getpid() } as u32, std::process::id());
+    // (A kernel without Landlock answers ENOSYS with or without our filter: nothing to keep usable.)
+    let landlock_wanted = match SystemProbe::default().landlock() {
+        LandlockSupport::Available { .. } => 0,
+        _ => libc::ENOSYS,
+    };
     assert_eq!(
         try_call(libc::SYS_landlock_create_ruleset, [0, 0, 1, 0, 0, 0]),
-        0,
+        landlock_wanted,
         "landlock stays usable by the workload"
     );
     // 5. x32 numbers.
@@ -339,9 +347,14 @@ fn seccomp_only(profile: SeccompProfile, mode: EnforceMode) -> Hardening {
     }
 }
 
+/// One field of `/proc/<pid>/status`. The process must be alive: a workload that has already
+/// exited (and been reaped) has no such file, so callers keep theirs running (`sleep`) instead of
+/// racing its exit.
 fn proc_status(pid: u32, field: &str) -> String {
     std::fs::read_to_string(format!("/proc/{pid}/status"))
-        .unwrap()
+        .unwrap_or_else(|e| {
+            panic!("/proc/{pid}/status: {e} (the process exited before it was read)")
+        })
         .lines()
         .find_map(|l| l.strip_prefix(&format!("{field}:")))
         .unwrap_or("")
@@ -428,16 +441,28 @@ fn a_root_workload_cannot_mount_or_unshare_with_the_filter_and_can_without_it() 
 #[test]
 fn the_default_hardening_stacks_landlock_seccomp_and_cgroup_without_breaking_the_desktop() {
     let r = rig();
+    // The probe script ends in `sleep`: this test reads /proc/<pid>/status of every pid in the
+    // status, and a workload that finishes right after writing `done` is gone (reaped) by then on a
+    // loaded machine. That race, not the product, was the flake (1 in ~40 under CPU load).
     let c = r
         .mgr
-        .create(&tenant(), &spec(Hardening::default()), Some(&sh(PROBE)))
+        .create(
+            &tenant(),
+            &spec(Hardening::default()),
+            Some(&sh(&format!("{PROBE}\nsleep 60"))),
+        )
         .unwrap();
     let st = c.status();
     let res = results(&session_dir(&r));
     assert_eq!(res["etc_passwd"], "DENIED", "{res:?}");
     assert_eq!(res["home_write"], "ALLOWED");
     assert_eq!(res["exec_written"], "DENIED");
-    assert_eq!(st.enforcement.landlock.state, EnforcementState::Enforced);
+    // Landlock is whole only on an ABI-6+ kernel (the policy's ABI); below it, partial.
+    let want_landlock = match SystemProbe::default().landlock() {
+        LandlockSupport::Available { abi } if abi < 6 => EnforcementState::Partial,
+        _ => EnforcementState::Enforced,
+    };
+    assert_eq!(st.enforcement.landlock.state, want_landlock);
     assert_eq!(st.enforcement.seccomp.state, EnforcementState::Enforced);
     eprintln!(
         "default hardening on this host: {}",

@@ -336,3 +336,151 @@ fn a_torn_tail_is_a_warning_not_a_failure() {
     assert!(text(&o.stderr).contains("unterminated fragment of 9 bytes"));
     let _ = Path::new("");
 }
+
+// ---- rotation and trust lists ------------------------------------------------------------------
+
+#[test]
+fn rotate_and_trust_lists_drive_the_verifier_from_the_oldest_key() {
+    use computer_audit::{DurableAudit, FileAnchorSink, FileAuditSink, SwitchableKeyProvider};
+    use computer_takeover::{AuditHook, Flush};
+    let dir = tempfile::tempdir().unwrap();
+    let key_file = |name: &str| dir.path().join(name);
+    let out = run(&[
+        "keygen",
+        key_file("k1.key").to_str().unwrap(),
+        "--name",
+        "key-one",
+    ]);
+    assert_eq!(code(&out), 0);
+    let k1_pub = text(&out.stdout).trim().to_string();
+    let out = run(&[
+        "keygen",
+        key_file("k2.key").to_str().unwrap(),
+        "--name",
+        "key-two",
+    ]);
+    let k2_pub = text(&out.stdout).trim().to_string();
+
+    // A Computer whose signer is switched mid-life from key one to key two.
+    let w = World::new("c-rotcli");
+    let k1 = std::sync::Arc::new(
+        computer_audit::FileKeyProvider::load(&key_file("k1.key"), &[]).unwrap(),
+    );
+    let k2 = std::sync::Arc::new(
+        computer_audit::FileKeyProvider::load(&key_file("k2.key"), &[]).unwrap(),
+    );
+    let sw = std::sync::Arc::new(SwitchableKeyProvider::new(k1));
+    let mut a = DurableAudit::create(
+        &w.computer,
+        Box::new(FileAuditSink::open(&w.log(), &w.computer).unwrap()),
+        Box::new(FileAnchorSink::open(&w.anchors()).unwrap()),
+        sw.clone(),
+        w.cfg(),
+        std::sync::Arc::new(w.wall.clone()),
+    )
+    .unwrap();
+    let mut m = machine(&w.computer);
+    a.flush(&mut m, Flush::Transition).unwrap();
+    let alice = computer_takeover::Principal::new("alice").unwrap();
+    m.request_takeover(10, &alice, "x").unwrap();
+    a.flush(&mut m, Flush::Transition).unwrap();
+    w.wall.advance(60_000);
+    let switch_at = 1_700_000_000_000u64 + 60_000;
+    sw.switch(k2);
+    m.release(20, &alice).unwrap();
+    a.flush(&mut m, Flush::Transition).unwrap();
+    m.close(30, "deleted").unwrap();
+    a.flush(&mut m, Flush::Seal).unwrap();
+    drop(a);
+    let (log, anchors) = (w.log(), w.anchors());
+    let (log, anchors) = (log.to_str().unwrap(), anchors.to_str().unwrap());
+
+    // The oldest key alone fails (12: anchors signed by a key nobody trusts).
+    assert_eq!(
+        code(&run(&[
+            "verify",
+            log,
+            anchors,
+            "--pubkey",
+            &k1_pub,
+            "--require-sealed"
+        ])),
+        12
+    );
+    // Produce the rotation note with the old key, into a trust list that pins only that key.
+    let trust = dir.path().join("trust.json");
+    let o = run(&[
+        "rotate",
+        key_file("k1.key").to_str().unwrap(),
+        "--new",
+        &k2_pub,
+        "--effective",
+        &switch_at.to_string(),
+        "--grace",
+        "1000",
+        "--trust",
+        trust.to_str().unwrap(),
+    ]);
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+    let o = run(&["trust", trust.to_str().unwrap()]);
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+    assert!(
+        text(&o.stdout).contains("via=rotation 0 by key-one"),
+        "{}",
+        text(&o.stdout)
+    );
+    let o = run(&[
+        "verify",
+        log,
+        anchors,
+        "--trust",
+        trust.to_str().unwrap(),
+        "--require-sealed",
+    ]);
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+
+    // Revoke key two before its anchors: the specific reason and exit 12.
+    let mut t =
+        computer_audit::TrustSet::from_json(&std::fs::read_to_string(&trust).unwrap()).unwrap();
+    let v2 = computer_audit::VerifierKey::parse(&k2_pub).unwrap();
+    t.pin(
+        v2.clone(),
+        computer_audit::KeyWindow {
+            valid_from_ms: switch_at,
+            valid_until_ms: None,
+            revoked_at_ms: Some(switch_at),
+        },
+    );
+    let revoked = dir.path().join("revoked.json");
+    std::fs::write(&revoked, t.to_json()).unwrap();
+    let o = run(&[
+        "verify",
+        log,
+        anchors,
+        "--trust",
+        revoked.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(code(&o), 12);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["error"]["code"], "anchor_key_revoked");
+
+    // A note a stranger signed is refused by `rotate --trust` and shown as untrusted by `trust`.
+    let stranger = key_file("stranger.key");
+    assert_eq!(code(&run(&["keygen", stranger.to_str().unwrap()])), 0);
+    let o = run(&[
+        "rotate",
+        stranger.to_str().unwrap(),
+        "--new",
+        &k2_pub,
+        "--effective",
+        "5",
+        "--trust",
+        trust.to_str().unwrap(),
+    ]);
+    assert_eq!(code(&o), 3, "{}", text(&o.stderr));
+    // Usage errors.
+    assert_eq!(code(&run(&["rotate", "x"])), 2);
+    assert_eq!(code(&run(&["verify", log, anchors])), 2);
+    assert_eq!(code(&run(&["trust", "/nonexistent"])), 3);
+}

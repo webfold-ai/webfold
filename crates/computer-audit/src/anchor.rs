@@ -43,6 +43,7 @@ use crate::appendfile::{split_lines, AppendFile, RepairReport};
 use crate::error::AuditError;
 use crate::fsutil::{resolve, same_device};
 use crate::keys::{KeyProvider, VerifierKey};
+use crate::trust::{KeyRejection, TrustSet};
 use crate::util::{b64_decode, b64_encode, digest_from_b64};
 use computer_takeover::{Digest, State};
 use sha2::{Digest as _, Sha256};
@@ -260,6 +261,76 @@ impl Anchor {
     }
 }
 
+/// Signs `text` with `key` and renders the signed note. The signature is checked against the
+/// public key the provider reported before it is embedded, so a provider (or a remote signer)
+/// that returns garbage or a signature by some other key never produces a note.
+pub(crate) fn sign_note(
+    text: &str,
+    key: &dyn KeyProvider,
+) -> Result<(NoteSignature, Vec<u8>), AuditError> {
+    let signed = key.sign_identified(text.as_bytes())?;
+    let verifier = VerifierKey::new(&signed.name, signed.public)?;
+    if !verifier.verify(text.as_bytes(), &signed.signature) {
+        return Err(AuditError::Key(
+            "the signer returned a signature that does not verify under its own public key".into(),
+        ));
+    }
+    let id = verifier.id();
+    let mut raw = id.to_be_bytes().to_vec();
+    raw.extend_from_slice(&signed.signature);
+    let bytes = format!("{text}\n{EM_DASH} {} {}\n", signed.name, b64_encode(&raw)).into_bytes();
+    Ok((
+        NoteSignature {
+            name: signed.name,
+            id,
+            sig: signed.signature.to_vec(),
+        },
+        bytes,
+    ))
+}
+
+/// Splits a signed note into its text (with the trailing newline) and its signature lines.
+pub(crate) fn parse_note(bytes: &[u8]) -> Result<(String, Vec<NoteSignature>), AuditError> {
+    let bad = |m: &str| AuditError::AnchorFormat(m.to_string());
+    if bytes.len() > MAX_NOTE {
+        return Err(bad("note too large"));
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| bad("not UTF-8"))?;
+    if text.chars().any(|c| c < ' ' && c != '\n') {
+        return Err(bad("control character"));
+    }
+    let (body, sigs) = text
+        .split_once("\n\n")
+        .ok_or_else(|| bad("no signature block"))?;
+    let body = format!("{body}\n");
+    let sigs = sigs
+        .strip_suffix('\n')
+        .ok_or_else(|| bad("signature block must end with a newline"))?;
+    let mut parsed = Vec::new();
+    for line in sigs.split('\n') {
+        let rest = line
+            .strip_prefix(EM_DASH)
+            .and_then(|r| r.strip_prefix(' '))
+            .ok_or_else(|| bad("signature line must start with an em dash"))?;
+        let (name, b64) = rest
+            .split_once(' ')
+            .ok_or_else(|| bad("malformed signature line"))?;
+        let raw = b64_decode(b64).ok_or_else(|| bad("signature is not base64"))?;
+        if raw.len() != 4 + 64 {
+            return Err(bad("signature has the wrong length"));
+        }
+        parsed.push(NoteSignature {
+            name: name.to_string(),
+            id: u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]),
+            sig: raw[4..].to_vec(),
+        });
+    }
+    if parsed.is_empty() || parsed.len() > 4 {
+        return Err(bad("expected 1 to 4 signatures"));
+    }
+    Ok((body, parsed))
+}
+
 /// One `— name base64(key id || signature)` line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoteSignature {
@@ -285,18 +356,10 @@ impl SignedAnchor {
     /// Signs `anchor` with `key`.
     pub fn sign(anchor: Anchor, key: &dyn KeyProvider) -> Result<Self, AuditError> {
         let text = anchor.text();
-        let sig = key.sign(text.as_bytes())?;
-        let id = crate::keys::key_id(key.name(), &key.public_key());
-        let mut raw = id.to_be_bytes().to_vec();
-        raw.extend_from_slice(&sig);
-        let bytes = format!("{text}\n{EM_DASH} {} {}\n", key.name(), b64_encode(&raw)).into_bytes();
+        let (sig, bytes) = sign_note(&text, key)?;
         Ok(Self {
             anchor,
-            sigs: vec![NoteSignature {
-                name: key.name().to_string(),
-                id,
-                sig: sig.to_vec(),
-            }],
+            sigs: vec![sig],
             bytes,
         })
     }
@@ -308,49 +371,29 @@ impl SignedAnchor {
 
     /// Parses a signed note. Checks the syntax only; use [`SignedAnchor::verify`] for signatures.
     pub fn parse(bytes: &[u8]) -> Result<Self, AuditError> {
-        let bad = |m: &str| AuditError::AnchorFormat(m.to_string());
-        if bytes.len() > MAX_NOTE {
-            return Err(bad("note too large"));
-        }
-        let text = std::str::from_utf8(bytes).map_err(|_| bad("not UTF-8"))?;
-        if text.chars().any(|c| c < ' ' && c != '\n') {
-            return Err(bad("control character"));
-        }
-        let (body, sigs) = text
-            .split_once("\n\n")
-            .ok_or_else(|| bad("no signature block"))?;
-        let body = format!("{body}\n");
-        let sigs = sigs
-            .strip_suffix('\n')
-            .ok_or_else(|| bad("signature block must end with a newline"))?;
-        let mut parsed = Vec::new();
-        for line in sigs.split('\n') {
-            let rest = line
-                .strip_prefix(EM_DASH)
-                .and_then(|r| r.strip_prefix(' '))
-                .ok_or_else(|| bad("signature line must start with an em dash"))?;
-            let (name, b64) = rest
-                .split_once(' ')
-                .ok_or_else(|| bad("malformed signature line"))?;
-            let raw = b64_decode(b64).ok_or_else(|| bad("signature is not base64"))?;
-            if raw.len() != 4 + 64 {
-                return Err(bad("signature has the wrong length"));
-            }
-            parsed.push(NoteSignature {
-                name: name.to_string(),
-                id: u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]),
-                sig: raw[4..].to_vec(),
-            });
-        }
-        if parsed.is_empty() || parsed.len() > 4 {
-            return Err(bad("expected 1 to 4 signatures"));
-        }
+        let (body, parsed) = parse_note(bytes)?;
         let anchor = Anchor::parse_text(&body)?;
         Ok(Self {
             anchor,
             sigs: parsed,
             bytes: bytes.to_vec(),
         })
+    }
+
+    /// Whether the note carries a signature that `trust` believes at the anchor's own time.
+    /// `Err(None)`: no trusted key signed it (unknown key, or a wrong signature); `Err(Some(r))`:
+    /// a correct signature by a key that was not believed then (revoked, expired, not yet valid).
+    pub fn verify_in(&self, trust: &TrustSet) -> Result<(), Option<KeyRejection>> {
+        let text = self.anchor.text();
+        let mut rejection = None;
+        for s in &self.sigs {
+            match trust.check(&s.name, s.id, text.as_bytes(), &s.sig, self.anchor.time_ms) {
+                Ok(()) => return Ok(()),
+                Err(Some(r)) => rejection = rejection.or(Some(r)),
+                Err(None) => {}
+            }
+        }
+        Err(rejection)
     }
 
     /// Whether at least one signature on the note verifies under one of the `trusted` keys.
@@ -404,6 +447,13 @@ pub trait AnchorSink: Send {
 
     /// Every anchor stored, oldest first.
     fn read_all(&self) -> Result<Vec<SignedAnchor>, AuditError>;
+
+    /// Positions a *remote* sink after `last`, an anchor it was given in an earlier run. Local
+    /// sinks know where they are; the default does nothing.
+    fn resume_after(&mut self, _last: &SignedAnchor) {}
+
+    /// Forgets how far this remote sink got (the receiver said it is behind). Local sinks ignore it.
+    fn rewind(&mut self) {}
 }
 
 /// The ordering rules every [`AnchorSink`] enforces, given the newest anchor it already holds.
@@ -648,7 +698,7 @@ mod tests {
         let key = SoftKey::parse_private(SKEY).unwrap();
         let text = "If you think cryptography is the answer to your problem,\nthen you don't know what your problem is.\n";
         let sig = key.sign(text.as_bytes()).unwrap();
-        let id = crate::keys::key_id(key.name(), &key.public_key());
+        let id = crate::keys::key_id(&key.name(), &key.public_key());
         let mut raw = id.to_be_bytes().to_vec();
         raw.extend_from_slice(&sig);
         let produced = format!("{text}\n\u{2014} {} {}\n", key.name(), b64_encode(&raw));

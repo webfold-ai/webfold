@@ -112,6 +112,17 @@ impl RuntimeConfig {
             command_timeout: Duration::from_secs(30),
         }
     }
+
+    /// `/usr/bin/crun`: the same command line and bundle, written in C. On the machine this was
+    /// measured on its `create` took about half as long as `runc`'s and its `delete --force` about
+    /// a fifth (see `docs/computers/latency-create.md`).
+    pub fn crun() -> Self {
+        Self {
+            binary: PathBuf::from("/usr/bin/crun"),
+            kind: RuntimeKind::Crun,
+            command_timeout: Duration::from_secs(30),
+        }
+    }
 }
 
 /// Everything the backend needs.
@@ -131,7 +142,9 @@ pub struct OciConfig {
     pub init_path: PathBuf,
     /// Absolute path, inside the rootfs, of `Xvfb`.
     pub xvfb_path: PathBuf,
-    /// Extra Xvfb arguments (defaults to the built-in fonts, so no font tree is needed).
+    /// Extra Xvfb arguments. The default uses the built-in fonts (so no font tree is needed) and
+    /// turns the GLX extension off, which more than halves Xvfb's own start-up; remove
+    /// `-extension GLX` to get indirect GL back.
     pub xvfb_args: Vec<String>,
     /// Per-Computer limits.
     pub limits: ContainerLimits,
@@ -172,7 +185,12 @@ impl OciConfig {
             rootfs_cache: None,
             init_path: PathBuf::from("/usr/libexec/computer-init"),
             xvfb_path: PathBuf::from("/usr/bin/Xvfb"),
-            xvfb_args: vec!["-fp".into(), "built-ins".into()],
+            xvfb_args: vec![
+                "-fp".into(),
+                "built-ins".into(),
+                "-extension".into(),
+                "GLX".into(),
+            ],
             limits: ContainerLimits::default(),
             egress: EgressConfig::default(),
             seccomp: SeccompOptions::default(),

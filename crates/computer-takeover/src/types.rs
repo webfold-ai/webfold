@@ -139,6 +139,9 @@ pub enum Op {
     /// An operator revoked capability token(s). A note: it never changes the state or the epoch
     /// (revoking the holder's token is followed by a separate `Release`).
     TokenRevoked,
+    /// A capability token was minted. A note, like [`Op::TokenRevoked`]: it never changes the state
+    /// or the epoch. The detail names the token id, scope and lifetime, never the token itself.
+    TokenMinted,
     /// A setting of the Computer (display, viewport, stream, input, limits) was changed, or a
     /// change was refused. A note: it never changes the state or the epoch.
     SettingsChanged,
@@ -146,7 +149,7 @@ pub enum Op {
 
 impl Op {
     /// All operations, for exhaustive tests.
-    pub const ALL: [Op; 13] = [
+    pub const ALL: [Op; 14] = [
         Op::Create,
         Op::RequestTakeover,
         Op::Release,
@@ -159,6 +162,7 @@ impl Op {
         Op::Close,
         Op::InputRefused,
         Op::TokenRevoked,
+        Op::TokenMinted,
         Op::SettingsChanged,
     ];
 
@@ -176,7 +180,8 @@ impl Op {
             Op::Close => 10,
             Op::InputRefused => 11,
             Op::TokenRevoked => 12,
-            Op::SettingsChanged => 13,
+            Op::TokenMinted => 13,
+            Op::SettingsChanged => 14,
         }
     }
 }

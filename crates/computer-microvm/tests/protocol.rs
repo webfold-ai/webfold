@@ -54,6 +54,7 @@ fn fixture_with(tweak: impl FnOnce(&mut AgentOptions)) -> Fixture {
         can_power_off: true,
         max_conns: 6,
         display_range: 1000..=59000,
+        start_parked: false,
     };
     tweak(&mut o);
     let agent = Agent::start(cfg, o).unwrap();
@@ -652,6 +653,7 @@ fn the_agent_refuses_to_start_when_the_guest_has_a_network_device_it_was_told_no
         can_power_off: true,
         max_conns: 4,
         display_range: 1000..=59000,
+        start_parked: false,
     };
     let e = Agent::start(cfg.clone(), o.clone()).err().unwrap();
     assert!(e.to_string().contains("promised no network device"), "{e}");

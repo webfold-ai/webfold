@@ -17,11 +17,12 @@ serde_json.workspace = true
 sha2 = "0.10"
 getrandom = "0.3"
 libc = "0.2"
-rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "net", "thread"] }
+rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "net", "thread", "event"] }
 
 [dev-dependencies]
 computer-gateway = { path = "../computer-gateway" }
 computer-takeover = { path = "../computer-takeover" }
+computer-audit = { path = "../computer-audit" }
 tempfile = "3"
 tokio = { workspace = true, features = ["net", "io-util", "rt-multi-thread", "macros", "time", "sync"] }
 tokio-tungstenite = "0.24"
@@ -35,6 +36,10 @@ path = "src/bin/computer-init.rs"
 [[bin]]
 name = "oci-probe"
 path = "src/bin/oci-probe.rs"
+
+[[bench]]
+name = "create"
+harness = false
 
 [lints.clippy]
 unwrap_used = "deny"

@@ -307,6 +307,7 @@ fn status_json(c: &Computer) -> Value {
             "network_isolated": s.hardening.network_isolated,
             "pid_isolated": s.hardening.pid_isolated,
         },
+        "enforcement": s.enforcement.to_json(),
         "hardening": {
             "no_new_privs": s.hardening.no_new_privs,
             "process_group": s.hardening.process_group,
@@ -369,6 +370,7 @@ async fn metrics(
         ("streams_open", "Streams open.", state.streams.open() as u64),
     ];
     let mut text = state.metrics.render(&gauges);
+    text.push_str(&computer_session::render_hardening_metrics());
     // Per-Computer counters are summed over live Computers only; they reset when one closes.
     let (mut hi, mut hr, mut vd, mut aa, mut ar) = (0, 0, 0, 0, 0);
     for (tenant, _) in state.mgr.per_tenant() {
@@ -432,6 +434,22 @@ struct CreateBody {
     hardening: Option<Value>,
 }
 
+/// The spec a create request starts from; also the warm pool's class. It carries the gateway's own
+/// settings (the same patch a create with no `settings` gets), so such a create has exactly the
+/// pool's class and can be served from the pool.
+pub fn default_spec(cfg: &GatewayConfig) -> Result<ComputerSpec, computer_session::SettingsError> {
+    Ok(ComputerSpec {
+        hardening: Hardening {
+            landlock: landlock_mode(&cfg.landlock),
+            seccomp: cfg.hardening.seccomp_policy(),
+            cgroup: cfg.hardening.cgroup_policy(),
+            ..Hardening::default()
+        },
+        settings: crate::settings::spec_settings(cfg, None)?,
+        ..ComputerSpec::default()
+    })
+}
+
 fn landlock_mode(s: &str) -> LandlockMode {
     match s {
         "off" => LandlockMode::Off,
@@ -461,12 +479,9 @@ async fn create(
         Ok(b) => b,
         Err(r) => return r,
     };
-    let mut spec = ComputerSpec {
-        hardening: Hardening {
-            landlock: landlock_mode(&state.cfg.landlock),
-            ..Hardening::default()
-        },
-        ..ComputerSpec::default()
+    let mut spec = match default_spec(&state.cfg) {
+        Ok(s) => s,
+        Err(e) => return crate::settings::settings_error(&e),
     };
     match crate::settings::spec_settings(&state.cfg, body.settings.as_ref()) {
         Ok(p) => spec.settings = p,
@@ -515,6 +530,16 @@ async fn create(
         Ok(Err(ManagerError::Computer(ComputerError::Audit(m)))) => {
             tracing::error!(error = %m, "a Computer was not started: its audit cannot be made durable");
             err(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")
+        }
+        Ok(Err(ManagerError::HardeningRefused(r))) => {
+            tracing::warn!(error = %r, "a Computer was refused: required hardening cannot be enforced");
+            respond(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &json!({
+                    "error": "hardening_unavailable",
+                    "gaps": r.gaps.iter().map(|g| json!({ "control": g.control, "code": g.code.as_str() })).collect::<Vec<_>>(),
+                }),
+            )
         }
         Ok(Err(ManagerError::Backend(m))) if m.contains("invalid request") => {
             err(StatusCode::BAD_REQUEST, "invalid_spec")
@@ -578,6 +603,18 @@ async fn destroy(
     }
 }
 
+/// The user the trusted proxy named in the actor header (exactly one value), if any.
+fn actor_from(state: &AppState, headers: &HeaderMap) -> Option<String> {
+    if state.cfg.actor_header.is_empty() {
+        return None;
+    }
+    let mut values = headers.get_all(state.cfg.actor_header.as_str()).iter();
+    match (values.next(), values.next()) {
+        (Some(v), None) => v.to_str().ok().map(str::to_string),
+        _ => None,
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 struct MintBody {
@@ -611,7 +648,12 @@ async fn mint(
         .ttl_secs
         .unwrap_or(900)
         .clamp(1, state.cfg.max_token_ttl_secs);
-    match c.mint_token(scope, Duration::from_secs(ttl)) {
+    // Who asked: the tenant the trusted proxy vouched for and, when it names one, the user.
+    let minter = match actor_from(&state, &headers) {
+        Some(u) => format!("tenant:{}/{u}", ctx.tenant.as_str()),
+        None => format!("tenant:{}", ctx.tenant.as_str()),
+    };
+    match c.mint_token_as(&minter, scope, Duration::from_secs(ttl)) {
         Ok(t) => respond(
             StatusCode::CREATED,
             &json!({

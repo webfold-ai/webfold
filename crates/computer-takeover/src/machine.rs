@@ -91,7 +91,11 @@ pub fn next_state(from: State, op: Op) -> Option<State> {
     use State::*;
     match (from, op) {
         (Closed, _) => None,
-        (_, Create) | (_, InputRefused) | (_, TokenRevoked) | (_, SettingsChanged) => None,
+        (_, Create)
+        | (_, InputRefused)
+        | (_, TokenRevoked)
+        | (_, TokenMinted)
+        | (_, SettingsChanged) => None,
         (AgentControl | Handback, RequestTakeover) => Some(HumanControl),
         (HumanControl, Release | ForceRevoke | IdleTimeout | MaxDuration) => Some(Handback),
         (Handback, AgentResume) => Some(AgentControl),
@@ -631,6 +635,27 @@ impl Takeover {
     /// The timeouts now in force: (idle, maximum takeover), milliseconds.
     pub fn timeouts(&self) -> (u64, u64) {
         (self.cfg.idle_timeout_ms, self.cfg.max_takeover_ms)
+    }
+
+    /// Records that a capability token was minted by `actor` (`detail` names the token id, scope
+    /// and lifetime; never the token). A note like [`Takeover::record_token_revoked`]: it changes
+    /// neither the state nor the epoch, is always recorded (minting is a rare, security-relevant
+    /// act), and is bounded the same way: past the capacity limit plus a small reserve it is
+    /// counted in the next transition's `suppressed_records` instead.
+    pub fn record_token_minted(&mut self, now: u64, actor: &str, detail: &str) {
+        self.tick(now);
+        if self.log.len() < self.cfg.max_undrained_events.saturating_add(8) {
+            let detail: String = detail.chars().take(MAX_REASON_LEN).collect();
+            self.append(
+                Op::TokenMinted,
+                Outcome::Applied,
+                self.state,
+                actor,
+                &detail,
+            );
+        } else {
+            self.suppressed = self.suppressed.saturating_add(1);
+        }
     }
 
     /// Whether `actor` presenting `epoch` could inject right now, without recording anything: a

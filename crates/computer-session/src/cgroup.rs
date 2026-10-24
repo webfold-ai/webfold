@@ -17,7 +17,12 @@
 //!   the module writes `+memory +pids +cpu` for the ones it needs, which the kernel refuses
 //!   (`EBUSY`) while `<base>` itself contains processes: give the gateway an empty delegated
 //!   subtree (systemd: `Delegate=yes` on a slice the gateway is not inside, or a leaf cgroup for
-//!   the gateway beside it).
+//!   the gateway beside it). When `<base>` is a non-root cgroup that holds processes, the module
+//!   does not touch its controllers at all (enabling even the threaded `pids` controller there
+//!   makes every child "domain invalid", which refuses processes with `EOPNOTSUPP` in the forked
+//!   child) and reports `CgroupNotDelegated` for each wanted limit: `best_effort` runs without
+//!   cgroup limits, `required` refuses before any process exists. A created child whose
+//!   `cgroup.type` says "invalid" is removed and reported the same way.
 //! * **v1** (legacy, also the hybrid layout): one directory per controller under its own mount,
 //!   `memory.limit_in_bytes`, `pids.max`, `cpu.cfs_quota_us`. v1 has no "no internal process" rule,
 //!   so the gateway's own cgroup is used as the parent.
@@ -582,9 +587,33 @@ pub(crate) fn setup(
                 .map(|t| t.split_whitespace().map(str::to_string).collect())
                 .unwrap_or_default();
             let mut usable: Vec<Res> = Vec::new();
+            // The "no internal processes" rule. A non-root cgroup that holds processes cannot hand
+            // domain controllers (memory, cpu) to its children (EBUSY), and handing it only the
+            // threaded `pids` controller makes every child a "domain invalid" cgroup that refuses
+            // processes (EOPNOTSUPP at the `cgroup.procs` write, i.e. in the child, after the fork).
+            // So the controllers are not touched at all in that case: the reason is reported while
+            // there is still time to refuse or degrade. The root cgroup is exempt from the rule.
+            let populated = h.v2_mount.as_ref().is_some_and(|m| m != base)
+                && fs
+                    .read(&base.join("cgroup.procs"))
+                    .is_ok_and(|t| !t.trim().is_empty());
             for (res, _) in &chosen.serves {
                 if enabled.iter().any(|e| e == res.v2_name()) {
                     usable.push(*res);
+                    continue;
+                }
+                if populated {
+                    gaps.push(gap(
+                        *res,
+                        GapCode::CgroupNotDelegated,
+                        format!(
+                            "{} holds processes of its own (the gateway), and a cgroup v2 parent \
+                             with processes cannot delegate controllers (EBUSY, or children that \
+                             cannot take processes): use an empty delegated cgroup as the parent \
+                             (systemd: Delegate=yes on a slice the gateway is not inside)",
+                            base.display()
+                        ),
+                    ));
                     continue;
                 }
                 match fs.write(
@@ -605,6 +634,25 @@ pub(crate) fn setup(
             let dir = base.join(name);
             if let Err(e) = fs.mkdir(&dir) {
                 gaps.push(io_gap(first, &format!("creating {}", dir.display()), &e));
+                return unavailable(policy.mode, gaps);
+            }
+            // Whatever the parent's state, a child that cannot take a process is useless: the write
+            // would fail in the forked child. The kernel says so in `cgroup.type`.
+            if fs
+                .read(&dir.join("cgroup.type"))
+                .is_ok_and(|t| t.trim().contains("invalid"))
+            {
+                let _ = fs.rmdir(&dir);
+                gaps.push(gap(
+                    first,
+                    GapCode::CgroupNotDelegated,
+                    format!(
+                        "{} cannot hold processes (cgroup.type is \"domain invalid\": its parent \
+                         has processes and delegated a threaded controller); use an empty \
+                         delegated cgroup as the parent",
+                        dir.display()
+                    ),
+                ));
                 return unavailable(policy.mode, gaps);
             }
             dirs.push(dir.clone());
@@ -967,6 +1015,8 @@ mod tests {
         mkdir_fail: Mutex<Vec<(String, i32)>>,
         /// Files a new cgroup directory gets, by parent directory's subtree_control.
         v1: bool,
+        /// New cgroups report `cgroup.type` = "domain invalid".
+        invalid_children: std::sync::atomic::AtomicBool,
     }
 
     impl FakeFs {
@@ -1048,6 +1098,12 @@ mod tests {
                 files.insert(p.join(f), v.to_string());
             };
             add("cgroup.procs", "");
+            if self
+                .invalid_children
+                .load(std::sync::atomic::Ordering::SeqCst)
+            {
+                add("cgroup.type", "domain invalid");
+            }
             if self.v1 {
                 let pstr = p.to_string_lossy();
                 if pstr.contains("/memory") {
@@ -1335,6 +1391,54 @@ mod tests {
             "{}",
             g.detail
         );
+        assert!(run(&f, &policy(EnforceMode::Required, None)).is_err());
+    }
+
+    #[test]
+    fn a_non_root_parent_with_processes_is_not_touched_and_both_modes_get_the_reason() {
+        let f = v2_host("memory pids", "");
+        f.put("/sys/fs/cgroup/gw.slice/cgroup.procs", "4242\n");
+        let s = run(&f, &policy(EnforceMode::BestEffort, None)).unwrap();
+        assert_eq!(s.report.state, EnforcementState::Unavailable);
+        assert!(s.cgroup.is_none());
+        assert!(!s.report.gaps.is_empty());
+        assert!(
+            s.report
+                .gaps
+                .iter()
+                .all(|g| g.code == GapCode::CgroupNotDelegated
+                    && g.detail.contains("holds processes"))
+        );
+        assert_eq!(
+            f.get("/sys/fs/cgroup/gw.slice/cgroup.subtree_control")
+                .as_deref(),
+            Some(""),
+            "no controller was enabled: that would have turned the children invalid"
+        );
+        assert!(!f
+            .dirs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|d| d.to_string_lossy().contains("computer-")));
+        assert!(run(&f, &policy(EnforceMode::Required, None)).is_err());
+    }
+
+    #[test]
+    fn a_child_the_kernel_marks_domain_invalid_is_removed_and_reported() {
+        let f = v2_host("memory pids", "memory pids");
+        f.put("/sys/fs/cgroup/gw.slice/cgroup.procs", "");
+        f.invalid_children
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let s = run(&f, &policy(EnforceMode::BestEffort, None)).unwrap();
+        assert_eq!(s.report.state, EnforcementState::Unavailable);
+        assert!(s.report.gaps[0].detail.contains("domain invalid"));
+        assert!(!f
+            .dirs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|d| d.to_string_lossy().contains("computer-")));
         assert!(run(&f, &policy(EnforceMode::Required, None)).is_err());
     }
 

@@ -93,9 +93,12 @@ async fn a_workload_cannot_be_pointed_at_another_computers_bus_through_its_spec(
             .find_map(|kv| kv.strip_prefix(&format!("{k}=")))
             .map(str::to_string)
     };
+    // `AT_SPI_BUS_ADDRESS` is deliberately not exported (Qt 6 then skips the session bus and never
+    // registers); a caller's value is stripped, and the address travels on the display instead.
+    assert_eq!(get("AT_SPI_BUS_ADDRESS"), None);
     assert_eq!(
-        get("AT_SPI_BUS_ADDRESS").as_deref(),
-        Some(a.a11y_address().unwrap().as_str())
+        root_property(&a, "AT_SPI_BUS").as_deref(),
+        a.a11y_address().as_deref()
     );
     assert_eq!(
         get("DBUS_SESSION_BUS_ADDRESS").as_deref(),
@@ -109,6 +112,26 @@ async fn a_workload_cannot_be_pointed_at_another_computers_bus_through_its_spec(
     observe_until(&mut sa, Duration::from_secs(20), "Volume").await;
     let mut sb = session_for(&b, "aimed").await;
     assert!(sb.observe().await.unwrap().page.applications.is_empty());
+}
+
+/// A STRING property of the root window of `c`'s display.
+fn root_property(c: &computer_session::Computer, name: &str) -> Option<String> {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+    let (conn, sn) = c.x11_addr()?.connect().ok()?;
+    let root = conn.setup().roots[sn].root;
+    let atom = conn
+        .intern_atom(true, name.as_bytes())
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let reply = conn
+        .get_property(false, root, atom, AtomEnum::STRING, 0, 1024)
+        .ok()?
+        .reply()
+        .ok()?;
+    String::from_utf8(reply.value).ok()
 }
 
 /// What a confined workload can reach of another Computer. The first two are enforced by Landlock

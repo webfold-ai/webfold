@@ -56,6 +56,8 @@ async fn tree_snapshot_and_action_round_trip() {
     let _small = stack.start_app(&c, "small", 0);
     let c_big = stack.computer("acme");
     let _big = stack.start_app(&c_big, "big", 100);
+    let c_huge = stack.computer("acme");
+    let _huge = stack.start_app(&c_huge, "huge", 500);
 
     eprintln!(
         "\nprofile: {}",
@@ -73,36 +75,63 @@ async fn tree_snapshot_and_action_round_trip() {
     for (label, comp, app, needle, big) in [
         ("tree snapshot, small app", &c, "small", "Volume", false),
         ("tree snapshot, 100-row list", &c_big, "big", "row 99", true),
+        (
+            "tree snapshot, 500-row list",
+            &c_huge,
+            "huge",
+            "row 499",
+            true,
+        ),
     ] {
-        let p = Perception::connect_address(&comp.a11y_address().unwrap(), SLOW)
-            .await
-            .unwrap();
         let mut s = session_opts(comp, app, false, SLOW).await;
         observe_until(&mut s, Duration::from_secs(30), needle).await;
 
-        // Raw tree walk (Perception::expand), depth 8.
-        let entry = p
-            .applications()
-            .await
-            .unwrap()
-            .into_iter()
-            .find(|a| a.name == app)
-            .unwrap();
-        let mut times = Vec::new();
+        // Raw tree walk (Perception::expand), depth 8, three ways: element by element as before this
+        // work, concurrent without the bulk cache, and the default (concurrent + bulk cache).
         let mut nodes = 0;
-        for _ in 0..if big { 5 } else { 15 } {
-            let t = Instant::now();
-            let tree = p.expand(&entry.handle, 8).await.unwrap();
-            times.push(t.elapsed());
-            nodes = count(&tree);
+        for (mode, perception) in [
+            ("sequential, no cache (before)", {
+                Perception::connect_address(&comp.a11y_address().unwrap(), SLOW)
+                    .await
+                    .unwrap()
+                    .with_concurrency(1)
+                    .with_cache(false)
+            }),
+            ("concurrent, no cache", {
+                Perception::connect_address(&comp.a11y_address().unwrap(), SLOW)
+                    .await
+                    .unwrap()
+                    .with_cache(false)
+            }),
+            ("concurrent + cache (default)", {
+                Perception::connect_address(&comp.a11y_address().unwrap(), SLOW)
+                    .await
+                    .unwrap()
+            }),
+        ] {
+            let entry = perception
+                .applications()
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|a| a.name == app)
+                .unwrap();
+            // The first walk of a cache-reading mode may find a toolkit's cache still filling; the
+            // measured runs are the steady state an agent sees.
+            perception.expand(&entry.handle, 8).await.unwrap();
+            let mut times = Vec::new();
+            for _ in 0..if big { 5 } else { 15 } {
+                let t = Instant::now();
+                let tree = perception.expand(&entry.handle, 8).await.unwrap();
+                times.push(t.elapsed());
+                nodes = count(&tree);
+            }
+            let st = stats(times);
+            row(&format!("{label}: expand, {mode}"), &st, &nodes.to_string());
+            if mode.starts_with("concurrent + cache") {
+                assert!(st.median < Duration::from_secs(10), "{:?}", st.median);
+            }
         }
-        let st = stats(times);
-        row(
-            &format!("{label}: Perception::expand (tree only)"),
-            &st,
-            &nodes.to_string(),
-        );
-        assert!(st.median < Duration::from_secs(10), "{:?}", st.median);
 
         // Full observation: tree + interface probing + offers.
         let mut times = Vec::new();

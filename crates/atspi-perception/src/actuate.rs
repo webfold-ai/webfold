@@ -52,7 +52,10 @@ impl NodeCaps {
                     .iter()
                     .position(|a| a.eq_ignore_ascii_case(wanted))
             })
-            .or(Some(0))
+            // An object whose single action has a name we do not recognise: act, and report the
+            // name used. With several unrecognised actions there is nothing to guess from (a GTK 4
+            // label offers `clipboard.copy`, `menu.popup`, …; none of them is "click").
+            .or((self.actions.len() == 1).then_some(0))
     }
 
     pub fn can_click(&self) -> bool {
@@ -64,7 +67,18 @@ impl NodeCaps {
 /// implement `Text` or `Selection` is ordinary tree shape, not an error, so an absent interface
 /// is recorded as absence rather than propagated as a fault.
 pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
+    probe_with(perception, node, true).await
+}
+
+/// [`probe`] with the choice of reading `GetInterfaces` first (`true`, what [`probe`] does) or
+/// asking every interface (`false`). Exposed so a test can check, against a real toolkit, that the
+/// shortcut loses nothing.
+pub async fn probe_with(perception: &Perception, node: &NodeRef, use_listing: bool) -> NodeCaps {
     let mut caps = NodeCaps::default();
+    // An application that just stopped answering is not asked again element by element.
+    if perception.is_hung(&node.bus_name) {
+        return caps;
+    }
     let Some(proxy) = perception.accessible_of(node).await else {
         return caps;
     };
@@ -75,85 +89,153 @@ pub async fn probe(perception: &Perception, node: &NodeRef) -> NodeCaps {
     // every button in it, while `Action.do_action` on the same objects worked fine. Asking the
     // interface is the only answer that cannot under-report. Every probe below is read-only or
     // an explicitly empty write, so probing never changes what the user sees.
+    //
+    // `GetInterfaces` is trusted only for what it names, never for what it leaves out of `Action`
+    // (the measured under-reporter above): an interface it does not list is not probed, which
+    // spares a leaf label or panel six calls. If it cannot be read, everything is probed. The
+    // interfaces are independent of each other, so they are asked together.
+    let listed = if use_listing {
+        proxy.get_interfaces().await.ok()
+    } else {
+        None
+    };
+    let wants = |i: atspi::Interface| listed.is_none_or(|set| set.contains(i));
+    let (actions, text, selection, value) = tokio::join!(
+        probe_actions(perception, node),
+        async {
+            if wants(atspi::Interface::Text) || wants(atspi::Interface::EditableText) {
+                probe_text(perception, node).await
+            } else {
+                (false, None, false)
+            }
+        },
+        async {
+            if wants(atspi::Interface::Selection) {
+                probe_selection(perception, node, &proxy).await
+            } else {
+                None
+            }
+        },
+        async {
+            if wants(atspi::Interface::Value) {
+                probe_value(perception, node).await
+            } else {
+                None
+            }
+        },
+    );
+    caps.actions = actions;
+    (caps.has_text, caps.text, caps.editable) = text;
+    if let Some((children, selected)) = selection {
+        caps.has_selection = true;
+        caps.selection_children = children;
+        caps.selected_children = selected;
+    }
+    if let Some((v, range)) = value {
+        caps.value = Some(v);
+        caps.value_range = range;
+    }
+    caps
+}
+
+async fn probe_actions(perception: &Perception, node: &NodeRef) -> Vec<String> {
+    let mut actions = Vec::new();
     if let Some(action) = perception.action_of(node).await {
         for i in 0..MAX_ACTION_SCAN {
             match action.get_name(i).await {
-                Ok(name) => caps.actions.push(name),
+                Ok(name) => actions.push(name),
                 // Out of range: the count is the first index that refuses.
-                Err(_) => break,
+                Err(e) => {
+                    perception.note_if_unresponsive(&node.bus_name, &e);
+                    break;
+                }
             }
         }
     }
+    actions
+}
 
+/// `(has_text, text, editable)`.
+async fn probe_text(perception: &Perception, node: &NodeRef) -> (bool, Option<String>, bool) {
+    let mut has_text = false;
+    let mut text_value = None;
+    let mut caret = 0;
     if let Some(text) = perception.text_of(node).await {
-        if let Ok(count) = text.character_count().await {
-            if count >= 0 {
-                caps.has_text = true;
+        match text.character_count().await {
+            Ok(count) if count >= 0 => {
+                has_text = true;
+                caret = count;
                 // Bounded read: a document widget's full text is not what an agent needs to
                 // choose a target, and an unbounded `GetText(0,-1)` on a large buffer is a real
                 // cost on the bus. 200 characters is the observation window.
                 let limit = count.min(200);
-                caps.text = text.get_text(0, limit).await.ok();
+                text_value = text.get_text(0, limit).await.ok();
             }
+            Ok(_) => {}
+            Err(e) => perception.note_if_unresponsive(&node.bus_name, &e),
         }
+    }
+    if perception.is_hung(&node.bus_name) {
+        return (has_text, text_value, false);
     }
 
     // `EditableText` has no read-only probe: inserting an empty string at the current caret is a
     // documented no-op that still answers "is this interface implemented?". Nothing is typed,
     // nothing moves.
-    if let Some(et) = perception.editable_text_of(node).await {
-        let caret = match perception.text_of(node).await {
-            Some(text) => text.character_count().await.unwrap_or(0).max(0),
-            None => 0,
-        };
-        caps.editable = et.insert_text(caret, "", 0).await.unwrap_or(false);
-    }
+    let editable = match perception.editable_text_of(node).await {
+        Some(et) => et.insert_text(caret.max(0), "", 0).await.unwrap_or(false),
+        None => false,
+    };
+    (has_text, text_value, editable)
+}
 
+/// `(children as (index, name), the names of those selected)` when the element is a selection.
+#[allow(clippy::type_complexity)]
+async fn probe_selection(
+    perception: &Perception,
+    node: &NodeRef,
+    proxy: &atspi::proxy::accessible::AccessibleProxy<'_>,
+) -> Option<(Vec<(i32, String)>, Vec<String>)> {
     // `NSelectedChildren` is a property too, so presence is proven by a real read:
     // `IsChildSelected(0)` on an object that has at least one child. Non-destructive.
     let child_count = proxy.child_count().await.unwrap_or(0);
-    let mut has_selection = false;
-    if child_count > 0 {
-        if let Some(selection) = perception.selection_of(node).await {
-            has_selection = selection.is_child_selected(0).await.is_ok();
-        }
+    if child_count == 0 {
+        return None;
     }
-    if has_selection {
-        caps.has_selection = true;
-        let selection = perception.selection_of(node).await;
-        for i in 0..child_count {
-            let Ok(child) = proxy.get_child_at_index(i).await else {
-                continue;
-            };
-            // A child with no bus name cannot be addressed; it keeps its index in the list (the
-            // index is part of the offer) with an empty name.
-            let name = match crate::tree::ref_parts(&child) {
-                Some((bus_name, object_path)) => perception
-                    .node_name_at(&bus_name, &object_path)
-                    .await
-                    .unwrap_or_default(),
-                None => String::new(),
-            };
-            if let Some(selection) = &selection {
-                if selection.is_child_selected(i).await.unwrap_or(false) {
-                    caps.selected_children.push(name.clone());
-                }
-            }
-            caps.selection_children.push((i, name));
+    let selection = perception.selection_of(node).await?;
+    selection.is_child_selected(0).await.ok()?;
+    let mut children = Vec::new();
+    let mut selected = Vec::new();
+    for i in 0..child_count {
+        let Ok(child) = proxy.get_child_at_index(i).await else {
+            continue;
+        };
+        // A child with no bus name cannot be addressed; it keeps its index in the list (the
+        // index is part of the offer) with an empty name.
+        let name = match crate::tree::ref_parts(&child) {
+            Some((bus_name, object_path)) => perception
+                .node_name_at(&bus_name, &object_path)
+                .await
+                .unwrap_or_default(),
+            None => String::new(),
+        };
+        if selection.is_child_selected(i).await.unwrap_or(false) {
+            selected.push(name.clone());
         }
+        children.push((i, name));
     }
+    Some((children, selected))
+}
 
-    if let Some(value) = perception.value_of(node).await {
-        if let Ok(v) = value.current_value().await {
-            caps.value = Some(v);
-            caps.value_range = match (value.minimum_value().await, value.maximum_value().await) {
-                (Ok(min), Ok(max)) => Some((min, max)),
-                _ => None,
-            };
-        }
-    }
-
-    caps
+/// `(value, (minimum, maximum))`.
+async fn probe_value(perception: &Perception, node: &NodeRef) -> Option<(f64, Option<(f64, f64)>)> {
+    let value = perception.value_of(node).await?;
+    let v = value.current_value().await.ok()?;
+    let range = match (value.minimum_value().await, value.maximum_value().await) {
+        (Ok(min), Ok(max)) => Some((min, max)),
+        _ => None,
+    };
+    Some((v, range))
 }
 
 /// What actually carried an action out, reported in the response so an effect can be attributed
@@ -351,9 +433,24 @@ pub async fn perform(
                     "element does not implement org.a11y.atspi.Component",
                 )
             })?;
-            let accepted = component.grab_focus().await.map_err(|e| {
-                ActError::actuation_failed("focus", format!("grab_focus failed: {e}"))
-            })?;
+            // GTK 4 answers `NotSupported` and some toolkits refuse: where a pointer is available,
+            // a click on the element is how a person would focus it.
+            let accepted = match component.grab_focus().await {
+                Ok(true) => true,
+                Ok(false) if uinput_available => {
+                    return Ok(Actuation::NeedsUinput { kind, data: None });
+                }
+                Err(e) if uinput_available && !crate::tree::is_unresponsive(&e) => {
+                    return Ok(Actuation::NeedsUinput { kind, data: None });
+                }
+                Ok(false) => false,
+                Err(e) => {
+                    return Err(ActError::actuation_failed(
+                        "focus",
+                        format!("grab_focus failed: {e}"),
+                    ));
+                }
+            };
             if !accepted {
                 return Err(ActError::actuation_failed(
                     "focus",

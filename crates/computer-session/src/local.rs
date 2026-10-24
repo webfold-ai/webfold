@@ -61,6 +61,9 @@ pub struct LocalConfig {
     pub base_dir: PathBuf,
     /// Xvfb binary.
     pub xvfb: PathBuf,
+    /// Extra Xvfb arguments; the default turns the GLX extension off (see
+    /// [`computer_x11::XvfbOptions::extra_args`]). Empty: Xvfb's own defaults.
+    pub xvfb_extra_args: Vec<String>,
     /// Where X puts its unix sockets.
     pub socket_dir: PathBuf,
     /// Display numbers to draw from.
@@ -80,6 +83,7 @@ impl LocalConfig {
         Self {
             base_dir,
             xvfb: PathBuf::from("/usr/bin/Xvfb"),
+            xvfb_extra_args: computer_x11::default_extra_args(),
             socket_dir: PathBuf::from("/tmp/.X11-unix"),
             display_range: 1000..=59000,
             start_timeout: Duration::from_secs(15),
@@ -251,15 +255,21 @@ impl ComputerBackend for LocalXvfbBackend {
         "local-xvfb"
     }
 
+    fn supports_pool(&self) -> bool {
+        true
+    }
+
     fn create(
         &self,
         id: &ComputerId,
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError> {
         spec.validate()?;
+        let mut ph = crate::Stopwatch::new();
         let settings = ComputerSettings::for_spec(spec)
             .map_err(|e| BackendError::Invalid(format!("settings: {e}")))?;
         let confinement = self.preflight(&spec.hardening)?;
+        ph.mark("preflight");
         let cg = cgroup::setup(
             &spec.hardening.cgroup,
             &self.cfg.cgroup_host,
@@ -268,6 +278,7 @@ impl ComputerBackend for LocalXvfbBackend {
         )
         .map_err(refused)?;
         let cgroup: Option<Arc<Cgroup>> = cg.cgroup.map(Arc::new);
+        ph.mark("cgroup");
         let report = EnforcementReport {
             landlock: confinement.landlock_report.clone(),
             seccomp: confinement.seccomp_report.clone(),
@@ -293,6 +304,7 @@ impl ComputerBackend for LocalXvfbBackend {
         let result = (|| {
             mk(&dir.join("home"))?;
             mk(&dir.join("tmp"))?;
+            ph.mark("dirs");
             let mut o = XvfbOptions::new(dir.clone());
             o.width = settings.display.width;
             o.height = settings.display.height;
@@ -300,6 +312,7 @@ impl ComputerBackend for LocalXvfbBackend {
             o.refresh_hz = u32::from(settings.display.refresh_hz);
             o.dpi = u32::from(settings.display.dpi);
             o.xvfb = self.cfg.xvfb.clone();
+            o.extra_args = self.cfg.xvfb_extra_args.clone();
             o.socket_dir = self.cfg.socket_dir.clone();
             o.display_range = self.cfg.display_range.clone();
             o.start_timeout = self.cfg.start_timeout;
@@ -317,6 +330,7 @@ impl ComputerBackend for LocalXvfbBackend {
                 );
             }));
             let xvfb = XvfbServer::start(o).map_err(|e| BackendError::Failed(e.to_string()))?;
+            ph.mark("xvfb_start_to_ready");
             let leaders: Leaders = Default::default();
             if let Some(p) = xvfb.pid() {
                 lock_leaders(&leaders).push((p, process_start_time(p)));
@@ -345,12 +359,15 @@ impl ComputerBackend for LocalXvfbBackend {
                 seccomp: confinement.seccomp.clone(),
                 cgroup: cgroup.clone(),
                 report: report.clone(),
+                timings: None,
             };
             inst.write_pids()?;
+            ph.mark("pids_file");
             Ok::<_, BackendError>(inst)
         })();
         match result {
-            Ok(inst) => {
+            Ok(mut inst) => {
+                inst.timings = Some(ph.finish());
                 hardening_metrics().record_created(&report);
                 if report.degraded() {
                     tracing::warn!(
@@ -462,6 +479,7 @@ struct LocalInstance {
     seccomp: Option<Arc<Compiled>>,
     cgroup: Option<Arc<Cgroup>>,
     report: EnforcementReport,
+    timings: Option<crate::CreateTimings>,
 }
 
 impl LocalInstance {
@@ -494,8 +512,10 @@ impl LocalInstance {
             .mode(0o600)
             .open(&tmp)
             .map_err(|e| BackendError::Failed(format!("pids: {e}")))?;
+        // No fsync before the rename: this file lets a restarted gateway find processes of a
+        // crashed one. A process crash leaves the page cache intact; after a power loss the
+        // processes it names are gone, and the rename keeps a half-written file from being seen.
         f.write_all(text.as_bytes())
-            .and_then(|()| f.sync_all())
             .and_then(|()| fs::rename(&tmp, &path))
             .map_err(|e| BackendError::Failed(format!("pids: {e}")))
     }
@@ -519,6 +539,7 @@ impl LocalInstance {
                 .collect(),
             devices: DEVICES,
             rw_noexec: vec![self.dir.join("home"), self.dir.join("tmp")],
+            shm_dirs: hardening.extra_shm_dirs.clone(),
             read_file: self.xvfb.xauthority().clone(),
             rw_file: self.xvfb.addr().socket_path(),
         };
@@ -720,6 +741,25 @@ impl Instance for LocalInstance {
                 kill();
             }
         })
+    }
+
+    fn claim_check(&mut self) -> Result<(), BackendError> {
+        if !self.is_alive() {
+            return Err(BackendError::Failed(
+                "the pooled Computer is not alive".into(),
+            ));
+        }
+        if !self.workloads.is_empty() {
+            return Err(BackendError::Failed(
+                "the pooled Computer has run a workload".into(),
+            ));
+        }
+        computer_x11::assert_pristine(self.xvfb.addr())
+            .map_err(|e| BackendError::Failed(format!("the pooled desktop was touched: {e}")))
+    }
+
+    fn create_timings(&self) -> Option<crate::CreateTimings> {
+        self.timings.clone()
     }
 
     fn destroy(&mut self) {

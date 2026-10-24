@@ -41,11 +41,14 @@ pub mod landlock_plan;
 mod local;
 mod manager;
 pub mod oci;
+pub mod pool;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;
 pub mod settings;
+mod timings;
 mod usage;
+pub mod wm;
 
 #[cfg(feature = "x11-action-gate")]
 mod gate;
@@ -56,8 +59,8 @@ pub mod a11y;
 pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, DisplayControl, Geometry, Hardening,
-    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId,
-    WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, Terminator, WindowManager,
+    WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,
@@ -79,9 +82,11 @@ pub use kernel_caps::{
 };
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
+pub use pool::{class_key, PoolClass, PoolConfig, PoolStats};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
 pub use settings::{
     AdjKey, Change, Code as SettingsCode, ComputerSettings, DefaultView, Effect, Field, FieldInfo,
     Plan as SettingsPlan, Preset, ResizePolicy, SettingsError, SettingsPatch, Val, Who, PRESETS,
 };
+pub use timings::{CreateTimings, Stopwatch};
 pub use usage::{InstanceFault, ResourceUsage};

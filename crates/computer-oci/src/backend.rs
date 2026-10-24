@@ -12,13 +12,13 @@ use crate::egress::{remove_plumbing, EgressAttachment, EgressCounters, EgressPol
 use crate::error::OciError;
 use crate::host::{HostCaps, UserNsMode};
 use crate::rootfs::Rootfs;
-use crate::runtime::{spawn_exec, ContainerStatus, Runtime};
+use crate::runtime::{spawn_exec, Runtime};
 use crate::spec::{build_config, exec_process, BundleParams, SessionDirs, DISPLAY_NUMBER};
 use computer_rfb::{FrameSource, InputSink};
 use computer_session::{
-    BackendError, ComputerBackend, ComputerId, ComputerSpec, HardeningReport, Instance,
-    InstanceFault, LandlockMode, LandlockStatus, ResourceUsage, Terminator, WorkloadId,
-    WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    BackendError, ComputerBackend, ComputerId, ComputerSpec, CreateTimings, HardeningReport,
+    Instance, InstanceFault, LandlockMode, LandlockStatus, ResourceUsage, Stopwatch, Terminator,
+    WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 use computer_x11::{write_xauthority, Cookie, DisplayAddr, X11Frames, X11Input};
 use serde::{Deserialize, Serialize};
@@ -258,6 +258,10 @@ impl OciBackend {
 impl ComputerBackend for OciBackend {
     fn name(&self) -> &'static str {
         "oci"
+    }
+
+    fn supports_pool(&self) -> bool {
+        true
     }
 
     fn create(
@@ -524,8 +528,12 @@ fn write_private(p: &Path, bytes: &[u8], mode: u32) -> Result<(), OciError> {
         .mode(mode)
         .open(p)
         .map_err(|e| OciError::Io(format!("{}: {e}", p.display())))?;
+    // No fsync, on purpose. These files describe a container that cannot outlive the host: after
+    // a gateway crash the page cache still holds them, and after a power loss or kernel panic
+    // the container, cgroup, veth and firewall table they describe are gone with the kernel.
+    // `reap_stale` already treats a missing or torn `state.json` as "remove the directory", so
+    // durability would buy nothing and cost a disk flush (tens of ms under I/O load) per file.
     f.write_all(bytes)
-        .and_then(|()| f.sync_all())
         .map_err(|e| OciError::Io(format!("{}: {e}", p.display())))
 }
 
@@ -549,6 +557,7 @@ impl Setup {
     ) -> Result<OciInstance, OciError> {
         let this = self.this.clone();
         let t0 = Instant::now();
+        let mut ph = Stopwatch::new();
         let dir = self.dir.clone();
         let plumbing = {
             let (h, g) = this.cfg.egress.pool.pair(self.slot).unwrap_or((
@@ -578,6 +587,7 @@ impl Setup {
                 .as_bytes(),
             0o600,
         )?;
+        ph.mark("state_file");
         let dirs = SessionDirs {
             home: dir.join("home"),
             x11: dir.join("x11"),
@@ -595,6 +605,7 @@ impl Setup {
         }
         let bundle = dir.join("bundle");
         mkdir(&bundle, 0o700)?;
+        ph.mark("session_dirs");
         let sock = dirs.x11.join(format!("X{DISPLAY_NUMBER}"));
         if sock.as_os_str().len() > MAX_SOCKET_PATH {
             return Err(OciError::Invalid(format!(
@@ -607,6 +618,7 @@ impl Setup {
         write_xauthority(&auth, DISPLAY_NUMBER, &cookie)
             .map_err(|e| OciError::Io(e.to_string()))?;
         self.chown_to_container(&auth)?;
+        ph.mark("cookie_xauth");
         let dns = !policy.host_names().is_empty();
         let resolv = if dns {
             format!(
@@ -617,6 +629,7 @@ impl Setup {
             String::new()
         };
         write_private(&dirs.resolv_conf, resolv.as_bytes(), 0o644)?;
+        ph.mark("resolv_conf");
 
         let cfg = build_config(&BundleParams {
             container_id: &self.cid,
@@ -633,6 +646,7 @@ impl Setup {
             scratch: this.cfg.scratch,
             dirs: &dirs,
         })?;
+        ph.mark("build_spec");
         write_private(
             &bundle.join("config.json"),
             serde_json::to_string(&cfg)
@@ -642,24 +656,18 @@ impl Setup {
         )?;
         let pid_file = dir.join("init.pid");
         let log = dir.join("init.log");
+        ph.mark("write_config");
         self.created = true;
-        this.runtime.create(&self.cid, &bundle, &pid_file, &log)?;
-        let state_now = this
-            .runtime
-            .state(&self.cid)?
-            .ok_or_else(|| OciError::Runtime {
-                op: "create",
-                detail: "the container is not there after create".into(),
-            })?;
-        if state_now.status != ContainerStatus::Created || state_now.pid == 0 {
-            return Err(OciError::Runtime {
-                op: "create",
-                detail: format!("unexpected state {:?}", state_now.status),
-            });
-        }
-        let init_pid = state_now.pid;
-        let init_start = proc_stat(init_pid).map_or(0, |(_, s)| s);
+        // Without an interface to move into the container's network namespace there is nothing to
+        // do between `create` and `start`, so one `run --detach` replaces the two commands and the
+        // `state` query that sat between them.
+        let (init_pid, init_start);
         if policy.needs_interface() {
+            this.runtime.create(&self.cid, &bundle, &pid_file, &log)?;
+            ph.mark("runc_create");
+            init_pid = Runtime::read_pid(&pid_file)?;
+            init_start = proc_stat(init_pid).map_or(0, |(_, s)| s);
+            ph.mark("read_pid");
             let mut ecfg = this.cfg.egress.clone();
             ecfg.policy = policy.clone();
             let nft = this
@@ -669,20 +677,42 @@ impl Setup {
             self.egress = Some(EgressAttachment::setup(
                 &ecfg, &nft, self.slot, &self.cid, init_pid,
             )?);
+            ph.mark("egress");
+            this.runtime.start(&self.cid)?;
+            ph.mark("runc_start");
+        } else {
+            this.runtime
+                .run_detached(&self.cid, &bundle, &pid_file, &log)?;
+            ph.mark("runc_run");
+            init_pid = Runtime::read_pid(&pid_file)?;
+            init_start = proc_stat(init_pid).map_or(0, |(_, s)| s);
+            ph.mark("read_pid");
         }
-        this.runtime.start(&self.cid)?;
 
         let addr = DisplayAddr {
             number: DISPLAY_NUMBER,
             socket_dir: dirs.x11.clone(),
             cookie,
         };
-        let deadline = Instant::now() + this.cfg.start_timeout;
-        loop {
-            if addr.connect().is_ok() {
-                break;
-            }
-            if !pid_alive(init_pid, init_start) {
+        // Event-driven readiness (see computer_x11::wait_serving): an inotify watch on the socket
+        // directory, one setup exchange with the server, and a pidfd of init to notice its death.
+        let pidfd = computer_x11::pidfd_of(init_pid);
+        let mut alive = || pid_alive(init_pid, init_start);
+        let waited = computer_x11::wait_serving(
+            &addr,
+            computer_x11::Liveness {
+                pidfd: pidfd.as_ref().map(std::os::fd::AsFd::as_fd),
+                alive: &mut alive,
+            },
+            this.cfg.start_timeout,
+        );
+        if let Err(e) = waited {
+            return Err(if pid_alive(init_pid, init_start) {
+                OciError::Runtime {
+                    op: "start",
+                    detail: format!("the desktop did not become ready: {e}"),
+                }
+            } else {
                 let why = fs::read_to_string(&log).unwrap_or_default();
                 let tail: String = why
                     .chars()
@@ -692,22 +722,16 @@ impl Setup {
                     .into_iter()
                     .rev()
                     .collect();
-                return Err(OciError::Runtime {
+                OciError::Runtime {
                     op: "start",
                     detail: format!(
                         "the desktop exited during start: {}",
                         crate::error::scrub(&tail)
                     ),
-                });
-            }
-            if Instant::now() > deadline {
-                return Err(OciError::Runtime {
-                    op: "start",
-                    detail: "the desktop did not become ready in time".into(),
-                });
-            }
-            std::thread::sleep(Duration::from_millis(10));
+                }
+            });
         }
+        ph.mark("xvfb_ready");
         let start_latency = t0.elapsed();
         let view = CgroupView::new(&this.host, &cgroup);
         let egress = self.egress.take();
@@ -735,6 +759,7 @@ impl Setup {
             cgroup: view,
             killer,
             start_latency,
+            timings: ph.finish(),
             policy,
         })
     }
@@ -796,6 +821,8 @@ pub struct OciReport {
     pub rootfs: String,
     /// Time from `create` to a connectable display.
     pub start_latency: Duration,
+    /// Where that time went, phase by phase.
+    pub timings: CreateTimings,
 }
 
 /// One running container Computer.
@@ -816,6 +843,7 @@ pub struct OciInstance {
     cgroup: CgroupView,
     killer: Arc<Killer>,
     start_latency: Duration,
+    timings: CreateTimings,
     policy: EgressPolicy,
 }
 
@@ -832,6 +860,7 @@ impl OciInstance {
             veth: self.egress.as_ref().map(|e| e.plumbing().veth.clone()),
             rootfs: self.inner.rootfs.id.clone(),
             start_latency: self.start_latency,
+            timings: self.timings.clone(),
         }
     }
 
@@ -1011,6 +1040,25 @@ impl Instance for OciInstance {
                 "the container's init ended without reporting a status".into(),
             )),
         }
+    }
+
+    fn claim_check(&mut self) -> Result<(), BackendError> {
+        if !self.init_alive() {
+            return Err(BackendError::Failed(
+                "the pooled Computer is not alive".into(),
+            ));
+        }
+        if !self.workloads.is_empty() {
+            return Err(BackendError::Failed(
+                "the pooled Computer has run a workload".into(),
+            ));
+        }
+        computer_x11::assert_pristine(&self.addr)
+            .map_err(|e| BackendError::Failed(format!("the pooled desktop was touched: {e}")))
+    }
+
+    fn create_timings(&self) -> Option<CreateTimings> {
+        Some(self.timings.clone())
     }
 
     fn destroy(&mut self) {

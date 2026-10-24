@@ -15,13 +15,19 @@
 mod connect;
 mod frames;
 mod input;
+mod pristine;
 mod randr;
+mod ready;
 mod xvfb;
 
-pub use connect::{write_xauthority, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN};
+pub use connect::{
+    write_xauthority, ActiveWindow, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN,
+};
 pub use frames::{CaptureMode, FrameOptions, ShmPolicy, X11Frames};
 pub use input::X11Input;
+pub use pristine::assert_pristine;
 pub use randr::{
     dpi_for, mm_for, DisplayError, DisplayState, X11Display, DPI_RANGE, MAX_MODES, REFRESH_RANGE,
 };
-pub use xvfb::{ConfigureFn, XvfbOptions, XvfbServer};
+pub use ready::{pidfd_of, wait_serving, Liveness};
+pub use xvfb::{default_extra_args, ConfigureFn, XvfbOptions, XvfbServer};

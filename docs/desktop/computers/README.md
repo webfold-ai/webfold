@@ -285,10 +285,9 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
   guest (this build host has no `/dev/kvm`); booting one is a gated test that has not been run. The container tier
   now exists (`computer-oci`, [oci.md](oci.md)); pulling and verifying the digest-pinned image is `hosting-runtime`'s
   `sandbox-oci` (`computer-oci` takes the unpacked directory).
-* **Gateway wiring of the new hardening surface**: the library exposes `Status.enforcement`, `render_hardening_metrics()`,
-  `ManagerError::HardeningRefused` and the `seccomp`/`cgroup` knobs of `Hardening`; `computer-gateway` still renders only
-  the older `hardening` block, has only the `landlock` config knob, and maps a refusal to `500 create_failed`. The snippet
-  that wires it is in `OPERATIONS.md`.
+* **Gateway wiring of the hardening surface** is done: `Status.enforcement` in the status JSON, `render_hardening_metrics()` in
+  `/metrics`, `hardening.*` config knobs, a refusal as `503 hardening_unavailable`, and the `backend` selector
+  (`process`, `container`, `microvm`); see `OPERATIONS.md`.
 * **A seccomp allowlist** for known workloads (a capture-and-replay exercise per application), a capability drop for root
   gateways, and a cgroup v2 run on a real v2 host.
 * **WebRTC, audio, a custom tile protocol** (the design agent suggests one for later).

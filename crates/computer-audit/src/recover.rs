@@ -48,8 +48,10 @@ pub enum RecoveryOutcome {
 
 /// Inputs shared by every recovery.
 pub struct RecoverySetup {
-    /// Keys trusted to have signed anchors.
+    /// Keys trusted to have signed anchors, without a time limit.
     pub trusted: Vec<VerifierKey>,
+    /// Keys with windows, rotations and revocations (used instead of `trusted` when present).
+    pub trust: Option<crate::TrustSet>,
     /// The signer for the final anchor.
     pub key: Arc<dyn KeyProvider>,
     /// Anchor and failure policy for the sealing pass.
@@ -152,7 +154,10 @@ pub fn recover_and_seal(
         events,
     };
     let all_anchors = anchors.read_all()?;
-    let mut opts = VerifyOptions::new(setup.trusted.clone());
+    let mut opts = match &setup.trust {
+        Some(t) => VerifyOptions::with_trust(t.clone()),
+        None => VerifyOptions::new(setup.trusted.clone()),
+    };
     opts.require_anchors = true;
     opts.expect_computer = Some(computer.to_string());
     let found = verify_with_anchor(&parsed, &all_anchors, &opts).map_err(suspect)?;

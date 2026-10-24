@@ -115,6 +115,11 @@ pub struct Hardening {
     pub extra_read_paths: Vec<PathBuf>,
     /// Extra read-only paths the workload may read and execute.
     pub extra_exec_paths: Vec<PathBuf>,
+    /// Directories in which the workload may create, use and remove files by name but not list
+    /// them (for example `/dev/shm`, which a Wayland compositor's `shm_open` needs). The directory
+    /// is shared by every Computer on the host, so a file is only as private as its random name:
+    /// grant this to Computers that run a compositor, not by default.
+    pub extra_shm_dirs: Vec<PathBuf>,
 }
 
 impl Default for Hardening {
@@ -125,8 +130,29 @@ impl Default for Hardening {
             cgroup: CgroupPolicy::default(),
             extra_read_paths: Vec::new(),
             extra_exec_paths: Vec::new(),
+            extra_shm_dirs: Vec::new(),
         }
     }
+}
+
+/// The window manager of a Computer's X display.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowManager {
+    /// None: a bare X server, where keyboard focus follows the pointer and no window is "active".
+    /// Applications that wait to be activated (Qt, Chromium, GTK 4) report no active window, which
+    /// refuses synthesized keys.
+    #[default]
+    None,
+    /// Openbox, started as the first workload of the Computer, inside the same hardening.
+    /// Honoured by `wm::WmBackend`; other backends ignore it.
+    Openbox,
+    /// Sway on the headless wlroots backend with software rendering: a native Wayland session
+    /// for applications that are pointed at it (`WAYLAND_DISPLAY=wayland-1`, `XDG_RUNTIME_DIR` =
+    /// `<home>/rt`; the Xvfb display stays up beside it). It is the first workload of the
+    /// Computer, so it runs inside the same hardening, plus write access by name to `/dev/shm`
+    /// (wlroots creates its shared-memory buffers there). Honoured by `wm::WmBackend`, which needs
+    /// the session root (`WmBackend::with_session_root`).
+    Sway,
 }
 
 /// What a Computer is.
@@ -154,6 +180,8 @@ pub struct ComputerSpec {
     /// fields (the screen's allocation, which hardening fields are `adjustable`) can only be set
     /// here.
     pub settings: crate::settings::SettingsPatch,
+    /// The window manager (default none). Honoured by `wm::WmBackend`.
+    pub window_manager: WindowManager,
 }
 
 impl Default for ComputerSpec {
@@ -168,6 +196,7 @@ impl Default for ComputerSpec {
             hardening: Hardening::default(),
             a11y: false,
             settings: crate::settings::SettingsPatch::default(),
+            window_manager: WindowManager::None,
         }
     }
 }
@@ -429,6 +458,20 @@ pub trait Instance: Send {
         None
     }
 
+    /// Called on a warm-pool member at the moment it is handed to a tenant, after however long it
+    /// sat idle. It must verify that nothing has touched the desktop since it was created (no
+    /// client, no clipboard, no workload) and that it is alive. An error means "poisoned": the
+    /// member is destroyed and never handed out. The default says nothing is wrong, which is only
+    /// acceptable for a backend that does not opt in to pooling ([`ComputerBackend::supports_pool`]).
+    fn claim_check(&mut self) -> Result<(), BackendError> {
+        Ok(())
+    }
+
+    /// Where the time of this Computer's create went, when the backend recorded it.
+    fn create_timings(&self) -> Option<crate::CreateTimings> {
+        None
+    }
+
     /// Kills every workload and the desktop and removes every file and socket. Idempotent.
     fn destroy(&mut self);
 }
@@ -438,6 +481,13 @@ pub trait ComputerBackend: Send + Sync + 'static {
     /// Short name for logs and metrics.
     fn name(&self) -> &'static str;
 
+    /// Whether this backend's instances can wait unclaimed in a warm pool: they are created fresh
+    /// with nothing tenant-specific baked in, and [`Instance::claim_check`] really verifies them.
+    /// Off by default; a backend opts in only after both are true.
+    fn supports_pool(&self) -> bool {
+        false
+    }
+
     /// Creates a desktop for the Computer `id` with the given spec. The id names the backend's
     /// on-disk state, so operators can map a directory or process back to a Computer.
     fn create(
@@ -445,6 +495,18 @@ pub trait ComputerBackend: Send + Sync + 'static {
         id: &ComputerId,
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError>;
+
+    /// Creates a desktop for the warm pool. Same contract as [`ComputerBackend::create`]; the
+    /// separate entry lets a backend refuse to build a pool member the expensive way. The micro-VM
+    /// backend, for one, only ever restores a pool member from a snapshot: a booted guest left
+    /// idle is exactly what its pool does not do. The default is `create`.
+    fn create_pooled(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        self.create(id, spec)
+    }
 }
 
 #[cfg(test)]

@@ -62,6 +62,11 @@ pub struct AgentOptions {
     pub max_conns: usize,
     /// Display numbers to draw from.
     pub display_range: std::ops::RangeInclusive<u32>,
+    /// Start already parked, as the memory of a guest that was parked before its snapshot is when
+    /// it is restored: only the `Restore` role is answered until the guest is re-keyed. The fake
+    /// VMM uses this to stand in for restored memory; a real restored guest is parked because it
+    /// was parked when the snapshot was taken.
+    pub start_parked: bool,
 }
 
 impl AgentOptions {
@@ -81,6 +86,7 @@ impl AgentOptions {
             can_power_off: true,
             max_conns: 32,
             display_range: 1..=99,
+            start_parked: false,
         }
     }
 }
@@ -102,10 +108,22 @@ struct Workload {
     child: Child,
 }
 
+/// Where the guest is in the life of a snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// Serving normally under its session key.
+    Live,
+    /// Parked for a snapshot, or restored from one and not yet re-keyed: answers only `Restore`.
+    Parked,
+}
+
 /// The agent. Cheap to share: every method takes `&self`.
 pub struct Agent {
     cfg: GuestConfig,
-    key: [u8; KEY_LEN],
+    key: Mutex<[u8; KEY_LEN]>,
+    phase: Mutex<Phase>,
+    /// A re-key happened: this guest was restored, and may not be parked again.
+    rekeyed: AtomicBool,
     opts: AgentOptions,
     started: Instant,
     xvfb: Mutex<Option<XvfbServer>>,
@@ -117,7 +135,7 @@ pub struct Agent {
     stop: AtomicBool,
     conns: Mutex<HashMap<u64, Box<dyn Duplex>>>,
     next_conn: AtomicU64,
-    role_counts: [AtomicUsize; 4],
+    role_counts: [AtomicUsize; 5],
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -130,6 +148,7 @@ fn role_index(r: Role) -> usize {
         Role::Frames => 1,
         Role::Input => 2,
         Role::Heartbeat => 3,
+        Role::Restore => 4,
     }
 }
 
@@ -139,6 +158,7 @@ fn role_limit(r: Role) -> usize {
         Role::Frames => 8,
         Role::Input => 4,
         Role::Heartbeat => 2,
+        Role::Restore => 1,
     }
 }
 
@@ -232,9 +252,16 @@ impl Agent {
         if opts.can_power_off {
             caps |= Caps::SHUTDOWN;
         }
+        let phase = if opts.start_parked {
+            Phase::Parked
+        } else {
+            Phase::Live
+        };
         Ok(Arc::new(Agent {
             cfg,
-            key,
+            key: Mutex::new(key),
+            phase: Mutex::new(phase),
+            rekeyed: AtomicBool::new(false),
             opts,
             started: Instant::now(),
             xvfb: Mutex::new(Some(xvfb)),
@@ -361,15 +388,29 @@ impl Agent {
         if version != VERSION {
             return refuse(s, ErrorCode::Invalid, "unsupported protocol version");
         }
+        // A parked guest answers only the Restore role; a live one never answers it. Said before
+        // anything is proven, so a peer learns nothing but "not now".
+        if !self.role_allowed(role) {
+            return refuse(
+                s,
+                ErrorCode::NotAllowed,
+                if role == Role::Restore {
+                    "not parked"
+                } else {
+                    "parked: waiting to be restored"
+                },
+            );
+        }
         let mut nonce_g = [0u8; NONCE_LEN];
         getrandom::fill(&mut nonce_g).map_err(|_| ProtoError::Malformed("no randomness"))?;
+        let key_at_hello = *lock(&self.key);
         proto::write_msg(
             s,
             &Msg::HelloAck {
                 version: VERSION,
                 caps: self.caps,
                 nonce: nonce_g,
-                mac: proto::guest_mac(&self.key, role, &nonce_h, &nonce_g),
+                mac: proto::guest_mac(&key_at_hello, role, &nonce_h, &nonce_g),
                 width: self.cfg.width,
                 height: self.cfg.height,
             },
@@ -377,8 +418,16 @@ impl Agent {
         let Msg::Auth { mac } = proto::read_msg(s)? else {
             return refuse(s, ErrorCode::NotAllowed, "expected Auth");
         };
-        if !proto::macs_equal(&mac, &proto::host_mac(&self.key, role, &nonce_h, &nonce_g)) {
+        // The key and the phase are read again here: a handshake that began under the old key and
+        // finishes after a re-key must not get in on it.
+        let key_now = *lock(&self.key);
+        if key_now != key_at_hello
+            || !proto::macs_equal(&mac, &proto::host_mac(&key_now, role, &nonce_h, &nonce_g))
+        {
             return refuse(s, ErrorCode::Auth, "authentication failed");
+        }
+        if !self.role_allowed(role) {
+            return refuse(s, ErrorCode::NotAllowed, "the guest changed state");
         }
         // Count the role only after authentication, so unauthenticated peers cannot use up slots.
         let n = self.role_counts[role_index(role)].fetch_add(1, Ordering::SeqCst);
@@ -389,10 +438,96 @@ impl Agent {
         proto::write_msg(s, &Msg::AuthOk)?;
         match role {
             Role::Heartbeat => self.heartbeat(s),
-            Role::Control => self.control(s),
+            Role::Control => self.control(s, guard.id),
             Role::Frames => self.frames(s),
             Role::Input => self.input(s),
+            Role::Restore => self.restore(s, &nonce_h),
         }
+    }
+
+    fn role_allowed(&self, role: Role) -> bool {
+        match *lock(&self.phase) {
+            Phase::Parked => role == Role::Restore,
+            Phase::Live => role != Role::Restore,
+        }
+    }
+
+    /// True once any workload has ever been started in this guest.
+    fn has_run_workload(&self) -> bool {
+        self.next_workload.load(Ordering::SeqCst) > 1 || !lock(&self.workloads).is_empty()
+    }
+
+    /// `Park`: ready for a snapshot. Only before any workload, only once, never after a re-key.
+    fn park(&self, except_conn: u64) -> Result<(), (ErrorCode, String)> {
+        let mut phase = lock(&self.phase);
+        if self.rekeyed.load(Ordering::SeqCst) {
+            return Err((
+                ErrorCode::NotAllowed,
+                "a restored guest cannot be parked".into(),
+            ));
+        }
+        if self.has_run_workload() {
+            return Err((
+                ErrorCode::NotAllowed,
+                "a workload has run in this guest".into(),
+            ));
+        }
+        if *phase == Phase::Parked {
+            return Err((ErrorCode::NotAllowed, "already parked".into()));
+        }
+        *phase = Phase::Parked;
+        drop(phase);
+        // A marker for the fake VMM, which has no memory to snapshot (the real one needs none).
+        let _ = std::fs::write(self.opts.run_dir.join("parked"), b"");
+        // Nothing authenticated under the soon-to-be-shared key stays connected.
+        for (id, c) in lock(&self.conns).iter() {
+            if *id != except_conn {
+                let _ = c.shutdown();
+            }
+        }
+        Ok(())
+    }
+
+    /// The Restore role's one exchange.
+    fn restore(
+        &self,
+        s: &mut Box<dyn Duplex>,
+        _hello_nonce: &[u8; NONCE_LEN],
+    ) -> Result<(), ProtoError> {
+        s.set_timeouts(Some(HANDSHAKE_TIMEOUT), Some(WRITE_TIMEOUT))?;
+        let Msg::Rekey { nonce, sealed, mac } = proto::read_msg(s)? else {
+            return refuse(s, ErrorCode::NotAllowed, "expected Rekey");
+        };
+        let new_key = {
+            // Check and swap under one lock: two racing Rekeys cannot both win.
+            let mut phase = lock(&self.phase);
+            if *phase != Phase::Parked {
+                drop(phase);
+                return refuse(s, ErrorCode::NotAllowed, "not parked");
+            }
+            if self.has_run_workload() {
+                drop(phase);
+                return refuse(s, ErrorCode::NotAllowed, "a workload has run in this guest");
+            }
+            let mut key = lock(&self.key);
+            let Some(new_key) = proto::open_rekey(&key, &nonce, &sealed, &mac) else {
+                drop(key);
+                drop(phase);
+                return refuse(s, ErrorCode::Auth, "rekey refused");
+            };
+            // The old key stops existing here. (Best effort: copies the compiler made of it, and
+            // the snapshot file, are outside the agent's reach; see docs/computers/microvm.md.)
+            *key = new_key;
+            self.rekeyed.store(true, Ordering::SeqCst);
+            *phase = Phase::Live;
+            new_key
+        };
+        proto::write_msg(
+            s,
+            &Msg::RekeyOk {
+                mac: proto::rekey_ok_mac(&new_key, &nonce),
+            },
+        )
     }
 
     fn heartbeat(&self, s: &mut Box<dyn Duplex>) -> Result<(), ProtoError> {
@@ -417,7 +552,7 @@ impl Agent {
         }
     }
 
-    fn control(&self, s: &mut Box<dyn Duplex>) -> Result<(), ProtoError> {
+    fn control(&self, s: &mut Box<dyn Duplex>, conn: u64) -> Result<(), ProtoError> {
         s.set_timeouts(None, Some(WRITE_TIMEOUT))?;
         loop {
             match proto::read_msg(s)? {
@@ -426,6 +561,13 @@ impl Agent {
                     Err((code, m)) => proto::write_msg(s, &Msg::Error { code, message: m })?,
                 },
                 Msg::Status => proto::write_msg(s, &Msg::StatusReply(self.status()))?,
+                Msg::Park => match self.park(conn) {
+                    Ok(()) => {
+                        proto::write_msg(s, &Msg::ParkOk)?;
+                        return Ok(());
+                    }
+                    Err((code, message)) => proto::write_msg(s, &Msg::Error { code, message })?,
+                },
                 Msg::Shutdown => {
                     proto::write_msg(s, &Msg::ShutdownAck)?;
                     self.request_shutdown();
