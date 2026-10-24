@@ -19,6 +19,7 @@ computer-x11 = { path = "../computer-x11" }
 computer-rfb = { path = "../computer-rfb" }
 mcp-server = { path = "../mcp-server" }
 x11-action.workspace = true
+wayland-action.workspace = true
 x11rb = "0.13"
 serde_json.workspace = true
 tokio.workspace = true

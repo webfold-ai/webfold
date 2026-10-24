@@ -261,6 +261,12 @@ impl Stack {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture");
         let state = sd.join("tmp").join(format!("{name}.json"));
         let mut beacon = None;
+        let wayland = self.wm == computer_session::WindowManager::Sway;
+        let ozone = |args: &mut Vec<String>| {
+            if wayland {
+                args.push("--ozone-platform=wayland".to_string());
+            }
+        };
         let mut w = match tk {
             Toolkit::Gtk3 => {
                 let script = copy(&fixtures.join("a11y_fixture.py"), "a11y_fixture.py");
@@ -327,6 +333,8 @@ impl Stack {
                     format!("--user-data-dir={}", profile.display()),
                     format!("--app={url}"),
                 ];
+                let mut args = args.to_vec();
+                ozone(&mut args);
                 let argv: Vec<&str> = args.iter().map(String::as_str).collect();
                 let bin = chromium_binary().unwrap();
                 WorkloadSpec::new(bin.to_str().unwrap(), &argv)
@@ -351,12 +359,34 @@ impl Stack {
                     "--title".into(),
                     name.into(),
                 ];
+                let mut args = args.to_vec();
+                ozone(&mut args);
                 beacon = Some(b);
                 let argv: Vec<&str> = args.iter().map(String::as_str).collect();
                 let bin = electron_binary().unwrap();
                 WorkloadSpec::new(bin.to_str().unwrap(), &argv)
             }
         };
+        if wayland {
+            let runtime = computer_session::wm::wayland_runtime_dir(&self.root, c.id());
+            w.env.push((
+                "XDG_RUNTIME_DIR".into(),
+                runtime.to_string_lossy().into_owned(),
+            ));
+            w.env.push((
+                "WAYLAND_DISPLAY".into(),
+                computer_session::wm::WAYLAND_SOCKET.into(),
+            ));
+            match tk {
+                Toolkit::Gtk3 | Toolkit::Gtk4 => {
+                    w.env.push(("GDK_BACKEND".into(), "wayland".into()))
+                }
+                Toolkit::Qt5 | Toolkit::Qt6 => {
+                    w.env.push(("QT_QPA_PLATFORM".into(), "wayland".into()))
+                }
+                _ => {}
+            }
+        }
         tk.adjust_workload(&mut w);
         let id = c.exec(&w).unwrap();
         let app = App {

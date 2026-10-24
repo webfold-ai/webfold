@@ -115,6 +115,11 @@ pub struct Hardening {
     pub extra_read_paths: Vec<PathBuf>,
     /// Extra read-only paths the workload may read and execute.
     pub extra_exec_paths: Vec<PathBuf>,
+    /// Directories in which the workload may create, use and remove files by name but not list
+    /// them (for example `/dev/shm`, which a Wayland compositor's `shm_open` needs). The directory
+    /// is shared by every Computer on the host, so a file is only as private as its random name:
+    /// grant this to Computers that run a compositor, not by default.
+    pub extra_shm_dirs: Vec<PathBuf>,
 }
 
 impl Default for Hardening {
@@ -125,6 +130,7 @@ impl Default for Hardening {
             cgroup: CgroupPolicy::default(),
             extra_read_paths: Vec::new(),
             extra_exec_paths: Vec::new(),
+            extra_shm_dirs: Vec::new(),
         }
     }
 }
@@ -140,6 +146,13 @@ pub enum WindowManager {
     /// Openbox, started as the first workload of the Computer, inside the same hardening.
     /// Honoured by `wm::WmBackend`; other backends ignore it.
     Openbox,
+    /// Sway on the headless wlroots backend with software rendering: a native Wayland session
+    /// for applications that are pointed at it (`WAYLAND_DISPLAY=wayland-1`, `XDG_RUNTIME_DIR` =
+    /// `<home>/rt`; the Xvfb display stays up beside it). It is the first workload of the
+    /// Computer, so it runs inside the same hardening, plus write access by name to `/dev/shm`
+    /// (wlroots creates its shared-memory buffers there). Honoured by `wm::WmBackend`, which needs
+    /// the session root (`WmBackend::with_session_root`).
+    Sway,
 }
 
 /// What a Computer is.

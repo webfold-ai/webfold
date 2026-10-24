@@ -442,6 +442,7 @@ impl LocalInstance {
                 .collect(),
             devices: DEVICES,
             rw_noexec: vec![self.dir.join("home"), self.dir.join("tmp")],
+            shm_dirs: hardening.extra_shm_dirs.clone(),
             read_file: self.xvfb.xauthority().clone(),
             rw_file: self.xvfb.addr().socket_path(),
         };

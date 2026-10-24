@@ -231,6 +231,8 @@ pub(crate) struct PathPolicy {
     pub devices: &'static [(&'static str, bool)],
     /// Read and write, never execute.
     pub rw_noexec: Vec<PathBuf>,
+    /// Directories where files may be created, used and removed by name, never listed.
+    pub shm_dirs: Vec<PathBuf>,
     /// One file, read only.
     pub read_file: PathBuf,
     /// One file, read and write (the X socket).
@@ -277,6 +279,13 @@ pub(crate) fn build_ruleset(
     }
     // Read-write, never execute: whatever the workload writes cannot be run.
     rs = rs.add_rules(path_beneath_rules(&paths.rw_noexec, no_exec))?;
+    let shm: BitFlags<AccessFs> = (AccessFs::MakeReg
+        | AccessFs::ReadFile
+        | AccessFs::WriteFile
+        | AccessFs::Truncate
+        | AccessFs::RemoveFile)
+        & AccessFs::from_all(abi);
+    rs = rs.add_rules(path_beneath_rules(&paths.shm_dirs, shm))?;
     rs = rs.add_rules(path_beneath_rules(
         [&paths.read_file],
         BitFlags::from(AccessFs::ReadFile),

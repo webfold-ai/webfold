@@ -104,6 +104,7 @@ async fn main() {
     let mut reads = Vec::new();
     let mut no_landlock = false;
     let mut log = false;
+    let mut shm = false;
     let mut bench = false;
     let mut big = false;
     let mut execs = Vec::new();
@@ -121,6 +122,10 @@ async fn main() {
             Some("--exec") => {
                 args.remove(0);
                 execs.push(std::path::PathBuf::from(args.remove(0)));
+            }
+            Some("--shm") => {
+                args.remove(0);
+                shm = true;
             }
             Some("--bench") => {
                 args.remove(0);
@@ -170,6 +175,9 @@ async fn main() {
     let mut hardening = computer_session::Hardening::default();
     hardening.extra_read_paths = reads;
     hardening.extra_exec_paths = execs;
+    if shm {
+        hardening.extra_shm_dirs = vec!["/dev/shm".into()];
+    }
     if no_landlock {
         hardening.landlock = computer_session::LandlockMode::Off;
     }

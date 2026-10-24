@@ -78,6 +78,11 @@ impl Stack {
         Self::build(computer_session::WindowManager::None)
     }
 
+    /// A stack whose Computers run a headless Sway (a native Wayland session).
+    pub fn with_sway() -> Stack {
+        Self::build(computer_session::WindowManager::Sway)
+    }
+
     /// A stack whose Computers run Openbox.
     pub fn with_wm() -> Stack {
         Self::build(computer_session::WindowManager::Openbox)
@@ -87,7 +92,8 @@ impl Stack {
         let dir = tempfile::Builder::new().prefix("a11y").tempdir().unwrap();
         let root = dir.path().join("s");
         let local = LocalXvfbBackend::new(LocalConfig::new(root.clone())).unwrap();
-        let managed = computer_session::wm::WmBackend::new(local, root.join(".wm"));
+        let managed = computer_session::wm::WmBackend::new(local, root.join(".wm"))
+            .with_session_root(root.clone());
         let backend = A11yBackend::new(managed, root.clone());
         let mgr = ComputerManager::new(Arc::new(backend), ManagerLimits::default());
         Stack { dir, root, mgr, wm }

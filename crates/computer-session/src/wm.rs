@@ -29,6 +29,11 @@ pub struct WmConfig {
     pub openbox: PathBuf,
     /// How long the window manager may take to announce itself.
     pub ready_timeout: Duration,
+    /// The backend's session root (each Computer's directory is `<root>/<id>`). Needed for a
+    /// Wayland compositor, whose socket lives in the Computer's home.
+    pub session_root: Option<PathBuf>,
+    /// The Sway binary.
+    pub sway: PathBuf,
 }
 
 impl WmConfig {
@@ -38,8 +43,18 @@ impl WmConfig {
             dir,
             openbox: PathBuf::from("/usr/bin/openbox"),
             ready_timeout: Duration::from_secs(10),
+            session_root: None,
+            sway: PathBuf::from("/usr/bin/sway"),
         }
     }
+}
+
+/// The name of the Wayland socket a Computer's Sway listens on, inside `<home>/rt`.
+pub const WAYLAND_SOCKET: &str = "wayland-1";
+
+/// Where a Computer's Sway keeps its socket: `<session root>/<id>/home/rt`.
+pub fn wayland_runtime_dir(session_root: &std::path::Path, id: &ComputerId) -> PathBuf {
+    session_root.join(id.as_str()).join("home").join("rt")
 }
 
 /// Openbox's configuration for a Computer: click to focus, new windows take focus, one desktop,
@@ -95,6 +110,12 @@ impl<B: ComputerBackend> WmBackend<B> {
         Self { inner, cfg }
     }
 
+    /// Where the session root is, for a Wayland compositor's socket.
+    pub fn with_session_root(mut self, root: PathBuf) -> Self {
+        self.cfg.session_root = Some(root);
+        self
+    }
+
     /// Writes the shared configuration file (idempotent) and returns its path.
     fn write_config(&self) -> Result<PathBuf, BackendError> {
         let fail = |what: &str, e: std::io::Error| {
@@ -115,6 +136,92 @@ impl<B: ComputerBackend> WmBackend<B> {
     }
 }
 
+impl<B: ComputerBackend> WmBackend<B> {
+    fn create_sway(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        let root = self.cfg.session_root.as_ref().ok_or_else(|| {
+            BackendError::Invalid("window_manager: sway needs WmBackend::with_session_root".into())
+        })?;
+        if !self.cfg.sway.is_file() {
+            return Err(BackendError::HardeningUnavailable(format!(
+                "window_manager: sway requested but {} is not installed",
+                self.cfg.sway.display()
+            )));
+        }
+        let fail = |what: &str, e: std::io::Error| {
+            BackendError::Failed(format!("window manager {what}: {e}"))
+        };
+        std::fs::create_dir_all(&self.cfg.dir).map_err(|e| fail("directory", e))?;
+        std::fs::set_permissions(&self.cfg.dir, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| fail("directory", e))?;
+        let conf = self
+            .cfg
+            .dir
+            .join(format!("sway-{}x{}.conf", spec.width, spec.height));
+        let text = format!(
+            "# generated: one headless output, no bars, no bindings\n\
+             output HEADLESS-1 resolution {}x{}\n\
+             default_border none\n\
+             focus_follows_mouse no\n\
+             bar {{\n    mode invisible\n}}\n",
+            spec.width, spec.height
+        );
+        std::fs::write(&conf, text).map_err(|e| fail("configuration", e))?;
+        std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o644))
+            .map_err(|e| fail("configuration", e))?;
+        let mut spec = spec.clone();
+        spec.hardening.extra_read_paths.push(self.cfg.dir.clone());
+        spec.hardening
+            .extra_read_paths
+            .push(PathBuf::from("/etc/sway"));
+        spec.hardening.extra_read_paths.push(PathBuf::from("/proc"));
+        spec.hardening
+            .extra_shm_dirs
+            .push(PathBuf::from("/dev/shm"));
+        let mut inst = self.inner.create(id, &spec)?;
+        let runtime = wayland_runtime_dir(root, id);
+        std::fs::create_dir_all(&runtime).map_err(|e| fail("runtime directory", e))?;
+        std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| fail("runtime directory", e))?;
+        let mut w = WorkloadSpec::new(
+            self.cfg
+                .sway
+                .to_str()
+                .ok_or_else(|| BackendError::Invalid("sway path is not UTF-8".into()))?,
+            &["--config", &conf.to_string_lossy()],
+        );
+        w.env = vec![
+            (
+                "XDG_RUNTIME_DIR".into(),
+                runtime.to_string_lossy().into_owned(),
+            ),
+            ("WLR_BACKENDS".into(), "headless".into()),
+            ("WLR_RENDERER".into(), "pixman".into()),
+            ("WLR_LIBINPUT_NO_DEVICES".into(), "1".into()),
+        ];
+        // A compositor is a browser-sized process: leave the address space unbounded.
+        w.limits.address_space_bytes = u64::MAX;
+        w.limits.processes = 512;
+        inst.exec(&w)?;
+        let socket = runtime.join(WAYLAND_SOCKET);
+        let end = Instant::now() + self.cfg.ready_timeout;
+        loop {
+            if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
+                return Ok(inst);
+            }
+            if Instant::now() >= end {
+                return Err(BackendError::Failed(
+                    "window manager: sway did not open its Wayland socket in time".into(),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
 impl<B: ComputerBackend> ComputerBackend for WmBackend<B> {
     fn name(&self) -> &'static str {
         self.inner.name()
@@ -127,6 +234,9 @@ impl<B: ComputerBackend> ComputerBackend for WmBackend<B> {
     ) -> Result<Box<dyn Instance>, BackendError> {
         if spec.window_manager == WindowManager::None {
             return self.inner.create(id, spec);
+        }
+        if spec.window_manager == WindowManager::Sway {
+            return self.create_sway(id, spec);
         }
         if !self.cfg.openbox.is_file() {
             return Err(BackendError::HardeningUnavailable(format!(

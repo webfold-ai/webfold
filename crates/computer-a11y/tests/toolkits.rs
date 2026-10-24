@@ -60,8 +60,8 @@ impl Report {
             self.fail(step, detail);
         }
     }
-    fn print(&self, tk: Toolkit) {
-        eprintln!("\n== {} ==", tk.name());
+    fn print(&self, label: &str) {
+        eprintln!("\n== {label} ==");
         for (step, r) in &self.rows {
             match r {
                 Ok(d) => eprintln!("  ok    {step}: {d}"),
@@ -90,10 +90,23 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
     };
     let mut s = session_depth(&c, &name, true, METHOD_TIMEOUT, depth)
         .await
-        .with_active_window(std::sync::Arc::new(
-            computer_session::a11y::X11ActiveWindow::new(c.x11_addr().unwrap()),
-        ));
-    let mut bridge = xtest_bridge(&c);
+        .with_active_window(if stack.wm == computer_session::WindowManager::Sway {
+            std::sync::Arc::new(computer_session::a11y::SwayActiveWindow::new(
+                computer_session::wm::wayland_runtime_dir(&stack.root, c.id()),
+            )) as std::sync::Arc<dyn atspi_perception::ActiveWindow>
+        } else {
+            std::sync::Arc::new(computer_session::a11y::X11ActiveWindow::new(
+                c.x11_addr().unwrap(),
+            ))
+        });
+    let mut bridge: Box<dyn atspi_perception::UinputActuator + Send> =
+        if stack.wm == computer_session::WindowManager::Sway {
+            let socket = computer_session::wm::wayland_runtime_dir(&stack.root, c.id())
+                .join(computer_session::wm::WAYLAND_SOCKET);
+            Box::new(wayland_action::WaylandBridge::connect_socket(&socket).unwrap())
+        } else {
+            Box::new(xtest_bridge(&c))
+        };
 
     // 1. Tree snapshot.
     let p = Perception::connect_address(&c.a11y_address().unwrap(), Duration::from_secs(5))
@@ -210,7 +223,7 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
         match s
             .act(
                 &request(&obs, ActionKind::Focus, roles.check, "Enable feature", None),
-                Some(&mut bridge),
+                Some(&mut *bridge),
             )
             .await
         {
@@ -231,7 +244,7 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
             match s
                 .act(
                     &request(&o, kind, roles.check, "Enable feature", data),
-                    Some(&mut bridge),
+                    Some(&mut *bridge),
                 )
                 .await
             {
@@ -284,7 +297,7 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
     let obs = match s
         .act(
             &request(&obs, ActionKind::Focus, roles.entry, "Name field", None),
-            Some(&mut bridge),
+            Some(&mut *bridge),
         )
         .await
     {
@@ -324,7 +337,7 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
                     "Name field",
                     Some(json!({"keys": [k]})),
                 ),
-                Some(&mut bridge),
+                Some(&mut *bridge),
             )
             .await
         {
@@ -460,7 +473,27 @@ macro_rules! toolkit_test {
                 return;
             }
             let rep = exercise($tk, Stack::with_wm()).await;
-            rep.print($tk);
+            rep.print(&format!("{} on X11 + Openbox", $tk.name()));
+            let failures = rep.failures();
+            assert!(failures.is_empty(), "{}: {failures:#?}", $tk.name());
+        }
+    };
+}
+
+macro_rules! wayland_test {
+    ($fn_name:ident, $tk:expr) => {
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn $fn_name() {
+            if let Err(why) = $tk.available() {
+                eprintln!("SKIPPED: {why}");
+                return;
+            }
+            if !std::path::Path::new("/usr/bin/sway").is_file() {
+                eprintln!("SKIPPED: sway is not installed");
+                return;
+            }
+            let rep = exercise($tk, Stack::with_sway()).await;
+            rep.print(&format!("{} on Wayland + Sway", $tk.name()));
             let failures = rep.failures();
             assert!(failures.is_empty(), "{}: {failures:#?}", $tk.name());
         }
@@ -473,6 +506,13 @@ toolkit_test!(qt5_full_scenario, Toolkit::Qt5);
 toolkit_test!(qt6_full_scenario, Toolkit::Qt6);
 toolkit_test!(chromium_full_scenario, Toolkit::Chromium);
 toolkit_test!(electron_full_scenario, Toolkit::Electron);
+
+wayland_test!(gtk3_wayland_scenario, Toolkit::Gtk3);
+wayland_test!(gtk4_wayland_scenario, Toolkit::Gtk4);
+wayland_test!(qt5_wayland_scenario, Toolkit::Qt5);
+wayland_test!(qt6_wayland_scenario, Toolkit::Qt6);
+wayland_test!(chromium_wayland_scenario, Toolkit::Chromium);
+wayland_test!(electron_wayland_scenario, Toolkit::Electron);
 
 #[test]
 fn every_toolkit_has_a_distinct_name() {
