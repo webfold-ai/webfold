@@ -373,6 +373,12 @@ pub trait Instance: Send {
         None
     }
 
+    /// True when the device is itself a VM guest (an Android emulator under KVM inside a container
+    /// reports `tier: "container"` with `vm_guest: true`).
+    fn vm_guest(&self) -> bool {
+        false
+    }
+
     /// Starts a workload inside the Computer.
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError>;
 

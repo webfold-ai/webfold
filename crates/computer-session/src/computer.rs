@@ -166,6 +166,8 @@ pub struct Status {
     pub kind: DeviceKind,
     /// The device preset, for a mobile Computer.
     pub profile: Option<String>,
+    /// The device is itself a VM guest (see [`Instance::vm_guest`]).
+    pub vm_guest: bool,
 }
 
 /// The audit trail plus what is needed to verify it.
@@ -775,6 +777,7 @@ impl Computer {
             pids: c.instance.process_ids(),
             kind: self.shared.kind,
             profile: self.shared.profile.clone(),
+            vm_guest: c.instance.vm_guest(),
         }
     }
 

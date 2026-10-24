@@ -4,6 +4,8 @@ members = [
     "crates/input-gate",
     "crates/computer-mobile-core",
     "crates/mobile-perception",
+    "crates/mobile-action",
+    "crates/computer-android",
     "crates/atspi-perception",
     "crates/atspi-controls",
     "crates/uinput-action",
@@ -57,6 +59,7 @@ x11-action = { path = "crates/x11-action" }
 input-gate = { path = "crates/input-gate" }
 computer-mobile-core = { path = "crates/computer-mobile-core" }
 mobile-perception = { path = "crates/mobile-perception" }
+mobile-action = { path = "crates/mobile-action" }
 
 [profile.release]
 lto = "thin"

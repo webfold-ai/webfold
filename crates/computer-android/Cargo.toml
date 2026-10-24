@@ -1,0 +1,28 @@
+[package]
+publish = false
+name = "computer-android"
+description = "The Android backend: a ComputerBackend over a DeviceDriver, with a simulated device for tests. Real emulator and adb drivers are later phases (docs/computers/mobile.md)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+computer-session = { path = "../computer-session" }
+computer-mobile-core.workspace = true
+computer-rfb = { path = "../computer-rfb" }
+computer-x11 = { path = "../computer-x11" }
+input-gate.workspace = true
+mobile-perception.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[dev-dependencies]
+computer-takeover = { path = "../computer-takeover" }
+mobile-action.workspace = true
+input-gate.workspace = true
+serde_json.workspace = true
