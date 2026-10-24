@@ -36,6 +36,17 @@ pub struct XvfbOptions {
     pub start_timeout: Duration,
     /// Last chance to adjust the command (resource limits, environment) before it starts.
     pub configure: Option<ConfigureFn>,
+    /// Extra arguments for the server, after ours. The default turns the GLX extension off: its
+    /// start-up loads and initialises a software GL stack, which on the machine this was measured
+    /// on was more than half of the time Xvfb needs to start (see `docs/computers/latency-create.md`).
+    /// Clients that need GL fall back to their own software rendering; pass an empty list to get
+    /// GLX back.
+    pub extra_args: Vec<String>,
+}
+
+/// The default [`XvfbOptions::extra_args`].
+pub fn default_extra_args() -> Vec<String> {
+    vec!["-extension".into(), "GLX".into()]
 }
 
 impl XvfbOptions {
@@ -50,6 +61,7 @@ impl XvfbOptions {
             display_range: 1000..=59000,
             start_timeout: Duration::from_secs(15),
             configure: None,
+            extra_args: default_extra_args(),
         }
     }
 }
@@ -119,6 +131,7 @@ impl XvfbServer {
                 .arg(format!("{}x{}x24", opts.width, opts.height))
                 .args(["-nolisten", "tcp", "-noreset", "-auth"])
                 .arg(&auth_path)
+                .args(&opts.extra_args)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -136,20 +149,21 @@ impl XvfbServer {
                 socket_dir: opts.socket_dir.clone(),
                 cookie: cookie.clone(),
             };
-            let deadline = Instant::now() + opts.start_timeout;
-            loop {
-                match child.try_wait() {
-                    Ok(Some(status)) => {
-                        last_err = X11Error::Setup(format!("Xvfb exited early: {status}"));
-                        break; // likely a display collision: pick another number
-                    }
-                    Ok(None) => {}
-                    Err(e) => {
-                        last_err = X11Error::Setup(format!("wait: {e}"));
-                        break;
-                    }
-                }
-                if addr.connect().is_ok() {
+            // Event-driven readiness: no sleep-and-retry loop (see `wait_serving`).
+            let pidfd = crate::ready::pidfd_of(child.id());
+            let waited = {
+                let mut alive = || matches!(child.try_wait(), Ok(None));
+                crate::ready::wait_serving(
+                    &addr,
+                    crate::ready::Liveness {
+                        pidfd: pidfd.as_ref().map(std::os::fd::AsFd::as_fd),
+                        alive: &mut alive,
+                    },
+                    opts.start_timeout,
+                )
+            };
+            match waited {
+                Ok(()) => {
                     return Ok(XvfbServer {
                         child: Some(child),
                         addr,
@@ -158,11 +172,16 @@ impl XvfbServer {
                         height: opts.height,
                     });
                 }
-                if Instant::now() > deadline {
-                    stop_child(&mut child, &sock, number, false);
-                    return Err(X11Error::Setup("Xvfb did not become ready in time".into()));
-                }
-                std::thread::sleep(Duration::from_millis(25));
+                Err(e) => match child.try_wait() {
+                    Ok(Some(status)) => {
+                        last_err = X11Error::Setup(format!("Xvfb exited early: {status}"));
+                        // likely a display collision: pick another number
+                    }
+                    _ => {
+                        stop_child(&mut child, &sock, number, false);
+                        return Err(e);
+                    }
+                },
             }
         }
         Err(last_err)

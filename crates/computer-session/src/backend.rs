@@ -376,6 +376,11 @@ pub trait Instance: Send {
         None
     }
 
+    /// Where the time of this Computer's create went, when the backend recorded it.
+    fn create_timings(&self) -> Option<crate::CreateTimings> {
+        None
+    }
+
     /// Kills every workload and the desktop and removes every file and socket. Idempotent.
     fn destroy(&mut self);
 }

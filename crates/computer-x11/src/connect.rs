@@ -132,7 +132,9 @@ pub fn write_xauthority(path: &Path, display: u32, cookie: &Cookie) -> Result<()
         .mode(0o600)
         .open(path)
         .map_err(|e| X11Error::Setup(format!("cannot create {}: {e}", path.display())))?;
+    // No fsync: the cookie is fresh per start and the file lives in a per-Computer directory that
+    // is removed on destroy and by crash recovery. After a power loss the server it authenticated
+    // is gone too, so durability would only add a disk flush to every create.
     f.write_all(&buf)
-        .and_then(|()| f.sync_all())
         .map_err(|e| X11Error::Setup(format!("cannot write {}: {e}", path.display())))
 }

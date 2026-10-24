@@ -464,6 +464,7 @@ dependencies = [
 name = "computer-oci"
 version = "0.1.0"
 dependencies = [
+ "computer-audit",
  "computer-gateway",
  "computer-rfb",
  "computer-session",

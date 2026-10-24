@@ -115,26 +115,21 @@ impl Runtime {
             detail: format!("cannot start {}: {e}", self.bin.display()),
         })?;
         let deadline = Instant::now() + self.timeout;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(st)) => break st,
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(2))
-                }
-                Ok(None) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(OciError::Runtime {
-                        op: what,
-                        detail: format!("timed out after {:?}", self.timeout),
-                    });
-                }
-                Err(e) => {
-                    return Err(OciError::Runtime {
-                        op: what,
-                        detail: e.to_string(),
-                    })
-                }
+        let status = match wait_until(&mut child, deadline) {
+            Ok(Some(st)) => st,
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(OciError::Runtime {
+                    op: what,
+                    detail: format!("timed out after {:?}", self.timeout),
+                });
+            }
+            Err(e) => {
+                return Err(OciError::Runtime {
+                    op: what,
+                    detail: e.to_string(),
+                })
             }
         };
         let mut so = Vec::new();
@@ -185,6 +180,31 @@ impl Runtime {
         pid_file: &Path,
         log: &Path,
     ) -> Result<(), OciError> {
+        self.launch("create", &[], id, bundle, pid_file, log)
+    }
+
+    /// `run --detach`: `create` and `start` in one runtime process, for a Computer that needs
+    /// nothing done to its namespaces between the two (no network interface to move in). One
+    /// runtime start-up instead of two, and no wait for a second command.
+    pub fn run_detached(
+        &self,
+        id: &str,
+        bundle: &Path,
+        pid_file: &Path,
+        log: &Path,
+    ) -> Result<(), OciError> {
+        self.launch("run", &["--detach"], id, bundle, pid_file, log)
+    }
+
+    fn launch(
+        &self,
+        verb: &'static str,
+        extra: &[&str],
+        id: &str,
+        bundle: &Path,
+        pid_file: &Path,
+        log: &Path,
+    ) -> Result<(), OciError> {
         self.check(id)?;
         let logf = fs::OpenOptions::new()
             .create(true)
@@ -193,46 +213,57 @@ impl Runtime {
             .map_err(|e| OciError::Io(format!("{}: {e}", log.display())))?;
         let logf2 = logf.try_clone()?;
         let mut c = self.command();
-        c.arg("create")
+        c.arg(verb)
+            .args(extra)
             .arg("--bundle")
             .arg(bundle)
             .arg("--pid-file")
             .arg(pid_file)
             .arg(id);
-        // The container inherits these descriptors, so run() must not replace them with pipes.
+        // The container inherits these descriptors, so this must not replace them with pipes.
         let mut child = c
             .stdout(Stdio::from(logf))
             .stderr(Stdio::from(logf2))
             .spawn()
             .map_err(|e| OciError::Runtime {
-                op: "create",
+                op: verb,
                 detail: format!("cannot start {}: {e}", self.bin.display()),
             })?;
         let deadline = Instant::now() + self.timeout;
-        let st = loop {
-            match child.try_wait() {
-                Ok(Some(st)) => break st,
-                Ok(None) if Instant::now() < deadline => {
-                    std::thread::sleep(Duration::from_millis(2))
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(OciError::Runtime {
-                        op: "create",
-                        detail: "timed out".into(),
-                    });
-                }
+        let st = match wait_until(&mut child, deadline) {
+            Ok(Some(st)) => st,
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(OciError::Runtime {
+                    op: verb,
+                    detail: "timed out".into(),
+                });
             }
         };
         if st.success() {
             Ok(())
         } else {
             Err(OciError::Runtime {
-                op: "create",
+                op: verb,
                 detail: scrub(&tail(log, 1024)),
             })
         }
+    }
+
+    /// The init pid the runtime wrote to `pid_file` (`create` and `run` both write it before they
+    /// return). Cheaper than `state`, which is another runtime process.
+    pub fn read_pid(pid_file: &Path) -> Result<u32, OciError> {
+        let t = fs::read_to_string(pid_file)
+            .map_err(|e| OciError::Io(format!("{}: {e}", pid_file.display())))?;
+        t.trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|p| *p > 1)
+            .ok_or_else(|| OciError::Runtime {
+                op: "create",
+                detail: "the runtime wrote no usable pid".into(),
+            })
     }
 
     /// `start`.
@@ -371,6 +402,36 @@ impl Runtime {
         Runtime {
             timeout: self.timeout.min(t),
             ..self.clone()
+        }
+    }
+}
+
+/// Waits for `child` to exit, or kills it at `deadline`. Event-driven where the kernel has pidfds
+/// (wakes the instant the process ends, no sleeping); a 500 microsecond poll otherwise.
+fn wait_until(
+    child: &mut Child,
+    deadline: Instant,
+) -> Result<Option<std::process::ExitStatus>, std::io::Error> {
+    let pidfd = rustix::process::Pid::from_raw(i32::try_from(child.id()).unwrap_or(0))
+        .and_then(|p| rustix::process::pidfd_open(p, rustix::process::PidfdFlags::empty()).ok());
+    loop {
+        if let Some(st) = child.try_wait()? {
+            return Ok(Some(st));
+        }
+        let Some(rest) = deadline.checked_duration_since(Instant::now()) else {
+            return Ok(None);
+        };
+        match &pidfd {
+            Some(fd) => {
+                let ts = rustix::event::Timespec {
+                    tv_sec: i64::try_from(rest.as_secs()).unwrap_or(i64::MAX),
+                    tv_nsec: i64::from(rest.subsec_nanos()),
+                };
+                let mut fds = [rustix::event::PollFd::new(fd, rustix::event::PollFlags::IN)];
+                // Interrupted or woken: the loop's try_wait decides.
+                let _ = rustix::event::poll(&mut fds, Some(&ts));
+            }
+            None => std::thread::sleep(rest.min(Duration::from_micros(500))),
         }
     }
 }
