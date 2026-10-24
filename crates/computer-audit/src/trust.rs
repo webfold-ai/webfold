@@ -286,7 +286,11 @@ impl TrustSet {
         t
     }
 
-    /// Pins `key` forever unless it is already pinned (an explicit window wins).
+    /// Pins `key` with no time limit unless it is already pinned (an explicit window wins).
+    pub fn pin_forever(&mut self, key: &VerifierKey) {
+        self.pin_if_absent(key);
+    }
+
     pub(crate) fn pin_if_absent(&mut self, key: &VerifierKey) {
         let known = self
             .pins

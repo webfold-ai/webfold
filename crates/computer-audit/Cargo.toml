@@ -13,6 +13,7 @@ computer-takeover = { path = "../computer-takeover" }
 sha2 = "0.10"
 hmac = "0.12"
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
+subtle = "2"
 zeroize = { version = "1", features = ["serde"] }
 # TLS for the shipping sinks: rustls with the `ring` provider (no OpenSSL, no aws-lc C build).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -30,6 +31,10 @@ time = "0.3"
 [[bin]]
 name = "computer-audit"
 path = "src/bin/computer-audit.rs"
+
+[[bin]]
+name = "computer-audit-receiver"
+path = "src/bin/computer-audit-receiver.rs"
 
 [[bin]]
 name = "computer-audit-signer"

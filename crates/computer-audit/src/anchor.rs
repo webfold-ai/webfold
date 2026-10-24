@@ -447,6 +447,13 @@ pub trait AnchorSink: Send {
 
     /// Every anchor stored, oldest first.
     fn read_all(&self) -> Result<Vec<SignedAnchor>, AuditError>;
+
+    /// Positions a *remote* sink after `last`, an anchor it was given in an earlier run. Local
+    /// sinks know where they are; the default does nothing.
+    fn resume_after(&mut self, _last: &SignedAnchor) {}
+
+    /// Forgets how far this remote sink got (the receiver said it is behind). Local sinks ignore it.
+    fn rewind(&mut self) {}
 }
 
 /// The ordering rules every [`AnchorSink`] enforces, given the newest anchor it already holds.

@@ -122,6 +122,13 @@ pub enum AuditError {
     AnchorFormat(String),
     /// A key could not be loaded, parsed or used.
     Key(String),
+    /// The receiver is missing events or anchors this sender believes it delivered (it lost data,
+    /// or was restored from an older copy): it holds `expected_seq` of them. The sender starts
+    /// over from the beginning; the receiver skips what it already has.
+    ReceiverBehind {
+        /// How many events (or anchors) the receiver holds.
+        expected_seq: u64,
+    },
     /// An HTTP exchange failed. `retryable` tells whether trying again can help.
     Http {
         /// What happened.
@@ -202,6 +209,10 @@ impl fmt::Display for AuditError {
             AuditError::AnchorOrder(m) => write!(f, "anchor out of order: {m}"),
             AuditError::AnchorFormat(m) => write!(f, "malformed anchor: {m}"),
             AuditError::Key(m) => write!(f, "key: {m}"),
+            AuditError::ReceiverBehind { expected_seq } => write!(
+                f,
+                "the receiver holds only {expected_seq} item(s): re-sending from the start"
+            ),
             AuditError::Http { why, .. } => write!(f, "http: {why}"),
         }
     }

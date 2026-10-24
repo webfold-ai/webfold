@@ -12,6 +12,7 @@ mod keys;
 mod kleis;
 mod lock;
 mod pipeline;
+mod receiver;
 mod recover;
 mod replicator;
 mod signer;
@@ -38,8 +39,9 @@ pub use kleis::{
 };
 pub use lock::FileLock;
 pub use pipeline::{DurableAudit, DurableConfig};
+pub use receiver::{anchor_line, parse_anchor_text, Receiver, ReceiverConfig, MAX_BATCH_EVENTS};
 pub use recover::*;
-pub use replicator::{Replicator, ReplicatorConfig, ReplicatorStats};
+pub use replicator::{Replicator, ReplicatorConfig, ReplicatorStats, ShipState, StreamPosition};
 pub use signer::{
     read_signer_secret, reset_state, serve_unix, signer_http_handler, Breaker, HttpSigner,
     RemoteKeyProvider, RemoteSigner, SignedState, SignerCore, SignerPolicy, SignerReply,

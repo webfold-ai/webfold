@@ -511,6 +511,29 @@ fn write_canonical(out: &mut String, v: &Value) {
     }
 }
 
+/// `url?computer=<id>` (or `&computer=` when the URL already has a query).
+fn with_computer(url: &str, computer: &str) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}computer={computer}")
+}
+
+/// The receiver's `409` carries `{"error":"gap","expected":N}` when it is merely behind this
+/// sender, and anything else (a conflict) when it holds different history.
+fn conflict_or_gap(body: &[u8], conflict: impl FnOnce() -> AuditError) -> AuditError {
+    #[derive(serde::Deserialize)]
+    struct Gap {
+        error: String,
+        expected: Option<u64>,
+    }
+    match serde_json::from_slice::<Gap>(body) {
+        Ok(Gap {
+            error,
+            expected: Some(n),
+        }) if error == "gap" => AuditError::ReceiverBehind { expected_seq: n },
+        _ => conflict(),
+    }
+}
+
 fn classify(status: u16, what: &str) -> AuditError {
     let retryable = matches!(status, 408 | 425 | 429) || status >= 500;
     AuditError::Http {
@@ -626,12 +649,29 @@ impl AuditSink for HttpAuditSink {
                 }
                 Ok(())
             }
-            409 => Err(AuditError::Chain {
+            409 => Err(conflict_or_gap(&r.body, || AuditError::Chain {
                 index: 0,
                 reason: "the receiver holds different events for these sequence numbers".into(),
-            }),
+            })),
             s => Err(classify(s, "audit batch")),
         }
+    }
+
+    fn resume_after(&mut self, last: &Event) -> Result<(), AuditError> {
+        self.tail = Tail {
+            next_seq: last.seq.saturating_add(1),
+            head: last.hash,
+        };
+        self.last = Some(last.clone());
+        Ok(())
+    }
+
+    fn rewind(&mut self) {
+        self.tail = Tail {
+            next_seq: 0,
+            head: genesis(&self.context),
+        };
+        self.last = None;
     }
 
     fn tail(&self) -> Tail {
@@ -649,9 +689,10 @@ impl AuditSink for HttpAuditSink {
             b"",
             self.wall.as_ref(),
         )?;
+        let url = with_computer(&self.cfg.url, &self.context);
         let r = self.transport.send(&HttpRequest {
             method: "GET",
-            url: &self.cfg.url,
+            url: &url,
             headers: &headers,
             body: b"",
         })?;
@@ -674,6 +715,7 @@ pub struct HttpAnchorSink {
     transport: Box<dyn HttpTransport>,
     wall: Box<dyn WallClock>,
     last: Option<SignedAnchor>,
+    computer: Option<String>,
 }
 
 impl HttpAnchorSink {
@@ -684,7 +726,14 @@ impl HttpAnchorSink {
             transport,
             wall: Box::new(SystemWallClock),
             last: None,
+            computer: None,
         }
+    }
+
+    /// Names the Computer whose series this client reads back (`read_all`).
+    pub fn for_computer(mut self, computer: &str) -> Self {
+        self.computer = Some(computer.to_string());
+        self
     }
 
     /// Replaces the clock used for webhook timestamps (tests).
@@ -695,6 +744,14 @@ impl HttpAnchorSink {
 }
 
 impl AnchorSink for HttpAnchorSink {
+    fn resume_after(&mut self, last: &SignedAnchor) {
+        self.last = Some(last.clone());
+    }
+
+    fn rewind(&mut self) {
+        self.last = None;
+    }
+
     fn publish(&mut self, anchor: &SignedAnchor) -> Result<(), AuditError> {
         if check_publish(self.last.as_ref(), anchor)? == PublishAction::AlreadyStored {
             return Ok(());
@@ -714,18 +771,22 @@ impl AnchorSink for HttpAnchorSink {
                 self.last = Some(anchor.clone());
                 Ok(())
             }
-            409 => Err(AuditError::AnchorConflict {
+            409 => Err(conflict_or_gap(&r.body, || AuditError::AnchorConflict {
                 seq: anchor.anchor.seq,
-            }),
+            })),
             s => Err(classify(s, "anchor")),
         }
     }
 
     fn read_all(&self) -> Result<Vec<SignedAnchor>, AuditError> {
         let headers = auth_headers(&self.cfg, "anchors:read", b"", self.wall.as_ref())?;
+        let url = match &self.computer {
+            Some(c) => with_computer(&self.cfg.url, c),
+            None => self.cfg.url.clone(),
+        };
         let r = self.transport.send(&HttpRequest {
             method: "GET",
-            url: &self.cfg.url,
+            url: &url,
             headers: &headers,
             body: b"",
         })?;
