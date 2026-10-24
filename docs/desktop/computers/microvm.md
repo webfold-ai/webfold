@@ -86,8 +86,8 @@ instead of booting one. This is the only way this tier is pooled: a pool member 
 that has been re-keyed, never a booted guest left idle (`ComputerBackend::create_pooled` refuses
 otherwise, and `supports_pool()` is false without a snapshot directory).
 
-> **Restore time is NOT measured.** No guest has been booted or restored in this environment (no
-> `/dev/kvm`). Everything below is tested against the real Firecracker v1.17.0 binary only as far as a
+> **Restore time is NOT measured.** No Firecracker guest has been booted or restored in this environment (no
+> `/dev/kvm`); the QEMU TCG lab above is the only guest boot that has run. Everything below is tested against the real Firecracker v1.17.0 binary only as far as a
 > host without KVM lets it go, and against the fake VMM. `tests/real_vmm.rs`
 > (`a_real_guest_is_restored_from_a_snapshot_...`) is written and prints the numbers on a KVM host;
 > it has **not run**.
