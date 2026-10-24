@@ -416,6 +416,39 @@ pub(crate) async fn touch_bridge(
     let _ = tokio::time::timeout(Duration::from_secs(1), tx.close()).await;
 }
 
+/// Applies the `kind` and `profile` of a create request to `spec`. A mobile kind needs a known
+/// preset, which sets the screen; a desktop takes no preset; `ios` is not built. The error is the
+/// stable code the API answers `400` with.
+pub(crate) fn apply_kind(
+    spec: &mut computer_session::ComputerSpec,
+    kind: Option<&str>,
+    profile: Option<&str>,
+) -> Result<(), &'static str> {
+    use computer_mobile_core::DeviceKind;
+    let kind = match kind {
+        None => DeviceKind::Desktop,
+        Some(k) => DeviceKind::parse(k).ok_or("invalid_kind")?,
+    };
+    match kind {
+        DeviceKind::Desktop => {
+            if profile.is_some() {
+                return Err("invalid_profile");
+            }
+        }
+        DeviceKind::Android => {
+            let p = profile
+                .and_then(computer_mobile_core::profile)
+                .ok_or("invalid_profile")?;
+            spec.kind = kind;
+            spec.profile = Some(p.name.to_string());
+            spec.width = p.width;
+            spec.height = p.height;
+        }
+        DeviceKind::Ios => return Err("invalid_kind"),
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -492,37 +525,4 @@ mod tests {
         drop(a);
         assert!(DumpSlot::take("c-test-1").is_some());
     }
-}
-
-/// Applies the `kind` and `profile` of a create request to `spec`. A mobile kind needs a known
-/// preset, which sets the screen; a desktop takes no preset; `ios` is not built. The error is the
-/// stable code the API answers `400` with.
-pub(crate) fn apply_kind(
-    spec: &mut computer_session::ComputerSpec,
-    kind: Option<&str>,
-    profile: Option<&str>,
-) -> Result<(), &'static str> {
-    use computer_mobile_core::DeviceKind;
-    let kind = match kind {
-        None => DeviceKind::Desktop,
-        Some(k) => DeviceKind::parse(k).ok_or("invalid_kind")?,
-    };
-    match kind {
-        DeviceKind::Desktop => {
-            if profile.is_some() {
-                return Err("invalid_profile");
-            }
-        }
-        DeviceKind::Android => {
-            let p = profile
-                .and_then(computer_mobile_core::profile)
-                .ok_or("invalid_profile")?;
-            spec.kind = kind;
-            spec.profile = Some(p.name.to_string());
-            spec.width = p.width;
-            spec.height = p.height;
-        }
-        DeviceKind::Ios => return Err("invalid_kind"),
-    }
-    Ok(())
 }

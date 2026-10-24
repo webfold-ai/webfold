@@ -149,9 +149,7 @@ async fn ws(g: &Gw, id: &str, token: &str, proto: &str) -> Ws {
 }
 
 async fn send(w: &mut Ws, f: TouchFrame) {
-    w.send(Message::Binary(encode_touch(&f).into()))
-        .await
-        .unwrap();
+    w.send(Message::Binary(encode_touch(&f))).await.unwrap();
 }
 
 /// The next acknowledgement `(seq, code)`, skipping nothing else; `None` if no ack arrives soon.
