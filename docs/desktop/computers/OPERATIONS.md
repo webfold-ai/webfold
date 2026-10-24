@@ -53,7 +53,27 @@ Computer.
 | `max_computers`, `max_computers_per_tenant` | 32, 4 | admission |
 | `landlock` | `best_effort` | `off`, `best_effort`, `required` (refuse to start a workload without full enforcement) |
 | `max_fps` | 30 | update ceiling per stream |
+| `audit` | absent | durable, anchored audit (below). Absent: the audit is in memory and a restart loses it |
 | `workloads` | `{}` | named presets: `{"name": {"program": "/abs/path", "args": [], "env": {}}}`; the only programs an API caller can start |
+
+### The `audit` section
+
+```json
+"audit": {
+  "dir": "/var/lib/computer-gateway/audit",        // append-only logs, one directory per Computer (0700)
+  "anchor_dir": "/mnt/anchors",                     // signed anchors: ANOTHER trust domain (other volume/host)
+  "key_file": "/etc/computer-gateway/anchor.key",   // Ed25519 signing key, 0600, outside both directories
+  "anchor_every_events": 64, "anchor_interval_secs": 30, "anchor_on_transition": true,
+  "fail_grace_secs": 60,                            // close a Computer whose audit has been failing this long
+  "on_tamper": "refuse",                            // or "quarantine"
+  "ship": { "audit_url": "http://127.0.0.1:9000/audit", "anchor_url": "http://127.0.0.1:9000/anchors",
+            "bearer_file": "…", "webhook_secret_file": "…", "include_tenant": true }   // optional, http:// only
+}
+```
+
+Create the key with `computer-audit keygen /etc/computer-gateway/anchor.key` (it prints the public key; publish
+that, keep the file). The gateway logs the public key at start (`verify_with`). All fields besides the three paths
+are optional; unknown fields, nested directories and a key inside either directory are refused at start.
 
 Per-Computer defaults (in `ComputerSpec`, overridable in the create body within bounds): 1280x800,
 `max_lifetime` 4 h (at most 24 h), `idle_timeout` 30 min, takeover idle timeout 5 min, longest
@@ -218,7 +238,8 @@ by at least one test.
 Counters (`computer_gateway_*_total`): `requests`, `rate_limited`, `unauthorized`, `untrusted_peer`,
 `not_found`, `computers_created`, `computers_destroyed`, `takeovers`, `handbacks`, `streams_opened`,
 `streams_rejected_origin`, `streams_rejected_auth`, `streams_rejected_limit`,
-`streams_closed_revoked`, `streams_closed_idle`, `input_rate_dropped`, `ws_protocol_violations`.
+`streams_closed_revoked`, `streams_closed_idle`, `input_rate_dropped`, `ws_protocol_violations`,
+`tokens_revoked`, `token_revocations_repeated`, `streams_closed_pushed`, `agent_resumes`, `agent_guards`.
 Gauges: `computers_live`, `streams_open`, and (summed over live Computers) `human_input_accepted`,
 `human_input_refused`, `view_input_dropped`, `agent_actions_accepted`, `agent_actions_refused`.
 No label carries a token, tenant text or address. A rising `unauthorized` or `rate_limited` is
@@ -229,10 +250,25 @@ human is "stuck" means they never took over, or lost control.
 
 * **A Computer is misbehaving**: `POST …/suspend` with an operator token freezes all input (nobody can
   inject); `POST …/revoke` removes a human holder; `DELETE /v1/computers/{id}` kills it.
-* **A token leaked**: it expires within `max_token_ttl_secs`; revoking by id is available in-process
-  (`Computer::revoke_token`); an HTTP revoke endpoint is not built yet. Closing the Computer revokes all.
-* **Read the audit trail**: `GET …/audit` (operator). Verify with `computer_takeover::verify_chain(context, events)`
-  and compare the head with one you stored earlier; without a stored head, tail truncation is invisible.
+* **A token leaked**: `DELETE /v1/computers/{id}/tokens/{token_id}` with an operator token (idempotent; open
+  streams of that token close at once; if it was the holder's, control goes back to the agent's resync).
+  `GET …/tokens` lists ids to find it; `POST …/tokens/revoke-all` clears the table except the caller (add
+  `{"include_self": true}` to end your own access too). If the *operator* token leaked, revoke-all with another
+  operator token or delete the Computer. Tokens also expire within `max_token_ttl_secs`.
+* **Read the audit trail**: `GET …/audit` (operator) for a quick look. To *check* it, use the files:
+  `computer-audit verify <audit_dir>/<id>/audit.log <anchor_dir>/<id>/anchors.log --pubkey <public key> --require-sealed`.
+  Exit codes are in [audit.md](audit.md); anything but 0 for a closed Computer is an incident. Run it from a host
+  that holds neither the log nor the signing key, and add `--witness FILE` so a consistent rollback of the
+  anchors is caught too.
+* **The gateway refuses to start: "audit record(s) are suspected tampered with"**: a record is shorter than, or
+  contradicts, its anchors. Nothing was appended to it. Run `computer-audit verify` on the named records for the
+  evidence, preserve the files, investigate; remove `<log>.quarantined` only when done. `"on_tamper": "quarantine"`
+  starts the gateway anyway and leaves those records untouched.
+* **`audit_unavailable` on create, or a Computer closing with that reason**: the audit directory, the anchor
+  directory or the key is unwritable/unreadable, or the disk is full. The status endpoint's `audit.degraded` shows
+  the last error while it lasts. Fix the cause; new Computers start working at once.
+* **After a crash**: nothing to do. Start the gateway; open records are sealed (`recovered_after_restart`) after
+  being checked against their anchors. `<log>.repair-report` files record any torn final record that was removed.
 * **Landlock reported `unavailable` or `partial`**: the workload runs without (all of) its filesystem and
   signal confinement. `enforcement.landlock.not_enforced[].code` says why: `landlock_not_built` (ENOSYS: no
   Landlock in the kernel, or a seccomp filter on the gateway hides it), `landlock_disabled_at_boot` (EOPNOTSUPP:

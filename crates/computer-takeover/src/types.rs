@@ -136,11 +136,14 @@ pub enum Op {
     Close,
     /// An input was refused (rate-limited record, see the crate docs).
     InputRefused,
+    /// An operator revoked capability token(s). A note: it never changes the state or the epoch
+    /// (revoking the holder's token is followed by a separate `Release`).
+    TokenRevoked,
 }
 
 impl Op {
     /// All operations, for exhaustive tests.
-    pub const ALL: [Op; 11] = [
+    pub const ALL: [Op; 12] = [
         Op::Create,
         Op::RequestTakeover,
         Op::Release,
@@ -152,6 +155,7 @@ impl Op {
         Op::MaxDuration,
         Op::Close,
         Op::InputRefused,
+        Op::TokenRevoked,
     ];
 
     pub(crate) fn tag(self) -> u8 {
@@ -167,6 +171,7 @@ impl Op {
             Op::MaxDuration => 9,
             Op::Close => 10,
             Op::InputRefused => 11,
+            Op::TokenRevoked => 12,
         }
     }
 }

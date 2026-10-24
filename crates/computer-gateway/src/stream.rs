@@ -91,12 +91,15 @@ pub async fn handler(
         }
     };
     state.metrics.streams_opened.fetch_add(1, Ordering::Relaxed);
+    // Subscribed after authentication and marked changed: the stream re-validates at once, so a
+    // revocation that landed in between cannot be missed.
+    let revoked = state.revocations.subscribe(computer.id().as_str());
     let st = state.clone();
     ws.protocols(["binary"])
         .max_frame_size(state.cfg.max_ws_frame_bytes)
         .max_message_size(state.cfg.max_ws_message_bytes)
         .on_upgrade(move |socket| async move {
-            bridge(socket, st, computer, verified).await;
+            bridge(socket, st, computer, verified, revoked).await;
             drop(guard);
         })
 }
@@ -175,7 +178,13 @@ enum Inbound {
     Stalled,
 }
 
-async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, token: Verified) {
+async fn bridge(
+    socket: WebSocket,
+    state: Arc<AppState>,
+    computer: Computer,
+    token: Verified,
+    mut revoked: tokio::sync::watch::Receiver<u64>,
+) {
     let cfg = &state.cfg;
     let write_timeout = Duration::from_secs(10);
     let c2 = computer.clone();
@@ -245,6 +254,7 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, tok
     let ping_every = Duration::from_millis(cfg.ping_interval_ms);
     let mut last_ping = Instant::now();
     let max_chunk = cfg.max_ws_frame_bytes;
+    let mut watching = true;
 
     loop {
         tokio::select! {
@@ -268,6 +278,19 @@ async fn bridge(socket: WebSocket, state: Arc<AppState>, computer: Computer, tok
                             }
                         }
                     }
+                }
+            }
+            woken = revoked.changed(), if watching => {
+                if woken.is_err() {
+                    // The notifier is gone; the timer below remains the backstop.
+                    watching = false;
+                    continue;
+                }
+                if computer.revalidate(&token).is_err() {
+                    state.metrics.streams_closed_revoked.fetch_add(1, Ordering::Relaxed);
+                    state.metrics.streams_closed_pushed.fetch_add(1, Ordering::Relaxed);
+                    let _ = tokio::time::timeout(write_timeout, ws_tx.send(close(CLOSE_POLICY, "authorisation ended"))).await;
+                    break;
                 }
             }
             _ = tick.tick() => {

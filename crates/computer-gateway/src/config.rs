@@ -31,10 +31,84 @@ pub struct Bucket {
     pub burst: f64,
 }
 
+/// What to do at start when a Computer's audit record is suspected tampered with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TamperPolicy {
+    /// Refuse to start. An operator investigates, then removes the `.quarantined` marker.
+    #[default]
+    Refuse,
+    /// Start anyway; the suspect record stays quarantined (never extended) and is reported.
+    Quarantine,
+}
+
+/// Off-box shipping of the audit (optional): a webhook-style receiver for events and an anchor
+/// receiver, both plain `http://` (terminate TLS in a local sidecar or the mesh).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ShipConfig {
+    /// Receiver of audit batches.
+    pub audit_url: Option<String>,
+    /// Receiver of signed anchors (in production: the platform's audit-chain service).
+    pub anchor_url: Option<String>,
+    /// File holding a bearer token for both receivers (`0600`).
+    pub bearer_file: Option<PathBuf>,
+    /// File holding the `whsec_...` webhook signing secret (`0600`).
+    pub webhook_secret_file: Option<PathBuf>,
+    /// Name the tenant in audit batches.
+    pub include_tenant: bool,
+}
+
+/// Durable, anchored audit. Absent: the audit trail lives in memory only and a restart loses it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditConfig {
+    /// Where the append-only logs live (one directory per Computer, `0700`).
+    pub dir: PathBuf,
+    /// Where the signed anchors live: must be in another trust domain than `dir` (another volume
+    /// that a restore of `dir` does not rewind, another account, or a mount of remote storage).
+    pub anchor_dir: PathBuf,
+    /// The Ed25519 signing key (`0600`), outside both directories.
+    pub key_file: PathBuf,
+    /// Anchor after this many unanchored events.
+    #[serde(default = "d_every")]
+    pub anchor_every_events: u64,
+    /// Anchor at least this often while there are unanchored events.
+    #[serde(default = "d_interval")]
+    pub anchor_interval_secs: u64,
+    /// Anchor at once after every control transition and token revocation.
+    #[serde(default = "d_true")]
+    pub anchor_on_transition: bool,
+    /// Close a Computer whose audit could not be persisted for this long.
+    #[serde(default = "d_grace")]
+    pub fail_grace_secs: u64,
+    /// What to do about a suspected-tampered record at start.
+    #[serde(default)]
+    pub on_tamper: TamperPolicy,
+    /// Off-box shipping.
+    #[serde(default)]
+    pub ship: Option<ShipConfig>,
+}
+
+fn d_every() -> u64 {
+    64
+}
+fn d_interval() -> u64 {
+    30
+}
+fn d_true() -> bool {
+    true
+}
+fn d_grace() -> u64 {
+    60
+}
+
 /// The whole configuration.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct GatewayConfig {
+    /// Durable, anchored audit (optional).
+    pub audit: Option<AuditConfig>,
     /// Where to listen.
     pub listen: SocketAddr,
     /// Directory for per-Computer session directories (created 0700).
@@ -150,7 +224,55 @@ impl Default for GatewayConfig {
             landlock: "best_effort".into(),
             workloads: HashMap::new(),
             max_fps: 30,
+            audit: None,
         }
+    }
+}
+
+impl AuditConfig {
+    fn validate(&self) -> Result<(), String> {
+        let bad = |m: &str| Err(format!("config: audit: {m}"));
+        for (name, p) in [
+            ("dir", &self.dir),
+            ("anchor_dir", &self.anchor_dir),
+            ("key_file", &self.key_file),
+        ] {
+            if !p.is_absolute() {
+                return bad(&format!("{name} must be an absolute path"));
+            }
+        }
+        let nested = |a: &PathBuf, b: &PathBuf| a.starts_with(b) || b.starts_with(a);
+        if nested(&self.dir, &self.anchor_dir) {
+            return bad("anchor_dir must not be inside dir (or the reverse): an anchor next to the log protects nothing");
+        }
+        if self.key_file.starts_with(&self.dir) || self.key_file.starts_with(&self.anchor_dir) {
+            return bad("key_file must not be inside dir or anchor_dir");
+        }
+        if self.anchor_every_events == 0 || self.anchor_every_events > 100_000 {
+            return bad("anchor_every_events must be 1..=100000");
+        }
+        if self.anchor_interval_secs == 0 || self.anchor_interval_secs > 3600 {
+            return bad("anchor_interval_secs must be 1..=3600");
+        }
+        if self.fail_grace_secs == 0 || self.fail_grace_secs > 3600 {
+            return bad("fail_grace_secs must be 1..=3600");
+        }
+        if let Some(sh) = &self.ship {
+            for u in [&sh.audit_url, &sh.anchor_url].into_iter().flatten() {
+                if !u.starts_with("http://") {
+                    return bad("ship URLs must be http:// (terminate TLS in a sidecar)");
+                }
+            }
+            for (name, f) in [
+                ("bearer_file", &sh.bearer_file),
+                ("webhook_secret_file", &sh.webhook_secret_file),
+            ] {
+                if f.as_ref().is_some_and(|p| !p.is_absolute()) {
+                    return bad(&format!("{name} must be an absolute path"));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -233,6 +355,9 @@ impl GatewayConfig {
                 return bad(&format!("workload {name}: program must be absolute"));
             }
         }
+        if let Some(a) = &self.audit {
+            a.validate()?;
+        }
         Ok(())
     }
 
@@ -259,6 +384,26 @@ mod tests {
     }
 
     #[test]
+    fn a_valid_audit_section_parses_with_safe_defaults() {
+        let c = GatewayConfig::from_json(
+            r#"{"audit": {"dir": "/var/lib/cg/audit", "anchor_dir": "/mnt/anchors", "key_file": "/etc/cg/anchor.key"}}"#,
+        )
+        .unwrap();
+        let a = c.audit.unwrap();
+        assert_eq!(
+            (
+                a.anchor_every_events,
+                a.anchor_interval_secs,
+                a.fail_grace_secs
+            ),
+            (64, 30, 60)
+        );
+        assert!(a.anchor_on_transition);
+        assert_eq!(a.on_tamper, TamperPolicy::Refuse);
+        assert!(a.ship.is_none());
+    }
+
+    #[test]
     fn unknown_fields_and_unsafe_values_are_refused() {
         for bad in [
             r#"{"nonsense": 1}"#,
@@ -275,6 +420,15 @@ mod tests {
             r#"{"rate_input": {"per_second": 0.0, "burst": 5.0}}"#,
             r#"{"max_ws_frame_bytes": 10}"#,
             r#"{"workloads": {"w": {"program": "relative/path"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/a/anchors", "key_file": "/k"}}"#,
+            r#"{"audit": {"dir": "/a/x", "anchor_dir": "/a", "key_file": "/k"}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/a/key"}}"#,
+            r#"{"audit": {"dir": "a", "anchor_dir": "/b", "key_file": "/k"}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "anchor_every_events": 0}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "fail_grace_secs": 0}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "surprise": 1}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "ship": {"audit_url": "https://x"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b"}}"#,
         ] {
             assert!(GatewayConfig::from_json(bad).is_err(), "{bad}");
         }

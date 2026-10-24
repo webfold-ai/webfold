@@ -55,6 +55,11 @@ counters! {
     streams_closed_idle => "Open streams closed for inactivity.",
     input_rate_dropped => "Input events dropped by the per-connection rate limit.",
     ws_protocol_violations => "Streams closed for sending text frames or other protocol violations.",
+    tokens_revoked => "Capability tokens revoked over HTTP (a token revoked twice counts once).",
+    token_revocations_repeated => "Revocation requests for a token that was already revoked or unknown.",
+    streams_closed_pushed => "Open streams closed at once by a revocation, without waiting for the re-check interval.",
+    agent_resumes => "Agent resume requests granted.",
+    agent_guards => "Agent guard queries answered.",
 }
 
 #[cfg(test)]

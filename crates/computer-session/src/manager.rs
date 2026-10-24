@@ -2,6 +2,7 @@
 //! is indistinguishable from one that does not exist: the tenant boundary is enforced here, at the
 //! resolver, not by the URL.
 
+use crate::audit_factory::AuditFactory;
 use crate::backend::{ComputerBackend, ComputerSpec, WorkloadSpec};
 use crate::clock::{Clock, SystemClock};
 use crate::computer::{Computer, ComputerError};
@@ -64,6 +65,7 @@ pub struct ComputerManager {
     clock: Arc<dyn Clock>,
     limits: ManagerLimits,
     computers: Mutex<HashMap<ComputerId, Computer>>,
+    audit: Option<Arc<dyn AuditFactory>>,
 }
 
 impl ComputerManager {
@@ -83,7 +85,15 @@ impl ComputerManager {
             clock,
             limits,
             computers: Mutex::new(HashMap::new()),
+            audit: None,
         }
+    }
+
+    /// Makes every Computer's audit durable and anchored. A Computer whose audit cannot be opened
+    /// (or whose first record cannot be made durable) is not started.
+    pub fn with_audit(mut self, factory: Arc<dyn AuditFactory>) -> Self {
+        self.audit = Some(factory);
+        self
     }
 
     fn map(&self) -> std::sync::MutexGuard<'_, HashMap<ComputerId, Computer>> {
@@ -116,6 +126,13 @@ impl ComputerManager {
                 .map_err(|e| ManagerError::Backend(e.to_string()))?;
         }
         let id = ComputerId::random().map_err(|e| ManagerError::Backend(e.to_string()))?;
+        let hook = match &self.audit {
+            Some(f) => Some(
+                f.open(&id, tenant)
+                    .map_err(|e| ManagerError::Computer(ComputerError::Audit(e)))?,
+            ),
+            None => None,
+        };
         let instance = self.backend.create(&id, spec).map_err(|e| match e {
             crate::BackendError::HardeningRefused(r) => ManagerError::HardeningRefused(r),
             e => ManagerError::Backend(e.to_string()),
@@ -126,6 +143,7 @@ impl ComputerManager {
             instance,
             spec,
             self.clock.clone(),
+            hook,
         )
         .map_err(ManagerError::Computer)?;
         if let Some(w) = workload {
