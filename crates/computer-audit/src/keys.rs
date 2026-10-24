@@ -16,6 +16,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest as _, Sha256};
 use std::io::Write;
 use std::path::Path;
+use zeroize::Zeroizing;
 
 /// The signature type byte for Ed25519 in signed-note keys.
 pub(crate) const SIG_TYPE_ED25519: u8 = 0x01;
@@ -125,17 +126,100 @@ impl VerifierKey {
     }
 }
 
+/// A signature together with the identity of the key that made it. A provider that can change its
+/// key at run time (rotation, a remote signer that was re-provisioned) must report both in one
+/// call, or a note could carry one key's name and another key's signature.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignedMessage {
+    /// The key name written into the note.
+    pub name: String,
+    /// The public key that made the signature.
+    pub public: [u8; 32],
+    /// The Ed25519 signature.
+    pub signature: [u8; 64],
+}
+
 /// Something that signs anchors with a key the Computer cannot read.
 pub trait KeyProvider: Send + Sync {
     /// The key name written into notes.
-    fn name(&self) -> &str;
+    fn name(&self) -> String;
     /// The public key.
     fn public_key(&self) -> [u8; 32];
     /// Signs `message`.
     fn sign(&self, message: &[u8]) -> Result<[u8; 64], AuditError>;
+    /// Signs `message` and says which key did, atomically. The default composes the three methods
+    /// above, which is only correct for a provider whose key never changes; one that can switch
+    /// keys overrides this.
+    fn sign_identified(&self, message: &[u8]) -> Result<SignedMessage, AuditError> {
+        Ok(SignedMessage {
+            name: self.name(),
+            public: self.public_key(),
+            signature: self.sign(message)?,
+        })
+    }
     /// The matching verifier key.
     fn verifier(&self) -> Result<VerifierKey, AuditError> {
-        VerifierKey::new(self.name(), self.public_key())
+        VerifierKey::new(&self.name(), self.public_key())
+    }
+}
+
+/// A provider whose key can be replaced while the process runs: the seam for rotation in the
+/// middle of a Computer's life. Every anchor is signed by whichever key is current at that
+/// instant, and carries that key's name and id, so a verifier with the rotation chain accepts the
+/// whole series.
+pub struct SwitchableKeyProvider {
+    current: std::sync::RwLock<std::sync::Arc<dyn KeyProvider>>,
+}
+
+impl std::fmt::Debug for SwitchableKeyProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SwitchableKeyProvider")
+            .field("current", &self.current().name())
+            .finish()
+    }
+}
+
+impl SwitchableKeyProvider {
+    /// Starts with `first`.
+    pub fn new(first: std::sync::Arc<dyn KeyProvider>) -> Self {
+        Self {
+            current: std::sync::RwLock::new(first),
+        }
+    }
+
+    fn current(&self) -> std::sync::Arc<dyn KeyProvider> {
+        self.current
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    /// Makes `next` the signing key from now on; returns the key it replaced.
+    pub fn switch(&self, next: std::sync::Arc<dyn KeyProvider>) -> std::sync::Arc<dyn KeyProvider> {
+        let mut g = self.current.write().unwrap_or_else(|p| p.into_inner());
+        std::mem::replace(&mut *g, next)
+    }
+}
+
+impl KeyProvider for SwitchableKeyProvider {
+    fn name(&self) -> String {
+        self.current().name()
+    }
+
+    fn public_key(&self) -> [u8; 32] {
+        self.current().public_key()
+    }
+
+    fn sign(&self, message: &[u8]) -> Result<[u8; 64], AuditError> {
+        self.current().sign(message)
+    }
+
+    fn sign_identified(&self, message: &[u8]) -> Result<SignedMessage, AuditError> {
+        self.current().sign_identified(message)
+    }
+
+    fn verifier(&self) -> Result<VerifierKey, AuditError> {
+        self.current().verifier()
     }
 }
 
@@ -158,7 +242,9 @@ impl SoftKey {
     pub fn generate(name: &str) -> Result<Self, AuditError> {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|_| AuditError::Key("no OS randomness".into()))?;
-        Self::from_seed(name, seed)
+        let k = Self::from_seed(name, seed);
+        zeroize::Zeroize::zeroize(&mut seed);
+        k
     }
 
     /// A key from its 32-byte seed.
@@ -171,11 +257,16 @@ impl SoftKey {
     }
 
     /// The private key in signed-note signer encoding: `PRIVATE+KEY+name+id+base64(0x01 || seed)`.
-    pub fn encode_private(&self) -> String {
-        let mut raw = vec![SIG_TYPE_ED25519];
+    pub fn encode_private(&self) -> Zeroizing<String> {
+        let mut raw = Zeroizing::new(vec![SIG_TYPE_ED25519]);
         raw.extend_from_slice(&self.key.to_bytes());
         let id = key_id(&self.name, &self.key.verifying_key().to_bytes());
-        format!("PRIVATE+KEY+{}+{:08x}+{}", self.name, id, b64_encode(&raw))
+        Zeroizing::new(format!(
+            "PRIVATE+KEY+{}+{:08x}+{}",
+            self.name,
+            id,
+            b64_encode(&raw)
+        ))
     }
 
     /// Parses [`SoftKey::encode_private`].
@@ -187,13 +278,14 @@ impl SoftKey {
             .ok_or_else(|| bad("missing PRIVATE+KEY+ prefix"))?;
         let (name, rest) = rest.split_once('+').ok_or_else(|| bad("no name"))?;
         let (id_hex, b64) = rest.split_once('+').ok_or_else(|| bad("no key id"))?;
-        let raw = b64_decode(b64).ok_or_else(|| bad("key is not base64"))?;
+        let raw = Zeroizing::new(b64_decode(b64).ok_or_else(|| bad("key is not base64"))?);
         let (ty, seed) = raw.split_first().ok_or_else(|| bad("empty key"))?;
         if *ty != SIG_TYPE_ED25519 {
             return Err(bad("unsupported signature type"));
         }
-        let seed: [u8; 32] = seed.try_into().map_err(|_| bad("seed must be 32 bytes"))?;
-        let k = Self::from_seed(name, seed)?;
+        let seed: Zeroizing<[u8; 32]> =
+            Zeroizing::new(<[u8; 32]>::try_from(seed).map_err(|_| bad("seed must be 32 bytes"))?);
+        let k = Self::from_seed(name, *seed)?;
         let id = u32::from_str_radix(id_hex, 16).map_err(|_| bad("key id is not hex"))?;
         if id != key_id(&k.name, &k.key.verifying_key().to_bytes()) {
             return Err(bad("key id does not match the key"));
@@ -203,8 +295,8 @@ impl SoftKey {
 }
 
 impl KeyProvider for SoftKey {
-    fn name(&self) -> &str {
-        &self.name
+    fn name(&self) -> String {
+        self.name.clone()
     }
 
     fn public_key(&self) -> [u8; 32] {
@@ -239,7 +331,8 @@ impl FileKeyProvider {
             }
         }
         require_private_file(path)?;
-        let text = std::fs::read_to_string(path).map_err(|e| AuditError::io(path, e))?;
+        let text =
+            Zeroizing::new(std::fs::read_to_string(path).map_err(|e| AuditError::io(path, e))?);
         Ok(Self(SoftKey::parse_private(&text)?))
     }
 
@@ -262,7 +355,7 @@ impl FileKeyProvider {
 }
 
 impl KeyProvider for FileKeyProvider {
-    fn name(&self) -> &str {
+    fn name(&self) -> String {
         self.0.name()
     }
 

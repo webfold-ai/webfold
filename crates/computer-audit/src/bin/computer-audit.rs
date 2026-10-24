@@ -1,11 +1,14 @@
 //! `computer-audit`: verify a Computer's durable audit log against its signed external anchors.
 //!
 //! ```text
-//! computer-audit verify <log> <anchors> --pubkey <KEY|@FILE|FILE> [--pubkey ...]
+//! computer-audit verify <log> <anchors> (--pubkey <KEY|@FILE|FILE> ... | --trust FILE)
 //!                       [--witness FILE] [--require-sealed] [--max-unanchored N]
 //!                       [--computer ID] [--json]
 //! computer-audit keygen <private-key-file> [--name NAME]
 //! computer-audit pubkey <private-key-file>
+//! computer-audit rotate <old-private-key-file> --new <KEY|@FILE|FILE> --effective MS
+//!                       [--grace MS] [--seq N] [--trust FILE]
+//! computer-audit trust <trust-list.json>
 //! ```
 //!
 //! Exit codes:
@@ -21,22 +24,25 @@
 //! | 13 | anchors are missing, skip a number, are stale, or were rolled back (witness) |
 //! | 14 | a valid anchor contradicts the log (history rewritten or forked behind it) |
 //! | 15 | consistent but not sealed, and `--require-sealed` was given |
+//! | 16 | `trust`: the list parses, but a rotation note in it is not trusted (see the output) |
 
 #![forbid(unsafe_code)]
 
 use computer_audit::{
-    verify_files, FailureClass, FileKeyProvider, FileVerifyError, KeyProvider, SoftKey,
-    VerifierKey, VerifyError, VerifyOptions, Witness, DEFAULT_KEY_NAME,
+    verify_files, FailureClass, FileKeyProvider, FileVerifyError, KeyProvider, RotationNote,
+    SoftKey, TrustSet, VerifierKey, VerifyError, VerifyOptions, Witness, DEFAULT_KEY_NAME,
 };
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
-  computer-audit verify <log> <anchors> --pubkey <KEY|@FILE|FILE> [--pubkey ...]
+  computer-audit verify <log> <anchors> (--pubkey <KEY|@FILE|FILE> [--pubkey ...] | --trust FILE)
                         [--witness FILE] [--require-sealed] [--max-unanchored N] [--computer ID] [--json]
   computer-audit keygen <private-key-file> [--name NAME]
-  computer-audit pubkey <private-key-file>";
+  computer-audit pubkey <private-key-file>
+  computer-audit rotate <old-private-key-file> --new <KEY|@FILE|FILE> --effective MS [--grace MS] [--seq N] [--trust FILE]
+  computer-audit trust <trust-list.json>";
 
 fn usage(msg: &str) -> ExitCode {
     eprintln!("computer-audit: {msg}\n{USAGE}");
@@ -98,6 +104,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 fn verify(args: &[String]) -> ExitCode {
     let mut positional = Vec::new();
     let mut keys = Vec::new();
+    let mut trust: Option<TrustSet> = None;
     let (mut witness_path, mut computer) = (None::<PathBuf>, None::<String>);
     let (mut require_sealed, mut json) = (false, false);
     let mut max_unanchored = None::<u64>;
@@ -110,6 +117,14 @@ fn verify(args: &[String]) -> ExitCode {
                     Err(e) => return input_error(format!("--pubkey: {e}")),
                 },
                 None => return usage("--pubkey needs a value"),
+            },
+            "--trust" => match it.next() {
+                Some(v) if trust.is_none() => match load_trust(Path::new(v)) {
+                    Ok(t) => trust = Some(t),
+                    Err(e) => return input_error(format!("--trust: {e}")),
+                },
+                Some(_) => return usage("--trust may be given once"),
+                None => return usage("--trust needs a file"),
             },
             "--witness" => match it.next() {
                 Some(v) => witness_path = Some(PathBuf::from(v)),
@@ -132,10 +147,11 @@ fn verify(args: &[String]) -> ExitCode {
     let [log, anchors] = positional.as_slice() else {
         return usage("verify needs <log> and <anchors>");
     };
-    if keys.is_empty() {
-        return usage("at least one --pubkey is required: anchors are only meaningful against a key you trust");
+    if keys.is_empty() && trust.is_none() {
+        return usage("at least one --pubkey (or a --trust list) is required: anchors are only meaningful against a key you trust");
     }
     let mut opts = VerifyOptions::new(keys);
+    opts.trust = trust;
     opts.require_sealed = require_sealed;
     opts.max_unanchored = max_unanchored;
     opts.expect_computer = computer;
@@ -237,6 +253,125 @@ fn keygen(args: &[String]) -> ExitCode {
     }
 }
 
+fn load_trust(path: &Path) -> Result<TrustSet, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    TrustSet::from_json(&text).map_err(|e| e.to_string())
+}
+
+/// `rotate`: signs a rotation note with the key being retired. Prints the note (base64, one
+/// line); with `--trust FILE` also adds it to that trust list (created if missing).
+fn rotate(args: &[String]) -> ExitCode {
+    let (mut old, mut new, mut trust_path) = (None::<PathBuf>, None::<String>, None::<PathBuf>);
+    let (mut effective, mut grace, mut seq) = (None::<u64>, 0u64, 0u64);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let num = |v: Option<&String>| v.and_then(|v| v.parse::<u64>().ok());
+        match a.as_str() {
+            "--new" => new = it.next().cloned(),
+            "--effective" => match num(it.next()) {
+                Some(n) => effective = Some(n),
+                None => return usage("--effective needs milliseconds since the Unix epoch"),
+            },
+            "--grace" => match num(it.next()) {
+                Some(n) => grace = n,
+                None => return usage("--grace needs milliseconds"),
+            },
+            "--seq" => match num(it.next()) {
+                Some(n) => seq = n,
+                None => return usage("--seq needs a number"),
+            },
+            "--trust" => trust_path = it.next().map(PathBuf::from),
+            s if s.starts_with("--") => return usage(&format!("unknown option {s}")),
+            _ => old = Some(PathBuf::from(a)),
+        }
+    }
+    let (Some(old), Some(new), Some(effective)) = (old, new, effective) else {
+        return usage("rotate needs <old-private-key-file>, --new and --effective");
+    };
+    let signer = match FileKeyProvider::load(&old, &[]) {
+        Ok(k) => k,
+        Err(e) => return input_error(format!("{}: {e}", old.display())),
+    };
+    let new_key = match load_key(&new) {
+        Ok(k) => k,
+        Err(e) => return input_error(format!("--new: {e}")),
+    };
+    let note = match RotationNote::sign(seq, &new_key, effective, grace, &signer) {
+        Ok(n) => n,
+        Err(e) => return input_error(e),
+    };
+    if let Some(p) = trust_path {
+        let mut set = match std::fs::read_to_string(&p) {
+            Ok(t) => match TrustSet::from_json(&t) {
+                Ok(s) => s,
+                Err(e) => return input_error(format!("{}: {e}", p.display())),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let mut s = TrustSet::new();
+                match signer.verifier() {
+                    Ok(v) => s.pin(v, computer_audit::KeyWindow::FOREVER),
+                    Err(e) => return input_error(e),
+                }
+                s
+            }
+            Err(e) => return input_error(format!("{}: {e}", p.display())),
+        };
+        if let Err(e) = set.add_rotation(note.clone()) {
+            return input_error(e);
+        }
+        if !set.rejected_notes().is_empty() {
+            return input_error(format!(
+                "the new note is not signed by a key this trust list trusts at {effective}; {} not written",
+                p.display()
+            ));
+        }
+        if let Err(e) = write_atomic(&p, format!("{}\n", set.to_json()).as_bytes()) {
+            return input_error(format!("{}: {e}", p.display()));
+        }
+        eprintln!("added to {}", p.display());
+    }
+    println!("{}", note.to_base64());
+    ExitCode::SUCCESS
+}
+
+/// `trust`: shows the effective keys and windows of a trust list and any note that is not trusted.
+fn trust_show(args: &[String]) -> ExitCode {
+    let [path] = args else {
+        return usage("trust needs a trust list file");
+    };
+    let set = match load_trust(Path::new(path)) {
+        Ok(s) => s,
+        Err(e) => return input_error(e),
+    };
+    for k in set.keys() {
+        let w = k.window;
+        println!(
+            "{} from={} until={} revoked_at={} via={}",
+            k.key.encode(),
+            w.valid_from_ms,
+            w.valid_until_ms
+                .map_or_else(|| "-".to_string(), |n| n.to_string()),
+            w.revoked_at_ms
+                .map_or_else(|| "-".to_string(), |n| n.to_string()),
+            k.derived_from.as_ref().map_or_else(
+                || "pinned".to_string(),
+                |d| format!("rotation {} by {}", d.seq, d.signer_name)
+            )
+        );
+    }
+    for r in set.rejected_notes() {
+        eprintln!(
+            "NOT TRUSTED rotation {} to {}: {}",
+            r.seq, r.new_key, r.reason
+        );
+    }
+    if set.rejected_notes().is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(16)
+    }
+}
+
 fn pubkey(args: &[String]) -> ExitCode {
     let [path] = args else {
         return usage("pubkey needs a private key file");
@@ -256,6 +391,8 @@ fn main() -> ExitCode {
         Some("verify") => verify(&args[1..]),
         Some("keygen") => keygen(&args[1..]),
         Some("pubkey") => pubkey(&args[1..]),
+        Some("rotate") => rotate(&args[1..]),
+        Some("trust") => trust_show(&args[1..]),
         Some("help" | "--help" | "-h") => {
             println!("{USAGE}");
             ExitCode::SUCCESS
