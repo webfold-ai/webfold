@@ -136,6 +136,14 @@ pub trait FrameSource: Send + 'static {
         Ok(Damage::Unknown)
     }
 
+    /// A counter that changes whenever the source's geometry changed since the previous call
+    /// (a resize). Must not block. A step that sees it change between its start and its end
+    /// discards what it captured: the pixels may belong to either geometry. Sources that never
+    /// resize leave the default.
+    fn epoch(&mut self) -> u64 {
+        0
+    }
+
     /// A descriptor that becomes readable when [`FrameSource::damage`] may have something new, or
     /// `None` for a source that has to be polled.
     ///
@@ -229,6 +237,9 @@ impl FrameSource for Box<dyn FrameSource> {
     }
     fn damage(&mut self) -> Result<Damage, SourceError> {
         (**self).damage()
+    }
+    fn epoch(&mut self) -> u64 {
+        (**self).epoch()
     }
     #[cfg(unix)]
     fn wake_fd(&self) -> Option<std::os::fd::OwnedFd> {

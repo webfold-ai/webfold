@@ -14,7 +14,9 @@
 use crate::connect::{DisplayAddr, X11Error};
 use computer_rfb::{InputSink, SinkError};
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
+use x11rb::protocol::randr::{ConnectionExt as _, NotifyMask};
 use x11rb::protocol::xproto::{ConnectionExt as _, Window};
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
@@ -30,6 +32,11 @@ const XK_SHIFT_R: u32 = 0xffe2;
 
 /// Most keys that may be held down at once; further presses are refused.
 const MAX_HELD: usize = 64;
+
+/// How often the pointer path looks (without blocking) for a screen resize. The X server clamps
+/// pointer motion to the screen itself, so a stale size here only makes the clamp in this file
+/// stricter or looser for a few milliseconds; it never lets an event outside the screen through.
+const SIZE_CHECK_EVERY: Duration = Duration::from_millis(25);
 
 #[derive(Clone, Copy, Debug)]
 struct Slot {
@@ -58,6 +65,7 @@ pub struct X11Input {
     pressed: Vec<u8>,
     buttons: u8,
     pos: Option<(u16, u16)>,
+    size_checked: Instant,
 }
 
 /// Keysyms that produce text and so need the right Shift state. Function keys, keypad keys,
@@ -99,6 +107,9 @@ impl X11Input {
             .map_err(|e| X11Error::Protocol(format!("XTEST: {e}")))?
             .reply()
             .map_err(|e| X11Error::Protocol(format!("the X server has no XTEST: {e}")))?;
+        if let Ok(c) = conn.randr_select_input(root, NotifyMask::SCREEN_CHANGE) {
+            let _ = c.check();
+        }
         let count = max - min + 1;
         let map = conn
             .get_keyboard_mapping(min, count)
@@ -141,7 +152,28 @@ impl X11Input {
             pressed: Vec::new(),
             buttons: 0,
             pos: None,
+            size_checked: Instant::now(),
         })
+    }
+
+    /// The screen size this injector clamps pointer events to.
+    pub fn screen_size(&self) -> (u16, u16) {
+        self.size
+    }
+
+    /// Picks up a screen resize that has been announced, without blocking.
+    fn refresh_size(&mut self) {
+        if self.size_checked.elapsed() < SIZE_CHECK_EVERY {
+            return;
+        }
+        self.size_checked = Instant::now();
+        while let Ok(Some(ev)) = self.conn.poll_for_event() {
+            if let x11rb::protocol::Event::RandrScreenChangeNotify(n) = ev {
+                if n.width > 0 && n.height > 0 {
+                    self.size = (n.width, n.height);
+                }
+            }
+        }
     }
 
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<(), SinkError> {
@@ -259,6 +291,7 @@ impl InputSink for X11Input {
     }
 
     fn pointer(&mut self, buttons: u8, x: u16, y: u16) -> Result<(), SinkError> {
+        self.refresh_size();
         let x = x.min(self.size.0.saturating_sub(1));
         let y = y.min(self.size.1.saturating_sub(1));
         if self.pos != Some((x, y)) {

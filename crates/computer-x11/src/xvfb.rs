@@ -8,6 +8,7 @@
 //! * Killed and its socket removed on drop.
 
 use crate::connect::{write_xauthority, Cookie, DisplayAddr, X11Error};
+use crate::randr::{DisplayError, X11Display};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -23,6 +24,16 @@ pub struct XvfbOptions {
     pub width: u16,
     /// Screen height.
     pub height: u16,
+    /// Largest screen the display may ever be resized to: width and height separately. RandR
+    /// cannot grow Xvfb's screen beyond what it was started with, so the server is started at
+    /// `max(width, max_width)` x `max(height, max_height)` (the framebuffer memory is allocated
+    /// once, for that) and shrunk to `width` x `height` before [`XvfbServer::start`] returns.
+    /// `None`: the start size is the maximum.
+    pub max_size: Option<(u16, u16)>,
+    /// Refresh rate of the screen's mode, in hertz.
+    pub refresh_hz: u32,
+    /// Resolution that sets the screen's physical size, in dots per inch.
+    pub dpi: u32,
     /// Private directory (mode 0700, must already exist) for the Xauthority file.
     pub dir: PathBuf,
     /// Directory X puts its unix sockets in.
@@ -44,6 +55,9 @@ impl XvfbOptions {
         Self {
             width: 1280,
             height: 800,
+            max_size: None,
+            refresh_hz: 60,
+            dpi: 96,
             dir,
             socket_dir: PathBuf::from("/tmp/.X11-unix"),
             xvfb: PathBuf::from("Xvfb"),
@@ -61,6 +75,7 @@ pub struct XvfbServer {
     auth_path: PathBuf,
     width: u16,
     height: u16,
+    max_size: (u16, u16),
 }
 
 impl std::fmt::Debug for XvfbServer {
@@ -99,6 +114,10 @@ impl XvfbServer {
                     .into(),
             ));
         }
+        let (box_w, box_h) = match opts.max_size {
+            Some((mw, mh)) => (mw.max(opts.width), mh.max(opts.height)),
+            None => (opts.width, opts.height),
+        };
         let cookie = Cookie::random()?;
         let auth_path = opts.dir.join("Xauthority");
         let configure = opts.configure.clone();
@@ -116,7 +135,7 @@ impl XvfbServer {
             let mut cmd = Command::new(&opts.xvfb);
             cmd.arg(format!(":{number}"))
                 .args(["-screen", "0"])
-                .arg(format!("{}x{}x24", opts.width, opts.height))
+                .arg(format!("{box_w}x{box_h}x24"))
                 .args(["-nolisten", "tcp", "-noreset", "-auth"])
                 .arg(&auth_path)
                 .stdin(Stdio::null())
@@ -150,13 +169,27 @@ impl XvfbServer {
                     }
                 }
                 if addr.connect().is_ok() {
-                    return Ok(XvfbServer {
+                    let server = XvfbServer {
                         child: Some(child),
                         addr,
-                        auth_path,
+                        auth_path: auth_path.clone(),
                         width: opts.width,
                         height: opts.height,
-                    });
+                        max_size: (box_w, box_h),
+                    };
+                    if (box_w, box_h) != (opts.width, opts.height) {
+                        // Started large so it can grow later; shrink to what was asked for. On
+                        // failure `server` is dropped, which stops Xvfb and removes its files.
+                        let shrunk = X11Display::connect(&server.addr).and_then(|mut d| {
+                            d.set_geometry(opts.width, opts.height, opts.refresh_hz, opts.dpi)
+                        });
+                        if let Err(e) = shrunk {
+                            return Err(X11Error::Setup(format!(
+                                "cannot set the initial screen size: {e}"
+                            )));
+                        }
+                    }
+                    return Ok(server);
                 }
                 if Instant::now() > deadline {
                     stop_child(&mut child, &sock, number, false);
@@ -183,9 +216,19 @@ impl XvfbServer {
         &self.auth_path
     }
 
-    /// Screen size.
+    /// The screen size the server was started with (before any later resize).
     pub fn size(&self) -> (u16, u16) {
         (self.width, self.height)
+    }
+
+    /// The largest screen it can be resized to.
+    pub fn max_size(&self) -> (u16, u16) {
+        self.max_size
+    }
+
+    /// A new display controller (RandR) connection.
+    pub fn display_control(&self) -> Result<X11Display, DisplayError> {
+        X11Display::connect(&self.addr)
     }
 
     /// Xvfb's process id (also its process-group id).
