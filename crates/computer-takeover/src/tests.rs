@@ -49,6 +49,7 @@ fn transition_table_is_pinned() {
         (AgentControl, UrlOpened, None),
         (AgentControl, StateCleared, None),
         (AgentControl, NetworkSet, None),
+        (AgentControl, SettingsChanged, None),
         (HumanControl, Create, None),
         (HumanControl, RequestTakeover, None),
         (HumanControl, Release, Some(Handback)),
@@ -67,6 +68,7 @@ fn transition_table_is_pinned() {
         (HumanControl, UrlOpened, None),
         (HumanControl, StateCleared, None),
         (HumanControl, NetworkSet, None),
+        (HumanControl, SettingsChanged, None),
         (Handback, Create, None),
         (Handback, RequestTakeover, Some(HumanControl)),
         (Handback, Release, None),
@@ -85,6 +87,7 @@ fn transition_table_is_pinned() {
         (Handback, UrlOpened, None),
         (Handback, StateCleared, None),
         (Handback, NetworkSet, None),
+        (Handback, SettingsChanged, None),
         (Suspended, Create, None),
         (Suspended, RequestTakeover, None),
         (Suspended, Release, None),
@@ -103,6 +106,7 @@ fn transition_table_is_pinned() {
         (Suspended, UrlOpened, None),
         (Suspended, StateCleared, None),
         (Suspended, NetworkSet, None),
+        (Suspended, SettingsChanged, None),
     ];
     for &(from, op, to) in expected {
         assert_eq!(next_state(from, op), to, "{from:?} --{op:?}-->");
@@ -1122,6 +1126,52 @@ fn token_revocation_notes_are_bounded() {
 }
 
 #[test]
+fn settings_changes_are_notes_that_change_nothing_else() {
+    let mut m = machine();
+    let (state, epoch) = (m.state(), m.epoch());
+    m.record_settings(5, "operator:op1", Ok(()), "display.dpi 96->144");
+    let e = m.events().last().unwrap().clone();
+    assert_eq!(e.op, Op::SettingsChanged);
+    assert_eq!(e.outcome, Outcome::Applied);
+    assert_eq!((e.from, e.to, e.epoch), (state, state, epoch));
+    assert_eq!(e.detail, "display.dpi 96->144");
+    m.record_settings(
+        6,
+        "operator:op1",
+        Err("loosens_hardening"),
+        "limits.pids_max 100->200",
+    );
+    let e = m.events().last().unwrap().clone();
+    assert_eq!(e.outcome, Outcome::Denied("loosens_hardening".into()));
+    assert_eq!((m.state(), m.epoch()), (state, epoch));
+    verify_chain("computer-1", m.events()).unwrap();
+    // The detail is bounded and carries no control characters.
+    m.record_settings(
+        7,
+        "operator:op1",
+        Ok(()),
+        &format!("a\nb{}", "x".repeat(1000)),
+    );
+    let e = m.events().last().unwrap();
+    assert!(e.detail.len() <= MAX_REASON_LEN && !e.detail.contains('\n'));
+    // Changing a recorded change breaks the chain.
+    let mut forged = m.events().to_vec();
+    forged[1].detail = "display.dpi 96->96".into();
+    assert!(verify_chain("computer-1", &forged).is_err());
+}
+
+#[test]
+fn refused_settings_changes_cannot_flood_the_log() {
+    let mut m = machine();
+    for i in 0..500 {
+        m.record_settings(i, "operator:op1", Err("loosens_hardening"), "x");
+    }
+    assert!(m.events().len() <= 20, "{} events", m.events().len());
+    assert!(m.suppressed_records() > 0);
+    verify_chain("computer-1", m.events()).unwrap();
+}
+
+#[test]
 fn token_minting_is_a_note_that_changes_nothing_else_and_is_bounded() {
     let mut m = machine();
     let (state, epoch) = (m.state(), m.epoch());
@@ -1144,6 +1194,19 @@ fn token_minting_is_a_note_that_changes_nothing_else_and_is_bounded() {
     assert!(m.events().len() <= 64 + 8 + 2);
     assert!(m.suppressed_records() > 0);
     verify_chain("computer-1", m.events()).unwrap();
+}
+
+#[test]
+fn takeover_timeouts_can_be_changed_and_must_stay_positive() {
+    let mut m = machine();
+    assert_eq!(m.timeouts(), (1_000, 10_000));
+    assert!(m.set_timeouts(0, 5).is_err());
+    assert!(m.set_timeouts(5, 0).is_err());
+    m.set_timeouts(200, 400).unwrap();
+    assert_eq!(m.timeouts(), (200, 400));
+    m.request_takeover(10, &p("alice"), "").unwrap();
+    // The shorter maximum applies to the takeover already running.
+    assert_eq!(m.tick(10 + 400), Some(Op::MaxDuration));
 }
 
 #[test]
@@ -1277,7 +1340,8 @@ fn device_events_are_bounded_like_the_other_notes() {
 #[test]
 fn op_tags_are_pinned_and_unique() {
     let mut tags: Vec<u8> = Op::ALL.iter().map(|o| o.tag()).collect();
-    assert_eq!(tags, (1..=18).collect::<Vec<u8>>());
+    tags.sort_unstable();
+    assert_eq!(tags, (1..=19).collect::<Vec<u8>>());
     tags.dedup();
-    assert_eq!(tags.len(), 18);
+    assert_eq!(tags.len(), 19);
 }

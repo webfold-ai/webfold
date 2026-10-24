@@ -5,8 +5,13 @@
 //! is skipped as it streams past and is never stored. Every length field is checked before any
 //! allocation depends on it.
 
+use crate::ext::{
+    parse_pointer, parse_view_request, TouchEvent, EXT_POINTER, EXT_POINTER_LEN, EXT_VIEW_REQUEST,
+    EXT_VIEW_REQUEST_LEN, MSG_EXT,
+};
 use crate::pixel::PixelFormat;
 use crate::types::{Rect, RfbError};
+use crate::view::ViewSpec;
 
 /// Client message type numbers (RFC 6143 section 7.5).
 pub const MSG_SET_PIXEL_FORMAT: u8 = 0;
@@ -20,6 +25,31 @@ pub const MSG_KEY_EVENT: u8 = 4;
 pub const MSG_POINTER_EVENT: u8 = 5;
 /// ClientCutText.
 pub const MSG_CLIENT_CUT_TEXT: u8 = 6;
+/// EnableContinuousUpdates.
+pub const MSG_ENABLE_CONTINUOUS_UPDATES: u8 = 150;
+/// SetDesktopSize.
+pub const MSG_SET_DESKTOP_SIZE: u8 = 251;
+
+/// Most screens a SetDesktopSize may list. Only one is ever accepted; the bound keeps the parser's
+/// buffer small.
+pub const MAX_SCREENS: usize = 8;
+
+/// One screen of a SetDesktopSize layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenSpec {
+    /// The screen's id.
+    pub id: u32,
+    /// Left edge.
+    pub x: u16,
+    /// Top edge.
+    pub y: u16,
+    /// Width.
+    pub w: u16,
+    /// Height.
+    pub h: u16,
+    /// Flags (ignored).
+    pub flags: u32,
+}
 
 /// Most encodings a client may list.
 pub const MAX_ENCODINGS: usize = 128;
@@ -62,6 +92,26 @@ pub enum ClientMsg {
         /// Declared length in bytes.
         len: u32,
     },
+    /// SetDesktopSize: the client asks for the desktop to be this size.
+    SetDesktopSize {
+        /// Requested width.
+        width: u16,
+        /// Requested height.
+        height: u16,
+        /// The layout (at most [`MAX_SCREENS`] entries).
+        screens: Vec<ScreenSpec>,
+    },
+    /// EnableContinuousUpdates: send updates for `rect` without waiting for requests.
+    EnableContinuousUpdates {
+        /// Turn it on or off.
+        enable: bool,
+        /// The area of interest.
+        rect: Rect,
+    },
+    /// Extension: the viewer sets its own view.
+    ViewRequest(ViewSpec),
+    /// Extension: a pointer, touch or pen event.
+    Touch(TouchEvent),
 }
 
 /// Incremental parser for the client message stream.
@@ -203,6 +253,85 @@ impl ClientParser {
                 self.skip = u64::from(len) - have as u64;
                 Ok(Some(ClientMsg::CutText { len }))
             }
+            MSG_ENABLE_CONTINUOUS_UPDATES => {
+                if self.buf.len() < 10 {
+                    return Ok(None);
+                }
+                let m = self.take(10);
+                Ok(Some(ClientMsg::EnableContinuousUpdates {
+                    enable: m[1] != 0,
+                    rect: Rect {
+                        x: u16::from_be_bytes([m[2], m[3]]),
+                        y: u16::from_be_bytes([m[4], m[5]]),
+                        w: u16::from_be_bytes([m[6], m[7]]),
+                        h: u16::from_be_bytes([m[8], m[9]]),
+                    },
+                }))
+            }
+            MSG_SET_DESKTOP_SIZE => {
+                if self.buf.len() < 8 {
+                    return Ok(None);
+                }
+                let n = usize::from(self.buf[6]);
+                if n > MAX_SCREENS {
+                    return Err(RfbError::Protocol(format!(
+                        "SetDesktopSize lists {n} screens (limit {MAX_SCREENS})"
+                    )));
+                }
+                let total = 8 + 16 * n;
+                if self.buf.len() < total {
+                    return Ok(None);
+                }
+                let m = self.take(total);
+                let u16_at = |o: usize| u16::from_be_bytes([m[o], m[o + 1]]);
+                let u32_at = |o: usize| u32::from_be_bytes([m[o], m[o + 1], m[o + 2], m[o + 3]]);
+                let screens = (0..n)
+                    .map(|i| {
+                        let o = 8 + 16 * i;
+                        ScreenSpec {
+                            id: u32_at(o),
+                            x: u16_at(o + 4),
+                            y: u16_at(o + 6),
+                            w: u16_at(o + 8),
+                            h: u16_at(o + 10),
+                            flags: u32_at(o + 12),
+                        }
+                    })
+                    .collect();
+                Ok(Some(ClientMsg::SetDesktopSize {
+                    width: u16_at(2),
+                    height: u16_at(4),
+                    screens,
+                }))
+            }
+            MSG_EXT => {
+                if self.buf.len() < 2 {
+                    return Ok(None);
+                }
+                let (want, kind) = match self.buf[1] {
+                    EXT_VIEW_REQUEST => (EXT_VIEW_REQUEST_LEN, EXT_VIEW_REQUEST),
+                    EXT_POINTER => (EXT_POINTER_LEN, EXT_POINTER),
+                    other => {
+                        return Err(RfbError::Protocol(format!(
+                            "unknown extension message {other}"
+                        )))
+                    }
+                };
+                if self.buf.len() < want {
+                    return Ok(None);
+                }
+                let m = self.take(want);
+                let bad = || RfbError::Protocol("malformed extension message".into());
+                if kind == EXT_VIEW_REQUEST {
+                    Ok(Some(ClientMsg::ViewRequest(
+                        parse_view_request(&m[2..]).ok_or_else(bad)?,
+                    )))
+                } else {
+                    Ok(Some(ClientMsg::Touch(
+                        parse_pointer(&m[2..]).ok_or_else(bad)?,
+                    )))
+                }
+            }
             other => Err(RfbError::Protocol(format!(
                 "unknown client message type {other}"
             ))),
@@ -328,11 +457,92 @@ mod tests {
         let mut p = ClientParser::new(16);
         p.push(&[2, 0, 0xff, 0xff]).unwrap();
         assert!(matches!(drain(&mut p), Err(RfbError::Protocol(_))));
-        for t in [1u8, 7, 8, 150, 248, 255] {
+        for t in [1u8, 7, 8, 149, 151, 248, 255] {
             let mut p = ClientParser::new(16);
             p.push(&[t, 0, 0, 0]).unwrap();
             assert!(drain(&mut p).is_err(), "type {t}");
         }
+    }
+
+    #[test]
+    fn desktop_size_continuous_updates_and_extension_messages_parse() {
+        let mut p = ClientParser::new(16);
+        // SetDesktopSize with one screen, fed a byte at a time.
+        let mut wire = vec![251, 0, 0x05, 0x00, 0x03, 0x20, 1, 0];
+        wire.extend(7u32.to_be_bytes());
+        wire.extend([0, 0, 0, 0, 0x05, 0x00, 0x03, 0x20]);
+        wire.extend(0u32.to_be_bytes());
+        wire.extend([150, 1, 0, 0, 0, 0, 0x05, 0, 0x03, 0x20]);
+        wire.extend(crate::ext::encode_view_request(&ViewSpec::IDENTITY));
+        wire.extend(crate::ext::encode_pointer(&TouchEvent {
+            kind: crate::ext::PointerKind::Touch,
+            phase: crate::ext::TouchPhase::Down,
+            contact: 2,
+            x: 9,
+            y: 10,
+            pressure: 11,
+            buttons: 0,
+        }));
+        let mut got = Vec::new();
+        for b in &wire {
+            p.push(&[*b]).unwrap();
+            got.extend(drain(&mut p).unwrap());
+        }
+        assert_eq!(got.len(), 4);
+        assert_eq!(
+            got[0],
+            ClientMsg::SetDesktopSize {
+                width: 1280,
+                height: 800,
+                screens: vec![ScreenSpec {
+                    id: 7,
+                    x: 0,
+                    y: 0,
+                    w: 1280,
+                    h: 800,
+                    flags: 0
+                }]
+            }
+        );
+        assert_eq!(
+            got[1],
+            ClientMsg::EnableContinuousUpdates {
+                enable: true,
+                rect: Rect {
+                    x: 0,
+                    y: 0,
+                    w: 1280,
+                    h: 800
+                }
+            }
+        );
+        assert_eq!(got[2], ClientMsg::ViewRequest(ViewSpec::IDENTITY));
+        assert!(matches!(got[3], ClientMsg::Touch(t) if t.x == 9 && t.contact == 2));
+        assert_eq!(p.buffered(), 0);
+    }
+
+    #[test]
+    fn hostile_desktop_size_and_extension_messages_are_refused_without_allocating() {
+        // More screens than the bound.
+        let mut p = ClientParser::new(16);
+        p.push(&[251, 0, 0, 1, 0, 1, 200, 0]).unwrap();
+        assert!(drain(&mut p).is_err());
+        // The largest legal SetDesktopSize fits the parser's bound.
+        let mut p = ClientParser::new(16);
+        let mut m = vec![251, 0, 0, 1, 0, 1, MAX_SCREENS as u8, 0];
+        m.extend(vec![0u8; 16 * MAX_SCREENS]);
+        p.push(&m).unwrap();
+        assert_eq!(drain(&mut p).unwrap().len(), 1);
+        const { assert!(8 + 16 * MAX_SCREENS <= MAX_MESSAGE_LEN) };
+        // An unknown extension subtype, and a malformed body.
+        let mut p = ClientParser::new(16);
+        p.push(&[MSG_EXT, 99]).unwrap();
+        assert!(drain(&mut p).is_err());
+        let mut p = ClientParser::new(16);
+        let mut bad = crate::ext::encode_view_request(&ViewSpec::IDENTITY);
+        bad[3] = 9;
+        p.push(&bad).unwrap();
+        assert!(drain(&mut p).is_err());
     }
 
     #[test]

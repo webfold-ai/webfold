@@ -52,9 +52,63 @@ Computer.
 | `max_token_ttl_secs` | 3600 | longest token lifetime; requests are clamped |
 | `max_computers`, `max_computers_per_tenant` | 32, 4 | admission |
 | `landlock` | `best_effort` | `off`, `best_effort`, `required` (refuse to start a workload without full enforcement) |
+| `backend` | `process` | isolation tier: `process`, `container` or `microvm` (sections below). The status says which one a Computer got: `isolation.tier` (`process`, `container`, `microvm`, `microvm-unjailed`) and `isolation.shared_kernel` |
+| `hardening` | see below | seccomp and cgroup policy of the process tier |
+| `container` | absent | required when `backend` is `container` |
+| `microvm` | absent | required when `backend` is `microvm` |
 | `max_fps` | 30 | update ceiling per stream |
 | `audit` | absent | durable, anchored audit (below). Absent: the audit is in memory and a restart loses it |
+| `warm_pool` | absent | ready, unclaimed desktops: `{"size": N, "max_idle_secs": 600}` (size 1 to `max_computers`, idle 1 to 86400). Served only to creates that use the default size and spec. See [latency-create.md](latency-create.md#pool-operator-knobs-and-sizing) |
 | `workloads` | `{}` | named presets: `{"name": {"program": "/abs/path", "args": [], "env": {}}}`; the only programs an API caller can start |
+
+### Backends
+
+```jsonc
+{ "backend": "process" }                       // default: Xvfb under Landlock, seccomp, cgroups (shared kernel)
+
+{ "backend": "container",                      // one OCI container per Computer; root + runc; see oci.md
+  "container": {
+    "base_dir": "/var/lib/computer-gateway/containers",   // 0700, one gateway per directory
+    "rootfs": { "bundle": { "path": "/var/lib/images/desktop", "digest": "sha256:..." } },
+    // development: { "host_closure": { "binaries": [{"host":"/usr/bin/Xvfb","dest":"/usr/bin/Xvfb"}, ...], "trees": [...] } }
+    "memory_mb": 1024, "pids": 256, "cpu_millis": 2000, "tmpfs_mb": 64,
+    "scratch": "tmpfs", "require_cgroup_limits": true,
+    "runtime": "/usr/bin/runc", "runtime_kind": "runc", "exec_wrapper": [], "allow_wx": false, "allow_memfd": false } }
+
+{ "backend": "microvm",                        // one Firecracker / Cloud Hypervisor VM per Computer; see microvm.md
+  "microvm": {
+    "base_dir": "/var/lib/computer-gateway/vms",
+    "vmm": "firecracker", "vmm_binary": "/usr/bin/firecracker",
+    "kernel": "/var/lib/vm/vmlinux", "rootfs": "/var/lib/vm/rootfs.ext4",
+    "jail": { "jailer": { "jailer": "/usr/bin/jailer", "exec_file": "/usr/bin/firecracker",
+                          "chroot_base": "/srv/jailer", "uid": 65500, "gid": 65500 } },   // or "unjailed" (development; status says so)
+    "vcpus": 2, "mem_mib": 2048 } }
+```
+
+Unknown fields are rejected; a missing section for the chosen backend is a start-up error, as are an unreachable runtime,
+a rootfs that cannot be built, or a jailer without root: the gateway does not fall back to a weaker tier. Not exposed
+through the config: the container egress allow-list (every container starts deny-all) and micro-VM tap networking
+(micro-VMs have no network device). The gateway code is identical over the three; `computer-gateway/tests/binary_backends.rs`
+starts the real binary over `process` and `container` (create, watch, take over, hand back, audit, delete, verify the sealed
+record) and `tests/backends.rs` runs the micro-VM tier against the strict fake VMM. A real Firecracker was not run here.
+
+### Hardening (process tier)
+
+| `hardening.` field | default | meaning |
+|---|---|---|
+| `seccomp` | `best_effort` | `off`, `best_effort`, `required` |
+| `seccomp_profile` | `desktop` | `desktop` (allows W+X mappings and `memfd_create`) or `strict` |
+| `cgroup` | `best_effort` | `off`, `best_effort`, `required` |
+| `cgroup_root` | absent | a delegated, process-free cgroup v2 directory to place Computers under |
+| `cgroup_memory_mb` / `cgroup_pids` / `cgroup_cpu_percent` | 4096 / 2048 / none | per-Computer ceilings; `0` means no limit |
+
+`landlock` (above) is the third control. A control set to `required` that the host cannot enforce makes
+`POST /v1/computers` answer **503** `{"error":"hardening_unavailable","gaps":[{"control":"seccomp","code":"seccomp_unavailable"}]}`
+before any process is started; `best_effort` starts the Computer and the status says what is missing:
+`enforcement.{landlock,seccomp,cgroup}.state` (`enforced`, `partial`, `unavailable`, `off`, `not_reported`),
+`enforcement.not_enforced[]` with stable codes, `enforcement.degraded`, and the kernel facts. A backend that does not
+report (the container tier applies its own controls) says `not_reported`, never `enforced`. `/metrics` carries
+the `computer_hardening_*` counters (`computer_hardening_computers_total`, `…_refused_total`, `…_degraded_total`).
 
 ### The `audit` section
 
@@ -104,8 +158,8 @@ Notes:
   `resolve_unix` would stop the workload from connecting to the X socket).
 * seccomp profile `desktop` allows write+execute mappings and `memfd_create` (JIT, Mesa, GTK and Chromium need
   them); `strict` is the `hosting-core` baseline unchanged. Both are default-allow: see "Denylist".
-* The gateway's JSON config exposes only `landlock` today. `seccomp` and `cgroup` take their defaults until
-  `computer-gateway` maps them (see "Gateway wiring").
+* The gateway's JSON config exposes `landlock` and the `hardening` section (seccomp, seccomp profile, cgroup mode,
+  root and limits).
 * `LocalConfig.probe` takes a `KernelProbe`. The default reads the real kernel; `FixedProbe` scripts a kernel
   (for example `FixedProbe::landlock_abi(3)` builds the policy a 6.2 kernel would get, and the host's kernel then
   enforces exactly that subset). That is how every ABI is exercised without owning every kernel.
@@ -152,20 +206,11 @@ not_enforced=landlock.truncate:landlock_abi_too_old,…"` (`warn` when degraded,
 `warn` with the codes. Alert on `computer_hardening_degraded_total` rising or a non-`enforced` state on a
 production host.
 
-### Gateway wiring (not done; the gateway was out of scope for this change)
+### Gateway wiring
 
-```rust
-// computer-gateway/src/app.rs, in status_json(), next to "hardening":
-"enforcement": s.enforcement.to_json(),
-// in metrics(), after `let mut text = state.metrics.render(&gauges);`:
-text.push_str(&computer_session::render_hardening_metrics());
-// in create(), before the generic `Ok(Err(e))` arm:
-Ok(Err(ManagerError::HardeningRefused(r))) => respond(StatusCode::SERVICE_UNAVAILABLE,
-    &json!({ "error": "hardening_unavailable",
-             "gaps": r.gaps.iter().map(|g| json!({ "control": g.control, "code": g.code.as_str() })).collect::<Vec<_>>() })),
-// config.rs: `seccomp: off|best_effort|required`, `seccomp_profile: desktop|strict`,
-// `cgroup: off|best_effort|required`, `cgroup_root`, limits; build Hardening from them in create().
-```
+Done: `hardening.*` in the config builds the `Hardening` of each Computer, `enforcement` is in the status JSON,
+the hardening counters are appended to `/metrics`, and a refusal is HTTP 503 `hardening_unavailable` (see the
+Backends and Hardening sections above).
 
 ### cgroup delegation
 
@@ -304,6 +349,30 @@ idle machine is faster), loopback WebSocket, 640x480, 200 samples, ZRLE.
 | token revoked → open stream closed | pushed on revoke (HTTP); timer path 0.94 s at the default 1 s interval | unchanged |
 | token expiry → stream closed | 55 ms after expiry | unchanged |
 | 5000 pointer events flooded at one stream | 54 injected, 4946 dropped, stream stayed up | unchanged |
+
+### Create latency and the warm pool (measured; method and caveats in [latency-create.md](latency-create.md))
+
+Release, 4 vCPU shared VM at load 7 to 10, n = 50, median ms:
+
+| measurement | median | p90 | note |
+|---|---|---|---|
+| cold create → first frame, container (runc) | 182 | 244 | was 164 before the work (median of three rounds); the container tier improved about a fifth |
+| cold create → first frame, process (Xvfb) | 115 | 140 | was 141 before; Xvfb without GLX is the largest cut (106 → 53 ms to first answer) |
+| warm claim, process, audit off / on | 1.1 / 46.6 | 4.0 / 62.5 | audit on is the durable first record, fsync-bound |
+| warm claim, container, audit off / on | 1.3 / 56.0 | 4.8 / 90.8 | a claim builds nothing |
+| gateway POST → first frame, cold / warm (release) | 102 / 39 | 120 / 45 | warm POST 10 ms, cold 75 ms |
+
+Sizing:
+
+| question | answer |
+|---|---|
+| refill rate per class | one member at a time: about 6 to 9 per second (process), 4 to 6 (container), at the cold rates above |
+| `size` | cover the burst between refills (a few seconds of peak creates); a pool of 2 kept up with 50 sequential claims here |
+| memory per ready member | 12 to 14 MiB for a fresh Xvfb; the container's init and runtime shim were not measured |
+| `cold_fallbacks` rising | the pool is empty when asked: raise `size` |
+| `poisoned` above zero | members failed their claim check (touched or dead); investigate, it should stay 0 |
+| `refill_failures` and `last_error` | the backend cannot make members; creation backs off one second between attempts |
+| `max_idle_secs` | an unused member is destroyed and replaced once per interval; the default of ten minutes costs one create per member per ten minutes |
 
 The old pipeline polled the X connection every 33 ms (the frame interval) while a viewer waited, so a change
 was shown after a delay that was uniform between 0 and 33 ms. Frame rates above 30 per second need

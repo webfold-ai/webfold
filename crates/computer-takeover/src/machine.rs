@@ -99,7 +99,8 @@ pub fn next_state(from: State, op: Op) -> Option<State> {
         | (_, AppInstalled)
         | (_, UrlOpened)
         | (_, StateCleared)
-        | (_, NetworkSet) => None,
+        | (_, NetworkSet)
+        | (_, SettingsChanged) => None,
         (AgentControl | Handback, RequestTakeover) => Some(HumanControl),
         (HumanControl, Release | ForceRevoke | IdleTimeout | MaxDuration) => Some(Handback),
         (Handback, AgentResume) => Some(AgentControl),
@@ -563,6 +564,82 @@ impl Takeover {
         } else {
             self.suppressed = self.suppressed.saturating_add(1);
         }
+    }
+
+    /// Records that a setting of the Computer was changed (`Ok`) or that a change was refused
+    /// (`Err(code)`, a stable code). `detail` names the fields with their old and new values and
+    /// never a secret. A note: it changes neither the state nor the epoch. An applied change is
+    /// always recorded (an operator-only act, bounded like token revocation); refusals are
+    /// rate-limited like any other refusal so a hostile caller cannot flood the log.
+    pub fn record_settings(
+        &mut self,
+        now: u64,
+        actor: &str,
+        outcome: Result<(), &'static str>,
+        detail: &str,
+    ) {
+        self.tick(now);
+        let detail: String = detail
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(MAX_REASON_LEN)
+            .collect();
+        match outcome {
+            Ok(()) => {
+                if self.log.len() < self.cfg.max_undrained_events.saturating_add(8) {
+                    self.append(
+                        Op::SettingsChanged,
+                        Outcome::Applied,
+                        self.state,
+                        actor,
+                        &detail,
+                    );
+                } else {
+                    self.suppressed = self.suppressed.saturating_add(1);
+                }
+            }
+            Err(code) => {
+                if self.noise_epoch != self.epoch {
+                    self.noise_epoch = self.epoch;
+                    self.noise_count = 0;
+                }
+                if self.noise_count < NOISE_PER_EPOCH
+                    && self.log.len() < self.cfg.max_undrained_events
+                {
+                    self.noise_count += 1;
+                    self.append(
+                        Op::SettingsChanged,
+                        Outcome::Denied(code.to_string()),
+                        self.state,
+                        actor,
+                        &detail,
+                    );
+                } else {
+                    self.suppressed = self.suppressed.saturating_add(1);
+                }
+            }
+        }
+    }
+
+    /// Changes the takeover timeouts for the rest of this Computer's life (milliseconds, both
+    /// positive). Deadlines are computed from the grant time, so a shorter maximum applies to a
+    /// takeover already running.
+    pub fn set_timeouts(
+        &mut self,
+        idle_timeout_ms: u64,
+        max_takeover_ms: u64,
+    ) -> Result<(), Refusal> {
+        if idle_timeout_ms == 0 || max_takeover_ms == 0 {
+            return Err(Refusal::InvalidInput("timeouts must be positive"));
+        }
+        self.cfg.idle_timeout_ms = idle_timeout_ms;
+        self.cfg.max_takeover_ms = max_takeover_ms;
+        Ok(())
+    }
+
+    /// The timeouts now in force: (idle, maximum takeover), milliseconds.
+    pub fn timeouts(&self) -> (u64, u64) {
+        (self.cfg.idle_timeout_ms, self.cfg.max_takeover_ms)
     }
 
     /// Records that a capability token was minted by `actor` (`detail` names the token id, scope

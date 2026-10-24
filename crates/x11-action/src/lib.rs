@@ -185,6 +185,19 @@ impl X11Bridge {
         Ok(format!("xtest:key-chord({})", names.join("+")))
     }
 
+    /// Focus by a left click on the middle of the element: what a person does when the toolkit
+    /// will not grant `grab_focus`.
+    fn click_center(&self, request: &HidRequest) -> Result<String, String> {
+        let (x, y) = request
+            .from
+            .ok_or_else(|| "focus target has no on-screen bounds".to_string())?
+            .center();
+        self.move_to(x, y)?;
+        self.fake(BUTTON_PRESS, BUTTON_LEFT, 0, 0)?;
+        self.fake(BUTTON_RELEASE, BUTTON_LEFT, 0, 0)?;
+        Ok(format!("xtest click at ({x}, {y}) to focus"))
+    }
+
     fn wheel(&self, request: &HidRequest) -> Result<String, String> {
         let (x, y) = request
             .from
@@ -264,6 +277,7 @@ impl X11Bridge {
             ActionKind::Key => self.key_chord(request.data.as_ref()),
             ActionKind::Scroll => self.wheel(request),
             ActionKind::Drag => self.drag(request),
+            ActionKind::Focus => self.click_center(request),
             other => Err(format!(
                 "{} is not an action this bridge synthesizes",
                 other.as_str()

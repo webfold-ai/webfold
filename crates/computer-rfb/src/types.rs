@@ -136,6 +136,14 @@ pub trait FrameSource: Send + 'static {
         Ok(Damage::Unknown)
     }
 
+    /// A counter that changes whenever the source's geometry changed since the previous call
+    /// (a resize). Must not block. A step that sees it change between its start and its end
+    /// discards what it captured: the pixels may belong to either geometry. Sources that never
+    /// resize leave the default.
+    fn epoch(&mut self) -> u64 {
+        0
+    }
+
     /// A descriptor that becomes readable when [`FrameSource::damage`] may have something new, or
     /// `None` for a source that has to be polled.
     ///
@@ -168,6 +176,14 @@ pub trait InputSink: Send + 'static {
     /// The pointer moved to `(x, y)` (already clamped to the framebuffer) with `buttons` held
     /// (bit 0 = left, 1 = middle, 2 = right, 3/4 = wheel up/down, 5/6 = wheel left/right).
     fn pointer(&mut self, buttons: u8, x: u16, y: u16) -> Result<(), SinkError>;
+
+    /// A pointer, touch or pen event from a viewer that speaks the extension, with `x, y`
+    /// already mapped to screen pixels (and clamped to the screen). The default refuses it: a sink
+    /// that has real touch support overrides this; one that drives a desktop pointer uses
+    /// [`crate::TouchToPointer`] to turn the event into [`InputSink::pointer`] calls.
+    fn touch(&mut self, _ev: crate::TouchEvent) -> Result<(), SinkError> {
+        Err(SinkError::Refused)
+    }
 
     /// The connection ended: release every key and button this sink holds down.
     fn release_all(&mut self);
@@ -230,6 +246,9 @@ impl FrameSource for Box<dyn FrameSource> {
     fn damage(&mut self) -> Result<Damage, SourceError> {
         (**self).damage()
     }
+    fn epoch(&mut self) -> u64 {
+        (**self).epoch()
+    }
     #[cfg(unix)]
     fn wake_fd(&self) -> Option<std::os::fd::OwnedFd> {
         (**self).wake_fd()
@@ -242,6 +261,9 @@ impl InputSink for Box<dyn InputSink> {
     }
     fn pointer(&mut self, buttons: u8, x: u16, y: u16) -> Result<(), SinkError> {
         (**self).pointer(buttons, x, y)
+    }
+    fn touch(&mut self, ev: crate::TouchEvent) -> Result<(), SinkError> {
+        (**self).touch(ev)
     }
     fn release_all(&mut self) {
         (**self).release_all()

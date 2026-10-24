@@ -22,6 +22,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::FileExt as _;
 use x11rb::connection::Connection;
 use x11rb::protocol::damage::{self, ConnectionExt as _};
+use x11rb::protocol::randr::{ConnectionExt as _, NotifyMask};
 use x11rb::protocol::shm::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 use x11rb::protocol::Event;
@@ -88,6 +89,12 @@ pub struct X11Frames {
     wake: OwnedFd,
     shm: Option<Shm>,
     policy: ShmPolicy,
+    /// Damage read off the connection and not yet handed out.
+    pending: Vec<Rect>,
+    /// More damage events arrived than are worth folding: the next answer is "everything".
+    overflowed: bool,
+    /// Counts `RRScreenChangeNotify` events: the screen geometry changed.
+    epoch: u64,
 }
 
 fn src_err(what: &str, e: impl std::fmt::Display) -> SourceError {
@@ -149,7 +156,17 @@ impl X11Frames {
             wake,
             shm: None,
             policy: opts.shm,
+            pending: Vec::new(),
+            overflowed: false,
+            epoch: 0,
         };
+        // Geometry changes (best effort: a server without RandR has fixed geometry).
+        if let Ok(c) = me
+            .conn
+            .randr_select_input(me.root, NotifyMask::SCREEN_CHANGE)
+        {
+            let _ = c.check();
+        }
         if opts.shm != ShmPolicy::Off {
             let (w, h) = {
                 let g = me
@@ -397,33 +414,60 @@ impl FrameSource for X11Frames {
     /// `grab` issued after this call, which is how callers use the answer.
     fn damage(&mut self) -> Result<Damage, SourceError> {
         let Some(id) = self.damage else {
+            // No hints, but a geometry change still has to be noticed.
+            self.drain_events()?;
             return Ok(Damage::Unknown);
         };
-        let mut rects = Vec::new();
+        self.drain_events()?;
+        if self.overflowed {
+            // Too many events to be worth folding: say "everything changed" and start over.
+            self.overflowed = false;
+            self.pending.clear();
+            let _ = self.conn.damage_subtract(id, x11rb::NONE, x11rb::NONE);
+            let _ = self.conn.flush();
+            return Ok(Damage::Unknown);
+        }
+        if self.pending.is_empty() {
+            return Ok(Damage::None);
+        }
+        let rects = std::mem::take(&mut self.pending);
+        // Re-arm: everything reported so far is accounted for. Damage that happens after this
+        // request produces events that the next call reads.
+        self.conn
+            .damage_subtract(id, x11rb::NONE, x11rb::NONE)
+            .map_err(|e| src_err("damage subtract", e))?;
+        self.conn.flush().map_err(|e| src_err("flush", e))?;
+        Ok(Damage::Rects(rects))
+    }
+
+    fn epoch(&mut self) -> u64 {
+        // A geometry change that arrived while a grab waited for its reply is queued by the
+        // connection; this finds it without blocking.
+        let _ = self.drain_events();
+        self.epoch
+    }
+}
+
+impl X11Frames {
+    /// Reads every event that is already waiting (never blocks) into `pending`/`epoch`.
+    fn drain_events(&mut self) -> Result<(), SourceError> {
         let mut seen = 0usize;
-        loop {
-            match self
-                .conn
-                .poll_for_event()
-                .map_err(|e| src_err("events", e))?
-            {
-                Some(Event::DamageNotify(ev)) => {
+        while let Some(ev) = self
+            .conn
+            .poll_for_event()
+            .map_err(|e| src_err("events", e))?
+        {
+            match ev {
+                Event::DamageNotify(ev) => {
                     seen += 1;
-                    if seen > MAX_EVENTS_PER_POLL {
-                        // Drop the rest of the backlog on the floor and say "everything changed".
-                        while self
-                            .conn
-                            .poll_for_event()
-                            .map_err(|e| src_err("events", e))?
-                            .is_some()
-                        {}
-                        let _ = self.conn.damage_subtract(id, x11rb::NONE, x11rb::NONE);
-                        let _ = self.conn.flush();
-                        return Ok(Damage::Unknown);
+                    if seen > MAX_EVENTS_PER_POLL || self.overflowed {
+                        // Drop the rest of the backlog on the floor.
+                        self.overflowed = true;
+                        continue;
                     }
                     let a = ev.area;
                     if a.x >= 0 && a.y >= 0 {
-                        rects.push(Rect {
+                        self.pending.push(Rect {
                             x: a.x as u16,
                             y: a.y as u16,
                             w: a.width,
@@ -433,22 +477,18 @@ impl FrameSource for X11Frames {
                         // Negative origin: clip to the screen by moving it to zero.
                         let w = (i32::from(a.width) + i32::from(a.x.min(0))).max(0) as u16;
                         let h = (i32::from(a.height) + i32::from(a.y.min(0))).max(0) as u16;
-                        rects.push(Rect { x: 0, y: 0, w, h });
+                        self.pending.push(Rect { x: 0, y: 0, w, h });
                     }
                 }
-                Some(_) => {}
-                None => break,
+                Event::RandrScreenChangeNotify(_) => {
+                    self.epoch = self.epoch.wrapping_add(1);
+                    // Whatever was pending belongs to the old geometry.
+                    self.pending.clear();
+                    self.overflowed = true;
+                }
+                _ => {}
             }
         }
-        if rects.is_empty() {
-            return Ok(Damage::None);
-        }
-        // Re-arm: everything reported so far is accounted for. Damage that happens after this
-        // request produces events that the next call reads.
-        self.conn
-            .damage_subtract(id, x11rb::NONE, x11rb::NONE)
-            .map_err(|e| src_err("damage subtract", e))?;
-        self.conn.flush().map_err(|e| src_err("flush", e))?;
-        Ok(Damage::Rects(rects))
+        Ok(())
     }
 }

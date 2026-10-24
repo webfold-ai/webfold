@@ -593,3 +593,301 @@ fn cloud_hypervisor_accepts_the_launch_arguments_and_stops_at_the_missing_hyperv
         assert!(!out.status.success());
     }
 }
+
+// ---- snapshot requests ---------------------------------------------------------------------------
+//
+// Firecracker v1.17.0 answered each of these (probed by hand and recorded here). Every one is a 400;
+// what is compared is the status and the *kind* of refusal, because the words differ.
+
+fn http_fault(sock: &Path, method: &str, path: &str, body: &str) -> (u16, String) {
+    let c = computer_microvm::host::api::ApiClient::new(sock, Duration::from_secs(5));
+    let v: Option<Value> = if body.is_empty() {
+        None
+    } else {
+        serde_json::from_str(body).ok()
+    };
+    let r = c.call(method, path, v.as_ref()).unwrap();
+    let fault = r.fault();
+    (r.status, fault)
+}
+
+fn kind(fault: &str) -> &'static str {
+    if fault.contains("deserializing the json body") {
+        "bad body"
+    } else if fault.contains("not supported before starting") {
+        "needs a started VM"
+    } else if fault.contains("not allowed after configuring") {
+        "not after configuring"
+    } else if fault.contains("Invalid request method and/or path") {
+        "no such route"
+    } else if fault.contains("Empty PUT request") {
+        "empty body"
+    } else if fault.starts_with("Load snapshot error") {
+        "load failed"
+    } else {
+        "other"
+    }
+}
+
+const SNAP_MEM: &str = r#""mem_backend":{"backend_type":"File","backend_path":"@M"}"#;
+
+fn snapshot_probes() -> Vec<(&'static str, &'static str, String)> {
+    let m = SNAP_MEM;
+    vec![
+        ("PUT", "/snapshot/load", r#"{"snapshot_path":"@S"}"#.into()),
+        ("PUT", "/snapshot/load", r#"{"mem_file_path":"@M"}"#.into()),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":"@S","mem_file_path":"@M",{m}}}"#),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            r#"{"snapshot_path":"@S","mem_backend":{"backend_type":"Bogus","backend_path":"@M"}}"#
+                .into(),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":"@S",{m},"surprise":1}}"#),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":"@S",{m},"resume_vm":"yes"}}"#),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":"@S",{m},"huge_pages":"Bogus"}}"#),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":"@S",{m},"vsock_override":{{}}}}"#),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":"@S",{m},"vsock_override":{{"uds_path":5}}}}"#),
+        ),
+        (
+            "PUT",
+            "/snapshot/load",
+            format!(r#"{{"snapshot_path":5,{m}}}"#),
+        ),
+        ("PUT", "/snapshot/load", "[]".into()),
+        ("PUT", "/snapshot/create", r#"{"snapshot_path":"a"}"#.into()),
+        (
+            "PUT",
+            "/snapshot/create",
+            r#"{"snapshot_path":"a","mem_file_path":"b","x":1}"#.into(),
+        ),
+        (
+            "PUT",
+            "/snapshot/create",
+            r#"{"snapshot_path":"a","mem_file_path":"b","snapshot_type":"Bogus"}"#.into(),
+        ),
+        (
+            "PUT",
+            "/snapshot/create",
+            r#"{"snapshot_path":"a","mem_file_path":"b"}"#.into(),
+        ),
+        (
+            "PUT",
+            "/snapshot/create",
+            r#"{"snapshot_path":"a","mem_file_path":"b","snapshot_type":"Full","sync_snapshot_files":false}"#
+                .into(),
+        ),
+        ("PATCH", "/vm", r#"{"state":"Paused"}"#.into()),
+        ("PATCH", "/vm", r#"{"state":"Resumed"}"#.into()),
+        ("PATCH", "/vm", r#"{"state":"Bogus"}"#.into()),
+        ("PATCH", "/vm", "{}".into()),
+        ("PATCH", "/vm", r#"{"state":"Paused","x":1}"#.into()),
+        ("GET", "/vm", String::new()),
+    ]
+}
+
+#[test]
+#[ignore = "needs COMPUTERS_FC_RELEASE_DIR"]
+fn the_fake_firecracker_answers_snapshot_requests_like_the_real_one() {
+    let d = tempfile::tempdir().unwrap();
+    let (st, mem) = (d.path().join("st.snap"), d.path().join("mem.snap"));
+    std::fs::write(&st, b"").unwrap();
+    std::fs::write(&mem, b"").unwrap();
+    let real_sock = d.path().join("real.sock");
+    let mut child = Command::new(firecracker())
+        .args(["--api-sock"])
+        .arg(&real_sock)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let fake_sock = d.path().join("fake.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&fake_sock).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let fake = Arc::new(FakeFirecracker::new(FakeFcOptions {
+        id: "t".into(),
+        kvm: false,
+    }));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (f2, s2) = (fake.clone(), stop.clone());
+    let server = std::thread::spawn(move || http::serve(&listener, &s2, &move |rq| f2.handle(&rq)));
+    for _ in 0..200 {
+        if real_sock.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let sub = |s: &str| {
+        s.replace("@S", &st.display().to_string())
+            .replace("@M", &mem.display().to_string())
+    };
+    let mut mismatches = Vec::new();
+    let probes = snapshot_probes();
+    for (m, p, b) in &probes {
+        let b = sub(b);
+        let (rs, rf) = http_fault(&real_sock, m, p, &b);
+        let (fs, ff) = http_fault(&fake_sock, m, p, &b);
+        if rs != fs || kind(&rf) != kind(&ff) {
+            mismatches.push(format!(
+                "{m} {p} {b}\n   real {rs} [{}] {rf}\n   fake {fs} [{}] {ff}",
+                kind(&rf),
+                kind(&ff)
+            ));
+        }
+    }
+    // Once a boot-specific resource is configured, a load is refused by both.
+    let cfgbody = r#"{"vcpu_count":1,"mem_size_mib":128}"#;
+    let load = sub(&format!(r#"{{"snapshot_path":"@S",{SNAP_MEM}}}"#));
+    http_call(&real_sock, "PUT", "/machine-config", cfgbody);
+    http_call(&fake_sock, "PUT", "/machine-config", cfgbody);
+    let (rs, rf) = http_fault(&real_sock, "PUT", "/snapshot/load", &load);
+    let (fs, ff) = http_fault(&fake_sock, "PUT", "/snapshot/load", &load);
+    if rs != fs || kind(&rf) != kind(&ff) {
+        mismatches.push(format!(
+            "load after machine-config: real {rs} [{rf}], fake {fs} [{ff}]"
+        ));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    server.join().unwrap();
+    eprintln!(
+        "REAL: {} snapshot probes compared, {} mismatches",
+        probes.len() + 1,
+        mismatches.len()
+    );
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+/// A load that is accepted for processing and then fails ends the real process. The fake says it
+/// would have exited.
+#[test]
+#[ignore = "needs COMPUTERS_FC_RELEASE_DIR"]
+fn a_snapshot_load_that_fails_ends_the_process_in_the_real_firecracker_and_the_fake() {
+    let d = tempfile::tempdir().unwrap();
+    let mem = d.path().join("mem.snap");
+    std::fs::write(&mem, b"").unwrap();
+    let empty = d.path().join("empty.snap");
+    std::fs::write(&empty, b"").unwrap();
+    let short = d.path().join("short.snap");
+    std::fs::write(&short, b"abc").unwrap();
+    let cases = [d.path().join("no-such-file.snap"), empty, short];
+    for (i, state) in cases.iter().enumerate() {
+        let body = format!(
+            r#"{{"snapshot_path":"{}","mem_backend":{{"backend_type":"File","backend_path":"{}"}}}}"#,
+            state.display(),
+            mem.display()
+        );
+        let sock = d.path().join(format!("real{i}.sock"));
+        let mut child = Command::new(firecracker())
+            .args(["--api-sock"])
+            .arg(&sock)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        for _ in 0..200 {
+            if sock.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let (rs, rf) = http_fault(&sock, "PUT", "/snapshot/load", &body);
+        let mut exited = false;
+        for _ in 0..100 {
+            if child.try_wait().unwrap().is_some() {
+                exited = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let fake = FakeFirecracker::new(FakeFcOptions {
+            id: "t".into(),
+            kvm: false,
+        });
+        let resp = fake.handle(&http::Request {
+            method: "PUT".into(),
+            path: "/snapshot/load".into(),
+            body: body.clone().into_bytes(),
+        });
+        let fake_exit = fake.exit.load(std::sync::atomic::Ordering::SeqCst);
+        eprintln!(
+            "REAL case {i}: real {rs} exited={exited} [{rf}]; fake {} exit={fake_exit}",
+            resp.status
+        );
+        assert_eq!(rs, resp.status, "case {i}");
+        assert!(exited, "case {i}: the real Firecracker ends the process");
+        assert!(fake_exit, "case {i}: and the fake says it would have");
+        assert!(rf.starts_with("Load snapshot error"), "{rf}");
+    }
+}
+
+/// The driver's own restore request, sent to the real Firecracker: the body is accepted (the real
+/// server gets as far as reading the state file) and a state file that is not a snapshot is
+/// refused with the load error, not with a complaint about the request. A valid snapshot needs a
+/// guest, which needs KVM: not exercised.
+#[test]
+#[ignore = "needs COMPUTERS_FC_RELEASE_DIR"]
+fn the_drivers_restore_request_reaches_the_real_firecrackers_snapshot_reader() {
+    use computer_microvm::host::jail::SnapshotFiles;
+    use computer_microvm::host::RestoreRequest;
+    let d = tempfile::tempdir().unwrap();
+    let state = d.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let cfg = {
+        let mut c = MicroVmConfig::new(d.path().join("base"), files(d.path()), JailMode::Unjailed);
+        c.timeouts.api_ready = Duration::from_secs(10);
+        c
+    };
+    let (st, mem) = (d.path().join("snap.state"), d.path().join("snap.mem"));
+    std::fs::write(&st, b"not a snapshot, but longer than a checksum").unwrap();
+    std::fs::write(&mem, b"memory").unwrap();
+    let files = SnapshotFiles {
+        state: st,
+        mem,
+        template_state_dir: d.path().join("tplvm"),
+    };
+    let drv = FirecrackerDriver::new(firecracker());
+    let err = drv
+        .restore(&RestoreRequest {
+            computer_id: "cmp_00000000000000000000000000000002",
+            cfg: &cfg,
+            state_dir: &state,
+            files: &files,
+            keyless_block: vec![0; 4096],
+        })
+        .err()
+        .expect("a state file that is not a snapshot must be refused");
+    let text = err.to_string();
+    eprintln!("REAL: restore of a bogus snapshot: {text}");
+    assert!(
+        text.contains("Load snapshot error"),
+        "the request itself was refused instead of the snapshot: {text}"
+    );
+    assert!(!text.contains("deserializing"), "{text}");
+}

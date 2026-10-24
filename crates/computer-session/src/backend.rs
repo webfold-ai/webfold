@@ -118,6 +118,11 @@ pub struct Hardening {
     pub extra_read_paths: Vec<PathBuf>,
     /// Extra read-only paths the workload may read and execute.
     pub extra_exec_paths: Vec<PathBuf>,
+    /// Directories in which the workload may create, use and remove files by name but not list
+    /// them (for example `/dev/shm`, which a Wayland compositor's `shm_open` needs). The directory
+    /// is shared by every Computer on the host, so a file is only as private as its random name:
+    /// grant this to Computers that run a compositor, not by default.
+    pub extra_shm_dirs: Vec<PathBuf>,
 }
 
 impl Default for Hardening {
@@ -128,8 +133,29 @@ impl Default for Hardening {
             cgroup: CgroupPolicy::default(),
             extra_read_paths: Vec::new(),
             extra_exec_paths: Vec::new(),
+            extra_shm_dirs: Vec::new(),
         }
     }
+}
+
+/// The window manager of a Computer's X display.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowManager {
+    /// None: a bare X server, where keyboard focus follows the pointer and no window is "active".
+    /// Applications that wait to be activated (Qt, Chromium, GTK 4) report no active window, which
+    /// refuses synthesized keys.
+    #[default]
+    None,
+    /// Openbox, started as the first workload of the Computer, inside the same hardening.
+    /// Honoured by `wm::WmBackend`; other backends ignore it.
+    Openbox,
+    /// Sway on the headless wlroots backend with software rendering: a native Wayland session
+    /// for applications that are pointed at it (`WAYLAND_DISPLAY=wayland-1`, `XDG_RUNTIME_DIR` =
+    /// `<home>/rt`; the Xvfb display stays up beside it). It is the first workload of the
+    /// Computer, so it runs inside the same hardening, plus write access by name to `/dev/shm`
+    /// (wlroots creates its shared-memory buffers there). Honoured by `wm::WmBackend`, which needs
+    /// the session root (`WmBackend::with_session_root`).
+    Sway,
 }
 
 /// What a Computer is.
@@ -157,6 +183,13 @@ pub struct ComputerSpec {
     /// The device preset (`pixel-6`, ...) for a mobile kind; `None` for a desktop. The preset
     /// fixes the screen; a caller never supplies a program or arguments for a mobile Computer.
     pub profile: Option<String>,
+    /// Settings beyond the fields above, applied on top of the defaults and of this spec's own
+    /// size, timeouts and cgroup limits (see [`crate::ComputerSettings::for_spec`]). Create-only
+    /// fields (the screen's allocation, which hardening fields are `adjustable`) can only be set
+    /// here.
+    pub settings: crate::settings::SettingsPatch,
+    /// The window manager (default none). Honoured by `wm::WmBackend`.
+    pub window_manager: WindowManager,
 }
 
 impl Default for ComputerSpec {
@@ -172,6 +205,8 @@ impl Default for ComputerSpec {
             a11y: false,
             kind: DeviceKind::Desktop,
             profile: None,
+            settings: crate::settings::SettingsPatch::default(),
+            window_manager: WindowManager::None,
         }
     }
 }
@@ -180,8 +215,8 @@ impl ComputerSpec {
     /// Bounds-checks a request.
     pub fn validate(&self) -> Result<(), BackendError> {
         let bad = |m: &str| Err(BackendError::Invalid(m.to_string()));
-        if !(320..=4096).contains(&self.width) || !(200..=4096).contains(&self.height) {
-            return bad("screen size must be between 320x200 and 4096x4096");
+        if !(160..=4096).contains(&self.width) || !(160..=4096).contains(&self.height) {
+            return bad("screen size must be between 160x160 and 4096x4096");
         }
         if self.max_lifetime.is_zero() || self.max_lifetime > Duration::from_secs(24 * 3600) {
             return bad("max_lifetime must be between 1 ms and 24 h");
@@ -200,6 +235,8 @@ impl ComputerSpec {
             }
             _ => {}
         }
+        crate::settings::ComputerSettings::for_spec(self)
+            .map_err(|e| BackendError::Invalid(format!("settings: {e}")))?;
         Ok(())
     }
 }
@@ -333,6 +370,30 @@ pub enum LandlockStatus {
     },
 }
 
+/// What the screen of a Computer is set to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Geometry {
+    /// Width in pixels.
+    pub width: u16,
+    /// Height in pixels.
+    pub height: u16,
+    /// Refresh rate in hertz.
+    pub refresh_hz: u16,
+    /// Resolution in dots per inch (physical size, `Xft.dpi`, the scale of workloads started later).
+    pub dpi: u16,
+}
+
+/// Changes the screen of a running Computer. Obtained from [`Instance::display_control`] and
+/// usable without access to the instance, so a resize never waits for (or holds) the Computer's
+/// lock.
+pub trait DisplayControl: Send + Sync {
+    /// Sets the screen. Either all of it is applied or the old geometry is still in force.
+    fn set_geometry(&self, g: Geometry) -> Result<(), BackendError>;
+
+    /// The screen as the display reports it now.
+    fn geometry(&self) -> Result<Geometry, BackendError>;
+}
+
 /// See [`Instance::terminator`].
 pub type Terminator = std::sync::Arc<dyn Fn() + Send + Sync>;
 
@@ -350,6 +411,27 @@ pub trait Instance: Send {
     /// X11 address and cookie, when the backend is X11-based (for in-process agent actuators).
     /// `None` for a mobile device.
     fn x11_addr(&self) -> Option<DisplayAddr>;
+
+    /// A handle that changes the screen at run time, when the backend can (the local backend can;
+    /// a backend that cannot says so with `None` and every display setting is refused as
+    /// unsupported).
+    fn display_control(&self) -> Option<std::sync::Arc<dyn DisplayControl>> {
+        None
+    }
+
+    /// Changes the cgroup limits of the Computer while it runs. The default refuses: a backend
+    /// without cgroup limits in force cannot honour a new limit and must not pretend to.
+    fn apply_cgroup_limits(
+        &mut self,
+        _limits: &crate::cgroup::CgroupLimits,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::Failed(
+            "no cgroup limits are in force for this Computer".into(),
+        ))
+    }
+
+    /// The resolution workloads started from now on should assume (their scale environment).
+    fn set_workload_dpi(&mut self, _dpi: u16) {}
 
     /// Address of the Computer's private accessibility bus (`unix:path=…`), when it has one.
     fn a11y_address(&self) -> Option<String> {
@@ -455,6 +537,18 @@ pub trait ComputerBackend: Send + Sync + 'static {
         id: &ComputerId,
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError>;
+
+    /// Creates a desktop for the warm pool. Same contract as [`ComputerBackend::create`]; the
+    /// separate entry lets a backend refuse to build a pool member the expensive way. The micro-VM
+    /// backend, for one, only ever restores a pool member from a snapshot: a booted guest left
+    /// idle is exactly what its pool does not do. The default is `create`.
+    fn create_pooled(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        self.create(id, spec)
+    }
 }
 
 #[cfg(test)]

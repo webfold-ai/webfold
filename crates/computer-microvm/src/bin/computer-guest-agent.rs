@@ -31,6 +31,7 @@ fn dev_mode(args: &[String]) -> ExitCode {
     let mut drop_to = None;
     let mut net_dir = PathBuf::from("/sys/class/net");
     let mut die_with_parent: Option<u32> = None;
+    let mut parked = false;
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned();
         match a.as_str() {
@@ -58,6 +59,8 @@ fn dev_mode(args: &[String]) -> ExitCode {
             }
             "--die-with-parent" => die_with_parent = val().and_then(|v| v.parse().ok()),
             "--no-reap" => {}
+            // Stand-in for restored memory: the guest starts parked (fake VMM only).
+            "--parked" => parked = true,
             _ => return usage(),
         }
     }
@@ -94,6 +97,7 @@ fn dev_mode(args: &[String]) -> ExitCode {
         can_power_off: true,
         max_conns: 32,
         display_range: 1000..=59000,
+        start_parked: parked,
     };
     let listener = match UnixListenerAdapter::bind(std::path::Path::new(&sock)) {
         Ok(l) => l,

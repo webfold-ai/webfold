@@ -17,7 +17,12 @@
 //!   the module writes `+memory +pids +cpu` for the ones it needs, which the kernel refuses
 //!   (`EBUSY`) while `<base>` itself contains processes: give the gateway an empty delegated
 //!   subtree (systemd: `Delegate=yes` on a slice the gateway is not inside, or a leaf cgroup for
-//!   the gateway beside it).
+//!   the gateway beside it). When `<base>` is a non-root cgroup that holds processes, the module
+//!   does not touch its controllers at all (enabling even the threaded `pids` controller there
+//!   makes every child "domain invalid", which refuses processes with `EOPNOTSUPP` in the forked
+//!   child) and reports `CgroupNotDelegated` for each wanted limit: `best_effort` runs without
+//!   cgroup limits, `required` refuses before any process exists. A created child whose
+//!   `cgroup.type` says "invalid" is removed and reported the same way.
 //! * **v1** (legacy, also the hybrid layout): one directory per controller under its own mount,
 //!   `memory.limit_in_bytes`, `pids.max`, `cpu.cfs_quota_us`. v1 has no "no internal process" rule,
 //!   so the gateway's own cgroup is used as the parent.
@@ -582,9 +587,33 @@ pub(crate) fn setup(
                 .map(|t| t.split_whitespace().map(str::to_string).collect())
                 .unwrap_or_default();
             let mut usable: Vec<Res> = Vec::new();
+            // The "no internal processes" rule. A non-root cgroup that holds processes cannot hand
+            // domain controllers (memory, cpu) to its children (EBUSY), and handing it only the
+            // threaded `pids` controller makes every child a "domain invalid" cgroup that refuses
+            // processes (EOPNOTSUPP at the `cgroup.procs` write, i.e. in the child, after the fork).
+            // So the controllers are not touched at all in that case: the reason is reported while
+            // there is still time to refuse or degrade. The root cgroup is exempt from the rule.
+            let populated = h.v2_mount.as_ref().is_some_and(|m| m != base)
+                && fs
+                    .read(&base.join("cgroup.procs"))
+                    .is_ok_and(|t| !t.trim().is_empty());
             for (res, _) in &chosen.serves {
                 if enabled.iter().any(|e| e == res.v2_name()) {
                     usable.push(*res);
+                    continue;
+                }
+                if populated {
+                    gaps.push(gap(
+                        *res,
+                        GapCode::CgroupNotDelegated,
+                        format!(
+                            "{} holds processes of its own (the gateway), and a cgroup v2 parent \
+                             with processes cannot delegate controllers (EBUSY, or children that \
+                             cannot take processes): use an empty delegated cgroup as the parent \
+                             (systemd: Delegate=yes on a slice the gateway is not inside)",
+                            base.display()
+                        ),
+                    ));
                     continue;
                 }
                 match fs.write(
@@ -605,6 +634,25 @@ pub(crate) fn setup(
             let dir = base.join(name);
             if let Err(e) = fs.mkdir(&dir) {
                 gaps.push(io_gap(first, &format!("creating {}", dir.display()), &e));
+                return unavailable(policy.mode, gaps);
+            }
+            // Whatever the parent's state, a child that cannot take a process is useless: the write
+            // would fail in the forked child. The kernel says so in `cgroup.type`.
+            if fs
+                .read(&dir.join("cgroup.type"))
+                .is_ok_and(|t| t.trim().contains("invalid"))
+            {
+                let _ = fs.rmdir(&dir);
+                gaps.push(gap(
+                    first,
+                    GapCode::CgroupNotDelegated,
+                    format!(
+                        "{} cannot hold processes (cgroup.type is \"domain invalid\": its parent \
+                         has processes and delegated a threaded controller); use an empty \
+                         delegated cgroup as the parent",
+                        dir.display()
+                    ),
+                ));
                 return unavailable(policy.mode, gaps);
             }
             dirs.push(dir.clone());
@@ -787,6 +835,88 @@ impl Cgroup {
     pub(crate) fn destroy(&self) {
         remove(self.fs.as_ref(), &self.dirs, self.layout);
     }
+
+    /// Changes the limits of the running cgroup from `old` to `new`: a resource with a value is
+    /// written (and read back, as at creation); one that had a value and now has none is set to
+    /// no limit. Either every write took or the error says which did not (earlier ones stay
+    /// written: the caller restores `old` by calling this again with the arguments swapped).
+    pub(crate) fn update_limits(
+        &self,
+        old: &CgroupLimits,
+        new: &CgroupLimits,
+    ) -> Result<(), String> {
+        let mut todo: Vec<(Setting, bool)> = settings(self.layout, new)
+            .into_iter()
+            .map(|s| (s, true))
+            .collect();
+        for (res, had, has) in [
+            (
+                Res::Memory,
+                old.memory_max_bytes.is_some(),
+                new.memory_max_bytes.is_some(),
+            ),
+            (Res::Pids, old.pids_max.is_some(), new.pids_max.is_some()),
+            (
+                Res::Cpu,
+                old.cpu_percent.is_some(),
+                new.cpu_percent.is_some(),
+            ),
+        ] {
+            if had && !has {
+                todo.extend(unlimited(self.layout, res).into_iter().map(|s| (s, false)));
+            }
+        }
+        let mut failures = Vec::new();
+        for (setting, check) in &todo {
+            let mut wrote = false;
+            for dir in &self.dirs {
+                let path = dir.join(setting.file);
+                if self.fs.read(&path).is_err() {
+                    continue; // this directory does not have the control file
+                }
+                let r = if *check {
+                    apply_one(self.fs.as_ref(), dir, setting).map_err(|g| g.detail)
+                } else {
+                    self.fs
+                        .write(&path, &setting.value)
+                        .map_err(|e| e.to_string())
+                };
+                match r {
+                    Ok(()) => wrote = true,
+                    Err(why) if !setting.optional => {
+                        failures.push(format!("{}: {why}", setting.file))
+                    }
+                    Err(_) => wrote = true,
+                }
+            }
+            if !wrote && !setting.optional {
+                failures.push(format!("{}: no such control file", setting.file));
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(failures.join("; "))
+        }
+    }
+}
+
+/// The settings that remove a resource's limit.
+fn unlimited(layout: Layout, res: Res) -> Vec<Setting> {
+    let one = |file, value: &str| Setting {
+        res,
+        file,
+        value: value.to_string(),
+        rounded: false,
+        optional: false,
+    };
+    match (layout, res) {
+        (Layout::V2, Res::Memory) => vec![one("memory.max", "max")],
+        (Layout::V1, Res::Memory) => vec![one("memory.limit_in_bytes", "-1")],
+        (_, Res::Pids) => vec![one("pids.max", "max")],
+        (Layout::V2, Res::Cpu) => vec![one("cpu.max", &format!("max {CPU_PERIOD_US}"))],
+        (Layout::V1, Res::Cpu) => vec![one("cpu.cfs_quota_us", "-1")],
+    }
 }
 
 fn pids_in(fs: &dyn CgFs, dirs: &[PathBuf]) -> Vec<u32> {
@@ -885,6 +1015,8 @@ mod tests {
         mkdir_fail: Mutex<Vec<(String, i32)>>,
         /// Files a new cgroup directory gets, by parent directory's subtree_control.
         v1: bool,
+        /// New cgroups report `cgroup.type` = "domain invalid".
+        invalid_children: std::sync::atomic::AtomicBool,
     }
 
     impl FakeFs {
@@ -966,6 +1098,12 @@ mod tests {
                 files.insert(p.join(f), v.to_string());
             };
             add("cgroup.procs", "");
+            if self
+                .invalid_children
+                .load(std::sync::atomic::Ordering::SeqCst)
+            {
+                add("cgroup.type", "domain invalid");
+            }
             if self.v1 {
                 let pstr = p.to_string_lossy();
                 if pstr.contains("/memory") {
@@ -1147,6 +1285,66 @@ mod tests {
     }
 
     #[test]
+    fn limits_can_be_changed_and_removed_on_a_running_cgroup_and_are_read_back() {
+        let f = v2_host("cpuset cpu io memory pids", "");
+        let s = run(&f, &policy(EnforceMode::Required, Some(250))).unwrap();
+        let cg = s.cgroup.unwrap();
+        let d = "/sys/fs/cgroup/gw.slice/computer-abc";
+        let was = CgroupLimits {
+            memory_max_bytes: Some(256 << 20),
+            pids_max: Some(64),
+            cpu_percent: Some(250),
+        };
+        // Tighten memory and pids, remove the cpu limit.
+        let now = CgroupLimits {
+            memory_max_bytes: Some(128 << 20),
+            pids_max: Some(32),
+            cpu_percent: None,
+        };
+        cg.update_limits(&was, &now).unwrap();
+        assert_eq!(
+            f.get(&format!("{d}/memory.max")).unwrap(),
+            (128u64 << 20).to_string()
+        );
+        assert_eq!(f.get(&format!("{d}/pids.max")).unwrap(), "32");
+        assert_eq!(f.get(&format!("{d}/cpu.max")).unwrap(), "max 100000");
+        // Put a limit back, drop the others.
+        let again = CgroupLimits {
+            memory_max_bytes: None,
+            pids_max: None,
+            cpu_percent: Some(50),
+        };
+        cg.update_limits(&now, &again).unwrap();
+        assert_eq!(f.get(&format!("{d}/memory.max")).unwrap(), "max");
+        assert_eq!(f.get(&format!("{d}/pids.max")).unwrap(), "max");
+        assert_eq!(f.get(&format!("{d}/cpu.max")).unwrap(), "50000 100000");
+    }
+
+    #[test]
+    fn a_limit_the_kernel_does_not_accept_is_an_error_not_a_claim() {
+        let f = v2_host("cpuset cpu io memory pids", "");
+        let s = run(&f, &policy(EnforceMode::Required, None)).unwrap();
+        let cg = s.cgroup.unwrap();
+        let d = "/sys/fs/cgroup/gw.slice/computer-abc";
+        // The control file disappears (a controller was disabled under us).
+        f.files
+            .lock()
+            .unwrap()
+            .remove(&PathBuf::from(format!("{d}/pids.max")));
+        let old = CgroupLimits {
+            memory_max_bytes: Some(256 << 20),
+            pids_max: Some(64),
+            cpu_percent: None,
+        };
+        let new = CgroupLimits {
+            pids_max: Some(10),
+            ..old
+        };
+        let e = cg.update_limits(&old, &new).unwrap_err();
+        assert!(e.contains("pids.max"), "{e}");
+    }
+
+    #[test]
     fn a_missing_cpu_controller_is_partial_under_best_effort_and_a_refusal_under_required() {
         let f = v2_host("memory pids", "memory pids");
         let s = run(&f, &policy(EnforceMode::BestEffort, Some(100))).unwrap();
@@ -1193,6 +1391,54 @@ mod tests {
             "{}",
             g.detail
         );
+        assert!(run(&f, &policy(EnforceMode::Required, None)).is_err());
+    }
+
+    #[test]
+    fn a_non_root_parent_with_processes_is_not_touched_and_both_modes_get_the_reason() {
+        let f = v2_host("memory pids", "");
+        f.put("/sys/fs/cgroup/gw.slice/cgroup.procs", "4242\n");
+        let s = run(&f, &policy(EnforceMode::BestEffort, None)).unwrap();
+        assert_eq!(s.report.state, EnforcementState::Unavailable);
+        assert!(s.cgroup.is_none());
+        assert!(!s.report.gaps.is_empty());
+        assert!(
+            s.report
+                .gaps
+                .iter()
+                .all(|g| g.code == GapCode::CgroupNotDelegated
+                    && g.detail.contains("holds processes"))
+        );
+        assert_eq!(
+            f.get("/sys/fs/cgroup/gw.slice/cgroup.subtree_control")
+                .as_deref(),
+            Some(""),
+            "no controller was enabled: that would have turned the children invalid"
+        );
+        assert!(!f
+            .dirs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|d| d.to_string_lossy().contains("computer-")));
+        assert!(run(&f, &policy(EnforceMode::Required, None)).is_err());
+    }
+
+    #[test]
+    fn a_child_the_kernel_marks_domain_invalid_is_removed_and_reported() {
+        let f = v2_host("memory pids", "memory pids");
+        f.put("/sys/fs/cgroup/gw.slice/cgroup.procs", "");
+        f.invalid_children
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let s = run(&f, &policy(EnforceMode::BestEffort, None)).unwrap();
+        assert_eq!(s.report.state, EnforcementState::Unavailable);
+        assert!(s.report.gaps[0].detail.contains("domain invalid"));
+        assert!(!f
+            .dirs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|d| d.to_string_lossy().contains("computer-")));
         assert!(run(&f, &policy(EnforceMode::Required, None)).is_err());
     }
 

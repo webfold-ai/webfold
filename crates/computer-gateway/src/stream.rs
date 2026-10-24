@@ -16,12 +16,14 @@ use crate::app::{err, fetch, prelude, unauthorized, AppState, Peer, StreamQuery}
 use crate::config::Bucket;
 use crate::limits::{Denied, TokenBucket};
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Extension, Path, Query, State};
+use axum::extract::{Extension, Path, Query, RawQuery, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use computer_rfb::trace::{mark, Hop};
-use computer_rfb::{serve, InputSink, RfbConfig, SinkError};
-use computer_session::{Computer, InputError, Scope, Verified};
+use computer_rfb::{
+    serve_with, InputSink, RfbConfig, ServeOptions, SinkError, TouchEvent, ViewSpec,
+};
+use computer_session::{Computer, ComputerSettings, InputError, Scope, Verified};
 use futures_util::{SinkExt, StreamExt};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -42,6 +44,7 @@ pub async fn handler(
     headers: HeaderMap,
     Path(id): Path<String>,
     Query(q): Query<StreamQuery>,
+    RawQuery(raw_query): RawQuery,
     ws: WebSocketUpgrade,
 ) -> Response {
     let ctx = match prelude(&state, peer, &headers, true) {
@@ -76,7 +79,25 @@ pub async fn handler(
             return unauthorized(&state);
         }
     };
-    let guard = match state.streams.acquire(&ctx.tenant, computer.id()) {
+    // The view this viewer asks for in its URL; the Computer's settings say whether it may.
+    let live_settings = computer.settings();
+    let own_view = match crate::viewport::view_from_query(raw_query.as_deref()) {
+        Ok(v) => v,
+        Err(why) => {
+            return crate::settings::respond(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({ "error": "bad_view", "detail": why }),
+            )
+        }
+    };
+    if own_view.is_some() && !live_settings.viewport.allow_view_requests {
+        return err(StatusCode::FORBIDDEN, "view_requests_disabled");
+    }
+    let guard = match state.streams.acquire_limited(
+        &ctx.tenant,
+        computer.id(),
+        usize::from(live_settings.limits.max_streams),
+    ) {
         Ok(g) => g,
         Err(d) => {
             state
@@ -108,7 +129,7 @@ pub async fn handler(
             {
                 crate::mobile::touch_bridge(socket, st, computer, verified, revoked).await;
             } else {
-                bridge(socket, st, computer, verified, revoked).await;
+                bridge(socket, st, computer, verified, revoked, own_view).await;
             }
             drop(guard);
         })
@@ -120,6 +141,8 @@ pub struct GatedSink {
     token: Verified,
     bucket: TokenBucket,
     state: Arc<AppState>,
+    /// The Computer's settings as they change: the input rate and whether touch is accepted.
+    live: Option<tokio::sync::watch::Receiver<Arc<ComputerSettings>>>,
 }
 
 impl GatedSink {
@@ -130,13 +153,40 @@ impl GatedSink {
             token,
             bucket: TokenBucket::new(rate, Instant::now()),
             state,
+            live: None,
         }
+    }
+
+    /// Follows the Computer's settings for the input rate and touch policy.
+    pub fn follow(mut self, live: tokio::sync::watch::Receiver<Arc<ComputerSettings>>) -> Self {
+        self.live = Some(live);
+        self
+    }
+
+    /// Picks up a changed input rate.
+    fn retune(&mut self) {
+        if let Some(l) = &self.live {
+            let s = l.borrow();
+            let want = Bucket {
+                per_second: f64::from(s.input.rate_per_second),
+                burst: f64::from(s.input.rate_burst),
+            };
+            let have = self.bucket.config();
+            if (have.per_second, have.burst) != (want.per_second, want.burst) {
+                self.bucket.reconfigure(want);
+            }
+        }
+    }
+
+    fn touch_allowed(&self) -> bool {
+        self.live.as_ref().is_none_or(|l| l.borrow().input.touch)
     }
 
     fn gate(
         &mut self,
         f: impl FnOnce(&mut dyn InputSink) -> Result<(), SinkError>,
     ) -> Result<(), SinkError> {
+        self.retune();
         if !self.bucket.allow(Instant::now()) {
             self.state
                 .metrics
@@ -162,6 +212,14 @@ impl InputSink for GatedSink {
 
     fn pointer(&mut self, buttons: u8, x: u16, y: u16) -> Result<(), SinkError> {
         self.gate(|s| s.pointer(buttons, x, y))
+    }
+
+    fn touch(&mut self, ev: TouchEvent) -> Result<(), SinkError> {
+        if !self.touch_allowed() {
+            // Counted and dropped like any refused input; nothing reaches the desktop.
+            return Err(SinkError::Refused);
+        }
+        self.gate(|s| s.touch(ev))
     }
 
     fn release_all(&mut self) {
@@ -194,6 +252,7 @@ async fn bridge(
     computer: Computer,
     token: Verified,
     mut revoked: tokio::sync::watch::Receiver<u64>,
+    own_view: Option<ViewSpec>,
 ) {
     let cfg = &state.cfg;
     let write_timeout = Duration::from_secs(10);
@@ -203,22 +262,51 @@ async fn bridge(
         _ => return,
     };
     let (rfb_end, bridge_end) = duplex(256 * 1024);
+    // The Computer's live settings: input rate, touch, tuning, view and resize all follow them.
+    let live = state.live.attach(&computer);
+    let (viewer, view_rx) = crate::viewport::register_viewer(&state, &computer, &token, own_view);
+    let settings_now = live.settings.borrow().clone();
     let sink = GatedSink::new(
         computer.clone(),
         token.clone(),
-        cfg.rate_input,
+        crate::config::Bucket {
+            per_second: f64::from(settings_now.input.rate_per_second),
+            burst: f64::from(settings_now.input.rate_burst),
+        },
         state.clone(),
-    );
+    )
+    .follow(live.settings.clone());
     let rfb_cfg = RfbConfig {
         name: "Computer".into(),
         // Liveness is judged by this bridge from WebSocket traffic (pongs count). A viewer of a
         // static desktop sends no RFB bytes at all, and must not be dropped for that.
         idle_timeout: Duration::from_secs(24 * 3600),
-        max_fps: cfg.max_fps,
+        max_fps: u32::from(settings_now.stream.max_fps),
+        burst: u32::from(settings_now.stream.burst),
         max_cut_text: 64 * 1024,
         ..RfbConfig::default()
     };
-    let mut rfb = tokio::spawn(serve(rfb_end, frames, sink, rfb_cfg));
+    let viewer_id = viewer.id;
+    let computer_id = computer.id().as_str().to_string();
+    let st2 = state.clone();
+    let first_view = *view_rx.borrow();
+    let opts = ServeOptions {
+        viewer: viewer_id,
+        control: Some(Arc::new(crate::viewport::ViewerControl::new(
+            state.clone(),
+            computer.clone(),
+            token.clone(),
+            live.ledger.clone(),
+        ))),
+        tuning: Some(live.tuning.clone()),
+        view: first_view,
+        view_updates: Some(view_rx),
+        allow_view_requests: true,
+        on_view: Some(Arc::new(move |v| {
+            crate::viewport::note_own_view(&st2, &computer_id, viewer_id, v);
+        })),
+    };
+    let mut rfb = tokio::spawn(serve_with(rfb_end, frames, sink, rfb_cfg, opts));
     let (mut ws_tx, mut ws_rx) = socket.split();
     let (mut from_rfb, mut to_rfb) = tokio::io::split(bridge_end);
 
@@ -261,8 +349,7 @@ async fn bridge(
     let mut buf = vec![0u8; 128 * 1024];
     let mut tick = tokio::time::interval(Duration::from_millis(cfg.reauth_interval_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let idle = Duration::from_millis(cfg.stream_idle_timeout_ms);
-    let ping_every = Duration::from_millis(cfg.ping_interval_ms);
+    let live_settings = live.settings.clone();
     let mut last_ping = Instant::now();
     let max_chunk = cfg.max_ws_frame_bytes;
     let mut watching = true;
@@ -314,6 +401,14 @@ async fn bridge(
                 let quiet_ms = u64::try_from(epoch.elapsed().as_millis())
                     .unwrap_or(u64::MAX)
                     .saturating_sub(last_rx_ms.load(Ordering::Relaxed));
+                // Both follow the Computer's settings, so a change applies at the next tick.
+                let (idle, ping_every) = {
+                    let s = live_settings.borrow();
+                    (
+                        Duration::from_millis(u64::from(s.stream.idle_timeout_ms)),
+                        Duration::from_millis(u64::from(s.stream.ping_interval_ms)),
+                    )
+                };
                 if Duration::from_millis(quiet_ms) > idle {
                     state.metrics.streams_closed_idle.fetch_add(1, Ordering::Relaxed);
                     let _ = tokio::time::timeout(write_timeout, ws_tx.send(close(CLOSE_AWAY, "idle"))).await;
@@ -329,5 +424,6 @@ async fn bridge(
     }
     inbound.abort();
     rfb.abort();
+    drop(viewer);
     let _ = tokio::time::timeout(Duration::from_secs(1), ws_tx.close()).await;
 }

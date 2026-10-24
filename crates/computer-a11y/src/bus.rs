@@ -359,6 +359,12 @@ impl A11yBus {
         // 3. Start and confirm the registry. Activation is the supported way to start it.
         self.activate_registry(cfg, deadline)?;
 
+        // 4. The launcher owns org.a11y.Bus on the session bus only a moment after the accessibility
+        //    bus socket exists. Toolkits that look the address up through the session bus ask once at
+        //    start-up, so the Computer is not handed out before the name is owned. (This does not cure
+        //    Qt 5 on Wayland, which still misses the bus about half of the time; see docs.)
+        self.wait_session_name(cfg, "org.a11y.Bus", deadline)?;
+
         // Defence in depth: the directory is 0700 already.
         for s in [session_sock, a11y_sock] {
             let _ = fs::set_permissions(s, fs::Permissions::from_mode(0o600));
@@ -457,6 +463,45 @@ impl A11yBus {
         }
     }
 
+    fn wait_session_name(
+        &mut self,
+        cfg: &A11yConfig,
+        name: &str,
+        deadline: Instant,
+    ) -> Result<(), A11yError> {
+        loop {
+            let out = Command::new(&cfg.dbus_send)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .arg(format!("--bus={}", self.session_address))
+                .arg("--print-reply")
+                .arg("--dest=org.freedesktop.DBus")
+                .arg("/org/freedesktop/DBus")
+                .arg("org.freedesktop.DBus.NameHasOwner")
+                .arg(format!("string:{name}"))
+                .stdin(Stdio::null())
+                .output();
+            let last = match out {
+                Ok(o) if o.status.success() => {
+                    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+                    if text.contains("boolean true") {
+                        return Ok(());
+                    }
+                    text.trim().to_string()
+                }
+                Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
+                Err(e) => e.to_string(),
+            };
+            if Instant::now() >= deadline {
+                return Err(A11yError::Start(format!(
+                    "{name} was not registered on the session bus ({last}): {}",
+                    self.log_tail()
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     fn log_tail(&self) -> String {
         let text = fs::read_to_string(self.dir.join("log")).unwrap_or_default();
         let text = text.trim();
@@ -488,8 +533,8 @@ impl A11yBus {
         &self.session_address
     }
 
-    /// The accessibility bus address (`unix:path=…`): the workload's `AT_SPI_BUS_ADDRESS`, and
-    /// what the host-side perception connects to.
+    /// The accessibility bus address (`unix:path=…`): what the host-side perception connects to,
+    /// and what the embedder publishes as the display's `AT_SPI_BUS` root property.
     pub fn a11y_address(&self) -> &str {
         &self.a11y_address
     }
@@ -499,7 +544,10 @@ impl A11yBus {
         &self.dir
     }
 
-    /// The environment a workload needs to use this bus (and no other). A caller that also has a
+    /// The environment a workload needs to use this bus (and no other). `AT_SPI_BUS_ADDRESS` is
+    /// deliberately absent: with it set, Qt 6 connects synchronously, skips the session bus and
+    /// never registers with the registry (measured, Qt 6.4); toolkits find the bus through the
+    /// session bus's `org.a11y.Bus` and the display's `AT_SPI_BUS` property instead. A caller that also has a
     /// way to set `DBUS_SESSION_BUS_ADDRESS` itself must drop its own values.
     pub fn workload_env(&self) -> Vec<(String, String)> {
         vec![
@@ -507,7 +555,6 @@ impl A11yBus {
                 "DBUS_SESSION_BUS_ADDRESS".into(),
                 self.session_address.clone(),
             ),
-            ("AT_SPI_BUS_ADDRESS".into(), self.a11y_address.clone()),
             ("GNOME_ACCESSIBILITY".into(), "1".into()),
             ("NO_AT_BRIDGE".into(), "0".into()),
             ("QT_ACCESSIBILITY".into(), "1".into()),

@@ -81,6 +81,17 @@ pub(crate) fn install(cmd: &mut Command, policy: ChildPolicy) {
     // it does not touch locks held by other threads of the parent.
     unsafe {
         cmd.pre_exec(move || {
+            // The most descriptors the parent could hold, read before the rlimits below lower it
+            // (only the fallback for kernels without `close_range` needs it).
+            let mut nofile = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            let fd_limit = if libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut nofile) == 0 {
+                nofile.rlim_cur.min(1 << 20)
+            } else {
+                1 << 16
+            };
             if let Some(files) = &cgroup_procs {
                 for f in files.iter() {
                     // "0" means "the writing process". One write(2): cgroup files take a whole value.
@@ -118,9 +129,24 @@ pub(crate) fn install(cmd: &mut Command, policy: ChildPolicy) {
                 filters.install()?;
             }
             // CLOSE_RANGE_CLOEXEC (1 << 2): mark, rather than close, so std's own exec-error pipe
-            // keeps working until the exec happens.
+            // keeps working until the exec happens. `close_range` is Linux 5.9 and its CLOEXEC flag
+            // 5.11: on older kernels (Ubuntu 20.04's 5.4, RHEL 8's 4.18) it fails with ENOSYS or
+            // EINVAL and every descriptor up to the limit the parent could have opened is marked one
+            // by one (found by running the hardening tests on a 5.4 kernel in the kernel lab: every
+            // spawn failed with ENOSYS).
             if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 4u32) != 0 {
-                return Err(io::Error::last_os_error());
+                match io::Error::last_os_error().raw_os_error() {
+                    Some(libc::ENOSYS | libc::EINVAL) => {
+                        let limit = libc::c_int::try_from(fd_limit).unwrap_or(libc::c_int::MAX);
+                        let mut fd: libc::c_int = 3;
+                        while fd < limit {
+                            // EBADF for a descriptor that is not open is the normal case.
+                            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                            fd += 1;
+                        }
+                    }
+                    _ => return Err(io::Error::last_os_error()),
+                }
             }
             Ok(())
         });

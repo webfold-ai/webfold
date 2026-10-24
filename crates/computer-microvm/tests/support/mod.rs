@@ -51,6 +51,18 @@ pub fn dev_caps() -> u32 {
     Caps::DISPLAY | Caps::INPUT | Caps::EXEC | Caps::SHUTDOWN | Caps::NO_NETWORK
 }
 
+pub fn test_timeouts() -> Timeouts {
+    Timeouts {
+        api_ready: Duration::from_secs(5),
+        api_request: Duration::from_secs(5),
+        boot: Duration::from_secs(30),
+        guest_io: Duration::from_secs(3),
+        shutdown_grace: Duration::from_secs(3),
+        heartbeat: Duration::from_millis(100),
+        max_missed_heartbeats: 3,
+    }
+}
+
 pub fn write_wrapper(dir: &Path, extra_env: &[(&str, &str)], fault: &Path, kind: &str) -> PathBuf {
     let p = dir.join(format!("fake-{kind}.sh"));
     let mut s = String::from("#!/bin/sh\n");
@@ -99,15 +111,7 @@ impl Rig {
         let image = GuestImage::new(dir.path().join("vmlinux"), dir.path().join("rootfs.ext4"));
         let mut cfg = MicroVmConfig::new(&base, image, JailMode::Unjailed);
         cfg.required_caps = dev_caps();
-        cfg.timeouts = Timeouts {
-            api_ready: Duration::from_secs(5),
-            api_request: Duration::from_secs(5),
-            boot: Duration::from_secs(30),
-            guest_io: Duration::from_secs(3),
-            shutdown_grace: Duration::from_secs(3),
-            heartbeat: Duration::from_millis(100),
-            max_missed_heartbeats: 3,
-        };
+        cfg.timeouts = test_timeouts();
         tweak(&mut cfg);
         let driver: Arc<dyn computer_microvm::host::VmmDriver> = if kind == "cloud-hypervisor" {
             Arc::new(CloudHypervisorDriver::new(&wrapper))

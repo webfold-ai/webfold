@@ -16,6 +16,7 @@
 
 pub mod client;
 mod diff;
+pub mod ext;
 mod pace;
 mod pixel;
 mod proto;
@@ -23,12 +24,18 @@ mod region;
 mod server;
 pub mod trace;
 mod types;
+pub mod view;
 mod zrle;
 #[cfg(test)]
 mod zrle_reference;
 
+pub use ext::{
+    DesktopControl, PointerKind, ResizeDenied, ServeOptions, StreamTuning, TouchEvent, TouchPhase,
+    TouchToPointer, ENC_EXT,
+};
 pub use pixel::PixelFormat;
-pub use proto::{ClientMsg, ClientParser, MAX_ENCODINGS, MAX_MESSAGE_LEN};
-pub use server::{serve, RfbConfig, SessionStats};
+pub use proto::{ClientMsg, ClientParser, ScreenSpec, MAX_ENCODINGS, MAX_MESSAGE_LEN, MAX_SCREENS};
+pub use server::{serve, serve_with, RfbConfig, SessionStats};
 pub use types::{Damage, FrameSource, InputSink, Rect, RfbError, SinkError, SourceError};
+pub use view::{Rotation, ViewError, ViewSpec, ViewTransform};
 pub use zrle::{decode_tiles, ZrleEncoder, TILE};

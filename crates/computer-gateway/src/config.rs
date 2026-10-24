@@ -194,6 +194,14 @@ pub struct GatewayConfig {
     pub audit: Option<AuditConfig>,
     /// Warm pool of ready desktops (optional).
     pub warm_pool: Option<WarmPoolConfig>,
+    /// Isolation tier: `process` (default), `container` or `microvm`.
+    pub backend: crate::backends::BackendKind,
+    /// The `container` backend's settings (required when `backend` is `container`).
+    pub container: Option<crate::backends::ContainerSection>,
+    /// The `microvm` backend's settings (required when `backend` is `microvm`).
+    pub microvm: Option<crate::backends::MicrovmSection>,
+    /// seccomp and cgroup policy of the process tier.
+    pub hardening: crate::backends::HardeningSection,
     /// Where to listen.
     pub listen: SocketAddr,
     /// Directory for per-Computer session directories (created 0700).
@@ -258,6 +266,12 @@ pub struct GatewayConfig {
     pub workloads: HashMap<String, WorkloadPreset>,
     /// Frames per second ceiling for each stream.
     pub max_fps: u32,
+    /// Settings every new Computer starts with, beneath what its creator asks for: the JSON form of
+    /// `PATCH …/settings` plus the create-only `display.max_width`, `display.max_height` and
+    /// `adjustable` (see `docs/computers/settings.md`). Checked when the configuration loads.
+    pub computer_defaults: Option<serde_json::Value>,
+    /// Headless exec (the WASM tier): off unless `[exec] enabled` is set.
+    pub exec: Option<crate::exec::ExecSection>,
 }
 
 impl Default for Bucket {
@@ -314,8 +328,14 @@ impl Default for GatewayConfig {
             landlock: "best_effort".into(),
             workloads: HashMap::new(),
             max_fps: 30,
+            computer_defaults: None,
+            exec: None,
             audit: None,
             warm_pool: None,
+            backend: crate::backends::BackendKind::default(),
+            container: None,
+            microvm: None,
+            hardening: crate::backends::HardeningSection::default(),
         }
     }
 }
@@ -505,6 +525,11 @@ impl GatewayConfig {
             if w.max_idle_secs == 0 || w.max_idle_secs > 86_400 {
                 return bad("warm_pool.max_idle_secs must be 1..=86400");
             }
+        }
+        crate::backends::validate(self)?;
+        if let Some(d) = &self.computer_defaults {
+            crate::settings::spec_settings(self, Some(d))
+                .map_err(|e| format!("config: computer_defaults: {e}"))?;
         }
         Ok(())
     }

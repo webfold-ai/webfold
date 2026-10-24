@@ -98,6 +98,13 @@ impl<B: ComputerBackend> ComputerBackend for A11yBackend<B> {
         // On failure `inner` is dropped, which destroys the desktop it just started.
         let bus = A11yBus::start(&self.cfg, id.as_str())
             .map_err(|e| BackendError::Failed(format!("accessibility bus: {e}")))?;
+        // Publish the bus address on the display, as a desktop session does. Qt 5 reads it
+        // synchronously at start-up; without it an application that starts quickly never
+        // registers (see docs/computers/a11y.md, "Toolkits").
+        if let Some(addr) = inner.x11_addr() {
+            addr.set_root_property("AT_SPI_BUS", bus.a11y_address())
+                .map_err(|e| BackendError::Failed(format!("AT_SPI_BUS on the display: {e}")))?;
+        }
         Ok(Box::new(A11yInstance { inner, bus }))
     }
 }
@@ -240,6 +247,99 @@ async fn run_gated(
             ),
             "re-observe before acting again",
         )),
+    }
+}
+
+/// The window manager's answer about which window is active, read from the Computer's display.
+/// Hand it to `DesktopSession::with_active_window`; see [`atspi_perception::ActiveWindow`] for
+/// when it is consulted.
+#[derive(Clone, Debug)]
+pub struct X11ActiveWindow {
+    display: DisplayAddr,
+}
+
+impl X11ActiveWindow {
+    /// For the display of one Computer (`Computer::x11_addr`).
+    pub fn new(display: DisplayAddr) -> Self {
+        Self { display }
+    }
+}
+
+impl atspi_perception::ActiveWindow for X11ActiveWindow {
+    fn active_window(&self) -> Option<atspi_perception::ActiveWindowInfo> {
+        let w = self.display.active_window().ok()??;
+        Some(atspi_perception::ActiveWindowInfo {
+            pid: w.pid,
+            title: w.title,
+        })
+    }
+}
+
+/// The focused window of a Computer's Sway, read over its IPC socket (the i3 protocol:
+/// `GET_TREE`). The Wayland counterpart of [`X11ActiveWindow`].
+#[derive(Clone, Debug)]
+pub struct SwayActiveWindow {
+    runtime_dir: std::path::PathBuf,
+}
+
+impl SwayActiveWindow {
+    /// For the Sway whose runtime directory is `runtime_dir` (`wm::wayland_runtime_dir`).
+    pub fn new(runtime_dir: std::path::PathBuf) -> Self {
+        Self { runtime_dir }
+    }
+
+    fn query(&self) -> Option<serde_json::Value> {
+        use std::io::{Read, Write};
+        const GET_TREE: u32 = 4;
+        let socket = std::fs::read_dir(&self.runtime_dir)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("sway-ipc.") && n.ends_with(".sock"))
+            })?;
+        let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .ok()?;
+        let mut msg = b"i3-ipc".to_vec();
+        msg.extend_from_slice(&0u32.to_ne_bytes());
+        msg.extend_from_slice(&GET_TREE.to_ne_bytes());
+        stream.write_all(&msg).ok()?;
+        let mut head = [0u8; 14];
+        stream.read_exact(&mut head).ok()?;
+        let len = u32::from_ne_bytes([head[6], head[7], head[8], head[9]]) as usize;
+        if len > 16 << 20 {
+            return None;
+        }
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).ok()?;
+        serde_json::from_slice(&body).ok()
+    }
+}
+
+fn focused_window(node: &serde_json::Value) -> Option<atspi_perception::ActiveWindowInfo> {
+    if node["focused"] == true && node["type"] != "workspace" && node["type"] != "output" {
+        return Some(atspi_perception::ActiveWindowInfo {
+            pid: node["pid"].as_u64().and_then(|p| u32::try_from(p).ok()),
+            title: node["name"].as_str().map(str::to_string),
+        });
+    }
+    for key in ["nodes", "floating_nodes"] {
+        if let Some(children) = node[key].as_array() {
+            if let Some(found) = children.iter().find_map(focused_window) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+impl atspi_perception::ActiveWindow for SwayActiveWindow {
+    fn active_window(&self) -> Option<atspi_perception::ActiveWindowInfo> {
+        focused_window(&self.query()?)
     }
 }
 

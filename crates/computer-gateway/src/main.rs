@@ -3,7 +3,7 @@
 use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::TamperPolicy;
 use computer_gateway::{server, AppState, GatewayConfig};
-use computer_session::{ComputerManager, LocalConfig, LocalXvfbBackend, ManagerLimits};
+use computer_session::{ComputerManager, ManagerLimits};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,13 +47,7 @@ async fn run() -> Result<(), String> {
         }
     }
     cfg.validate()?;
-    let mut local = LocalConfig::new(cfg.session_dir.clone());
-    local.xvfb = cfg.xvfb.clone();
-    let backend = LocalXvfbBackend::new(local).map_err(|e| e.to_string())?;
-    let reaped = backend.reap_stale();
-    if reaped > 0 {
-        tracing::warn!(reaped, "removed sessions left by a previous gateway");
-    }
+    let backend = computer_gateway::backends::build(&cfg)?;
     let audit = match &cfg.audit {
         Some(a) => {
             let ga = GatewayAudit::open(a)?;
@@ -86,7 +80,7 @@ async fn run() -> Result<(), String> {
         }
     };
     let mut manager = ComputerManager::new(
-        Arc::new(backend),
+        backend,
         ManagerLimits {
             max_total: cfg.max_computers,
             max_per_tenant: cfg.max_computers_per_tenant,
@@ -96,10 +90,11 @@ async fn run() -> Result<(), String> {
         manager = manager.with_audit(ga.factory());
     }
     if let Some(w) = &cfg.warm_pool {
+        let class = computer_gateway::app::default_spec(&cfg).map_err(|e| e.to_string())?;
         manager = manager
             .with_pool(
                 computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
-                    .class(computer_gateway::app::default_spec(&cfg.landlock), w.size),
+                    .class(class, w.size),
             )
             .map_err(|e| e.to_string())?;
         tracing::info!(
@@ -110,6 +105,11 @@ async fn run() -> Result<(), String> {
     }
     let mgr = Arc::new(manager);
     let state = AppState::new(cfg.clone(), mgr.clone());
+    if let Some(ec) = cfg.exec.as_ref().filter(|e| e.enabled) {
+        let svc = computer_gateway::exec::ExecService::build(ec)?;
+        let _ = state.exec.set(std::sync::Arc::new(svc));
+        tracing::info!("headless exec enabled");
+    }
     let listener = server::bind(cfg.listen)
         .await
         .map_err(|e| format!("{}: {e}", cfg.listen))?;

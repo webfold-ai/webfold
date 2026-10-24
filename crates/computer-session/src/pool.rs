@@ -333,7 +333,7 @@ impl Core {
             .map_err(|e| e.to_string())
             .and_then(|id| {
                 self.backend
-                    .create(&id, spec)
+                    .create_pooled(&id, spec)
                     .map(|i| (id, i))
                     .map_err(|e| e.to_string())
             });

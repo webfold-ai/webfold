@@ -58,6 +58,10 @@ pub struct AppState {
     pub metrics: GatewayMetrics,
     /// Push notification of revocations to open streams.
     pub revocations: Revocations,
+    /// Live settings, tuning and viewers of the Computers that have streams.
+    pub live: crate::settings::Live,
+    /// The headless exec service, when `[exec]` is enabled (set once at start).
+    pub exec: std::sync::OnceLock<Arc<crate::exec::ExecService>>,
 }
 
 impl AppState {
@@ -74,6 +78,8 @@ impl AppState {
             streams,
             metrics: GatewayMetrics::default(),
             revocations: Revocations::default(),
+            live: crate::settings::Live::default(),
+            exec: std::sync::OnceLock::new(),
             cfg,
             mgr,
         })
@@ -104,6 +110,22 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/computers/{id}/tree", get(crate::mobile::tree))
         .route("/v1/computers/{id}/display", patch(crate::mobile::display))
         .route("/v1/computers/{id}/stream", get(stream::handler))
+        .route(
+            "/v1/computers/{id}/settings",
+            get(crate::settings::get_settings).patch(crate::settings::patch_settings),
+        )
+        .route("/v1/settings/schema", get(crate::settings::schema))
+        .route(
+            "/v1/computers/{id}/viewers",
+            get(crate::viewport::list_viewers),
+        )
+        .route(
+            "/v1/computers/{id}/viewers/{viewer}",
+            axum::routing::patch(crate::viewport::patch_viewer),
+        )
+        .route("/v1/exec", post(crate::exec::submit))
+        .route("/v1/exec/{id}/events", get(crate::exec::events))
+        .route("/v1/exec/{id}/cancel", post(crate::exec::cancel))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
         .layer(axum::middleware::map_response(harden_headers))
         .with_state(state)
@@ -222,7 +244,7 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
     state.mgr.get(&ctx.tenant, &id).map_err(|_| not_found())
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     // Exactly one credential: two Authorization headers are an ambiguity attack, not a request.
     let mut all = headers.get_all(header::AUTHORIZATION).iter();
     let (Some(first), None) = (all.next(), all.next()) else {
@@ -296,6 +318,7 @@ fn status_json(c: &Computer) -> Value {
             "pid_isolated": s.hardening.pid_isolated,
         },
         "vm_guest": s.vm_guest,
+        "enforcement": s.enforcement.to_json(),
         "hardening": {
             "no_new_privs": s.hardening.no_new_privs,
             "process_group": s.hardening.process_group,
@@ -358,6 +381,7 @@ async fn metrics(
         ("streams_open", "Streams open.", state.streams.open() as u64),
     ];
     let mut text = state.metrics.render(&gauges);
+    text.push_str(&computer_session::render_hardening_metrics());
     // Per-Computer counters are summed over live Computers only; they reset when one closes.
     let (mut hi, mut hr, mut vd, mut aa, mut ar) = (0, 0, 0, 0, 0);
     for (tenant, _) in state.mgr.per_tenant() {
@@ -419,17 +443,26 @@ struct CreateBody {
     kind: Option<String>,
     /// The device preset of a mobile Computer (`pixel-6`, ...). Fixes the screen.
     profile: Option<String>,
+    /// Settings beyond the above: the JSON form of `PATCH …/settings` plus the create-only fields.
+    settings: Option<Value>,
+    /// Create-time hardening request: `landlock`, `seccomp`, `seccomp_profile`, `cgroup`.
+    hardening: Option<Value>,
 }
 
-/// The spec a create request starts from; also the warm pool's class.
-pub fn default_spec(landlock: &str) -> ComputerSpec {
-    ComputerSpec {
+/// The spec a create request starts from; also the warm pool's class. It carries the gateway's own
+/// settings (the same patch a create with no `settings` gets), so such a create has exactly the
+/// pool's class and can be served from the pool.
+pub fn default_spec(cfg: &GatewayConfig) -> Result<ComputerSpec, computer_session::SettingsError> {
+    Ok(ComputerSpec {
         hardening: Hardening {
-            landlock: landlock_mode(landlock),
+            landlock: landlock_mode(&cfg.landlock),
+            seccomp: cfg.hardening.seccomp_policy(),
+            cgroup: cfg.hardening.cgroup_policy(),
             ..Hardening::default()
         },
+        settings: crate::settings::spec_settings(cfg, None)?,
         ..ComputerSpec::default()
-    }
+    })
 }
 
 fn landlock_mode(s: &str) -> LandlockMode {
@@ -461,10 +494,22 @@ async fn create(
         Ok(b) => b,
         Err(r) => return r,
     };
-    let mut spec = default_spec(&state.cfg.landlock);
+    let mut spec = match default_spec(&state.cfg) {
+        Ok(s) => s,
+        Err(e) => return crate::settings::settings_error(&e),
+    };
     match crate::mobile::apply_kind(&mut spec, body.kind.as_deref(), body.profile.as_deref()) {
         Ok(()) => {}
         Err(code) => return err(StatusCode::BAD_REQUEST, code),
+    }
+    match crate::settings::spec_settings(&state.cfg, body.settings.as_ref()) {
+        Ok(p) => spec.settings = p,
+        Err(e) => return crate::settings::settings_error(&e),
+    }
+    if let Err(e) =
+        crate::settings::hardening_request(&state.cfg, body.hardening.as_ref(), &mut spec.hardening)
+    {
+        return crate::settings::settings_error(&e);
     }
     if spec.kind.is_mobile()
         && (body.width.is_some() || body.height.is_some() || body.workload.is_some())
@@ -483,6 +528,9 @@ async fn create(
     }
     if let Some(s) = body.idle_timeout_secs {
         spec.idle_timeout = Duration::from_secs(s);
+    }
+    if let Err(e) = computer_session::ComputerSettings::for_spec(&spec) {
+        return crate::settings::settings_error(&e);
     }
     let preset = match body.workload.as_deref() {
         None => None,
@@ -507,6 +555,16 @@ async fn create(
         Ok(Err(ManagerError::Computer(ComputerError::Audit(m)))) => {
             tracing::error!(error = %m, "a Computer was not started: its audit cannot be made durable");
             err(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")
+        }
+        Ok(Err(ManagerError::HardeningRefused(r))) => {
+            tracing::warn!(error = %r, "a Computer was refused: required hardening cannot be enforced");
+            respond(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &json!({
+                    "error": "hardening_unavailable",
+                    "gaps": r.gaps.iter().map(|g| json!({ "control": g.control, "code": g.code.as_str() })).collect::<Vec<_>>(),
+                }),
+            )
         }
         Ok(Err(ManagerError::Backend(m))) if m.contains("invalid request") => {
             err(StatusCode::BAD_REQUEST, "invalid_spec")
@@ -556,6 +614,7 @@ async fn destroy(
         Ok(Ok(())) => {
             // The Computer is closed (and its audit sealed): end its streams now.
             state.revocations.notify(&cid_text);
+            state.live.forget(&cid_text);
             state
                 .metrics
                 .computers_destroyed

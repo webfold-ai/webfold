@@ -155,6 +155,9 @@ pub enum Op {
     /// A mobile device's network was switched on or off. A note; the detail says which and whether
     /// the device confirmed it.
     NetworkSet,
+    /// A setting of the Computer (display, viewport, stream, input, limits) was changed, or a
+    /// change was refused. A note: it never changes the state or the epoch.
+    SettingsChanged,
 }
 
 impl Op {
@@ -168,7 +171,7 @@ impl Op {
     ];
 
     /// All operations, for exhaustive tests.
-    pub const ALL: [Op; 18] = [
+    pub const ALL: [Op; 19] = [
         Op::Create,
         Op::RequestTakeover,
         Op::Release,
@@ -187,6 +190,7 @@ impl Op {
         Op::UrlOpened,
         Op::StateCleared,
         Op::NetworkSet,
+        Op::SettingsChanged,
     ];
 
     pub(crate) fn tag(self) -> u8 {
@@ -204,11 +208,12 @@ impl Op {
             Op::InputRefused => 11,
             Op::TokenRevoked => 12,
             Op::TokenMinted => 13,
-            Op::DeviceRotated => 14,
-            Op::AppInstalled => 15,
-            Op::UrlOpened => 16,
-            Op::StateCleared => 17,
-            Op::NetworkSet => 18,
+            Op::DeviceRotated => 15,
+            Op::AppInstalled => 16,
+            Op::UrlOpened => 17,
+            Op::StateCleared => 18,
+            Op::NetworkSet => 19,
+            Op::SettingsChanged => 14,
         }
     }
 }
