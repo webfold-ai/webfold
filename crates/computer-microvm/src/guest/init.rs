@@ -7,7 +7,7 @@
 
 use super::agent::{Agent, AgentOptions};
 use super::config::{ExitMode, GuestConfig};
-use crate::stream::VsockListener;
+use crate::stream::{Listener, VsockListener};
 use rustix::mount::{mount, MountFlags};
 use std::io::Write;
 use std::path::Path;
@@ -128,6 +128,63 @@ fn apply_mounts(plan: &[MountSpec]) -> Result<(), String> {
     Ok(())
 }
 
+/// How the host reaches the agent, from `computer.transport=` on the kernel command line.
+///
+/// Production images use `AF_VSOCK` (the default). `char:<device>` and `virtio:<port name>` run the
+/// same protocol, multiplexed by [`crate::mux`], over one character device or one virtio-serial port:
+/// for a VMM without a usable vsock device (QEMU under software emulation in the kernel lab, `lab/`). The `computer.` prefix is reserved: the operator's
+/// extra boot arguments cannot set it, and a workload cannot change the command line, so only the
+/// host's own launch code can select it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Transport {
+    /// `AF_VSOCK`, the host being context id 2.
+    Vsock,
+    /// A character device under `/dev`.
+    Char(String),
+    /// The virtio-serial port the VMM named so (found through sysfs).
+    Virtio(String),
+}
+
+/// The transport named on the command line; anything unrecognised means vsock.
+pub fn transport(cmdline: &str) -> Transport {
+    let Some(v) = cmdline
+        .split_whitespace()
+        .find_map(|a| a.strip_prefix("computer.transport="))
+    else {
+        return Transport::Vsock;
+    };
+    if let Some(p) = v.strip_prefix("char:") {
+        if p.starts_with("/dev/") && !p.contains("..") {
+            return Transport::Char(p.to_string());
+        }
+    }
+    if let Some(n) = v.strip_prefix("virtio:") {
+        if (1..=64).contains(&n.len())
+            && n.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        {
+            return Transport::Virtio(n.to_string());
+        }
+    }
+    Transport::Vsock
+}
+
+fn open_listener(t: &Transport, port: u32) -> std::io::Result<Box<dyn Listener>> {
+    match t {
+        Transport::Vsock => Ok(Box::new(VsockListener::bind(port)?)),
+        Transport::Char(dev) => Ok(Box::new(crate::mux::open_char_listener(
+            Path::new(dev),
+            port,
+            std::time::Duration::from_secs(10),
+        )?)),
+        Transport::Virtio(name) => Ok(Box::new(crate::mux::open_virtio_listener(
+            name,
+            port,
+            std::time::Duration::from_secs(10),
+        )?)),
+    }
+}
+
 /// Where the configuration block is, from `computer.cfg=` on the kernel command line.
 pub fn config_device(cmdline: &str) -> &str {
     cmdline
@@ -186,15 +243,16 @@ pub fn run() -> ! {
             leave(exit);
         }
     };
-    let listener = match VsockListener::bind(port) {
+    let transport = transport(&cmdline);
+    let listener = match open_listener(&transport, port) {
         Ok(l) => l,
         Err(e) => {
-            console(&format!("vsock listen on {port}: {e}"));
+            console(&format!("listen on {port} ({transport:?}): {e}"));
             agent.terminate();
             leave(exit);
         }
     };
-    agent.serve(&listener);
+    agent.serve(&*listener);
     leave(exit)
 }
 
@@ -250,6 +308,31 @@ mod tests {
         let home = plan.iter().find(|m| m.target == "/home/computer").unwrap();
         assert!(home.data.contains("uid=1000") && home.data.contains("gid=1000"));
         assert!(home.data.contains("mode=0700"));
+    }
+
+    #[test]
+    fn the_transport_is_vsock_unless_the_host_names_a_device_under_dev() {
+        assert_eq!(transport("console=ttyS0 ro"), Transport::Vsock);
+        assert_eq!(
+            transport("ro computer.transport=char:/dev/vport0p1 quiet"),
+            Transport::Char("/dev/vport0p1".into())
+        );
+        assert_eq!(
+            transport("computer.transport=virtio:computer.agent"),
+            Transport::Virtio("computer.agent".into())
+        );
+        // Anything else is the default, never a path the guest would open from a surprising place.
+        for bad in [
+            "computer.transport=virtio:../../x",
+            "computer.transport=virtio:",
+            "computer.transport=char:/etc/passwd",
+            "computer.transport=char:/dev/../etc/passwd",
+            "computer.transport=char:relative",
+            "computer.transport=tcp:1.2.3.4",
+            "computer.transport=",
+        ] {
+            assert_eq!(transport(bad), Transport::Vsock, "{bad}");
+        }
     }
 
     #[test]

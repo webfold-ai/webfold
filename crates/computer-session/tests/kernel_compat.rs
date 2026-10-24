@@ -516,7 +516,7 @@ fn own_cgroup_dir() -> Option<PathBuf> {
 
 fn in_leaf() -> Option<PathBuf> {
     let dir = own_cgroup_dir()?;
-    if std::env::var("LAB_CG_LEAF").is_err() || dir == PathBuf::from("/sys/fs/cgroup") {
+    if std::env::var("LAB_CG_LEAF").is_err() || dir == std::path::Path::new("/sys/fs/cgroup") {
         eprintln!("SKIPPED: not running in a non-root v2 leaf cgroup (LAB_CG_LEAF unset)");
         return None;
     }
@@ -580,15 +580,13 @@ fn a_gateway_inside_a_leaf_cgroup_cannot_delegate_a_domain_controller_and_degrad
     // required: a typed refusal, nothing left behind.
     let r2 = rig();
     let before2 = footprint(&r2);
-    let e = r2
-        .mgr
-        .create(
-            &tenant(),
-            &spec(leaf_hardening(true, false, EnforceMode::Required)),
-            None,
-        )
-        .err()
-        .expect("required must refuse");
+    let Err(e) = r2.mgr.create(
+        &tenant(),
+        &spec(leaf_hardening(true, false, EnforceMode::Required)),
+        None,
+    ) else {
+        panic!("required must refuse")
+    };
     let ManagerError::HardeningRefused(refusal) = e else {
         panic!("{e}")
     };

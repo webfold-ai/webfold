@@ -28,7 +28,7 @@ serde.workspace = true
 serde_json.workspace = true
 libc = "0.2"
 x11rb = { version = "0.13", optional = true }
-rustix = { version = "1", default-features = false, features = ["std", "fs", "mount", "net", "process", "system", "thread"] }
+rustix = { version = "1", default-features = false, features = ["std", "fs", "mount", "net", "process", "system", "termios", "thread"] }
 
 [dev-dependencies]
 computer-microvm = { path = ".", features = ["test-support"] }

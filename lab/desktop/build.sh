@@ -43,6 +43,9 @@ if [ ${#mt[@]} -gt 0 ]; then
 fi
 cargo build --release --locked -p computer-microvm --no-default-features --bin computer-guest-agent --target "$LAB_TARGET" 2>&1 | tail -2
 install -m 0755 "$CARGO_TARGET_DIR/$LAB_TARGET/release/computer-guest-agent" "$out/computer-guest-agent"
+# The X client the end-to-end tests use as their workload (a test fixture, not a product).
+cargo build --locked -p computer-microvm --features test-support --bin guest-probe --target "$LAB_TARGET" 2>&1 | tail -2
+install -m 0755 "$CARGO_TARGET_DIR/$LAB_TARGET/debug/guest-probe" "$out/guest-probe"
 rustc --edition 2021 --target "$LAB_TARGET" -C opt-level=s -C panic=abort -C strip=symbols \
   "$here/guest/true.rs" -o "$out/true"
 ls -l "$out" >&2

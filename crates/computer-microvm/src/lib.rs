@@ -16,6 +16,7 @@
 #![warn(missing_docs)]
 
 pub mod guest;
+pub mod mux;
 pub mod proto;
 pub mod stream;
 mod vsock;
