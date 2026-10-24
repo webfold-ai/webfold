@@ -38,11 +38,17 @@ const STATE_NAMES: &[&str] = &[
     "__INITIAL_DATA__",
 ];
 
+/// Words in the page so far, counting no further than [`SPARSE_WORDS`]: the only question asked
+/// is "is it still sparse", and a large page must not be walked end to end to answer it.
 fn words(w: &Walk) -> usize {
-    w.blocks
-        .iter()
-        .map(|b| b.md.split_whitespace().count())
-        .sum()
+    let mut n = 0;
+    for b in &w.blocks {
+        n += b.md.split_whitespace().take(SPARSE_WORDS - n).count();
+        if n >= SPARSE_WORDS {
+            break;
+        }
+    }
+    n
 }
 
 /// Entry point: the scanner's own hydration fallback, then every source above while still sparse.

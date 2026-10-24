@@ -151,7 +151,8 @@ impl Containment {
         let parent_shows = self.frames.last().map_or(0, |frame| frame.shows);
         let hidden = tag == b"noframes"
             || is_non_aria_hidden_element_with_class(attrs, &class)
-            || crate::css::state_toggle_hidden(&class, parent_shows, &STORYBOOK_STATES);
+            || (!class.is_empty()
+                && crate::css::state_toggle_hidden(&class, parent_shows, &STORYBOOK_STATES));
         let aria_hidden = is_aria_hidden_element(attrs);
         let ordinary_form = eqi(tag, b"form") && !is_aspnet_form(attrs);
         let drop = DropTag::from_tag(tag);
@@ -186,7 +187,11 @@ impl Containment {
                 && class
                     .split_ascii_whitespace()
                     .any(|c| c == "code-line-content"),
-            shows: crate::css::state_shows(&class, &STORYBOOK_STATES),
+            shows: if class.is_empty() {
+                0
+            } else {
+                crate::css::state_shows(&class, &STORYBOOK_STATES)
+            },
         };
         self.hidden += usize::from(frame.hidden);
         self.aria_hidden += usize::from(frame.aria_hidden);

@@ -165,7 +165,13 @@ impl Walk {
         let Some(table) = self.tables.last_mut() else {
             return false;
         };
-        let part = self.cur.trim().replace('\n', "<br>");
+        let trimmed = self.cur.trim();
+        // most cells hold no newline; only allocate when one has to be rewritten
+        let part: Cow<'_, str> = if trimmed.contains('\n') {
+            Cow::Owned(trimmed.replace('\n', "<br>"))
+        } else {
+            Cow::Borrowed(trimmed)
+        };
         if let Some(cell) = table.cell.as_mut() {
             append_part(&mut cell.md, &part);
         } else {
