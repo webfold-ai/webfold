@@ -3,7 +3,8 @@
 //! guest agent behind it, and helpers to wait for things and check that nothing leaks.
 
 use computer_microvm::host::{
-    FirecrackerDriver, GuestImage, JailMode, MicroVmBackend, MicroVmConfig, Timeouts,
+    CloudHypervisorDriver, FirecrackerDriver, GuestImage, JailMode, MicroVmBackend, MicroVmConfig,
+    Timeouts,
 };
 use computer_microvm::proto::Caps;
 use computer_session::{ComputerManager, ComputerSpec, ManagerLimits, TenantId, WorkloadSpec};
@@ -108,8 +109,12 @@ impl Rig {
             max_missed_heartbeats: 3,
         };
         tweak(&mut cfg);
-        let backend =
-            Arc::new(MicroVmBackend::new(cfg, Arc::new(FirecrackerDriver::new(&wrapper))).unwrap());
+        let driver: Arc<dyn computer_microvm::host::VmmDriver> = if kind == "cloud-hypervisor" {
+            Arc::new(CloudHypervisorDriver::new(&wrapper))
+        } else {
+            Arc::new(FirecrackerDriver::new(&wrapper))
+        };
+        let backend = Arc::new(MicroVmBackend::new(cfg, driver).unwrap());
         let mgr = ComputerManager::new(backend.clone(), ManagerLimits::default());
         Rig {
             dir,
@@ -129,6 +134,13 @@ impl Rig {
             .collect();
         assert_eq!(dirs.len(), 1, "{dirs:?}");
         dirs.remove(0).join("guest")
+    }
+
+    pub fn backend_create(
+        &self,
+        id: &computer_session::ComputerId,
+    ) -> Box<dyn computer_session::Instance> {
+        computer_session::ComputerBackend::create(&*self.backend, id, &spec()).unwrap()
     }
 
     pub fn state_dirs(&self) -> Vec<PathBuf> {

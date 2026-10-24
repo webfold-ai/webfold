@@ -31,6 +31,8 @@ pub struct ApiResponse {
     pub status: u16,
     /// Body bytes.
     pub body: Vec<u8>,
+    /// The request this answers, for error messages (`PUT /boot-source`).
+    pub request: String,
 }
 
 impl ApiResponse {
@@ -54,7 +56,7 @@ impl ApiResponse {
         } else {
             Err(MicroVmError::Api {
                 status: self.status,
-                fault: self.fault(),
+                fault: format!("{}: {}", self.request, self.fault()),
             })
         }
     }
@@ -196,6 +198,7 @@ impl ApiClient {
         Ok(ApiResponse {
             status,
             body: body_bytes,
+            request: format!("{method} {path}"),
         })
     }
 
@@ -283,7 +286,7 @@ mod tests {
         let (_d, p, _h) = serve_once(reply);
         let c = ApiClient::new(&p, Duration::from_secs(2));
         match c.put("/x", &serde_json::json!({})) {
-            Err(MicroVmError::Api { status: 400, fault }) => assert_eq!(fault, "nope"),
+            Err(MicroVmError::Api { status: 400, fault }) => assert_eq!(fault, "PUT /x: nope"),
             other => panic!("{other:?}"),
         }
     }
