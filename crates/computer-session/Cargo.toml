@@ -18,6 +18,8 @@ a11y = ["dep:computer-a11y", "dep:atspi-perception", "dep:tokio"]
 
 [dependencies]
 computer-takeover = { path = "../computer-takeover" }
+input-gate.workspace = true
+computer-mobile-core.workspace = true
 computer-rfb = { path = "../computer-rfb" }
 computer-x11 = { path = "../computer-x11" }
 x11-action = { workspace = true, optional = true }

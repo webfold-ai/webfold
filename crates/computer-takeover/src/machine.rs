@@ -91,7 +91,15 @@ pub fn next_state(from: State, op: Op) -> Option<State> {
     use State::*;
     match (from, op) {
         (Closed, _) => None,
-        (_, Create) | (_, InputRefused) | (_, TokenRevoked) | (_, TokenMinted) => None,
+        (_, Create)
+        | (_, InputRefused)
+        | (_, TokenRevoked)
+        | (_, TokenMinted)
+        | (_, DeviceRotated)
+        | (_, AppInstalled)
+        | (_, UrlOpened)
+        | (_, StateCleared)
+        | (_, NetworkSet) => None,
         (AgentControl | Handback, RequestTakeover) => Some(HumanControl),
         (HumanControl, Release | ForceRevoke | IdleTimeout | MaxDuration) => Some(Handback),
         (Handback, AgentResume) => Some(AgentControl),
@@ -573,6 +581,24 @@ impl Takeover {
                 actor,
                 &detail,
             );
+        } else {
+            self.suppressed = self.suppressed.saturating_add(1);
+        }
+    }
+
+    /// Records a change made to a mobile device (`op` must be one of [`Op::DEVICE_NOTES`]; any
+    /// other op is ignored, so this cannot be used to forge a transition). A note like
+    /// [`Takeover::record_token_minted`]: it changes neither the state nor the epoch, is always
+    /// recorded, and is bounded the same way. `detail` is built by the caller from typed values and
+    /// never carries a URL query or typed text.
+    pub fn record_device_event(&mut self, now: u64, op: Op, actor: &str, detail: &str) {
+        if !Op::DEVICE_NOTES.contains(&op) {
+            return;
+        }
+        self.tick(now);
+        if self.log.len() < self.cfg.max_undrained_events.saturating_add(8) {
+            let detail: String = detail.chars().take(MAX_REASON_LEN).collect();
+            self.append(op, Outcome::Applied, self.state, actor, &detail);
         } else {
             self.suppressed = self.suppressed.saturating_add(1);
         }

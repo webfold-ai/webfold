@@ -149,13 +149,34 @@ impl fmt::Display for SinkError {
 
 impl std::error::Error for SinkError {}
 
+/// A key event for a touch device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyEvent {
+    /// A key code going down or up (Android `KEYCODE_*`).
+    Keycode {
+        /// The key code.
+        code: i32,
+        /// Down (true) or up (false).
+        down: bool,
+    },
+    /// One character of text. Sent as bytes on the control channel and never interpreted by a
+    /// shell or by an `input text` command.
+    Text(char),
+}
+
 /// Where touch goes. Implementations convert `0..1` to device pixels **at the sink, with the live
 /// display size and rotation**: never cache a size across a rotation.
 pub trait TouchSink: Send {
     /// Injects one frame.
     fn touch(&mut self, f: &TouchFrame) -> Result<InputOutcome, SinkError>;
 
-    /// Cancels every pointer this sink still holds down. Idempotent. Called on every transition
-    /// away from the holder, on close, and on drop.
+    /// Injects a key. The default says the sink cannot: a touch-only path answers
+    /// [`InputOutcome::Unsupported`] rather than pretending.
+    fn key(&mut self, _k: &KeyEvent) -> Result<InputOutcome, SinkError> {
+        Ok(InputOutcome::Unsupported)
+    }
+
+    /// Cancels every pointer this sink still holds down and releases every key it holds.
+    /// Idempotent. Called on every transition away from the holder, on close, and on drop.
     fn release_all(&mut self);
 }

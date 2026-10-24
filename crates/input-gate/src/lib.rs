@@ -21,5 +21,6 @@ mod touch;
 pub use fence::{Holder, TouchFence, Verdict};
 pub use gate::InputGate;
 pub use touch::{
-    InputOutcome, Phase, Pointer, SinkError, TouchFrame, TouchSink, MAX_POINTERS, MAX_POINTER_ID,
+    InputOutcome, KeyEvent, Phase, Pointer, SinkError, TouchFrame, TouchSink, MAX_POINTERS,
+    MAX_POINTER_ID,
 };

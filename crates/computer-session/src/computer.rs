@@ -12,6 +12,8 @@ use crate::capability::{MintedToken, Scope, TokenError, TokenStore, Verified};
 use crate::clock::Clock;
 use crate::enforcement::EnforcementReport;
 use crate::ids::{ComputerId, TenantId};
+use crate::lane::{lane_lock, pack_size, unpack_size, Lane, RfbTouchAdapter, SharedLane};
+use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_rfb::{FrameSource, InputSink, SinkError};
 use computer_takeover::{
     Actor, AnchorSummary, AuditHook, Config as TakeoverConfig, Digest, Epoch, Event, Flush, Grant,
@@ -19,13 +21,17 @@ use computer_takeover::{
 };
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 #[path = "computer_ops.rs"]
 mod ops;
 pub use ops::{GuardReport, RevokedAll};
+
+#[path = "computer_touch.rs"]
+mod touch;
+pub use touch::{AgentTouch, DeviceOpError, TouchError};
 
 /// Most live tokens per Computer.
 const MAX_LIVE_TOKENS: usize = 64;
@@ -156,6 +162,10 @@ pub struct Status {
     pub audit: AuditStatus,
     /// Process ids of the desktop and workloads.
     pub pids: Vec<u32>,
+    /// What kind of device this is.
+    pub kind: DeviceKind,
+    /// The device preset, for a mobile Computer.
+    pub profile: Option<String>,
 }
 
 /// The audit trail plus what is needed to verify it.
@@ -197,6 +207,12 @@ struct Core {
     closed: Option<String>,
     audit: Option<Box<dyn AuditHook>>,
     audit_degraded: Option<String>,
+    /// The touch lane of a mobile Computer (`None` for a desktop).
+    touch: Option<SharedLane>,
+    /// The control plane of a mobile Computer.
+    device: Option<Arc<dyn DeviceCtl>>,
+    /// The UI-tree reader of a mobile Computer.
+    tree: Option<Arc<dyn UiTreeSource>>,
 }
 
 /// An injection running longer than this means the display is wedged (stopped or stuck): the tick
@@ -215,7 +231,10 @@ struct Shared {
     created_ms: u64,
     max_lifetime_ms: u64,
     idle_timeout_ms: u64,
-    size: (u16, u16),
+    /// The live screen size, `width << 16 | height`. A rotation changes it.
+    size: Arc<AtomicU32>,
+    kind: DeviceKind,
+    profile: Option<String>,
     core: Mutex<Core>,
     metrics: Metrics,
 }
@@ -251,6 +270,23 @@ impl Core {
         if self.human_holding && self.machine.state() != State::HumanControl {
             self.human_input.release_all();
             self.human_holding = false;
+        }
+        self.sync_touch();
+    }
+
+    /// After anything that may have moved the arbiter: a touch gesture that began under an older
+    /// epoch is cancelled on the device at once, whoever held it.
+    fn sync_touch(&mut self) {
+        let epoch = self.machine.epoch();
+        if let Some(l) = &self.touch {
+            lane_lock(l).cancel_if_stale(epoch);
+        }
+    }
+
+    /// Cancels every touch that is down and releases every key (close, drop).
+    fn release_touch(&mut self) {
+        if let Some(l) = &self.touch {
+            lane_lock(l).cancel_all();
         }
     }
 }
@@ -294,11 +330,27 @@ impl Computer {
             },
             now,
         )?;
-        let human_input = instance
-            .input_sink()
-            .map_err(|e| ComputerError::Backend(e.to_string()))?;
         let size = instance.size();
+        let live_size = Arc::new(AtomicU32::new(pack_size(size.0, size.1)));
         let terminator = instance.terminator();
+        // A touch device routes all input through its fenced lane; a desktop has an input sink.
+        let touch_sink = instance
+            .touch_sink()
+            .map_err(|e| ComputerError::Backend(e.to_string()))?;
+        let (human_input, touch): (Box<dyn InputSink>, Option<SharedLane>) = match touch_sink {
+            Some(sink) => {
+                let lane: SharedLane = Arc::new(Mutex::new(Lane::new(sink, live_size.clone())));
+                (Box::new(RfbTouchAdapter { lane: lane.clone() }), Some(lane))
+            }
+            None => (
+                instance
+                    .input_sink()
+                    .map_err(|e| ComputerError::Backend(e.to_string()))?,
+                None,
+            ),
+        };
+        let device = instance.device_ctl();
+        let tree = instance.perception();
         let mut core = Core {
             machine,
             instance,
@@ -310,6 +362,9 @@ impl Computer {
             closed: None,
             audit,
             audit_degraded: None,
+            touch,
+            device,
+            tree,
         };
         // The record of a Computer's existence is durable (and anchored) before anyone can use it.
         if let Err(e) = core.flush_audit(Flush::Transition) {
@@ -328,7 +383,9 @@ impl Computer {
                 created_ms: now,
                 max_lifetime_ms: ms(spec.max_lifetime),
                 idle_timeout_ms: ms(spec.idle_timeout),
-                size,
+                size: live_size,
+                kind: spec.kind,
+                profile: spec.profile.clone(),
                 core: Mutex::new(core),
                 metrics: Metrics::default(),
             }),
@@ -345,9 +402,19 @@ impl Computer {
         &self.shared.tenant
     }
 
-    /// Screen size.
+    /// Screen size now (a rotation changes it).
     pub fn size(&self) -> (u16, u16) {
-        self.shared.size
+        unpack_size(self.shared.size.load(Ordering::Acquire))
+    }
+
+    /// What kind of device this is.
+    pub fn kind(&self) -> DeviceKind {
+        self.shared.kind
+    }
+
+    /// The device preset, for a mobile Computer.
+    pub fn profile(&self) -> Option<&str> {
+        self.shared.profile.as_deref()
     }
 
     /// Counters.
@@ -487,6 +554,8 @@ impl Computer {
         c.machine.tick(now);
         c.sync_human();
         let grant = c.machine.request_takeover(now, &who, reason);
+        // The agent's gesture, if any, ends with the agent's grant.
+        c.sync_touch();
         let _ = c.flush_audit(Flush::Transition);
         let grant = grant?;
         c.grants.insert(token.id.clone(), grant.epoch);
@@ -591,9 +660,21 @@ impl Computer {
             return Err(InputError::Refused(r));
         }
         c.last_activity_ms = now;
+        // A touch device's adapter injects under the verdict just decided.
+        if let Some(l) = &c.touch {
+            lane_lock(l).set_ctx(Some((
+                input_gate::Holder::Human(touch::holder_key(&token.id)),
+                input_gate::Verdict::Permit {
+                    epoch: c.machine.epoch(),
+                },
+            )));
+        }
         self.shared.injecting_since.store(now + 1, Ordering::SeqCst);
         let r = f(c.human_input.as_mut());
         self.shared.injecting_since.store(0, Ordering::SeqCst);
+        if let Some(l) = &c.touch {
+            lane_lock(l).set_ctx(None);
+        }
         match r {
             Ok(()) => {
                 self.shared
@@ -679,7 +760,7 @@ impl Computer {
             epoch: c.machine.epoch(),
             holder: c.machine.holder().map(|p| p.as_str().to_string()),
             closed: c.closed.clone(),
-            size: self.shared.size,
+            size: self.size(),
             remaining_ms: self.shared.max_lifetime_ms.saturating_sub(age),
             workloads: c.instance.workloads(),
             hardening: c.instance.hardening(),
@@ -692,6 +773,8 @@ impl Computer {
                 anchor: c.audit.as_ref().and_then(|h| h.last_anchor()),
             },
             pids: c.instance.process_ids(),
+            kind: self.shared.kind,
+            profile: self.shared.profile.clone(),
         }
     }
 
@@ -780,6 +863,7 @@ impl Computer {
         c.tokens.revoke_all();
         c.human_input.release_all();
         c.human_holding = false;
+        c.release_touch();
         c.instance.destroy();
     }
 
@@ -797,6 +881,7 @@ impl Drop for Shared {
             let _ = c.machine.close(now, "dropped");
             let _ = c.flush_audit(Flush::Seal);
             c.human_input.release_all();
+            c.release_touch();
             c.instance.destroy();
         }
     }

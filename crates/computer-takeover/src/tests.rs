@@ -44,6 +44,11 @@ fn transition_table_is_pinned() {
         (AgentControl, InputRefused, None),
         (AgentControl, TokenRevoked, None),
         (AgentControl, TokenMinted, None),
+        (AgentControl, DeviceRotated, None),
+        (AgentControl, AppInstalled, None),
+        (AgentControl, UrlOpened, None),
+        (AgentControl, StateCleared, None),
+        (AgentControl, NetworkSet, None),
         (HumanControl, Create, None),
         (HumanControl, RequestTakeover, None),
         (HumanControl, Release, Some(Handback)),
@@ -57,6 +62,11 @@ fn transition_table_is_pinned() {
         (HumanControl, InputRefused, None),
         (HumanControl, TokenRevoked, None),
         (HumanControl, TokenMinted, None),
+        (HumanControl, DeviceRotated, None),
+        (HumanControl, AppInstalled, None),
+        (HumanControl, UrlOpened, None),
+        (HumanControl, StateCleared, None),
+        (HumanControl, NetworkSet, None),
         (Handback, Create, None),
         (Handback, RequestTakeover, Some(HumanControl)),
         (Handback, Release, None),
@@ -70,6 +80,11 @@ fn transition_table_is_pinned() {
         (Handback, InputRefused, None),
         (Handback, TokenRevoked, None),
         (Handback, TokenMinted, None),
+        (Handback, DeviceRotated, None),
+        (Handback, AppInstalled, None),
+        (Handback, UrlOpened, None),
+        (Handback, StateCleared, None),
+        (Handback, NetworkSet, None),
         (Suspended, Create, None),
         (Suspended, RequestTakeover, None),
         (Suspended, Release, None),
@@ -83,6 +98,11 @@ fn transition_table_is_pinned() {
         (Suspended, InputRefused, None),
         (Suspended, TokenRevoked, None),
         (Suspended, TokenMinted, None),
+        (Suspended, DeviceRotated, None),
+        (Suspended, AppInstalled, None),
+        (Suspended, UrlOpened, None),
+        (Suspended, StateCleared, None),
+        (Suspended, NetworkSet, None),
     ];
     for &(from, op, to) in expected {
         assert_eq!(next_state(from, op), to, "{from:?} --{op:?}-->");
@@ -1207,4 +1227,57 @@ fn events_with_unknown_fields_are_rejected() {
     let mut v = serde_json::to_value(&m.events()[0]).unwrap();
     v["extra"] = serde_json::json!(1);
     assert!(serde_json::from_value::<Event>(v).is_err());
+}
+
+#[test]
+fn device_events_are_notes_with_their_own_kind_and_cannot_forge_a_transition() {
+    let mut m = machine();
+    let (state, epoch) = (m.state(), m.epoch());
+    for (op, kind, detail) in [
+        (Op::DeviceRotated, "device_rotated", "rotation=1"),
+        (Op::AppInstalled, "app_installed", "digest=ab"),
+        (Op::UrlOpened, "url_opened", "scheme=https host=example.com"),
+        (Op::StateCleared, "state_cleared", "package=com.example.app"),
+        (Op::NetworkSet, "network_set", "offline=true confirmed=true"),
+    ] {
+        m.record_device_event(5, op, "human:tok1", detail);
+        let e = m.events().last().unwrap().clone();
+        assert_eq!(e.op, op);
+        assert_eq!(e.outcome, Outcome::Applied);
+        assert_eq!((e.from, e.to, e.epoch), (state, state, epoch));
+        assert_eq!(serde_json::to_value(e.op).unwrap(), kind);
+        assert_eq!(e.detail, detail);
+    }
+    assert_eq!((m.state(), m.epoch()), (state, epoch));
+    verify_chain("computer-1", m.events()).unwrap();
+    // Any op that is not a device note is ignored: this cannot record a takeover, a refusal or
+    // a close.
+    let n = m.events().len();
+    for op in Op::ALL.iter().filter(|o| !Op::DEVICE_NOTES.contains(o)) {
+        m.record_device_event(6, *op, "human:tok1", "x");
+    }
+    assert_eq!(m.events().len(), n);
+    // Editing the kind or the detail breaks the chain.
+    let mut forged = m.events().to_vec();
+    forged.last_mut().unwrap().op = Op::UrlOpened;
+    assert!(verify_chain("computer-1", &forged).is_err());
+}
+
+#[test]
+fn device_events_are_bounded_like_the_other_notes() {
+    let mut m = machine();
+    for i in 0..200 {
+        m.record_device_event(i, Op::DeviceRotated, "human:t", "rotation=1");
+    }
+    assert!(m.events().len() <= 64 + 8);
+    assert!(m.suppressed_records() > 0);
+    verify_chain("computer-1", m.events()).unwrap();
+}
+
+#[test]
+fn op_tags_are_pinned_and_unique() {
+    let mut tags: Vec<u8> = Op::ALL.iter().map(|o| o.tag()).collect();
+    assert_eq!(tags, (1..=18).collect::<Vec<u8>>());
+    tags.dedup();
+    assert_eq!(tags.len(), 18);
 }

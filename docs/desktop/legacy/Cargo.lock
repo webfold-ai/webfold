@@ -571,10 +571,12 @@ version = "0.1.0"
 dependencies = [
  "atspi-perception",
  "computer-a11y",
+ "computer-mobile-core",
  "computer-rfb",
  "computer-takeover",
  "computer-x11",
  "getrandom 0.3.4",
+ "input-gate",
  "landlock",
  "libc",
  "rustix",
@@ -1312,6 +1314,15 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mobile-perception"
+version = "0.1.0"
+dependencies = [
+ "computer-mobile-core",
+ "quick-xml 0.41.0",
+ "serde_json",
 ]
 
 [[package]]

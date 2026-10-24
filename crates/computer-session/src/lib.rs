@@ -38,6 +38,7 @@ mod harden;
 mod ids;
 pub mod kernel_caps;
 pub mod landlock_plan;
+mod lane;
 mod local;
 mod manager;
 pub mod oci;
@@ -66,8 +67,8 @@ pub use capability::{
 pub use cgroup::{CgroupHost, CgroupLimits, CgroupPolicy};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use computer::{
-    AgentHandle, AuditExport, AuditStatus, Computer, ComputerError, GuardReport, InputError,
-    Metrics, RevokedAll, Status,
+    AgentHandle, AgentTouch, AuditExport, AuditStatus, Computer, ComputerError, DeviceOpError,
+    GuardReport, InputError, Metrics, RevokedAll, Status, TouchError,
 };
 pub use enforcement::{
     hardening_metrics, render_hardening_metrics, ControlReport, EnforceMode, EnforcementReport,

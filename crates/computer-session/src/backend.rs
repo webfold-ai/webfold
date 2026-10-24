@@ -5,10 +5,13 @@ use crate::enforcement::{EnforcementReport, HardeningRefusal};
 use crate::ids::ComputerId;
 use crate::seccomp::SeccompPolicy;
 use crate::usage::{InstanceFault, ResourceUsage};
+use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
+use input_gate::TouchSink;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Most arguments a workload may be given.
@@ -149,6 +152,11 @@ pub struct ComputerSpec {
     /// Give the Computer a private accessibility (AT-SPI2) bus. Honoured by the `a11y` wrapper
     /// backend (`a11y::A11yBackend`); other backends ignore it.
     pub a11y: bool,
+    /// What kind of device this is. Only the backend registered for the kind can create it.
+    pub kind: DeviceKind,
+    /// The device preset (`pixel-6`, ...) for a mobile kind; `None` for a desktop. The preset
+    /// fixes the screen; a caller never supplies a program or arguments for a mobile Computer.
+    pub profile: Option<String>,
 }
 
 impl Default for ComputerSpec {
@@ -162,6 +170,8 @@ impl Default for ComputerSpec {
             max_takeover: Duration::from_secs(30 * 60),
             hardening: Hardening::default(),
             a11y: false,
+            kind: DeviceKind::Desktop,
+            profile: None,
         }
     }
 }
@@ -181,6 +191,14 @@ impl ComputerSpec {
             || self.max_takeover.is_zero()
         {
             return bad("timeouts must be positive");
+        }
+        match (self.kind.is_mobile(), &self.profile) {
+            (false, Some(_)) => return bad("a desktop has no device profile"),
+            (true, None) => return bad("a mobile Computer needs a device profile"),
+            (true, Some(p)) if computer_mobile_core::profile(p).is_none() => {
+                return bad("unknown device profile")
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -330,10 +348,28 @@ pub trait Instance: Send {
     fn input_sink(&self) -> Result<Box<dyn InputSink>, BackendError>;
 
     /// X11 address and cookie, when the backend is X11-based (for in-process agent actuators).
+    /// `None` for a mobile device.
     fn x11_addr(&self) -> Option<DisplayAddr>;
 
     /// Address of the Computer's private accessibility bus (`unix:path=…`), when it has one.
     fn a11y_address(&self) -> Option<String> {
+        None
+    }
+
+    /// A new touch injector for a touch device, or `None` for a desktop. A Computer that has one
+    /// routes every human and agent touch through it under the takeover fence, and never calls
+    /// [`Instance::input_sink`].
+    fn touch_sink(&self) -> Result<Option<Box<dyn TouchSink>>, BackendError> {
+        Ok(None)
+    }
+
+    /// The control plane of a mobile device (rotate, install, open URL, clear state, network).
+    fn device_ctl(&self) -> Option<Arc<dyn DeviceCtl>> {
+        None
+    }
+
+    /// The UI-tree reader of a mobile device.
+    fn perception(&self) -> Option<Arc<dyn UiTreeSource>> {
         None
     }
 
