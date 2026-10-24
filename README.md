@@ -99,6 +99,7 @@ cargo build --release
 ./target/release/webfold headless serve 9222 --stealth
 ./target/release/webfold view https://example.com --kind title
 ./target/release/webfold osint ip 1.1.1.1
+./target/release/webfold folder-search . "rotate wal segment" -n 5
 ```
 
 Native `--render` uses an installed Chromium executable and a fresh isolated

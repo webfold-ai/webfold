@@ -134,6 +134,16 @@ fn tools() -> Value {
         Value::Array(a) => a,
         _ => Vec::new(),
     };
+    all.push(tool(
+        "webfold_folder_search",
+        "Ranked passage search (BM25) over a local folder: returns path:first-last line ranges with a snippet. Skips .git, target, node_modules and symlinks; files over 1 MiB are not read.",
+        json!({
+            "dir": string_schema(),
+            "query": string_schema(),
+            "limit": int_schema(1, 100, 10)
+        }),
+        &["dir", "query"],
+    ));
     #[cfg(feature = "osint")]
     for t in webfold::osint::mcp::tool_defs() {
         all.push(
@@ -750,6 +760,18 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "webfold_service_status" => service_status(),
         "webfold_service_stop" => service_stop(args),
+        "webfold_folder_search" => {
+            let dir = required(args, "dir")?;
+            let query = required(args, "query")?;
+            let limit = opt_u64(args, "limit").unwrap_or(10) as usize;
+            let hits =
+                webfold::folder::search_folder(std::path::Path::new(dir), query, limit.min(100))?;
+            let rows: Vec<Value> = hits
+                .iter()
+                .map(|h| json!({ "path": h.path.display().to_string(), "first_line": h.first_line, "last_line": h.last_line, "score": h.score, "snippet": h.snippet }))
+                .collect();
+            Ok(json!({ "hits": rows }).to_string())
+        }
         #[cfg(feature = "view")]
         "webfold_view" => {
             let url = required(args, "url")?;

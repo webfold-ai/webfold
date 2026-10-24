@@ -1132,6 +1132,31 @@ fn main() {
         }
         "capture" => capture_cmd(&args),
         "social" => social_cmd(&args),
+        "folder-search" => {
+            let (Some(dir), Some(query)) = (args.get(2), args.get(3)) else {
+                eprintln!("usage: webfold folder-search <dir> <query> [-n N]");
+                std::process::exit(2)
+            };
+            let n = arg_usize(&args, "-n").unwrap_or(10);
+            match webfold::folder::search_folder(std::path::Path::new(dir), query, n) {
+                Ok(hits) => {
+                    for h in hits {
+                        println!(
+                            "{}:{}-{}\t{:.3}\t{}",
+                            h.path.display(),
+                            h.first_line,
+                            h.last_line,
+                            h.score,
+                            h.snippet
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("folder-search: {e}");
+                    std::process::exit(1)
+                }
+            }
+        }
         "username" => cli_username::username_cmd(&args),
         #[cfg(feature = "view")]
         "view" => {

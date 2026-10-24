@@ -57,6 +57,7 @@ pub mod dom;
 pub mod engine;
 pub mod fetch;
 pub mod fold;
+pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;
 pub mod identity;

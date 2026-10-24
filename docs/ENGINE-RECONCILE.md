@@ -30,7 +30,7 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 | `xerj-rerank` | reranking | none found | missing |
 | `xerj-storage` | segments, WAL | `sangdb` (durable_fs, partition, raw_sync), hashtrinity `Table` | have |
 | `xerj-compress` | compression | `zstd` in ee corpus; sangdb `codebook` | partial |
-| `xerj-autoindex` | zero-config folder indexing | `swalk` walks; `webfold index` indexes crawls, not folders | **missing** for local folders |
+| `xerj-autoindex` | zero-config folder indexing | `webfold folder-search <dir> <query>` and MCP `webfold_folder_search` (BM25 passages over a folder, rebuilt per call); `swalk` for name/regex search | partial: no persistent index, no PDFs/logs/CSV, no tregex or vector arm |
 | `xerj-mcp` (`def`, `map`, token budget) | MCP code search, go-to-definition | `webfold-mcp` (now 40 tools); memoryfold `codegraph_index` | partial: no code search or `def` over a folder |
 | `xerj-api` / `xerj-server` | Elasticsearch-compatible HTTP API | none | missing, and out of scope unless wanted |
 | `xerj-cluster` | multi-node | `sangdb::gossip`, `partition` | partial, unverified |
@@ -42,14 +42,14 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 ## Faces of webfold, after #109
 
 Present on the CLI and MCP: fetch, scrape, crawl, search, SERP, WARC, sinks, headless/CDP, username, **osint**
-(ip, phone, username, sites, calibrate), **view**. Present in the library only: `corpus` (types for sources and
+(ip, phone, username, sites, calibrate), **view**, **folder search**. Present in the library only: `corpus` (types for sources and
 cited answers, no handlers), `postings`, `rrf`, `doctree`.
 
 ## Proposed order
 
-1. **Local folder index and search** on hashtrinity: `swalk` walk plus tregex for names and content, `webfold::postings`
-   for BM25, exposed as `webfold index <dir>` / `webfold search` and an MCP tool. This is xerj's headline use and the
-   largest gap.
+1. **Local folder index and search** — first cut landed (`src/folder.rs`: std walk, 25-line passages, `webfold::postings`
+   BM25; CLI and MCP). Remaining: a persistent index so it is not rebuilt per call, a tregex arm for exact and regex
+   matches (hashtrinity), and non-text sources. This is xerj's headline use.
 2. **Vector face**: expose sangdb's vector/MRL index through webfold, and fuse with BM25 via `rrf` for hybrid search.
 3. **`def` / code map** over the folder index (memoryfold `codegraph_index` is the starting point).
 4. **corpus `ask`** handlers over (1) and (2), with the citation guarantee already specified in `src/corpus/mod.rs`.
