@@ -281,13 +281,8 @@ async fn the_whole_takeover_cycle_against_a_real_application() {
     // 3. The human hands control back. That alone does not restore the agent.
     c.handback(&ctl).unwrap();
     let obs = s.observe().await.unwrap();
-    let err = s
-        .act(
-            &request(&obs, ActionKind::Perform, "button", "Press Me", None),
-            None,
-        )
-        .await
-        .unwrap_err();
+    let refused_request = request(&obs, ActionKind::Perform, "button", "Press Me", None);
+    let err = s.act(&refused_request, None).await.unwrap_err();
     assert_eq!(err.code, ActErrorCode::SafetyGate);
     assert!(err.message.contains("pending_resync"), "{err}");
     assert_eq!(app.state()["clicks"], 1);
@@ -296,6 +291,10 @@ async fn the_whole_takeover_cycle_against_a_real_application() {
     //    human changed the desktop, and acting on it is refused until the agent looks again.
     agent.resume().unwrap();
     let err = s.act(&stale_request, None).await.unwrap_err();
+    assert_eq!(err.code, ActErrorCode::RevisionMismatch, "{err}");
+    //    The very request that was just refused is still refused: the refusal discarded the
+    //    observation it was built on, even though the arbiter would now allow the agent.
+    let err = s.act(&refused_request, None).await.unwrap_err();
     assert_eq!(err.code, ActErrorCode::RevisionMismatch, "{err}");
     assert_eq!(app.state()["clicks"], 1);
 

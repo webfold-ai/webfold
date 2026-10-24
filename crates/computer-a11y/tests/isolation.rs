@@ -136,6 +136,7 @@ def attempt(name, fn):
 attempt("listdir", lambda: sorted(os.listdir({dir:?})))
 attempt("read_conf", lambda: len(open({dir:?} + "/session.conf").read()))
 attempt("list_root", lambda: len(os.listdir({root:?})))
+attempt("write_dir", lambda: open({dir:?} + "/planted", "w").write("x"))
 attempt("read_proc", lambda: open("/proc/{pid}/cmdline").read()[:20])
 def conn():
     s = socket.socket(socket.AF_UNIX)
@@ -170,7 +171,13 @@ with open(sys.argv[1], "w") as f:
         serde_json::from_str(&std::fs::read_to_string(&result).unwrap()).unwrap();
     eprintln!("Landlock: {landlock}\nprobe from Computer A against Computer B: {r}");
     if landlock.contains("Enforced") {
-        for k in ["listdir", "read_conf", "list_root", "read_proc"] {
+        for k in [
+            "listdir",
+            "read_conf",
+            "list_root",
+            "read_proc",
+            "write_dir",
+        ] {
             assert!(
                 r[k].as_str()
                     .is_some_and(|s| s.starts_with("ERR PermissionError")),
