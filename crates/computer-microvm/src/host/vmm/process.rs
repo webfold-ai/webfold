@@ -240,11 +240,22 @@ impl ProcessVmm {
         self.facts = f;
     }
 
+    /// Waits (bounded) for the output pumps to reach the end of the pipes, so that a process that
+    /// has just exited has its last words in [`Vmm::output_tail`] before the error is built.
+    fn drain_output(&self) {
+        let until = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < until && !self.pumps.iter().all(std::thread::JoinHandle::is_finished)
+        {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     /// Waits for the API socket to accept a connection; fails fast if the process exits.
     pub fn wait_for_api(&mut self, timeout: Duration) -> Result<(), MicroVmError> {
         let deadline = Instant::now() + timeout;
         loop {
             if !self.is_running() {
+                self.drain_output();
                 return Err(MicroVmError::VmmExited(format!(
                     "before its API came up: {}",
                     self.output_tail().trim()
