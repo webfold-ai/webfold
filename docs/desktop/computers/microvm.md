@@ -8,11 +8,13 @@ gateway, noVNC and the takeover arbiter work unchanged.
 Labels used for every control, as in [README.md](README.md): **enforced+tested**, **enforced-untested**,
 **documented-only**.
 
-> **No guest has been booted.** Everything below was written and tested on a host that is itself a
-> Firecracker micro-VM with no `/dev/kvm`. The kernel, the virtio devices, the guest's `init`, the
-> in-guest mounts and the real shutdown path have never run. What was run instead is stated per item;
-> the gated test that boots a real guest (`tests/real_vmm.rs`) and its CI workflow
-> (`crates/computer-microvm/ci/real-vmm.yml`) are written and **NOT RUN**.
+> **Guests boot under QEMU TCG only.** The kernel lab (`lab/`) boots guest kernels under QEMU TCG and runs
+> the ladder, seccomp, compat, cgroup and in-guest suites. On kernel 5.15.0-198 all of them pass, including
+> the NIC refusal (the agent refuses, the guest powers itself off), the in-guest `hidepid` checks, clean
+> shutdown and an RFB key round trip. Kernels 5.4, 5.19, 6.2 and 6.8 through 6.17 were run before the last
+> fixes; 5.4 is unconfirmed on the final code. The Firecracker path with KVM has **not run**: this host has no
+> `/dev/kvm`, so `tests/real_vmm.rs` and its CI workflow (`crates/computer-microvm/ci/real-vmm.yml`) remain
+> **NOT RUN**. Each item below states what was run for it.
 
 ## Shape
 
