@@ -545,7 +545,13 @@ impl Takeover {
         self.tick(now);
         if self.log.len() < self.cfg.max_undrained_events.saturating_add(8) {
             let detail: String = detail.chars().take(MAX_REASON_LEN).collect();
-            self.append(Op::TokenRevoked, Outcome::Applied, self.state, actor, &detail);
+            self.append(
+                Op::TokenRevoked,
+                Outcome::Applied,
+                self.state,
+                actor,
+                &detail,
+            );
         } else {
             self.suppressed = self.suppressed.saturating_add(1);
         }

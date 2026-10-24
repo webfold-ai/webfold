@@ -1107,10 +1107,16 @@ fn check_input_is_a_query_that_records_nothing() {
         m.check_input(1, &Actor::Agent, epoch + 5),
         Err(Refusal::StaleEpoch { .. })
     ));
-    assert_eq!(m.check_input(1, &human("alice"), epoch), Err(Refusal::AgentHolds));
+    assert_eq!(
+        m.check_input(1, &human("alice"), epoch),
+        Err(Refusal::AgentHolds)
+    );
     assert_eq!(m.event_count(), before, "queries leave no audit noise");
     m.request_takeover(2, &p("alice"), "").unwrap();
-    assert_eq!(m.check_input(3, &Actor::Agent, epoch), Err(Refusal::HumanHolds));
+    assert_eq!(
+        m.check_input(3, &Actor::Agent, epoch),
+        Err(Refusal::HumanHolds)
+    );
 }
 
 #[test]
@@ -1145,7 +1151,10 @@ fn a_machine_recovered_from_the_last_event_continues_the_chain_and_can_only_be_s
     seg.extend(r.drain_events());
     let sealed = seg.last().unwrap();
     assert_eq!((sealed.op, sealed.to), (Op::Close, State::Closed));
-    assert!(sealed.at_ms >= last.at_ms, "time never goes backwards across a restart");
+    assert!(
+        sealed.at_ms >= last.at_ms,
+        "time never goes backwards across a restart"
+    );
     // The whole thing, original plus recovered, is one valid chain.
     let mut all = events;
     all.extend(seg);
