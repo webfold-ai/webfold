@@ -34,10 +34,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a gated accessibility action may hold the Computer's lock. A takeover, a handback and
-/// every status request wait behind it, so an application that never answers must not be able to
-/// hold them for long. When the budget runs out the action is abandoned and reported as having
-/// possibly taken effect.
-pub const DEFAULT_LOCK_BUDGET: Duration = Duration::from_millis(1500);
+/// every status request wait behind it, so an application that never answers delays them by at
+/// most this long. When the budget runs out the call is cancelled (dropping the future abandons the
+/// D-Bus call) and the action is reported as having possibly taken effect.
+///
+/// The lock is kept on purpose: an action in flight must finish, or be abandoned, before a takeover
+/// is acknowledged, so that no agent action is issued after the acknowledgement. The price is the
+/// takeover latency bounded here. Measured on a normal application an action takes a few
+/// milliseconds; 500 ms is about a hundred times that.
+pub const DEFAULT_LOCK_BUDGET: Duration = Duration::from_millis(500);
 
 /// A backend that adds a private accessibility bus to Computers whose spec asks for one.
 pub struct A11yBackend<B> {
