@@ -64,6 +64,9 @@ pub enum Role {
     Input,
     /// `Ping` only. A separate connection so a slow `Exec` cannot make a healthy guest look hung.
     Heartbeat,
+    /// `Rekey` only: the one-shot exchange that gives a guest restored from a snapshot its own
+    /// session key. The only role a parked guest answers.
+    Restore,
 }
 
 impl Role {
@@ -73,6 +76,7 @@ impl Role {
             Role::Frames => 2,
             Role::Input => 3,
             Role::Heartbeat => 4,
+            Role::Restore => 5,
         }
     }
 
@@ -82,6 +86,7 @@ impl Role {
             2 => Role::Frames,
             3 => Role::Input,
             4 => Role::Heartbeat,
+            5 => Role::Restore,
             _ => return None,
         })
     }
@@ -321,6 +326,29 @@ pub enum Msg {
     },
     /// Release every key and button held.
     ReleaseAll,
+    /// Control: get ready to be snapshotted. Refused once any workload has ever been started. The
+    /// guest closes every other connection, forgets nothing it needs, and from now on answers only
+    /// the `Restore` role until it is re-keyed.
+    Park,
+    /// The guest is parked.
+    ParkOk,
+    /// Restore: give a parked guest its own session key. `sealed` is the new key masked with a
+    /// pad derived from the old key and `nonce`; `mac` authenticates `nonce` and `sealed` under the
+    /// old key. Accepted once.
+    Rekey {
+        /// Fresh per restore, chosen by the host.
+        nonce: [u8; NONCE_LEN],
+        /// New key XOR pad.
+        sealed: [u8; KEY_LEN],
+        /// MAC under the old key.
+        mac: [u8; MAC_LEN],
+    },
+    /// The guest now holds the new key and has dropped the old one; `mac` proves it holds the new
+    /// key (and so did not merely echo the request).
+    RekeyOk {
+        /// MAC under the new key.
+        mac: [u8; MAC_LEN],
+    },
 }
 
 /// A protocol failure.
@@ -388,6 +416,10 @@ const T_DAMAGE_REPLY: u8 = 25;
 const T_KEY: u8 = 30;
 const T_POINTER: u8 = 31;
 const T_RELEASE_ALL: u8 = 32;
+const T_PARK: u8 = 40;
+const T_PARK_OK: u8 = 41;
+const T_REKEY: u8 = 42;
+const T_REKEY_OK: u8 = 43;
 
 struct Enc(Vec<u8>);
 
@@ -642,6 +674,18 @@ impl Msg {
                 e.u16(*y);
             }
             Msg::ReleaseAll => e.u8(T_RELEASE_ALL),
+            Msg::Park => e.u8(T_PARK),
+            Msg::ParkOk => e.u8(T_PARK_OK),
+            Msg::Rekey { nonce, sealed, mac } => {
+                e.u8(T_REKEY);
+                e.raw(nonce);
+                e.raw(sealed);
+                e.raw(mac);
+            }
+            Msg::RekeyOk { mac } => {
+                e.u8(T_REKEY_OK);
+                e.raw(mac);
+            }
         }
         if e.0.len() > MAX_FRAME {
             return Err(ProtoError::TooLarge("frame"));
@@ -781,6 +825,14 @@ impl Msg {
                 y: d.u16()?,
             },
             T_RELEASE_ALL => Msg::ReleaseAll,
+            T_PARK => Msg::Park,
+            T_PARK_OK => Msg::ParkOk,
+            T_REKEY => Msg::Rekey {
+                nonce: d.array()?,
+                sealed: d.array()?,
+                mac: d.array()?,
+            },
+            T_REKEY_OK => Msg::RekeyOk { mac: d.array()? },
             other => return Err(ProtoError::UnknownType(other)),
         };
         d.done()?;
@@ -873,6 +925,57 @@ pub fn host_mac(
     nonce_g: &[u8; NONCE_LEN],
 ) -> [u8; MAC_LEN] {
     hmac_sha256(key, &[b"tc-vm-host-v1", &[role.label()], nonce_g, nonce_h])
+}
+
+/// The pad that masks the new key in a `Rekey`.
+fn rekey_pad(old: &[u8; KEY_LEN], nonce: &[u8; NONCE_LEN]) -> [u8; KEY_LEN] {
+    hmac_sha256(old, &[b"tc-vm-rekey-pad-v1", nonce])
+}
+
+/// The MAC on a `Rekey`, under the old key.
+pub fn rekey_mac(
+    old: &[u8; KEY_LEN],
+    nonce: &[u8; NONCE_LEN],
+    sealed: &[u8; KEY_LEN],
+) -> [u8; MAC_LEN] {
+    hmac_sha256(old, &[b"tc-vm-rekey-mac-v1", nonce, sealed])
+}
+
+/// Builds the `Rekey` that moves a parked guest from `old` to `new`.
+pub fn seal_rekey(old: &[u8; KEY_LEN], new: &[u8; KEY_LEN], nonce: [u8; NONCE_LEN]) -> Msg {
+    let pad = rekey_pad(old, &nonce);
+    let mut sealed = [0u8; KEY_LEN];
+    for (o, (n, p)) in sealed.iter_mut().zip(new.iter().zip(pad.iter())) {
+        *o = n ^ p;
+    }
+    Msg::Rekey {
+        nonce,
+        sealed,
+        mac: rekey_mac(old, &nonce, &sealed),
+    }
+}
+
+/// Guest side: checks a `Rekey` under `old` and returns the new key.
+pub fn open_rekey(
+    old: &[u8; KEY_LEN],
+    nonce: &[u8; NONCE_LEN],
+    sealed: &[u8; KEY_LEN],
+    mac: &[u8; MAC_LEN],
+) -> Option<[u8; KEY_LEN]> {
+    if !macs_equal(mac, &rekey_mac(old, nonce, sealed)) {
+        return None;
+    }
+    let pad = rekey_pad(old, nonce);
+    let mut new = [0u8; KEY_LEN];
+    for (o, (c, p)) in new.iter_mut().zip(sealed.iter().zip(pad.iter())) {
+        *o = c ^ p;
+    }
+    Some(new)
+}
+
+/// The guest's proof that it holds the new key.
+pub fn rekey_ok_mac(new: &[u8; KEY_LEN], nonce: &[u8; NONCE_LEN]) -> [u8; MAC_LEN] {
+    hmac_sha256(new, &[b"tc-vm-rekey-ok-v1", nonce])
 }
 
 /// Constant-time MAC comparison.
@@ -1011,7 +1114,47 @@ mod tests {
                 y: 200,
             },
             Msg::ReleaseAll,
+            Msg::Park,
+            Msg::ParkOk,
+            Msg::Rekey {
+                nonce: [1; NONCE_LEN],
+                sealed: [2; KEY_LEN],
+                mac: [3; MAC_LEN],
+            },
+            Msg::RekeyOk { mac: [4; MAC_LEN] },
         ]
+    }
+
+    #[test]
+    fn a_rekey_opens_only_under_the_key_it_was_sealed_with() {
+        let (old, new, other) = ([1u8; KEY_LEN], [2u8; KEY_LEN], [3u8; KEY_LEN]);
+        let nonce = [9u8; NONCE_LEN];
+        let Msg::Rekey { nonce, sealed, mac } = seal_rekey(&old, &new, nonce) else {
+            panic!("not a rekey");
+        };
+        assert_ne!(sealed, new, "the new key is not on the wire in the clear");
+        assert_eq!(open_rekey(&old, &nonce, &sealed, &mac), Some(new));
+        assert_eq!(open_rekey(&other, &nonce, &sealed, &mac), None);
+        let mut bad = sealed;
+        bad[0] ^= 1;
+        assert_eq!(open_rekey(&old, &nonce, &bad, &mac), None, "tampered");
+        let mut n2 = nonce;
+        n2[0] ^= 1;
+        assert_eq!(open_rekey(&old, &n2, &sealed, &mac), None, "other nonce");
+        // The proof of possession depends on the new key and the nonce.
+        assert_ne!(rekey_ok_mac(&new, &nonce), rekey_ok_mac(&old, &nonce));
+        assert_ne!(rekey_ok_mac(&new, &nonce), rekey_ok_mac(&new, &n2));
+    }
+
+    #[test]
+    fn the_same_new_key_under_two_nonces_looks_unrelated_on_the_wire() {
+        let (old, new) = ([1u8; KEY_LEN], [2u8; KEY_LEN]);
+        let a = seal_rekey(&old, &new, [1; NONCE_LEN]);
+        let b = seal_rekey(&old, &new, [2; NONCE_LEN]);
+        let (Msg::Rekey { sealed: sa, .. }, Msg::Rekey { sealed: sb, .. }) = (a, b) else {
+            panic!("not rekeys");
+        };
+        assert_ne!(sa, sb);
     }
 
     #[test]

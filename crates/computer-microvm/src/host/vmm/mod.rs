@@ -11,14 +11,18 @@ mod kata;
 mod process;
 
 pub use cloud_hypervisor::{ch_vm_config, CloudHypervisorDriver};
-pub use firecracker::{firecracker_config_requests, FcRequest, FirecrackerDriver};
+pub use firecracker::{
+    firecracker_config_requests, firecracker_restore_requests, firecracker_snapshot_requests,
+    FcRequest, FirecrackerDriver,
+};
 pub use kata::{kata_bundle, render_kata_config, KataDriver, KataSettings};
 pub use process::{ProcessVmm, ReapRecord, Tail};
 
 use super::config::{MicroVmConfig, VmmFamily};
 use super::error::MicroVmError;
+use super::jail::SnapshotFiles;
 use super::link::Connector;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +36,34 @@ pub struct LaunchRequest<'a> {
     pub state_dir: &'a Path,
     /// The guest's boot configuration block (carries the session key).
     pub guest_cfg_block: Vec<u8>,
+}
+
+/// Everything a driver needs to restore one guest from a snapshot instead of booting it.
+pub struct RestoreRequest<'a> {
+    /// The Computer id (names the jail and the processes).
+    pub computer_id: &'a str,
+    /// Backend configuration.
+    pub cfg: &'a MicroVmConfig,
+    /// The per-Computer state directory (exists, mode 0700).
+    pub state_dir: &'a Path,
+    /// The template's snapshot files.
+    pub files: &'a SnapshotFiles,
+    /// The configuration drive the snapshot names, with **no key** in it: the restored guest does
+    /// not read it again, so the old key must not be on it either.
+    pub keyless_block: Vec<u8>,
+}
+
+/// Where a snapshot is written: the same two files as the VMM names them and as the host finds them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotTarget {
+    /// VMM state, VMM's view.
+    pub state_vmm: String,
+    /// Memory, VMM's view.
+    pub mem_vmm: String,
+    /// VMM state, host's view.
+    pub state_host: PathBuf,
+    /// Memory, host's view.
+    pub mem_host: PathBuf,
 }
 
 /// What the VMM was actually configured with and how it is contained. Facts about the running
@@ -88,6 +120,16 @@ pub trait Vmm: Send {
     fn reap_record(&self) -> Option<ReapRecord> {
         None
     }
+    /// Where this VM would write a snapshot, if its VMM can make one.
+    fn snapshot_target(&self) -> Option<SnapshotTarget> {
+        None
+    }
+    /// Pauses the guest and writes a full snapshot to `target`. The guest stays paused.
+    fn snapshot(&mut self, _target: &SnapshotTarget) -> Result<(), MicroVmError> {
+        Err(MicroVmError::Config(
+            "this VMM cannot take snapshots".to_string(),
+        ))
+    }
 }
 
 /// Starts guests.
@@ -99,4 +141,20 @@ pub trait VmmDriver: Send + Sync + 'static {
     /// Starts a guest and returns once the VMM reports it running. The guest agent may not be
     /// answering yet; the backend waits for it.
     fn launch(&self, req: &LaunchRequest<'_>) -> Result<Box<dyn Vmm>, MicroVmError>;
+    /// What a snapshot taken through this driver depends on besides the guest: the VMM binary. A
+    /// snapshot is only restored by the driver that reports the same identity.
+    fn snapshot_identity(&self) -> String {
+        self.name().to_string()
+    }
+    /// True when this driver can snapshot a guest and restore one ([`VmmDriver::restore`]).
+    fn can_snapshot(&self) -> bool {
+        false
+    }
+    /// Starts a guest from a snapshot and resumes it. The guest's agent is parked and answers only
+    /// the re-key exchange until the backend completes it.
+    fn restore(&self, _req: &RestoreRequest<'_>) -> Result<Box<dyn Vmm>, MicroVmError> {
+        Err(MicroVmError::Config(
+            "this VMM cannot restore snapshots".to_string(),
+        ))
+    }
 }

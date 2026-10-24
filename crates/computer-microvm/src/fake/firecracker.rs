@@ -42,6 +42,10 @@ pub struct FakeFcOptions {
 #[derive(Default)]
 struct State {
     started: bool,
+    /// Stopped (after `PATCH /vm Paused`, or after a snapshot load that did not resume).
+    paused: bool,
+    /// Any boot-specific resource was configured; a snapshot can no longer be loaded.
+    configured: bool,
     boot: Option<(String, Option<String>, Option<String>)>,
     machine: (u64, u64, bool, bool, String),
     drives: Vec<Value>,
@@ -51,6 +55,25 @@ struct State {
     balloon: Option<Value>,
     logger: Option<Value>,
 }
+
+/// What a snapshot load hands the hook: the files and the vsock socket path to listen on.
+#[derive(Clone, Debug)]
+pub struct FcLoad {
+    /// The memory file.
+    pub mem: String,
+    /// The vsock device's unix socket path (the override if one was given).
+    pub vsock_uds: String,
+    /// The drives the snapshot recorded: `(drive_id, path, is_root, read_only)`.
+    pub drives: Vec<(String, String, bool, bool)>,
+    /// Whether the guest runs right away.
+    pub resume: bool,
+}
+
+/// Writes the fake guest's "memory" to the given path when a snapshot is created.
+pub type SnapshotHook = Box<dyn FnMut(&str) -> Result<(), String> + Send>;
+
+/// Brings a "guest" up from a loaded snapshot; `Err` fails the load.
+pub type LoadHook = Box<dyn FnMut(FcLoad) -> Result<(), String> + Send>;
 
 /// A start hook: receives the snapshot and the vsock listener.
 pub type StartHook = Box<dyn FnMut(FcSnapshot, Option<UnixListener>) -> Result<(), String> + Send>;
@@ -62,6 +85,12 @@ pub struct FakeFirecracker {
     /// Called on a valid `InstanceStart` with the snapshot and the vsock listener; `Err` becomes a
     /// 400 like a failed boot would.
     pub on_start: Mutex<Option<StartHook>>,
+    /// Called when a snapshot is created, to write the guest's memory.
+    pub on_snapshot: Mutex<Option<SnapshotHook>>,
+    /// Called when a snapshot is loaded, to bring the guest up.
+    pub on_load: Mutex<Option<LoadHook>>,
+    /// Set when the real server would have exited (a failed snapshot load ends the process).
+    pub exit: std::sync::atomic::AtomicBool,
 }
 
 fn dmsg(m: &str) -> String {
@@ -146,6 +175,15 @@ fn valid_mac(s: &str) -> bool {
             .all(|o| o.len() == 2 && u8::from_str_radix(o, 16).is_ok())
 }
 
+const FAKE_STATE_MAGIC: &str = "fake-firecracker-snapshot-v1";
+
+/// A checksum over the fake's state file (the real one is a CRC64 of its own format).
+fn fake_crc(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| {
+        (h ^ u64::from(*x)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 const NOT_AFTER: &str = "The requested operation is not supported after starting the microVM.";
 const NOT_BEFORE: &str = "The requested operation is not supported before starting the microVM.";
 
@@ -160,6 +198,9 @@ impl FakeFirecracker {
             opts,
             st: Mutex::new(st),
             on_start: Mutex::new(None),
+            on_snapshot: Mutex::new(None),
+            on_load: Mutex::new(None),
+            exit: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -186,7 +227,7 @@ impl FakeFirecracker {
                 let st = self.lock();
                 Response::json(
                     200,
-                    &json!({"id": self.opts.id, "state": if st.started {"Running"} else {"Not started"}, "vmm_version": "1.17.0", "app_name": "Firecracker"}),
+                    &json!({"id": self.opts.id, "state": if st.paused {"Paused"} else if st.started {"Running"} else {"Not started"}, "vmm_version": "1.17.0", "app_name": "Firecracker"}),
                 )
             }
             ("GET", ["version"]) => Response::json(200, &json!({"firecracker_version": "1.17.0"})),
@@ -195,14 +236,33 @@ impl FakeFirecracker {
             ("PUT" | "PATCH", _) if req.body.is_empty() && req.method == "PUT" => {
                 Response::fault(400, "Empty PUT request.")
             }
-            ("PUT", ["boot-source"]) => self.pre_boot(|s| s.put_boot(&req.body)),
-            ("PUT" | "PATCH", ["machine-config"]) => {
-                self.pre_boot(|s| s.put_machine(&req.body, req.method == "PATCH"))
-            }
-            ("PUT", ["drives", id]) => self.pre_boot(|s| s.put_drive(id, &req.body)),
-            ("PUT", ["network-interfaces", id]) => self.pre_boot(|s| s.put_nic(id, &req.body)),
-            ("PUT", ["vsock"]) => self.pre_boot(|s| s.put_vsock(&req.body)),
-            ("PUT", ["balloon"]) => self.pre_boot(|s| s.put_balloon(&req.body)),
+            ("PUT", ["boot-source"]) => self.pre_boot(|s| {
+                s.configured = true;
+                s.put_boot(&req.body)
+            }),
+            ("PUT" | "PATCH", ["machine-config"]) => self.pre_boot(|s| {
+                s.configured = true;
+                s.put_machine(&req.body, req.method == "PATCH")
+            }),
+            ("PUT", ["drives", id]) => self.pre_boot(|s| {
+                s.configured = true;
+                s.put_drive(id, &req.body)
+            }),
+            ("PUT", ["network-interfaces", id]) => self.pre_boot(|s| {
+                s.configured = true;
+                s.put_nic(id, &req.body)
+            }),
+            ("PUT", ["vsock"]) => self.pre_boot(|s| {
+                s.configured = true;
+                s.put_vsock(&req.body)
+            }),
+            ("PUT", ["balloon"]) => self.pre_boot(|s| {
+                s.configured = true;
+                s.put_balloon(&req.body)
+            }),
+            ("PATCH", ["vm"]) => self.patch_vm(&req.body),
+            ("PUT", ["snapshot", "create"]) => self.snapshot_create(&req.body),
+            ("PUT", ["snapshot", "load"]) => self.snapshot_load(&req.body),
             ("PUT", ["logger"]) => self.pre_boot(|s| s.put_logger(&req.body)),
             ("PUT", ["entropy"]) => self.pre_boot(|_| Ok(())),
             ("PUT", ["actions"]) => self.action(&req.body),
@@ -252,6 +312,294 @@ impl FakeFirecracker {
                 "memory-hotplug": null,
             }),
         )
+    }
+
+    /// `PATCH /vm`: pause or resume a started guest.
+    fn patch_vm(&self, body: &[u8]) -> Response {
+        let m = match parse_obj(body, &["state"], &["state"]) {
+            Ok(m) => m,
+            Err(e) => return Response::fault(400, &e),
+        };
+        let want = match want_enum(&m, "state", &["Paused", "Resumed"]) {
+            Ok(Some(w)) => w.to_string(),
+            Ok(None) => return Response::fault(400, &dmsg("missing field `state`")),
+            Err(e) => return Response::fault(400, &e),
+        };
+        let mut st = self.lock();
+        if !st.started {
+            return Response::fault(400, NOT_BEFORE);
+        }
+        // Pausing a paused guest or resuming a running one: the real server's answer is not known
+        // (it needs a guest); this fake refuses both, so a driver cannot come to rely on either.
+        match (want.as_str(), st.paused) {
+            ("Paused", false) => st.paused = true,
+            ("Resumed", true) => st.paused = false,
+            _ => {
+                return Response::fault(
+                    400,
+                    "Invalid state transition (not verified against the real server).",
+                )
+            }
+        }
+        Response::no_content()
+    }
+
+    /// `PUT /snapshot/create`. Deserialization first, then the state, as the real server does.
+    fn snapshot_create(&self, body: &[u8]) -> Response {
+        let m = match parse_obj(
+            body,
+            &["snapshot_path", "mem_file_path"],
+            &[
+                "snapshot_type",
+                "snapshot_path",
+                "mem_file_path",
+                "sync_snapshot_files",
+            ],
+        ) {
+            Ok(m) => m,
+            Err(e) => return Response::fault(400, &e),
+        };
+        let (state_path, mem_path) = match (
+            want_str(&m, "snapshot_path"),
+            want_str(&m, "mem_file_path"),
+            want_enum(&m, "snapshot_type", &["Diff", "Full"]),
+            want_bool(&m, "sync_snapshot_files"),
+        ) {
+            (Ok(Some(a)), Ok(Some(b)), Ok(_), Ok(_)) => (a.to_string(), b.to_string()),
+            (Err(e), ..) | (_, Err(e), ..) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                return Response::fault(400, &e)
+            }
+            _ => return Response::fault(400, &dmsg("missing field")),
+        };
+        let st = self.lock();
+        if !st.started {
+            return Response::fault(400, NOT_BEFORE);
+        }
+        if !st.paused {
+            // The real wording is not known without a guest; the condition is.
+            return Response::fault(
+                400,
+                "Create snapshot error: the microVM must be paused (not verified against the real server).",
+            );
+        }
+        let vm = json!({
+            "magic": FAKE_STATE_MAGIC,
+            "drives": st.drives,
+            "vsock": st.vsock.as_ref().map(|(c, p)| json!({"guest_cid": c, "uds_path": p})),
+            "machine": {"vcpu_count": st.machine.0, "mem_size_mib": st.machine.1},
+            "nics": st.nics,
+        });
+        drop(st);
+        if let Some(h) = self
+            .on_snapshot
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_mut()
+        {
+            if let Err(e) = h(&mem_path) {
+                return Response::fault(400, &format!("Create snapshot error: {e}"));
+            }
+        } else if std::fs::write(&mem_path, b"fake memory").is_err() {
+            return Response::fault(400, "Create snapshot error: cannot write the memory file");
+        }
+        let mut bytes = vm.to_string().into_bytes();
+        let sum = fake_crc(&bytes);
+        bytes.extend_from_slice(&sum.to_be_bytes());
+        match std::fs::write(&state_path, bytes) {
+            Ok(()) => Response::no_content(),
+            Err(e) => Response::fault(400, &format!("Create snapshot error: {e}")),
+        }
+    }
+
+    /// `PUT /snapshot/load`. A load that fails after it was accepted ends the process, as it does
+    /// in the real server (checked against v1.17.0: the 400 is answered and the process exits).
+    fn snapshot_load(&self, body: &[u8]) -> Response {
+        const FIELDS: &[&str] = &[
+            "snapshot_path",
+            "mem_file_path",
+            "mem_backend",
+            "enable_diff_snapshots",
+            "track_dirty_pages",
+            "resume_vm",
+            "network_overrides",
+            "vsock_override",
+            "clock_realtime",
+            "huge_pages",
+        ];
+        let m = match parse_obj(body, &["snapshot_path"], FIELDS) {
+            Ok(m) => m,
+            Err(e) => return Response::fault(400, &e),
+        };
+        let parsed = (|| -> Result<(String, String, bool, Option<String>), String> {
+            let state = want_str(&m, "snapshot_path")?.unwrap_or("").to_string();
+            let mem_file = want_str(&m, "mem_file_path")?.map(str::to_owned);
+            let backend = match m.get("mem_backend") {
+                None | Some(Value::Null) => None,
+                Some(Value::Object(b)) => {
+                    let allowed = ["backend_type", "backend_path"];
+                    for k in b.keys() {
+                        if !allowed.contains(&k.as_str()) {
+                            return Err(dmsg(&format!("unknown field `{k}` in mem_backend")));
+                        }
+                    }
+                    let t = want_enum(b, "backend_type", &["File", "Uffd"])?
+                        .ok_or_else(|| dmsg("missing field `backend_type`"))?
+                        .to_string();
+                    let p = want_str(b, "backend_path")?
+                        .ok_or_else(|| dmsg("missing field `backend_path`"))?
+                        .to_string();
+                    Some((t, p))
+                }
+                Some(_) => return Err(dmsg("invalid type for `mem_backend`, expected a map")),
+            };
+            let mem = match (&mem_file, &backend) {
+                (None, None) => {
+                    return Err(dmsg(
+                        "missing field: either `mem_backend` or `mem_file_path` is required.",
+                    ))
+                }
+                (Some(_), Some(_)) => {
+                    return Err(dmsg(
+                        "too many fields: either `mem_backend` or `mem_file_path` exclusively is required.",
+                    ))
+                }
+                (Some(f), None) => f.clone(),
+                (None, Some((t, p))) => {
+                    if t == "Uffd" {
+                        return Err("this fake does not model the Uffd backend".to_string());
+                    }
+                    p.clone()
+                }
+            };
+            let resume = want_bool(&m, "resume_vm")?.unwrap_or(false);
+            want_bool(&m, "enable_diff_snapshots")?;
+            want_bool(&m, "track_dirty_pages")?;
+            want_bool(&m, "clock_realtime")?;
+            want_enum(&m, "huge_pages", &["Snapshot", "None", "Transparent", "2M"])?;
+            let vsock = match m.get("vsock_override") {
+                None | Some(Value::Null) => None,
+                Some(Value::Object(v)) => {
+                    for k in v.keys() {
+                        if k != "uds_path" {
+                            return Err(dmsg(&format!("unknown field `{k}` in vsock_override")));
+                        }
+                    }
+                    Some(
+                        want_str(v, "uds_path")?
+                            .ok_or_else(|| dmsg("missing field `uds_path`"))?
+                            .to_string(),
+                    )
+                }
+                Some(_) => return Err(dmsg("invalid type for `vsock_override`")),
+            };
+            match m.get("network_overrides") {
+                None | Some(Value::Null) => {}
+                Some(Value::Array(_)) => {}
+                Some(_) => return Err(dmsg("invalid type for `network_overrides`")),
+            }
+            Ok((state, mem, resume, vsock))
+        })();
+        let (state_path, mem_path, resume, vsock_override) = match parsed {
+            Ok(p) => p,
+            Err(e) => return Response::fault(400, &e),
+        };
+        let mut st = self.lock();
+        if st.started || st.configured || st.paused {
+            return Response::fault(
+                400,
+                "Load snapshot error: Loading a microVM snapshot not allowed after configuring boot-specific resources.",
+            );
+        }
+        drop(st);
+        let fail = |why: String| {
+            self.exit.store(true, std::sync::atomic::Ordering::SeqCst);
+            Response::fault(
+                400,
+                &format!("Load snapshot error: Failed to restore from snapshot: {why}"),
+            )
+        };
+        let raw = match std::fs::read(&state_path) {
+            Ok(b) => b,
+            Err(e) => {
+                let code = e.raw_os_error().unwrap_or(0);
+                let msg = match e.kind() {
+                    std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
+                    _ => e.to_string(),
+                };
+                return fail(format!(
+                    "Failed to get snapshot state from file: Failed to open snapshot file: {msg} (os error {code})"
+                ));
+            }
+        };
+        if raw.len() < 8 {
+            return fail("Failed to get snapshot state from file: Failed to load snapshot state from file: IO Error: File too short to contain CRC".into());
+        }
+        let (body_bytes, crc) = raw.split_at(raw.len() - 8);
+        if fake_crc(body_bytes).to_be_bytes() != crc {
+            return fail("Failed to get snapshot state from file: Failed to load snapshot state from file: Snapshot CRC64 mismatch (unverified wording)".into());
+        }
+        let vm: Value = match serde_json::from_slice::<Value>(body_bytes) {
+            Ok(v) if v["magic"] == FAKE_STATE_MAGIC => v,
+            _ => {
+                return fail(
+                    "Failed to get snapshot state from file: not a snapshot of this fake".into(),
+                )
+            }
+        };
+        let drives: Vec<(String, String, bool, bool)> = vm["drives"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|d| {
+                        (
+                            d["drive_id"].as_str().unwrap_or("").to_string(),
+                            d["path_on_host"].as_str().unwrap_or("").to_string(),
+                            d["is_root_device"].as_bool().unwrap_or(false),
+                            d["is_read_only"].as_bool().unwrap_or(false),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        // The device backing files must exist where the snapshot says they do.
+        for (id, path, _, _) in &drives {
+            if std::fs::File::open(path).is_err() {
+                return fail(format!(
+                    "Failed to build microVM from snapshot: cannot open the backing file of drive {id}: {path}: No such file or directory (os error 2)"
+                ));
+            }
+        }
+        if std::fs::File::open(&mem_path).is_err() {
+            return fail(format!("Failed to open the memory file {mem_path}: No such file or directory (os error 2) (unverified wording)"));
+        }
+        let recorded_uds = vm["vsock"]["uds_path"].as_str().unwrap_or("").to_string();
+        let vsock_uds = vsock_override.unwrap_or(recorded_uds);
+        let hook = self
+            .on_load
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        if let Some(mut h) = hook {
+            if let Err(e) = h(FcLoad {
+                mem: mem_path,
+                vsock_uds: vsock_uds.clone(),
+                drives: drives.clone(),
+                resume,
+            }) {
+                return fail(format!("Failed to build microVM from snapshot: {e}"));
+            }
+        }
+        st = self.lock();
+        st.drives = vm["drives"].as_array().cloned().unwrap_or_default();
+        st.nics = vm["nics"].as_array().cloned().unwrap_or_default();
+        st.vsock = Some((3, vsock_uds));
+        st.machine.0 = vm["machine"]["vcpu_count"].as_u64().unwrap_or(1);
+        st.machine.1 = vm["machine"]["mem_size_mib"].as_u64().unwrap_or(128);
+        st.started = true;
+        st.paused = !resume;
+        // As documented for a restored VM: no boot source.
+        st.boot = None;
+        Response::no_content()
     }
 
     fn action(&self, body: &[u8]) -> Response {

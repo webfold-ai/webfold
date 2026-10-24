@@ -8,7 +8,7 @@
 //!
 //! * `--runs N`   runs per tier (default 50; 5 under `--test`, so `cargo test --benches` is quick)
 //! * `--tiers`    comma list of `oci`, `process` (default both)
-//! * `--pool N`   also measure the warm-pool claim with a pool of N per class
+//! * `--pool`     also measure the warm-pool claim (pool of 2), with and without the audit
 //! * `--check`    exit non-zero if the median regresses past the thresholds in
 //!   `docs/computers/latency-create.md` (the CI guard)
 //!
@@ -124,6 +124,9 @@ impl<B: ComputerBackend> Phased for B {
 impl<B: Phased + Send + Sync + 'static> ComputerBackend for Timed<B> {
     fn name(&self) -> &'static str {
         "timed"
+    }
+    fn supports_pool(&self) -> bool {
+        true
     }
     fn create(
         &self,
@@ -293,6 +296,81 @@ fn run_tier<B: Phased + Send + Sync + 'static>(
     }
 }
 
+/// Warm claims through the manager with the real audit: `claim` is `manager.create`, `claim+frame`
+/// adds the first frame. `without audit` isolates what the audit's fsync costs.
+fn run_pool_tier<B: Phased + Send + Sync + 'static>(
+    name: &str,
+    backend: B,
+    runs: usize,
+    base: &std::path::Path,
+    with_audit: bool,
+) {
+    let timed = Arc::new(Timed {
+        inner: backend,
+        phases: Mutex::new(Vec::new()),
+        total: Mutex::new(Vec::new()),
+    });
+    let audit = with_audit.then(|| audit_for(base));
+    let mut mgr = ComputerManager::new(
+        timed,
+        ManagerLimits {
+            max_total: 8,
+            max_per_tenant: 8,
+        },
+    );
+    if let Some(a) = &audit {
+        mgr = mgr.with_audit(a.factory());
+    }
+    let spec = desktop_spec();
+    let mgr = mgr
+        .with_pool(
+            computer_session::PoolConfig::new(Duration::from_secs(600)).class(spec.clone(), 2),
+        )
+        .unwrap();
+    let tenant = computer_session::TenantId::new("bench").unwrap();
+    let mut claim = Series::default();
+    let mut both = Series::default();
+    for i in 0..runs + 2 {
+        let end = Instant::now() + Duration::from_secs(30);
+        while mgr.pool_stats().unwrap().ready == 0 {
+            assert!(Instant::now() < end, "the pool never filled");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let t = Instant::now();
+        let c = mgr.create(&tenant, &spec, None).unwrap();
+        let took = t.elapsed();
+        let mut src = c.frame_source().unwrap();
+        let (w, h) = src.size().unwrap();
+        src.grab(Rect { x: 0, y: 0, w, h }).unwrap();
+        let all = t.elapsed();
+        assert!(mgr.pool_origin(c.id()).is_some(), "served from the pool");
+        mgr.destroy(&tenant, c.id(), "bench").unwrap();
+        if i >= 2 {
+            claim.push(took);
+            both.push(all);
+        }
+    }
+    let rows = vec![
+        ("manager.create (claim)".to_string(), claim),
+        ("claim + first frame".to_string(), both),
+    ];
+    print_table(
+        &format!(
+            "warm: {name}, audit {} ({runs} runs)",
+            if with_audit {
+                "on (fsynced, anchored)"
+            } else {
+                "off"
+            }
+        ),
+        &rows,
+    );
+    mgr.close_all("bench");
+    if let Some(a) = audit {
+        a.shutdown();
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let test_mode = args.iter().any(|a| a == "--test");
@@ -345,6 +423,33 @@ fn main() {
         cfg.xvfb = "/usr/bin/Xvfb".into();
         let b = LocalXvfbBackend::new(cfg).unwrap();
         proc_med = Some(run_tier("process (Xvfb child)", b, runs, d.path(), true));
+    }
+    if args.iter().any(|a| a == "--pool") {
+        if tiers.contains("oci") {
+            for audit in [true, false] {
+                let r = support::rig_with(|c| {
+                    c.rootfs_cache = Some(support::rootfs_cache());
+                    c.limits.memory_bytes = 256 << 20;
+                    c.limits.pids = 256;
+                    c.limits.cpu_millis = 2000;
+                    c.limits.tmpfs_bytes = 16 << 20;
+                });
+                let base = r.base.path().to_path_buf();
+                run_pool_tier("container (runc)", r.backend.clone(), runs, &base, audit);
+            }
+        }
+        if tiers.contains("process") {
+            for audit in [true, false] {
+                let d = tempfile::Builder::new()
+                    .prefix("tcp")
+                    .tempdir_in("/tmp")
+                    .unwrap();
+                let mut cfg = LocalConfig::new(d.path().join("s"));
+                cfg.xvfb = "/usr/bin/Xvfb".into();
+                let b = LocalXvfbBackend::new(cfg).unwrap();
+                run_pool_tier("process (Xvfb child)", b, runs, d.path(), audit);
+            }
+        }
     }
     println!("\nload average at end: {}", loadavg());
     if check {

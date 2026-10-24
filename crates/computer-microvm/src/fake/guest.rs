@@ -47,6 +47,17 @@ impl FakeGuest {
         vsock: UnixListener,
         o: &FakeGuestOptions,
     ) -> Result<FakeGuest, String> {
+        Self::boot_with(cfg_drive, vsock, o, false)
+    }
+
+    /// [`FakeGuest::boot`], optionally with an agent that starts parked: what the memory of a guest
+    /// that was parked before its snapshot is when the snapshot is loaded.
+    pub fn boot_with(
+        cfg_drive: &Path,
+        vsock: UnixListener,
+        o: &FakeGuestOptions,
+        parked: bool,
+    ) -> Result<FakeGuest, String> {
         let config = GuestConfig::read(cfg_drive).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&o.workdir).map_err(|e| e.to_string())?;
         let sock = o.workdir.join("agent.sock");
@@ -80,6 +91,9 @@ impl FakeGuest {
             .stderr(Stdio::null());
         if let Some((u, g)) = o.drop_to {
             cmd.arg("--drop").arg(format!("{u}:{g}"));
+        }
+        if parked {
+            cmd.arg("--parked");
         }
         let mut child = cmd
             .spawn()

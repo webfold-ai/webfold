@@ -17,6 +17,6 @@ pub use config::{
 pub use error::{LinkError, MicroVmError};
 pub use link::{AfVsock, Connector, GuestLink, VsockUds};
 pub use vmm::{
-    CloudHypervisorDriver, FirecrackerDriver, KataDriver, KataSettings, LaunchRequest, Vmm,
-    VmmDriver, VmmFacts,
+    CloudHypervisorDriver, FirecrackerDriver, KataDriver, KataSettings, LaunchRequest,
+    RestoreRequest, SnapshotTarget, Vmm, VmmDriver, VmmFacts,
 };

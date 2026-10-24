@@ -1,6 +1,6 @@
 //! A VMM that is a child process with a unix-socket API (Firecracker, cloud-hypervisor).
 
-use super::{Vmm, VmmFacts};
+use super::{SnapshotTarget, Vmm, VmmFacts};
 use crate::host::api::ApiClient;
 use crate::host::config::CgroupVersion;
 use crate::host::error::MicroVmError;
@@ -80,6 +80,7 @@ impl ReapRecord {
             pid_file: self.pid_file.clone(),
             exec_name: self.exec_name.clone(),
             jailed: self.cgroup.is_some(),
+            restore: None,
             detached: false,
         }
     }
@@ -153,6 +154,7 @@ pub struct ProcessVmm {
     cleaned: bool,
     exited: bool,
     stopped_probe: Option<StoppedProbe>,
+    snapshotter: Option<SnapshotFn>,
     /// For a detached launcher: the VMM's pid and start time, read from the jailer's pid file.
     vmm_proc: Option<(u32, Option<u64>)>,
     launcher_failed: Option<String>,
@@ -160,6 +162,9 @@ pub struct ProcessVmm {
 
 /// Asks the VMM's API whether the guest has stopped while the process still runs.
 pub type StoppedProbe = Box<dyn Fn(&ApiClient) -> bool + Send>;
+
+/// Makes the VMM write a snapshot through its API.
+pub type SnapshotFn = Box<dyn Fn(&ApiClient, &SnapshotTarget) -> Result<(), MicroVmError> + Send>;
 
 impl ProcessVmm {
     /// Spawns the plan's program with a clean environment, its own process group, and bounded
@@ -204,6 +209,7 @@ impl ProcessVmm {
             cleaned: false,
             exited: false,
             stopped_probe: None,
+            snapshotter: None,
             vmm_proc: None,
             launcher_failed: None,
         })
@@ -224,9 +230,24 @@ impl ProcessVmm {
         self.stopped_probe = Some(f);
     }
 
+    /// Installs how this VMM takes a snapshot.
+    pub fn set_snapshotter(&mut self, f: SnapshotFn) {
+        self.snapshotter = Some(f);
+    }
+
     /// Updates a fact once it has been read back from the VMM.
     pub fn set_facts(&mut self, f: VmmFacts) {
         self.facts = f;
+    }
+
+    /// Waits (bounded) for the output pumps to reach the end of the pipes, so that a process that
+    /// has just exited has its last words in [`Vmm::output_tail`] before the error is built.
+    fn drain_output(&self) {
+        let until = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < until && !self.pumps.iter().all(std::thread::JoinHandle::is_finished)
+        {
+            std::thread::sleep(Duration::from_millis(2));
+        }
     }
 
     /// Waits for the API socket to accept a connection; fails fast if the process exits.
@@ -234,6 +255,7 @@ impl ProcessVmm {
         let deadline = Instant::now() + timeout;
         loop {
             if !self.is_running() {
+                self.drain_output();
                 return Err(MicroVmError::VmmExited(format!(
                     "before its API came up: {}",
                     self.output_tail().trim()
@@ -410,6 +432,37 @@ impl Vmm for ProcessVmm {
             }),
             remove_dirs: self.plan.remove_dirs.clone(),
         })
+    }
+
+    fn snapshot_target(&self) -> Option<SnapshotTarget> {
+        self.snapshotter.as_ref()?;
+        let (state, mem) = (crate::host::jail::SNAP_STATE, crate::host::jail::SNAP_MEM);
+        if self.plan.jailed {
+            let root = self.plan.host.vsock_uds.parent()?.to_path_buf();
+            Some(SnapshotTarget {
+                state_vmm: format!("/{state}"),
+                mem_vmm: format!("/{mem}"),
+                state_host: root.join(state),
+                mem_host: root.join(mem),
+            })
+        } else {
+            let d = &self.plan.host.state_dir;
+            Some(SnapshotTarget {
+                state_vmm: d.join(state).to_string_lossy().into_owned(),
+                mem_vmm: d.join(mem).to_string_lossy().into_owned(),
+                state_host: d.join(state),
+                mem_host: d.join(mem),
+            })
+        }
+    }
+
+    fn snapshot(&mut self, target: &SnapshotTarget) -> Result<(), MicroVmError> {
+        match &self.snapshotter {
+            Some(f) => f(&self.api, target),
+            None => Err(MicroVmError::Config(
+                "this VMM cannot take snapshots".to_string(),
+            )),
+        }
     }
 
     fn output_tail(&self) -> String {
