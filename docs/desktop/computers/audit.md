@@ -263,6 +263,25 @@ drives all of it through a live gateway, including the binary's start policy.
 
 ### Mutation checks
 
-Security-critical checks were disabled one at a time and the relevant suite run; each must fail. Results are in
-the final section of this file's history (see the commit message of the docs commit) and reproduced by
-`MUTATION_RESULTS` below.
+Security-critical checks were disabled one at a time (a one-line edit each) and the relevant suites run; a check
+counts as pinned only if some test then fails. 17 mutations:
+
+| mutation | result |
+|---|---|
+| verify: tail-truncation check removed | killed |
+| verify: anchor signature not checked | killed |
+| verify: anchored head not compared | **survived the first time**; added `one_event_edited_with_every_later_hash_recomputed…`; killed |
+| verify: previous-anchor link not checked | **survived the first time**; added `a_validly_signed_anchor_with_a_broken_previous_link…`; killed |
+| verify: anchor sequence gap not checked | killed |
+| verify: foreign-Computer anchor not checked | killed |
+| verify: witness rollback ignored | killed |
+| verify: stale anchors ignored | killed |
+| verify: no-anchors accepted | killed |
+| verify: seal need not end in `Close` | **survived the first time**; added `a_sealing_anchor_over_a_log_that_does_not_end_in_close…`; killed |
+| anchor sink: conflicting same-sequence anchor accepted | killed |
+| recovery: tamper does not stop the sealing | killed |
+| revoke: operator-scope check (Computer layer) removed | killed |
+| revoke: token-liveness check removed | killed |
+| gateway: revoke handler accepts any scope | **survives, deliberately**: the Computer layer refuses a non-operator token independently (the row above is killed), so the handler's scope list is a second, redundant layer with no observable effect while the first holds |
+| sink: link to the durable head not checked | **survives, equivalent mutant**: the following `verify_segment` over `[last, new…]` rejects the same input |
+| gateway: HTTP revoke does not wake the streams | killed |

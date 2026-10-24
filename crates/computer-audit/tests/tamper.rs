@@ -439,6 +439,34 @@ fn a_validly_signed_anchor_with_a_broken_previous_link_is_refused() {
 }
 
 #[test]
+fn a_sealing_anchor_over_a_log_that_does_not_end_in_close_is_refused() {
+    // A signer fault (or a stolen key used carelessly): a final anchor over an open record.
+    let w = World::new("c-badseal");
+    let events = lifetime(&w, 1, false);
+    let last = events.last().unwrap();
+    let mut l = lines(&w.anchors());
+    let newest =
+        computer_audit::SignedAnchor::parse(&decode_b64(l.last().unwrap().trim())).unwrap();
+    let fin = computer_audit::Anchor {
+        computer: w.computer.clone(),
+        size: events.len() as u64,
+        head: last.hash,
+        seq: newest.anchor.seq + 1,
+        epoch: last.epoch,
+        state: last.to,
+        time_ms: newest.anchor.time_ms + 1,
+        trigger: computer_audit::AnchorTrigger::Final,
+        prev: Some(newest.anchor.digest()),
+        max_unanchored: 96,
+    };
+    let fin = computer_audit::SignedAnchor::sign(fin, w.key.as_ref()).unwrap();
+    l.push(format!("{}\n", encode_b64(fin.to_bytes())));
+    write_lines(&w.anchors(), &l);
+    let e = verify(&w).unwrap_err();
+    assert!(matches!(e, VerifyError::SealViolation { .. }), "{e}");
+}
+
+#[test]
 fn reordered_or_repeated_anchors_are_detected() {
     let w = sealed(3);
     let original = lines(&w.anchors());
