@@ -2,7 +2,8 @@
 //!
 //! * [`XvfbServer`] starts Xvfb with `-nolisten tcp` and a fresh MIT-MAGIC-COOKIE and stops it on
 //!   drop.
-//! * [`X11Frames`] reads pixels with `GetImage` and change hints from the DAMAGE extension.
+//! * [`X11Frames`] reads pixels with MIT-SHM (or `GetImage`) and change hints from the DAMAGE
+//!   extension.
 //! * [`X11Input`] injects keys and pointer events with XTEST, translating keysyms to keycodes with
 //!   the server's own keyboard table.
 //!
@@ -16,6 +17,6 @@ mod input;
 mod xvfb;
 
 pub use connect::{write_xauthority, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN};
-pub use frames::X11Frames;
+pub use frames::{CaptureMode, FrameOptions, ShmPolicy, X11Frames};
 pub use input::X11Input;
 pub use xvfb::{ConfigureFn, XvfbOptions, XvfbServer};

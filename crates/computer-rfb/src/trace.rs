@@ -21,6 +21,8 @@ pub enum Hop {
     XWake,
     /// The frame source reported damage.
     Damage,
+    /// The blocking step that captures and encodes began (a worker thread picked it up).
+    StepStart,
     /// The pixels of the damaged region were captured.
     Grabbed,
     /// The tiles were diffed against the shadow framebuffer.

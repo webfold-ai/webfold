@@ -1,16 +1,83 @@
-//! `FrameSource` over X11: `GetImage` for pixels and the DAMAGE extension for change hints.
+//! `FrameSource` over X11: pixels from `GetImage` or, when the server allows it, from the MIT-SHM
+//! extension, and change hints from the DAMAGE extension.
+//!
+//! # Shared-memory capture
+//!
+//! With MIT-SHM the server writes a captured rectangle into a memory segment instead of sending it
+//! down the socket, which saves a copy and, for big rectangles, many socket round trips. The segment
+//! is a `memfd` (anonymous memory, not a `/dev/shm` file and not a SysV segment) that is passed to
+//! the server over the X unix socket with MIT-SHM 1.2's `ShmAttachFd`, so it works wherever the
+//! socket does: across IPC namespaces, in a container with a private `/dev/shm`, and with no
+//! shared filesystem. The segment is read back with `pread`, which keeps this crate free of
+//! `unsafe` (a mapping would need it); that is one copy out of the segment, still cheaper than the
+//! socket path. Which path is used is an explicit choice ([`ShmPolicy`]) and the result is visible
+//! ([`X11Frames::capture_mode`]); a server without MIT-SHM 1.2 (or one that refuses the segment)
+//! gets plain `GetImage` under [`ShmPolicy::Auto`] and an error under [`ShmPolicy::Required`].
 
 use crate::connect::{DisplayAddr, X11Error};
 use computer_rfb::{Damage, FrameSource, Rect, SourceError};
+use rustix::fs::{ftruncate, memfd_create, MemfdFlags};
+use std::fs::File;
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::FileExt as _;
 use x11rb::connection::Connection;
 use x11rb::protocol::damage::{self, ConnectionExt as _};
+use x11rb::protocol::shm::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 
 /// Most damage events folded into one `damage()` answer before falling back to "everything".
 const MAX_EVENTS_PER_POLL: usize = 50_000;
+
+/// Largest shared segment that will be created (a screen of 8192 x 4320 pixels is 141 MB).
+const MAX_SHM_BYTES: usize = 256 * 1024 * 1024;
+
+/// How captured pixels reach this process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureMode {
+    /// `GetImage` over the X socket.
+    GetImage,
+    /// MIT-SHM into a `memfd` shared with the server.
+    Shm,
+}
+
+/// Whether to capture through shared memory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShmPolicy {
+    /// Use it when the server supports it, otherwise `GetImage`.
+    #[default]
+    Auto,
+    /// Never use it.
+    Off,
+    /// Use it or fail to connect.
+    Required,
+}
+
+/// Options for [`X11Frames::connect_with`].
+#[derive(Clone, Copy, Debug)]
+pub struct FrameOptions {
+    /// Track changes with the DAMAGE extension when the server has it.
+    pub damage: bool,
+    /// Shared-memory capture policy.
+    pub shm: ShmPolicy,
+}
+
+impl Default for FrameOptions {
+    fn default() -> Self {
+        Self {
+            damage: true,
+            shm: ShmPolicy::Auto,
+        }
+    }
+}
+
+/// A shared segment the server captures into.
+struct Shm {
+    seg: shm::Seg,
+    file: File,
+    len: usize,
+}
 
 /// Frame source for one X display (one X connection).
 pub struct X11Frames {
@@ -19,6 +86,8 @@ pub struct X11Frames {
     damage: Option<damage::Damage>,
     /// A duplicate of the connection's socket, for [`FrameSource::wake_fd`].
     wake: OwnedFd,
+    shm: Option<Shm>,
+    policy: ShmPolicy,
 }
 
 fn src_err(what: &str, e: impl std::fmt::Display) -> SourceError {
@@ -30,6 +99,18 @@ impl X11Frames {
     /// then returns as `B, G, R, X`), and starts damage tracking when `use_damage` is set and the
     /// server has the extension.
     pub fn connect(addr: &DisplayAddr, use_damage: bool) -> Result<Self, X11Error> {
+        Self::connect_with(
+            addr,
+            FrameOptions {
+                damage: use_damage,
+                ..FrameOptions::default()
+            },
+        )
+    }
+
+    /// Like [`X11Frames::connect`] with the shared-memory policy spelled out.
+    pub fn connect_with(addr: &DisplayAddr, opts: FrameOptions) -> Result<Self, X11Error> {
+        let use_damage = opts.damage;
         let (conn, screen_num, wake) = addr.connect_with_fd()?;
         let (root, depth) = {
             let setup = conn.setup();
@@ -61,12 +142,158 @@ impl X11Frames {
         } else {
             None
         };
-        Ok(Self {
+        let mut me = Self {
             conn,
             root,
             damage,
             wake,
-        })
+            shm: None,
+            policy: opts.shm,
+        };
+        if opts.shm != ShmPolicy::Off {
+            let (w, h) = {
+                let g = me
+                    .conn
+                    .get_geometry(me.root)
+                    .map_err(|e| X11Error::Protocol(format!("geometry: {e}")))?
+                    .reply()
+                    .map_err(|e| X11Error::Protocol(format!("geometry: {e}")))?;
+                (usize::from(g.width), usize::from(g.height))
+            };
+            match me.attach_shm((w * h * 4).max(4096)) {
+                Ok(s) => me.shm = Some(s),
+                Err(why) if opts.shm == ShmPolicy::Required => {
+                    return Err(X11Error::Setup(format!("MIT-SHM is required: {why}")));
+                }
+                Err(_) => {}
+            }
+        }
+        Ok(me)
+    }
+
+    /// Which path pixels take now.
+    pub fn capture_mode(&self) -> CaptureMode {
+        if self.shm.is_some() {
+            CaptureMode::Shm
+        } else {
+            CaptureMode::GetImage
+        }
+    }
+
+    /// Creates a `memfd` of `len` bytes, gives the server a descriptor for it, and proves with one
+    /// capture that the server really writes into it.
+    fn attach_shm(&self, len: usize) -> Result<Shm, String> {
+        if len > MAX_SHM_BYTES {
+            return Err("the screen is too large for a shared segment".into());
+        }
+        let v = self
+            .conn
+            .shm_query_version()
+            .map_err(|e| e.to_string())?
+            .reply()
+            .map_err(|e| format!("the server has no MIT-SHM: {e}"))?;
+        if (v.major_version, v.minor_version) < (1, 2) {
+            return Err(format!(
+                "MIT-SHM {}.{} cannot take a file descriptor (1.2 is needed)",
+                v.major_version, v.minor_version
+            ));
+        }
+        let fd = memfd_create("computer-x11-capture", MemfdFlags::CLOEXEC)
+            .map_err(|e| format!("memfd_create: {e}"))?;
+        ftruncate(&fd, len as u64).map_err(|e| format!("ftruncate: {e}"))?;
+        let file = File::from(OwnedFd::from(fd));
+        let for_server = file.try_clone().map_err(|e| format!("dup: {e}"))?;
+        let seg = self.conn.generate_id().map_err(|e| e.to_string())?;
+        self.conn
+            .shm_attach_fd(seg, OwnedFd::from(for_server), false)
+            .map_err(|e| e.to_string())?
+            .check()
+            .map_err(|e| format!("the server refused the segment: {e}"))?;
+        let me = Shm { seg, file, len };
+        // One real capture: a server that accepts the descriptor but cannot use it fails here.
+        let mut probe = Vec::new();
+        self.grab_shm(
+            &me,
+            &[Rect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            }],
+            &mut probe,
+        )
+        .map_err(|e| e.0)?;
+        Ok(me)
+    }
+
+    /// Captures `rects` into `shm` (back to back, requests sent before any reply is read) and
+    /// reads them out into `out`.
+    fn grab_shm(&self, shm: &Shm, rects: &[Rect], out: &mut Vec<u8>) -> Result<(), SourceError> {
+        let total: usize = rects.iter().map(|r| r.area() * 4).sum();
+        if total > shm.len {
+            return Err(SourceError("capture larger than the shared segment".into()));
+        }
+        let mut cookies = Vec::with_capacity(rects.len());
+        let mut offset = 0usize;
+        for rect in rects.iter().filter(|r| !r.is_empty()) {
+            let x = i16::try_from(rect.x).map_err(|_| SourceError("x out of range".into()))?;
+            let y = i16::try_from(rect.y).map_err(|_| SourceError("y out of range".into()))?;
+            let at = u32::try_from(offset).map_err(|_| SourceError("offset".into()))?;
+            let cookie = self
+                .conn
+                .shm_get_image(
+                    self.root,
+                    x,
+                    y,
+                    rect.w,
+                    rect.h,
+                    !0,
+                    ImageFormat::Z_PIXMAP.into(),
+                    shm.seg,
+                    at,
+                )
+                .map_err(|e| src_err("ShmGetImage", e))?;
+            cookies.push((rect.area() * 4, cookie));
+            offset += rect.area() * 4;
+        }
+        for (want, cookie) in cookies {
+            let reply = cookie.reply().map_err(|e| src_err("ShmGetImage", e))?;
+            if usize::try_from(reply.size).ok() != Some(want) {
+                return Err(SourceError(format!(
+                    "ShmGetImage wrote {} bytes for {want}",
+                    reply.size
+                )));
+            }
+        }
+        // Grow with zeros only when needed; the read overwrites everything up to `total`.
+        out.resize(total, 0);
+        shm.file
+            .read_exact_at(out, 0)
+            .map_err(|e| src_err("reading the shared segment", e))
+    }
+
+    /// Makes sure the segment can hold `bytes`, replacing it with a bigger one if the screen grew.
+    fn ensure_shm(&mut self, bytes: usize) {
+        let Some(old) = self.shm.as_ref() else {
+            return;
+        };
+        if bytes <= old.len {
+            return;
+        }
+        let bigger = self.attach_shm(bytes.next_power_of_two().max(bytes));
+        match bigger {
+            Ok(new) => {
+                if let Some(old) = self.shm.replace(new) {
+                    let _ = self.conn.shm_detach(old.seg);
+                }
+            }
+            Err(_) => {
+                // Fall back to the socket for what the segment cannot hold.
+                if let Some(old) = self.shm.take() {
+                    let _ = self.conn.shm_detach(old.seg);
+                }
+            }
+        }
     }
 
     fn start_damage(conn: &RustConnection, root: Window) -> Result<damage::Damage, X11Error> {
@@ -110,6 +337,23 @@ impl FrameSource for X11Frames {
     /// Sends every `GetImage` before waiting for any reply, so several rectangles cost one round
     /// trip, and hands a single rectangle's reply over without copying it.
     fn grab_regions(&mut self, rects: &[Rect], out: &mut Vec<u8>) -> Result<(), SourceError> {
+        let total: usize = rects.iter().map(|r| r.area() * 4).sum();
+        self.ensure_shm(total);
+        if self.policy == ShmPolicy::Required && self.shm.is_none() {
+            return Err(SourceError("MIT-SHM is required and not available".into()));
+        }
+        if let Some(shm) = self.shm.as_ref() {
+            match self.grab_shm(shm, rects, out) {
+                Ok(()) => return Ok(()),
+                Err(e) if self.policy == ShmPolicy::Required => return Err(e),
+                // A segment that stops working is dropped; the socket path takes over.
+                Err(_) => {
+                    if let Some(old) = self.shm.take() {
+                        let _ = self.conn.shm_detach(old.seg);
+                    }
+                }
+            }
+        }
         out.clear();
         let mut cookies = Vec::with_capacity(rects.len());
         for rect in rects.iter().filter(|r| !r.is_empty()) {

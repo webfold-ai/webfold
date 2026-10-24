@@ -3,7 +3,10 @@
 //! fresh MIT-MAGIC-COOKIE, killed on drop).
 
 use computer_rfb::{Damage, FrameSource, InputSink, Rect};
-use computer_x11::{Cookie, DisplayAddr, X11Frames, X11Input, XvfbOptions, XvfbServer};
+use computer_x11::{
+    CaptureMode, Cookie, DisplayAddr, FrameOptions, ShmPolicy, X11Frames, X11Input, XvfbOptions,
+    XvfbServer,
+};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -292,6 +295,309 @@ fn damage_reports_changes_and_polling_fallback_reports_unknown() {
     let mut polling = X11Frames::connect(fx.xvfb.addr(), false).unwrap();
     assert!(!polling.has_damage());
     assert_eq!(polling.damage().unwrap(), Damage::Unknown);
+}
+
+/// True when the descriptor becomes readable within `within`.
+fn readable_within(fd: &std::os::fd::OwnedFd, within: Duration) -> bool {
+    use rustix::event::{poll, PollFd, PollFlags};
+    use rustix::fs::Timespec;
+    let mut fds = [PollFd::new(fd, PollFlags::IN)];
+    let timeout = Timespec {
+        tv_sec: i64::try_from(within.as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: i64::from(within.subsec_nanos()),
+    };
+    poll(&mut fds, Some(&timeout)).is_ok_and(|n| n > 0)
+}
+
+#[test]
+fn the_wake_descriptor_is_readable_exactly_when_the_server_has_news() {
+    let fx = fixture();
+    let (conn, sn) = fx.xvfb.addr().connect().unwrap();
+    let root = conn.setup().roots[sn].root;
+    let mut frames = X11Frames::connect(fx.xvfb.addr(), true).unwrap();
+    let fd = frames
+        .wake_fd()
+        .expect("a DAMAGE source offers a wake descriptor");
+    // The first answer is the whole screen; after it the connection is quiet.
+    wait_until("the initial damage", || {
+        matches!(frames.damage().unwrap(), Damage::Rects(_))
+    });
+    frames.size().unwrap(); // the subtract is handled before anything below
+    while frames.damage().unwrap() != Damage::None {}
+    assert!(
+        !readable_within(&fd, Duration::from_millis(100)),
+        "nothing happened, nothing to read"
+    );
+    // A window appears on another connection: the descriptor becomes readable by itself.
+    window(
+        &conn,
+        root,
+        Rect {
+            x: 50,
+            y: 60,
+            w: 30,
+            h: 20,
+        },
+        0x0012_3456,
+        EventMask::EXPOSURE,
+    );
+    assert!(
+        readable_within(&fd, Duration::from_secs(2)),
+        "damage must wake the descriptor"
+    );
+    let mut seen = Vec::new();
+    wait_until("the damage itself", || {
+        if let Damage::Rects(r) = frames.damage().unwrap() {
+            seen.extend(r);
+        }
+        !seen.is_empty()
+    });
+    // A source built without DAMAGE offers nothing to wait on.
+    let polling = X11Frames::connect(fx.xvfb.addr(), false).unwrap();
+    assert!(polling.wake_fd().is_none());
+}
+
+#[test]
+fn grabbing_several_rectangles_at_once_equals_grabbing_them_one_by_one() {
+    let fx = fixture();
+    let (conn, sn) = fx.xvfb.addr().connect().unwrap();
+    let root = conn.setup().roots[sn].root;
+    for (i, r) in [
+        Rect {
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+        },
+        Rect {
+            x: 300,
+            y: 200,
+            w: 50,
+            h: 70,
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        window(
+            &conn,
+            root,
+            r,
+            0x0010_2030 * (i as u32 + 1),
+            EventMask::EXPOSURE,
+        );
+    }
+    let mut frames = X11Frames::connect(fx.xvfb.addr(), true).unwrap();
+    let rects = [
+        Rect {
+            x: 10,
+            y: 10,
+            w: 20,
+            h: 5,
+        },
+        Rect {
+            x: 290,
+            y: 190,
+            w: 70,
+            h: 90,
+        },
+        Rect {
+            x: 600,
+            y: 400,
+            w: 40,
+            h: 80,
+        },
+    ];
+    // Paint is asynchronous: wait for the windows before comparing.
+    wait_until("the windows to be painted", || {
+        frames.grab(rects[0]).unwrap()[..3] != [0, 0, 0]
+            && frames
+                .grab(Rect {
+                    x: 310,
+                    y: 210,
+                    w: 1,
+                    h: 1,
+                })
+                .unwrap()[..3]
+                != [0, 0, 0]
+    });
+    let mut together = Vec::new();
+    frames.grab_regions(&rects, &mut together).unwrap();
+    let mut one_by_one = Vec::new();
+    for r in rects {
+        one_by_one.extend(frames.grab(r).unwrap());
+    }
+    assert_eq!(
+        together.len(),
+        rects.iter().map(|r| r.area() * 4).sum::<usize>()
+    );
+    assert_eq!(together, one_by_one);
+    // A single rectangle and an empty list behave too.
+    let mut one = vec![1, 2, 3];
+    frames.grab_regions(&rects[..1], &mut one).unwrap();
+    assert_eq!(one, frames.grab(rects[0]).unwrap());
+    frames.grab_regions(&[], &mut one).unwrap();
+    assert!(one.is_empty());
+}
+
+fn frames_with(fx: &Fixture, shm: ShmPolicy) -> Result<X11Frames, computer_x11::X11Error> {
+    X11Frames::connect_with(fx.xvfb.addr(), FrameOptions { damage: true, shm })
+}
+
+#[test]
+fn shared_memory_capture_is_a_visible_choice_and_returns_the_same_pixels() {
+    let fx = fixture();
+    let (conn, sn) = fx.xvfb.addr().connect().unwrap();
+    let root = conn.setup().roots[sn].root;
+    window(
+        &conn,
+        root,
+        Rect {
+            x: 30,
+            y: 40,
+            w: 200,
+            h: 100,
+        },
+        0x0040_80c0,
+        EventMask::EXPOSURE,
+    );
+    let mut plain = frames_with(&fx, ShmPolicy::Off).unwrap();
+    assert_eq!(plain.capture_mode(), CaptureMode::GetImage);
+    // `Required` either gives shared memory or says why not; `Auto` then agrees with it.
+    let mut shm = match frames_with(&fx, ShmPolicy::Required) {
+        Ok(f) => {
+            assert_eq!(f.capture_mode(), CaptureMode::Shm);
+            assert_eq!(
+                frames_with(&fx, ShmPolicy::Auto).unwrap().capture_mode(),
+                CaptureMode::Shm
+            );
+            f
+        }
+        Err(e) => {
+            assert!(e.to_string().contains("MIT-SHM"), "{e}");
+            let auto = frames_with(&fx, ShmPolicy::Auto).unwrap();
+            assert_eq!(auto.capture_mode(), CaptureMode::GetImage);
+            auto
+        }
+    };
+    wait_until("the window to be painted", || {
+        plain
+            .grab(Rect {
+                x: 31,
+                y: 41,
+                w: 1,
+                h: 1,
+            })
+            .unwrap()[..3]
+            == [0xc0, 0x80, 0x40]
+    });
+    // Whole screen, a window, and an odd-sized rectangle straddling the window's edge.
+    for r in [
+        Rect::full(640, 480),
+        Rect {
+            x: 30,
+            y: 40,
+            w: 200,
+            h: 100,
+        },
+        Rect {
+            x: 211,
+            y: 97,
+            w: 53,
+            h: 61,
+        },
+        Rect {
+            x: 639,
+            y: 479,
+            w: 1,
+            h: 1,
+        },
+    ] {
+        assert_eq!(plain.grab(r).unwrap(), shm.grab(r).unwrap(), "{r:?}");
+    }
+    // Several rectangles in one call, then a single one: the buffer is reused and resized.
+    let rects = [
+        Rect {
+            x: 0,
+            y: 0,
+            w: 300,
+            h: 200,
+        },
+        Rect {
+            x: 100,
+            y: 300,
+            w: 50,
+            h: 50,
+        },
+    ];
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    plain.grab_regions(&rects, &mut a).unwrap();
+    shm.grab_regions(&rects, &mut b).unwrap();
+    assert_eq!(a, b);
+    shm.grab_regions(&rects[1..], &mut b).unwrap();
+    plain.grab_regions(&rects[1..], &mut a).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(b.len(), 50 * 50 * 4);
+}
+
+/// Prints what each capture path costs. Run with `-- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement"]
+fn measure_capture_paths() {
+    let fx = fixture();
+    let mut plain = frames_with(&fx, ShmPolicy::Off).unwrap();
+    let mut shm = frames_with(&fx, ShmPolicy::Required).unwrap();
+    eprintln!(
+        "capture cost per call (release build is the one to quote), median / p90 in microseconds"
+    );
+    for (name, r) in [
+        (
+            "16x16",
+            Rect {
+                x: 100,
+                y: 100,
+                w: 16,
+                h: 16,
+            },
+        ),
+        (
+            "64x64",
+            Rect {
+                x: 100,
+                y: 100,
+                w: 64,
+                h: 64,
+            },
+        ),
+        (
+            "300x200",
+            Rect {
+                x: 0,
+                y: 0,
+                w: 300,
+                h: 200,
+            },
+        ),
+        ("640x480", Rect::full(640, 480)),
+    ] {
+        for (label, f) in [("GetImage", &mut plain), ("MIT-SHM ", &mut shm)] {
+            let mut buf = Vec::new();
+            let mut t = Vec::new();
+            for i in 0..600 {
+                let t0 = Instant::now();
+                f.grab_regions(&[r], &mut buf).unwrap();
+                if i >= 100 {
+                    t.push(t0.elapsed().as_secs_f64() * 1e6);
+                }
+            }
+            t.sort_by(|a, b| a.total_cmp(b));
+            eprintln!(
+                "  {name:>8} {label}: {:>8.1} / {:>8.1}",
+                t[t.len() / 2],
+                t[t.len() * 9 / 10]
+            );
+        }
+    }
 }
 
 #[test]

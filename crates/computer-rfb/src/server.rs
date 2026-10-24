@@ -279,6 +279,7 @@ impl<F: FrameSource> Pipeline<F> {
     /// Reads the damage, captures what changed inside `rect`, diffs it against the shadow and, if
     /// anything differs, leaves a finished FramebufferUpdate in `msg`.
     fn step(&mut self, rect: Rect, force_request: bool) -> Result<StepOut, RfbError> {
+        mark(Hop::StepStart);
         let size = self.source.size()?;
         if size != self.size {
             return Ok(StepOut::Resized(size.0, size.1));

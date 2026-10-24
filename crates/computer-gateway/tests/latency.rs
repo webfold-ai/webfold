@@ -263,10 +263,11 @@ const CHAIN: &[(Hop, Pick, &str)] = &[
         "damage read (incl. X repaint if no wake)",
     ),
     (
-        Hop::Grabbed,
+        Hop::StepStart,
         Pick::Last,
-        "damaged pixels captured (GetImage)",
+        "worker thread starts the capture step",
     ),
+    (Hop::Grabbed, Pick::Last, "damaged pixels captured"),
     (Hop::Diffed, Pick::Last, "tiles diffed against the shadow"),
     (Hop::Encoded, Pick::Last, "rectangles encoded"),
     (Hop::Written, Pick::Last, "update written to the stream"),
