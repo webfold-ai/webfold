@@ -294,8 +294,8 @@ fn status_json(c: &Computer) -> Value {
             "shared_kernel": s.hardening.shared_kernel,
             "network_isolated": s.hardening.network_isolated,
             "pid_isolated": s.hardening.pid_isolated,
-            "vm_guest": s.vm_guest,
         },
+        "vm_guest": s.vm_guest,
         "hardening": {
             "no_new_privs": s.hardening.no_new_privs,
             "process_group": s.hardening.process_group,

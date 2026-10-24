@@ -202,6 +202,7 @@ async fn creation_is_by_kind_and_profile_and_nothing_else() {
         (Some(720), Some(1280))
     );
     assert_eq!(v["isolation"]["tier"], "fake-device");
+    assert_eq!(v["vm_guest"], false);
     assert!(v.get("workloads").is_some());
     let id = v["id"].as_str().unwrap().to_string();
     api(&g, "DELETE", &format!("/v1/computers/{id}"), None, None).await;
