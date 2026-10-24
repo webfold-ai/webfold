@@ -39,6 +39,7 @@ pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
+pub mod corpus; // sources in, answers with citations out; a citation resolves to an archived snapshot
 pub mod crawl_index;
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
@@ -78,6 +79,8 @@ pub mod node_signature;
 pub mod osint; // account-existence checks over a maigret-format site database
 pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
+#[cfg(feature = "osint")]
+pub mod policy; // collection doctrine: what a probe may ask, of whom, and why (docs/ee/EE-SCOPE.md)
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;
@@ -117,6 +120,8 @@ pub mod syscall;
 /// tells measures.
 pub mod tells;
 #[cfg(feature = "native")]
+#[cfg(feature = "view")]
+pub mod view; // embedded browser-like render/interaction engine (docs/view/SPEC.md)
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 pub mod wasm;
 #[cfg(feature = "native")]

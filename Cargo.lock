@@ -3595,32 +3595,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "webfold-ee"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "serde",
- "serde_json",
- "tokio",
- "webfold",
- "zstd",
-]
-
-[[package]]
 name = "webfold-exad"
 version = "0.0.0"
-
-[[package]]
-name = "webfold-view"
-version = "0.1.0"
-dependencies = [
- "apeiron",
- "hashtrinity",
- "serde_json",
- "superdocuments",
- "tokio",
- "webfold",
-]
 
 [[package]]
 name = "weezl"
