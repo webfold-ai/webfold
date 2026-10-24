@@ -378,6 +378,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "613afe47fcd5fac7ccf1db93babcb082c5994d996f20b8b159f2ad1658eb5724"
 
 [[package]]
+name = "computer-a11y"
+version = "0.1.0"
+dependencies = [
+ "atspi-perception",
+ "computer-rfb",
+ "computer-session",
+ "computer-takeover",
+ "computer-x11",
+ "mcp-server",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "x11-action",
+ "x11rb",
+]
+
+[[package]]
 name = "computer-gateway"
 version = "0.1.0"
 dependencies = [
@@ -413,6 +431,7 @@ name = "computer-session"
 version = "0.1.0"
 dependencies = [
  "atspi-perception",
+ "computer-a11y",
  "computer-rfb",
  "computer-takeover",
  "computer-x11",
@@ -425,6 +444,7 @@ dependencies = [
  "sha2",
  "subtle",
  "tempfile",
+ "tokio",
  "x11-action",
  "x11rb",
 ]

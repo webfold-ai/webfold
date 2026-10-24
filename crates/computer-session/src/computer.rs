@@ -505,6 +505,12 @@ impl Computer {
         lock(&self.shared.core).instance.x11_addr()
     }
 
+    /// Address of the Computer's private accessibility bus, when it has one (`ComputerSpec::a11y`).
+    /// It is a path inside the Computer's private directory: never serialise it to a viewer.
+    pub fn a11y_address(&self) -> Option<String> {
+        lock(&self.shared.core).instance.a11y_address()
+    }
+
     /// Starts a workload (platform-internal: the gateway only starts configured presets).
     pub fn exec(&self, spec: &WorkloadSpec) -> Result<WorkloadId, ComputerError> {
         let mut c = lock(&self.shared.core);

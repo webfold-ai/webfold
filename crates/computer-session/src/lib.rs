@@ -32,6 +32,9 @@ pub mod oci;
 #[cfg(feature = "x11-action-gate")]
 mod gate;
 
+#[cfg(feature = "a11y")]
+pub mod a11y;
+
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
     LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
