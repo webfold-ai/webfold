@@ -387,6 +387,41 @@ fn list_tools_result() -> JsonValue {
             ])
         })
         .collect();
+    #[allow(unused_mut)]
+    let mut tools = tools;
+    #[cfg(feature = "osint")]
+    for t in crate::osint::mcp::tool_defs() {
+        tools.push(JsonValue::Object(vec![
+            ("name".to_string(), JsonValue::String(t.name.to_string())),
+            (
+                "description".to_string(),
+                JsonValue::String(t.description.to_string()),
+            ),
+            (
+                "inputSchema".to_string(),
+                serde_json_value_to_json_value(&t.input_schema),
+            ),
+        ]));
+    }
+    #[cfg(feature = "view")]
+    {
+        let schema: serde_json::Value = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "url": { "type": "string", "description": "The page to fetch" },
+                "kind": { "type": "string", "description": "Return only regions of this kind (title, paragraph, list, table, figure, caption, header_footer, formula, form, unknown) instead of the Markdown" }
+            },
+            "required": ["url"]
+        });
+        tools.push(JsonValue::Object(vec![
+            ("name".to_string(), JsonValue::String("view_page".to_string())),
+            (
+                "description".to_string(),
+                JsonValue::String("Fetch a page through the SSRF-guarded native path, convert it, and return its Markdown or its structured regions (title, paragraph, table, …) in reading order.".to_string()),
+            ),
+            ("inputSchema".to_string(), serde_json_value_to_json_value(&schema)),
+        ]));
+    }
     JsonValue::Object(vec![("tools".to_string(), JsonValue::Array(tools))])
 }
 
@@ -562,6 +597,25 @@ async fn handle_tool(
     session_counter: Arc<Mutex<u64>>,
     stdout: Arc<Mutex<dyn IoWrite + Send>>,
 ) -> Result<JsonValue, String> {
+    #[cfg(feature = "osint")]
+    if name.starts_with("webfold_osint_") {
+        let call: serde_json::Value = serde_json::from_str(&json_value_to_string(args))
+            .map_err(|e| format!("arguments are not valid JSON: {e}"))?;
+        return match crate::osint::mcp::dispatch(name, &call).await {
+            Some(out) => out.map(|v| serde_json_value_to_json_value(&v)),
+            None => Err(format!("unknown tool: {name}")),
+        };
+    }
+    #[cfg(feature = "view")]
+    if name == "view_page" {
+        let url = args
+            .get("url")
+            .and_then(|v| v.as_str())
+            .ok_or("missing url")?;
+        let kind = args.get("kind").and_then(|v| v.as_str());
+        let out = crate::view::cli::view_page(url, kind).await?;
+        return Ok(serde_json_value_to_json_value(&out));
+    }
     match name {
         "webmcp_tools" | "webmcp_plan" => {
             let url = args

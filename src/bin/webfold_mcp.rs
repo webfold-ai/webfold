@@ -129,6 +129,43 @@ fn handle(msg: &Value) {
 }
 
 fn tools() -> Value {
+    #[allow(unused_mut)]
+    let mut all = match core_tools() {
+        Value::Array(a) => a,
+        _ => Vec::new(),
+    };
+    all.push(tool(
+        "webfold_folder_search",
+        "Ranked passage search (BM25) over a local folder: returns path:first-last line ranges with a snippet. Skips .git, target, node_modules and symlinks; files over 1 MiB are not read.",
+        json!({
+            "dir": string_schema(),
+            "query": string_schema(),
+            "limit": int_schema(1, 100, 10),
+            "semantic": { "type": "boolean", "default": false, "description": "Also rank by embedding similarity, fused with BM25. Needs the server to be started with WEBFOLD_EMBED_BASE_URL set" },
+            "regex": { "type": "boolean", "default": false, "description": "Treat query as a tregex pattern and return every matching line instead of BM25 passages" }
+        }),
+        &["dir", "query"],
+    ));
+    #[cfg(feature = "osint")]
+    for t in webfold::osint::mcp::tool_defs() {
+        all.push(
+            json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }),
+        );
+    }
+    #[cfg(feature = "view")]
+    all.push(tool(
+        "webfold_view",
+        "Fetch a page through the SSRF-guarded native path, convert it, and return its Markdown or its structured regions (title, paragraph, table, ...) in reading order.",
+        json!({
+            "url": string_schema(),
+            "kind": { "type": "string", "description": "Return only regions of this kind (title, paragraph, list, table, figure, caption, header_footer, formula, form, unknown) instead of the Markdown" }
+        }),
+        &["url"],
+    ));
+    Value::Array(all)
+}
+
+fn core_tools() -> Value {
     json!([
         tool(
             "webfold_fetch",
@@ -725,6 +762,40 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "webfold_service_status" => service_status(),
         "webfold_service_stop" => service_stop(args),
+        "webfold_folder_search" => {
+            let dir = required(args, "dir")?;
+            let query = required(args, "query")?;
+            let limit = opt_u64(args, "limit").unwrap_or(10) as usize;
+            let root = std::path::Path::new(dir);
+            let hits = if opt_bool(args, "regex").unwrap_or(false) {
+                webfold::folder::grep_folder(root, query, limit.min(100))?
+            } else if opt_bool(args, "semantic").unwrap_or(false) {
+                let emb = webfold::embed::HttpEmbedder::from_env().ok_or(
+                    "semantic search needs WEBFOLD_EMBED_BASE_URL in the server environment",
+                )?;
+                webfold::folder::search_folder_hybrid_cached(root, query, limit.min(100), &emb)?.0
+            } else {
+                webfold::folder::search_folder_cached(root, query, limit.min(100))?.0
+            };
+            let rows: Vec<Value> = hits
+                .iter()
+                .map(|h| json!({ "path": h.path.display().to_string(), "first_line": h.first_line, "last_line": h.last_line, "score": h.score, "snippet": h.snippet }))
+                .collect();
+            Ok(json!({ "hits": rows }).to_string())
+        }
+        #[cfg(feature = "view")]
+        "webfold_view" => {
+            let url = required(args, "url")?;
+            run_fetch(webfold::view::cli::view_page(url, opt_str(args, "kind")))
+                .map(|v| v.to_string())
+        }
+        #[cfg(feature = "osint")]
+        n if n.starts_with("webfold_osint_") => {
+            match run_fetch(webfold::osint::mcp::dispatch(n, args)) {
+                Some(out) => out.map(|v| v.to_string()),
+                None => Err(format!("unknown tool: {name}")),
+            }
+        }
         _ => Err(format!("unknown tool: {name}")),
     }
 }
