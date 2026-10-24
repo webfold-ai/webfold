@@ -19,7 +19,7 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/twn-systems/at-spi2-kbm-agents"
-rust-version = "1.78"
+rust-version = "1.87"
 
 [workspace.dependencies]
 # default-features would pull in async-std (atspi's own default) -- this workspace runs

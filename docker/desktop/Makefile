@@ -1,4 +1,4 @@
-.PHONY: check test fmt clippy \
+.PHONY: check test fmt clippy msrv deny \
         docker-alpine docker-debian \
         smoke-alpine smoke-debian \
         shell-alpine shell-debian \
@@ -15,6 +15,14 @@ fmt:
 
 clippy:
 	cargo clippy --workspace --all-targets -- -D warnings
+
+# The declared rust-version in Cargo.toml must really build: the pinned toolchain (rust-toolchain.toml)
+# is newer, so nothing else would catch a dependency or a new language feature that raises the floor.
+msrv:
+	cargo +$$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml).0 check --workspace --all-targets --locked
+
+deny:
+	cargo deny check
 
 docker-alpine:
 	docker build -f docker/Dockerfile.alpine -t atspi-kbm:alpine .
