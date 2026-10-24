@@ -1,0 +1,371 @@
+//! A VMM that is a child process with a unix-socket API (Firecracker, cloud-hypervisor).
+
+use super::{Vmm, VmmFacts};
+use crate::host::api::ApiClient;
+use crate::host::config::CgroupVersion;
+use crate::host::error::MicroVmError;
+use crate::host::jail::{process_start_time, remove_cgroups, CgroupSpec, KillSwitch, LaunchPlan};
+use crate::host::link::{Connector, VsockUds};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::io::Read;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const TAIL_BYTES: usize = 8 * 1024;
+
+/// What is written next to a Computer so a later gateway can clean up after a crashed one.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReapRecord {
+    /// The gateway process that owns the VM.
+    pub owner_pid: u32,
+    /// Its start time (clock ticks), so a recycled pid is not mistaken for it.
+    pub owner_start: u64,
+    /// The spawned child (the jailer or the VMM).
+    pub child_pid: Option<u32>,
+    /// The child's start time.
+    pub child_start: Option<u64>,
+    /// The jailer's pid file.
+    pub pid_file: Option<PathBuf>,
+    /// The VMM executable's name.
+    pub exec_name: String,
+    /// cgroup mount root, version (1 or 2), parent and leaf.
+    pub cgroup: Option<(PathBuf, u8, String, String)>,
+    /// Directories to delete.
+    pub remove_dirs: Vec<PathBuf>,
+}
+
+impl ReapRecord {
+    /// True while the recorded owner is a live process, the caller included: a record whose owner
+    /// is this very process describes a Computer that is running, not one left behind.
+    pub fn owner_alive(&self) -> bool {
+        process_start_time(self.owner_pid) == Some(self.owner_start)
+    }
+
+    fn plan_like(&self) -> LaunchPlan {
+        LaunchPlan {
+            program: PathBuf::new(),
+            args: Vec::new(),
+            vmm: crate::host::jail::VmPaths {
+                kernel: String::new(),
+                rootfs: String::new(),
+                initrd: None,
+                cfg: String::new(),
+                vsock: String::new(),
+            },
+            host: crate::host::jail::HostPaths {
+                api_sock: PathBuf::new(),
+                vsock_uds: PathBuf::new(),
+                state_dir: PathBuf::new(),
+            },
+            mkdirs: Vec::new(),
+            stage: Vec::new(),
+            remove_dirs: self.remove_dirs.clone(),
+            cgroup: self
+                .cgroup
+                .as_ref()
+                .map(|(root, v, parent, id)| CgroupSpec {
+                    root: root.clone(),
+                    version: if *v == 1 {
+                        CgroupVersion::V1
+                    } else {
+                        CgroupVersion::V2
+                    },
+                    parent: parent.clone(),
+                    id: id.clone(),
+                }),
+            pid_file: self.pid_file.clone(),
+            exec_name: self.exec_name.clone(),
+            jailed: self.cgroup.is_some(),
+        }
+    }
+
+    /// Kills what the record names (each target verified) and removes its cgroups and directories.
+    pub fn reap(&self) {
+        let plan = self.plan_like();
+        if let Some(pid) = self.child_pid {
+            // The switch checks the recorded start time before it signals the child.
+            let sw = KillSwitch::from_parts(pid, self.child_start, &plan);
+            sw.fire();
+        } else {
+            KillSwitch::from_parts(0, None, &plan).fire();
+        }
+        if let Some(c) = &plan.cgroup {
+            let _ = remove_cgroups(c, Duration::from_secs(2));
+        }
+        for d in &plan.remove_dirs {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
+/// The last few KiB of a stream, kept in memory.
+#[derive(Clone, Default)]
+pub struct Tail(Arc<Mutex<VecDeque<u8>>>);
+
+impl Tail {
+    fn pump<R: Read + Send + 'static>(&self, mut r: R) -> Option<std::thread::JoinHandle<()>> {
+        let me = self.clone();
+        std::thread::Builder::new()
+            .name("microvm-output".into())
+            .spawn(move || {
+                let mut buf = [0u8; 1024];
+                while let Ok(n) = r.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let mut q = me.0.lock().unwrap_or_else(|p| p.into_inner());
+                    q.extend(&buf[..n]);
+                    while q.len() > TAIL_BYTES {
+                        q.pop_front();
+                    }
+                }
+            })
+            .ok()
+    }
+
+    /// The captured text, lossily decoded.
+    pub fn text(&self) -> String {
+        let q = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let v: Vec<u8> = q.iter().copied().collect();
+        String::from_utf8_lossy(&v).into_owned()
+    }
+}
+
+/// How a process VMM is asked to stop through its API.
+pub type StopFn = Box<dyn Fn(&ApiClient) + Send>;
+
+/// A running process VMM.
+pub struct ProcessVmm {
+    child: Option<Child>,
+    plan: LaunchPlan,
+    switch: Arc<KillSwitch>,
+    api: ApiClient,
+    out: Tail,
+    err: Tail,
+    pumps: Vec<std::thread::JoinHandle<()>>,
+    stop: StopFn,
+    facts: VmmFacts,
+    cleaned: bool,
+    exited: bool,
+    stopped_probe: Option<StoppedProbe>,
+}
+
+/// Asks the VMM's API whether the guest has stopped while the process still runs.
+pub type StoppedProbe = Box<dyn Fn(&ApiClient) -> bool + Send>;
+
+impl ProcessVmm {
+    /// Spawns the plan's program with a clean environment, its own process group, and bounded
+    /// output capture. Nothing is inherited: no descriptors beyond the three standard ones.
+    pub fn spawn(
+        plan: LaunchPlan,
+        api_timeout: Duration,
+        stop: StopFn,
+        facts: VmmFacts,
+    ) -> Result<ProcessVmm, MicroVmError> {
+        let mut cmd = Command::new(&plan.program);
+        cmd.args(&plan.args)
+            .env_clear()
+            .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| MicroVmError::Spawn(format!("{}: {e}", plan.program.display())))?;
+        let switch = Arc::new(KillSwitch::new(child.id(), &plan));
+        let (out, err) = (Tail::default(), Tail::default());
+        let mut pumps = Vec::new();
+        if let Some(o) = child.stdout.take() {
+            pumps.extend(out.pump(o));
+        }
+        if let Some(e) = child.stderr.take() {
+            pumps.extend(err.pump(e));
+        }
+        let api = ApiClient::new(plan.host.api_sock.clone(), api_timeout);
+        Ok(ProcessVmm {
+            child: Some(child),
+            plan,
+            switch,
+            api,
+            out,
+            err,
+            pumps,
+            stop,
+            facts,
+            cleaned: false,
+            exited: false,
+            stopped_probe: None,
+        })
+    }
+
+    /// The API client.
+    pub fn api(&self) -> &ApiClient {
+        &self.api
+    }
+
+    /// The plan this VMM was started with.
+    pub fn plan(&self) -> &LaunchPlan {
+        &self.plan
+    }
+
+    /// Installs the probe [`Vmm::guest_stopped`] uses besides process liveness.
+    pub fn set_stopped_probe(&mut self, f: StoppedProbe) {
+        self.stopped_probe = Some(f);
+    }
+
+    /// Updates a fact once it has been read back from the VMM.
+    pub fn set_facts(&mut self, f: VmmFacts) {
+        self.facts = f;
+    }
+
+    /// Waits for the API socket to accept a connection; fails fast if the process exits.
+    pub fn wait_for_api(&mut self, timeout: Duration) -> Result<(), MicroVmError> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if !self.is_running() {
+                return Err(MicroVmError::VmmExited(format!(
+                    "before its API came up: {}",
+                    self.output_tail().trim()
+                )));
+            }
+            if UnixStream::connect(&self.plan.host.api_sock).is_ok() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(MicroVmError::Timeout("the VMM API socket did not appear"));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn reap(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        self.switch.disarm_child();
+        self.exited = true;
+        // The pump threads end on their own when the pipes close. They are detached rather than
+        // joined: a descendant that still held a pipe open must not be able to block teardown.
+        self.pumps.clear();
+    }
+}
+
+impl Vmm for ProcessVmm {
+    fn connector(&self) -> Arc<dyn Connector> {
+        Arc::new(VsockUds {
+            path: self.plan.host.vsock_uds.clone(),
+        })
+    }
+
+    fn is_running(&mut self) -> bool {
+        match self.child.as_mut().map(Child::try_wait) {
+            Some(Ok(None)) => true,
+            Some(Ok(Some(_))) | Some(Err(_)) | None => {
+                self.exited = true;
+                false
+            }
+        }
+    }
+
+    fn guest_stopped(&mut self) -> bool {
+        if !self.is_running() {
+            return true;
+        }
+        match &self.stopped_probe {
+            Some(p) => p(&self.api),
+            None => false,
+        }
+    }
+
+    fn request_stop(&mut self) {
+        (self.stop)(&self.api);
+    }
+
+    fn wait_exit(&mut self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if !self.is_running() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        !self.is_running()
+    }
+
+    fn kill(&mut self) {
+        self.switch.fire();
+        self.reap();
+    }
+
+    fn kill_switch(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let s = self.switch.clone();
+        Arc::new(move || s.fire())
+    }
+
+    fn pids(&self) -> Vec<u32> {
+        self.child.iter().map(Child::id).collect()
+    }
+
+    fn cleanup(&mut self) {
+        if self.cleaned {
+            return;
+        }
+        self.kill();
+        self.cleaned = true;
+        if let Some(c) = &self.plan.cgroup {
+            let _ = remove_cgroups(c, Duration::from_secs(2));
+        }
+        for d in &self.plan.remove_dirs {
+            let _ = std::fs::remove_dir_all(d);
+        }
+        let _ = std::fs::remove_file(&self.plan.host.api_sock);
+        let _ = std::fs::remove_file(&self.plan.host.vsock_uds);
+    }
+
+    fn facts(&self) -> VmmFacts {
+        self.facts.clone()
+    }
+
+    fn reap_record(&self) -> Option<ReapRecord> {
+        let child = self.child.as_ref().map(Child::id);
+        Some(ReapRecord {
+            owner_pid: std::process::id(),
+            owner_start: process_start_time(std::process::id()).unwrap_or(0),
+            child_pid: child,
+            child_start: child.and_then(process_start_time),
+            pid_file: self.plan.pid_file.clone(),
+            exec_name: self.plan.exec_name.clone(),
+            cgroup: self.plan.cgroup.as_ref().map(|c| {
+                (
+                    c.root.clone(),
+                    if c.version == CgroupVersion::V1 { 1 } else { 2 },
+                    c.parent.clone(),
+                    c.id.clone(),
+                )
+            }),
+            remove_dirs: self.plan.remove_dirs.clone(),
+        })
+    }
+
+    fn output_tail(&self) -> String {
+        let (o, e) = (self.out.text(), self.err.text());
+        if o.is_empty() {
+            e
+        } else {
+            format!("{e}\n{o}")
+        }
+    }
+}
+
+impl Drop for ProcessVmm {
+    fn drop(&mut self) {
+        self.cleanup();
+    }
+}

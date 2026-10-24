@@ -1,0 +1,55 @@
+[package]
+publish = false
+name = "computer-microvm"
+description = "Micro-VM tier for sandbox Computers: a ComputerBackend over a pluggable VMM driver (Firecracker, cloud-hypervisor, Kata), the jailer plan, the host-guest vsock protocol, and the in-guest agent."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.85"
+
+[features]
+default = ["host"]
+# The host side: MicroVmBackend, the VMM drivers, the jailer plan. Off for the guest agent build
+# (`--no-default-features`), which then depends only on computer-x11 / computer-rfb.
+host = ["dep:computer-session"]
+# A faithful fake VMM (Firecracker and cloud-hypervisor API servers with strict validation) and the
+# `fake-vmm` binary. Never built into a production backend.
+test-support = ["host", "dep:x11rb"]
+
+[dependencies]
+computer-rfb = { path = "../computer-rfb" }
+computer-x11 = { path = "../computer-x11" }
+computer-session = { path = "../computer-session", optional = true }
+sha2 = "0.10"
+subtle = "2"
+getrandom = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+libc = "0.2"
+x11rb = { version = "0.13", optional = true }
+rustix = { version = "1", default-features = false, features = ["std", "fs", "mount", "net", "process", "system", "thread"] }
+
+[dev-dependencies]
+computer-microvm = { path = ".", features = ["test-support"] }
+tempfile = "3"
+tokio = { workspace = true, features = ["io-util", "rt", "macros", "time", "net", "sync"] }
+
+[[bin]]
+name = "computer-guest-agent"
+path = "src/bin/computer-guest-agent.rs"
+
+[[bin]]
+name = "fake-vmm"
+path = "src/bin/fake-vmm.rs"
+required-features = ["test-support"]
+
+[[bin]]
+name = "guest-probe"
+path = "src/bin/guest-probe.rs"
+required-features = ["test-support"]
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
