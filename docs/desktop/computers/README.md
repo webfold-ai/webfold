@@ -56,6 +56,7 @@ Status labels used below, for every control:
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
+| `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
 | `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
 
@@ -104,8 +105,9 @@ within `reauth_interval_ms` (1 s). Pixel format: 32 bpp true colour, depth 24, 8
 any channel order and either endianness; every other format ends the connection. Encodings: Raw, ZRLE
 (one connection-long zlib stream, 64×64 tiles: solid, packed palette, RLE, palette RLE, raw),
 DesktopSize. Updates are incremental: changed 64×64 tiles against what the client already has,
-coalesced into horizontal runs, at most `max_fps` per second, driven by XDamage hints when the display
-has them. `ClientCutText` is read and dropped (at most 64 KiB, otherwise the stream ends); the server
+coalesced into horizontal runs, at most `max_fps` per second sustained (a token bucket: after a quiet
+moment up to `burst` = 3 updates go out back to back), woken by XDamage when the display has it.
+See [latency-pixels.md](latency-pixels.md). `ClientCutText` is read and dropped (at most 64 KiB, otherwise the stream ends); the server
 never sends clipboard data. Unknown message types, more than 128 encodings, extended-clipboard
 lengths and oversized fields end the stream.
 

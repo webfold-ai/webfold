@@ -284,16 +284,30 @@ human is "stuck" means they never took over, or lost control.
   killing the pids in its `pids` file. X sockets are `/tmp/.X11-unix/X<n>`, lock files `/tmp/.X<n>-lock`.
 * **Display numbers** are drawn from 1000-59000 (client libraries overflow above 59535).
 
-## Sizing (measured, debug build, 4 vCPU sandbox VM; release will be faster)
+## Sizing (measured; details and method in [latency-pixels.md](latency-pixels.md))
 
-| measurement | result |
-|---|---|
-| input to visible pixels (key at the human's WebSocket → viewer's pixels), loopback, 640x480 | median 36 ms, max 46 ms (n = 20) |
-| token revoked → open stream closed | 0.94 s (default 1 s interval) |
-| token expiry → stream closed | 55 ms after expiry |
-| full-frame 640x480, back to back, Raw | 11.9 frames/s |
-| full-frame 640x480, back to back, ZRLE | 24.5 frames/s |
-| 5000 pointer events flooded at one stream | 54 injected, 4946 dropped, stream stayed up |
+Release build, 4 vCPU shared sandbox VM that was running other builds (load average 5 to 9 throughout; an
+idle machine is faster), loopback WebSocket, 640x480, 200 samples, ZRLE.
+
+| measurement | before | now |
+|---|---|---|
+| key at the human's WebSocket (40-90 ms apart, a person typing) → viewer's pixels, median / p99 | 21.0 / 36.5 ms | 2.3 / 6.8 ms |
+| same, keys faster than the 30/s frame cap (0-4 ms apart) | 31.6 / 35.4 ms | 29.9 / 35.0 ms (the cap, by design) |
+| X client draws 16x16 → viewer's pixels, median / p99 | 18.6 / 33.8 ms | 0.54 / 24.8 ms (p90 1.6) |
+| X client draws 300x200 → viewer's pixels, median / p99 | 19.5 / 36.9 ms | 1.5 / 6.7 ms |
+| agent key (XTEST) → viewer's pixels, median / p99 | 20.5 / 35.0 ms | 2.0 / 11.3 ms |
+| one idle viewer with a request pending (CPU) | about 10 ms per second | under 3 ms per second |
+| one pointer event through the gate (parse, rate limit, takeover check, XTEST) | not measured | about 8 to 12 µs |
+| full-frame 640x480 back to back, Raw, solid / noise | 223 / 219 frames/s (4.99 / 5.01 ms CPU per frame) | 210 / 146 frames/s (3.8 / 4.6 ms) |
+| full-frame 640x480 back to back, ZRLE, solid | 243 frames/s (3.6 ms) | 557 frames/s (1.5 ms) |
+| full-frame 640x480 back to back, ZRLE, noise | 58 frames/s (17.2 ms) | 154 frames/s (4.9 ms; sent Raw once the link has proved fast) |
+| token revoked → open stream closed | pushed on revoke (HTTP); timer path 0.94 s at the default 1 s interval | unchanged |
+| token expiry → stream closed | 55 ms after expiry | unchanged |
+| 5000 pointer events flooded at one stream | 54 injected, 4946 dropped, stream stayed up | unchanged |
+
+The old pipeline polled the X connection every 33 ms (the frame interval) while a viewer waited, so a change
+was shown after a delay that was uniform between 0 and 33 ms. Frame rates above 30 per second need
+`max_fps` raised (the tables were measured at 1000). Debug-build numbers are in latency-pixels.md.
 
 Each stream costs one X connection for frames (with DAMAGE), one tokio task pair and a 256 KiB pipe;
 the Computer shares one injector connection. Memory per stream is dominated by the shadow
