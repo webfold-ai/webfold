@@ -12,7 +12,7 @@
 //! ## Layouts
 //!
 //! * **v2** (unified): `<base>/computer-<id>/{memory.max,pids.max,cpu.max,cgroup.procs}`. `<base>`
-//!   is the operator's delegated, process-free cgroup ([`CgroupPolicy::root`]) or, without one,
+//!   is the operator's delegated, process-free cgroup ([`CgroupHost::root`]) or, without one,
 //!   the gateway's own cgroup. The controllers must be enabled in `<base>/cgroup.subtree_control`;
 //!   the module writes `+memory +pids +cpu` for the ones it needs, which the kernel refuses
 //!   (`EBUSY`) while `<base>` itself contains processes: give the gateway an empty delegated

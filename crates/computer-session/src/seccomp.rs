@@ -2,7 +2,7 @@
 //!
 //! ## One source of truth
 //!
-//! The deny list is the `hosting-core` seccomp baseline. [`crate::seccomp_baseline`] is a
+//! The deny list is the `hosting-core` seccomp baseline. `seccomp_baseline.rs` is a
 //! **verbatim copy** of `crates/hosting-core/src/hardening/seccomp.rs` from the `hosting-runtime`
 //! repository (commit `e883f824210363e7cb88d61b784f0ee6bc498855`, file SHA-256
 //! [`BASELINE_SHA256`]); `hosting-core` cannot be a dependency of this repository (another
