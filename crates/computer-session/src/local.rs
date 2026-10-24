@@ -254,6 +254,10 @@ impl ComputerBackend for LocalXvfbBackend {
         "local-xvfb"
     }
 
+    fn supports_pool(&self) -> bool {
+        true
+    }
+
     fn create(
         &self,
         id: &ComputerId,
@@ -638,6 +642,21 @@ impl Instance for LocalInstance {
                 kill();
             }
         })
+    }
+
+    fn claim_check(&mut self) -> Result<(), BackendError> {
+        if !self.is_alive() {
+            return Err(BackendError::Failed(
+                "the pooled Computer is not alive".into(),
+            ));
+        }
+        if !self.workloads.is_empty() {
+            return Err(BackendError::Failed(
+                "the pooled Computer has run a workload".into(),
+            ));
+        }
+        computer_x11::assert_pristine(self.xvfb.addr())
+            .map_err(|e| BackendError::Failed(format!("the pooled desktop was touched: {e}")))
     }
 
     fn create_timings(&self) -> Option<crate::CreateTimings> {

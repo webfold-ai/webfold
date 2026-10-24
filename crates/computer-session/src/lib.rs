@@ -41,6 +41,7 @@ pub mod landlock_plan;
 mod local;
 mod manager;
 pub mod oci;
+pub mod pool;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;
@@ -79,6 +80,7 @@ pub use kernel_caps::{
 };
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
+pub use pool::{class_key, PoolClass, PoolConfig, PoolStats};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
 pub use timings::{CreateTimings, Stopwatch};
 pub use usage::{InstanceFault, ResourceUsage};

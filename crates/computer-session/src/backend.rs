@@ -376,6 +376,15 @@ pub trait Instance: Send {
         None
     }
 
+    /// Called on a warm-pool member at the moment it is handed to a tenant, after however long it
+    /// sat idle. It must verify that nothing has touched the desktop since it was created (no
+    /// client, no clipboard, no workload) and that it is alive. An error means "poisoned": the
+    /// member is destroyed and never handed out. The default says nothing is wrong, which is only
+    /// acceptable for a backend that does not opt in to pooling ([`ComputerBackend::supports_pool`]).
+    fn claim_check(&mut self) -> Result<(), BackendError> {
+        Ok(())
+    }
+
     /// Where the time of this Computer's create went, when the backend recorded it.
     fn create_timings(&self) -> Option<crate::CreateTimings> {
         None
@@ -389,6 +398,13 @@ pub trait Instance: Send {
 pub trait ComputerBackend: Send + Sync + 'static {
     /// Short name for logs and metrics.
     fn name(&self) -> &'static str;
+
+    /// Whether this backend's instances can wait unclaimed in a warm pool: they are created fresh
+    /// with nothing tenant-specific baked in, and [`Instance::claim_check`] really verifies them.
+    /// Off by default; a backend opts in only after both are true.
+    fn supports_pool(&self) -> bool {
+        false
+    }
 
     /// Creates a desktop for the Computer `id` with the given spec. The id names the backend's
     /// on-disk state, so operators can map a directory or process back to a Computer.
