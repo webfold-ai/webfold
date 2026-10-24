@@ -1134,13 +1134,24 @@ fn main() {
         "social" => social_cmd(&args),
         "folder-search" => {
             let (Some(dir), Some(query)) = (args.get(2), args.get(3)) else {
-                eprintln!("usage: webfold folder-search <dir> <query> [-n N] [--regex] [--no-cache]\n  --regex     treat <query> as a tregex pattern and print every matching line\n  --no-cache  ignore the saved index and rebuild everything");
+                eprintln!("usage: webfold folder-search <dir> <query> [-n N] [--regex] [--semantic] [--no-cache]\n  --regex     treat <query> as a tregex pattern and print every matching line\n  --semantic  also rank by embedding similarity (needs WEBFOLD_EMBED_BASE_URL; see src/embed.rs)\n  --no-cache  ignore the saved index and rebuild everything");
                 std::process::exit(2)
             };
             let n = arg_usize(&args, "-n").unwrap_or(10);
             let root = std::path::Path::new(dir);
             let result = if args.iter().any(|a| a == "--regex") {
                 webfold::folder::grep_folder(root, query, n)
+            } else if args.iter().any(|a| a == "--semantic") {
+                match webfold::embed::HttpEmbedder::from_env() {
+                    None => Err("--semantic needs WEBFOLD_EMBED_BASE_URL (and optionally WEBFOLD_EMBED_MODEL, WEBFOLD_EMBED_API_KEY)".to_string()),
+                    Some(e) => webfold::folder::search_folder_hybrid_cached(root, query, n, &e).map(|(h, st)| {
+                        eprintln!(
+                            "(index: {} files reused, {} read, {} removed)",
+                            st.reused, st.read, st.removed
+                        );
+                        h
+                    }),
+                }
             } else if args.iter().any(|a| a == "--no-cache") {
                 webfold::folder::search_folder(root, query, n)
             } else {

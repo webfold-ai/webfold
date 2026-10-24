@@ -54,9 +54,12 @@ pub mod dns;
 pub mod document;
 pub mod dom;
 #[cfg(feature = "native")]
+pub mod embed; // text embeddings from an operator-configured OpenAI-compatible endpoint (TEI, vLLM, LiteLLM)
+#[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
 pub mod fold;
+#[cfg(feature = "native")]
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;

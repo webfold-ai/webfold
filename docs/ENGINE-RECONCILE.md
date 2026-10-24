@@ -30,7 +30,7 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 | `xerj-rerank` | reranking | none found | missing |
 | `xerj-storage` | segments, WAL | `sangdb` (durable_fs, partition, raw_sync), hashtrinity `Table` | have |
 | `xerj-compress` | compression | `zstd` in ee corpus; sangdb `codebook` | partial |
-| `xerj-autoindex` | zero-config folder indexing | `webfold folder-search <dir> <query>` and MCP `webfold_folder_search` (BM25 passages; saved under the user cache dir; only files whose size or mtime changed are re-read), `--regex` / `regex:true` for exact line matches via hashtrinity's `tregex`; `swalk` for name search | partial: JSON cache that is rewritten whole on any change, text files only (no PDFs/logs/CSV), no vector arm |
+| `xerj-autoindex` | zero-config folder indexing | `webfold folder-search <dir> <query>` and MCP `webfold_folder_search` (BM25 passages; saved under the user cache dir; only files whose size or mtime changed are re-read), `--regex` / `regex:true` for exact line matches via hashtrinity's `tregex`; `swalk` for name search | partial: JSON cache that is rewritten whole on any change, text files only (no PDFs/logs/CSV), embedding arm via an external endpoint (below), no in-process vector index |
 | `xerj-mcp` (`def`, `map`, token budget) | MCP code search, go-to-definition | `webfold-mcp` (now 40 tools); memoryfold `codegraph_index` | partial: no code search or `def` over a folder |
 | `xerj-api` / `xerj-server` | Elasticsearch-compatible HTTP API | none | missing, and out of scope unless wanted |
 | `xerj-cluster` | multi-node | `sangdb::gossip`, `partition` | partial, unverified |
@@ -50,7 +50,11 @@ cited answers, no handlers), `postings`, `rrf`, `doctree`.
 1. **Local folder index and search** — first cut landed (`src/folder.rs`: std walk, 25-line passages, `webfold::postings`
    BM25; CLI and MCP). Then landed: a saved index (reused while the folder is unchanged) and a tregex arm (`--regex`). Incremental refresh landed too (per-file reuse by size+mtime). Remaining:
    a compact on-disk format and non-text sources. This is xerj's headline use.
-2. **Vector face**: expose sangdb's vector/MRL index through webfold, and fuse with BM25 via `rrf` for hybrid search.
+2. **Vector face** — first cut landed: `src/embed.rs` calls an operator-configured OpenAI-compatible `/embeddings`
+   endpoint (`WEBFOLD_EMBED_BASE_URL`; `Tasmanian-Cloud/inference-deploy`'s `tei-embed` is the intended server, GPU or CPU),
+   passages are embedded per file and saved with the index, and `--semantic` / `semantic: true` fuses cosine ranking with
+   BM25 through `rrf`. The vectors are scanned linearly. Remaining: sangdb's quantized/MRL index for large corpora, and a
+   decision on which embedding model (inference-deploy recommends `nomic-embed-text-v1.5` or `bge-m3`, both Apache-2.0).
 3. **`def` / code map** over the folder index (memoryfold `codegraph_index` is the starting point).
 4. **corpus `ask`** handlers over (1) and (2), with the citation guarantee already specified in `src/corpus/mod.rs`.
 5. Decide separately: rerank, an Elasticsearch-compatible API, cluster.

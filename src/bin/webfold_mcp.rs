@@ -141,6 +141,7 @@ fn tools() -> Value {
             "dir": string_schema(),
             "query": string_schema(),
             "limit": int_schema(1, 100, 10),
+            "semantic": { "type": "boolean", "default": false, "description": "Also rank by embedding similarity, fused with BM25. Needs the server to be started with WEBFOLD_EMBED_BASE_URL set" },
             "regex": { "type": "boolean", "default": false, "description": "Treat query as a tregex pattern and return every matching line instead of BM25 passages" }
         }),
         &["dir", "query"],
@@ -768,6 +769,11 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             let root = std::path::Path::new(dir);
             let hits = if opt_bool(args, "regex").unwrap_or(false) {
                 webfold::folder::grep_folder(root, query, limit.min(100))?
+            } else if opt_bool(args, "semantic").unwrap_or(false) {
+                let emb = webfold::embed::HttpEmbedder::from_env().ok_or(
+                    "semantic search needs WEBFOLD_EMBED_BASE_URL in the server environment",
+                )?;
+                webfold::folder::search_folder_hybrid_cached(root, query, limit.min(100), &emb)?.0
             } else {
                 webfold::folder::search_folder_cached(root, query, limit.min(100))?.0
             };

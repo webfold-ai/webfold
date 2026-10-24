@@ -11,6 +11,7 @@
 //! Bounds (each is a refusal to read more, not an error): [`MAX_FILE_BYTES`] per file, [`MAX_FILES`] files, and
 //! directories named in [`SKIP_DIRS`] are not entered. Non-UTF-8 files are skipped.
 
+use crate::embed::{cosine, Embedder};
 use crate::postings::{bm25_term, Bm25Params};
 use std::collections::HashMap;
 use std::fs;
@@ -117,6 +118,8 @@ struct Chunk {
     len: u32,
     snippet: String,
     terms: Vec<(String, u32)>,
+    /// Embedding of the passage text, when the index was built with an embedder.
+    vec: Option<Vec<f32>>,
 }
 
 /// One indexed file: its path, the (size, mtime) stamp it was read at, and its passages.
@@ -127,8 +130,16 @@ struct FileEntry {
     chunks: Vec<Chunk>,
 }
 
-fn read_entry(path: &Path, stamp: (u64, u128)) -> FileEntry {
+/// Characters of a passage sent to the embedder.
+const EMBED_CHARS: usize = 2000;
+
+fn read_entry(
+    path: &Path,
+    stamp: (u64, u128),
+    emb: Option<&dyn Embedder>,
+) -> Result<FileEntry, String> {
     let mut chunks = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
     if let Ok(text) = fs::read_to_string(path) {
         let lines: Vec<&str> = text.lines().collect();
         for (w, chunk) in lines.chunks(WINDOW).enumerate() {
@@ -150,20 +161,37 @@ fn read_entry(path: &Path, stamp: (u64, u128)) -> FileEntry {
                 .unwrap_or_default();
             let mut terms: Vec<(String, u32)> = tf.into_iter().collect();
             terms.sort();
+            texts.push(chunk.join("\n").chars().take(EMBED_CHARS).collect());
             chunks.push(Chunk {
                 first_line: w * WINDOW + 1,
                 last_line: w * WINDOW + chunk.len(),
                 len,
                 snippet,
                 terms,
+                vec: None,
             });
         }
     }
-    FileEntry {
+    if let Some(e) = emb {
+        if !texts.is_empty() {
+            let vecs = e.embed(&texts)?;
+            if vecs.len() != chunks.len() {
+                return Err(format!(
+                    "embedder returned {} vectors for {} passages",
+                    vecs.len(),
+                    chunks.len()
+                ));
+            }
+            for (c, v) in chunks.iter_mut().zip(vecs) {
+                c.vec = Some(v);
+            }
+        }
+    }
+    Ok(FileEntry {
         path: path.to_path_buf(),
         stamp,
         chunks,
-    }
+    })
 }
 
 /// What a refresh did: files reused as they were, files (re)read, and files that disappeared.
@@ -178,13 +206,15 @@ pub struct RefreshStats {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Index {
     entries: Vec<FileEntry>,
+    /// Identity of the embedding model the vectors came from, if any.
+    model: Option<String>,
     /// (entry index, chunk index) per passage id.
     passages: Vec<(usize, usize)>,
     postings: HashMap<String, Vec<(u64, u32)>>,
 }
 
 impl Index {
-    fn assemble(entries: Vec<FileEntry>) -> Self {
+    fn assemble(entries: Vec<FileEntry>, model: Option<String>) -> Self {
         let mut passages = Vec::new();
         let mut postings: HashMap<String, Vec<(u64, u32)>> = HashMap::new();
         for (ei, e) in entries.iter().enumerate() {
@@ -198,6 +228,7 @@ impl Index {
         }
         Self {
             entries,
+            model,
             passages,
             postings,
         }
@@ -205,13 +236,21 @@ impl Index {
 
     /// Walk `root` and index every readable text file.
     pub fn build(root: &Path) -> Result<Self, String> {
-        Ok(Self::refresh(None, root)?.0)
+        Ok(Self::refresh(None, root, None)?.0)
     }
 
     /// Bring `previous` (or nothing) up to date with `root`: files whose size and mtime are unchanged keep their
     /// passages; new and changed files are read; vanished files are dropped.
-    pub fn refresh(previous: Option<Index>, root: &Path) -> Result<(Self, RefreshStats), String> {
+    pub fn refresh(
+        previous: Option<Index>,
+        root: &Path,
+        emb: Option<&dyn Embedder>,
+    ) -> Result<(Self, RefreshStats), String> {
         let files = listing(root)?;
+        let want_model = emb.map(|e| e.id());
+        // Vectors from a different model are not comparable with this embedder's: start over.
+        let previous = previous.filter(|p| want_model.is_none() || p.model == want_model);
+        let model = want_model.or_else(|| previous.as_ref().and_then(|p| p.model.clone()));
         let mut old: HashMap<PathBuf, FileEntry> = previous
             .map(|p| p.entries.into_iter().map(|e| (e.path.clone(), e)).collect())
             .unwrap_or_default();
@@ -220,18 +259,21 @@ impl Index {
         for path in files {
             let st = stamp(&path);
             match old.remove(&path) {
-                Some(e) if e.stamp == st => {
+                Some(e)
+                    if e.stamp == st
+                        && (emb.is_none() || e.chunks.iter().all(|c| c.vec.is_some())) =>
+                {
                     stats.reused += 1;
                     entries.push(e);
                 }
                 _ => {
                     stats.read += 1;
-                    entries.push(read_entry(&path, st));
+                    entries.push(read_entry(&path, st, emb)?);
                 }
             }
         }
         stats.removed = old.len();
-        Ok((Self::assemble(entries), stats))
+        Ok((Self::assemble(entries, model), stats))
     }
 
     /// Number of indexed passages.
@@ -297,6 +339,54 @@ impl Index {
             })
             .collect())
     }
+
+    /// Hybrid search: BM25 and embedding similarity (cosine) rankings fused with reciprocal rank fusion. Passages
+    /// without a vector take part only in the BM25 arm. `score` is the fused RRF score.
+    pub fn query_hybrid(
+        &self,
+        query: &str,
+        n: usize,
+        emb: &dyn Embedder,
+    ) -> Result<Vec<Hit>, String> {
+        let lexical = self.query(query, self.passages.len().max(1))?;
+        // Map lexical hits back to passage ids by (path, first_line).
+        let mut by_key: HashMap<(&Path, usize), u64> = HashMap::new();
+        for id in 0..self.passages.len() as u64 {
+            let (f, c) = self.chunk(id);
+            by_key.insert((f.path.as_path(), c.first_line), id);
+        }
+        let bm25_ids: Vec<u64> = lexical
+            .iter()
+            .filter_map(|h| by_key.get(&(h.path.as_path(), h.first_line)).copied())
+            .collect();
+        let qv = emb
+            .embed(&[query.to_string()])?
+            .into_iter()
+            .next()
+            .ok_or("embedder returned no vector for the query")?;
+        let mut sims: Vec<(u64, f32)> = (0..self.passages.len() as u64)
+            .filter_map(|id| self.chunk(id).1.vec.as_ref().map(|v| (id, cosine(&qv, v))))
+            .filter(|(_, s)| *s > 0.0)
+            .collect();
+        sims.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let vec_ids: Vec<u64> = sims.iter().map(|(id, _)| *id).collect();
+        let mut fused = crate::rrf::rrf_fuse(&[&bm25_ids, &vec_ids], crate::rrf::DEFAULT_K);
+        fused.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        Ok(fused
+            .into_iter()
+            .take(n)
+            .map(|(id, score)| {
+                let (file, c) = self.chunk(id);
+                Hit {
+                    path: file.path.clone(),
+                    first_line: c.first_line,
+                    last_line: c.last_line,
+                    score: score as f32,
+                    snippet: c.snippet.clone(),
+                }
+            })
+            .collect())
+    }
 }
 
 /// Build an index of `root`, search it, and return the best `n` passages. For repeated queries use
@@ -341,7 +431,7 @@ mod persist {
     use super::*;
     use serde_json::{json, Value};
 
-    const VERSION: u64 = 2;
+    const VERSION: u64 = 3;
 
     fn cache_dir() -> Option<PathBuf> {
         if let Some(d) = std::env::var_os("WEBFOLD_CACHE_DIR") {
@@ -372,7 +462,7 @@ mod persist {
                 let chunks: Vec<Value> = e
                     .chunks
                     .iter()
-                    .map(|c| json!([c.first_line, c.last_line, c.len, c.snippet, c.terms]))
+                    .map(|c| json!([c.first_line, c.last_line, c.len, c.snippet, c.terms, c.vec]))
                     .collect();
                 json!([
                     e.path.display().to_string(),
@@ -382,7 +472,7 @@ mod persist {
                 ])
             })
             .collect();
-        json!({ "version": VERSION, "root": root.display().to_string(), "files": files })
+        json!({ "version": VERSION, "root": root.display().to_string(), "model": ix.model, "files": files })
     }
 
     fn from_json(v: &Value, root: &Path) -> Option<Index> {
@@ -409,6 +499,10 @@ mod persist {
                             len: c.get(2)?.as_u64()? as u32,
                             snippet: c.get(3)?.as_str()?.to_string(),
                             terms: serde_json::from_value(c.get(4)?.clone()).ok()?,
+                            vec: match c.get(5)? {
+                                Value::Null => None,
+                                v => Some(serde_json::from_value(v.clone()).ok()?),
+                            },
                         })
                     })
                     .collect::<Option<Vec<_>>>()?;
@@ -419,12 +513,16 @@ mod persist {
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(Index::assemble(entries))
+        let model = v.get("model").and_then(|m| m.as_str()).map(str::to_string);
+        Some(Index::assemble(entries, model))
     }
 
     /// Refresh the saved index for `root` (or build one), save it if anything changed (best effort), and return it
     /// with what the refresh did.
-    pub fn load_or_build(root: &Path) -> Result<(Index, RefreshStats), String> {
+    pub fn load_or_build(
+        root: &Path,
+        emb: Option<&dyn Embedder>,
+    ) -> Result<(Index, RefreshStats), String> {
         let file = cache_file(root);
         let previous = file.as_ref().and_then(|f| {
             fs::read_to_string(f)
@@ -433,7 +531,7 @@ mod persist {
                 .and_then(|v| from_json(&v, root))
         });
         let had_previous = previous.is_some();
-        let (ix, stats) = Index::refresh(previous, root)?;
+        let (ix, stats) = Index::refresh(previous, root, emb)?;
         if let Some(f) = &file {
             if !had_previous || stats.read > 0 || stats.removed > 0 {
                 if let Some(dir) = f.parent() {
@@ -449,6 +547,22 @@ mod persist {
     }
 }
 
+/// Hybrid (BM25 + embedding) search over a saved index. New and changed passages are embedded with `emb`; unchanged
+/// files keep their saved vectors. The index is rebuilt from scratch when `emb` identifies a different model than
+/// the one the saved vectors came from. Embedding failures are errors, not a silent fall-back to BM25.
+pub fn search_folder_hybrid_cached(
+    root: &Path,
+    query: &str,
+    n: usize,
+    emb: &dyn Embedder,
+) -> Result<(Vec<Hit>, RefreshStats), String> {
+    if tokens(query).next().is_none() {
+        return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
+    }
+    let (ix, stats) = persist::load_or_build(root, Some(emb))?;
+    Ok((ix.query_hybrid(query, n, emb)?, stats))
+}
+
 /// Like [`search_folder`], but keeps a saved index (under `$WEBFOLD_CACHE_DIR`, `$XDG_CACHE_HOME/webfold` or
 /// `~/.cache/webfold`) and re-reads only the files that changed since it was saved. Returns the hits and what the
 /// refresh did.
@@ -461,7 +575,7 @@ pub fn search_folder_cached(
     if tokens(query).next().is_none() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
-    let (ix, stats) = persist::load_or_build(root)?;
+    let (ix, stats) = persist::load_or_build(root, None)?;
     Ok((ix.query(query, n)?, stats))
 }
 
@@ -474,6 +588,14 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// One cache directory for every test in the process (the environment is process-global); each test's root
+    /// has its own cache file, so sharing it is safe.
+    fn use_test_cache() {
+        static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        let d = DIR.get_or_init(|| scratch("sharedcache"));
+        std::env::set_var("WEBFOLD_CACHE_DIR", d);
     }
 
     #[test]
@@ -544,8 +666,7 @@ mod tests {
     #[test]
     fn a_saved_index_rereads_only_the_files_that_changed() {
         let d = scratch("cache");
-        let cache = scratch("cachedir");
-        std::env::set_var("WEBFOLD_CACHE_DIR", &cache);
+        use_test_cache();
         fs::write(d.join("a.txt"), "alpha beta\n").unwrap();
         fs::write(d.join("b.txt"), "omega\n").unwrap();
         let (hits, st) = search_folder_cached(&d, "alpha", 3).unwrap();
@@ -563,6 +684,41 @@ mod tests {
         assert_eq!((st.reused, st.read, st.removed), (0, 2, 1));
         assert!(search_folder_cached(&d, "alpha", 3).unwrap().0.is_empty());
         let _ = fs::remove_dir_all(&d);
-        let _ = fs::remove_dir_all(&cache);
+    }
+
+    /// Embeds text as counts of two marker words, so "semantic" similarity is predictable.
+    struct Fake;
+    impl crate::embed::Embedder for Fake {
+        fn id(&self) -> String {
+            "fake".into()
+        }
+        fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
+            Ok(texts
+                .iter()
+                .map(|t| {
+                    let t = t.to_lowercase();
+                    let cats = t.matches("cat").count() + t.matches("feline").count();
+                    let cars = t.matches("car").count() + t.matches("vehicle").count();
+                    vec![cats as f32, cars as f32 + 0.001]
+                })
+                .collect())
+        }
+    }
+
+    #[test]
+    fn hybrid_search_finds_a_passage_that_shares_no_query_word() {
+        let d = scratch("hybrid");
+        use_test_cache();
+        fs::write(d.join("a.txt"), "the feline sat quietly\n").unwrap();
+        fs::write(d.join("b.txt"), "a vehicle drove past\n").unwrap();
+        // BM25 alone finds nothing for "cat": no passage contains the word.
+        assert!(search_folder_cached(&d, "cat", 3).unwrap().0.is_empty());
+        let (hits, st) = search_folder_hybrid_cached(&d, "cat", 3, &Fake).unwrap();
+        assert!(hits[0].path.ends_with("a.txt"), "{hits:?}");
+        assert_eq!((st.reused, st.read), (0, 2));
+        // The plain BM25 call above saved vector-less entries; the hybrid call re-read them to embed.
+        let (_, st) = search_folder_hybrid_cached(&d, "cat", 3, &Fake).unwrap();
+        assert_eq!((st.reused, st.read), (2, 0));
+        let _ = fs::remove_dir_all(&d);
     }
 }
