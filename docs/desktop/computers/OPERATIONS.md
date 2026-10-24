@@ -10,8 +10,10 @@ computer-gateway --print-default-config          # a starting point
 
 Needs, on the host: `Xvfb` (default `/usr/bin/Xvfb`), a writable `session_dir` on a filesystem with
 unix-socket and `0700` support, and for confinement a kernel with Landlock (Linux 5.13+, enabled at
-boot; the status endpoint reports what the kernel really gave). The gateway runs as an unprivileged
-user. It listens on loopback by default; put the platform proxy in front.
+boot; ABI 6, Linux 6.12+, for the whole policy), seccomp (any current kernel) and, for resource limits, a
+delegated cgroup (see "cgroup delegation"). What the host really gave is in the Computer's `enforcement`
+status; nothing is assumed. The gateway should run as an unprivileged user (a root gateway works, but root
+workloads keep their capabilities and `RLIMIT_NPROC` does not bind them). It listens on loopback by default; put the platform proxy in front.
 
 **The proxy contract.** The gateway trusts the tenant header and `X-Forwarded-For` **only** from the
 addresses in `trusted_proxies`. The proxy must authenticate the user, set the tenant header
@@ -57,6 +59,160 @@ Per-Computer defaults (in `ComputerSpec`, overridable in the create body within 
 `max_lifetime` 4 h (at most 24 h), `idle_timeout` 30 min, takeover idle timeout 5 min, longest
 takeover 30 min, workload limits: 1 h CPU, 4 GiB address space, 1024 files, 512 processes, 1 GiB per file.
 
+## Hardening policy (process tier)
+
+Three controls, each with the same three modes:
+
+| mode | meaning |
+|---|---|
+| `off` | not applied; listed in `not_enforced` as `disabled_by_policy` (a choice, not degradation) |
+| `best_effort` | apply what the host offers; everything else is listed in `not_enforced`, logged at `warn`, and counted. **Never silently claims isolation** |
+| `required` | the **whole** control must be enforceable, otherwise the Computer is refused before any process, session directory, socket or cgroup exists: `BackendError::HardeningRefused(HardeningRefusal)` (`ManagerError::HardeningRefused` through the manager), listing every gap with its code |
+
+| control | where it is set | default | `required` means |
+|---|---|---|---|
+| Landlock | gateway config `landlock`; library `Hardening.landlock` | `best_effort` | kernel ABI >= 6 (filesystem rights incl. `refer`, `truncate`, `ioctl_dev`, and the signal scope) **and** a trial `restrict_self` succeeds for this process now |
+| seccomp | library `Hardening.seccomp = SeccompPolicy { mode, profile }` | `best_effort`, profile `desktop` | this process can install a filter and the architecture has a syscall table (x86_64, aarch64) |
+| cgroup | library `Hardening.cgroup = CgroupPolicy { mode, limits }`; `LocalConfig.cgroup_host.root` | `best_effort`, memory 4 GiB, pids 2048, no cpu limit | every requested limit is applied and reads back from the kernel |
+
+Notes:
+
+* `Required` for Landlock means ABI 6. A Debian 12 kernel (ABI 3) or Ubuntu 24.04 (ABI 4) is refused with the list
+  of missing rights; run those hosts at `best_effort` and read the status, or upgrade. An ABI floor lower than
+  the whole policy is not built.
+* Newer ABIs (7, 8, 9) are capped at ABI 6: rights the policy was not written for are never requested (ABI 9's
+  `resolve_unix` would stop the workload from connecting to the X socket).
+* seccomp profile `desktop` allows write+execute mappings and `memfd_create` (JIT, Mesa, GTK and Chromium need
+  them); `strict` is the `hosting-core` baseline unchanged. Both are default-allow: see "Denylist".
+* The gateway's JSON config exposes only `landlock` today. `seccomp` and `cgroup` take their defaults until
+  `computer-gateway` maps them (see "Gateway wiring").
+* `LocalConfig.probe` takes a `KernelProbe`. The default reads the real kernel; `FixedProbe` scripts a kernel
+  (for example `FixedProbe::landlock_abi(3)` builds the policy a 6.2 kernel would get, and the host's kernel then
+  enforces exactly that subset). That is how every ABI is exercised without owning every kernel.
+
+### What the status says
+
+`Status.enforcement` (and `enforcement.to_json()`):
+
+```json
+{
+  "landlock": { "mode": "best_effort", "state": "partial",
+                "enforced": ["abi=5", "handles:execute", "handles:truncate", "..."],
+                "not_enforced": [ { "control": "landlock.scope_signal", "code": "landlock_abi_too_old",
+                                    "detail": "needs Landlock ABI 6; the kernel has ABI 5: the workload can signal processes outside its domain (Xvfb, the gateway)" } ] },
+  "seccomp": { "mode": "best_effort", "state": "enforced",
+               "enforced": ["profile=desktop", "denied_syscalls=67", "action=errno", "x32_syscalls=denied", "allows=wx_mappings,memfd_create"],
+               "not_enforced": [] },
+  "cgroup":  { "mode": "best_effort", "state": "enforced",
+               "enforced": ["layout=v1", "memory.limit_in_bytes=4294967296", "pids.max=2048"], "not_enforced": [] },
+  "not_enforced": [ "... every entry above, in one list ..." ],
+  "degraded": true,
+  "kernel": { "landlock": "available (ABI 5)", "landlock_abi": 5, "lsm": ["lockdown","capability","landlock"], "lsm_unreadable": null,
+              "seccomp_installable": true, "self_seccomp_mode": 0, "cgroup_layout": "v1" }
+}
+```
+
+`state` is `enforced`, `partial` (some of the control, listed), `unavailable` (none of it), `off`, or
+`not_reported` (a backend that does not report; never a claim). `degraded` is true when something the operator
+wanted is not in force. `enforced` lists only what was applied and, for cgroups, read back from the kernel.
+
+Stable codes: `disabled_by_policy`, `landlock_not_built`, `landlock_disabled_at_boot`, `landlock_blocked`,
+`landlock_probe_error`, `landlock_abi_too_old`, `landlock_restrict_failed`, `landlock_partially_enforced`,
+`seccomp_unavailable`, `seccomp_arch_unsupported`, `seccomp_build_failed`, `cgroup_unavailable`,
+`cgroup_not_delegated`, `cgroup_controller_missing`, `cgroup_write_failed`.
+
+The older `hardening.landlock` block is unchanged in shape: `enforced {abi, fully}` where `abi` is the kernel's and
+`fully` means no gap, or `unavailable {reason}` with the same sentence as the new detail.
+
+**Metric and log.** `computer_session::render_hardening_metrics()` returns Prometheus text:
+`computer_hardening_computers_total{control,state}`, `computer_hardening_degraded_total`,
+`computer_hardening_refused_total{control}` (process-wide counters). Every created Computer logs one
+`computer_session::hardening` event with `degraded=true|false` and `enforcement="landlock=… seccomp=… cgroup=…
+not_enforced=landlock.truncate:landlock_abi_too_old,…"` (`warn` when degraded, `info` otherwise); a refusal logs a
+`warn` with the codes. Alert on `computer_hardening_degraded_total` rising or a non-`enforced` state on a
+production host.
+
+### Gateway wiring (not done; the gateway was out of scope for this change)
+
+```rust
+// computer-gateway/src/app.rs, in status_json(), next to "hardening":
+"enforcement": s.enforcement.to_json(),
+// in metrics(), after `let mut text = state.metrics.render(&gauges);`:
+text.push_str(&computer_session::render_hardening_metrics());
+// in create(), before the generic `Ok(Err(e))` arm:
+Ok(Err(ManagerError::HardeningRefused(r))) => respond(StatusCode::SERVICE_UNAVAILABLE,
+    &json!({ "error": "hardening_unavailable",
+             "gaps": r.gaps.iter().map(|g| json!({ "control": g.control, "code": g.code.as_str() })).collect::<Vec<_>>() })),
+// config.rs: `seccomp: off|best_effort|required`, `seccomp_profile: desktop|strict`,
+// `cgroup: off|best_effort|required`, `cgroup_root`, limits; build Hardening from them in create().
+```
+
+### cgroup delegation
+
+The module creates `computer-<id>` and writes `memory.max`, `pids.max`, `cpu.max` (v2) or
+`memory.limit_in_bytes`, `pids.max`, `cpu.cfs_quota_us` (v1). The kernel decides whether the gateway may.
+
+* **cgroup v1 or hybrid** (the sandbox this was built in): the gateway's own cgroup in each hierarchy is the
+  parent; v1 has no "no internal processes" rule, so nothing else is needed beyond write access to those
+  directories (root, or a `chown`ed subtree).
+* **cgroup v2**: the parent must be a cgroup that contains **no processes** and has the controllers enabled (the
+  module writes `+memory +pids +cpu` into its `cgroup.subtree_control`, and `EBUSY` means the parent has
+  processes). With systemd, run the gateway in a unit that is not the parent of the Computers, for example a
+  slice `computers.slice` with `Delegate=yes` and `LocalConfig.cgroup_host.root = /sys/fs/cgroup/computers.slice`,
+  and let the unit's own cgroup be a sibling. The status reports `cgroup_not_delegated` with the errno when this
+  is wrong, and `cgroup_controller_missing` when the controller is not offered (`cat cgroup.controllers`).
+* A hybrid host prefers v2 only when the v2 parent offers every limit that was asked for; otherwise v1.
+* `destroy`, the wedge terminator and `reap_stale` kill every member (on v2 with `cgroup.kill`), so a
+  `setsid` escapee no longer survives the Computer.
+* With cgroups the OOM killer acts inside the Computer; the gateway's own memory is not touched (v2 also sets
+  `memory.oom.group=1` and `memory.swap.max=0`).
+
+### Denylist
+
+The seccomp filter is default-allow with `EPERM` for the listed syscalls. This is the `hosting-core` decision
+for arbitrary workloads (an allowlist not captured against the real binary becomes an outage or an "unconfined"
+override), kept here because a Computer runs whatever its user or agent installs. The deny list is **one
+source of truth**: `crates/computer-session/src/seccomp_baseline.rs` is a verbatim copy of
+`hosting-runtime/crates/hosting-core/src/hardening/seccomp.rs` (commit `e883f824…`, SHA-256 pinned in
+`seccomp.rs`); the tests fail if the copy is edited or, when `HOSTING_CORE_SECCOMP_RS` (default
+`/home/user/hosting-runtime/…`) exists, differs from it. To take an upstream change: copy the file, run
+`cargo test -p computer-session`, update `BASELINE_SHA256` and the commit in the module doc. The local additions
+(`pidfd_getfd`, `process_madvise`, `personality` with a non-default persona) are in `LOCAL_EXTRA` and are
+candidates to move upstream. Syscall numbers are cross-checked against `seccompiler`'s own table in a test.
+
+A workload can still use any syscall not listed, create files with `memfd_create` and execute them in the
+`desktop` profile, and, as root, keep its capabilities. 32-bit x86 binaries do not run (their entry is killed).
+
+### What was verified, and against what
+
+Host: Linux 6.18.44 x86_64 (a Firecracker VM), root, Landlock ABI 7, LSM list
+`lockdown,capability,landlock,selinux,bpf` (securityfs not mounted by default; mounted in a private namespace to
+read it), cgroup **v1 + a v2 hierarchy that offers only `hugetlb`**, seccomp filters available, `int 0x80` works.
+
+| claim | evidence |
+|---|---|
+| ABI 1-7: each ABI enforces exactly its rights, and the report lists exactly the rest | **real kernel** (ABI 7) enforcing rulesets limited to each ABI; behaviours observed: cross-directory `link` (denied only below ABI 2), foreign `truncate(2)` (allowed below 3), `ioctl` on a device (EACCES from 5, ENOTTY below), signalling Xvfb (denied from 6). ABIs 8 and 9 are capped to 6 and not testable on this kernel |
+| a kernel whose ABI really is 1-5: its own syscall handling | **not verifiable here**; only the policy built for it is. A real old kernel could differ in how it rejects an oversized `ruleset_attr` and the like (the `landlock` crate handles that; not exercised) |
+| `landlock_*` returning ENOSYS / EPERM / EOPNOTSUPP; `restrict_self` or `add_rule` refused | **real**: a seccomp filter applied in a re-executed child makes the real syscall fail |
+| 16 stacked domains | **real** `E2BIG` |
+| a gateway that is itself under Landlock | **real**: the Computer's domain stacks on the outer one and the intersection is observed |
+| a gateway that may not install seccomp filters | **real** (`seccomp(2)` returning EPERM in the child) |
+| Landlock disabled at boot / `lsm=` without landlock | the **errno** is real (EOPNOTSUPP, above); the **boot parameter** could not be produced (it needs a kernel boot) and the LSM-list wording is **scripted** (`FixedProbe`). The real list was read through securityfs and parsed |
+| kernel ABI other than the host's (1-5 as the "kernel", `required` refusals) | **scripted** `FixedProbe`; the refusal code path is real code |
+| restricted-self combined with `required` | real (E2BIG child, confined-parent child) |
+| seccomp deny list | **real**: 64 denied syscalls answered by the real kernel in a child; BPF programs additionally evaluated by an in-test interpreter for argument rules (clone flags, socket families with register garbage, W+X, personality), 32-bit and x32 |
+| cgroup v1 limits, placement, kill, reap | **real** (fork bomb, memory hog, cpu quota, escapee, stale reaping) |
+| cgroup v2 limits | **scripted** kernel only (unit tests in `cgroup.rs`); no v2 memory/pids/cpu controller exists on this host |
+| aarch64 | the syscall table is generated from the same source as x86_64 and cross-checked against `seccompiler`'s on the build architecture only; not compiled or run on aarch64 here |
+
+Test counts (this host): 65 unit tests (50 new: fake probes, fake cgroup filesystem, BPF interpreter), 15 + 2 helper
+tests in `landlock_ladder` (10 real-kernel, 5 scripted-kernel), 8 + 2 helpers in `seccomp_real` (7 against the real kernel, 1 list-membership guard),
+7 in `cgroup_real` (all real kernel, v1). Mutation checks: 28 deliberate breakages of the enforcement (ignoring the
+ABI, `required` not refusing, `best_effort` claiming enforcement, the trial always passing, seccomp never
+installed, a rule dropped, 64-bit argument compare, the x32 guard removed, no cgroup placement, `pids.max` not
+written, members not killed, report hiding gaps, metrics not recorded, the refusal untyped, ...) were each caught
+by at least one test.
+
 ## Metrics (`GET /metrics`, trusted peers only)
 
 Counters (`computer_gateway_*_total`): `requests`, `rate_limited`, `unauthorized`, `untrusted_peer`,
@@ -77,8 +233,17 @@ human is "stuck" means they never took over, or lost control.
   (`Computer::revoke_token`); an HTTP revoke endpoint is not built yet. Closing the Computer revokes all.
 * **Read the audit trail**: `GET …/audit` (operator). Verify with `computer_takeover::verify_chain(context, events)`
   and compare the head with one you stored earlier; without a stored head, tail truncation is invisible.
-* **Landlock reported `unavailable`**: the workload runs without filesystem confinement. Use `required` to
-  refuse instead. Check `cat /sys/kernel/security/lsm` for `landlock`.
+* **Landlock reported `unavailable` or `partial`**: the workload runs without (all of) its filesystem and
+  signal confinement. `enforcement.landlock.not_enforced[].code` says why: `landlock_not_built` (ENOSYS: no
+  Landlock in the kernel, or a seccomp filter on the gateway hides it), `landlock_disabled_at_boot` (EOPNOTSUPP:
+  add `landlock` to `lsm=` / `CONFIG_LSM`; `cat /sys/kernel/security/lsm`, mounting securityfs if absent),
+  `landlock_blocked` (EPERM: a container or service seccomp profile forbids `landlock_*`; allow the three
+  calls), `landlock_restrict_failed` (the gateway cannot restrict itself further: 16 nested domains, or a
+  refusal), `landlock_abi_too_old` (one entry per right the kernel's ABI lacks). Use `required` to refuse
+  instead.
+* **seccomp reported `unavailable`**: the gateway may not install filters (a parent profile denies
+  `seccomp(2)`). `required` refuses.
+* **cgroup reported `unavailable` or `partial`**: see "cgroup delegation".
 * **Stale files after a crash**: restart the gateway (`reap_stale`), or remove `session_dir/<id>` after
   killing the pids in its `pids` file. X sockets are `/tmp/.X11-unix/X<n>`, lock files `/tmp/.X<n>-lock`.
 * **Display numbers** are drawn from 1000-59000 (client libraries overflow above 59535).

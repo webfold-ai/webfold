@@ -1,6 +1,9 @@
 //! The seam between the lifecycle manager and whatever actually hosts a desktop.
 
+use crate::cgroup::CgroupPolicy;
+use crate::enforcement::{EnforcementReport, HardeningRefusal};
 use crate::ids::ComputerId;
+use crate::seccomp::SeccompPolicy;
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
 use std::fmt;
@@ -40,6 +43,9 @@ pub enum BackendError {
     Failed(String),
     /// A required hardening control could not be applied (fail closed).
     HardeningUnavailable(String),
+    /// A control set to `Required` cannot be enforced on this host. Typed: it names every gap with
+    /// a stable code. Raised before any process of the Computer exists.
+    HardeningRefused(HardeningRefusal),
 }
 
 impl fmt::Display for BackendError {
@@ -48,6 +54,7 @@ impl fmt::Display for BackendError {
             BackendError::Invalid(m) => write!(f, "invalid request: {m}"),
             BackendError::Failed(m) => write!(f, "backend failure: {m}"),
             BackendError::HardeningUnavailable(m) => write!(f, "hardening unavailable: {m}"),
+            BackendError::HardeningRefused(r) => write!(f, "hardening unavailable: {r}"),
         }
     }
 }
@@ -99,6 +106,10 @@ pub enum LandlockMode {
 pub struct Hardening {
     /// Landlock confinement of the workload to its session directory plus read-only system paths.
     pub landlock: LandlockMode,
+    /// seccomp-bpf: the platform syscall deny list on Xvfb and every workload.
+    pub seccomp: SeccompPolicy,
+    /// cgroup placement and limits (memory, pids, cpu) when the host delegates cgroups.
+    pub cgroup: CgroupPolicy,
     /// Extra read-only paths the workload may read (not execute).
     pub extra_read_paths: Vec<PathBuf>,
     /// Extra read-only paths the workload may read and execute.
@@ -109,6 +120,8 @@ impl Default for Hardening {
     fn default() -> Self {
         Self {
             landlock: LandlockMode::BestEffort,
+            seccomp: SeccompPolicy::default(),
+            cgroup: CgroupPolicy::default(),
             extra_read_paths: Vec::new(),
             extra_exec_paths: Vec::new(),
         }
@@ -325,6 +338,12 @@ pub trait Instance: Send {
 
     /// What hardening is in force.
     fn hardening(&self) -> HardeningReport;
+
+    /// What is enforced and, precisely, what is not (Landlock rights, seccomp, cgroup limits),
+    /// with stable codes. Backends that do not report get "not reported", never a claim.
+    fn enforcement(&self) -> EnforcementReport {
+        EnforcementReport::unreported()
+    }
 
     /// Process ids of the desktop and the workloads (for operators and leak checks).
     fn process_ids(&self) -> Vec<u32>;
