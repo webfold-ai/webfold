@@ -54,6 +54,7 @@ Status labels used below, for every control:
 | `computer-oci` | the container tier: an OCI-runtime backend (runc; crun/youki take the same bundle), cgroup limits, seccomp, per-Computer netns with deny-by-default egress, stale reaping | none (`forbid`) |
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
+| `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
 | `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
@@ -183,6 +184,9 @@ ipc, uts, cgroup and network namespaces, a read-only root, a per-Computer X sock
 cgroup limits and no network interface but loopback by default. It still shares the host kernel, and its
 status says so (`"tier": "container", "shared_kernel": true`). The gateway does not know which backend it has.
 
+The **micro-VM** tier (crate `computer-microvm`, [microvm.md](microvm.md)) is the tenant-grade one: a separate guest
+kernel behind KVM. It is built and tested without a booted guest (this build host has no `/dev/kvm`).
+
 ## Threat model
 
 | # | abuse case | control | status |
@@ -241,6 +245,11 @@ status says so (`"tier": "container", "shared_kernel": true`). The gateway does 
 | OCI-9 | leaks after crash, kill or failed start | state file first; `reap` removes containers, veth, nft tables, cgroups, directories at start; RAII teardown | enforced+tested (gateway SIGKILLed; failed starts; 8 create/destroy cycles) |
 | OCI-10 | workload fills the host disk or RAM through scratch space | scratch is a size-capped tmpfs charged to the memory limit (default) | enforced+tested; the `HostDir` scratch mode used by tests is **unbounded** (documented-only quota) |
 | OCI-11 | the kernel itself | shared with the host | **not mitigated**: a kernel bug is an escape. Use the micro-VM tier for hostile tenants |
+| 36 | workload in a micro-VM reaches the network | the VMM is never given a network device; the driver reads the VMM's configuration back and refuses to start with a NIC; the guest agent reports and checks it has only loopback | read-back (real Firecracker format) and agent logic: enforced+tested; in a real guest: enforced-untested ([microvm.md](microvm.md)) |
+| 37 | workload in a micro-VM attacks the host kernel | separate guest kernel behind KVM; the VMM runs jailed (chroot, uid drop, cgroups, PID namespace, seccomp) | jailer plan against the real jailer 1.17 (cgroup v1): enforced+tested; no guest booted, cgroup v2 and the vCPU-thread seccomp filters: enforced-untested |
+| 38 | a guest impersonates the host's agent, or another process dials it | mutual HMAC-SHA-256 challenge on every connection, key on a private device, host context id checked | enforced+tested (hostile-client suites both ways); real vsock stream: enforced-untested |
+| 39 | hostile guest floods or stalls the host (huge frames, wrong pixels, silence) | bounded frames, replies checked against the request, deadlines, clamped damage, heartbeat that closes a hung guest | enforced+tested |
+| 40 | a micro-VM or its jail survives `close` | kill by pid file, cgroup and verified child pid; cgroup removal; state directory removal; `reap_stale` after a gateway crash | enforced+tested (fake VMM, real jailer path) |
 
 ## Verified against real software
 
@@ -262,10 +271,10 @@ status says so (`"tier": "container", "shared_kernel": true`). The gateway does 
 
 ## What is NOT done
 
-* **Micro-VM backend** (the tenant-grade tier). The container tier now exists (`computer-oci`,
-  [oci.md](oci.md)) and closes rows 25 and 27 for container-tier Computers; it shares the host kernel.
-  Pulling and verifying the digest-pinned image is `hosting-runtime`'s `sandbox-oci`; `computer-oci` takes
-  the unpacked directory (see oci.md, "Root filesystems").
+* **Micro-VM backend**: built as `computer-microvm` ([microvm.md](microvm.md)) and tested without a booted
+  guest (this build host has no `/dev/kvm`); booting one is a gated test that has not been run. The container tier
+  now exists (`computer-oci`, [oci.md](oci.md)); pulling and verifying the digest-pinned image is `hosting-runtime`'s
+  `sandbox-oci` (`computer-oci` takes the unpacked directory).
 * **Gateway wiring of the new hardening surface**: the library exposes `Status.enforcement`, `render_hardening_metrics()`,
   `ManagerError::HardeningRefused` and the `seccomp`/`cgroup` knobs of `Hardening`; `computer-gateway` still renders only
   the older `hardening` block, has only the `landlock` config knob, and maps a refusal to `500 create_failed`. The snippet

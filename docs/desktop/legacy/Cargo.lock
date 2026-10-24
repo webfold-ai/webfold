@@ -441,6 +441,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer-microvm"
+version = "0.1.0"
+dependencies = [
+ "computer-microvm",
+ "computer-rfb",
+ "computer-session",
+ "computer-x11",
+ "getrandom 0.3.4",
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "x11rb",
+]
+
+[[package]]
 name = "computer-oci"
 version = "0.1.0"
 dependencies = [
