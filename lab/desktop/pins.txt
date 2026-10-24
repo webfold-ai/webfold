@@ -1,6 +1,6 @@
 # What the lab uses, by exact Debian package version. `relock.sh` resolves each line through apt's
 # signed metadata (Release/InRelease verified against the Ubuntu archive keyring) and writes
-# `lab.lock` with the URL, size and SHA-256/SHA-512 of the .deb. `setup.sh` downloads exactly those
+# `lab.lock` with the URL, size and SHA-256/SHA-512 of the .deb. `fetch.sh` downloads exactly those
 # files and refuses anything whose hash differs.
 #
 # kind     package                                  version
@@ -16,6 +16,13 @@ kernel   linux-image-unsigned-6.8.0-147-generic    6.8.0-147.147
 kernel   linux-image-unsigned-6.11.0-29-generic    6.11.0-29.29
 kernel   linux-image-unsigned-6.14.0-37-generic    6.14.0-37.37~24.04.1
 kernel   linux-image-unsigned-6.17.0-42-generic    6.17.0-42.42
+# kmods: kernels whose virtio drivers are modules, not built in (5.4 to 6.2 here), cannot mount a
+# virtio-blk root without them. Only the virtio .ko files are extracted (`guest.sh` boots such a
+# kernel through a small initrd that loads them); the tests initramfs does not need any.
+kmods    linux-modules-5.4.0-216-generic           5.4.0-216.236
+kmods    linux-modules-5.15.0-198-generic          5.15.0-198.208
+kmods    linux-modules-5.19.0-50-generic           5.19.0-50.50
+kmods    linux-modules-6.2.0-39-generic            6.2.0-39.40
 # tool: the static busybox that is the guest's shell and init helper.
 tool     busybox-static                            1:1.36.1-6ubuntu3.1
 # python: the ladder's probe asks for a python3 to make the three syscalls no shell tool makes

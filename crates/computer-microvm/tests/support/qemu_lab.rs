@@ -109,34 +109,38 @@ impl VmmDriver for QemuLabDriver {
         .arg("-kernel")
         .arg(&req.cfg.image.kernel)
         .arg("-append")
-        .arg(&cmdline)
-        // The serial console goes to a file; stdout/stderr of qemu itself are kept for errors.
-        .arg("-serial")
-        .arg(format!("file:{}", console_path.display()))
-        // Drive order matters: vda is the root file system, vdb the configuration block.
-        .arg("-drive")
-        .arg(format!(
-            "if=none,id=root,format=raw,readonly=on,file={}",
-            req.cfg.image.rootfs.display()
-        ))
-        .args(["-device", "virtio-blk-pci,drive=root"])
-        .arg("-drive")
-        .arg(format!(
-            "if=none,id=cfg,format=raw,readonly=on,file={}",
-            cfg_img.display()
-        ))
-        .args(["-device", "virtio-blk-pci,drive=cfg"])
-        // The agent's transport: one virtio-serial port, served on a unix socket for the host.
-        .args(["-device", "virtio-serial-pci,id=vs0"])
-        .arg("-chardev")
-        .arg(format!(
-            "socket,id=agent,path={},server=on,wait=off",
-            sock.display()
-        ))
-        .args([
-            "-device",
-            "virtserialport,bus=vs0.0,chardev=agent,name=computer.agent",
-        ]);
+        .arg(&cmdline);
+        if let Some(initrd) = &req.cfg.image.initrd {
+            cmd.arg("-initrd").arg(initrd);
+        }
+        cmd
+            // The serial console goes to a file; stdout/stderr of qemu itself are kept for errors.
+            .arg("-serial")
+            .arg(format!("file:{}", console_path.display()))
+            // Drive order matters: vda is the root file system, vdb the configuration block.
+            .arg("-drive")
+            .arg(format!(
+                "if=none,id=root,format=raw,readonly=on,file={}",
+                req.cfg.image.rootfs.display()
+            ))
+            .args(["-device", "virtio-blk-pci,drive=root"])
+            .arg("-drive")
+            .arg(format!(
+                "if=none,id=cfg,format=raw,readonly=on,file={}",
+                cfg_img.display()
+            ))
+            .args(["-device", "virtio-blk-pci,drive=cfg"])
+            // The agent's transport: one virtio-serial port, served on a unix socket for the host.
+            .args(["-device", "virtio-serial-pci,id=vs0"])
+            .arg("-chardev")
+            .arg(format!(
+                "socket,id=agent,path={},server=on,wait=off",
+                sock.display()
+            ))
+            .args([
+                "-device",
+                "virtserialport,bus=vs0.0,chardev=agent,name=computer.agent",
+            ]);
         if self.nic {
             cmd.args([
                 "-netdev",

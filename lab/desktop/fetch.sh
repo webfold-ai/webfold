@@ -2,6 +2,7 @@
 # Downloads what lab.lock pins, verifies it, extracts the little that is used, and deletes the .deb.
 #
 #   kernel  -> $LAB_WORK/kernels/<major.minor.patch-abi>/vmlinuz (+ version, package)
+#   kmods   -> $LAB_WORK/kmods/<major.minor.patch-abi>/*.ko  (only the virtio drivers, decompressed)
 #   tool    -> $LAB_WORK/bin/busybox
 #   python  -> $LAB_WORK/python/usr/{bin/python3.12,lib/python3.12/...}  (interpreter + the few modules used)
 #
@@ -26,9 +27,10 @@ verify() { # file size sha256 sha512
 while IFS=$'\t' read -r kind pkg ver url size s256 s512; do
   case "${kind:-}" in ''|'#'*) continue;; esac
   # Debian version -> directory name: strip epoch and the Ubuntu build suffix of the kernel packages.
-  short=$(printf '%s' "$pkg" | sed -E 's/^linux-image-unsigned-//; s/-generic$//')
+  short=$(printf '%s' "$pkg" | sed -E 's/^linux-(image-unsigned|modules)-//; s/-generic$//')
   case "$kind" in
     kernel) dest=$LAB_WORK/kernels/$short; marker=$dest/vmlinuz ;;
+    kmods) dest=$LAB_WORK/kmods/$short; marker=$dest/.have ;;
     tool) dest=$LAB_WORK/bin; marker=$dest/busybox ;;
     python) dest=$LAB_WORK/python; marker=$dest/.have-$pkg ;;
     *) die "unknown kind $kind" ;;
@@ -45,6 +47,20 @@ while IFS=$'\t' read -r kind pkg ver url size s256 s512; do
     kernel)
       dpkg-deb --fsys-tarfile "$deb" | tar -x -O --wildcards './boot/vmlinuz-*' >"$dest/vmlinuz"
       printf '%s\n' "$ver" >"$dest/version"; printf '%s\n' "$pkg" >"$dest/package"
+      ;;
+    kmods)
+      tmp=$DL/kmods-$short; rm -rf "$tmp"; mkdir -p "$tmp"
+      dpkg-deb --fsys-tarfile "$deb" | tar -x -C "$tmp" --wildcards \
+        './lib/modules/*/kernel/drivers/virtio/*' './lib/modules/*/kernel/drivers/block/virtio_blk*' \
+        './lib/modules/*/kernel/drivers/char/virtio_console*' './lib/modules/*/kernel/drivers/net/virtio_net*' \
+        './lib/modules/*/kernel/drivers/net/net_failover*' './lib/modules/*/kernel/net/core/failover*' 2>/dev/null || true
+      while IFS= read -r ko; do
+        b=$(basename "$ko"); b=${b%.zst}; b=${b%.xz}
+        case "$ko" in *.zst) zstd -dcq "$ko" >"$dest/$b" ;; *.xz) xz -dc "$ko" >"$dest/$b" ;; *) cp "$ko" "$dest/$b" ;; esac
+      done < <(find "$tmp" -type f -name '*.ko*')
+      rm -rf "$tmp"
+      ls "$dest"/*.ko >/dev/null 2>&1 || die "no virtio modules found in $pkg"
+      : >"$marker"
       ;;
     python)
       # The interpreter and its startup library from the *-minimal packages; from the stdlib package

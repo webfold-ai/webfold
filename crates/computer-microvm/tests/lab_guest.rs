@@ -51,11 +51,10 @@ struct Lab {
 fn lab(nic: bool) -> Lab {
     let (kernel, rootfs) = kernel_and_rootfs();
     let dir = tempfile::tempdir().unwrap();
-    let mut cfg = MicroVmConfig::new(
-        dir.path().join("computers"),
-        GuestImage::new(kernel, rootfs),
-        JailMode::Unjailed,
-    );
+    let mut image = GuestImage::new(kernel, rootfs);
+    // Kernels whose virtio-blk is a module boot through a small initrd that loads it (lab/mkkmodinit.sh).
+    image.initrd = std::env::var("COMPUTERS_LAB_INITRD").ok().map(Into::into);
+    let mut cfg = MicroVmConfig::new(dir.path().join("computers"), image, JailMode::Unjailed);
     let f = slow();
     cfg.timeouts = Timeouts {
         api_ready: Duration::from_secs(20),
@@ -203,8 +202,12 @@ fn a_guest_boots_serves_a_desktop_enforces_its_own_rules_and_powers_off() {
             "cp /bin/true /tmp/t && ! /tmp/t 2>/dev/null && cp /bin/true $HOME/t && ! $HOME/t 2>/dev/null",
         ),
         (
-            "hidepid=2: the agent (PID 1) is invisible to the workload",
-            "grep -E ' /proc proc ' /proc/mounts | grep -qE 'hidepid=(2|invisible)' && ! cat /proc/1/cmdline >/dev/null 2>&1 && [ ! -e /proc/1/status ]",
+            "hidepid=2 is in the /proc mount options",
+            "grep -E ' /proc proc ' /proc/mounts | grep -qE 'hidepid=(2|invisible)'",
+        ),
+        (
+            "the agent (PID 1) is invisible to the workload",
+            "! cat /proc/1/cmdline >/dev/null 2>&1 && [ ! -e /proc/1/status ]",
         ),
         (
             "no route and no way out",
@@ -276,13 +279,17 @@ fn a_guest_boots_serves_a_desktop_enforces_its_own_rules_and_powers_off() {
             .unwrap_or("")
             .trim(),
     );
-    if let Some(s) = kernel_seconds(&console, "Run /sbin/computer-guest-agent as init process") {
+    // With an initrd (kernels whose virtio-blk is a module) the kernel's first process is the initrd's
+    // `/init`, which hands over to the agent; otherwise the agent itself.
+    let first = if console.contains("Run /sbin/computer-guest-agent as init process") {
+        "Run /sbin/computer-guest-agent as init process"
+    } else {
+        "Run /init as init process"
+    };
+    if let Some(s) = kernel_seconds(&console, first) {
         fact("kernel_time_to_init_seconds_tcg", s);
     }
-    assert!(
-        console.contains("Run /sbin/computer-guest-agent as init process"),
-        "{console}"
-    );
+    assert!(console.contains(first), "{console}");
 }
 
 #[test]

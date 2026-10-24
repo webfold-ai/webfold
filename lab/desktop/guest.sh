@@ -12,12 +12,18 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 [ $# -ge 1 ] || { sed -n '2,10p' "$0" >&2; exit 2; }
-vmlinuz=$(resolve_kernel "$1") || die "no kernel matches '$1' (run lab/setup.sh)"; shift
+vmlinuz=$(resolve_kernel "$1") || die "no kernel matches '$1' (run lab/fetch.sh)"; shift
 rootfs=$LAB_WORK/guest/rootfs.ext4
 [ -f "$rootfs" ] || die "no root file system: run lab/mkrootfs.sh"
 command -v qemu-system-x86_64 >/dev/null || die "qemu-system-x86_64 is not installed"
 out=$LAB_WORK/out/$(kernel_name "$vmlinuz")/guest
 mkdir -p "$out"
+# Kernels whose virtio-blk driver is a module need an initrd that loads it (see mkkmodinit.sh).
+k=$(kernel_name "$vmlinuz")
+if [ -d "$LAB_WORK/kmods/$k" ]; then
+  [ -f "$LAB_WORK/initramfs/kmods-$k.cpio.gz" ] || "$here/mkkmodinit.sh" "$k"
+  export COMPUTERS_LAB_INITRD=$LAB_WORK/initramfs/kmods-$k.cpio.gz
+fi
 export COMPUTERS_LAB=1 COMPUTERS_LAB_KERNEL=$vmlinuz COMPUTERS_LAB_ROOTFS=$rootfs COMPUTERS_LAB_OUT=$out
 export COMPUTERS_TEST_TIME_FACTOR=${COMPUTERS_TEST_TIME_FACTOR:-6}
 export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0} CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
