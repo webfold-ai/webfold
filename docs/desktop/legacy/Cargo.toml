@@ -17,6 +17,7 @@ members = [
     "crates/computer-oci",
     "crates/computer-microvm",
     "crates/computer-exec",
+    "crates/computer-wasm",
 ]
 
 [workspace.package]
