@@ -28,6 +28,7 @@ mod ids;
 mod local;
 mod manager;
 pub mod oci;
+mod usage;
 
 #[cfg(feature = "x11-action-gate")]
 mod gate;
@@ -45,3 +46,4 @@ pub use computer::{
 pub use ids::{ComputerId, IdError, TenantId};
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
+pub use usage::{InstanceFault, ResourceUsage};

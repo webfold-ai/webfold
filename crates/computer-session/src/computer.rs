@@ -546,6 +546,16 @@ impl Computer {
         }
     }
 
+    /// What the Computer consumes, as measured by its isolation boundary (`None`: unknown, or
+    /// the Computer is closed).
+    pub fn usage(&self) -> Option<crate::ResourceUsage> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return None;
+        }
+        c.instance.usage()
+    }
+
     /// Applies timeouts: takeover idle/max duration, Computer idle timeout and maximum lifetime,
     /// and a dead desktop. Returns true once the Computer is closed.
     pub fn tick(&self) -> bool {
@@ -576,7 +586,7 @@ impl Computer {
         } else if now.saturating_sub(c.last_activity_ms) >= self.shared.idle_timeout_ms {
             Some("idle")
         } else if !c.instance.is_alive() {
-            Some("desktop_died")
+            Some(c.instance.fault().map_or("desktop_died", |f| f.reason()))
         } else {
             None
         };
