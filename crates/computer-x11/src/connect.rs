@@ -113,6 +113,39 @@ impl DisplayAddr {
         .map_err(|e| X11Error::Setup(format!("X handshake refused: {e}")))?;
         Ok((conn, 0))
     }
+
+    /// Sets a STRING property on the root window, as a session's accessibility launcher does for
+    /// `AT_SPI_BUS`. Qt 5 reads the accessibility bus address from that property synchronously
+    /// while its application object is created; without it, Qt 5 asks the session bus instead,
+    /// and an application that starts before that answer arrives never registers (measured).
+    pub fn set_root_property(&self, name: &str, value: &str) -> Result<(), X11Error> {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, PropMode};
+        use x11rb::wrapper::ConnectionExt as _;
+        let (conn, screen) = self.connect()?;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or_else(|| X11Error::Setup("no screen".into()))?
+            .root;
+        let atom = conn
+            .intern_atom(false, name.as_bytes())
+            .map_err(|e| X11Error::Setup(format!("intern {name}: {e}")))?
+            .reply()
+            .map_err(|e| X11Error::Setup(format!("intern {name}: {e}")))?
+            .atom;
+        conn.change_property8(
+            PropMode::REPLACE,
+            root,
+            atom,
+            AtomEnum::STRING,
+            value.as_bytes(),
+        )
+        .map_err(|e| X11Error::Setup(format!("set {name}: {e}")))?;
+        conn.sync()
+            .map_err(|e| X11Error::Setup(format!("set {name}: {e}")))
+    }
 }
 
 /// Writes an Xauthority file holding one wildcard-family MIT-MAGIC-COOKIE-1 entry for `display`,

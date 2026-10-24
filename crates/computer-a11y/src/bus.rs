@@ -488,8 +488,8 @@ impl A11yBus {
         &self.session_address
     }
 
-    /// The accessibility bus address (`unix:path=…`): the workload's `AT_SPI_BUS_ADDRESS`, and
-    /// what the host-side perception connects to.
+    /// The accessibility bus address (`unix:path=…`): what the host-side perception connects to,
+    /// and what the embedder publishes as the display's `AT_SPI_BUS` root property.
     pub fn a11y_address(&self) -> &str {
         &self.a11y_address
     }
@@ -499,7 +499,10 @@ impl A11yBus {
         &self.dir
     }
 
-    /// The environment a workload needs to use this bus (and no other). A caller that also has a
+    /// The environment a workload needs to use this bus (and no other). `AT_SPI_BUS_ADDRESS` is
+    /// deliberately absent: with it set, Qt 6 connects synchronously, skips the session bus and
+    /// never registers with the registry (measured, Qt 6.4); toolkits find the bus through the
+    /// session bus's `org.a11y.Bus` and the display's `AT_SPI_BUS` property instead. A caller that also has a
     /// way to set `DBUS_SESSION_BUS_ADDRESS` itself must drop its own values.
     pub fn workload_env(&self) -> Vec<(String, String)> {
         vec![
@@ -507,7 +510,6 @@ impl A11yBus {
                 "DBUS_SESSION_BUS_ADDRESS".into(),
                 self.session_address.clone(),
             ),
-            ("AT_SPI_BUS_ADDRESS".into(), self.a11y_address.clone()),
             ("GNOME_ACCESSIBILITY".into(), "1".into()),
             ("NO_AT_BRIDGE".into(), "0".into()),
             ("QT_ACCESSIBILITY".into(), "1".into()),
