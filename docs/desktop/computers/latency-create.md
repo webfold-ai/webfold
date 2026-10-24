@@ -289,7 +289,7 @@ ceilings can be overridden with the variable named.
 | `computer-session/tests/create_latency.rs` `cold_create_has_not_regressed_badly` (process tier) | 1500 ms | 80 to 140 ms | same |
 | `computer-session/tests/create_latency.rs` `a_warm_claim_has_not_regressed_badly` (no audit) | 250 ms | 2 to 3 ms | `COMPUTER_WARM_MAX_MS` |
 | `computer-oci/tests/pool.rs` `a_warm_container_claim_has_not_regressed_badly` | 250 ms | 2 to 3 ms | `COMPUTER_WARM_MAX_MS` |
-| `computer-gateway/tests/create_latency.rs` `warm_create_to_first_frame_has_not_regressed_badly` | cold < 2500 ms, warm < 1000 ms, warm POST < 500 ms, **and warm faster than cold** | 102 / 39 / 10 ms release | |
+| `computer-gateway/tests/create_latency.rs` `warm_create_to_first_frame_has_not_regressed_badly` | cold and warm create → first frame < 2500 ms each; warm POST < cold POST **and** < 500 ms | release: cold 102 / warm 39 ms first frame, POST 75 / 10 ms. Debug first frame is about 230 ms for both (the RFB path dominates), so the POST is the check | |
 
 `COMPUTER_CREATE_RUNS` sets the run count. Each guard prints its own table (median / p90 / max and the
 load) with `--nocapture`.
