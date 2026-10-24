@@ -291,6 +291,7 @@ fn status_json(c: &Computer) -> Value {
             "network_isolated": s.hardening.network_isolated,
             "pid_isolated": s.hardening.pid_isolated,
         },
+        "enforcement": s.enforcement.to_json(),
         "hardening": {
             "no_new_privs": s.hardening.no_new_privs,
             "process_group": s.hardening.process_group,
@@ -353,6 +354,7 @@ async fn metrics(
         ("streams_open", "Streams open.", state.streams.open() as u64),
     ];
     let mut text = state.metrics.render(&gauges);
+    text.push_str(&computer_session::render_hardening_metrics());
     // Per-Computer counters are summed over live Computers only; they reset when one closes.
     let (mut hi, mut hr, mut vd, mut aa, mut ar) = (0, 0, 0, 0, 0);
     for (tenant, _) in state.mgr.per_tenant() {
@@ -413,10 +415,12 @@ struct CreateBody {
 }
 
 /// The spec a create request starts from; also the warm pool's class.
-pub fn default_spec(landlock: &str) -> ComputerSpec {
+pub fn default_spec(cfg: &GatewayConfig) -> ComputerSpec {
     ComputerSpec {
         hardening: Hardening {
-            landlock: landlock_mode(landlock),
+            landlock: landlock_mode(&cfg.landlock),
+            seccomp: cfg.hardening.seccomp_policy(),
+            cgroup: cfg.hardening.cgroup_policy(),
             ..Hardening::default()
         },
         ..ComputerSpec::default()
@@ -452,7 +456,7 @@ async fn create(
         Ok(b) => b,
         Err(r) => return r,
     };
-    let mut spec = default_spec(&state.cfg.landlock);
+    let mut spec = default_spec(&state.cfg);
     if let Some(w) = body.width {
         spec.width = w;
     }
@@ -488,6 +492,16 @@ async fn create(
         Ok(Err(ManagerError::Computer(ComputerError::Audit(m)))) => {
             tracing::error!(error = %m, "a Computer was not started: its audit cannot be made durable");
             err(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")
+        }
+        Ok(Err(ManagerError::HardeningRefused(r))) => {
+            tracing::warn!(error = %r, "a Computer was refused: required hardening cannot be enforced");
+            respond(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &json!({
+                    "error": "hardening_unavailable",
+                    "gaps": r.gaps.iter().map(|g| json!({ "control": g.control, "code": g.code.as_str() })).collect::<Vec<_>>(),
+                }),
+            )
         }
         Ok(Err(ManagerError::Backend(m))) if m.contains("invalid request") => {
             err(StatusCode::BAD_REQUEST, "invalid_spec")

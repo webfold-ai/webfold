@@ -3,7 +3,7 @@
 use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::TamperPolicy;
 use computer_gateway::{server, AppState, GatewayConfig};
-use computer_session::{ComputerManager, LocalConfig, LocalXvfbBackend, ManagerLimits};
+use computer_session::{ComputerManager, ManagerLimits};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,13 +47,7 @@ async fn run() -> Result<(), String> {
         }
     }
     cfg.validate()?;
-    let mut local = LocalConfig::new(cfg.session_dir.clone());
-    local.xvfb = cfg.xvfb.clone();
-    let backend = LocalXvfbBackend::new(local).map_err(|e| e.to_string())?;
-    let reaped = backend.reap_stale();
-    if reaped > 0 {
-        tracing::warn!(reaped, "removed sessions left by a previous gateway");
-    }
+    let backend = computer_gateway::backends::build(&cfg)?;
     let audit = match &cfg.audit {
         Some(a) => {
             let ga = GatewayAudit::open(a)?;
@@ -86,7 +80,7 @@ async fn run() -> Result<(), String> {
         }
     };
     let mut manager = ComputerManager::new(
-        Arc::new(backend),
+        backend,
         ManagerLimits {
             max_total: cfg.max_computers,
             max_per_tenant: cfg.max_computers_per_tenant,
@@ -99,7 +93,7 @@ async fn run() -> Result<(), String> {
         manager = manager
             .with_pool(
                 computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
-                    .class(computer_gateway::app::default_spec(&cfg.landlock), w.size),
+                    .class(computer_gateway::app::default_spec(&cfg), w.size),
             )
             .map_err(|e| e.to_string())?;
         tracing::info!(

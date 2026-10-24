@@ -194,6 +194,14 @@ pub struct GatewayConfig {
     pub audit: Option<AuditConfig>,
     /// Warm pool of ready desktops (optional).
     pub warm_pool: Option<WarmPoolConfig>,
+    /// Isolation tier: `process` (default), `container` or `microvm`.
+    pub backend: crate::backends::BackendKind,
+    /// The `container` backend's settings (required when `backend` is `container`).
+    pub container: Option<crate::backends::ContainerSection>,
+    /// The `microvm` backend's settings (required when `backend` is `microvm`).
+    pub microvm: Option<crate::backends::MicrovmSection>,
+    /// seccomp and cgroup policy of the process tier.
+    pub hardening: crate::backends::HardeningSection,
     /// Where to listen.
     pub listen: SocketAddr,
     /// Directory for per-Computer session directories (created 0700).
@@ -316,6 +324,10 @@ impl Default for GatewayConfig {
             max_fps: 30,
             audit: None,
             warm_pool: None,
+            backend: crate::backends::BackendKind::default(),
+            container: None,
+            microvm: None,
+            hardening: crate::backends::HardeningSection::default(),
         }
     }
 }
@@ -506,6 +518,7 @@ impl GatewayConfig {
                 return bad("warm_pool.max_idle_secs must be 1..=86400");
             }
         }
+        crate::backends::validate(self)?;
         Ok(())
     }
 

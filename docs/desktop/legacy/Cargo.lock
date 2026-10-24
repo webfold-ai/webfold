@@ -482,6 +482,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "computer-audit",
+ "computer-microvm",
+ "computer-oci",
  "computer-rfb",
  "computer-session",
  "computer-takeover",

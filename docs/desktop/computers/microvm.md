@@ -139,7 +139,7 @@ same Computer twice, a frozen guest (status is bounded, the heartbeat notices, t
 `desktop_died`, `status()` never claims a workload runs), a VMM that crashes mid-session, the limit on
 workloads, four Computers at once. *All enforced+tested.* Full RFB path (ZRLE pixels from the guest
 display, a key from the RFB client reaching the X client, the repaint coming back) *enforced+tested*;
-the gateway process itself was not run over this backend (the RFB server and the Computer were).
+the gateway is now selected with `"backend": "microvm"` (OPERATIONS.md) and its scenario (create, watch, take over, key, hand back, delete) runs against the fake VMM in `computer-gateway/tests/backends.rs`; the gateway *binary* was not run over this tier, and no real Firecracker was.
 
 ## What the real binaries showed
 
