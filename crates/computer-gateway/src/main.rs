@@ -105,6 +105,11 @@ async fn run() -> Result<(), String> {
     }
     let mgr = Arc::new(manager);
     let state = AppState::new(cfg.clone(), mgr.clone());
+    if let Some(ec) = cfg.exec.as_ref().filter(|e| e.enabled) {
+        let svc = computer_gateway::exec::ExecService::build(ec)?;
+        let _ = state.exec.set(std::sync::Arc::new(svc));
+        tracing::info!("headless exec enabled");
+    }
     let listener = server::bind(cfg.listen)
         .await
         .map_err(|e| format!("{}: {e}", cfg.listen))?;

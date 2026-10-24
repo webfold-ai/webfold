@@ -270,6 +270,8 @@ pub struct GatewayConfig {
     /// `PATCH …/settings` plus the create-only `display.max_width`, `display.max_height` and
     /// `adjustable` (see `docs/computers/settings.md`). Checked when the configuration loads.
     pub computer_defaults: Option<serde_json::Value>,
+    /// Headless exec (the WASM tier): off unless `[exec] enabled` is set.
+    pub exec: Option<crate::exec::ExecSection>,
 }
 
 impl Default for Bucket {
@@ -327,6 +329,7 @@ impl Default for GatewayConfig {
             workloads: HashMap::new(),
             max_fps: 30,
             computer_defaults: None,
+            exec: None,
             audit: None,
             warm_pool: None,
             backend: crate::backends::BackendKind::default(),

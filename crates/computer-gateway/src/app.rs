@@ -60,6 +60,8 @@ pub struct AppState {
     pub revocations: Revocations,
     /// Live settings, tuning and viewers of the Computers that have streams.
     pub live: crate::settings::Live,
+    /// The headless exec service, when `[exec]` is enabled (set once at start).
+    pub exec: std::sync::OnceLock<Arc<crate::exec::ExecService>>,
 }
 
 impl AppState {
@@ -77,6 +79,7 @@ impl AppState {
             metrics: GatewayMetrics::default(),
             revocations: Revocations::default(),
             live: crate::settings::Live::default(),
+            exec: std::sync::OnceLock::new(),
             cfg,
             mgr,
         })
@@ -118,6 +121,9 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/v1/computers/{id}/viewers/{viewer}",
             axum::routing::patch(crate::viewport::patch_viewer),
         )
+        .route("/v1/exec", post(crate::exec::submit))
+        .route("/v1/exec/{id}/events", get(crate::exec::events))
+        .route("/v1/exec/{id}/cancel", post(crate::exec::cancel))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
         .layer(axum::middleware::map_response(harden_headers))
         .with_state(state)
@@ -236,7 +242,7 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
     state.mgr.get(&ctx.tenant, &id).map_err(|_| not_found())
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     // Exactly one credential: two Authorization headers are an ambiguity attack, not a request.
     let mut all = headers.get_all(header::AUTHORIZATION).iter();
     let (Some(first), None) = (all.next(), all.next()) else {
