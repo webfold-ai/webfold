@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Structured article fixture</title>
+</head>
+<body>
+  <article>
+    <h1>Structured article fixture</h1>
+    <h2>Section A</h2>
+    <p>Paragraph one of section A. Tests the layout fold against a heading + body shape.</p>
+    <ul>
+      <li>List item one</li>
+      <li>List item two</li>
+      <li>List item three</li>
+    </ul>
+    <h2>Section B</h2>
+    <p>Paragraph one of section B. Tests an inter-section break with a second heading and a new body block.</p>
+    <pre><code class="language-rust">fn fold(blocks: &amp;[Extent]) -&gt; Extent {
+    blocks.iter().fold(ZERO, |acc, &amp;b| combine(acc, b))
+}</code></pre>
+    <p>Final paragraph. Closes the document.</p>
+  </article>
+</body>
+</html>

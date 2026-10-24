@@ -12,19 +12,18 @@
 
   inputs = {
     # The build layer, pinned by revision (flake.lock carries the narHash; Nix refuses any other
-    # tree). This is the head of hosting-runtime branch claude/vigilant-heisenberg-kjspke, which is
-    # NOT merged: after the squash merge this rev may be unreachable. Re-pin to the merge commit
+    # tree). This is the head of hosting-runtime branch claude/tas-nix-git-inputs-per-rev
+    # (hosting-runtime#73, stacked on #71: a "<url>#<rev>" gitInputs key, which the two hashtrinity
+    # revs below need). NOT merged: after the squash merge this rev may be unreachable. Re-pin to the merge commit
     # (docs/NIX.md, "Re-pinning"). Private repository: locked from a trusted checkout, builders get
     # the tree from the signed cache by narHash.
-    tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b42be0f2381f77a09e6cc86bb42f6d398b2e7b7a&shallow=1";
+    tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b55ee121bef91ab494841349173268819e052543&shallow=1";
 
     # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock).
+    # Ptyktos/apeiron is gone; its history lives on the `apeiron` branch of Ptyktos/hashtrinity.
+    # Cargo.lock therefore names hashtrinity at two revs (this one and `hashtrinity` below).
     apeiron = {
-      url = "git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc&shallow=1";
-      flake = false;
-    };
-    calamine-apeiron = {
-      url = "git+https://github.com/Ptyktos/calamine-apeiron?rev=0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e&shallow=1";
+      url = "git+https://github.com/Ptyktos/hashtrinity?ref=apeiron&rev=255ca3018a0f06300153d905cb19b37ea548bb56&shallow=1";
       flake = false;
     };
     hashtrinity = {
@@ -40,11 +39,11 @@
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd30a94e31c31867ff158249e68c69f8505&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=e0fb9a808ce7eca632d840365a6332f7dd571681&shallow=1";
       flake = false;
     };
     transcode = {
-      url = "git+https://github.com/Ptyktos/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b&shallow=1";
+      url = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
       flake = false;
     };
     transport = {
@@ -75,26 +74,6 @@
           inherit (inputs.hashtrinity) rev;
         };
 
-      # TEMPORARY workaround for tas-nix defect 07 (docs/NIX.md, "Known limits"): superdocuments@786e8bd
-      # declares `apeiron = { path = "/home/ctown/orca/apeiron" }`, a developer-machine path. Cargo never reads
-      # it (this repository's [patch."https://github.com/Ptyktos/superdocuments"] replaces that package by
-      # the pinned apeiron), but Crane runs `cargo metadata` on every manifest of a git checkout while
-      # vendoring and fails on the missing directory. The same tree with that path pointed at an empty
-      # stand-in crate inside the checkout. Same rev. The stub is never compiled.
-      superdocuments =
-        (pkgs.runCommand "superdocuments-loadable" { } ''
-          cp -r ${inputs.superdocuments} $out
-          chmod -R u+w $out
-          mkdir -p $out/apeiron-stub/src
-          printf '[package]\nname = "apeiron"\nversion = "0.1.0"\nedition = "2021"\n' > $out/apeiron-stub/Cargo.toml
-          : > $out/apeiron-stub/src/lib.rs
-          substituteInPlace $out/Cargo.toml \
-            --replace-fail 'path = "/home/ctown/orca/apeiron"' 'path = "apeiron-stub"'
-        '')
-        // {
-          inherit (inputs.superdocuments) rev;
-        };
-
       licence = "FSL-1.1-ALv2";
     in
     let
@@ -118,12 +97,12 @@
         # The repository's own policy (valid TOML; sources.allow-org covers the Ptyktos git inputs).
         denyConfig = ./deny.toml;
         gitInputs = {
-          "https://github.com/Ptyktos/apeiron" = inputs.apeiron;
-          "https://github.com/Ptyktos/calamine-apeiron" = inputs.calamine-apeiron;
+          # The lock names hashtrinity at two revs (main, and its `apeiron` branch): key the second by rev.
           "https://github.com/Ptyktos/hashtrinity" = hashtrinity;
+          "https://github.com/Ptyktos/hashtrinity#255ca3018a0f06300153d905cb19b37ea548bb56" = inputs.apeiron;
           "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
           "https://github.com/Ptyktos/ruler" = inputs.ruler;
-          "https://github.com/Ptyktos/superdocuments" = superdocuments;
+          "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
           "https://github.com/Ptyktos/transcode" = inputs.transcode;
           "https://github.com/Ptyktos/transport" = inputs.transport;
         };
