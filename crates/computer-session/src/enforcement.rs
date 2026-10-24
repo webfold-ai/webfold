@@ -273,6 +273,8 @@ pub struct KernelFacts {
     pub landlock_abi: Option<u32>,
     /// The LSM list, when readable.
     pub lsm: Option<Vec<String>>,
+    /// Why the LSM list could not be read (securityfs is often not mounted).
+    pub lsm_unreadable: Option<String>,
     /// Whether a seccomp filter could be installed.
     pub seccomp_installable: bool,
     /// This process's own `Seccomp:` mode.
@@ -289,6 +291,7 @@ impl KernelFacts {
             landlock: "not probed".into(),
             landlock_abi: None,
             lsm: None,
+            lsm_unreadable: None,
             seccomp_installable: false,
             self_seccomp_mode: None,
             cgroup_layout: "none".into(),
@@ -305,6 +308,10 @@ impl KernelFacts {
             lsm: match &caps.lsm {
                 crate::kernel_caps::LsmList::Listed(l) => Some(l.clone()),
                 crate::kernel_caps::LsmList::Unreadable(_) => None,
+            },
+            lsm_unreadable: match &caps.lsm {
+                crate::kernel_caps::LsmList::Listed(_) => None,
+                crate::kernel_caps::LsmList::Unreadable(why) => Some(why.clone()),
             },
             seccomp_installable: caps.seccomp == crate::kernel_caps::SeccompSupport::Available,
             self_seccomp_mode: caps.self_seccomp_mode,
@@ -368,6 +375,7 @@ impl EnforcementReport {
                 "landlock": self.kernel.landlock,
                 "landlock_abi": self.kernel.landlock_abi,
                 "lsm": self.kernel.lsm,
+                "lsm_unreadable": self.kernel.lsm_unreadable,
                 "seccomp_installable": self.kernel.seccomp_installable,
                 "self_seccomp_mode": self.kernel.self_seccomp_mode,
                 "cgroup_layout": self.kernel.cgroup_layout,

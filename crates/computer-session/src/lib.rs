@@ -14,8 +14,16 @@
 //!   compare, expiry, one scope each, bound to a tenant and a Computer.
 //! * [`ComputerManager`]: the registry; tenant boundary enforced at the lookup, admission limits.
 //!
-//! `#![deny(unsafe_code)]` with one exception: [`harden`] installs the `pre_exec` hook that
-//! confines a child, which the standard library makes `unsafe`; see that module for the argument.
+//! `#![deny(unsafe_code)]` with two exceptions, each a single audited spot: `harden` installs the
+//! `pre_exec` hook that confines a child (cgroup placement, rlimits, Landlock, seccomp), which the
+//! standard library makes `unsafe`; and `kernel_caps` makes one pointer-free
+//! `landlock_create_ruleset(NULL, 0, VERSION)` call so the errno that tells "not built" from
+//! "disabled at boot" from "blocked" is not lost (the `landlock` crate folds them together).
+//!
+//! Hardening is decided before anything is started: [`kernel_caps`] asks the kernel,
+//! [`landlock_plan`], [`seccomp`] and [`cgroup`] turn the answer and the policy
+//! ([`EnforceMode`]: `Off`, `BestEffort`, `Required`) into what to apply, and
+//! [`enforcement`] says what is and is not in force (status field, log line, metrics).
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 

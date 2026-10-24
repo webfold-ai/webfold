@@ -749,26 +749,35 @@ fn landlock_syscalls_that_return_enosys_eperm_or_eopnotsupp_are_classified_and_n
 
 #[test]
 fn landlock_that_probes_fine_but_cannot_restrict_is_caught_by_the_trial() {
-    // REAL: the version probe works; `restrict_self` / `add_rule` fail with EPERM in the child.
+    // REAL: the version probe works; `restrict_self` / `add_rule` fail in the child with the
+    // errno the filter returns.
     if host_abi() == 0 {
         return;
     }
-    for set in ["restrict_self", "add_rule"] {
+    for (set, errno) in [
+        ("restrict_self", "EPERM"),
+        ("add_rule", "EPERM"),
+        ("restrict_self", "ENOSYS"),
+        ("add_rule", "EOPNOTSUPP"),
+    ] {
         let out = reported(&rerun(
             "child_entry",
-            &[("LADDER_CASE", &format!("blocked:{set}:EPERM"))],
+            &[("LADDER_CASE", &format!("blocked:{set}:{errno}"))],
         ));
-        eprintln!("REAL {set}: {out:?}");
+        eprintln!("REAL {set} -> {errno}: {out:?}");
         assert!(
             out["probe"].starts_with("Available"),
             "{set}: {}",
             out["probe"]
         );
-        assert_eq!(out["state"], "unavailable", "{set}");
-        assert_eq!(out["code"], "landlock_restrict_failed", "{set}");
-        assert!(out["detail"].contains("EPERM"), "{set}: {}", out["detail"]);
-        assert_eq!(out["etc_passwd"], "ALLOWED", "{set}");
-        assert_eq!(out["refused_code"], "landlock_restrict_failed", "{set}");
+        assert_eq!(out["state"], "unavailable", "{set} {errno}");
+        assert_eq!(out["code"], "landlock_restrict_failed", "{set} {errno}");
+        assert!(out["detail"].contains(errno), "{set}: {}", out["detail"]);
+        assert_eq!(out["etc_passwd"], "ALLOWED", "{set} {errno}");
+        assert_eq!(
+            out["refused_code"], "landlock_restrict_failed",
+            "{set} {errno}"
+        );
     }
 }
 

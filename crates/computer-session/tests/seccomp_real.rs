@@ -477,3 +477,47 @@ fn a_denied_syscall_list_edit_is_noticed_because_the_workload_would_gain_a_sysca
         assert!(denied.contains(&must), "{must} must be in the deny list");
     }
 }
+
+#[test]
+fn documented_limit_fileless_execution_is_possible_in_the_desktop_profile_and_not_in_strict() {
+    // Landlock's Execute right does not cover an anonymous memfd, so "the data area cannot be
+    // executed from" holds for files only. The desktop profile allows memfd_create (Mesa, GTK and
+    // Chromium need it), so a workload can run code it never wrote to a file; the strict profile
+    // refuses memfd_create. This test pins that limit so that a change to it is a decision.
+    if !have_python3() {
+        eprintln!("SKIPPED: no python3");
+        return;
+    }
+    let script = r#"
+      python3 - >> $HOME/out.txt <<'PY'
+import os
+try:
+    fd = os.memfd_create("x")
+except OSError as e:
+    print("memfd_exec=DENIED_AT_MEMFD_CREATE:%d" % e.errno)
+else:
+    os.write(fd, open("/usr/bin/true", "rb").read())
+    pid = os.fork()
+    if pid == 0:
+        os.execve("/proc/self/fd/%d" % fd, ["true"], {})
+    _, st = os.waitpid(pid, 0)
+    print("memfd_exec=%s" % ("ALLOWED" if os.waitstatus_to_exitcode(st) == 0 else "DENIED"))
+PY
+      echo done >> $HOME/out.txt
+    "#;
+    for (profile, want) in [
+        (SeccompProfile::Desktop, "ALLOWED"),
+        (SeccompProfile::Strict, "DENIED_AT_MEMFD_CREATE:1"),
+    ] {
+        let r = rig();
+        let mut h = Hardening::default();
+        h.seccomp.profile = profile;
+        h.cgroup.mode = EnforceMode::Off;
+        let _c = r
+            .mgr
+            .create(&tenant(), &spec(h), Some(&sh(script)))
+            .unwrap();
+        let res = results(&session_dir(&r));
+        assert_eq!(res["memfd_exec"], want, "{profile:?}");
+    }
+}

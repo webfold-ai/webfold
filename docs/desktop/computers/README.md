@@ -49,7 +49,7 @@ Status labels used below, for every control:
 | `computer-takeover` | the arbitration state machine, fencing tokens, hash-chained audit | none (`forbid`) |
 | `computer-rfb` | server-side RFB 3.8 (Raw, ZRLE, DesktopSize), bounded parser, in-process test client; no display dependency | none (`forbid`) |
 | `computer-x11` | Xvfb launcher, `FrameSource` (GetImage + XDamage), `InputSink` (XTEST, keysym→keycode) | none (`forbid`) |
-| `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor | one `pre_exec` hook in `harden.rs` (`#[expect(unsafe_code)]`, justified in the module) |
+| `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
 
@@ -138,11 +138,28 @@ client-side `viewOnly` setting is a convenience; the server enforces it regardle
 
 `LocalXvfbBackend` is the **process** tier. The status endpoint says so
 (`"isolation": {"tier": "process", "shared_kernel": true, "network_isolated": false, "pid_isolated": false}`).
-It follows the `hosting-core` trust-class ideas where a process can: no capabilities gained
-(`no_new_privs`), a data area the workload cannot execute from (Landlock grants write but not execute on the
-session's home and tmp), a private per-session directory, egress is **not** denied (that needs a network
-namespace). It is suitable for a developer's machine or a single-tenant host. Untrusted tenant code needs the
-micro-VM tier (see "Not done").
+It follows the `hosting-core` trust-class ideas where a process can:
+
+* `no_new_privs`, a scrubbed environment, descriptors above 2 close-on-exec, rlimits, its own process group;
+* **Landlock**, built from the kernel's ABI (system directories read/execute, the session's home and tmp
+  read-write but never executable, the X socket, nothing else, and signals only inside the domain from ABI 6);
+* **seccomp-bpf**, the platform syscall deny list (ptrace, mount, module loading, bpf, perf_event_open,
+  userfaultfd, io_uring, keyrings, unshare/setns, namespace `clone`, packet/vsock/alg sockets, ...), on Xvfb
+  and every workload;
+* **cgroup limits** (memory, pids, cpu) per Computer when the host delegates cgroups, which also lets
+  `destroy` kill members that left the process group.
+
+Each of the three is governed by a mode: `off`, `best_effort` (use what the host offers, **report what it
+does not**) or `required` (refuse to create the Computer, with a typed error and before any process exists).
+The status carries `enforcement` with one entry per thing that is not enforced and a stable code; see
+`OPERATIONS.md`. Egress is **not** denied (that needs a network namespace). The tier is suitable for a
+developer's machine or a single-tenant host. Untrusted tenant code needs the micro-VM tier (see "Not done").
+
+Known limits of the tier, all pinned by tests or stated in the rows below: the seccomp filter is a
+**denylist** (a workload may use every syscall not listed); the default `desktop` profile allows
+`memfd_create` and write+execute mappings, so fileless execution is possible; Landlock does not cover
+anonymous memfds either way; root workloads keep their capabilities (the filter, not a capability drop, is
+what stops `mount`).
 
 ## Threat model
 
@@ -169,12 +186,15 @@ micro-VM tier (see "Not done").
 | 19 | connection, stream and request floods | per-address and total connection limits, per-computer/tenant/total stream limits, per-address token buckets, bounded tables | enforced+tested |
 | 20 | input flood | per-connection token bucket (default 600/s); excess dropped, counted | enforced+tested |
 | 21 | clipboard exfiltration/injection | server never sends clipboard; client text read and dropped | enforced+tested |
-| 22 | workload reads host files or the gateway's secrets | Landlock: system dirs read/exec, session home/tmp read-write without exec, nothing else; environment scrubbed to an allow-list; descriptors above 2 close-on-exec | enforced+tested on this kernel (Landlock ABI 7). On a kernel without Landlock the report says `unavailable` and nothing pretends otherwise; `required` mode refuses to start (the refusal path itself: enforced-untested, no such kernel here) |
+| 22 | workload reads host files or the gateway's secrets | Landlock built from the **kernel's ABI** (capped at the policy's ABI 6): system dirs read/exec, session home/tmp read-write without exec, nothing else; environment scrubbed to an allow-list; descriptors above 2 close-on-exec. What an older ABI cannot enforce is named in `enforcement.landlock.not_enforced` (`landlock.refer` below ABI 2, `landlock.truncate` below 3, `landlock.ioctl_dev` below 5, `landlock.scope_signal` below 6) | **enforced+tested on ABI 7** (this host). ABI ladder 1-7: the host kernel enforces rulesets limited to each ABI's rights and the workload's behaviour is observed per ABI (a foreign `truncate(2)` is possible below 3, `ioctl` on a device below 5, signalling Xvfb below 6). Kernels whose ABI is other than this host's, and a boot-time `lsm=` without landlock, are **scripted** (`FixedProbe`), not real kernels of that kind. Fileless execution through a memfd is not covered (see 24a) |
+| 22a | the Landlock probe is wrong about this process: a seccomp filter hides Landlock, the process already has 16 stacked domains, `add_rule`/`restrict_self` are refused, the gateway is itself confined | the version syscall is not trusted alone: a trial restriction of a throwaway thread (create, add_rule, restrict_self) runs before every Computer; ENOSYS, EOPNOTSUPP, EPERM and E2BIG are told apart; the LSM list corroborates when securityfs is mounted | enforced+tested against **real** errnos (a seccomp filter in a re-executed child making `landlock_*` return ENOSYS, EPERM, EOPNOTSUPP; `restrict_self`/`add_rule` failing; 16 real stacked domains giving a real `E2BIG`; a really confined parent, whose domain the Computer's intersects). The real securityfs LSM list was read by mounting securityfs in a private mount namespace; a boot with `lsm=` omitting landlock could not be produced here |
+| 22b | `best_effort` quietly runs unconfined, or a `required` Computer half-starts | `required` refuses **before** any process, directory or socket exists (typed `HardeningRefusal`, `BackendError::HardeningRefused`, `ManagerError::HardeningRefused`); `best_effort` lists every gap in `enforcement.not_enforced` with a stable code, logs one `warn` line (`enforcement=landlock=unavailable ...`) and counts it in `computer_hardening_*` metrics; nothing is claimed that was not applied | enforced+tested (no leaked process, session directory or cgroup after a refusal; an unconfined workload really sees the host while the report says so). **The HTTP status JSON, the `/metrics` text and the HTTP status code for a refusal are not wired in `computer-gateway` yet** (library surface done: `Status.enforcement.to_json()`, `render_hardening_metrics()`; see `OPERATIONS.md`) |
 | 23 | workload gains privilege | `no_new_privs` | enforced+tested |
-| 24 | workload exhausts CPU/memory/files | rlimits CPU, AS, NOFILE, NPROC, FSIZE, CORE | CPU kill and the values: enforced+tested. NPROC is per-uid in the kernel, so it is only a per-Computer bound under a dedicated uid. No disk quota, no cgroup: documented-only |
+| 24 | workload exhausts CPU/memory/files/processes | rlimits CPU, AS, NOFILE, NPROC, FSIZE, CORE; **cgroup per Computer** (`memory.max`, `pids.max`, `cpu.max`; v1 memory/pids/cpu on hybrid hosts) when the host delegates cgroups, read back from the kernel and reported; no disk quota | CPU kill and the values: enforced+tested. cgroup v1 (this host): enforced+tested with real fork bomb (peak 46-47 of 48 against 400 children without the cgroup), memory hog (OOM-killed at 128 MiB, completes without), cpu 25% (measured 25%), placement of every process. NPROC is per uid and root ignores it, so under a root gateway **the pids cgroup is the only per-Computer process bound**. **cgroup v2: tested only against a scripted kernel** (this host binds memory/pids/cpu to v1; its v2 hierarchy offers only `hugetlb`). No disk quota: documented-only |
+| 24a | workload uses kernel attack surface or pivots (ptrace, mount, bpf, perf_event_open, userfaultfd, io_uring, keyrings, open_by_handle_at, unshare/setns, namespace `clone`, packet/vsock/alg sockets, module loading, kexec, clock changes, personality, pidfd_getfd) | seccomp-bpf, default-allow with `EPERM`, from the `hosting-core` baseline (a verbatim copy, digest-pinned and byte-compared to upstream when present) plus `pidfd_getfd`, `process_madvise`, `personality` (non-default); `clone3` answers `ENOSYS` so libc falls back to filterable `clone`; x32 numbers refused, 32-bit entry killed; installed after Landlock on Xvfb and every workload; compared on 32 bits so register garbage cannot dodge a rule | enforced+tested against the **real kernel**: 64 denied syscalls answered by the filter (66 strict), threads, fork+exec and TCP/unix sockets still work, a root workload cannot `mount` or `unshare`, a real `int 0x80` ends with SIGSYS, Xvfb runs under both profiles. **Denylist, not allowlist** (recorded decision, see `seccomp.rs`): every syscall not listed is available. The `desktop` profile (default) allows write+execute mappings and `memfd_create`, so **fileless execution works** (pinned by a test); `strict` does not |
 | 25 | workload network access / reaching other local services | none at the process tier | **documented-only**: needs a network namespace (OCI/micro-VM tier) |
-| 26 | workload signals or stops other processes of the same uid (including Xvfb) | none at the process tier; the gateway can still close a wedged Computer (`terminator` kills without the lock) | wedge recovery: enforced+tested (mock); isolation: documented-only |
-| 27 | workload escapes the process group with `setsid` and survives close | not prevented | documented-only (needs a cgroup or PID namespace) |
+| 26 | workload signals or stops other processes of the same uid (including Xvfb) | Landlock signal scope (ABI 6): signals only inside the workload's own domain; seccomp denies `ptrace`, `process_vm_*`, `pidfd_getfd`; the gateway can still close a wedged Computer (`terminator` kills without the lock) | **enforced+tested** with Landlock ABI 6+ (the host's ABI 7; a workload's `kill(xvfb, SIGURG)` is `EPERM`, and `ALLOWED` below ABI 6, which `landlock.scope_signal` reports). On kernels below ABI 6 the isolation is documented-only. Wedge recovery: enforced+tested (mock and a real stopped Xvfb) |
+| 27 | workload escapes the process group with `setsid` and survives close | with a cgroup the Computer's `destroy`, `terminator` and `reap_stale` kill every member (`cgroup.kill` on v2, repeated `SIGKILL` of `cgroup.procs` on v1) | enforced+tested on cgroup v1 (a real `setsid` escapee dies with the Computer and with a crashed gateway's successor; survives without the cgroup). Without a delegated cgroup: not prevented (reported as `cgroup` not enforced). v2: scripted kernel only |
 | 28 | gateway crashes and leaves processes | `reap_stale` at start, matching pid **and** start time so a recycled pid is never signalled | enforced+tested |
 | 29 | other local users use the X display | Xvfb `-auth` with a fresh 128-bit cookie in a 0600 file inside a 0700 directory; `-nolisten tcp` | cookie and flags: enforced+tested. The unix socket itself sits in the shared `/tmp/.X11-unix` (Xvfb hard-codes it) and Xvfb also listens on an abstract socket; the cookie is the only protection there |
 | 30 | display-number collision or squatting | random number, existing socket/lock skipped, retry; range capped below 59535 (client libraries overflow `6000+n` above that) | enforced+tested |
@@ -194,6 +214,11 @@ micro-VM tier (see "Not done").
   checks. The harness is JavaScript and lives outside this repository (this repository takes no
   browser code); it was run by hand, not in CI.
 * Real Xvfb for every X11 test (random display, private directory, cookie, killed on drop).
+* **Process-tier hardening ladder** on the sandbox kernel (Linux 6.18, Landlock ABI 7, cgroup v1/hybrid, root): see
+  `OPERATIONS.md`, "What was verified, and against what". Real kernel: ABI 1-7 behaviour, `landlock_*`
+  returning ENOSYS/EPERM/EOPNOTSUPP, 16 stacked domains, a confined gateway, 64 denied syscalls, `int 0x80`,
+  fork bomb, memory hog, cpu quota, `setsid` escape, stale cgroup reaping. Scripted: kernels of other Landlock
+  ABIs, `lsm=` without landlock, cgroup v2 file layout.
 
 ## What is NOT done
 
@@ -201,6 +226,12 @@ micro-VM tier (see "Not done").
   container tier (generates and audits a hardened OCI `config.json`); there is no backend that starts it.
   The follow-on is a `ComputerBackend` over `hosting-runtime`'s `sandbox-oci` and then the micro-VM lane.
 * **Network isolation and egress policy** (needs a namespace; see row 25).
+* **Gateway wiring of the new hardening surface**: the library exposes `Status.enforcement`, `render_hardening_metrics()`,
+  `ManagerError::HardeningRefused` and the `seccomp`/`cgroup` knobs of `Hardening`; `computer-gateway` still renders only
+  the older `hardening` block, has only the `landlock` config knob, and maps a refusal to `500 create_failed`. The snippet
+  that wires it is in `OPERATIONS.md`.
+* **A seccomp allowlist** for known workloads (a capture-and-replay exercise per application), a capability drop for root
+  gateways, and a cgroup v2 run on a real v2 host.
 * **WebRTC, audio, a custom tile protocol** (the design agent suggests one for later).
 * **Clipboard**: no server→client clipboard; client→server is dropped. A policy (per-tenant, audited) is open.
 * **Recording** of sessions or of human input.
