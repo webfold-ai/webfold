@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <!-- Session replay. A marketing page is the first thing in a customer's
+         journey and the quoter and checkout are the rest of it, all on this
+         origin now that WordPress is gone — so the tracker here is the same
+         element those layouts load (ci.php, design_system.php), with the same
+         project key and ingest point. That is what makes first touch through
+         first order one recording.
+         Not loaded for the editor bundle: that is staff editing pages, not a
+         customer journey.
+         Preconnect sits here (before title/OG tags) so DNS/TLS for the
+         ingest host can start before the tracker script is injected. -->
+    <!-- OPENREPLAY -->
+<link rel="preconnect" href="https://inspect.sttark.com">
+<link rel="dns-prefetch" href="//inspect.sttark.com">
+<script type="text/javascript">
+(function () {
+    if (window.__sttarkReplayLoaded) return;
+    window.__sttarkReplayLoaded = true;
+
+    var projectKey = "bm6fYoANRFmoRdFyhAQw";
+    var ingestUrl = "https:\/\/inspect.sttark.com\/ingest";
+    var assistEnabled = true;
+    var sampleRate = 100;
+    var surface = "customer";
+    var userId = "";
+    var userName = "";
+    var userEmail = "";
+    var companyId = "";
+    var companyName = "";
+    var trafficSource = "";
+    var isHijacked = false;
+    var hijackAdminUserId = "";
+
+    var alwaysRecordPaths = [];
+    var ipExcluded = false;
+
+    function pathAlwaysRecords(pathname) {
+        var p = String(pathname || '');
+        for (var i = 0; i < alwaysRecordPaths.length; i++) {
+            if (p.indexOf(alwaysRecordPaths[i]) === 0) return true;
+        }
+        return false;
+    }
+
+    // The tracker setup below is wrapped in startTracking() so a session that
+    // was sampled out can still begin recording if the operator later reaches
+    // an always-record page. Body indentation is left alone to keep the diff
+    // readable.
+    function startTracking() {
+
+    function withHijackSuffix(id) {
+        if (!id) return id;
+        if (!isHijacked) return String(id);
+        var s = String(id);
+        return s.indexOf('[hijacked]') === -1 ? (s + ' [hijacked]') : s;
+    }
+
+    function applyMeta(tracker, key, value) {
+        if (value == null || value === '') return;
+        try {
+            if (tracker && tracker.setMetadata) {
+                tracker.setMetadata(String(key), String(value));
+            } else if (window.OpenReplay && window.OpenReplay.setMetadata) {
+                window.OpenReplay.setMetadata(String(key), String(value));
+            }
+        } catch (e) {}
+    }
+
+    function applyUserId(tracker, id) {
+        if (!id) return;
+        try {
+            if (tracker && tracker.setUserID) {
+                tracker.setUserID(String(id));
+            } else if (window.OpenReplay && window.OpenReplay.setUserID) {
+                window.OpenReplay.setUserID(String(id));
+            }
+        } catch (e) {}
+    }
+
+    window.__sttarkReplay = window.__sttarkReplay || {
+        ready: false,
+        tracker: null,
+        _pendingMeta: {},
+        _pendingUserId: null,
+        getSessionId: function () {
+            try {
+                return this.tracker && this.tracker.getSessionID
+                    ? this.tracker.getSessionID()
+                    : (window.OpenReplay && window.OpenReplay.getSessionID
+                        ? window.OpenReplay.getSessionID()
+                        : null);
+            } catch (e) { return null; }
+        },
+        getSessionURL: function (withCurrentTime) {
+            try {
+                var opts = withCurrentTime ? { withCurrentTime: true } : undefined;
+                if (this.tracker && this.tracker.getSessionURL) {
+                    return this.tracker.getSessionURL(opts);
+                }
+                if (window.OpenReplay && window.OpenReplay.getSessionURL) {
+                    return window.OpenReplay.getSessionURL(opts);
+                }
+            } catch (e) {}
+            return null;
+        },
+        setMetadata: function (key, value) {
+            if (key == null || value == null || value === '') return;
+            this._pendingMeta[String(key)] = String(value);
+            applyMeta(this.tracker, key, value);
+        },
+        /**
+         * Tag session with cart/order/company context (safe before tracker ready).
+         * Keys: cart_id, order_id, company_id, company, email, name, source, customer_id, user_id
+         */
+        setContext: function (ctx) {
+            ctx = ctx || {};
+            var cartId = ctx.cart_id != null ? ctx.cart_id : ctx.cartId;
+            var orderId = ctx.order_id != null ? ctx.order_id : ctx.orderId;
+            var cId = ctx.company_id != null ? ctx.company_id : ctx.companyId;
+            var company = ctx.company || ctx.company_name || ctx.companyName;
+            var customerId = ctx.customer_id != null ? ctx.customer_id : ctx.customerId;
+            var uid = ctx.user_id != null ? ctx.user_id : ctx.userId;
+            if (cartId != null && cartId !== '') this.setMetadata('cart_id', cartId);
+            if (orderId != null && orderId !== '') this.setMetadata('order_id', orderId);
+            if (cId != null && cId !== '') this.setMetadata('company_id', cId);
+            if (company) this.setMetadata('company', company);
+            if (ctx.email) this.setMetadata('email', ctx.email);
+            if (ctx.name) this.setMetadata('name', ctx.name);
+            if (ctx.source) this.setMetadata('source', ctx.source);
+            if (customerId != null && customerId !== '') this.setMetadata('customer_id', customerId);
+            else if (uid != null && uid !== '') this.setMetadata('customer_id', uid);
+            // Session list title = company when known; else numeric user id
+            var displayId = company || uid;
+            if (displayId != null && displayId !== '') {
+                displayId = withHijackSuffix(displayId);
+                this._pendingUserId = String(displayId);
+                applyUserId(this.tracker, displayId);
+            }
+            if (isHijacked) {
+                this.setMetadata('source', 'hijacked');
+            }
+        },
+        event: function (name, payload) {
+            try {
+                if (this.tracker && this.tracker.event) {
+                    this.tracker.event(String(name), payload || {});
+                } else if (window.OpenReplay && window.OpenReplay.event) {
+                    window.OpenReplay.event(String(name), payload || {});
+                }
+            } catch (e) {}
+        },
+        resetSession: function () {
+            try {
+                if (this.tracker && this.tracker.stop) {
+                    this.tracker.stop();
+                }
+                if (this.tracker && this.tracker.start) {
+                    return this.tracker.start();
+                }
+            } catch (e) {}
+        }
+    };
+
+    // Privacy model (care already has PII; replays should match):
+    // - Record almost all inputs in plain text (addresses, phones, emails, names).
+    // - Passwords: always Hidden (tracker forces type=password → empty).
+    // - Cards / bank / CVV: fully obscured via selectors below (OpenReplay cannot
+    //   show "last 4 only" — the player either shows the real value or all asterisks).
+    // IMPORTANT: obscureInputNumbers must be false. When true (tracker default),
+    // ANY input with 4+ consecutive digits is masked — shipping zips, street #s,
+    // and phones look "blocked" even with defaultInputMode plain.
+    // Ensure overlay portal root exists for Modal/Toast (layouts also ship it).
+    // Unstyled on purpose — do not set z-index/position here. This element is
+    // in <head>, so body may not exist yet.
+    function ensureOverlayRoot() {
+        try {
+            if (document.getElementById('sttark-overlay-root')) return;
+            if (!document.body) return;
+            var overlayRoot = document.createElement('div');
+            overlayRoot.id = 'sttark-overlay-root';
+            document.body.appendChild(overlayRoot);
+        } catch (e) {}
+    }
+    if (document.body) {
+        ensureOverlayRoot();
+    } else if (document.addEventListener) {
+        document.addEventListener('DOMContentLoaded', ensureOverlayRoot);
+    }
+
+    var initOpts = {
+        projectKey: projectKey,
+        ingestPoint: ingestUrl,
+        defaultInputMode: 0, // 0=plain, 1=obscured, 2=hidden
+        obscureTextEmails: false,
+        obscureInputEmails: false,
+        obscureTextNumbers: false,
+        obscureInputNumbers: false,
+        obscureInputDates: false,
+        // Prevent DOM string-dictionary dropouts that omit React portal modals
+        // from reconstructed replays (clicks still fire; overlay HTML is missing).
+        disableStringDict: true,
+        // Prefer embedding CSS so modal/toast styles survive replay reconstruction.
+        inlineCss: 3,
+        // App flows (e.g. Duplicate quote) open real browser tabs via target=_blank.
+        // Default multi-tab stitching often leaves tab 1 struck-through with no
+        // playable tab 2. Prefer one complete recording per tab so care can open
+        // the quoter session separately (same user/cart metadata, nearby start time).
+        forceSingleTab: true,
+        // Payment / bank fields (.inspectletIgnore is the existing CSS hook)
+        obscureInputSelector: [
+            'input.inspectletIgnore',
+            'textarea.inspectletIgnore',
+            '.inspectlet-sensitive input',
+            '.inspectlet-sensitive textarea',
+            'input.openreplay-obscure',
+            'input[autocomplete="cc-number"]',
+            'input[autocomplete="cc-csc"]',
+            'input[autocomplete="cc-exp"]',
+            'input[autocomplete="cc-exp-month"]',
+            'input[autocomplete="cc-exp-year"]',
+            'input[name="cardNumber"]',
+            'input[name="cardCode"]',
+            'input[name="account_number"]',
+            'input[name="card_code"]',
+            'input[name="routing_number"]',
+            'input[name="account_number_confirm"]'
+        ].join(', '),
+        obscureTextSelector: '.inspectlet-sensitive, .openreplay-obscure'
+    };
+
+    // Provisional journey title from LOCATION paths (batch refine later).
+    var pathLabels = {
+        '/account/orders/saved': 'Saved Quotes',
+        '/account/orders/reorders': 'Reorders',
+        '/account/orders/index': 'Order History',
+        '/account/orders/view': 'Order detail',
+        '/account/proofs/view': 'Proof',
+        '/account/charges/index': 'Charges',
+        '/account/users/login': 'Login',
+        '/account/users/payments': 'Payments',
+        '/account/users/addresses': 'Addresses',
+        '/orders/custom-labels': 'Label quoter',
+        '/orders/custom-cartons': 'Carton quoter',
+        '/orders/custom-design': 'Design quoter',
+        '/orders/flexible-packaging': 'Flexible packaging quoter',
+        '/cart_confirmation': 'Checkout confirmation',
+        '/carts': 'Cart',
+        '/cart': 'Cart',
+        '/admin/orders/home': 'Workrouter order',
+        '/admin/home': 'Workrouter home',
+        '/admin': 'Workrouter'
+    };
+    var seenTitlePaths = [];
+    function normalizePath(href) {
+        try {
+            var u = new URL(href, window.location.origin);
+            var p = u.pathname || '/';
+            if (p.length > 1 && p.charAt(p.length - 1) === '/') p = p.slice(0, -1);
+            return p;
+        } catch (e) {
+            return '';
+        }
+    }
+    function labelForPath(path) {
+        if (!path) return '';
+        if (pathLabels[path]) return pathLabels[path];
+        var best = '', bestLen = 0, key;
+        for (key in pathLabels) {
+            if (!Object.prototype.hasOwnProperty.call(pathLabels, key)) continue;
+            if (path.indexOf(key) === 0 && key.length > bestLen) {
+                var next = path.charAt(key.length);
+                if (next === '' || next === '/') {
+                    best = pathLabels[key];
+                    bestLen = key.length;
+                }
+            }
+        }
+        if (best) return best;
+        var parts = path.split('/').filter(Boolean);
+        if (!parts.length) return '';
+        var last = parts[parts.length - 1];
+        if (/^\d+$/.test(last) && parts.length >= 2) last = parts[parts.length - 2];
+        return 'Last: ' + last.replace(/[-_]/g, ' ');
+    }
+    function publishTitle() {
+        var labels = [];
+        seenTitlePaths.forEach(function (p) {
+            var lab = labelForPath(p);
+            if (!lab) return;
+            if (!labels.length || labels[labels.length - 1] !== lab) labels.push(lab);
+        });
+        if (!labels.length) return;
+        if (labels.length > 4) {
+            labels = [labels[0]].concat(labels.slice(-3));
+        }
+        var title = '~ ' + labels.join(' → ');
+        if (isHijacked && title.indexOf('Hijacked') === -1) {
+            title = '~ Hijacked · ' + labels.join(' → ');
+        }
+        if (title.length > 80) title = title.slice(0, 79) + '…';
+        if (window.__sttarkReplay && window.__sttarkReplay.setMetadata) {
+            window.__sttarkReplay.setMetadata('title', title);
+        } else {
+            applyMeta(window.__sttarkReplay && window.__sttarkReplay.tracker, 'title', title);
+        }
+    }
+    function noteLocation(href) {
+        var path = normalizePath(href || window.location.href);
+        if (!path || path === '/') return;
+        if (seenTitlePaths.length && seenTitlePaths[seenTitlePaths.length - 1] === path) return;
+        seenTitlePaths.push(path);
+        if (seenTitlePaths.length > 40) seenTitlePaths = seenTitlePaths.slice(-40);
+        publishTitle();
+    }
+
+    var startOpts = {
+        metadata: {
+            surface: surface
+        }
+    };
+    // List title prefers company name; numeric Sttark id lives in customer_id metadata
+    var displayUserId = withHijackSuffix(companyName || (userId ? String(userId) : ''));
+    if (displayUserId) {
+        startOpts.userID = displayUserId;
+    }
+    if (userId) {
+        startOpts.metadata.customer_id = String(userId);
+        startOpts.metadata.name = userName;
+        startOpts.metadata.email = userEmail;
+    }
+    if (companyId) {
+        startOpts.metadata.company_id = String(companyId);
+    }
+    if (companyName) {
+        startOpts.metadata.company = companyName;
+    }
+    if (trafficSource) {
+        startOpts.metadata.source = trafficSource;
+    }
+
+    function boot(tracker) {
+        window.__sttarkReplay.tracker = tracker;
+        window.__sttarkReplay.ready = true;
+        applyUserId(tracker, displayUserId || window.__sttarkReplay._pendingUserId);
+        applyMeta(tracker, 'name', userName);
+        applyMeta(tracker, 'email', userEmail);
+        applyMeta(tracker, 'customer_id', userId);
+        applyMeta(tracker, 'company_id', companyId);
+        applyMeta(tracker, 'company', companyName);
+        applyMeta(tracker, 'source', trafficSource);
+        applyMeta(tracker, 'surface', surface);
+        // Flush anything React set before the tracker hydrated
+        var pending = window.__sttarkReplay._pendingMeta || {};
+        Object.keys(pending).forEach(function (k) {
+            applyMeta(tracker, k, pending[k]);
+        });
+        if (window.__sttarkReplay._pendingUserId) {
+            applyUserId(tracker, withHijackSuffix(window.__sttarkReplay._pendingUserId));
+        }
+        noteLocation(window.location.href);
+        if (isHijacked) {
+            try {
+                var payload = {
+                    admin_user_id: hijackAdminUserId || null,
+                    customer_id: userId || null,
+                    company_id: companyId || null,
+                    company: companyName || null
+                };
+                if (tracker && tracker.event) {
+                    tracker.event("hijacked", payload);
+                } else if (window.OpenReplay && window.OpenReplay.event) {
+                    window.OpenReplay.event("hijacked", payload);
+                }
+            } catch (e) {}
+        }
+        // SPA / history navigations → refresh provisional title
+        try {
+            var _push = history.pushState;
+            var _replace = history.replaceState;
+            history.pushState = function () {
+                var r = _push.apply(this, arguments);
+                setTimeout(function () { noteLocation(window.location.href); }, 0);
+                return r;
+            };
+            history.replaceState = function () {
+                var r = _replace.apply(this, arguments);
+                setTimeout(function () { noteLocation(window.location.href); }, 0);
+                return r;
+            };
+            window.addEventListener('popstate', function () {
+                noteLocation(window.location.href);
+            });
+        } catch (e) {}
+    }
+
+    // Snippet-compatible loader (works without npm bundling into every layout)
+    (function(A,s,a,y,e,r){
+        r=window.OpenReplay=[e,r,y,[s-1,e]];
+        s=document.createElement('script');s.src=A;s.async=!a;
+        s.onload=function(){
+            setTimeout(function(){
+                if (window.__sttarkReplay.ready || (window.OpenReplay && typeof window.OpenReplay.getSessionID === 'function')) {
+                    boot(window.OpenReplay);
+                    return;
+                }
+                loadCdnFallback();
+            }, 0);
+        };
+        s.onerror=function(){loadCdnFallback();};
+        document.getElementsByTagName('head')[0].appendChild(s);
+        r.start=function(v){r.push([0])};
+        r.stop=function(v){r.push([1])};
+        r.setUserID=function(id){r.push([2,id])};
+        r.setUserAnonymousID=function(id){r.push([3,id])};
+        r.setMetadata=function(k,v){r.push([4,k,v])};
+        r.event=function(k,p,i){r.push([5,k,p,i])};
+        r.issue=function(k,p){r.push([6,k,p])};
+        r.isActive=function(){return false};
+        r.getSessionToken=function(){};
+        r.restart=function(){return Promise.resolve()};
+    // Self-hosted nginx proxies /script/* → static.openreplay.com (see OR nginx.conf)
+    })(ingestUrl.replace(/\/ingest\/?$/, '') + '/script/latest/openreplay' + (assistEnabled ? '-assist' : '') + '.js', 1, 0, initOpts, startOpts);
+
+    // CDN copy only if the self-hosted script fails to load or never hydrates.
+    // Waiting on that script avoids a second download of openreplay-assist.js.
+    var cdnFallbackStarted = false;
+    function loadCdnFallback() {
+        if (cdnFallbackStarted) return;
+        if (window.__sttarkReplay.ready || (window.OpenReplay && typeof window.OpenReplay.getSessionID === 'function')) {
+            boot(window.OpenReplay);
+            return;
+        }
+        cdnFallbackStarted = true;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://static.openreplay.com/latest/openreplay' + (assistEnabled ? '-assist' : '') + '.js';
+        s.onload = function () {
+            if (!window.Tracker && !window.OpenReplay) return;
+            var TrackerCtor = window.Tracker || null;
+            if (TrackerCtor) {
+                var tracker = new TrackerCtor(initOpts);
+                if (assistEnabled && window.trackerAssist) {
+                    try { tracker.use(window.trackerAssist({})); } catch (e) {}
+                }
+                tracker.start(startOpts).then(function () { boot(tracker); }).catch(function () { boot(tracker); });
+            } else {
+                boot(window.OpenReplay);
+            }
+        };
+        document.head.appendChild(s);
+    }
+
+    } // end startTracking
+
+    if (pathAlwaysRecords(window.location.pathname)
+        || (!ipExcluded && (sampleRate >= 100 || Math.random() * 100 < sampleRate))
+    ) {
+        startTracking();
+        return;
+    }
+
+    // Sampled out. Operators reach the shipment workflow by in-app navigation,
+    // so watch for it and start recording from that point on.
+    if (alwaysRecordPaths.length) {
+        var lateStarted = false;
+        var checkLateStart = function () {
+            if (lateStarted || !pathAlwaysRecords(window.location.pathname)) return;
+            lateStarted = true;
+            startTracking();
+        };
+        try {
+            var _pushLate = history.pushState;
+            var _replaceLate = history.replaceState;
+            history.pushState = function () {
+                var r = _pushLate.apply(this, arguments);
+                setTimeout(checkLateStart, 0);
+                return r;
+            };
+            history.replaceState = function () {
+                var r = _replaceLate.apply(this, arguments);
+                setTimeout(checkLateStart, 0);
+                return r;
+            };
+            window.addEventListener('popstate', checkLateStart);
+        } catch (e) {}
+    }
+})();
+</script>
+<!-- OPENREPLAY END -->
+    <script type="text/javascript">
+(function () {
+    var cartId = 0;
+    function apply(id) {
+        if (!id) return;
+        try {
+            if (window.__sttarkReplay && window.__sttarkReplay.setMetadata) {
+                window.__sttarkReplay.setMetadata('cart_id', String(id));
+            }
+        } catch (e) {}
+    }
+    apply(cartId);
+    if (cartId) {
+        setTimeout(function () { apply(cartId); }, 1500);
+        return;
+    }
+    var readDom = function () {
+        var el = document.getElementById('cart_total');
+        return el && el.getAttribute('data-cart_id');
+    };
+    apply(readDom());
+    setTimeout(function () { apply(readDom()); }, 1500);
+})();
+</script>
+        <title>What is die cutting in custom packaging? | Sttark</title>
+    <meta name="description" content="We explain die cutting in custom packaging: from rotary die cut machines to creating unique shapes for your custom labels and folding cartons." />
+    <link rel="canonical" href="https://www.sttark.com/blog/what-is-die-cutting-in-custom-packaging" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Sttark" />
+    <meta property="og:title" content="What is die cutting in custom packaging? | Sttark" />
+    <meta property="og:description" content="We explain die cutting in custom packaging: from rotary die cut machines to creating unique shapes for your custom labels and folding cartons." />
+    <meta property="og:url" content="https://www.sttark.com/blog/what-is-die-cutting-in-custom-packaging" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="What is die cutting in custom packaging? | Sttark" />
+    <meta name="twitter:description" content="We explain die cutting in custom packaging: from rotary die cut machines to creating unique shapes for your custom labels and folding cartons." />
+    <link rel="preload" as="image" href="/uploads/2024/07/die-cutting-blog-header.jpg" imagesrcset="/uploads/2024/07/die-cutting-blog-header.jpg?w=400 400w, /uploads/2024/07/die-cutting-blog-header.jpg?w=800 800w, /uploads/2024/07/die-cutting-blog-header.jpg?w=1200 1200w, /uploads/2024/07/die-cutting-blog-header.jpg?w=1600 1600w, /uploads/2024/07/die-cutting-blog-header.jpg?w=2560 2560w" imagesizes="100vw" fetchpriority="high" />
+    <link rel="preload" as="font" type="font/woff" href="/assets/dist/c8afd0e03f60199e.woff" crossorigin />
+    <link rel="preload" as="font" type="font/woff" href="/assets/dist/97b445ede5543174.woff" crossorigin />
+    <link rel="shortcut icon" href="/images/favicon.ico">
+
+    <!-- Verification has to be in the delivered HTML. -->
+    <meta name="p:domain_verify" content="30c02e5cb653c12def8ba7045ac945e7">
+
+    <script>
+(function () {
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+    window.gtag = gtag;
+
+    var ADS = 'AW-1069939514';
+    var adsLabel = {
+        chat: 'P_QKCKqNxIAYELr2l_4D',
+        contact: 'Hi13CK2NxIAYELr2l_4D',
+        samplePack: 'ZBgECLCNxIAYELr2l_4D',
+        timeOnPricing: 'z65eCLONxIAYELr2l_4D',
+        addToCart: 'A_qNCLyNxIAYELr2l_4D',
+        pricingInputs: 'cfFGCL-NxIAYELr2l_4D'
+    };
+
+    function isCommand(item) {
+        return Object.prototype.toString.call(item) === '[object Arguments]';
+    }
+
+    function textOf(el) {
+        return ((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function ads(label) {
+        gtag('event', 'conversion', {send_to: ADS + '/' + label});
+    }
+
+    function bing(action, category) {
+        window.uetq = window.uetq || [];
+        var payload = {};
+        if (category) payload.event_category = category;
+        window.uetq.push('event', action, payload);
+    }
+
+    function sendJourney(path, title) {
+        if (!path || path.indexOf('/admin') === 0) return;
+        try {
+            fetch('/journey/collect', {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+                body: JSON.stringify({path: path, title: (title || '').slice(0, 120)})
+            });
+        } catch (e) {}
+    }
+
+    var userId = '';
+    window.dataLayer.forEach(function (item) {
+        if (item && item.gtm_user_id) userId = String(item.gtm_user_id);
+    });
+
+    gtag('js', new Date());
+    // Google signals duplicates the Analytics hit onto DoubleClick. Turning
+    // it off keeps the GA4 page view and does not affect Ads conversions.
+    var gaConfig = {
+        send_page_view: true,
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false
+    };
+    if (userId) gaConfig.user_id = userId;
+    gtag('config', 'G-5YPR2XJP0X', gaConfig);
+    // Configures the conversion tag without the remarketing page-view
+    // (view-through, user list, rmkt). Conversion events below still send.
+    gtag('config', ADS, {send_page_view: false});
+
+    function loadGtag() {
+        if (document.querySelector('script[src*="googletagmanager.com/gtag/js"]')) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-5YPR2XJP0X';
+        document.head.appendChild(s);
+    }
+    if (document.readyState === 'complete') loadGtag();
+    else window.addEventListener('load', loadGtag);
+
+    function handle(item) {
+        if (!item || typeof item !== 'object' || isCommand(item)) return;
+        if (item.gtm_user_id) {
+            userId = String(item.gtm_user_id);
+            gtag('set', {user_id: userId});
+        }
+        if (item.event === 'purchase') {
+            gtag('event', 'purchase', {
+                transaction_id: item.transaction_id,
+                value: item.value,
+                tax: item.tax,
+                shipping: item.shipping,
+                currency: item.currency || 'USD',
+                items: item.items || []
+            });
+        } else if (item.event === 'spa_pageview') {
+            gtag('event', 'page_view', {
+                page_path: item.page_path,
+                page_title: item.page_title,
+                page_location: item.page_location
+            });
+            sendJourney(item.page_path, item.page_title);
+        } else if (item.event === 'chat_clicked') {
+            ads(adsLabel.chat);
+            bing('chat_started', 'contact');
+        } else if (item.event === 'samplePackRequest') {
+            // The container listened for a button whose text was "Submit".
+            // The sample-pack button now says "Submit request", so the click
+            // never matched. The successful request is this event.
+            ads(adsLabel.samplePack);
+            bing('submit_sample_pack', 'submit lead form');
+        }
+    }
+
+    window.dataLayer.forEach(handle);
+    sendJourney(window.location.pathname, document.title);
+
+    var originalPush = window.dataLayer.push;
+    window.dataLayer.push = function () {
+        var result = originalPush.apply(window.dataLayer, arguments);
+        for (var i = 0; i < arguments.length; i++) handle(arguments[i]);
+        return result;
+    };
+
+    document.addEventListener('click', function (e) {
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var path = window.location.pathname || '';
+        var onOrders = path.indexOf('/orders/') !== -1;
+        var control = target.closest('a, button');
+        var label = textOf(control);
+
+        if (onOrders && control && control.tagName === 'A' &&
+            (label === 'Get a Quote' || label.indexOf('Get A Design Quote') !== -1)) {
+            gtag('event', 'design_button_on_quoter');
+        }
+        if (label === 'Add to Cart') {
+            ads(adsLabel.addToCart);
+            bing('add_to_cart');
+        }
+        if (path.indexOf('/contact') !== -1 && label === 'Submit') {
+            ads(adsLabel.contact);
+            bing('contact_form', 'contact');
+        }
+        if (onOrders && target.closest('input')) {
+            ads(adsLabel.pricingInputs);
+            bing('pricing_page_inputs', 'request quote');
+        }
+    }, true);
+
+    if ((window.location.pathname || '').indexOf('/orders/') !== -1) {
+        setTimeout(function () {
+            ads(adsLabel.timeOnPricing);
+            bing('time_on_pricing_page', 'page view');
+        }, 120000);
+    }
+
+    // disableContainer skips bat.bing.com/p/action/343062403.js, the file
+    // that injects https://www.clarity.ms/tag/uet/343062403.
+    (function (w, d, s, src, name) {
+        w[name] = w[name] || [];
+        var start = function () {
+            var config = {ti: '343062403', enableAutoSpaTracking: true, disableContainer: true};
+            config.q = w[name];
+            w[name] = new UET(config);
+            w[name].push('pageLoad');
+        };
+        var script = d.createElement(s);
+        script.src = src;
+        script.async = true;
+        script.onload = script.onreadystatechange = function () {
+            var state = this.readyState;
+            if (state && state !== 'loaded' && state !== 'complete') return;
+            script.onload = script.onreadystatechange = null;
+            start();
+        };
+        var first = d.getElementsByTagName(s)[0];
+        first.parentNode.insertBefore(script, first);
+    })(window, document, 'script', '//bat.bing.com/bat.js', 'uetq');
+
+    window.addEventListener('load', function () {
+        var path = window.location.pathname || '';
+        var host = window.location.hostname || '';
+        var marketplace = path.indexOf('/marketplace') === 0 || host.indexOf('marketplace.ddev.site') !== -1;
+        var beaconId = marketplace
+            ? '74f03ed6-fee2-4005-9e11-8c3577c1ba82'
+            : 'da9321bb-0a43-4fea-8324-03bb53066ad7';
+        !function (b, d, f) {
+            function e() {
+                var c = d.getElementsByTagName('script')[0];
+                var a = d.createElement('script');
+                a.type = 'text/javascript';
+                a.async = true;
+                a.src = 'https://beacon-v2.helpscout.net';
+                c.parentNode.insertBefore(a, c);
+            }
+            if (b.Beacon = f = function (c, a, g) { b.Beacon.readyQueue.push({method: c, options: a, data: g}); }, f.readyQueue = [], d.readyState === 'complete') return e();
+            b.addEventListener('load', e, false);
+        }(window, document, window.Beacon || function () {});
+        window.Beacon('init', beaconId);
+        if (marketplace) {
+            window.Beacon('config', {display: {position: 'left'}});
+            window.Beacon('ready');
+        }
+    });
+})();
+</script>
+
+    <!-- Stylesheets are per-entry: the shared chunk holds JavaScript only, as it
+         does for public.common (see the splitChunks group in rspack.common.js). -->
+    <link href="/assets/dist/cms.bundle.css?v=246c3070a17c9e02" rel="stylesheet" type="text/css">
+    <script>
+        window.APP_VERSION = '246c3070a17c9e02';
+        // Read by assets/src/cms/editor/useSession.js. This app owns the
+        // session, so the edit banner does not have to go ask for it.
+        window.CMS_SESSION = {"canEdit":false,"user":null};
+        // The requested page, serialized exactly as /api/cms/pages/resolve.json
+        // would answer it (Service/Cms/Page/PageSerializer). Read by
+        // assets/src/cms/renderer/usePage.js, which skips the resolve round
+        // trip when this matches the path being rendered. null when the path
+        // has no page behind it (a 404 or an SPA route).
+        window.CMS_PAGE = {"id":179,"lineage_id":179,"version":1,"title":"What is die cutting in custom packaging?","slug":"what-is-die-cutting-in-custom-packaging","path":"\/blog\/what-is-die-cutting-in-custom-packaging","status":"active","page_type":"post","parent_id":null,"menu_order":0,"template":null,"current_revision_id":179,"revision_count":1,"excerpt":null,"meta_title":"What is die cutting in custom packaging?","meta_description":"We explain die cutting in custom packaging: from rotary die cut machines to creating unique shapes for your custom labels and folding cartons.","canonical_url":null,"noindex":false,"og_image":null,"image":"\/uploads\/2024\/07\/die-cutting-blog-header.jpg","categories":["custom-labels","packaging"],"published_at":"2024-07-05T19:08:17+00:00","created":"2024-07-05T19:08:17+00:00","modified":"2024-11-19T10:51:16+00:00","content":{"version":1,"nodes":[{"type":"div","key":"post-what-is-die-cutting-in-custom-packaging","props":{"className":"blog single bg-white px-4"},"children":[{"type":"div","props":{"className":"mb-5 mt-[60px] text-center leading-[18px]"},"children":[{"type":"span","props":{"className":"text-[18px] font-semibold text-[#A3ABB2]"},"children":["July 5, 2024"]}]},{"type":"h1","props":{"className":"mx-auto mb-[50px] max-w-[980px] text-center text-[32px] font-bold leading-normal text-black md:text-[40px]"},"children":["What is die cutting in custom packaging?"]},{"type":"div","props":{"className":"mx-auto mb-[30px] mt-12 w-full max-w-[800px]"},"children":[{"type":"Image","props":{"src":"\/uploads\/2024\/07\/die-cutting-blog-header.jpg","alt":"metal die on rotary die cutting machine","objectFit":"contain","rounded":false,"loading":"eager"}}]},{"type":"article","props":{"className":"post_content mx-auto max-w-[600px] text-[20px] leading-[1.5] text-black"},"children":[{"type":"p","props":{"className":"mb-2.5"},"children":["A versatile process used extensively in the packaging industry, custom die cutting is particularly important for creating custom labels and folding cartons. This technique allows manufacturers to produce unique shapes and designs that are consistent and repeatable, perfect for branding and product packaging. In this article, we\u0027ll explore the die-cutting process, the types of dies used, and how this method is essential for businesses looking to stand out on the shelves with their custom packaging and labels."]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["The Basics of Die Cutting"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Die cutting is a manufacturing process that uses a specialized machine and a custom-made die to cut out shapes from various materials. It\u0027s akin to using a cookie cutter to shape dough\u2014except, in this case, the dough can be paper, cardboard, plastic, or even metal."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["What is a Die?"]},{"type":"p","props":{"className":"mb-2.5"},"children":["A die is a specialized tool made of sharp steel that is shaped into a specific pattern or design. When the die presses into the material, it cuts out the intended shape. Dies come in various types, each suited to different materials and production needs."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Die Cutting Machines"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Die cut machines come in two primary forms: flatbed and rotary. A flatbed die cutter works by pressing the die onto the material from above, much like a stamp. Rotary die cutters, on the other hand, involve cylindrical dies that roll over the material to cut it as it feeds through the machine."]},{"type":"div","props":{"className":"my-6"},"children":[{"type":"Image","props":{"src":"\/uploads\/2024\/07\/flexible-metal-die-cutting.jpg","alt":"flexible metal die cutting","rounded":false,"objectFit":"contain"}}]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["Types of Die Cutting"]},{"type":"p","props":{"className":"mb-2.5"},"children":["There are different types of die cutting based on the process and the types of dies used. Let\u0027s look at some common methods."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Flatbed Die Cutting"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Flatbed die cutting is often used for larger, less intricate designs and is ideal for thicker materials, like folding cartons. The flatbed die cut machine applies pressure from a hydraulic press to push the die through the material."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Rotary Die Cutting"]},{"type":"p","props":{"className":"mb-2.5"},"children":["In rotary die cutting, the die is wrapped around a cylindrical anvil. As the material passes through the machine, the rotary die quickly cuts the shape into the material. This method is fast and precise, making it suitable for high-volume orders of ",{"type":"a","props":{"href":"\/labels\/label-types\/custom-roll-labels","target":"_blank","rel":"noreferrer noopener","className":"text-[#00892F] underline"},"children":["roll labels"]}," and intricate designs."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Through Cutting vs. Kiss Cutting"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Through cutting, also known as metal-to-metal die cutting, involves cutting a material all the way through. This is what happens when you produce individual die cut stickers or parts."]},{"type":"p","props":{"className":"mb-2.5"},"children":["Kiss cutting, however, only cuts through the top layer of the material, leaving the backing sheet intact. This technique is often used for sticker sheets, where the stickers can be easily peeled off."]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["Die Cut Stickers and Labels"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Die cut stickers and labels are a popular way to brand products or promote businesses. These stickers can be tailored to any shape, ranging from simple circles to complex outlines that match a logo or product silhouette."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Circle Cutting Die"]},{"type":"p","props":{"className":"mb-2.5"},"children":["A circular die is a specific type of die used to create round labels and stickers. It\u0027s a common request because circle stickers are versatile and brands use them for a variety of products and purposes."]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["Die Cutting for Folding Cartons"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Folding cartons are a staple in product packaging, offering protection and a canvas for branding. Die cutting allows brands to create cartons that aren\u0027t just rectangular boxes but have unique shapes, windows, and closures."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Benefits of Die Cut Folding Cartons"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Custom ",{"type":"a","props":{"href":"\/cartons","className":"text-[#00892F] underline"},"children":["die cut folding cartons "]},"have several advantages:"]},{"type":"ul","props":{"className":"mb-1.5 ml-2.5 list-inside list-disc"},"children":[{"type":"li","props":{"className":"text-[18px] leading-[1.5] text-black"},"children":[{"type":"strong","children":["Enhanced Branding: "]},"Unique packaging shapes can make a product stand out on the shelf and reinforce brand identity."]},{"type":"li","props":{"className":"text-[18px] leading-[1.5] text-black"},"children":[{"type":"strong","children":["Functionality: "]},"Die cut cartons can include features like easy-open tabs or security locks that improve the customer experience."]},{"type":"li","props":{"className":"text-[18px] leading-[1.5] text-black"},"children":[{"type":"strong","children":["Efficiency:"]}," Opting for a custom die allows your packaging to be designed to optimize space during shipping and storage, reducing costs."]}]},{"type":"div","props":{"className":"my-6"},"children":[{"type":"Image","props":{"src":"\/uploads\/2024\/07\/flat-die-creation.jpg","alt":"flat die creation","rounded":false,"objectFit":"contain"}}]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["The Importance of Die Cutting in Packaging"]},{"type":"ul","props":{"className":"mb-1.5 ml-2.5 list-inside list-disc"},"children":[{"type":"li","props":{"className":"text-[18px] leading-[1.5] text-black"},"children":[{"type":"strong","children":["Consistency:"]}," Dies ensure that every cut is identical, which is crucial for branding and the assembly of packaging.",{"type":"br"}]},{"type":"li","props":{"className":"text-[18px] leading-[1.5] text-black"},"children":[{"type":"strong","children":["Speed:"]}," Rotary die cutters can quickly cut labels, allowing for efficient production runs, which is great for longer runs.",{"type":"br"}]},{"type":"li","props":{"className":"text-[18px] leading-[1.5] text-black"},"children":[{"type":"strong","children":["Versatility: "]},"You can die cut a wide range of materials, making it a flexible option for different packaging needs."]}]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["How to Choose the Right Die Cut Label \u0026 Packaging Printer"]},{"type":"p","props":{"className":"mb-2.5"},"children":["When looking for a ",{"type":"a","props":{"href":"\/orders\/custom-labels","className":"text-[#00892F] underline"},"children":["die cut label printer"]}," for your custom packaging needs, be sure to consider the following:"]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Experience and Expertise"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Choose a company with a solid track record and expertise in the printing industry. They should be able to advise you on the best type of die for your project and help you troubleshoot any potential design issues."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Material Compatibility"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Ensure the die cutting service can work with the specific materials you need for your labels or packaging. If you have complex shapes for your labels, you want to ensure the printer can produce quality labels and cartons for you."]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Capacity and Turnaround Time"]},{"type":"p","props":{"className":"mb-2.5"},"children":["If you have large orders or tight deadlines, you\u0027ll need a service that can accommodate your production needs and deliver on time. "]},{"type":"h3","props":{"className":"mb-0 mt-6 text-[20px] font-semibold leading-normal"},"children":["Cost"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Get quotes from several services to find the best balance between quality and price. Keep in mind that custom dies can be an investment, but they\u0027re reusable for future runs."]},{"type":"h2","props":{"className":"mb-0 mt-8 text-[22px] font-semibold leading-normal"},"children":["Conclusion"]},{"type":"p","props":{"className":"mb-2.5"},"children":["Die cutting is an essential process for creating custom labels and folding cartons that capture attention and showcase your products. With its precision, consistency, and versatility, die cutting offers endless possibilities for packaging design. By understanding the basics of die cutting and how to choose the right printer, you can elevate your product presentation and make a lasting impression on your customers."]},{"type":"p","props":{"className":"mb-2.5"},"children":["Remember, the packaging is often the first interaction a customer has with your product, so make it count with custom die cut designs that reflect the quality and uniqueness of what\u0027s inside."]},{"type":"hr","props":{"className":"my-8 border-t border-slate-300"}},{"type":"p","props":{"className":"mb-2.5"},"children":[{"type":"em","children":["At Sttark, we pride ourselves on providing fast, high-quality service \u0026 products. Our team can create ",{"type":"a","props":{"href":"\/blog\/how-to-find-the-right-label-size-for-your-product","target":"_blank","rel":"noreferrer noopener","className":"text-[#00892F] underline"},"children":["custom die shapes and sizes"]}," to fit your unique products for a one-time fee. ",{"type":"a","props":{"href":"\/contact","className":"text-[#00892F] underline"},"children":["Reach out"]}," to our Customer Care Team who will happily provide you with a quote for die creation services. "]}]},{"type":"h5","props":{"className":"mt-5 text-[18px]"},"children":[{"type":"Link","props":{"label":"\u00ab Back to Latest Blog Posts","href":"\/blog"}}]}]},{"type":"div","props":{"className":"h-16"}}]}]},"guid":"86ce603e-f3db-44a3-b6a6-148c7015166f","author_id":null,"created_by":null,"modified_by":null,"is_published":true,"deleted_at":null};
+        // Cloudflare Turnstile site key for the Contact Us form's spam screen
+        // (ContactSpamGuard). Empty string = widget not rendered, token not
+        // verified; the honeypot, pattern and rate checks still apply.
+        window.TURNSTILE_SITE_KEY = "0x4AAAAAAE7NVTqPBOmPRQ-E";
+    </script>
+</head>
+<body>
+    <div id="root">
+    <style>
+        @keyframes cms-shell-pulse { 50% { opacity: .5; } }
+        .cms-shell-pulse { animation: cms-shell-pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
+    </style>
+    <div style="max-width: 80rem; margin: 0 auto; padding: 5rem 1rem;" aria-busy="true">
+        <div class="cms-shell-pulse" style="height: 2rem; width: 33%; border-radius: .25rem; background: #e2e8f0;"></div>
+        <div class="cms-shell-pulse" style="height: 1rem; width: 66%; margin-top: 1rem; border-radius: .25rem; background: #e2e8f0;"></div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; margin-top: 2.5rem;">
+            <div class="cms-shell-pulse" style="height: 16rem; border-radius: .75rem; background: #e2e8f0;"></div>
+            <div class="cms-shell-pulse" style="height: 16rem; border-radius: .75rem; background: #e2e8f0;"></div>
+            <div class="cms-shell-pulse" style="height: 16rem; border-radius: .75rem; background: #e2e8f0;"></div>
+        </div>
+    </div>
+</div>
+    <script src="/assets/dist/cms.common.bundle.js?v=246c3070a17c9e02"></script>
+    <script src="/assets/dist/cms.bundle.js?v=246c3070a17c9e02"></script>
+</body>
+</html>

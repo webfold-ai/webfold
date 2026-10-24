@@ -2,18 +2,18 @@
 //! refusals that leave a page unresolved, and the stable-empty-shell control.
 //!
 //! Case policies are read from the frozen case contracts
-//! (`benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/contracts.json`,
+//! (`tests/fixtures/review/repairs/recovery-native-trace/cumulative-native-final/contracts.json`,
 //! cases 155 and 622); the settled texts are the recorded captures those contracts
 //! cite (`empty-fresh1/root/155-late/visible-dom.txt`, `empty-fresh1/root/late/0622/visible.txt`),
 //! and the refused shells are the frozen client-shell inputs
-//! (`benchmarks/review/live-pages/static/page-155/input.html`, `page-622/input.html`).
+//! (`tests/fixtures/review/live-pages/static/page-155/input.html`, `page-622/input.html`).
 
 use webfold::acquisition::readiness::{
     check_readiness, select_readiness, target_visible, Observation, ReadinessOutcome,
     ReadinessPlan, ReadinessPolicy, ReadinessRefusal,
 };
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/benchmarks/review");
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/review");
 
 /// Case 155: the dated Deribit support article, `rendered_snapshot` evidence.
 fn case_155_policy() -> ReadinessPolicy {

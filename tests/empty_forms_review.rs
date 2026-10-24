@@ -7,7 +7,7 @@ fn markdown(html: &str) -> String {
 #[test]
 fn captured_site_wrapper_keeps_login_text_without_input_values() {
     let md = markdown(include_str!(
-        "../benchmarks/review/live-pages/static/page-11/input.html"
+        "../tests/fixtures/review/live-pages/static/page-11/input.html"
     ));
     for literal in ["用戶登入", "密碼：", "忘記密碼？", "重設密碼"] {
         assert!(

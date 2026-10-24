@@ -14,10 +14,10 @@ use webfold::html_extract::{
 
 const CASE_295_URL: &str = "https://registry.terraform.io/providers/ukfast/ecloud/latest/docs/data-sources/ecloud_floatingip";
 const CASE_295_CAPTURE: &str =
-    include_str!("../benchmarks/review/repairs/empty-fresh1/root/late/0295/after.html");
+    include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/late/0295/after.html");
 const CASE_651_URL: &str = "https://arlingtonbakery.square.site/product/biscotello-chocolate/32";
 const CASE_651_CAPTURE: &str =
-    include_str!("../benchmarks/review/repairs/empty-fresh1/root/late/0651/after.html");
+    include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/late/0651/after.html");
 
 fn options(aria_hidden: AriaHiddenPolicy, form_content: FormContentPolicy) -> ExtractionOptions {
     ExtractionOptions {

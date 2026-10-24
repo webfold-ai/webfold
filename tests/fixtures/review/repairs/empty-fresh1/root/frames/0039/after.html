@@ -1,0 +1,655 @@
+<html lang="en"><head>
+    <meta charset="utf-8">
+    <title>forms-timepicker--docs</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+      @font-face {
+        font-family: 'Nunito Sans';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./sb-common-assets/nunito-sans-regular.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Nunito Sans';
+        font-style: italic;
+        font-weight: 400;
+        font-display: swap;
+        src: url('./sb-common-assets/nunito-sans-italic.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Nunito Sans';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./sb-common-assets/nunito-sans-bold.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Nunito Sans';
+        font-style: italic;
+        font-weight: 700;
+        font-display: swap;
+        src: url('./sb-common-assets/nunito-sans-bold-italic.woff2') format('woff2');
+      }
+    </style>
+
+    <script>
+      window.CONFIG_TYPE = 'PRODUCTION';
+      window.LOGLEVEL = 'debug';
+      window.FRAMEWORK_OPTIONS = {};
+      window.CHANNEL_OPTIONS = {};
+      window.FEATURES = {"argTypeTargetsV7":true,"legacyDecoratorFileOrder":false,"disallowImplicitActionsInRenderV8":true,"interactionsDebugger":true};
+      window.STORIES = [{"titlePrefix":"","directory":"./src/stories/_index","files":"index.mdx","importPathMatcher":"^\\.[\\\\/](?:src\\/stories\\/_index\\/index\\.mdx)$"},{"titlePrefix":"","directory":"./src/stories/_index","files":"index*.*","importPathMatcher":"^\\.[\\\\/](?:src\\/stories\\/_index\\/index[^/]*?\\.[^/]*?\\/?)$"},{"titlePrefix":"","directory":"./src/stories/_index","files":"changelog.mdx","importPathMatcher":"^\\.[\\\\/](?:src\\/stories\\/_index\\/changelog\\.mdx)$"},{"titlePrefix":"","directory":"./src/stories","files":"index.stories.js?v=d8d7a13","importPathMatcher":"^\\.[\\\\/](?:src\\/stories\\/index\\.stories\\.js)$"},{"titlePrefix":"","directory":"./src/stories","files":"**/*.mdx","importPathMatcher":"^\\.[\\\\/](?:src\\/stories(?:\\/(?!\\.)(?:(?:(?!(?:^|\\/)\\.).)*?)\\/|\\/|$)(?!\\.)(?=.)[^/]*?\\.mdx)$"},{"titlePrefix":"","directory":"./src/stories","files":"**/*.@(mdx|stories.*)","importPathMatcher":"^\\.[\\\\/](?:src\\/stories(?:\\/(?!\\.)(?:(?:(?!(?:^|\\/)\\.).)*?)\\/|\\/|$)(?!\\.)(?=.)[^/]*?\\.(mdx|stories\\.(?!\\.{0,1}(?:\\/|$))(?=.)[^/]*?))$"}];
+      window.DOCS_OPTIONS = {"defaultName":"Docs","autodocs":true};
+      window.TAGS_OPTIONS = {"dev-only":{"excludeFromDocsStories":true},"docs-only":{"excludeFromSidebar":true},"test-only":{"excludeFromSidebar":true,"excludeFromDocsStories":true}};
+
+      
+
+      // We do this so that "module && module.hot" etc. in Storybook source code
+      // doesn't fail (it will simply be disabled)
+      window.module = undefined;
+      window.global = window;
+    </script>
+    <base target="_parent">
+
+<style>
+  /* While we aren't showing the main block yet, but still preparing, we want everything the user
+     has rendered, which may or may not be in #storybook-root, to be display none */
+  .sb-show-preparing-story:not(.sb-show-main) > :not(.sb-preparing-story) {
+    display: none;
+  }
+
+  .sb-show-preparing-docs:not(.sb-show-main) > :not(.sb-preparing-docs) {
+    display: none;
+  }
+
+  /* Hide our own blocks when we aren't supposed to be showing them */
+  :not(.sb-show-preparing-story) > .sb-preparing-story,
+  :not(.sb-show-preparing-docs) > .sb-preparing-docs,
+  :not(.sb-show-nopreview) > .sb-nopreview,
+  :not(.sb-show-errordisplay) > .sb-errordisplay {
+    display: none;
+  }
+
+  .sb-show-main.sb-main-centered {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  .sb-show-main.sb-main-centered #storybook-root {
+    box-sizing: border-box;
+    margin: auto;
+    padding: 1rem;
+    max-height: 100%;
+    /* Hack for centering correctly in IE11 */
+  }
+
+  /* Vertical centering fix for IE11 */
+  @media screen and (-ms-high-contrast: none), (-ms-high-contrast: active) {
+    .sb-show-main.sb-main-centered:after {
+      content: '';
+      min-height: inherit;
+      font-size: 0;
+    }
+  }
+
+  .sb-show-main.sb-main-fullscreen {
+    margin: 0;
+    padding: 0;
+    display: block;
+  }
+
+  .sb-show-main.sb-main-padded {
+    margin: 0;
+    padding: 1rem;
+    display: block;
+    box-sizing: border-box;
+  }
+
+  .sb-wrapper {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+
+    padding: 40px;
+    font-family:
+      'Nunito Sans',
+      -apple-system,
+      '.SFNSText-Regular',
+      'San Francisco',
+      BlinkMacSystemFont,
+      'Segoe UI',
+      'Helvetica Neue',
+      Helvetica,
+      Arial,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: auto;
+  }
+
+  @media (max-width: 700px) {
+    .sb-wrapper {
+      padding: 20px;
+    }
+  }
+
+  @media (max-width: 500px) {
+    .sb-wrapper {
+      padding: 10px;
+    }
+  }
+
+  .sb-heading {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    margin: 10px 0;
+    padding-right: 25px;
+  }
+
+  .sb-nopreview {
+    display: flex;
+    align-content: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
+
+  .sb-nopreview_main {
+    margin: auto;
+    padding: 30px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.03);
+  }
+
+  .sb-nopreview_heading {
+    text-align: center;
+  }
+
+  .sb-errordisplay {
+    background: #f6f9fc;
+    color: black;
+    z-index: 999999;
+    width: 100vw;
+    min-height: 100vh;
+    box-sizing: border-box;
+
+    & ol {
+      padding-left: 18px;
+      margin: 0;
+    }
+
+    & h1 {
+      font-family: Nunito Sans;
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 30px;
+      font-weight: normal;
+      margin: 0;
+
+      &::before {
+        content: '';
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        background: #ff4400;
+        border-radius: 50%;
+        margin-right: 8px;
+      }
+    }
+
+    & p,
+    & ol {
+      font-family: Nunito Sans;
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 19px;
+      margin: 0;
+    }
+
+    & li + li {
+      margin: 0;
+      padding: 0;
+      padding-top: 12px;
+    }
+
+    & a {
+      color: currentColor;
+    }
+  }
+
+  .sb-errordisplay_main {
+    margin: auto;
+    padding: 24px;
+    display: flex;
+    box-sizing: border-box;
+
+    flex-direction: column;
+    min-height: 100%;
+    width: 100%;
+    border-radius: 6px;
+    background: white;
+    border: 1px solid #ff0000;
+    box-shadow: 0 0 64px rgba(0, 0, 0, 0.1);
+    gap: 24px;
+  }
+
+  .sb-errordisplay_code {
+    padding: 10px;
+    flex: 1;
+    background: #242424;
+    color: #c6c6c6;
+    box-sizing: border-box;
+
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 19px;
+    border-radius: 4px;
+
+    font-family: 'Operator Mono', 'Fira Code Retina', 'Fira Code', 'FiraCode-Retina', 'Andale Mono',
+      'Lucida Console', Consolas, Monaco, monospace;
+    margin: 0;
+    overflow: auto;
+  }
+
+  .sb-errordisplay pre {
+    white-space: pre-wrap;
+    white-space: revert;
+  }
+
+  @-webkit-keyframes sb-rotate360 {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes sb-rotate360 {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @-webkit-keyframes sb-glow {
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes sb-glow {
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.4;
+    }
+  }
+
+  /* We display the preparing loaders *over* the rendering story */
+  .sb-preparing-story,
+  .sb-preparing-docs {
+    background-color: white;
+    /* Maximum possible z-index. It would be better to use stacking contexts to ensure it's always
+    on top, but this isn't possible as it would require making CSS changes that could affect user code */
+    z-index: 2147483647;
+  }
+
+  .sb-loader {
+    -webkit-animation: sb-rotate360 0.7s linear infinite;
+    animation: sb-rotate360 0.7s linear infinite;
+    border-color: rgba(97, 97, 97, 0.29);
+    border-radius: 50%;
+    border-style: solid;
+    border-top-color: #646464;
+    border-width: 2px;
+    display: inline-block;
+    height: 32px;
+    left: 50%;
+    margin-left: -16px;
+    margin-top: -16px;
+    mix-blend-mode: difference;
+    overflow: hidden;
+    position: absolute;
+    top: 50%;
+    transition: all 200ms ease-out;
+    vertical-align: top;
+    width: 32px;
+    z-index: 4;
+  }
+
+  .sb-previewBlock {
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: 4px;
+    box-shadow: rgba(0, 0, 0, 0.1) 0 1px 3px 0;
+    margin: 25px auto 40px;
+    max-width: 600px;
+  }
+
+  .sb-previewBlock_header {
+    align-items: center;
+    box-shadow: rgba(0, 0, 0, 0.1) 0 -1px 0 0 inset;
+    display: flex;
+    gap: 14px;
+    height: 40px;
+    padding: 0 12px;
+  }
+
+  .sb-previewBlock_icon {
+    -webkit-animation: sb-glow 1.5s ease-in-out infinite;
+    animation: sb-glow 1.5s ease-in-out infinite;
+    background: #e6e6e6;
+    height: 14px;
+    width: 14px;
+  }
+
+  .sb-previewBlock_icon:last-child {
+    margin-left: auto;
+  }
+
+  .sb-previewBlock_body {
+    -webkit-animation: sb-glow 1.5s ease-in-out infinite;
+    animation: sb-glow 1.5s ease-in-out infinite;
+    height: 182px;
+    position: relative;
+  }
+
+  .sb-argstableBlock {
+    border-collapse: collapse;
+    border-spacing: 0;
+    font-size: 13px;
+    line-height: 20px;
+    margin: 25px auto 40px;
+    max-width: 600px;
+    text-align: left;
+    width: 100%;
+  }
+
+  .sb-argstableBlock th:first-of-type,
+  .sb-argstableBlock td:first-of-type {
+    padding-left: 20px;
+  }
+
+  .sb-argstableBlock th:nth-of-type(2),
+  .sb-argstableBlock td:nth-of-type(2) {
+    width: 35%;
+  }
+
+  .sb-argstableBlock th:nth-of-type(3),
+  .sb-argstableBlock td:nth-of-type(3) {
+    width: 15%;
+  }
+
+  .sb-argstableBlock th:last-of-type,
+  .sb-argstableBlock td:last-of-type {
+    width: 25%;
+    padding-right: 20px;
+  }
+
+  .sb-argstableBlock th span,
+  .sb-argstableBlock td span {
+    -webkit-animation: sb-glow 1.5s ease-in-out infinite;
+    animation: sb-glow 1.5s ease-in-out infinite;
+    background-color: rgba(0, 0, 0, 0.1);
+    border-radius: 0;
+    box-shadow: none;
+    color: transparent;
+  }
+
+  .sb-argstableBlock th {
+    padding: 10px 15px;
+  }
+
+  .sb-argstableBlock-body {
+    border-radius: 4px;
+    box-shadow:
+      rgba(0, 0, 0, 0.1) 0 1px 3px 1px,
+      rgba(0, 0, 0, 0.065) 0 0 0 1px;
+  }
+
+  .sb-argstableBlock-body tr {
+    background: transparent;
+    overflow: hidden;
+  }
+
+  .sb-argstableBlock-body tr:not(:first-child) {
+    border-top: 1px solid #e6e6e6;
+  }
+
+  .sb-argstableBlock-body tr:first-child td:first-child {
+    border-top-left-radius: 4px;
+  }
+
+  .sb-argstableBlock-body tr:first-child td:last-child {
+    border-top-right-radius: 4px;
+  }
+
+  .sb-argstableBlock-body tr:last-child td:first-child {
+    border-bottom-left-radius: 4px;
+  }
+
+  .sb-argstableBlock-body tr:last-child td:last-child {
+    border-bottom-right-radius: 4px;
+  }
+
+  .sb-argstableBlock-body td {
+    background: #fff;
+    padding-bottom: 10px;
+    padding-top: 10px;
+    vertical-align: top;
+  }
+
+  .sb-argstableBlock-body td:not(:first-of-type) {
+    padding-left: 15px;
+    padding-right: 15px;
+  }
+
+  .sb-argstableBlock-body button {
+    -webkit-animation: sb-glow 1.5s ease-in-out infinite;
+    animation: sb-glow 1.5s ease-in-out infinite;
+    background-color: rgba(0, 0, 0, 0.1);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: transparent;
+    display: inline;
+    font-size: 12px;
+    line-height: 1;
+    padding: 10px 16px;
+  }
+
+  .sb-argstableBlock-summary {
+    margin-top: 4px;
+  }
+
+  .sb-argstableBlock-code {
+    margin-right: 4px;
+    margin-bottom: 4px;
+    padding: 2px 5px;
+  }
+</style>
+
+<script>
+  /* globals window */
+  /* eslint-disable no-underscore-dangle */
+  try {
+    if (window.top !== window) {
+      window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = window.top.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+      window.__VUE_DEVTOOLS_GLOBAL_HOOK__ = window.top.__VUE_DEVTOOLS_GLOBAL_HOOK__;
+      window.top.__VUE_DEVTOOLS_CONTEXT__ = window.document;
+    }
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('unable to connect to top frame for connecting dev tools');
+  }
+</script>
+<script>
+  window.global = window;
+</script>
+    <script type="module" crossorigin="" src="./assets/iframe-d03f20d9.js?v=d8d7a13"></script>
+  <link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/entry-preview-da4a4462.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-ae6f3512.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/spread-8a54911c.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/_commonjsHelpers-de833af9.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-356e4a49.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/entry-preview-docs-90752297.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-65ec3394.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/preview-9cbeee46.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/preview-a967b5ae.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/preview-e7da50fd.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-8d1e987c.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/preview-2b757298.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-3f41c45d.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/jsx-runtime-15806eb5.js"><link rel="stylesheet" href="https://ui.kws3.media/v4/assets/preview-cb88adad.css"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/TimePicker-2d31a7ee.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-0b532f45.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/version-fd7ab27b.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/TimePicker.stories-0b4a4664.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/RadialChart-ccd68622.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-4339844e.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-ce0c298e.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-8cc5c1ab.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-af29543d.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-5da554f5.js"><link rel="stylesheet" href="https://ui.kws3.media/v4/assets/RadialChart-6d0396a2.css"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/frameworkTypes-6fa5738f.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/DocsRenderer-PKQXORMH-36a6cfba.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/iframe-d03f20d9.js"><link rel="modulepreload" as="script" crossorigin="" href="https://ui.kws3.media/v4/assets/index-d615166a.js"><style data-emotion="css" data-s="">.css-k7lbue{background:#FFFFFF;display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-box-pack:center;-ms-flex-pack:center;-webkit-justify-content:center;justify-content:center;padding:4rem 20px;min-height:100vh;box-sizing:border-box;gap:3rem;}</style><style data-emotion="css" data-s="">@media (min-width: 600px){}</style><style data-emotion="css" data-s="">.css-qa4clq{max-width:1000px;width:100%;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(a:not(.sb-anchor, .sb-unstyled, .sb-unstyled a)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:inherit;margin:0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;line-height:24px;color:#029CFD;-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(a:not(.sb-anchor, .sb-unstyled, .sb-unstyled a)).absent{color:#cc0000;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(a:not(.sb-anchor, .sb-unstyled, .sb-unstyled a)).anchor{display:block;padding-left:30px;margin-left:-30px;cursor:pointer;position:absolute;top:0;left:0;bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(blockquote:not(.sb-anchor, .sb-unstyled, .sb-unstyled blockquote)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:16px 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;border-left:4px solid #D9E8F2;padding:0 15px;color:#5C6870;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(blockquote:not(.sb-anchor, .sb-unstyled, .sb-unstyled blockquote))>:first-of-type{margin-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(blockquote:not(.sb-anchor, .sb-unstyled, .sb-unstyled blockquote))>:last-child{margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(div:not(.sb-anchor, .sb-unstyled, .sb-unstyled div)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:16px 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dt{font-size:14px;font-weight:bold;font-style:italic;padding:0;margin:16px 0 4px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dt:first-of-type{padding:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dt>:first-of-type{margin-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dt>:last-child{margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dd{margin:0 0 16px;padding:0 15px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dd>:first-of-type{margin-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(dl:not(.sb-anchor, .sb-unstyled, .sb-unstyled dl)) dd>:last-child{margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h1:not(.sb-anchor, .sb-unstyled, .sb-unstyled h1)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:32px;margin:20px 0 8px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;cursor:text;position:relative;color:#2E3438;font-weight:700;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h1:not(.sb-anchor, .sb-unstyled, .sb-unstyled h1)):first-of-type{margin-top:0;padding-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h1:not(.sb-anchor, .sb-unstyled, .sb-unstyled h1)):hover a.anchor{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h1:not(.sb-anchor, .sb-unstyled, .sb-unstyled h1)) code{font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h2:not(.sb-anchor, .sb-unstyled, .sb-unstyled h2)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:24px;margin:20px 0 8px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;cursor:text;position:relative;color:#2E3438;padding-bottom:4px;border-bottom:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h2:not(.sb-anchor, .sb-unstyled, .sb-unstyled h2)):first-of-type{margin-top:0;padding-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h2:not(.sb-anchor, .sb-unstyled, .sb-unstyled h2)):hover a.anchor{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h2:not(.sb-anchor, .sb-unstyled, .sb-unstyled h2)) code{font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h3:not(.sb-anchor, .sb-unstyled, .sb-unstyled h3)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:20px;margin:20px 0 8px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;cursor:text;position:relative;color:#2E3438;font-weight:700;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h3:not(.sb-anchor, .sb-unstyled, .sb-unstyled h3)):first-of-type{margin-top:0;padding-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h3:not(.sb-anchor, .sb-unstyled, .sb-unstyled h3)):hover a.anchor{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h3:not(.sb-anchor, .sb-unstyled, .sb-unstyled h3)) code{font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h4:not(.sb-anchor, .sb-unstyled, .sb-unstyled h4)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:20px 0 8px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;cursor:text;position:relative;color:#2E3438;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h4:not(.sb-anchor, .sb-unstyled, .sb-unstyled h4)):first-of-type{margin-top:0;padding-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h4:not(.sb-anchor, .sb-unstyled, .sb-unstyled h4)):hover a.anchor{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h4:not(.sb-anchor, .sb-unstyled, .sb-unstyled h4)) code{font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h5:not(.sb-anchor, .sb-unstyled, .sb-unstyled h5)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:14px;margin:20px 0 8px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;cursor:text;position:relative;color:#2E3438;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h5:not(.sb-anchor, .sb-unstyled, .sb-unstyled h5)):first-of-type{margin-top:0;padding-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h5:not(.sb-anchor, .sb-unstyled, .sb-unstyled h5)):hover a.anchor{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h5:not(.sb-anchor, .sb-unstyled, .sb-unstyled h5)) code{font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h6:not(.sb-anchor, .sb-unstyled, .sb-unstyled h6)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:14px;margin:20px 0 8px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding:0;cursor:text;position:relative;color:#5C6870;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h6:not(.sb-anchor, .sb-unstyled, .sb-unstyled h6)):first-of-type{margin-top:0;padding-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h6:not(.sb-anchor, .sb-unstyled, .sb-unstyled h6)):hover a.anchor{-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(h6:not(.sb-anchor, .sb-unstyled, .sb-unstyled h6)) code{font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(hr:not(.sb-anchor, .sb-unstyled, .sb-unstyled hr)){border:0 none;border-top:1px solid hsla(203, 50%, 30%, 0.15);height:4px;padding:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(img:not(.sb-anchor, .sb-unstyled, .sb-unstyled img)){max-width:100%;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(li:not(.sb-anchor, .sb-unstyled, .sb-unstyled li)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:14px;margin:0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;color:#2E3438;line-height:24px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(li:not(.sb-anchor, .sb-unstyled, .sb-unstyled li))+li{margin-top:.25em;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(li:not(.sb-anchor, .sb-unstyled, .sb-unstyled li)) ul,.css-qa4clq :where(li:not(.sb-anchor, .sb-unstyled, .sb-unstyled li)) ol{margin-top:.25em;margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(li:not(.sb-anchor, .sb-unstyled, .sb-unstyled li)) code{line-height:1;margin:0 2px;padding:3px 5px;white-space:nowrap;border-radius:3px;font-size:13px;border:1px solid #ECF4F9;color:rgba(46,52,56,0.9);background-color:#F7FAFC;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(ol:not(.sb-anchor, .sb-unstyled, .sb-unstyled ol)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:16px 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding-left:30px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(ol:not(.sb-anchor, .sb-unstyled, .sb-unstyled ol)) :first-of-type{margin-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(ol:not(.sb-anchor, .sb-unstyled, .sb-unstyled ol)) :last-child{margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(p:not(.sb-anchor, .sb-unstyled, .sb-unstyled p)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:14px;margin:16px 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;line-height:24px;color:#2E3438;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(p:not(.sb-anchor, .sb-unstyled, .sb-unstyled p)) code{line-height:1;margin:0 2px;padding:3px 5px;white-space:nowrap;border-radius:3px;font-size:13px;border:1px solid #ECF4F9;color:rgba(46,52,56,0.9);background-color:#F7FAFC;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)){font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;font-size:16px;margin:1rem 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;line-height:18px;padding:11px 1rem;white-space:pre-wrap;color:inherit;border-radius:3px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)):not(.prismjs){background:transparent;border:none;border-radius:0;padding:0;margin:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)) pre,.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)).prismjs{padding:15px;margin:0;white-space:pre-wrap;color:inherit;font-size:13px;line-height:19px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)) pre code,.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)).prismjs code{color:inherit;font-size:inherit;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)) code{white-space:pre;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)) code,.css-qa4clq :where(pre:not(.sb-anchor, .sb-unstyled, .sb-unstyled pre)) tt{border:none;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).frame{display:block;overflow:hidden;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).frame>span{border:1px solid #D9E8F2;display:block;float:left;overflow:hidden;margin:13px 0 0;padding:7px;width:auto;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).frame span img{display:block;float:left;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).frame span span{clear:both;color:#2E3438;display:block;padding:5px 0 0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).align-center{display:block;overflow:hidden;clear:both;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).align-center>span{display:block;overflow:hidden;margin:13px auto 0;text-align:center;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).align-center span img{margin:0 auto;text-align:center;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).align-right{display:block;overflow:hidden;clear:both;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).align-right>span{display:block;overflow:hidden;margin:13px 0 0;text-align:right;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).align-right span img{margin:0;text-align:right;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).float-left{display:block;margin-right:13px;overflow:hidden;float:left;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).float-left span{margin:13px 0 0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).float-right{display:block;margin-left:13px;overflow:hidden;float:right;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(span:not(.sb-anchor, .sb-unstyled, .sb-unstyled span)).float-right>span{display:block;overflow:hidden;margin:13px auto 0;text-align:right;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:14px;margin:16px 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;line-height:24px;padding:0;border-collapse:collapse;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr{border-top:1px solid hsla(203, 50%, 30%, 0.15);margin:0;padding:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr:nth-of-type(2n){background-color:#F7FAFC;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr th{font-weight:bold;color:#2E3438;border:1px solid hsla(203, 50%, 30%, 0.15);margin:0;padding:6px 13px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr td{border:1px solid hsla(203, 50%, 30%, 0.15);color:#2E3438;margin:0;padding:6px 13px;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr th :first-of-type,.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr td :first-of-type{margin-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr th :last-child,.css-qa4clq :where(table:not(.sb-anchor, .sb-unstyled, .sb-unstyled table)) tr td :last-child{margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(ul:not(.sb-anchor, .sb-unstyled, .sb-unstyled ul)){font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:16px 0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;padding-left:30px;list-style:disc;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(ul:not(.sb-anchor, .sb-unstyled, .sb-unstyled ul)) :first-of-type{margin-top:0;}</style><style data-emotion="css" data-s="">.css-qa4clq :where(ul:not(.sb-anchor, .sb-unstyled, .sb-unstyled ul)) :last-child{margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-ajfpqr{font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;font-size:inherit;line-height:24px;color:#029CFD;-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-ajfpqr.absent{color:#cc0000;}</style><style data-emotion="css" data-s="">.css-ajfpqr.anchor{display:block;padding-left:30px;margin-left:-30px;cursor:pointer;position:absolute;top:0;left:0;bottom:0;}</style><style data-emotion="css" data-s="">.css-wzniqs{}</style><style data-emotion="css" data-s="">.css-wzniqs svg{position:relative;top:-0.1em;visibility:hidden;}</style><style data-emotion="css" data-s="">.css-wzniqs:hover svg{visibility:visible;}</style><style data-emotion="css" data-s="">.css-1ofkq6d{float:left;line-height:inherit;padding-right:10px;margin-left:-24px;color:inherit;}</style><style data-emotion="css" data-s="">.css-s230ta{position:relative;overflow:hidden;margin:25px 0 40px;border-radius:4px;background:#FFFFFF;box-shadow:rgba(0, 0, 0, 0.10) 0 1px 3px 0;border:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">h3+.css-s230ta{margin-top:16px;}</style><style data-emotion="css" data-s="">.css-kdwx3d{overflow:hidden;position:relative;}</style><style data-emotion="css" data-s="">.css-1qq744x{display:block;position:relative;-webkit-box-flex-wrap:wrap;-webkit-flex-wrap:wrap;-ms-flex-wrap:wrap;flex-wrap:wrap;overflow:auto;-webkit-flex-direction:column;-ms-flex-direction:column;flex-direction:column;padding:30px 20px;display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-box-pack:center;-ms-flex-pack:center;-webkit-justify-content:center;justify-content:center;justify-items:center;-webkit-align-content:center;-ms-flex-line-pack:center;align-content:center;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;}</style><style data-emotion="css" data-s="">.css-1qq744x .innerZoomElementWrapper>*{width:calc(100% - 20px);display:block;}</style><style data-emotion="css" data-s="">.css-1qq744x .innerZoomElementWrapper>*{width:auto;border:10px solid transparent!important;}</style><style data-emotion="css" data-s="">.css-uclvbu{height:auto;transform-origin:top left;-webkit-transform:scale(1);-moz-transform:scale(1);-ms-transform:scale(1);transform:scale(1);}</style><style data-emotion="css" data-s="">.css-cfvyep{border-radius:50%;cursor:progress;display:inline-block;overflow:hidden;position:absolute;-webkit-transition:all 200ms ease-out;transition:all 200ms ease-out;vertical-align:top;top:50%;left:50%;margin-top:-16px;margin-left:-16px;height:32px;width:32px;z-index:4;border-width:2px;border-style:solid;border-color:rgba(97, 97, 97, 0.29);border-top-color:rgb(100,100,100);-webkit-animation:animation-u07e3c 0.7s linear infinite;animation:animation-u07e3c 0.7s linear infinite;mix-blend-mode:difference;}</style><style data-emotion="css" data-s="">@-webkit-keyframes animation-u07e3c{from{-webkit-transform:rotate(0deg);-moz-transform:rotate(0deg);-ms-transform:rotate(0deg);transform:rotate(0deg);}to{-webkit-transform:rotate(360deg);-moz-transform:rotate(360deg);-ms-transform:rotate(360deg);transform:rotate(360deg);}}</style><style data-emotion="css" data-s="">@keyframes animation-u07e3c{from{-webkit-transform:rotate(0deg);-moz-transform:rotate(0deg);-ms-transform:rotate(0deg);transform:rotate(0deg);}to{-webkit-transform:rotate(360deg);-moz-transform:rotate(360deg);-ms-transform:rotate(360deg);transform:rotate(360deg);}}</style><style data-emotion="css" data-s="">.css-11xgcgt{position:absolute;bottom:0;right:0;max-width:100%;display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;background:#FFFFFF;z-index:1;}</style><style data-emotion="css" data-s="">.css-1fdphfk{margin:0;border:0 none;padding:4px 10px;cursor:pointer;display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;color:#2E3438;background:#FFFFFF;font-size:12px;line-height:16px;font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;border-top:1px solid hsla(203, 50%, 30%, 0.15);border-left:1px solid hsla(203, 50%, 30%, 0.15);margin-left:-1px;border-radius:4px 0 0 0;}</style><style data-emotion="css" data-s="">.css-1fdphfk:not(:last-child){border-right:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-1fdphfk+*{border-left:1px solid hsla(203, 50%, 30%, 0.15);border-radius:0;}</style><style data-emotion="css" data-s="">.css-1fdphfk:focus{box-shadow:#029CFD 0 -3px 0 0 inset;outline:0 none;}</style><style data-emotion="css" data-s="">.css-14m39zm{font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:16px;margin:0;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:rgba(0, 0, 0, 0);-webkit-overflow-scrolling:touch;}</style><style data-emotion="css" data-s="">.css-v2ifgj{}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj{border-spacing:0;color:#2E3438;font-size:13px;line-height:20px;text-align:left;width:100%;margin-top:25px;margin-bottom:40px;margin-left:1px;margin-right:1px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj td,.css-v2ifgj.css-v2ifgj th{padding:0;border:none;vertical-align:top;text-overflow:ellipsis;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj thead th:first-of-type,.css-v2ifgj.css-v2ifgj td:first-of-type{width:25%;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj th:first-of-type,.css-v2ifgj.css-v2ifgj td:first-of-type{padding-left:20px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj th:nth-of-type(2),.css-v2ifgj.css-v2ifgj td:nth-of-type(2){width:35%;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj td:nth-of-type(3){width:15%;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj th:last-of-type,.css-v2ifgj.css-v2ifgj td:last-of-type{padding-right:20px;width:25%;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj th{color:rgba(46,52,56,0.75);padding-top:10px;padding-bottom:10px;padding-left:15px;padding-right:15px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj td{padding-top:10px;padding-bottom:10px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj td:not(:first-of-type){padding-left:15px;padding-right:15px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj td:last-of-type{padding-right:20px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody{-webkit-filter:drop-shadow(0px 1px 3px rgba(0, 0, 0, 0.10));filter:drop-shadow(0px 1px 3px rgba(0, 0, 0, 0.10));}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr>*{background:#FFFFFF;border-top:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr:first-of-type>*{border-block-start:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr:last-of-type>*{border-block-end:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr>*:first-of-type{border-inline-start:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr>*:last-of-type{border-inline-end:1px solid hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr:first-of-type>td:first-of-type{border-top-left-radius:4px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr:first-of-type>td:last-of-type{border-top-right-radius:4px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr:last-of-type>td:first-of-type{border-bottom-left-radius:4px;}</style><style data-emotion="css" data-s="">.css-v2ifgj.css-v2ifgj tbody >tr:last-of-type>td:last-of-type{border-bottom-right-radius:4px;}</style><style data-emotion="css" data-s="">.css-gg4vpm{display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-box-pack:justify;-webkit-justify-content:space-between;justify-content:space-between;}</style><style data-emotion="css" data-s="">.css-ne33wo{margin:-4px -12px -4px 0;}</style><style data-emotion="css" data-s="">.css-1cu29rp{border:0;cursor:pointer;display:-webkit-inline-box;display:-webkit-inline-flex;display:-ms-inline-flexbox;display:inline-flex;gap:6px;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;-webkit-box-pack:center;-ms-flex-pack:center;-webkit-justify-content:center;justify-content:center;overflow:hidden;padding:0 7px;height:28px;position:relative;text-align:center;-webkit-text-decoration:none;text-decoration:none;transition-property:background,box-shadow;transition-duration:150ms;transition-timing-function:ease-out;vertical-align:top;white-space:nowrap;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;opacity:1;margin:0;font-size:12px;font-weight:700;line-height:1;background:transparent;color:#73828C;box-shadow:none;border-radius:4px;-webkit-flex-shrink:0;-ms-flex-negative:0;flex-shrink:0;margin:-4px -12px -4px 0;}</style><style data-emotion="css" data-s="">.sb-bar .css-1cu29rp{background:transparent;color:#73828C;}</style><style data-emotion="css" data-s="">.sb-bar .css-1cu29rp:hover{color:#029CFD;background:rgba(2,156,253,0.14);}</style><style data-emotion="css" data-s="">.sb-bar .css-1cu29rp:active{color:#029CFD;background:rgba(2,156,253,0.1);}</style><style data-emotion="css" data-s="">.sb-bar .css-1cu29rp:focus{box-shadow:rgba(2,156,253,1) 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-1cu29rp:hover{color:#029CFD;background:rgba(2,156,253,0.14);}</style><style data-emotion="css" data-s="">.css-1cu29rp:active{color:#029CFD;background:rgba(2,156,253,0.1);}</style><style data-emotion="css" data-s="">.css-1cu29rp:focus{box-shadow:rgba(2,156,253,1) 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-1cu29rp >svg{}</style><style data-emotion="css" data-s="">.css-1oi7qoy{}</style><style data-emotion="css" data-s="">.css-1oi7qoy:hover>td{background-color:#f8fafd!important;box-shadow:#ECF4F9 0 - 1px 0 0 inset;cursor:row-resize;}</style><style data-emotion="css" data-s="">.css-1ikjjm3{position:relative;letter-spacing:0.35em;text-transform:uppercase;font-weight:700;font-size:11px;color:rgba(46,52,56,0.6);background:#F6F9FC!important;}</style><style data-emotion="css" data-s="">.css-1ikjjm3~td{background:#F6F9FC!important;}</style><style data-emotion="css" data-s="">.css-d474as{background:none;border:none;padding:0;font:inherit;position:absolute;top:0;bottom:0;left:0;right:0;height:100%;width:100%;color:transparent;cursor:row-resize!important;}</style><style data-emotion="css" data-s="">.css-s7utv5{display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;line-height:20px;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;}</style><style data-emotion="css" data-s="">.css-1hubczq{margin-right:8px;margin-left:-10px;margin-top:-2px;height:12px;width:12px;color:rgba(46,52,56,0.75);border:none;display:inline-block;}</style><style data-emotion="css" data-s="">.css-79elbk{position:relative;}</style><style data-emotion="css" data-s="">.css-4lbn0a{padding-left:20px!important;}</style><style data-emotion="css" data-s="">.css-in3yi3{font-weight:bold;}</style><style data-emotion="css" data-s="">.css-18pz2h2{}</style><style data-emotion="css" data-s="">.css-18pz2h2.css-18pz2h2{}</style><style data-emotion="css" data-s="">.css-18pz2h2.css-18pz2h2 p{margin:0 0 10px 0;}</style><style data-emotion="css" data-s="">.css-18pz2h2.css-18pz2h2 a{color:#029CFD;}</style><style data-emotion="css" data-s="">.css-18pz2h2 code{line-height:1;margin:0 2px;padding:3px 5px;white-space:nowrap;border-radius:3px;font-size:12px;border:1px solid #ECF4F9;color:rgba(46,52,56,0.9);background-color:#F7FAFC;font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;}</style><style data-emotion="css" data-s="">.css-18pz2h2 code{margin:0;display:inline-block;}</style><style data-emotion="css" data-s="">.css-18pz2h2 pre>code{white-space:pre-wrap;}</style><style data-emotion="css" data-s="">.css-1ije3e2{color:rgba(46,52,56,0.9);margin-top:4px;}</style><style data-emotion="css" data-s="">.css-13nzt7e{display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-flex-direction:row;-ms-flex-direction:row;flex-direction:row;-webkit-box-flex-wrap:wrap;-webkit-flex-wrap:wrap;-ms-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-items:flex-start;-webkit-box-align:flex-start;-ms-flex-align:flex-start;align-items:flex-start;margin-bottom:-4px;min-width:100px;}</style><style data-emotion="css" data-s="">.css-o1d7ko{line-height:1;margin:0 2px;padding:3px 5px;white-space:nowrap;border-radius:3px;font-size:13px;border:1px solid #ECF4F9;color:rgba(46,52,56,0.9);background-color:#F7FAFC;-webkit-flex:0 0 auto;-ms-flex:0 0 auto;flex:0 0 auto;font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;font-size:12px;word-break:break-word;white-space:normal;max-width:100%;margin:0;margin-right:4px;margin-bottom:4px;padding-top:2px;padding-bottom:2px;line-height:13px;}</style><style data-emotion="css" data-s="">.css-k008qs{display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;}</style><style data-emotion="css" data-s="">.css-7mc623{-webkit-appearance:none;-moz-appearance:none;-ms-appearance:none;appearance:none;border:0 none;box-sizing:border-box;display:block;margin:0;background:#FFFFFF;padding:6px 10px;font-size:13px;position:relative;-webkit-transition:box-shadow 200ms ease-out,opacity 200ms ease-out;transition:box-shadow 200ms ease-out,opacity 200ms ease-out;color:#2E3438;box-shadow:hsla(203, 50%, 30%, 0.15) 0 0 0 1px inset;border-radius:4px;line-height:20px;height:32px;-webkit-flex:1;-ms-flex:1;flex:1;text-align:left;overflow:visible;max-height:400px;}</style><style data-emotion="css" data-s="">.css-7mc623[type="file"]{height:auto;}</style><style data-emotion="css" data-s="">.css-7mc623:focus{box-shadow:#029CFD 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-7mc623[disabled]{cursor:not-allowed;opacity:0.5;}</style><style data-emotion="css" data-s="">.css-7mc623:-webkit-autofill{-webkit-box-shadow:0 0 0 3em #FFFFFF inset;}</style><style data-emotion="css" data-s="">.css-7mc623::-webkit-input-placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-7mc623::-moz-placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-7mc623:-ms-input-placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-7mc623::placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-177r6r9{line-height:18px;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;margin-bottom:8px;display:inline-block;position:relative;white-space:nowrap;background:#ECF4F9;border-radius:3em;padding:1px;}</style><style data-emotion="css" data-s="">.css-177r6r9[aria-disabled="true"]{opacity:0.5;}</style><style data-emotion="css" data-s="">.css-177r6r9[aria-disabled="true"] input{cursor:not-allowed;}</style><style data-emotion="css" data-s="">.css-177r6r9 input{-webkit-appearance:none;-moz-appearance:none;-ms-appearance:none;appearance:none;width:100%;height:100%;position:absolute;left:0;top:0;margin:0;padding:0;border:none;background:transparent;cursor:pointer;border-radius:3em;}</style><style data-emotion="css" data-s="">.css-177r6r9 input:focus{outline:none;box-shadow:#029CFD 0 0 0 1px inset!important;}</style><style data-emotion="css" data-s="">.css-177r6r9 span{text-align:center;font-size:12px;font-weight:700;line-height:1;cursor:pointer;display:inline-block;padding:7px 15px;-webkit-transition:all 100ms ease-out;transition:all 100ms ease-out;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;border-radius:3em;color:rgba(46,52,56,0.5);background:transparent;}</style><style data-emotion="css" data-s="">.css-177r6r9 span:hover{box-shadow:rgba(38,85,115,0.45) 0 0 0 1px inset;}</style><style data-emotion="css" data-s="">.css-177r6r9 span:active{box-shadow:rgba(38,85,115,0.2) 0 0 0 2px inset;color:#265573;}</style><style data-emotion="css" data-s="">.css-177r6r9 span:first-of-type{padding-right:8px;}</style><style data-emotion="css" data-s="">.css-177r6r9 span:last-of-type{padding-left:8px;}</style><style data-emotion="css" data-s="">.css-177r6r9 input:checked~span:last-of-type,.css-177r6r9 input:not(:checked)~span:first-of-type{background:#FFFFFF;box-shadow:rgba(38,85,115,0.25) 0 0 2px;color:#2E3438;padding:7px 15px;}</style><style data-emotion="css" data-s="">.css-bzpine{position:relative;display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;}</style><style data-emotion="css" data-s="">.css-bzpine[aria-readonly="true"]{opacity:0.5;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-tree{margin-left:1rem;font-size:13px;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-value-node,.css-bzpine .rejt-object-node>.rejt-collapsed,.css-bzpine .rejt-array-node>.rejt-collapsed,.css-bzpine .rejt-object-node>.rejt-not-collapsed,.css-bzpine .rejt-array-node>.rejt-not-collapsed{}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-value-node>svg,.css-bzpine .rejt-object-node>.rejt-collapsed>svg,.css-bzpine .rejt-array-node>.rejt-collapsed>svg,.css-bzpine .rejt-object-node>.rejt-not-collapsed>svg,.css-bzpine .rejt-array-node>.rejt-not-collapsed>svg{opacity:0;-webkit-transition:opacity 0.2s;transition:opacity 0.2s;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-value-node:hover,.css-bzpine .rejt-object-node:hover>.rejt-collapsed,.css-bzpine .rejt-array-node:hover>.rejt-collapsed,.css-bzpine .rejt-object-node:hover>.rejt-not-collapsed,.css-bzpine .rejt-array-node:hover>.rejt-not-collapsed{}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-value-node:hover>svg,.css-bzpine .rejt-object-node:hover>.rejt-collapsed>svg,.css-bzpine .rejt-array-node:hover>.rejt-collapsed>svg,.css-bzpine .rejt-object-node:hover>.rejt-not-collapsed>svg,.css-bzpine .rejt-array-node:hover>.rejt-not-collapsed>svg{opacity:1;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-edit-form button{display:none;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-add-form{margin-left:10px;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-add-value-node{display:-webkit-inline-box;display:-webkit-inline-flex;display:-ms-inline-flexbox;display:inline-flex;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-name{line-height:22px;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-not-collapsed-delimiter{line-height:22px;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-plus-menu{margin-left:5px;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-object-node>span>*,.css-bzpine .rejt-array-node>span>*{position:relative;z-index:2;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-object-node,.css-bzpine .rejt-array-node{position:relative;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-object-node>span:first-of-type::after,.css-bzpine .rejt-array-node>span:first-of-type::after,.css-bzpine .rejt-collapsed::before,.css-bzpine .rejt-not-collapsed::before{content:"";position:absolute;top:0;display:block;width:100%;margin-left:-1rem;padding:0 4px 0 1rem;height:22px;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-collapsed::before,.css-bzpine .rejt-not-collapsed::before{z-index:1;background:transparent;border-radius:4px;-webkit-transition:background 0.2s;transition:background 0.2s;pointer-events:none;opacity:0.1;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-object-node:hover,.css-bzpine .rejt-array-node:hover{}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-object-node:hover>.rejt-collapsed::before,.css-bzpine .rejt-array-node:hover>.rejt-collapsed::before,.css-bzpine .rejt-object-node:hover>.rejt-not-collapsed::before,.css-bzpine .rejt-array-node:hover>.rejt-not-collapsed::before{background:#029CFD;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-collapsed::after,.css-bzpine .rejt-not-collapsed::after{content:"";position:absolute;display:inline-block;pointer-events:none;width:0;height:0;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-collapsed::after{left:-8px;top:8px;border-top:3px solid transparent;border-bottom:3px solid transparent;border-left:3px solid rgba(153,153,153,0.6);}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-not-collapsed::after{left:-10px;top:10px;border-top:3px solid rgba(153,153,153,0.6);border-left:3px solid transparent;border-right:3px solid transparent;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-value{display:inline-block;border:1px solid transparent;border-radius:4px;margin:1px 0;padding:0 4px;cursor:text;color:#2E3438;}</style><style data-emotion="css" data-s="">.css-bzpine .rejt-value-node:hover>.rejt-value{background:#F7FAFC;border-color:hsla(203, 50%, 30%, 0.15);}</style><style data-emotion="css" data-s="">.css-1gcb13n{-webkit-appearance:none;-moz-appearance:none;-ms-appearance:none;appearance:none;border:0 none;box-sizing:border-box;display:block;margin:0;background:#FFFFFF;padding:6px 10px;font-size:13px;position:relative;-webkit-transition:box-shadow 200ms ease-out,opacity 200ms ease-out;transition:box-shadow 200ms ease-out,opacity 200ms ease-out;color:#2E3438;box-shadow:hsla(203, 50%, 30%, 0.15) 0 0 0 1px inset;border-radius:4px;line-height:20px;height:32px;display:inline;text-align:left;overflow:visible;max-height:400px;-webkit-flex:1;-ms-flex:1;flex:1;padding:7px 6px;font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;font-size:12px;line-height:18px;}</style><style data-emotion="css" data-s="">.css-1gcb13n[type="file"]{height:auto;}</style><style data-emotion="css" data-s="">.css-1gcb13n:focus{box-shadow:#029CFD 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-1gcb13n[disabled]{cursor:not-allowed;opacity:0.5;}</style><style data-emotion="css" data-s="">.css-1gcb13n:-webkit-autofill{-webkit-box-shadow:0 0 0 3em #FFFFFF inset;}</style><style data-emotion="css" data-s="">.css-1gcb13n::-webkit-input-placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-1gcb13n::-moz-placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-1gcb13n:-ms-input-placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-1gcb13n::placeholder{color:#5C6870;opacity:1;}</style><style data-emotion="css" data-s="">.css-1gcb13n::-webkit-input-placeholder{font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:13px;}</style><style data-emotion="css" data-s="">.css-1gcb13n::-moz-placeholder{font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:13px;}</style><style data-emotion="css" data-s="">.css-1gcb13n:-ms-input-placeholder{font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:13px;}</style><style data-emotion="css" data-s="">.css-1gcb13n::placeholder{font-family:"Nunito Sans",-apple-system,".SFNSText-Regular","San Francisco",BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:13px;}</style><style data-emotion="css" data-s="">.css-1gcb13n:placeholder-shown{padding:7px 10px;}</style><style data-emotion="css" data-s="">.css-1bvahty{position:absolute;z-index:2;top:2px;right:2px;height:21px;padding:0 3px;background:#FFFFFF;border:1px solid hsla(203, 50%, 30%, 0.15);border-radius:3px;color:#5C6870;font-size:9px;font-weight:bold;-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.css-1bvahty span{margin-left:3px;margin-top:1px;}</style><style data-emotion="css" data-s="">.css-bi6jn4{border:0;cursor:pointer;display:-webkit-inline-box;display:-webkit-inline-flex;display:-ms-inline-flexbox;display:inline-flex;gap:6px;-webkit-align-items:center;-webkit-box-align:center;-ms-flex-align:center;align-items:center;-webkit-box-pack:center;-ms-flex-pack:center;-webkit-justify-content:center;justify-content:center;overflow:hidden;padding:0 7px;height:28px;position:relative;text-align:center;-webkit-text-decoration:none;text-decoration:none;transition-property:background,box-shadow;transition-duration:150ms;transition-timing-function:ease-out;vertical-align:top;white-space:nowrap;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;opacity:1;margin:0;font-size:12px;font-weight:700;line-height:1;background:transparent;color:#73828C;box-shadow:none;border-radius:4px;-webkit-flex-shrink:0;-ms-flex-negative:0;flex-shrink:0;position:absolute;z-index:2;top:2px;right:2px;height:21px;padding:0 3px;background:#FFFFFF;border:1px solid hsla(203, 50%, 30%, 0.15);border-radius:3px;color:#5C6870;font-size:9px;font-weight:bold;-webkit-text-decoration:none;text-decoration:none;}</style><style data-emotion="css" data-s="">.sb-bar .css-bi6jn4{background:transparent;color:#73828C;}</style><style data-emotion="css" data-s="">.sb-bar .css-bi6jn4:hover{color:#029CFD;background:rgba(2,156,253,0.14);}</style><style data-emotion="css" data-s="">.sb-bar .css-bi6jn4:active{color:#029CFD;background:rgba(2,156,253,0.1);}</style><style data-emotion="css" data-s="">.sb-bar .css-bi6jn4:focus{box-shadow:rgba(2,156,253,1) 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-bi6jn4:hover{color:#029CFD;background:rgba(2,156,253,0.14);}</style><style data-emotion="css" data-s="">.css-bi6jn4:active{color:#029CFD;background:rgba(2,156,253,0.1);}</style><style data-emotion="css" data-s="">.css-bi6jn4:focus{box-shadow:rgba(2,156,253,1) 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-bi6jn4 >svg{}</style><style data-emotion="css" data-s="">.css-bi6jn4 span{margin-left:3px;margin-top:1px;}</style><style data-emotion="css" data-s="">.css-qx4uiz{display:inline-block;vertical-align:middle;width:15px;height:15px;padding:3px;margin-left:5px;cursor:pointer;color:#5C6870;}</style><style data-emotion="css" data-s="">.css-qx4uiz:hover{color:#22a699;}</style><style data-emotion="css" data-s="">svg+.css-qx4uiz{margin-left:0;}</style><style data-emotion="css" data-s="">.css-13bqjvx{display:inline-block;vertical-align:middle;width:15px;height:15px;padding:3px;margin-left:5px;cursor:pointer;color:#5C6870;}</style><style data-emotion="css" data-s="">.css-13bqjvx:hover{color:#FF4400;}</style><style data-emotion="css" data-s="">svg+.css-13bqjvx{margin-left:0;}</style><style data-emotion="css" data-s="">.css-obbby0{display:inline-block;line-height:normal;overflow:hidden;position:relative;vertical-align:top;width:100%;}</style><style data-emotion="css" data-s="">.css-obbby0 svg{position:absolute;z-index:1;pointer-events:none;height:12px;margin-top:-6px;right:12px;top:50%;fill:#5C6870;}</style><style data-emotion="css" data-s="">.css-obbby0 svg path{fill:#5C6870;}</style><style data-emotion="css" data-s="">.css-14o1cbe{-webkit-appearance:none;-moz-appearance:none;-ms-appearance:none;appearance:none;border:0 none;box-sizing:inherit;display:block;margin:0;background:transparent;padding:0;font-size:inherit;position:relative;box-sizing:border-box;position:relative;padding:6px 10px;width:100%;color:#2E3438;background:#FFFFFF;border-radius:4px;box-shadow:hsla(203, 50%, 30%, 0.15) 0 0 0 1px inset;font-size:13px;line-height:20px;}</style><style data-emotion="css" data-s="">.css-14o1cbe:focus{box-shadow:#029CFD 0 0 0 1px inset;outline:none;}</style><style data-emotion="css" data-s="">.css-14o1cbe[disabled]{cursor:not-allowed;opacity:0.5;}</style><style data-emotion="css" data-s="">.css-14o1cbe::-webkit-input-placeholder{color:#5C6870;}</style><style data-emotion="css" data-s="">.css-14o1cbe::-moz-placeholder{color:#5C6870;}</style><style data-emotion="css" data-s="">.css-14o1cbe:-ms-input-placeholder{color:#5C6870;}</style><style data-emotion="css" data-s="">.css-14o1cbe::placeholder{color:#5C6870;}</style><style data-emotion="css" data-s="">.css-14o1cbe[multiple]{overflow:auto;padding:0;}</style><style data-emotion="css" data-s="">.css-14o1cbe[multiple] option{display:block;padding:6px 10px;margin-left:1px;margin-right:1px;}</style><style data-emotion="css" data-s="">.css-9nbkym{font-size:13px;line-height:19px;margin:25px 0 40px;border-radius:4px;box-shadow:rgba(0, 0, 0, 0.10) 0 1px 3px 0;}</style><style data-emotion="css" data-s="">.css-9nbkym pre.prismjs{padding:20px;background:inherit;}</style><style data-emotion="css" data-s="">.css-1lslclb{height:20px;transform-origin:top left;-webkit-transform:scale(1);-moz-transform:scale(1);-ms-transform:scale(1);transform:scale(1);}</style><style data-emotion="css" data-s="">.css-tugzzb{height:60px;transform-origin:top left;-webkit-transform:scale(1);-moz-transform:scale(1);-ms-transform:scale(1);transform:scale(1);}</style><style data-emotion="css" data-s="">.css-12u9f4{position:relative;overflow:hidden;color:#2E3438;border:1px solid hsla(203, 50%, 30%, 0.15);background:#FFFFFF;font-size:13px;line-height:19px;margin:25px 0 40px;border-radius:4px;box-shadow:rgba(0, 0, 0, 0.10) 0 1px 3px 0;}</style><style data-emotion="css" data-s="">.css-12u9f4 pre.prismjs{padding:20px;background:inherit;}</style><style data-emotion="css" data-s="">.css-1x69857{position:relative;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token{font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;-webkit-font-smoothing:antialiased;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.tag{color:#800000;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.comment{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.prolog{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.doctype{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.cdata{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.string{color:#A31515;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.url{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.symbol{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.number{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.boolean{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.variable{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.constant{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.inserted{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.atrule{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.keyword{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.attr-value{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.punctuation{color:#393A34;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.operator{color:#393A34;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.function{color:#393A34;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.deleted{color:#9a050f;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.important{font-weight:bold;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.bold{font-weight:bold;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.italic{font-style:italic;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.class-name{color:#2B91AF;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.selector{color:#800000;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.attr-name{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.property{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.regex{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.entity{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1x69857 * .token.directive.tag .tag{background:#ffff00;color:#393A34;}</style><style data-emotion="css" data-s="">.css-1x69857 * .language-json .token.boolean{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1x69857 * .language-json .token.number{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1x69857 * .language-json .token.property{color:#2B91AF;}</style><style data-emotion="css" data-s="">.css-1x69857 * .namespace{opacity:0.7;}</style><style data-emotion="css" data-s="">.css-1dnv2kn{width:100%;height:100%;overflow:hidden;--scrollbar-size:8px;--radix-scroll-area-thumb-width:6px;position:relative;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token{font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;-webkit-font-smoothing:antialiased;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.tag{color:#800000;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.comment{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.prolog{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.doctype{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.cdata{color:#008000;font-style:italic;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.string{color:#A31515;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.url{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.symbol{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.number{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.boolean{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.variable{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.constant{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.inserted{color:#36acaa;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.atrule{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.keyword{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.attr-value{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.punctuation{color:#393A34;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.operator{color:#393A34;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.function{color:#393A34;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.deleted{color:#9a050f;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.important{font-weight:bold;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.bold{font-weight:bold;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.italic{font-style:italic;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.class-name{color:#2B91AF;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.selector{color:#800000;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.attr-name{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.property{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.regex{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.entity{color:#ff0000;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .token.directive.tag .tag{background:#ffff00;color:#393A34;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .language-json .token.boolean{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .language-json .token.number{color:#0000ff;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .language-json .token.property{color:#2B91AF;}</style><style data-emotion="css" data-s="">.css-1dnv2kn * .namespace{opacity:0.7;}</style><style data-emotion="css" data-s="">.css-uwwqev{width:100%;height:100%;}</style><style data-emotion="css" data-s="">.css-4zr3vl{display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-box-pack:start;-ms-flex-pack:start;-webkit-justify-content:flex-start;justify-content:flex-start;margin:0;padding:10px;}</style><style data-emotion="css" data-s="">.css-zye6j{-webkit-flex:1;-ms-flex:1;flex:1;padding-left:2px;padding-right:10px;opacity:1;font-family:ui-monospace,Menlo,Monaco,"Roboto Mono","Oxygen Mono","Ubuntu Monospace","Source Code Pro","Droid Sans Mono","Courier New",monospace;}</style><style data-emotion="css" data-s="">.css-rye4q7{display:-webkit-box;display:-webkit-flex;display:-ms-flexbox;display:flex;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;touch-action:none;background:transparent;-webkit-transition:all 0.2s ease-out;transition:all 0.2s ease-out;border-radius:var(--scrollbar-size);}</style><style data-emotion="css" data-s="">.css-rye4q7[data-orientation="vertical"]{width:var(--scrollbar-size);padding-right:2px;margin-top:2px;margin-bottom:0;}</style><style data-emotion="css" data-s="">.css-rye4q7[data-orientation="horizontal"]{-webkit-flex-direction:column;-ms-flex-direction:column;flex-direction:column;height:var(--scrollbar-size);padding-bottom:2px;margin-left:2px;margin-right:0;}</style></head>
+
+  <body class="theme-light light sb-show-main sb-main-fullscreen">
+    <div class="sb-preparing-story sb-wrapper">
+  <div class="sb-loader"></div>
+</div>
+
+<div class="sb-preparing-docs sb-wrapper">
+  <div class="sb-previewBlock">
+    <div class="sb-previewBlock_header">
+      <div class="sb-previewBlock_icon"></div>
+      <div class="sb-previewBlock_icon"></div>
+      <div class="sb-previewBlock_icon"></div>
+      <div class="sb-previewBlock_icon"></div>
+    </div>
+    <div class="sb-previewBlock_body">
+      <div class="sb-loader"></div>
+    </div>
+  </div>
+  <table aria-hidden="true" class="sb-argstableBlock">
+    <thead class="sb-argstableBlock-head">
+      <tr>
+        <th><span>Name</span></th>
+        <th><span>Description</span></th>
+        <th><span>Default</span></th>
+        <th><span>Control </span></th>
+      </tr>
+    </thead>
+    <tbody class="sb-argstableBlock-body">
+      <tr>
+        <td><span>propertyName</span><span title="Required">*</span></td>
+        <td>
+          <div><span>This is a short description</span></div>
+          <div class="sb-argstableBlock-summary">
+            <div><span class="sb-argstableBlock-code">summary</span></div>
+          </div>
+        </td>
+        <td>
+          <div><span class="sb-argstableBlock-code">defaultValue</span></div>
+        </td>
+        <td><button>Set string</button></td>
+      </tr>
+      <tr>
+        <td><span>propertyName</span><span>*</span></td>
+        <td>
+          <div><span>This is a short description</span></div>
+          <div class="sb-argstableBlock-summary">
+            <div><span class="sb-argstableBlock-code">summary</span></div>
+          </div>
+        </td>
+        <td>
+          <div><span class="sb-argstableBlock-code">defaultValue</span></div>
+        </td>
+        <td><button>Set string</button></td>
+      </tr>
+      <tr>
+        <td><span>propertyName</span><span>*</span></td>
+        <td>
+          <div><span>This is a short description</span></div>
+          <div class="sb-argstableBlock-summary">
+            <div><span class="sb-argstableBlock-code">summary</span></div>
+          </div>
+        </td>
+        <td>
+          <div><span class="sb-argstableBlock-code">defaultValue</span></div>
+        </td>
+        <td><button>Set string</button></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="sb-nopreview sb-wrapper">
+  <div class="sb-nopreview_main">
+    <h1 class="sb-nopreview_heading sb-heading">No Preview</h1>
+    <p>Sorry, but you either have no stories or none are selected somehow.</p>
+    <ul>
+      <li>Please check the Storybook config.</li>
+      <li>Try reloading the page.</li>
+    </ul>
+    <p>
+      If the problem persists, check the browser console, or the terminal you've run Storybook from.
+    </p>
+  </div>
+</div>
+
+<div class="sb-errordisplay sb-wrapper">
+  <div class="sb-errordisplay_main">
+    <h1 id="error-message"></h1>
+    <p>
+      The component failed to render properly, likely due to a configuration issue in Storybook.
+      Here are some common causes and how you can address them:
+    </p>
+    <ol>
+      <li>
+        <strong>Missing Context/Providers</strong>: You can use decorators to supply specific
+        contexts or providers, which are sometimes necessary for components to render correctly. For
+        detailed instructions on using decorators, please visit the
+        <a href="https://storybook.js.org/docs/react/writing-stories/decorators">Decorators documentation</a>.
+      </li>
+      <li>
+        <strong>Misconfigured Webpack or Vite</strong>: Verify that Storybook picks up all necessary
+        settings for loaders, plugins, and other relevant parameters. You can find step-by-step
+        guides for configuring
+        <a href="https://storybook.js.org/docs/builders/webpack">Webpack</a> or
+        <a href="https://storybook.js.org/docs/builders/vite">Vite</a>
+        with Storybook.
+      </li>
+      <li>
+        <strong>Missing Environment Variables</strong>: Your Storybook may require specific
+        environment variables to function as intended. You can set up custom environment variables
+        as outlined in the
+        <a href="https://storybook.js.org/docs/configure/environment-variables">Environment Variables documentation</a>.
+      </li>
+    </ol>
+    <pre class="sb-errordisplay_code"><code id="error-stack"></code></pre>
+  </div>
+</div>
+
+    <div id="storybook-root" hidden="true"></div>
+    <div id="storybook-docs"><div class="sbdocs sbdocs-wrapper css-k7lbue"><div class="sbdocs sbdocs-content css-qa4clq"><div class="page-top-right-artifacts box"><div class="artifact-item-block"><div class="dropdown"><div class="dropdown-trigger"><span class="artifact-item tags has-addons"><span class="tag">Version</span><span class="tag is-primary">4.5.9</span><span class="tag"><span class="icon"><i class="fa fa-angle-down"></i></span></span></span></div><div class="dropdown-content"><a href="https://ui.kws3.media/v2/" target="_top" class="sbdocs sbdocs-a dropdown-item  css-ajfpqr">v1.x.x<small class="is-block is-size-7">Compatible with Svelte 2</small></a><a href="https://ui.kws3.media/v3/" target="_top" class="sbdocs sbdocs-a dropdown-item  css-ajfpqr">v2.x.x<small class="is-block is-size-7">Compatible with Svelte 3</small></a><a href="https://ui.kws3.media/v4/" target="_top" class="sbdocs sbdocs-a dropdown-item  css-ajfpqr">v4.x.x<small class="is-block is-size-7">Compatible with Svelte 4</small></a></div></div><a class="artifact-item ml-2" href="https://github.com/kws3media/ui/tree/master/packages/%40kws3/ui" target="_blank"><span class="icon-text"><span class="icon"><i class="fa fa-github"></i></span><span>Github</span></span></a></div><div class="artifact-item-block is-hidden-mobile"><div class="field has-addons is-flex-grow-1"><span class="control is-expanded"><input id="npm-command-copier" class="input is-small is-grey is-family-monospace" readonly="" value="npm i -D @kws3/ui@^4.5.9"></span><span class="control"><button class="button is-small" title="Copy to clipboard"><span class="icon is-small"><i class="fa fa-copy"></i></span></button></span></div></div></div>
+<h1 id="timepicker" class="css-wzniqs"><a aria-hidden="true" href="#timepicker" tabindex="-1" target="_self" class="css-1ofkq6d"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.841 2.159a2.25 2.25 0 00-3.182 0l-2.5 2.5a2.25 2.25 0 000 3.182.5.5 0 01-.707.707 3.25 3.25 0 010-4.596l2.5-2.5a3.25 3.25 0 014.596 4.596l-2.063 2.063a4.27 4.27 0 00-.094-1.32l1.45-1.45a2.25 2.25 0 000-3.182z" fill="currentColor"></path><path d="M3.61 7.21c-.1-.434-.132-.88-.095-1.321L1.452 7.952a3.25 3.25 0 104.596 4.596l2.5-2.5a3.25 3.25 0 000-4.596.5.5 0 00-.707.707 2.25 2.25 0 010 3.182l-2.5 2.5A2.25 2.25 0 112.159 8.66l1.45-1.45z" fill="currentColor"></path></svg></a>Timepicker</h1>
+<h2 id="timepicker-component-that-allows-you-to-select-time" class="css-wzniqs"><a aria-hidden="true" href="#timepicker-component-that-allows-you-to-select-time" tabindex="-1" target="_self" class="css-1ofkq6d"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.841 2.159a2.25 2.25 0 00-3.182 0l-2.5 2.5a2.25 2.25 0 000 3.182.5.5 0 01-.707.707 3.25 3.25 0 010-4.596l2.5-2.5a3.25 3.25 0 014.596 4.596l-2.063 2.063a4.27 4.27 0 00-.094-1.32l1.45-1.45a2.25 2.25 0 000-3.182z" fill="currentColor"></path><path d="M3.61 7.21c-.1-.434-.132-.88-.095-1.321L1.452 7.952a3.25 3.25 0 104.596 4.596l2.5-2.5a3.25 3.25 0 000-4.596.5.5 0 00-.707.707 2.25 2.25 0 010 3.182l-2.5 2.5A2.25 2.25 0 112.159 8.66l1.45-1.45z" fill="currentColor"></path></svg></a>Timepicker component that allows you to select time.</h2>
+<div id="anchor--forms-timepicker--main" class="sb-anchor"></div>
+<div class=" sbdocs sbdocs-preview sb-unstyled css-s230ta"><div class="docs-story css-kdwx3d"><div class="css-1qq744x"><div scale="1" class="css-tugzzb"><div class="innerZoomElementWrapper"><div><div id="story--forms-timepicker--main" class="sb-story sb-unstyled" data-story-block="true"><div id="story--forms-timepicker--main-inner" data-name="Preview"><input class="input is- flatpickr-input" type="hidden" style="" placeholder="Select Time.." readonly=""><input class="input is-  form-control input" placeholder="Select Time.." tabindex="0" type="text" readonly="readonly" style=""></div></div></div></div></div></div><div class="css-11xgcgt"><button class="docblock-code-toggle css-1fdphfk">Show code</button></div></div></div>
+<div class="css-14m39zm"><table class="docblock-argstable sb-unstyled css-v2ifgj"><thead class="docblock-argstable-head"><tr><th><span>Name</span></th><th><span>Description</span></th><th><span>Default</span></th><th><span class="css-gg4vpm">Control <button title="Reset controls" class="css-1cu29rp"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M1.146 3.854a.5.5 0 010-.708l2-2a.5.5 0 11.708.708L2.707 3h6.295A4 4 0 019 11H3a.5.5 0 010-1h6a3 3 0 100-6H2.707l1.147 1.146a.5.5 0 11-.708.708l-2-2z" fill="currentColor"></path></svg></button></span></th></tr></thead><tbody class="docblock-argstable-body"><tr title="Hide properties items" class="css-1oi7qoy"><td colspan="1" class="css-1ikjjm3"><button tabindex="0" class="css-d474as">Hide properties items</button><span class="css-s7utv5"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" class="css-1hubczq"><path d="M1.146 4.604l5.5 5.5a.5.5 0 00.708 0l5.5-5.5a.5.5 0 00-.708-.708L7 9.043 1.854 3.896a.5.5 0 10-.708.708z" fill="currentColor"></path></svg>properties</span></td><td colspan="3" class="css-79elbk"><button tabindex="-1" class="css-d474as" style="outline: none;">Hide properties items</button></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">value</span></td><td><div class="css-18pz2h2"><div><p>Accepts a date value in the format <code>H:i</code></p><p>Where <code>H</code> is in 24hr format</p><p>This property can be bound to, to fetch the selected time. Output is in the same format as input.</p></div></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">string</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">""</span></div></td><td><label class="css-k008qs"><textarea id="control-value" placeholder="Edit string..." name="value" class="css-7mc623" style="height: 32px !important;"></textarea></label></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">style</span></td><td><div class="css-18pz2h2"><span>Inline CSS for the input</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">string</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">""</span></div></td><td><label class="css-k008qs"><textarea id="control-style" placeholder="Edit string..." name="style" class="css-7mc623" style="height: 32px !important;"></textarea></label></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">class</span></td><td><div class="css-18pz2h2"><span>CSS classes for the input</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">string</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">""</span></div></td><td><label class="css-k008qs"><textarea id="control-class" placeholder="Edit string..." name="class" class="css-7mc623" style="height: 32px !important;"></textarea></label></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">placeholder</span></td><td><div class="css-18pz2h2"><span>Placeholder text for the input</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">string</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">Select Time..</span></div></td><td><label class="css-k008qs"><textarea id="control-placeholder" placeholder="Edit string..." name="placeholder" class="css-7mc623" style="height: 32px !important;">Select Time..</textarea></label></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">disabled</span></td><td><div class="css-18pz2h2"><span>Disables the component</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">boolean</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">false</span></div></td><td><label aria-disabled="false" for="control-disabled" aria-label="disabled" class="css-177r6r9"><input id="control-disabled" type="checkbox" role="switch" name="disabled"><span aria-hidden="true">False</span><span aria-hidden="true">True</span></label></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">time_24hr</span></td><td><div class="css-18pz2h2"><span>Display time selection UI in 24hr format</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">boolean</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">false</span></div></td><td><label aria-disabled="false" for="control-time_24hr" aria-label="time_24hr" class="css-177r6r9"><input id="control-time_24hr" type="checkbox" role="switch" name="time_24hr"><span aria-hidden="true">False</span><span aria-hidden="true">True</span></label></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">min_time</span></td><td><div class="css-18pz2h2"><div><p>Set earliest selectable time as string</p><p><strong>Example:</strong> <code>"01:00 PM"</code> or "13:00"`</p></div></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">any</span></div></div></td><td></td><td><div aria-readonly="false" class="css-bzpine"><textarea id="control-min_time" name="min_time" placeholder="Edit JSON string..." class="css-1gcb13n" style="height: 32px !important;">""</textarea></div></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">max_time</span></td><td><div class="css-18pz2h2"><div><p>Set latest selectable time as string</p><p><strong>Example:</strong> <code>"03:00 PM"</code> or "15:00"`</p></div></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">any</span></div></div></td><td></td><td><div aria-readonly="false" class="css-bzpine"><textarea id="control-max_time" name="max_time" placeholder="Edit JSON string..." class="css-1gcb13n" style="height: 32px !important;">""</textarea></div></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">options</span></td><td><div class="css-18pz2h2"><div><p>Extended set of options as supported by Flatpicker</p><p>See: <a href="https://flatpickr.js.org/options/">https://flatpickr.js.org/options/</a></p></div></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">object</span></div></div></td><td></td><td><div aria-readonly="false" class="css-bzpine"><button class="css-bi6jn4"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 9.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" fill="currentColor"></path><path fill-rule="evenodd" clip-rule="evenodd" d="M14 7l-.21.293C13.669 7.465 10.739 11.5 7 11.5S.332 7.465.21 7.293L0 7l.21-.293C.331 6.536 3.261 2.5 7 2.5s6.668 4.036 6.79 4.207L14 7zM2.896 5.302A12.725 12.725 0 001.245 7c.296.37.874 1.04 1.65 1.698C4.043 9.67 5.482 10.5 7 10.5c1.518 0 2.958-.83 4.104-1.802A12.72 12.72 0 0012.755 7c-.297-.37-.875-1.04-1.65-1.698C9.957 4.33 8.517 3.5 7 3.5c-1.519 0-2.958.83-4.104 1.802z" fill="currentColor"></path></svg><span>RAW</span></button><div class="rejt-tree"><div class="rejt-object-node"><span><span class="rejt-name" style="color: rgb(2, 156, 253);">options : </span></span><span class="rejt-not-collapsed"><span class="rejt-not-collapsed-delimiter">{</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" class="rejt-plus-menu css-qx4uiz"><path d="M7 3a.5.5 0 01.5.5v3h3a.5.5 0 010 1h-3v3a.5.5 0 01-1 0v-3h-3a.5.5 0 010-1h3v-3A.5.5 0 017 3z" fill="currentColor"></path><path fill-rule="evenodd" clip-rule="evenodd" d="M7 14A7 7 0 107 0a7 7 0 000 14zm0-1A6 6 0 107 1a6 6 0 000 12z" fill="currentColor"></path></svg><ul class="rejt-not-collapsed-list" style="list-style: none; margin: 0px 0px 0px 1rem; padding: 0px;"></ul><span class="rejt-not-collapsed-delimiter">}</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" class="rejt-minus-menu css-13bqjvx"><path d="M3.5 6.5a.5.5 0 000 1h7a.5.5 0 000-1h-7z" fill="currentColor"></path><path fill-rule="evenodd" clip-rule="evenodd" d="M14 7A7 7 0 110 7a7 7 0 0114 0zm-1 0A6 6 0 111 7a6 6 0 0112 0z" fill="currentColor"></path></svg></span></div></div></div></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">ui_color</span></td><td><div class="css-18pz2h2"><span>Colour of popup time selection UI</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">ColorOptions</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">primary</span></div></td><td><span class="css-obbby0"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.854 4.896a.5.5 0 10-.708.708l3.5 3.5a.5.5 0 00.708 0l3.5-3.5a.5.5 0 00-.708-.708L7 8.043 3.854 4.896z" fill="currentColor"></path></svg><select id="control-ui_color" class="css-14o1cbe"><option disabled="">Choose option...</option><option value=""></option><option value="primary">primary</option><option value="success">success</option><option value="warning">warning</option><option value="info">info</option><option value="danger">danger</option><option value="dark">dark</option><option value="light">light</option><option value="white">white</option><option value="black">black</option><option value="link">link</option></select></span></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">color</span></td><td><div class="css-18pz2h2"><span>Colour of the Time picker input</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">ColorOptions</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">""</span></div></td><td><span class="css-obbby0"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.854 4.896a.5.5 0 10-.708.708l3.5 3.5a.5.5 0 00.708 0l3.5-3.5a.5.5 0 00-.708-.708L7 8.043 3.854 4.896z" fill="currentColor"></path></svg><select id="control-color" class="css-14o1cbe"><option disabled="">Choose option...</option><option value=""></option><option value="primary">primary</option><option value="success">success</option><option value="warning">warning</option><option value="info">info</option><option value="danger">danger</option><option value="dark">dark</option><option value="light">light</option><option value="white">white</option><option value="black">black</option><option value="link">link</option></select></span></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">readonly</span></td><td><div class="css-18pz2h2"><span>Make input value read-only</span></div><div class="css-1ije3e2"><div class="css-13nzt7e"><span class="css-o1d7ko">boolean</span></div></div></td><td><div class="css-13nzt7e"><span class="css-o1d7ko">false</span></div></td><td><label aria-disabled="false" for="control-readonly" aria-label="readonly" class="css-177r6r9"><input id="control-readonly" type="checkbox" role="switch" name="readonly"><span aria-hidden="true">False</span><span aria-hidden="true">True</span></label></td></tr><tr title="Hide events items" class="css-1oi7qoy"><td colspan="1" class="css-1ikjjm3"><button tabindex="0" class="css-d474as">Hide events items</button><span class="css-s7utv5"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" class="css-1hubczq"><path d="M1.146 4.604l5.5 5.5a.5.5 0 00.708 0l5.5-5.5a.5.5 0 00-.708-.708L7 9.043 1.854 3.896a.5.5 0 10-.708.708z" fill="currentColor"></path></svg>events</span></td><td colspan="3" class="css-79elbk"><button tabindex="-1" class="css-d474as" style="outline: none;">Hide events items</button></td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">timeChange</span></td><td><div class="css-18pz2h2"><span>Triggered when time changes</span></div><div class="css-1ije3e2"><span>-</span></div></td><td><span>-</span></td><td>-</td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">ready</span></td><td><div class="css-18pz2h2"><span>Triggered when UI is ready</span></div><div class="css-1ije3e2"><span>-</span></div></td><td><span>-</span></td><td>-</td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">open</span></td><td><div class="css-18pz2h2"><span>Triggered when popup UI opens</span></div><div class="css-1ije3e2"><span>-</span></div></td><td><span>-</span></td><td>-</td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">close</span></td><td><div class="css-18pz2h2"><span>Triggered when popup UI closes</span></div><div class="css-1ije3e2"><span>-</span></div></td><td><span>-</span></td><td>-</td></tr><tr><td class="css-4lbn0a"><span class="css-in3yi3">change</span></td><td><div class="css-18pz2h2"><span>Native input change event</span></div><div class="css-1ije3e2"><span>-</span></div></td><td><span>-</span></td><td>-</td></tr></tbody></table></div>
+<h3 id="usage" class="css-wzniqs"><a aria-hidden="true" href="#usage" tabindex="-1" target="_self" class="css-1ofkq6d"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.841 2.159a2.25 2.25 0 00-3.182 0l-2.5 2.5a2.25 2.25 0 000 3.182.5.5 0 01-.707.707 3.25 3.25 0 010-4.596l2.5-2.5a3.25 3.25 0 014.596 4.596l-2.063 2.063a4.27 4.27 0 00-.094-1.32l1.45-1.45a2.25 2.25 0 000-3.182z" fill="currentColor"></path><path d="M3.61 7.21c-.1-.434-.132-.88-.095-1.321L1.452 7.952a3.25 3.25 0 104.596 4.596l2.5-2.5a3.25 3.25 0 000-4.596.5.5 0 00-.707.707 2.25 2.25 0 010 3.182l-2.5 2.5A2.25 2.25 0 112.159 8.66l1.45-1.45z" fill="currentColor"></path></svg></a>Usage</h3>
+<h4 id="import-the-scss" class="css-wzniqs"><a aria-hidden="true" href="#import-the-scss" tabindex="-1" target="_self" class="css-1ofkq6d"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.841 2.159a2.25 2.25 0 00-3.182 0l-2.5 2.5a2.25 2.25 0 000 3.182.5.5 0 01-.707.707 3.25 3.25 0 010-4.596l2.5-2.5a3.25 3.25 0 014.596 4.596l-2.063 2.063a4.27 4.27 0 00-.094-1.32l1.45-1.45a2.25 2.25 0 000-3.182z" fill="currentColor"></path><path d="M3.61 7.21c-.1-.434-.132-.88-.095-1.321L1.452 7.952a3.25 3.25 0 104.596 4.596l2.5-2.5a3.25 3.25 0 000-4.596.5.5 0 00-.707.707 2.25 2.25 0 010 3.182l-2.5 2.5A2.25 2.25 0 112.159 8.66l1.45-1.45z" fill="currentColor"></path></svg></a>Import the SCSS:</h4>
+<div class="notification is-warning"><strong>Note:</strong><em> Need to import flatpicker SCSS file first</em></div>
+<div class="docblock-source sb-unstyled css-12u9f4"><div dir="ltr" scrollbarsize="6" offset="2" class="css-1dnv2kn" style="position: relative; --radix-scroll-area-corner-width: 0px; --radix-scroll-area-corner-height: 0px;"><style>[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-scroll-area-viewport]::-webkit-scrollbar{display:none}</style><div data-radix-scroll-area-viewport="" class="css-uwwqev" style="overflow: scroll;"><div style="min-width: 100%; display: table;"><pre class="prismjs css-4zr3vl"><div class="language-jsx css-zye6j" style="white-space: pre;"><span class="">@use </span><span class="token string">'flatpickr/dist/flatpickr'</span><span class="token punctuation">;</span></div></pre></div></div></div><div class="css-11xgcgt"><button class="css-1fdphfk">Copy</button></div></div>
+<h4 id="import-the-scss-1" class="css-wzniqs"><a aria-hidden="true" href="#import-the-scss-1" tabindex="-1" target="_self" class="css-1ofkq6d"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11.841 2.159a2.25 2.25 0 00-3.182 0l-2.5 2.5a2.25 2.25 0 000 3.182.5.5 0 01-.707.707 3.25 3.25 0 010-4.596l2.5-2.5a3.25 3.25 0 014.596 4.596l-2.063 2.063a4.27 4.27 0 00-.094-1.32l1.45-1.45a2.25 2.25 0 000-3.182z" fill="currentColor"></path><path d="M3.61 7.21c-.1-.434-.132-.88-.095-1.321L1.452 7.952a3.25 3.25 0 104.596 4.596l2.5-2.5a3.25 3.25 0 000-4.596.5.5 0 00-.707.707 2.25 2.25 0 010 3.182l-2.5 2.5A2.25 2.25 0 112.159 8.66l1.45-1.45z" fill="currentColor"></path></svg></a>Import the SCSS:</h4>
+<p><em>Default values shown as example</em></p>
+<div class="docblock-source sb-unstyled css-12u9f4"><div dir="ltr" scrollbarsize="6" offset="2" class="css-1dnv2kn" style="position: relative; --radix-scroll-area-corner-width: 0px; --radix-scroll-area-corner-height: 0px;"><style>[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;}[data-radix-scroll-area-viewport]::-webkit-scrollbar{display:none}</style><div data-radix-scroll-area-viewport="" class="css-uwwqev" style="overflow: scroll;"><div style="min-width: 100%; display: table;"><pre class="prismjs css-4zr3vl"><div class="language-jsx css-zye6j" style="white-space: pre;"><span class="">@use </span><span class="token string">'@kws3/ui/styles/Timepicker.scss'</span><span class=""> </span><span class="token keyword">with</span><span class=""> </span><span class="token punctuation">(</span><span class="">
+</span><span class="">  $theme</span><span class="token operator">-</span><span class="">colors</span><span class="token operator">:</span><span class=""> dv</span><span class="token punctuation">.</span><span class="token property-access">$colors</span><span class="token punctuation">,</span><span class="">
+</span><span class="">  </span><span class="token literal-property property">$background</span><span class="token operator">:</span><span class=""> cv</span><span class="token punctuation">.</span><span class="token method function property-access">getVar</span><span class="token punctuation">(</span><span class="token string">"scheme-main-ter"</span><span class="token punctuation">)</span><span class="token punctuation">,</span><span class="">
+</span><span class="">  </span><span class="token literal-property property">$text</span><span class="token operator">:</span><span class=""> cv</span><span class="token punctuation">.</span><span class="token method function property-access">getVar</span><span class="token punctuation">(</span><span class="token string">"text"</span><span class="token punctuation">)</span><span class="token punctuation">,</span><span class="">
+</span><span class="">  </span><span class="token literal-property property">$shadow</span><span class="token operator">:</span><span class=""> cv</span><span class="token punctuation">.</span><span class="token method function property-access">getVar</span><span class="token punctuation">(</span><span class="token string">"shadow"</span><span class="token punctuation">)</span><span class="token punctuation">,</span><span class="">
+</span><span class="">  </span><span class="token literal-property property">$radius</span><span class="token operator">:</span><span class=""> cv</span><span class="token punctuation">.</span><span class="token method function property-access">getVar</span><span class="token punctuation">(</span><span class="token string">"radius"</span><span class="token punctuation">)</span><span class="token punctuation">,</span><span class="">
+</span><span class=""></span><span class="token punctuation">)</span><span class="token punctuation">;</span></div></pre></div></div></div><div class="css-11xgcgt"><button class="css-1fdphfk">Copy</button></div></div></div></div></div>
+    
+    
+  
+
+<textarea tabindex="-1" aria-hidden="true" style="min-height: 0px !important; max-height: none !important; height: 0px !important; visibility: hidden !important; overflow: hidden !important; position: absolute !important; z-index: -1000 !important; top: 0px !important; right: 0px !important; border-width: 0px; box-sizing: border-box; font-family: ui-monospace, Menlo, Monaco, &quot;Roboto Mono&quot;, &quot;Oxygen Mono&quot;, &quot;Ubuntu Monospace&quot;, &quot;Source Code Pro&quot;, &quot;Droid Sans Mono&quot;, &quot;Courier New&quot;, monospace; font-size: 12px; font-style: normal; font-weight: 400; letter-spacing: normal; line-height: 18px; padding: 7px 6px; tab-size: 8; text-indent: 0px; text-rendering: auto; text-transform: none; width: 214.266px; word-break: normal;"></textarea><div class="flatpickr-calendar hasTime noCalendar animate is-primary" tabindex="-1"><div class="flatpickr-time" tabindex="-1"><div class="numInputWrapper"><input class="numInput flatpickr-hour" type="number" aria-label="Hour" tabindex="-1" step="1" min="1" max="12" maxlength="2"><span class="arrowUp"></span><span class="arrowDown"></span></div><span class="flatpickr-time-separator">:</span><div class="numInputWrapper"><input class="numInput flatpickr-minute" type="number" aria-label="Minute" tabindex="-1" step="5" min="0" max="59" maxlength="2"><span class="arrowUp"></span><span class="arrowDown"></span></div><span class="flatpickr-am-pm" title="Click to toggle" tabindex="-1">PM</span></div></div></body><div id="codex-browser-sidebar-comments-root" style="position: fixed; inset: 0px; pointer-events: none; z-index: 2147483647;"></div></html>

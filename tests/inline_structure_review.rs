@@ -2,11 +2,11 @@ use webfold::{render, to_blocks};
 
 const BASE: &str = "https://example.test/catalog/page";
 const CASE_8: &str =
-    include_str!("../benchmarks/review/repairs/empty-fresh1/root/atomic/0008/after.html");
+    include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/atomic/0008/after.html");
 const CASE_125: &str =
-    include_str!("../benchmarks/review/repairs/empty-fresh1/root/atomic/0125/rendered.html");
+    include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/atomic/0125/rendered.html");
 const CASE_742: &str =
-    include_str!("../benchmarks/review/repairs/empty-fresh1/root/atomic/0742/rendered.html");
+    include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/atomic/0742/rendered.html");
 
 fn markdown(html: &str) -> String {
     render(&to_blocks(html, BASE), None, 1).0

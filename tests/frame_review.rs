@@ -4,12 +4,12 @@
 //!
 //! Case 39 (`https://ui.kws3.media/v4/?path=/docs/forms-timepicker--docs`) has its
 //! requested content in a same-origin child frame. Its contract is read from
-//! `benchmarks/review/repairs/recovery-native-trace/contracts.json` (case 39), and
+//! `tests/fixtures/review/repairs/recovery-native-trace/contracts.json` (case 39), and
 //! its frame evidence from the recorded capture that contract cites:
-//! `benchmarks/review/repairs/empty-fresh1/root/frames/0039/receipt.json` (frame
+//! `tests/fixtures/review/repairs/empty-fresh1/root/frames/0039/receipt.json` (frame
 //! URL `.../v4/iframe.html?viewMode=docs&id=forms-timepicker--docs`, retained html
 //! and visible text), with the client shell the case starts from at
-//! `benchmarks/review/live-pages/static/page-39/input.html`.
+//! `tests/fixtures/review/live-pages/static/page-39/input.html`.
 //!
 //! Every test below reads that recorded evidence or names one of the production
 //! refusals. The negative control for the whole file is
@@ -24,7 +24,7 @@ use webfold::acquisition::frames::{
     FrameObservation, FramePlan, FramePolicy, FrameRefusal, FrameTree,
 };
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/benchmarks/review");
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/review");
 
 /// The requested root URL of case 39.
 const CASE_39_ROOT: &str = "https://ui.kws3.media/v4/?path=/docs/forms-timepicker--docs";

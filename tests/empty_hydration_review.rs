@@ -19,7 +19,7 @@ mod native {
 
     #[test]
     fn frozen_privacy_page_retains_ordered_body_instead_of_footer() {
-        let html = include_str!("../benchmarks/review/live-pages/static/page-187/input.html");
+        let html = include_str!("../tests/fixtures/review/live-pages/static/page-187/input.html");
         let md = markdown(html, "https://www.rugsusa.com/pages/privacy-policy");
         let terms = [
             "# Privacy Policy",

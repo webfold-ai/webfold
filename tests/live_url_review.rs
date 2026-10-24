@@ -174,7 +174,7 @@ fn saved_news_dom_uses_the_declared_base_for_its_login_link() {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("benchmarks/review/live-pages/visual-v4/0079/rendered.html")
+                .join("tests/fixtures/review/live-pages/visual-v4/0079/rendered.html")
         });
     assert!(path.is_file(), "required saved news DOM fixture must exist");
     let html = std::fs::read_to_string(path).expect("saved news DOM must be readable");

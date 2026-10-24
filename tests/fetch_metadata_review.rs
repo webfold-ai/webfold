@@ -237,9 +237,9 @@ async fn proxy_metadata_uses_same_curl_transfer_without_corrupting_body() {
         traced.response.body, BODY,
         "metadata must never be appended to stdout body"
     );
-    // The existing proxy route always reports 200 with no headers on curl success
-    // (docs/ADVERSARIAL-REVIEW.md P2).
-    assert_eq!(traced.response.status, 200);
+    // The proxy route reports the origin's own status (curl's `%{http_code}`; the fixture
+    // answers 201 for /plain), not a synthetic 200. It still carries no headers.
+    assert_eq!(traced.response.status, 201);
     assert!(traced.response.headers.is_empty());
     assert_eq!(*requests.lock().unwrap(), ["/plain"]);
     assert_eq!(
@@ -271,8 +271,8 @@ async fn proxy_metadata_uses_same_curl_transfer_without_corrupting_body() {
         .await
         .unwrap();
     assert_eq!(
-        legacy_failure.response.status, 200,
-        "this slice preserves the existing proxy HTTP-status contract"
+        legacy_failure.response.status, 404,
+        "the proxy route reports the origin's error status, not a synthetic 200"
     );
     assert_eq!(legacy_failure.effective_url, Some(failure));
     assert_eq!(legacy_failure.response.body, BODY);

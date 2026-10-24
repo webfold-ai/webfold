@@ -17,7 +17,7 @@ use webfold::html_extract::{
     FormContentPolicy,
 };
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/benchmarks/review");
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/review");
 
 fn recorded(path: &str) -> String {
     std::fs::read_to_string(format!("{ROOT}/{path}")).expect("recorded evidence is readable")

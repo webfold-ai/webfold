@@ -7,7 +7,7 @@ fn markdown(html: &str) -> String {
 
 #[test]
 fn captured_399_keeps_visible_collection_and_suppresses_duplicate_hydration() {
-    let html = include_str!("../benchmarks/review/live-pages/static/page-399/input.html");
+    let html = include_str!("../tests/fixtures/review/live-pages/static/page-399/input.html");
     let md = markdown(html);
     assert_eq!(md.matches("# Edit existing events").count(), 1, "{md}");
     for href in [
