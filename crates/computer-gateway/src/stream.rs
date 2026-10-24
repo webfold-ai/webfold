@@ -19,6 +19,7 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
+use computer_rfb::trace::{mark, Hop};
 use computer_rfb::{serve, InputSink, RfbConfig, SinkError};
 use computer_session::{Computer, InputError, Scope, Verified};
 use futures_util::{SinkExt, StreamExt};
@@ -231,6 +232,7 @@ async fn bridge(
                 match ws_rx.next().await {
                     None | Some(Err(_) | Ok(Message::Close(_))) => break Inbound::Ended,
                     Some(Ok(Message::Binary(data))) => {
+                        mark(Hop::WsIn);
                         touch();
                         if !matches!(
                             tokio::time::timeout(write_timeout, to_rfb.write_all(&data)).await,
@@ -276,6 +278,7 @@ async fn bridge(
                                 rfb.abort();
                                 return;
                             }
+                            mark(Hop::WsOut);
                         }
                     }
                 }

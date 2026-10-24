@@ -18,6 +18,7 @@ pub mod client;
 mod pixel;
 mod proto;
 mod server;
+pub mod trace;
 mod types;
 mod zrle;
 

@@ -12,6 +12,10 @@ rust-version.workspace = true
 flate2 = "1"
 tokio = { workspace = true, features = ["io-util", "time", "rt", "sync"] }
 
+[features]
+# Per-hop timestamps for the latency harness (see `trace`). Off in production builds.
+hop-trace = []
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "time"] }
 

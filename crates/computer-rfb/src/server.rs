@@ -9,6 +9,7 @@
 
 use crate::pixel::PixelFormat;
 use crate::proto::{ClientMsg, ClientParser};
+use crate::trace::{mark, Hop};
 use crate::types::{Damage, FrameSource, InputSink, Rect, RfbError, SinkError, SourceError};
 use crate::zrle::{ZrleEncoder, TILE};
 use std::time::Duration;
@@ -305,6 +306,7 @@ impl<F: FrameSource> Conn<F> {
                         return Ok(self.finish());
                     }
                     last_rx = Instant::now();
+                    mark(Hop::RfbRead);
                     parser.push(&buf[..n])?;
                     while let Some(msg) = parser.next_message()? {
                         self.handle(msg, sink)?;
@@ -359,13 +361,17 @@ impl<F: FrameSource> Conn<F> {
             }
             ClientMsg::Key { down, keysym } => {
                 self.stats.keys += 1;
-                self.sink_result(sink.key(down, keysym))?;
+                let r = sink.key(down, keysym);
+                mark(Hop::Injected);
+                self.sink_result(r)?;
             }
             ClientMsg::Pointer { buttons, x, y } => {
                 self.stats.pointers += 1;
                 let x = x.min(self.size.0.saturating_sub(1));
                 let y = y.min(self.size.1.saturating_sub(1));
-                self.sink_result(sink.pointer(buttons, x, y))?;
+                let r = sink.pointer(buttons, x, y);
+                mark(Hop::Injected);
+                self.sink_result(r)?;
             }
             ClientMsg::CutText { .. } => self.stats.cut_text_dropped += 1,
         }
@@ -425,6 +431,9 @@ impl<F: FrameSource> Conn<F> {
                 }
                 let full = Rect::full(size.0, size.1);
                 let damage = src.damage()?;
+                if matches!(damage, Damage::Rects(_)) {
+                    mark(Hop::Damage);
+                }
                 let (candidate, dirty_after) = if force {
                     (rect, dirty)
                 } else {
@@ -449,6 +458,7 @@ impl<F: FrameSource> Conn<F> {
                     });
                 }
                 let px = src.grab(region)?;
+                mark(Hop::Grabbed);
                 if px.len() != region.area() * 4 {
                     return Err(SourceError(
                         "frame source returned a wrong-sized grab".into(),
@@ -518,6 +528,7 @@ impl<F: FrameSource> Conn<F> {
             return Ok(()); // nothing to report yet; keep the request pending
         };
         let rects = self.diff_tiles(region, &pixels, force);
+        mark(Hop::Diffed);
         self.primed = true;
         if rects.is_empty() {
             return Ok(());
@@ -533,6 +544,7 @@ impl<F: FrameSource> Conn<F> {
             msg.extend(encoding.to_be_bytes());
             msg.extend(data);
         }
+        mark(Hop::Encoded);
         self.pending = None;
         self.stats.updates += 1;
         self.stats.rects += rects.len() as u64;
@@ -551,6 +563,7 @@ impl<F: FrameSource> Conn<F> {
         })
         .await
         .map_err(|_| RfbError::Timeout("write to client"))??;
+        mark(Hop::Written);
         self.stats.bytes_out += msg.len() as u64;
         Ok(())
     }

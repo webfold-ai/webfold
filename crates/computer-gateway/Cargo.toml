@@ -29,6 +29,8 @@ x11rb = "0.13"
 tokio-tungstenite = "0.24"
 tempfile = "3"
 computer-x11 = { path = "../computer-x11" }
+# The latency harness reads per-hop timestamps; production builds do not enable the feature.
+computer-rfb = { path = "../computer-rfb", features = ["hop-trace"] }
 
 [[bin]]
 name = "computer-gateway"
