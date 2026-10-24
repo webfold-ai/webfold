@@ -24,6 +24,7 @@ struct St {
     dead: AtomicBool,
     ran: AtomicBool,
     claim_checks: AtomicUsize,
+    hold: AtomicBool,
     size: (u16, u16),
 }
 
@@ -105,6 +106,9 @@ impl Instance for Inst {
     }
     fn claim_check(&mut self) -> Result<(), BackendError> {
         self.0.claim_checks.fetch_add(1, Ordering::SeqCst);
+        while self.0.hold.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         if self.0.poisoned.load(Ordering::SeqCst) {
             Err(BackendError::Failed("touched".into()))
         } else {
@@ -181,6 +185,7 @@ impl ComputerBackend for World {
             dead: AtomicBool::new(false),
             ran: AtomicBool::new(false),
             claim_checks: AtomicUsize::new(0),
+            hold: AtomicBool::new(false),
             size: (spec.width, spec.height),
         });
         self.all.lock().unwrap().push(st.clone());
@@ -846,4 +851,52 @@ fn a_manager_without_a_pool_behaves_exactly_as_before() {
     assert_eq!(world.made().len(), 1);
     mgr.destroy(&tenant("acme"), c.id(), "x").unwrap();
     assert_eq!(mgr.live(), 0);
+}
+
+#[test]
+fn a_member_being_claimed_still_occupies_its_slot() {
+    let limits = ManagerLimits {
+        max_total: 2,
+        max_per_tenant: 8,
+    };
+    let r = rig_with(limits, 2, 10 * MIN, true);
+    let m = r.world.made()[0].clone();
+    m.hold.store(true, Ordering::SeqCst);
+    let mgr = &r.mgr;
+    std::thread::scope(|s| {
+        let h = s.spawn(|| mgr.create(&tenant("acme"), &class_spec(), None).unwrap());
+        let end = Instant::now() + Duration::from_secs(5);
+        while mgr.pool_stats().unwrap().claiming == 0 {
+            assert!(Instant::now() < end, "the claim never started");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let st = mgr.pool_stats().unwrap();
+        assert_eq!((st.claiming, st.ready), (1, 1), "{st:?}");
+        // While the claim is in flight, the pool must not refill into its slot, and the books
+        // (live + ready + claiming) never exceed max_total.
+        mgr.pool_maintain();
+        let st = mgr.pool_stats().unwrap();
+        assert_eq!(st.creating, 0, "{st:?}");
+        assert!(mgr.live() + st.ready + st.claiming <= 2, "{st:?}");
+        assert!(r.world.existing() <= 2);
+        m.hold.store(false, Ordering::SeqCst);
+        h.join().unwrap();
+    });
+    assert_eq!(r.mgr.pool_stats().unwrap().claiming, 0);
+}
+
+#[test]
+fn the_origin_record_is_dropped_when_a_computer_times_out() {
+    let r = rig(1);
+    let mut spec = class_spec();
+    spec.max_lifetime = Duration::from_secs(5);
+    let c = r.mgr.create(&tenant("acme"), &spec, None).unwrap();
+    assert!(r.mgr.pool_origin(c.id()).is_some());
+    r.clock.advance(6_000);
+    r.mgr.tick();
+    assert!(c.is_closed());
+    assert!(
+        r.mgr.pool_origin(c.id()).is_none(),
+        "swept with the Computer"
+    );
 }
