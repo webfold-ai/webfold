@@ -59,6 +59,11 @@ impl<B: ComputerBackend> A11yBackend<B> {
                         Rlimit::FileSize(16 << 20),
                     ],
                     landlock: None,
+                    // The bus helpers are trusted system daemons, not the workload: they keep rlimits and
+                    // no_new_privs but are not placed in the Computer's cgroup and take no seccomp filter.
+                    // Their teardown is the bus directory's own process-group kill (computer-a11y).
+                    seccomp: None,
+                    cgroup_procs: None,
                 },
             );
         }));

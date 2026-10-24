@@ -675,7 +675,7 @@ mod tests {
                 16..=63 => {
                     let i = ((off - 16) / 8) as usize;
                     let v = d.args[i];
-                    if (off - 16) % 8 == 0 {
+                    if (off - 16) & 7 == 0 {
                         v as u32
                     } else {
                         (v >> 32) as u32

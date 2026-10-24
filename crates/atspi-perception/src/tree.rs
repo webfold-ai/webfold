@@ -617,7 +617,7 @@ impl Perception {
         Box::pin(async move {
             if let Ok(fields) = self.fields_of(proxy).await {
                 let name_matches = fields.name == name;
-                let role_matches = role.map_or(true, |r| fields.role == r);
+                let role_matches = role.is_none_or(|r| fields.role == r);
                 if name_matches && role_matches {
                     out.push(self.finish_node(fields, Vec::new(), None));
                 }
