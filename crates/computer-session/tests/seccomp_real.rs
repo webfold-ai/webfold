@@ -191,17 +191,20 @@ fn seccomp_child() {
         libc::EPERM
     );
     // 3. Profile differences.
-    let rwx = unsafe {
-        libc::mmap(
-            std::ptr::null_mut(),
+    // The raw system call, not libc's `mmap`: musl turns the kernel's EPERM for an anonymous mapping
+    // into ENOMEM ("fixup incorrect EPERM"), which would hide the filter's answer on a musl build
+    // (found by running this file, built for musl, in the kernel lab).
+    let rwx_errno = try_call(
+        libc::SYS_mmap,
+        [
+            0,
             4096,
-            libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC,
-            libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+            i64::from(libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC),
+            i64::from(libc::MAP_PRIVATE | libc::MAP_ANONYMOUS),
             -1,
             0,
-        )
-    };
-    let rwx_errno = if rwx == libc::MAP_FAILED { errno() } else { 0 };
+        ],
+    );
     let rw = unsafe {
         libc::mmap(
             std::ptr::null_mut(),
@@ -437,7 +440,12 @@ fn the_default_hardening_stacks_landlock_seccomp_and_cgroup_without_breaking_the
     assert_eq!(res["etc_passwd"], "DENIED", "{res:?}");
     assert_eq!(res["home_write"], "ALLOWED");
     assert_eq!(res["exec_written"], "DENIED");
-    assert_eq!(st.enforcement.landlock.state, EnforcementState::Enforced);
+    // Landlock is whole only on an ABI-6+ kernel (the policy's ABI); below it, partial.
+    let want_landlock = match SystemProbe::default().landlock() {
+        LandlockSupport::Available { abi } if abi < 6 => EnforcementState::Partial,
+        _ => EnforcementState::Enforced,
+    };
+    assert_eq!(st.enforcement.landlock.state, want_landlock);
     assert_eq!(st.enforcement.seccomp.state, EnforcementState::Enforced);
     eprintln!(
         "default hardening on this host: {}",

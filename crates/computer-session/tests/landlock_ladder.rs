@@ -259,8 +259,16 @@ fn create_raw(r: &Rig, h: Hardening) -> Result<Box<dyn Instance>, BackendError> 
 
 #[test]
 fn required_refuses_old_abis_with_a_typed_error_naming_the_missing_rights_and_leaks_nothing() {
-    // SCRIPTED kernels ABI 1..5; the refusal path itself is real code.
+    // SCRIPTED kernels ABI 1..5; the refusal path itself is real code. A scripted ABI above the real
+    // kernel's is skipped: the trial restriction runs on the real kernel and rightly reports such a
+    // policy as only partly enforced (`landlock_partial`), which is a different refusal. Found by
+    // running this file on a real ABI 4 kernel in the kernel lab (`lab/`).
+    let host = host_abi();
     for abi in 1..=5u32 {
+        if abi > host {
+            eprintln!("SKIPPED abi {abi}: the host kernel is ABI {host}");
+            continue;
+        }
         let r = backend(FixedProbe::landlock_abi(abi));
         let before = footprint(&r);
         let Err(e) = create_raw(&r, only_landlock(LandlockMode::Required)) else {
@@ -1005,8 +1013,15 @@ fn a_gateway_that_may_not_install_seccomp_filters_is_reported_and_required_refus
         "{}",
         out["seccomp_detail"]
     );
+    // Landlock is whole only on an ABI-6+ kernel (the policy's ABI); below it, it is partial. Either
+    // way a failing seccomp does not take it down.
+    let want = if host_abi() >= 6 {
+        "enforced"
+    } else {
+        "partial"
+    };
     assert_eq!(
-        out["landlock_state"], "enforced",
+        out["landlock_state"], want,
         "one control failing does not take the others down"
     );
     assert_eq!(out["degraded"], "true");
