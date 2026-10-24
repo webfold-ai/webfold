@@ -89,7 +89,8 @@ fn include_policy_keeps_aria_hidden_hydration_script_guard_strict() {
 
 #[test]
 fn full_late_terraform_capture_is_default_excluded_and_opt_in_recovered() {
-    let html = include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/late/0295/after.html");
+    let html =
+        include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/late/0295/after.html");
 
     assert!(markdown(html).is_empty());
 

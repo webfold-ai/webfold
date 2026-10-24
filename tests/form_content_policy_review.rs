@@ -175,7 +175,8 @@ fn legacy_aspnet_form_content_remains_included_by_default() {
 
 #[test]
 fn full_late_product_capture_is_default_excluded_and_opt_in_recovers_form_text() {
-    let html = include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/late/0651/after.html");
+    let html =
+        include_str!("../tests/fixtures/review/repairs/empty-fresh1/root/late/0651/after.html");
     let default_output = markdown(html);
     let include = options(
         FormContentPolicy::IncludeNonControlText,

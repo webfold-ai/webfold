@@ -129,7 +129,8 @@ async fn budgeted_scrape_fetches_and_renders_only_the_selected_operation() {
 
 #[test]
 fn frozen_dashdoc_case_selects_and_renders_only_the_fragment_operation() {
-    let html = include_str!("../tests/fixtures/review/live-pages/analysis-all/static/977/input.html");
+    let html =
+        include_str!("../tests/fixtures/review/live-pages/analysis-all/static/977/input.html");
     let spec = include_bytes!(
         "../tests/fixtures/review/repairs/empty-wave6/acquisition/dashdoc-v4-public-spec.json"
     );
