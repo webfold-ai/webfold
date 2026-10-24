@@ -1056,4 +1056,84 @@ mod tests {
             }
         }
     }
+
+    /// A measurement, not a guard: the cost of rendering a viewer's pixels from a 1280x800 screen.
+    #[test]
+    #[ignore = "a measurement: run with --include-ignored --release --nocapture"]
+    fn measure_the_cost_of_a_cropped_or_scaled_view() {
+        let (w, h) = (1280u16, 800u16);
+        let src = pattern_screen(w, h);
+        let full = Rect::full(w, h);
+        for (name, spec) in [
+            ("identity (copy of rows)", ViewSpec::IDENTITY),
+            (
+                "crop 640x400 at 1:1",
+                ViewSpec {
+                    crop: Some(Rect {
+                        x: 320,
+                        y: 200,
+                        w: 640,
+                        h: 400,
+                    }),
+                    ..ViewSpec::IDENTITY
+                },
+            ),
+            (
+                "whole screen at 50%",
+                ViewSpec {
+                    scale_percent: 50,
+                    ..ViewSpec::IDENTITY
+                },
+            ),
+            (
+                "whole screen at 25%, turned",
+                ViewSpec {
+                    scale_percent: 25,
+                    rotation: Rotation::R90,
+                    ..ViewSpec::IDENTITY
+                },
+            ),
+            (
+                "phone: fit 390x844 turned",
+                ViewSpec {
+                    fit: Some((390, 844)),
+                    rotation: Rotation::R90,
+                    ..ViewSpec::IDENTITY
+                },
+            ),
+        ] {
+            let t = ViewTransform::new(&spec, w, h).unwrap();
+            let out = Rect::full(t.out.0, t.out.1);
+            let mut dst = Vec::with_capacity(out.area() * 4);
+            let runs = 20;
+            let t0 = std::time::Instant::now();
+            for _ in 0..runs {
+                dst.clear();
+                t.render(&src, &full, &out, &mut dst);
+            }
+            let per = t0.elapsed() / runs;
+            println!(
+                "MEASURE view {name}: output {}x{} = {} KiB, render {:?} per frame",
+                t.out.0,
+                t.out.1,
+                dst.len() / 1024,
+                per
+            );
+        }
+    }
+
+    fn pattern_screen(w: u16, h: u16) -> Vec<u8> {
+        let mut v = Vec::with_capacity(usize::from(w) * usize::from(h) * 4);
+        for y in 0..h {
+            for x in 0..w {
+                v.extend_from_slice(&[
+                    (x % 251) as u8,
+                    (y % 241) as u8,
+                    ((x / 3 + y / 2) % 256) as u8,
+                    0,
+                ]);
+            }
+        }
+        v
+    }
 }

@@ -269,16 +269,23 @@ desktops. A future multi-touch sink overrides `InputSink::touch` and does not ch
 
 ## Measured costs
 
-Measured on the shared 4-vCPU sandbox under load (load average 5–13 while other builds ran); absolute numbers
-will be lower on an idle host. Measurements are in the output of the ignored tests named below.
+Measured on the shared 4-vCPU sandbox (load average 5 to 13 from other builds during the runs; an idle host
+is faster). Release build for the rendering and the live-resize numbers. These are the numbers from the
+tests named below, not estimates.
 
 | what | how | result |
 |---|---|---|
-| RandR resize, Xvfb 2560x1600 max | `cargo test -p computer-x11 --test randr -- --nocapture` (25 resizes) | mean 1.2 ms, worst 3.3 ms per `set_geometry` call |
-| settings PATCH to the screen changing | `measure_the_cost_of_a_live_resize_and_of_views` (ignored) | see the MEASURE lines (below) |
-| live resize, first correct frame at the new size | same test | see below |
-| cropped, scaled stream | `render` of a 1280x800 screen to 50 percent (box filter) | see the render note below |
+| RandR resize of a running Xvfb (2560x1600 maximum, 25 resizes) | `cargo test -p computer-x11 --test randr -- --nocapture` | mean 1.2 ms, worst 3.3 ms per `set_geometry` call (debug build) |
+| settings PATCH that resizes, HTTP response time (10 steps, debug-free release build) | `cargo test --release -p computer-gateway --test viewport measure -- --include-ignored --nocapture` | median 2.6 ms, p90 9.8 ms, max 11.2 ms. No durable audit configured in this test, so no fsync is included |
+| live resize, PATCH to the first correct frame at the new size, as a viewer decodes it | same test | median 33.5 ms, p90 42.7 ms, max 48.0 ms (includes the test client's own decode) |
+| cropped and scaled view render, 1280x800 screen, per frame (release) | `cargo test --release -p computer-rfb --lib measure -- --include-ignored --nocapture` | 1:1 crop 640x400: 78 µs. Identity copy: 433 µs. 50 percent (box filter, 640x400 out): 4.3 ms. 25 percent turned (200x320 out): 2.7 ms. Phone fit 390x844 turned (390x624 out): 4.8 ms |
 
-Still to be measured and reported here before merge: the end-to-end live resize and the cropped/
-scaled stream costs (run `cargo test -p computer-gateway --test viewport -- --include-ignored --nocapture
-measure_the_cost`). Anything not measured is labelled as such.
+Reading the render numbers: a viewer served a crop at 1:1 costs almost nothing; a viewer served a
+downscaled whole screen pays for reading every source pixel once (about 4 ms at this size). The box
+filter is not SIMD and is not optimised; a separable filter or a SIMD path would help, and it is the first
+thing to do if many scaled viewers share one Computer. Until then, a viewer that does not need the whole
+screen should ask for a crop (it also sends fewer bytes).
+
+Not measured yet: the cost of a scaled stream end to end (ZRLE bytes and frames per second for a scaled
+viewer against the 1:1 one). Those are the numbers that matter for bandwidth on a phone and they are the
+open item for this document.
