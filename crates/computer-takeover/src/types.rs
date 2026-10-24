@@ -139,11 +139,14 @@ pub enum Op {
     /// An operator revoked capability token(s). A note: it never changes the state or the epoch
     /// (revoking the holder's token is followed by a separate `Release`).
     TokenRevoked,
+    /// A setting of the Computer (display, viewport, stream, input, limits) was changed, or a
+    /// change was refused. A note: it never changes the state or the epoch.
+    SettingsChanged,
 }
 
 impl Op {
     /// All operations, for exhaustive tests.
-    pub const ALL: [Op; 12] = [
+    pub const ALL: [Op; 13] = [
         Op::Create,
         Op::RequestTakeover,
         Op::Release,
@@ -156,6 +159,7 @@ impl Op {
         Op::Close,
         Op::InputRefused,
         Op::TokenRevoked,
+        Op::SettingsChanged,
     ];
 
     pub(crate) fn tag(self) -> u8 {
@@ -172,6 +176,7 @@ impl Op {
             Op::Close => 10,
             Op::InputRefused => 11,
             Op::TokenRevoked => 12,
+            Op::SettingsChanged => 13,
         }
     }
 }
