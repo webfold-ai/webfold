@@ -36,6 +36,9 @@ pub struct Fixture {
 pub struct AuditOpts {
     pub ship: Option<ShipConfig>,
     pub fail_grace_secs: Option<u64>,
+    /// Adjusts the audit section (key source, trust list, ...) given the fixture's directory.
+    #[allow(clippy::type_complexity)]
+    pub tweak: Option<Arc<dyn Fn(&mut AuditConfig, &std::path::Path) + Send + Sync>>,
 }
 
 impl Fixture {
@@ -104,7 +107,10 @@ impl Fixture {
             cfg.audit = Some(AuditConfig {
                 dir: base.path().join("audit"),
                 anchor_dir: base.path().join("anchors"),
-                key_file: key,
+                key_file: Some(key),
+                key_kleis: None,
+                key_signer: None,
+                trust_list: None,
                 anchor_every_events: 64,
                 anchor_interval_secs: 30,
                 anchor_on_transition: true,
@@ -112,6 +118,9 @@ impl Fixture {
                 on_tamper: TamperPolicy::Refuse,
                 ship: opts.ship.clone(),
             });
+            if let (Some(t), Some(a)) = (&opts.tweak, cfg.audit.as_mut()) {
+                t(a, base.path());
+            }
         }
         tweak(&mut cfg);
         cfg.validate().unwrap();

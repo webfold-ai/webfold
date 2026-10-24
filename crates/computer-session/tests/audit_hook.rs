@@ -146,6 +146,8 @@ fn every_transition_is_flushed_inline_and_the_chain_is_unbroken() {
         ops,
         [
             Op::Create,
+            Op::TokenMinted,
+            Op::TokenMinted,
             Op::RequestTakeover,
             Op::Release,
             Op::Suspend,
@@ -213,15 +215,15 @@ fn the_audit_export_is_what_is_durable_plus_what_is_not_yet() {
     r.c.takeover(&ctl, "x").unwrap(); // recorded, flush fails
     let a = r.c.audit();
     assert!(a.durable);
-    assert_eq!(a.events.len(), 2);
-    assert_eq!(r.store.lock().unwrap().events.len(), 1);
+    assert_eq!(a.events.len(), 3, "create, the mint, the takeover");
+    assert_eq!(r.store.lock().unwrap().events.len(), 2);
     assert_eq!(r.c.status().audit.unflushed_events, 1);
     verify_chain(&a.context, &a.events).unwrap();
     r.store.lock().unwrap().fail = None;
     r.c.tick();
     assert_eq!(
         r.store.lock().unwrap().events.len(),
-        2,
+        3,
         "the next tick retried"
     );
     assert_eq!(r.c.status().audit.degraded, None);
@@ -427,4 +429,89 @@ fn guard_queries_leave_the_audit_trail_alone() {
         let _ = r.c.agent_guard(&agent, Some(e)).unwrap();
     }
     assert_eq!(r.c.status().audit_events, before);
+}
+
+// ---- minting is audited ------------------------------------------------------------------------
+
+#[test]
+fn every_mint_is_an_audit_event_with_who_token_scope_and_ttl_and_no_secret() {
+    let r = rig();
+    let t =
+        r.c.mint_token_as("tenant:acme/alice@example.test", Scope::Control, HOUR)
+            .unwrap();
+    let ev = r.store.lock().unwrap().events.clone();
+    let e = ev
+        .iter()
+        .find(|e| e.op == Op::TokenMinted)
+        .expect("the mint is in the durable record");
+    assert_eq!(e.actor, "tenant:acme/alice@example.test");
+    assert_eq!(
+        e.detail,
+        format!("token={} scope=control ttl_secs=3600", t.id)
+    );
+    // The chain context names the Computer; the event itself carries no secret.
+    let secret = t.token.rsplit('.').next().unwrap();
+    let all = serde_json::to_string(&ev).unwrap();
+    assert!(
+        !all.contains(secret),
+        "the token secret must never be logged"
+    );
+    assert!(!all.contains(&t.token));
+    verify_chain(r.c.id().as_str(), &ev).unwrap();
+    // The state and epoch are untouched by a mint.
+    assert_eq!((e.from, e.to), (State::AgentControl, State::AgentControl));
+    // The plain mint is audited too, as `internal`: there is no un-audited path.
+    let t2 = r.c.mint_token(Scope::View, HOUR).unwrap();
+    let ev = r.store.lock().unwrap().events.clone();
+    assert!(ev
+        .iter()
+        .any(|e| e.op == Op::TokenMinted && e.actor == "internal" && e.detail.contains(&t2.id)));
+    // The mint was flushed before the token came back.
+    assert!(r.store.lock().unwrap().whys.contains(&Flush::Transition));
+}
+
+#[test]
+fn a_minter_name_cannot_forge_the_log_line() {
+    let r = rig();
+    r.c.mint_token_as("x\n\"},{\"op\":\"close\"", Scope::View, HOUR)
+        .unwrap();
+    r.c.mint_token_as(&"a".repeat(1000), Scope::View, HOUR)
+        .unwrap();
+    r.c.mint_token_as("", Scope::View, HOUR).unwrap();
+    let ev = r.store.lock().unwrap().events.clone();
+    let minted: Vec<_> = ev.iter().filter(|e| e.op == Op::TokenMinted).collect();
+    assert_eq!(minted.len(), 3);
+    assert_eq!(minted[0].actor, "x______op_:_close_");
+    assert_eq!(minted[1].actor.len(), 96);
+    assert_eq!(minted[2].actor, "unknown");
+}
+
+#[test]
+fn a_token_whose_mint_cannot_be_made_durable_does_not_exist() {
+    let r = rig();
+    r.store.lock().unwrap().fail = Some(false);
+    let r1 = r.c.mint_token_as("tenant:acme", Scope::Operator, HOUR);
+    assert!(matches!(r1, Err(ComputerError::Audit(_))), "{r1:?}");
+    r.store.lock().unwrap().fail = None;
+    // The withdrawn token was never handed out; the attempt and the withdrawal are recorded once
+    // the sink is back, and nothing is left alive.
+    r.c.tick();
+    let _ = r.c.mint_token(Scope::View, HOUR).unwrap();
+    let ev = r.store.lock().unwrap().events.clone();
+    assert!(ev.iter().any(|e| e.op == Op::TokenMinted));
+    assert!(ev
+        .iter()
+        .any(|e| e.op == Op::TokenRevoked && e.detail.contains("withdrawn=audit_not_durable")));
+    let (op, _) = auth(&r.c, Scope::Operator);
+    let live: Vec<_> =
+        r.c.list_tokens(&op)
+            .unwrap()
+            .into_iter()
+            .filter(|t| !t.revoked)
+            .collect();
+    assert_eq!(
+        live.len(),
+        2,
+        "only the two tokens minted with a working sink"
+    );
 }

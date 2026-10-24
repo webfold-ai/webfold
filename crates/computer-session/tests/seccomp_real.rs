@@ -339,9 +339,14 @@ fn seccomp_only(profile: SeccompProfile, mode: EnforceMode) -> Hardening {
     }
 }
 
+/// One field of `/proc/<pid>/status`. The process must be alive: a workload that has already
+/// exited (and been reaped) has no such file, so callers keep theirs running (`sleep`) instead of
+/// racing its exit.
 fn proc_status(pid: u32, field: &str) -> String {
     std::fs::read_to_string(format!("/proc/{pid}/status"))
-        .unwrap()
+        .unwrap_or_else(|e| {
+            panic!("/proc/{pid}/status: {e} (the process exited before it was read)")
+        })
         .lines()
         .find_map(|l| l.strip_prefix(&format!("{field}:")))
         .unwrap_or("")
@@ -428,9 +433,16 @@ fn a_root_workload_cannot_mount_or_unshare_with_the_filter_and_can_without_it() 
 #[test]
 fn the_default_hardening_stacks_landlock_seccomp_and_cgroup_without_breaking_the_desktop() {
     let r = rig();
+    // The probe script ends in `sleep`: this test reads /proc/<pid>/status of every pid in the
+    // status, and a workload that finishes right after writing `done` is gone (reaped) by then on a
+    // loaded machine. That race, not the product, was the flake (1 in ~40 under CPU load).
     let c = r
         .mgr
-        .create(&tenant(), &spec(Hardening::default()), Some(&sh(PROBE)))
+        .create(
+            &tenant(),
+            &spec(Hardening::default()),
+            Some(&sh(&format!("{PROBE}\nsleep 60"))),
+        )
         .unwrap();
     let st = c.status();
     let res = results(&session_dir(&r));

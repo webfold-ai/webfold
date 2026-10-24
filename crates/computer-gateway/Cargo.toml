@@ -31,6 +31,11 @@ tempfile = "3"
 computer-x11 = { path = "../computer-x11" }
 # The latency harness reads per-hop timestamps; production builds do not enable the feature.
 computer-rfb = { path = "../computer-rfb", features = ["hop-trace"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+time = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+zeroize = "1"
+sha2 = "0.10"
 
 [[bin]]
 name = "computer-gateway"

@@ -545,6 +545,18 @@ async fn destroy(
     }
 }
 
+/// The user the trusted proxy named in the actor header (exactly one value), if any.
+fn actor_from(state: &AppState, headers: &HeaderMap) -> Option<String> {
+    if state.cfg.actor_header.is_empty() {
+        return None;
+    }
+    let mut values = headers.get_all(state.cfg.actor_header.as_str()).iter();
+    match (values.next(), values.next()) {
+        (Some(v), None) => v.to_str().ok().map(str::to_string),
+        _ => None,
+    }
+}
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 struct MintBody {
@@ -578,7 +590,12 @@ async fn mint(
         .ttl_secs
         .unwrap_or(900)
         .clamp(1, state.cfg.max_token_ttl_secs);
-    match c.mint_token(scope, Duration::from_secs(ttl)) {
+    // Who asked: the tenant the trusted proxy vouched for and, when it names one, the user.
+    let minter = match actor_from(&state, &headers) {
+        Some(u) => format!("tenant:{}/{u}", ctx.tenant.as_str()),
+        None => format!("tenant:{}", ctx.tenant.as_str()),
+    };
+    match c.mint_token_as(&minter, scope, Duration::from_secs(ttl)) {
         Ok(t) => respond(
             StatusCode::CREATED,
             &json!({

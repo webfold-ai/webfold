@@ -362,6 +362,7 @@ async fn the_replicator_ships_events_and_the_sealing_anchor_to_an_http_receiver(
         Some(AuditOpts {
             ship: Some(ship),
             fail_grace_secs: None,
+            tweak: None,
         }),
     )
     .await;
@@ -391,4 +392,81 @@ async fn the_replicator_ships_events_and_the_sealing_anchor_to_an_http_receiver(
         .iter()
         .filter(|r| r.path == "/audit")
         .all(|r| r.header("authorization").is_none()));
+}
+
+#[tokio::test]
+async fn minting_a_token_is_audited_with_who_scope_and_ttl_and_never_the_token() {
+    let f = Fixture::start_audited(|_| {}).await;
+    let id = sleeper(&f).await;
+    let minted = http(
+        f.addr,
+        "POST",
+        &format!("/v1/computers/{id}/tokens"),
+        &[
+            ("x-ptyktos-tenant", TENANT),
+            ("x-ptyktos-actor", "alice@example.test"),
+        ],
+        Some(
+            json!({ "scope": "view", "ttl_secs": 123 })
+                .to_string()
+                .as_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(
+        minted.status,
+        201,
+        "{}",
+        String::from_utf8_lossy(&minted.body)
+    );
+    let body = minted.json();
+    let (token, token_id) = (
+        body["token"].as_str().unwrap().to_string(),
+        body["token_id"].as_str().unwrap().to_string(),
+    );
+    // A second mint with no actor header (and one that tries to smuggle a line break in).
+    let plain = f.mint(&id, "operator", 60).await;
+    let evil = http(
+        f.addr,
+        "POST",
+        &format!("/v1/computers/{id}/tokens"),
+        &[
+            ("x-ptyktos-tenant", TENANT),
+            ("x-ptyktos-actor", "bob\"},{\"op\":\"close"),
+        ],
+        Some(json!({ "scope": "view" }).to_string().as_bytes()),
+    )
+    .await;
+    assert_eq!(evil.status, 201);
+    call(&f, "DELETE", &format!("/v1/computers/{id}"), None, None).await;
+
+    let log_file = log_path(&f.audit_dir(), &id);
+    let raw = std::fs::read_to_string(&log_file).unwrap();
+    let log = FileAuditSink::open(&log_file, &id)
+        .unwrap()
+        .read_all()
+        .unwrap();
+    let mints: Vec<_> = log
+        .iter()
+        .filter(|e| e.op == computer_takeover::Op::TokenMinted)
+        .collect();
+    assert_eq!(mints.len(), 3);
+    assert_eq!(mints[0].actor, "tenant:acme/alice@example.test");
+    assert_eq!(
+        mints[0].detail,
+        format!("token={token_id} scope=view ttl_secs=123")
+    );
+    assert_eq!(mints[1].actor, "tenant:acme");
+    assert!(mints[1].detail.contains("scope=operator ttl_secs=60"));
+    assert_eq!(mints[2].actor, "tenant:acme/bob_____op_:_close");
+    // Neither the token nor its secret half is anywhere in the durable record or the anchors.
+    let secret = token.rsplit('.').next().unwrap();
+    let anchors = std::fs::read_to_string(anchor_path(&f.anchor_dir(), &id)).unwrap();
+    for hay in [&raw, &anchors] {
+        assert!(!hay.contains(secret) && !hay.contains(&token) && !hay.contains(&plain));
+    }
+    // The record still verifies end to end.
+    let mut o = VerifyOptions::new(vec![trusted(&f)]);
+    o.require_sealed = true;
+    verify_files(&log_file, &anchor_path(&f.anchor_dir(), &id), &o).unwrap();
 }

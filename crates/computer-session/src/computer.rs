@@ -31,6 +31,25 @@ pub use ops::{GuardReport, RevokedAll};
 const MAX_LIVE_TOKENS: usize = 64;
 /// Longest token lifetime.
 const MAX_TOKEN_TTL: Duration = Duration::from_secs(4 * 3600);
+/// Reduces untrusted text naming an actor to a bounded, log-safe string.
+fn audit_actor(text: &str) -> String {
+    let mut out: String = text
+        .chars()
+        .take(96)
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | ':' | '@' | '/' | '-') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if out.is_empty() {
+        out.push_str("unknown");
+    }
+    out
+}
+
 /// Audit events kept before transitions fail closed (see `computer-takeover`).
 const MAX_AUDIT_EVENTS: usize = 100_000;
 
@@ -340,15 +359,56 @@ impl Computer {
         self.shared.clock.now_ms()
     }
 
-    /// Mints a capability token for this Computer.
+    /// Mints a capability token for this Computer. Audited like every mint, with the actor
+    /// `internal` (use [`Computer::mint_token_as`] to name who asked).
     pub fn mint_token(&self, scope: Scope, ttl: Duration) -> Result<MintedToken, ComputerError> {
+        self.mint_token_as("internal", scope, ttl)
+    }
+
+    /// Mints a capability token for this Computer on behalf of `minter` (who asked: the tenant,
+    /// and the user the platform proxy vouched for). **Every mint is an audit event**: who, which
+    /// token id, scope and lifetime, for this Computer (the chain's context). The event never
+    /// contains the token or its hash, and it is made durable (flushed) before the token is
+    /// returned, so a token cannot exist whose minting is not in the record.
+    ///
+    /// `minter` is untrusted text: it is reduced to 1..=96 characters of `[A-Za-z0-9._:@/-]`
+    /// (anything else becomes `_`), so it cannot forge another field of the log line.
+    pub fn mint_token_as(
+        &self,
+        minter: &str,
+        scope: Scope,
+        ttl: Duration,
+    ) -> Result<MintedToken, ComputerError> {
         let mut c = lock(&self.shared.core);
         if c.closed.is_some() {
             return Err(ComputerError::Closed);
         }
         let now = self.now();
-        Ok(c.tokens
-            .mint(&self.shared.id, &self.shared.tenant, scope, ms(ttl), now)?)
+        let t = c
+            .tokens
+            .mint(&self.shared.id, &self.shared.tenant, scope, ms(ttl), now)?;
+        c.machine.record_token_minted(
+            now,
+            &audit_actor(minter),
+            &format!(
+                "token={} scope={} ttl_secs={}",
+                t.id,
+                scope.as_str(),
+                ttl.as_secs()
+            ),
+        );
+        if let Err(e) = c.flush_audit(Flush::Transition) {
+            // The mint is not in the durable record, so the token must not exist: withdraw it
+            // (the withdrawal is itself recorded) and refuse. Fail closed, like creation.
+            let _ = c.tokens.revoke_outcome(&t.id, now);
+            c.machine.record_token_revoked(
+                now,
+                "system",
+                &format!("token={} withdrawn=audit_not_durable", t.id),
+            );
+            return Err(ComputerError::Audit(e.to_string()));
+        }
+        Ok(t)
     }
 
     /// Verifies a presented token against this Computer and its tenant, and requires one of

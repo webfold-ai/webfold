@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 fn setup(w: &World) -> RecoverySetup {
     RecoverySetup {
+        trust: None,
         trusted: w.trusted(),
         key: w.key.clone() as Arc<dyn KeyProvider>,
         cfg: w.cfg(),
@@ -364,6 +365,7 @@ fn recovering_a_directory_sorts_every_computer_into_the_right_bucket() {
         std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
     let s = RecoverySetup {
+        trust: None,
         trusted: base.trusted(),
         key: base.key.clone() as Arc<dyn KeyProvider>,
         cfg: base.cfg(),

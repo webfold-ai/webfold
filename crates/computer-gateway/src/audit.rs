@@ -1,12 +1,14 @@
 //! Wiring the durable audit into the gateway: the signing key, the directories, recovery at start,
 //! the per-Computer hook factory and the off-box replicators.
 
-use crate::config::{AuditConfig, ShipConfig};
+use crate::config::{AuditConfig, ShipConfig, TlsConfig};
 use computer_audit::{
-    anchor_path, log_path, recover_directory, AnchorPolicy, AnchorSink, AuditSink,
-    DirectoryRecovery, DurableAudit, DurableConfig, FileAnchorSink, FileAuditSink, FileKeyProvider,
-    HttpAnchorSink, HttpAuditSink, HttpSinkConfig, KeyProvider, PlainHttp, RecoverySetup,
-    Replicator, ReplicatorConfig, SystemWallClock, VerifierKey, WallClock, WebhookSecret,
+    anchor_path, log_path, parse_spki_pin, read_signer_secret, recover_directory, AnchorPolicy,
+    AnchorSink, AuditError, AuditSink, AutoHttp, DirectoryRecovery, DurableAudit, DurableConfig,
+    FileAnchorSink, FileAuditSink, FileKeyProvider, HttpAnchorSink, HttpAuditSink, HttpRequest,
+    HttpResponse, HttpSigner, HttpSinkConfig, HttpTransport, KeyProvider, KleisLocation, PlainHttp,
+    RecoverySetup, RemoteKeyProvider, Replicator, ReplicatorConfig, SystemWallClock, TlsHttp,
+    TlsOptions, TrustSet, UnixSigner, VerifierKey, WallClock, WebhookSecret,
 };
 use computer_session::{AuditFactory, ComputerId, TenantId};
 use computer_takeover::{AuditHook, Config as TakeoverConfig};
@@ -15,7 +17,46 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// One transport (and so one load of the CA roots) shared by every replicator.
+struct SharedTransport(Arc<AutoHttp>);
+
+impl HttpTransport for SharedTransport {
+    fn send(&self, req: &HttpRequest<'_>) -> Result<HttpResponse, AuditError> {
+        self.0.send(req)
+    }
+}
+
+fn tls_options(t: &TlsConfig) -> Result<TlsOptions, String> {
+    Ok(TlsOptions {
+        ca_bundle: t.ca_bundle.clone(),
+        system_roots: t.system_roots,
+        spki_sha256_pins: t
+            .spki_sha256_pins
+            .iter()
+            .map(|p| parse_spki_pin(p).map_err(|e| e.to_string()))
+            .collect::<Result<_, _>>()?,
+        server_name: t.server_name.clone(),
+        http: PlainHttp::default(),
+    })
+}
+
+/// A transport for `https://` URLs only if some URL needs it.
+fn make_transport(needs_tls: bool, tls: Option<&TlsConfig>) -> Result<Arc<AutoHttp>, String> {
+    let tls = if needs_tls {
+        let opts = match tls {
+            Some(t) => tls_options(t)?,
+            None => TlsOptions::default(),
+        };
+        Some(TlsHttp::new(opts).map_err(|e| format!("TLS: {e}"))?)
+    } else {
+        None
+    };
+    Ok(Arc::new(AutoHttp::new(PlainHttp::default(), tls)))
+}
+
 struct Ship {
+    transport: Arc<AutoHttp>,
+    state_dir: Option<std::path::PathBuf>,
     audit_url: Option<String>,
     anchor_url: Option<String>,
     bearer: Option<String>,
@@ -23,11 +64,60 @@ struct Ship {
     include_tenant: bool,
 }
 
+fn load_key(cfg: &AuditConfig) -> Result<Arc<dyn KeyProvider>, String> {
+    if let Some(p) = &cfg.key_file {
+        return FileKeyProvider::load(p, &[&cfg.dir, &cfg.anchor_dir])
+            .map(|k| Arc::new(k) as Arc<dyn KeyProvider>)
+            .map_err(|e| format!("audit key: {e}"));
+    }
+    if let Some(k) = &cfg.key_kleis {
+        let loc = KleisLocation {
+            url: k.url.clone(),
+            token_file: k.token_file.clone(),
+            path: k.path.clone(),
+        };
+        loc.check_token_location(&[&cfg.dir, &cfg.anchor_dir])
+            .map_err(|e| format!("audit key (kleis): {e}"))?;
+        let transport = make_transport(k.url.starts_with("https://"), k.tls.as_ref())?;
+        return loc
+            .load(Box::new(SharedTransport(transport)))
+            .map(|k| Arc::new(k) as Arc<dyn KeyProvider>)
+            .map_err(|e| format!("audit key (kleis): {e}"));
+    }
+    let Some(k) = &cfg.key_signer else {
+        return Err("audit key: no key source configured".into());
+    };
+    let secret = read_signer_secret(&k.secret_file).map_err(|e| format!("audit signer: {e}"))?;
+    let expect = k
+        .expect_public_key
+        .as_deref()
+        .map(VerifierKey::parse)
+        .transpose()
+        .map_err(|e| format!("audit signer: expect_public_key: {e}"))?;
+    let signer: Arc<dyn computer_audit::RemoteSigner> = match (&k.socket, &k.url) {
+        (Some(sock), _) => Arc::new(UnixSigner::new(sock, secret, "gateway")),
+        (None, Some(url)) => {
+            let transport = make_transport(url.starts_with("https://"), k.tls.as_ref())?;
+            Arc::new(
+                HttpSigner::new(url, secret, "gateway", Box::new(SharedTransport(transport)))
+                    .map_err(|e| format!("audit signer: {e}"))?,
+            )
+        }
+        (None, None) => return Err("audit signer: no socket or url".into()),
+    };
+    // The signer's key is pinned here; a signer that later presents another one is refused. An
+    // expected key makes that pin independent of whatever answers first.
+    let remote = RemoteKeyProvider::connect(signer, expect.map(|v| v.public_key()))
+        .map_err(|e| format!("audit signer: {e}"))?;
+    Ok(Arc::new(remote))
+}
+
 /// Everything the gateway needs to make Computers' audit durable.
 pub struct GatewayAudit {
     cfg: AuditConfig,
-    key: Arc<FileKeyProvider>,
+    key: Arc<dyn KeyProvider>,
     trusted: Vec<VerifierKey>,
+    trust: Option<TrustSet>,
     wall: Arc<dyn WallClock>,
     ship: Option<Ship>,
     replicators: Mutex<Vec<Replicator>>,
@@ -46,7 +136,13 @@ fn read_secret_file(path: &Path) -> Result<String, String> {
 }
 
 fn load_ship(s: &ShipConfig) -> Result<Ship, String> {
+    let needs_tls = [&s.audit_url, &s.anchor_url]
+        .into_iter()
+        .flatten()
+        .any(|u| u.starts_with("https://"));
     Ok(Ship {
+        transport: make_transport(needs_tls, s.tls.as_ref())?,
+        state_dir: s.state_dir.clone(),
         audit_url: s.audit_url.clone(),
         anchor_url: s.anchor_url.clone(),
         bearer: s.bearer_file.as_deref().map(read_secret_file).transpose()?,
@@ -65,9 +161,32 @@ fn load_ship(s: &ShipConfig) -> Result<Ship, String> {
 impl GatewayAudit {
     /// Loads the signing key and prepares the directories.
     pub fn open(cfg: &AuditConfig) -> Result<Arc<GatewayAudit>, String> {
-        let key = FileKeyProvider::load(&cfg.key_file, &[&cfg.dir, &cfg.anchor_dir])
-            .map_err(|e| format!("audit key: {e}"))?;
-        let trusted = vec![key.verifier().map_err(|e| e.to_string())?];
+        let key = load_key(cfg)?;
+        let current = key.verifier().map_err(|e| e.to_string())?;
+        let (trusted, trust) = match &cfg.trust_list {
+            None => (vec![current], None),
+            Some(p) => {
+                let text =
+                    std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                let set =
+                    TrustSet::from_json(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+                if !set
+                    .keys()
+                    .iter()
+                    .any(|k| k.key.name() == current.name() && k.key.id() == current.id())
+                {
+                    return Err(format!(
+                        "{}: the signing key {} is not trusted by this trust list",
+                        p.display(),
+                        current.encode()
+                    ));
+                }
+                for r in set.rejected_notes() {
+                    tracing::warn!(seq = r.seq, new_key = %r.new_key, "a rotation note in the trust list is not trusted");
+                }
+                (vec![current], Some(set))
+            }
+        };
         for d in [&cfg.dir, &cfg.anchor_dir] {
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
             let mut p = std::fs::metadata(d)
@@ -89,10 +208,14 @@ impl GatewayAudit {
             );
         }
         let ship = cfg.ship.as_ref().map(load_ship).transpose()?;
+        if let Some(d) = ship.as_ref().and_then(|s| s.state_dir.as_ref()) {
+            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
         Ok(Arc::new(GatewayAudit {
             cfg: cfg.clone(),
-            key: Arc::new(key),
+            key,
             trusted,
+            trust,
             wall: Arc::new(SystemWallClock),
             ship,
             replicators: Mutex::new(Vec::new()),
@@ -123,7 +246,8 @@ impl GatewayAudit {
     pub fn recover(&self) -> DirectoryRecovery {
         let setup = RecoverySetup {
             trusted: self.trusted.clone(),
-            key: self.key.clone() as Arc<dyn KeyProvider>,
+            trust: self.trust.clone(),
+            key: self.key.clone(),
             cfg: self.durable_cfg(),
             wall: self.wall.clone(),
             takeover: TakeoverConfig::default(),
@@ -148,15 +272,22 @@ impl GatewayAudit {
             },
         };
         let events: Option<Box<dyn AuditSink>> = ship.audit_url.as_deref().and_then(|u| {
-            HttpAuditSink::new(id, mk(u, true), Box::new(PlainHttp::default()))
-                .ok()
-                .map(|s| Box::new(s) as Box<dyn AuditSink>)
+            HttpAuditSink::new(
+                id,
+                mk(u, true),
+                Box::new(SharedTransport(ship.transport.clone())),
+            )
+            .ok()
+            .map(|s| Box::new(s) as Box<dyn AuditSink>)
         });
         let anchors: Option<Box<dyn AnchorSink>> = ship.anchor_url.as_deref().map(|u| {
-            Box::new(HttpAnchorSink::new(
-                mk(u, false),
-                Box::new(PlainHttp::default()),
-            )) as Box<dyn AnchorSink>
+            Box::new(
+                HttpAnchorSink::new(
+                    mk(u, false),
+                    Box::new(SharedTransport(ship.transport.clone())),
+                )
+                .for_computer(id),
+            ) as Box<dyn AnchorSink>
         });
         if events.is_none() && anchors.is_none() {
             return;
@@ -166,7 +297,13 @@ impl GatewayAudit {
             anchor_path(&self.cfg.anchor_dir, id),
             events,
             anchors,
-            ReplicatorConfig::default(),
+            ReplicatorConfig {
+                state_path: Some(match &ship.state_dir {
+                    Some(d) => d.join(format!("{id}.ship")),
+                    None => log_path(&self.cfg.dir, id).with_file_name("ship.state"),
+                }),
+                ..ReplicatorConfig::default()
+            },
         );
         let mut g = self.replicators.lock().unwrap_or_else(|p| p.into_inner());
         // Finished replicators (everything shipped through the sealing anchor) are joined and dropped.
