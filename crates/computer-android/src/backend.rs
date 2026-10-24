@@ -141,3 +141,86 @@ impl Instance for AndroidInstance {
         self.handle.destroy();
     }
 }
+
+/// Sends each Computer to the backend for its kind: desktops to `desktop`, Android to `android`.
+/// `ios` is not built and is refused here, before any backend sees it. This is the one backend a
+/// gateway with both kinds configures; it adds no behaviour of its own.
+pub struct RouteByKind {
+    desktop: std::sync::Arc<dyn ComputerBackend>,
+    android: std::sync::Arc<dyn ComputerBackend>,
+}
+
+impl RouteByKind {
+    /// A router over the two backends.
+    pub fn new(
+        desktop: std::sync::Arc<dyn ComputerBackend>,
+        android: std::sync::Arc<dyn ComputerBackend>,
+    ) -> Self {
+        Self { desktop, android }
+    }
+}
+
+impl ComputerBackend for RouteByKind {
+    fn name(&self) -> &'static str {
+        "routed"
+    }
+
+    fn create(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        match spec.kind {
+            DeviceKind::Desktop => self.desktop.create(id, spec),
+            DeviceKind::Android => self.android.create(id, spec),
+            DeviceKind::Ios => Err(BackendError::Invalid(
+                "ios Computers are not available on this host".into(),
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::fake::FakeDriver;
+    use std::sync::Arc;
+
+    struct Named(&'static str);
+    impl ComputerBackend for Named {
+        fn name(&self) -> &'static str {
+            self.0
+        }
+        fn create(
+            &self,
+            _: &ComputerId,
+            _: &ComputerSpec,
+        ) -> Result<Box<dyn Instance>, BackendError> {
+            Err(BackendError::Failed(self.0.into()))
+        }
+    }
+
+    #[test]
+    fn each_kind_reaches_its_own_backend() {
+        let r = RouteByKind::new(
+            Arc::new(Named("desk")),
+            Arc::new(AndroidBackend::new(FakeDriver::default())),
+        );
+        let id = ComputerId::random().unwrap();
+        let mut spec = ComputerSpec::default();
+        match r.create(&id, &spec) {
+            Err(BackendError::Failed(m)) => assert_eq!(m, "desk"),
+            other => panic!("{:?}", other.err()),
+        }
+        spec.kind = DeviceKind::Ios;
+        assert!(matches!(
+            r.create(&id, &spec),
+            Err(BackendError::Invalid(_))
+        ));
+        spec.kind = DeviceKind::Android;
+        spec.profile = Some("pixel-6".into());
+        assert!(r.create(&id, &spec).is_ok());
+        assert_eq!(r.name(), "routed");
+    }
+}

@@ -24,5 +24,5 @@ mod backend;
 mod driver;
 pub mod fake;
 
-pub use backend::AndroidBackend;
+pub use backend::{AndroidBackend, RouteByKind};
 pub use driver::{DeviceDriver, DeviceHandle, DriverError, Isolation};
