@@ -330,6 +330,9 @@ fn unperformed_requests<'a>(
         .collect()
 }
 
+/// Elements whose interfaces are probed at once while building an observation.
+const OFFER_CONCURRENCY: usize = 16;
+
 /// An agent-facing desktop session over the accessibility bus: observe the allowlisted
 /// applications, offer typed actions on what was really observed, and act on exactly one offered
 /// handle at a time with every check made before the side effect happens.
@@ -472,12 +475,23 @@ impl DesktopSession {
             let Ok(tree) = self.perception.expand(&app.handle, self.depth).await else {
                 continue;
             };
-            for node in flatten(&tree) {
+            let nodes = flatten(&tree);
+            // The interface probing of the elements goes out concurrently (bounded); the results
+            // are applied in document order.
+            let offered: Vec<Vec<ActionOffer>> = {
+                use futures_util::StreamExt;
+                let this = &*self;
+                futures_util::stream::iter(nodes.iter().copied())
+                    .map(|node| this.offer_for(node))
+                    .buffered(OFFER_CONCURRENCY)
+                    .collect()
+                    .await
+            };
+            for (node, offers) in nodes.into_iter().zip(offered) {
                 text.push_str(&format!("{} {:?}\n", node.role, node.name));
                 self.guard
                     .node_refs
                     .insert(node.handle.clone(), node.r#ref.clone());
-                let offers = self.offer_for(node).await;
                 for offer in offers {
                     self.guard.record_offer(
                         &offer.handle,
