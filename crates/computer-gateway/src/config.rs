@@ -174,6 +174,14 @@ fn d_grace() -> u64 {
 pub struct GatewayConfig {
     /// Durable, anchored audit (optional).
     pub audit: Option<AuditConfig>,
+    /// Isolation tier: `process` (default), `container` or `microvm`.
+    pub backend: crate::backends::BackendKind,
+    /// The `container` backend's settings (required when `backend` is `container`).
+    pub container: Option<crate::backends::ContainerSection>,
+    /// The `microvm` backend's settings (required when `backend` is `microvm`).
+    pub microvm: Option<crate::backends::MicrovmSection>,
+    /// seccomp and cgroup policy of the process tier.
+    pub hardening: crate::backends::HardeningSection,
     /// Where to listen.
     pub listen: SocketAddr,
     /// Directory for per-Computer session directories (created 0700).
@@ -295,6 +303,10 @@ impl Default for GatewayConfig {
             workloads: HashMap::new(),
             max_fps: 30,
             audit: None,
+            backend: crate::backends::BackendKind::default(),
+            container: None,
+            microvm: None,
+            hardening: crate::backends::HardeningSection::default(),
         }
     }
 }
@@ -477,6 +489,7 @@ impl GatewayConfig {
         if let Some(a) = &self.audit {
             a.validate()?;
         }
+        crate::backends::validate(self)?;
         Ok(())
     }
 

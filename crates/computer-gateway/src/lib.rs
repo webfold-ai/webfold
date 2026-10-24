@@ -19,6 +19,7 @@
 
 pub mod app;
 pub mod audit;
+pub mod backends;
 pub mod config;
 pub mod limits;
 pub mod metrics;

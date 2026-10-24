@@ -5,7 +5,7 @@ use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::{AuditConfig, ShipConfig, TamperPolicy, WorkloadPreset};
 use computer_gateway::{server, AppState, GatewayConfig};
 use computer_rfb::client::RfbClient;
-use computer_session::{ComputerManager, LocalConfig, LocalXvfbBackend, ManagerLimits};
+use computer_session::{ComputerManager, ManagerLimits};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
@@ -67,6 +67,18 @@ impl Fixture {
         tweak: impl FnOnce(&mut GatewayConfig),
         audited: Option<AuditOpts>,
     ) -> Fixture {
+        Self::start_built(tweak, audited, |c| {
+            computer_gateway::backends::build(c).unwrap()
+        })
+        .await
+    }
+
+    /// Like [`Fixture::start_full`], with the backend built by the caller from the final config.
+    pub async fn start_built(
+        tweak: impl FnOnce(&mut GatewayConfig),
+        audited: Option<AuditOpts>,
+        make_backend: impl FnOnce(&GatewayConfig) -> Arc<dyn computer_session::ComputerBackend>,
+    ) -> Fixture {
         let base = tempfile::tempdir().unwrap();
         let mut cfg = GatewayConfig {
             listen: "127.0.0.1:0".parse().unwrap(),
@@ -124,12 +136,10 @@ impl Fixture {
         }
         tweak(&mut cfg);
         cfg.validate().unwrap();
-        let mut local = LocalConfig::new(cfg.session_dir.clone());
-        local.xvfb = cfg.xvfb.clone();
-        let backend = LocalXvfbBackend::new(local).unwrap();
+        let backend = make_backend(&cfg);
         let audit = cfg.audit.as_ref().map(|a| GatewayAudit::open(a).unwrap());
         let mut manager = ComputerManager::new(
-            Arc::new(backend),
+            backend,
             ManagerLimits {
                 max_total: cfg.max_computers,
                 max_per_tenant: cfg.max_computers_per_tenant,
