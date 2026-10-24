@@ -4,6 +4,7 @@ use crate::cgroup::CgroupPolicy;
 use crate::enforcement::{EnforcementReport, HardeningRefusal};
 use crate::ids::ComputerId;
 use crate::seccomp::SeccompPolicy;
+use crate::usage::{InstanceFault, ResourceUsage};
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
 use std::fmt;
@@ -362,6 +363,18 @@ pub trait Instance: Send {
     /// writing to a wedged X server while holding the Computer's lock). It only kills; `destroy`
     /// still has to run afterwards to reap and clean up. Safe to call repeatedly, from any thread.
     fn terminator(&self) -> Terminator;
+
+    /// What the Computer consumes right now, when the backend can measure it at the isolation
+    /// boundary. `None` means unknown.
+    fn usage(&mut self) -> Option<ResourceUsage> {
+        None
+    }
+
+    /// Why the Computer is dead or dying, when the backend can tell (for example an out-of-memory
+    /// kill). `None` means no fault is known. Meaningful once [`Instance::is_alive`] is false.
+    fn fault(&mut self) -> Option<InstanceFault> {
+        None
+    }
 
     /// Kills every workload and the desktop and removes every file and socket. Idempotent.
     fn destroy(&mut self);

@@ -49,6 +49,7 @@ Status labels used below, for every control:
 | `computer-takeover` | the arbitration state machine, fencing tokens, hash-chained audit | none (`forbid`) |
 | `computer-rfb` | server-side RFB 3.8 (Raw, ZRLE, DesktopSize), bounded parser, in-process test client; no display dependency | none (`forbid`) |
 | `computer-x11` | Xvfb launcher, `FrameSource` (GetImage + XDamage), `InputSink` (XTEST, keysym→keycode) | none (`forbid`) |
+| `computer-oci` | the container tier: an OCI-runtime backend (runc; crun/youki take the same bundle), cgroup limits, seccomp, per-Computer netns with deny-by-default egress, stale reaping | none (`forbid`) |
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
@@ -163,6 +164,11 @@ Known limits of the tier, all pinned by tests or stated in the rows below: the s
 anonymous memfds either way; root workloads keep their capabilities (the filter, not a capability drop, is
 what stops `mount`).
 
+`OciBackend` (crate `computer-oci`, [oci.md](oci.md)) is the **container** tier: its own user, pid, mount,
+ipc, uts, cgroup and network namespaces, a read-only root, a per-Computer X socket directory, seccomp,
+cgroup limits and no network interface but loopback by default. It still shares the host kernel, and its
+status says so (`"tier": "container", "shared_kernel": true`). The gateway does not know which backend it has.
+
 ## Threat model
 
 | # | abuse case | control | status |
@@ -205,6 +211,17 @@ what stops `mount`).
 | 33 | resources leak after hostile bursts | RAII guards for connections and streams | enforced+tested (fd count, slot counters) |
 | 34 | a wedged display (a same-uid workload `SIGSTOP`s Xvfb) blocks the gateway | `is_closed` is lock-free; `tick` uses `try_lock` and closes a Computer whose injection has been stuck for 2 s; `close` kills the processes before taking the lock; the RFB server asks the display for its size off the async workers | enforced+tested (mock, and a real stopped Xvfb recovers in about 2 s). Until the tick fires, up to a few async workers can be parked in that Computer's injector: bounded, not eliminated |
 | 35 | viewer stops asking for updates and the X event queue grows | damage hints drained every 250 ms while idle | enforced+tested |
+| OCI-1 | workload sees or signals other processes, the gateway, or another Computer's | pid, mount, ipc, uts, cgroup namespaces; own user namespace with a private 65536-wide host uid range per Computer, never mapping host root | enforced+tested (namespace identities compared from the host; two Computers' ranges disjoint; process lists inside) |
+| OCI-2 | workload writes the image, drops and runs a binary, reaches `/sys`, kernel memory or host files | read-only shared root; `/tmp`, `/scratch`, `/dev/shm`, the xkb cache are `nosuid,noexec,nodev` tmpfs; masked and read-only `/proc` paths; no sysfs | enforced+tested (EROFS / EACCES from inside) |
+| OCI-3 | the shared `/tmp/.X11-unix` (row 29) exposes other displays or lets a neighbour connect | the X socket lives in the container's own mount namespace; only a per-Computer bind-mounted directory is visible to the gateway; the abstract socket is off (`-nolisten local`) and is per-netns anyway | enforced+tested (decoy socket on the host invisible inside; host directory unchanged) |
+| OCI-4 | escape or pivot through the syscall surface (`ptrace`, `mount`, `bpf`, `unshare`, `clone(CLONE_NEW*)`, `io_uring`, `keyctl`, `userfaultfd`, `perf_event_open`, netlink/packet/vsock/alg sockets, fileless exec, W+X) | seccomp allow-list with argument filters; `clone3` answered `ENOSYS`; denied set shared with the auditor (`DENIED_SYSCALLS`) | enforced+tested for ~40 syscalls on this kernel; the filter is x86-64 only (documented-only elsewhere) |
+| OCI-5 | privilege inside the container | no capabilities in any set, `no_new_privs`, non-root uid | enforced+tested (`/proc/self/status`, `setuid(0)` refused) |
+| OCI-6 | fork bomb / memory hog / CPU burner takes the host | cgroup `pids.max`, `memory.max` (swap zero), `cpu.max` | enforced+tested against the real kernel (cgroup v1 here): 60 of 64 forks, hog killed at 152 MiB of 160, 0.25 core held to 0.25 core. I/O weight: generated where the host has the file, **not enforceable on this host** (documented-only here) |
+| OCI-7 | workload reaches the host, host loopback, metadata address, internet or DNS | own network namespace with only loopback by default | enforced+tested (ECONNREFUSED on the container's own loopback, ENETUNREACH for everything else, no resolver) |
+| OCI-8 | egress allow-list is bypassed, or reaches internal space | veth routed (not bridged), default-drop nftables table scoped to it in the host namespace, anti-spoof and IPv6 drops, guest-to-host dropped, entries cannot overlap private/loopback/link-local/CGNAT space or be broader than a /16, DNS stub answers only exact allowed names | enforced+tested (second network namespace as the "internet"; masquerade, proxy mode and lateral movement between Computers included) |
+| OCI-9 | leaks after crash, kill or failed start | state file first; `reap` removes containers, veth, nft tables, cgroups, directories at start; RAII teardown | enforced+tested (gateway SIGKILLed; failed starts; 8 create/destroy cycles) |
+| OCI-10 | workload fills the host disk or RAM through scratch space | scratch is a size-capped tmpfs charged to the memory limit (default) | enforced+tested; the `HostDir` scratch mode used by tests is **unbounded** (documented-only quota) |
+| OCI-11 | the kernel itself | shared with the host | **not mitigated**: a kernel bug is an escape. Use the micro-VM tier for hostile tenants |
 
 ## Verified against real software
 
@@ -226,10 +243,10 @@ what stops `mount`).
 
 ## What is NOT done
 
-* **Micro-VM backend** (the tenant-grade tier). Only `oci::hardened_config`/`weaknesses` exist for the
-  container tier (generates and audits a hardened OCI `config.json`); there is no backend that starts it.
-  The follow-on is a `ComputerBackend` over `hosting-runtime`'s `sandbox-oci` and then the micro-VM lane.
-* **Network isolation and egress policy** (needs a namespace; see row 25).
+* **Micro-VM backend** (the tenant-grade tier). The container tier now exists (`computer-oci`,
+  [oci.md](oci.md)) and closes rows 25 and 27 for container-tier Computers; it shares the host kernel.
+  Pulling and verifying the digest-pinned image is `hosting-runtime`'s `sandbox-oci`; `computer-oci` takes
+  the unpacked directory (see oci.md, "Root filesystems").
 * **Gateway wiring of the new hardening surface**: the library exposes `Status.enforcement`, `render_hardening_metrics()`,
   `ManagerError::HardeningRefused` and the `seccomp`/`cgroup` knobs of `Hardening`; `computer-gateway` still renders only
   the older `hardening` block, has only the `landlock` config knob, and maps a refusal to `500 create_failed`. The snippet

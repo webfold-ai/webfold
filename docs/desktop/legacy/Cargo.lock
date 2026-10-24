@@ -419,6 +419,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer-oci"
+version = "0.1.0"
+dependencies = [
+ "computer-gateway",
+ "computer-rfb",
+ "computer-session",
+ "computer-takeover",
+ "computer-x11",
+ "futures-util",
+ "getrandom 0.3.4",
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite 0.24.0",
+ "x11rb",
+]
+
+[[package]]
 name = "computer-rfb"
 version = "0.1.0"
 dependencies = [

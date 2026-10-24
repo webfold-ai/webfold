@@ -43,6 +43,7 @@ pub mod oci;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;
+mod usage;
 
 #[cfg(feature = "x11-action-gate")]
 mod gate;
@@ -73,3 +74,4 @@ pub use kernel_caps::{
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
+pub use usage::{InstanceFault, ResourceUsage};
