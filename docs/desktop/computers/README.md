@@ -59,6 +59,10 @@ Status labels used below, for every control:
 | `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
 | `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
+| `input-gate` | the `InputGate` seam (moved from `x11-action`, re-exported), multi-touch `TouchFrame`/`TouchSink`, and `TouchFence`, which cancels a gesture when its grant ends; no dependencies | none (`forbid`) |
+| `computer-mobile-core`, `mobile-perception`, `mobile-action`, `mobile-tools` | mobile Computers: kinds and device profiles, typed device operations and key table, a bounded uiautomator parser, gestures, and the agent's tools. See [mobile.md](mobile.md) | none (`forbid`) |
+| `computer-adb`, `computer-scrcpy` | a typed adb command vocabulary with a strict fake server, and scrcpy 3.3 control and video pieces with a fake server; no shell string from callers | none (`forbid`) |
+| `computer-android` | `AndroidBackend` over a device driver: a simulated phone for tests, an adb driver for real devices (tested against fake servers only) | none (`forbid`) |
 
 ## Wire protocol
 
@@ -253,6 +257,23 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
 | 39 | hostile guest floods or stalls the host (huge frames, wrong pixels, silence) | bounded frames, replies checked against the request, deadlines, clamped damage, heartbeat that closes a hung guest | enforced+tested |
 | 40 | a micro-VM or its jail survives `close` | kill by pid file, cgroup and verified child pid; cgroup removal; state directory removal; `reap_stale` after a gateway crash | enforced+tested (fake VMM, real jailer path) |
 
+Mobile Computers (see [mobile.md](mobile.md)); the same arbiter, fence and audit apply:
+
+| # | abuse case | control | status |
+|---|---|---|---|
+| MOB-1 | a caller runs a shell command on the device | no shell string from callers: every device command is a variant of a closed enum, arguments are validated types, a URL and an APK travel as bytes | enforced+tested (`computer-adb/tests/injection.rs`: construction, a real `/bin/sh` with stub programs, mutation of every valid service, the strict fake server refuses the rest) |
+| MOB-2 | a finger stays down after the holder loses control | `Cancel` for every pointer down and `release_all` on every transition away from the holder, under the same lock | enforced+tested (six ways of losing control; 300 random sequences over a whole Computer) |
+| MOB-3 | a stale agent gesture continues after a takeover | the gesture is bound to the epoch it began under; a frame under another epoch cancels it and is dropped | enforced+tested (`input-gate/tests/fence_model.rs`, `computer-android/tests/model.rs`) |
+| MOB-4 | a view token taps the device | refused before the device; audited as `view_only` | enforced+tested (view-token test; gateway `touch.v1` ack 2) |
+| MOB-5 | a device operation (install, URL, clear, network) runs without the takeover, or its audit leaks a secret | gated by the arbiter; audit detail is typed (digest, scheme and host, package, offline flag); the URL query is never recorded | enforced+tested (`install_url_clear_and_network…`); the device-side effect of a network toggle is confirmed by read-back |
+| MOB-6 | a hostile app's screen makes the tree lie or hang the reader | the parser bounds nodes, bytes and text, refuses rather than truncates, never returns an empty tree in place of an error, serialises dumps per device | enforced+tested (`hostile_dumps_are_bounded`, `source.rs` tests) |
+| MOB-7 | a password field's text leaves the device layer | not read into the node | enforced+tested (`a_password_fields_text_is_never_returned`) |
+| MOB-8 | a mobile Computer runs a program or exposes an X display | `exec` refused, `x11_addr` is `None`, no unfenced input sink exists | enforced+tested (`a_mobile_computer_reports_what_it_is`) |
+| MOB-9 | a hostile or confused device answers a frame with an oversize or lying header | size and format checked before any allocation; the length must match the header | enforced+tested (`screencap_refuses_lies`, `hostile_packet_headers…`) |
+| MOB-10 | the device runs Android in a privileged container (redroid) and breaks the OCI hardening | not built: refused in the tiers document; only a trusted single-tenant host could use it | documented-only (decision) |
+| MOB-11 | a physical device keeps a tenant's data after release | the adb driver resets screen size, density and networks on destroy; a wipe of the whole device is not built | documented-only for the wipe (P2, host agent) |
+| MOB-12 | the real device accepts our control messages differently from the fake | none yet | NOT RUN (`computer-android/tests/real_device.rs`, gated) |
+
 ## Verified against real software
 
 * **noVNC 1.7.0 in Chromium 141** (`/opt/pw-browsers`), driven by Playwright, through a tiny Node reverse proxy that
@@ -273,6 +294,7 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
 
 ## What is NOT done
 
+* **Mobile Computers on real hardware**: the Android path is tested against a simulated phone and strict fake adb and scrcpy servers only. A real device or emulator, the scrcpy H.264 path, the KVM emulator and Cuttlefish tiers, iOS, and the MCP server's mobile tools are not done: see [mobile.md](mobile.md) for what each needs.
 * **Micro-VM backend**: built as `computer-microvm` ([microvm.md](microvm.md)) and tested without a booted
   guest (this build host has no `/dev/kvm`); booting one is a gated test that has not been run. The container tier
   now exists (`computer-oci`, [oci.md](oci.md)); pulling and verifying the digest-pinned image is `hosting-runtime`'s
