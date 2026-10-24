@@ -1134,11 +1134,22 @@ fn main() {
         "social" => social_cmd(&args),
         "folder-search" => {
             let (Some(dir), Some(query)) = (args.get(2), args.get(3)) else {
-                eprintln!("usage: webfold folder-search <dir> <query> [-n N]");
+                eprintln!("usage: webfold folder-search <dir> <query> [-n N] [--regex] [--no-cache]\n  --regex     treat <query> as a tregex pattern and print every matching line\n  --no-cache  rebuild the index instead of reusing the saved one");
                 std::process::exit(2)
             };
             let n = arg_usize(&args, "-n").unwrap_or(10);
-            match webfold::folder::search_folder(std::path::Path::new(dir), query, n) {
+            let root = std::path::Path::new(dir);
+            let result = if args.iter().any(|a| a == "--regex") {
+                webfold::folder::grep_folder(root, query, n)
+            } else if args.iter().any(|a| a == "--no-cache") {
+                webfold::folder::search_folder(root, query, n)
+            } else {
+                webfold::folder::search_folder_cached(root, query, n).map(|(h, reused)| {
+                    eprintln!("(index {})", if reused { "reused" } else { "rebuilt" });
+                    h
+                })
+            };
+            match result {
                 Ok(hits) => {
                     for h in hits {
                         println!(
