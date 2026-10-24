@@ -10,6 +10,7 @@
 use crate::backend::{HardeningReport, Instance, WorkloadId, WorkloadSpec, WorkloadStatus};
 use crate::capability::{MintedToken, Scope, TokenError, TokenStore, Verified};
 use crate::clock::Clock;
+use crate::enforcement::EnforcementReport;
 use crate::ids::{ComputerId, TenantId};
 use computer_rfb::{FrameSource, InputSink, SinkError};
 use computer_takeover::{
@@ -121,6 +122,8 @@ pub struct Status {
     pub workloads: Vec<WorkloadStatus>,
     /// Hardening in force.
     pub hardening: HardeningReport,
+    /// What is enforced and what is not, with stable codes (Landlock rights, seccomp, cgroups).
+    pub enforcement: EnforcementReport,
     /// Audit events recorded so far.
     pub audit_events: u64,
     /// Process ids of the desktop and workloads.
@@ -541,6 +544,7 @@ impl Computer {
             remaining_ms: self.shared.max_lifetime_ms.saturating_sub(age),
             workloads: c.instance.workloads(),
             hardening: c.instance.hardening(),
+            enforcement: c.instance.enforcement(),
             audit_events: c.machine.event_count(),
             pids: c.instance.process_ids(),
         }

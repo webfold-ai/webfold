@@ -37,6 +37,9 @@ pub enum ManagerError {
     NotFound,
     /// The spec or workload was invalid, or the backend failed.
     Backend(String),
+    /// A hardening control set to `Required` cannot be enforced on this host. Typed, with a
+    /// stable code per gap; nothing was started.
+    HardeningRefused(crate::enforcement::HardeningRefusal),
     /// The Computer refused.
     Computer(ComputerError),
 }
@@ -47,6 +50,7 @@ impl fmt::Display for ManagerError {
             ManagerError::Limit(m) => write!(f, "limit reached: {m}"),
             ManagerError::NotFound => f.write_str("not found"),
             ManagerError::Backend(m) => write!(f, "{m}"),
+            ManagerError::HardeningRefused(r) => write!(f, "{r}"),
             ManagerError::Computer(e) => write!(f, "{e}"),
         }
     }
@@ -112,10 +116,10 @@ impl ComputerManager {
                 .map_err(|e| ManagerError::Backend(e.to_string()))?;
         }
         let id = ComputerId::random().map_err(|e| ManagerError::Backend(e.to_string()))?;
-        let instance = self
-            .backend
-            .create(&id, spec)
-            .map_err(|e| ManagerError::Backend(e.to_string()))?;
+        let instance = self.backend.create(&id, spec).map_err(|e| match e {
+            crate::BackendError::HardeningRefused(r) => ManagerError::HardeningRefused(r),
+            e => ManagerError::Backend(e.to_string()),
+        })?;
         let computer = Computer::start(
             id.clone(),
             tenant.clone(),

@@ -21,13 +21,20 @@
 
 mod backend;
 mod capability;
+pub mod cgroup;
 mod clock;
 mod computer;
+pub mod enforcement;
 mod harden;
 mod ids;
+pub mod kernel_caps;
+pub mod landlock_plan;
 mod local;
 mod manager;
 pub mod oci;
+pub mod seccomp;
+#[allow(dead_code, missing_docs)]
+mod seccomp_baseline;
 
 #[cfg(feature = "x11-action-gate")]
 mod gate;
@@ -38,10 +45,20 @@ pub use backend::{
     MAX_WORKLOADS,
 };
 pub use capability::{MintedToken, Scope, TokenError, TokenStore, Verified, MAX_TOKEN_LEN};
+pub use cgroup::{CgroupHost, CgroupLimits, CgroupPolicy};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use computer::{
     AgentHandle, AuditExport, Computer, ComputerError, InputError, Metrics, Status,
 };
+pub use enforcement::{
+    hardening_metrics, render_hardening_metrics, ControlReport, EnforceMode, EnforcementReport,
+    EnforcementState, GapCode, HardeningMetrics, HardeningRefusal, KernelFacts, NotEnforced,
+};
 pub use ids::{ComputerId, IdError, TenantId};
+pub use kernel_caps::{
+    FixedProbe, KernelCaps, KernelProbe, LandlockSupport, LsmList, RestrictTrial, SeccompSupport,
+    SystemProbe,
+};
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
+pub use seccomp::{SeccompPolicy, SeccompProfile};

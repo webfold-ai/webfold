@@ -10,21 +10,25 @@
 //! untrusted code that needs those; this backend is the development and single-tenant-host option.
 
 use crate::backend::*;
+use crate::cgroup::{self, CgFs, Cgroup, CgroupHost, RealFs};
+use crate::enforcement::{
+    hardening_metrics, ControlReport, EnforceMode, EnforcementReport, HardeningRefusal, KernelFacts,
+};
 use crate::harden::{install, ChildPolicy, Rlimit};
 use crate::ids::ComputerId;
+use crate::kernel_caps::{KernelCaps, KernelProbe, SystemProbe};
+use crate::landlock_plan::{self, LandlockDecision, PathPolicy};
+use crate::seccomp::{self, Compiled};
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::{DisplayAddr, X11Frames, X11Input, XvfbOptions, XvfbServer};
-use landlock::{
-    path_beneath_rules, Access, AccessFs, CompatLevel, Compatible, LandlockStatus as KernelStatus,
-    Ruleset, RulesetAttr, RulesetCreated, RulesetCreatedAttr, RulesetStatus, ABI,
-};
+use landlock::RulesetCreated;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// System directories a workload may read and execute from.
@@ -62,6 +66,11 @@ pub struct LocalConfig {
     pub display_range: std::ops::RangeInclusive<u32>,
     /// How long Xvfb may take to come up.
     pub start_timeout: Duration,
+    /// How the backend asks the kernel what it can enforce. The real kernel by default; a
+    /// [`FixedProbe`](crate::FixedProbe) scripts one (see `docs/computers/OPERATIONS.md`).
+    pub probe: Arc<dyn KernelProbe>,
+    /// Where the cgroup facts are read from, and an optional delegated parent cgroup (v2).
+    pub cgroup_host: CgroupHost,
 }
 
 impl LocalConfig {
@@ -73,6 +82,8 @@ impl LocalConfig {
             socket_dir: PathBuf::from("/tmp/.X11-unix"),
             display_range: 1000..=59000,
             start_timeout: Duration::from_secs(15),
+            probe: Arc::new(SystemProbe::default()),
+            cgroup_host: CgroupHost::default(),
         }
     }
 }
@@ -80,6 +91,7 @@ impl LocalConfig {
 /// The local backend.
 pub struct LocalXvfbBackend {
     cfg: LocalConfig,
+    cgroup_fs: Arc<dyn CgFs>,
 }
 
 impl LocalXvfbBackend {
@@ -107,7 +119,39 @@ impl LocalXvfbBackend {
                 cfg.base_dir.display()
             )));
         }
-        Ok(Self { cfg })
+        Ok(Self {
+            cfg,
+            cgroup_fs: Arc::new(RealFs),
+        })
+    }
+
+    /// Decides Landlock and seccomp for a Computer from what the kernel and this process can do,
+    /// before anything is created. A `Required` control that cannot be enforced is refused here.
+    fn preflight(&self, h: &Hardening) -> Result<Confinement, BackendError> {
+        let caps = KernelCaps::detect(&*self.cfg.probe);
+        let landlock_mode = EnforceMode::from(h.landlock);
+        let ll = landlock_plan::decide(landlock_mode, &caps, &*self.cfg.probe);
+        let sc = seccomp::decide(h.seccomp, &caps);
+        match (ll, sc) {
+            (Ok((landlock, landlock_report)), Ok((seccomp, seccomp_report))) => Ok(Confinement {
+                landlock,
+                landlock_mode,
+                seccomp,
+                caps,
+                landlock_report,
+                seccomp_report,
+            }),
+            (ll, sc) => {
+                let mut gaps = Vec::new();
+                if let Err(r) = ll {
+                    gaps.extend(r.gaps);
+                }
+                if let Err(r) = sc {
+                    gaps.extend(r.gaps);
+                }
+                Err(refused(HardeningRefusal { gaps }))
+            }
+        }
     }
 
     /// Kills and removes sessions left behind by a gateway that died without cleaning up. A
@@ -146,6 +190,9 @@ impl LocalXvfbBackend {
             for pid in victims {
                 kill_group(pid);
             }
+            if let Some(id) = dir.file_name().and_then(|n| n.to_str()) {
+                cgroup::remove_named(&self.cfg.cgroup_host, &self.cgroup_fs, &cgroup_name(id));
+            }
             if fs::remove_dir_all(&dir).is_ok() {
                 removed += 1;
             }
@@ -173,47 +220,29 @@ fn kill_group(pid: u32) {
     }
 }
 
-fn landlock_probe() -> LandlockStatus {
-    static PROBE: OnceLock<LandlockStatus> = OnceLock::new();
-    PROBE
-        .get_or_init(|| {
-            // Landlock restricts the calling thread only, so probe on a throwaway thread.
-            let handle = std::thread::spawn(|| {
-                Ruleset::default()
-                    .handle_access(AccessFs::from_all(ABI::V1))
-                    .and_then(|r| r.create())
-                    .and_then(|r| r.restrict_self())
-            });
-            match handle.join() {
-                Ok(Ok(st)) => match (&st.ruleset, st.landlock) {
-                    (&RulesetStatus::NotEnforced, KernelStatus::NotImplemented) => {
-                        LandlockStatus::Unavailable("the kernel does not implement Landlock".into())
-                    }
-                    (&RulesetStatus::NotEnforced, KernelStatus::NotEnabled) => {
-                        LandlockStatus::Unavailable("Landlock is not enabled at boot".into())
-                    }
-                    (&RulesetStatus::NotEnforced, _) => {
-                        LandlockStatus::Unavailable("Landlock was not enforced".into())
-                    }
-                    (
-                        _,
-                        KernelStatus::Available {
-                            effective_abi,
-                            kernel_abi,
-                        },
-                    ) => LandlockStatus::Enforced {
-                        abi: kernel_abi
-                            .and_then(|k| u32::try_from(k).ok())
-                            .unwrap_or(effective_abi as u32),
-                        fully: matches!(st.ruleset, RulesetStatus::FullyEnforced),
-                    },
-                    _ => LandlockStatus::Unavailable("unexpected Landlock status".into()),
-                },
-                Ok(Err(e)) => LandlockStatus::Unavailable(format!("Landlock probe failed: {e}")),
-                Err(_) => LandlockStatus::Unavailable("Landlock probe thread panicked".into()),
-            }
-        })
-        .clone()
+/// The cgroup directory name of a Computer.
+fn cgroup_name(id: &str) -> String {
+    format!("computer-{id}")
+}
+
+fn refused(r: HardeningRefusal) -> BackendError {
+    hardening_metrics().record_refused(&r);
+    tracing::warn!(
+        target: "computer_session::hardening",
+        not_enforced = %r.gaps.iter().map(|g| format!("{}:{}", g.control, g.code.as_str())).collect::<Vec<_>>().join(","),
+        "Computer refused: a required hardening control cannot be enforced on this host"
+    );
+    BackendError::HardeningRefused(r)
+}
+
+/// What to confine, decided before anything is started.
+struct Confinement {
+    landlock: LandlockDecision,
+    landlock_mode: EnforceMode,
+    seccomp: Option<Arc<Compiled>>,
+    caps: KernelCaps,
+    landlock_report: ControlReport,
+    seccomp_report: ControlReport,
 }
 
 impl ComputerBackend for LocalXvfbBackend {
@@ -227,6 +256,26 @@ impl ComputerBackend for LocalXvfbBackend {
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError> {
         spec.validate()?;
+        let confinement = self.preflight(&spec.hardening)?;
+        let cg = cgroup::setup(
+            &spec.hardening.cgroup,
+            &self.cfg.cgroup_host,
+            &self.cgroup_fs,
+            &cgroup_name(id.as_str()),
+        )
+        .map_err(refused)?;
+        let cgroup: Option<Arc<Cgroup>> = cg.cgroup.map(Arc::new);
+        let report = EnforcementReport {
+            landlock: confinement.landlock_report.clone(),
+            seccomp: confinement.seccomp_report.clone(),
+            cgroup: cg.report,
+            kernel: KernelFacts::from_caps(&confinement.caps, cg.layout),
+        };
+        let destroy_cgroup = |c: &Option<Arc<Cgroup>>| {
+            if let Some(c) = c {
+                c.destroy();
+            }
+        };
         let dir = self.cfg.base_dir.join(id.as_str());
         let mk = |p: &Path| {
             fs::DirBuilder::new()
@@ -234,7 +283,10 @@ impl ComputerBackend for LocalXvfbBackend {
                 .create(p)
                 .map_err(|e| BackendError::Failed(format!("cannot create {}: {e}", p.display())))
         };
-        mk(&dir)?;
+        if let Err(e) = mk(&dir) {
+            destroy_cgroup(&cgroup);
+            return Err(e);
+        }
         let result = (|| {
             mk(&dir.join("home"))?;
             mk(&dir.join("tmp"))?;
@@ -245,12 +297,16 @@ impl ComputerBackend for LocalXvfbBackend {
             o.socket_dir = self.cfg.socket_dir.clone();
             o.display_range = self.cfg.display_range.clone();
             o.start_timeout = self.cfg.start_timeout;
-            o.configure = Some(std::sync::Arc::new(|cmd: &mut Command| {
+            let xvfb_seccomp = confinement.seccomp.clone();
+            let xvfb_procs = cgroup.as_ref().map(|c| c.procs());
+            o.configure = Some(std::sync::Arc::new(move |cmd: &mut Command| {
                 install(
                     cmd,
                     ChildPolicy {
                         rlimits: vec![Rlimit::Core(0), Rlimit::OpenFiles(4096)],
                         landlock: None,
+                        seccomp: xvfb_seccomp.clone(),
+                        cgroup_procs: xvfb_procs.clone(),
                     },
                 );
             }));
@@ -267,13 +323,39 @@ impl ComputerBackend for LocalXvfbBackend {
                 spec: spec.clone(),
                 next_id: 1,
                 destroyed: false,
+                landlock: confinement.landlock.clone(),
+                landlock_mode: confinement.landlock_mode,
+                seccomp: confinement.seccomp.clone(),
+                cgroup: cgroup.clone(),
+                report: report.clone(),
             };
             inst.write_pids()?;
             Ok::<_, BackendError>(inst)
         })();
         match result {
-            Ok(inst) => Ok(Box::new(inst)),
+            Ok(inst) => {
+                hardening_metrics().record_created(&report);
+                if report.degraded() {
+                    tracing::warn!(
+                        target: "computer_session::hardening",
+                        computer = %id,
+                        degraded = true,
+                        enforcement = %report.log_line(),
+                        "Computer started with hardening NOT fully enforced"
+                    );
+                } else {
+                    tracing::info!(
+                        target: "computer_session::hardening",
+                        computer = %id,
+                        degraded = false,
+                        enforcement = %report.log_line(),
+                        "Computer hardening in force"
+                    );
+                }
+                Ok(Box::new(inst))
+            }
             Err(e) => {
+                destroy_cgroup(&cgroup);
                 let _ = fs::remove_dir_all(&dir);
                 Err(e)
             }
@@ -298,6 +380,11 @@ struct LocalInstance {
     spec: ComputerSpec,
     next_id: u32,
     destroyed: bool,
+    landlock: LandlockDecision,
+    landlock_mode: EnforceMode,
+    seccomp: Option<Arc<Compiled>>,
+    cgroup: Option<Arc<Cgroup>>,
+    report: EnforcementReport,
 }
 
 impl LocalInstance {
@@ -337,93 +424,30 @@ impl LocalInstance {
     }
 
     fn landlock_rules(&self, spec: &WorkloadSpec) -> Result<Option<RulesetCreated>, BackendError> {
-        let mode = self.spec.hardening.landlock;
-        if mode == LandlockMode::Off {
+        let LandlockDecision::Enforce(plan) = &self.landlock else {
             return Ok(None);
-        }
-        let abi = ABI::V6;
-        let mut rs = Ruleset::default();
-        if mode == LandlockMode::Required {
-            rs = rs.set_compatibility(CompatLevel::HardRequirement);
-        }
-        let fail = |e: landlock::RulesetError| {
-            if mode == LandlockMode::Required {
-                BackendError::HardeningUnavailable(format!("Landlock: {e}"))
-            } else {
-                BackendError::Failed(format!("Landlock: {e}"))
-            }
         };
-        let mut rs = rs
-            .handle_access(AccessFs::from_all(abi))
-            .map_err(fail)?
-            .create()
-            .map_err(fail)?;
-        let read = AccessFs::from_read(abi);
-        let no_exec = AccessFs::from_all(abi)
-            & !(AccessFs::Execute | AccessFs::MakeChar | AccessFs::MakeBlock);
-        let file_rw = AccessFs::ReadFile | AccessFs::WriteFile | AccessFs::Truncate;
-
-        let exec_paths: Vec<&Path> = SYSTEM_EXEC
-            .iter()
-            .map(Path::new)
-            .chain(
-                self.spec
-                    .hardening
-                    .extra_exec_paths
-                    .iter()
-                    .map(PathBuf::as_path),
-            )
-            .chain(std::iter::once(spec.program.as_path()))
-            .collect();
-        rs = rs
-            .add_rules(path_beneath_rules(exec_paths, read))
-            .map_err(fail)?;
-        let read_paths: Vec<&Path> = SYSTEM_READ
-            .iter()
-            .map(Path::new)
-            .chain(
-                self.spec
-                    .hardening
-                    .extra_read_paths
-                    .iter()
-                    .map(PathBuf::as_path),
-            )
-            .collect();
-        rs = rs
-            .add_rules(path_beneath_rules(read_paths, read & !AccessFs::Execute))
-            .map_err(fail)?;
-        for (dev, writable) in DEVICES {
-            let access = if *writable {
-                AccessFs::ReadFile | AccessFs::WriteFile
-            } else {
-                AccessFs::ReadFile.into()
-            };
-            rs = rs
-                .add_rules(path_beneath_rules([*dev], access))
-                .map_err(fail)?;
-        }
-        // Read-write, never execute: whatever the workload writes cannot be run.
-        rs = rs
-            .add_rules(path_beneath_rules(
-                [self.dir.join("home"), self.dir.join("tmp")],
-                no_exec,
-            ))
-            .map_err(fail)?;
-        // The cookie file: read only.
-        rs = rs
-            .add_rules(path_beneath_rules(
-                [self.xvfb.xauthority().clone()],
-                AccessFs::ReadFile,
-            ))
-            .map_err(fail)?;
-        // The X unix socket lives in a shared directory; connecting needs write access to it.
-        rs = rs
-            .add_rules(path_beneath_rules(
-                [self.xvfb.addr().socket_path()],
-                file_rw,
-            ))
-            .map_err(fail)?;
-        Ok(Some(rs))
+        let hardening = &self.spec.hardening;
+        let paths = PathPolicy {
+            exec: SYSTEM_EXEC
+                .iter()
+                .map(PathBuf::from)
+                .chain(hardening.extra_exec_paths.iter().cloned())
+                .chain(std::iter::once(spec.program.clone()))
+                .collect(),
+            read: SYSTEM_READ
+                .iter()
+                .map(PathBuf::from)
+                .chain(hardening.extra_read_paths.iter().cloned())
+                .collect(),
+            devices: DEVICES,
+            rw_noexec: vec![self.dir.join("home"), self.dir.join("tmp")],
+            read_file: self.xvfb.xauthority().clone(),
+            rw_file: self.xvfb.addr().socket_path(),
+        };
+        landlock_plan::build_ruleset(plan, self.landlock_mode, &paths)
+            .map(Some)
+            .map_err(|e| BackendError::Failed(format!("Landlock: {e}")))
     }
 }
 
@@ -487,6 +511,8 @@ impl Instance for LocalInstance {
                     Rlimit::Core(0),
                 ],
                 landlock: self.landlock_rules(spec)?,
+                seccomp: self.seccomp.clone(),
+                cgroup_procs: self.cgroup.as_ref().map(|c| c.procs()),
             },
         );
         let child = cmd.spawn().map_err(|e| {
@@ -532,9 +558,18 @@ impl Instance for LocalInstance {
     }
 
     fn hardening(&self) -> HardeningReport {
-        let landlock = match self.spec.hardening.landlock {
-            LandlockMode::Off => LandlockStatus::Off,
-            _ => landlock_probe(),
+        let landlock = match (&self.landlock, self.report.landlock.state) {
+            (LandlockDecision::Off, _) => LandlockStatus::Off,
+            (LandlockDecision::Enforce(plan), _) => LandlockStatus::Enforced {
+                abi: plan.kernel_abi,
+                fully: plan.gaps.is_empty(),
+            },
+            (LandlockDecision::Skip, _) => {
+                LandlockStatus::Unavailable(self.report.landlock.gaps.first().map_or_else(
+                    || "Landlock is not enforced".to_string(),
+                    |g| g.detail.clone(),
+                ))
+            }
         };
         HardeningReport {
             tier: "process",
@@ -560,6 +595,10 @@ impl Instance for LocalInstance {
         }
     }
 
+    fn enforcement(&self) -> EnforcementReport {
+        self.report.clone()
+    }
+
     fn process_ids(&self) -> Vec<u32> {
         self.xvfb
             .pid()
@@ -570,12 +609,17 @@ impl Instance for LocalInstance {
 
     fn terminator(&self) -> Terminator {
         let leaders = self.leaders.clone();
+        let cgroup = self.cgroup.as_ref().map(|c| c.killer());
         std::sync::Arc::new(move || {
             for (pid, start) in lock_leaders(&leaders).iter() {
                 // Only a process that is still the one we started: a recycled pid is left alone.
                 if process_start_time(*pid) == *start {
                     kill_group(*pid);
                 }
+            }
+            // Members that left the process group (setsid) or were re-parented.
+            if let Some(kill) = &cgroup {
+                kill();
             }
         })
     }
@@ -592,6 +636,9 @@ impl Instance for LocalInstance {
             let _ = w.child.wait();
         }
         self.xvfb.kill();
+        if let Some(cg) = &self.cgroup {
+            cg.destroy();
+        }
         let _ = fs::remove_dir_all(&self.dir);
     }
 }

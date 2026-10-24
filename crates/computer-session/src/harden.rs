@@ -3,18 +3,31 @@
 //!
 //! Why it cannot be avoided: `std::process::Command::pre_exec` is an `unsafe fn`, because the
 //! closure runs in the forked child where only async-signal-safe operations are strictly allowed.
-//! Everything done inside is a plain system call (`setrlimit`, `prctl`, `close_range`) or the
-//! Landlock restriction, whose ruleset (and every allocation it needs) was built in the parent
-//! before the fork; the child only calls `landlock_restrict_self`. The alternative, wrapping the
-//! program in `setpriv`/`prlimit` binaries, would add programs to the trusted base and cannot
-//! apply Landlock.
+//! Everything done inside is a plain system call (`write` of `0` to a cgroup file opened by the
+//! parent, `setrlimit`, `prctl`, `close_range`), the Landlock restriction, or the seccomp filter
+//! install. The Landlock ruleset and the seccomp programs (and every allocation they need) were
+//! built in the parent before the fork; the child only calls `landlock_restrict_self` and
+//! `seccomp(SECCOMP_SET_MODE_FILTER)` (through `seccompiler::apply_filter`, a safe function that
+//! allocates nothing on its success path). The alternative, wrapping the program in
+//! `setpriv`/`prlimit` binaries, would add programs to the trusted base and cannot apply
+//! Landlock, seccomp or a cgroup placement before the first instruction runs.
+//!
+//! Order matters: cgroup placement first (so nothing is charged outside the limits), then rlimits
+//! and `no_new_privs`, then Landlock, then seccomp last (the filter must not forbid the calls
+//! the earlier steps make, and `close_range` and `execve` stay allowed), then descriptors.
 //!
 //! The hook fails closed: any error aborts the spawn, so a child is never exec'd half-confined.
+//! Whether a control is wanted at all, and what to do when the host cannot provide it, is decided
+//! before the fork (`landlock_plan`, `seccomp`, `cgroup`); the hook only enforces what it was given.
 
+use crate::seccomp::Compiled;
 use landlock::RulesetCreated;
+use std::fs::File;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::sync::Arc;
 
 /// A resource limit to apply.
 #[derive(Clone, Copy, Debug)]
@@ -44,6 +57,10 @@ impl Rlimit {
 pub(crate) struct ChildPolicy {
     pub rlimits: Vec<Rlimit>,
     pub landlock: Option<RulesetCreated>,
+    /// Filters to install after Landlock.
+    pub seccomp: Option<Arc<Compiled>>,
+    /// `cgroup.procs` descriptors the child writes `0` to (itself) before anything else.
+    pub cgroup_procs: Option<Arc<Vec<File>>>,
 }
 
 /// Installs the policy on `cmd`. Always sets `no_new_privs` and marks descriptors above 2
@@ -53,12 +70,25 @@ pub(crate) struct ChildPolicy {
     reason = "Command::pre_exec is unsafe; see the module comment"
 )]
 pub(crate) fn install(cmd: &mut Command, policy: ChildPolicy) {
-    let ChildPolicy { rlimits, landlock } = policy;
+    let ChildPolicy {
+        rlimits,
+        landlock,
+        seccomp,
+        cgroup_procs,
+    } = policy;
     let mut landlock = landlock;
     // SAFETY: the closure only performs system calls and consumes a ruleset built before the fork;
     // it does not touch locks held by other threads of the parent.
     unsafe {
         cmd.pre_exec(move || {
+            if let Some(files) = &cgroup_procs {
+                for f in files.iter() {
+                    // "0" means "the writing process". One write(2): cgroup files take a whole value.
+                    if libc::write(f.as_raw_fd(), b"0".as_ptr().cast(), 1) != 1 {
+                        return Err(io::Error::last_os_error());
+                    }
+                }
+            }
             for r in &rlimits {
                 let (resource, value) = match *r {
                     Rlimit::Cpu(v) => (libc::RLIMIT_CPU, v),
@@ -83,6 +113,9 @@ pub(crate) fn install(cmd: &mut Command, policy: ChildPolicy) {
                 ruleset
                     .restrict_self()
                     .map_err(|e| io::Error::other(format!("landlock: {e}")))?;
+            }
+            if let Some(filters) = &seccomp {
+                filters.install()?;
             }
             // CLOSE_RANGE_CLOEXEC (1 << 2): mark, rather than close, so std's own exec-error pipe
             // keeps working until the exec happens.
