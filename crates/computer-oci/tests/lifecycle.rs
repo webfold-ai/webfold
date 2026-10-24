@@ -337,7 +337,7 @@ fn stale_state_is_reaped_after_a_gateway_crash() {
     let veth = report["veth"].as_str().unwrap().to_string();
     let table = report["table"].as_str().unwrap().to_string();
     // What the crash left behind.
-    let rt = Runtime::new(&RuntimeConfig::runc(), base.path().join("s/runtime"));
+    let rt = Runtime::new(&runtime_config(), base.path().join("s/runtime"));
     let known = rt.list().unwrap();
     assert!(
         known.contains(&a.to_string()) && known.contains(&b.to_string()),

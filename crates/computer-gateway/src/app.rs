@@ -412,6 +412,17 @@ struct CreateBody {
     idle_timeout_secs: Option<u64>,
 }
 
+/// The spec a create request starts from; also the warm pool's class.
+pub fn default_spec(landlock: &str) -> ComputerSpec {
+    ComputerSpec {
+        hardening: Hardening {
+            landlock: landlock_mode(landlock),
+            ..Hardening::default()
+        },
+        ..ComputerSpec::default()
+    }
+}
+
 fn landlock_mode(s: &str) -> LandlockMode {
     match s {
         "off" => LandlockMode::Off,
@@ -441,13 +452,7 @@ async fn create(
         Ok(b) => b,
         Err(r) => return r,
     };
-    let mut spec = ComputerSpec {
-        hardening: Hardening {
-            landlock: landlock_mode(&state.cfg.landlock),
-            ..Hardening::default()
-        },
-        ..ComputerSpec::default()
-    };
+    let mut spec = default_spec(&state.cfg.landlock);
     if let Some(w) = body.width {
         spec.width = w;
     }

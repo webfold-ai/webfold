@@ -40,6 +40,7 @@ pub mod spec;
 
 pub use backend::{mounts_under, CreateOptions, OciBackend, OciInstance, OciReport, ReapReport};
 pub use cgroup::{CgroupView, ObservedLimits};
+pub use computer_session::CreateTimings;
 pub use config::{
     ContainerLimits, OciConfig, RuntimeConfig, ScratchKind, SeccompOptions, CONTAINER_UID,
     ID_RANGE_WIDTH,
