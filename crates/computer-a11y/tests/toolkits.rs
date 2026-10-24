@@ -1,0 +1,418 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! One scenario, six toolkits: a real application of each (GTK 3, GTK 4, Qt 5, Qt 6, Chromium,
+//! Electron) runs inside a hardened Computer on the private accessibility bus, and the same agent
+//! operations are driven through it: tree snapshot, find by role and name, default action, text
+//! entry through EditableText and through XTEST, keyboard focus, stability across updates.
+//!
+//! Every step is recorded, not only the first failure, so one run shows what each toolkit does.
+//! A toolkit that is not installed skips with a printed reason.
+
+mod common;
+use atspi_perception::{ActionKind, Perception};
+use common::toolkit::{Toolkit, ALL};
+use common::*;
+use serde_json::json;
+use std::time::Duration;
+
+fn xtest_bridge(c: &computer_session::Computer) -> x11_action::X11Bridge {
+    let (conn, sn) = c.x11_addr().unwrap().connect().unwrap();
+    x11_action::X11Bridge::from_connection(conn, sn).unwrap()
+}
+
+fn count(n: &atspi_perception::UiNode) -> usize {
+    1 + n.children.iter().map(count).sum::<usize>()
+}
+
+fn flatten(n: &atspi_perception::UiNode, out: &mut Vec<atspi_perception::UiNode>) {
+    out.push(n.clone());
+    for c in &n.children {
+        flatten(c, out);
+    }
+}
+
+/// The application name the tree reports for the fixture started as `name`.
+fn app_name(tk: Toolkit, name: &str) -> String {
+    match tk {
+        Toolkit::Chromium => "Chromium".into(),
+        Toolkit::Electron => "electron".into(),
+        _ => name.into(),
+    }
+}
+
+struct Report {
+    rows: Vec<(String, Result<String, String>)>,
+}
+
+impl Report {
+    fn new() -> Self {
+        Report { rows: Vec::new() }
+    }
+    fn ok(&mut self, step: &str, detail: impl Into<String>) {
+        self.rows.push((step.into(), Ok(detail.into())));
+    }
+    fn fail(&mut self, step: &str, why: impl Into<String>) {
+        self.rows.push((step.into(), Err(why.into())));
+    }
+    fn check(&mut self, step: &str, cond: bool, detail: impl Into<String>) {
+        if cond {
+            self.ok(step, detail);
+        } else {
+            self.fail(step, detail);
+        }
+    }
+    fn print(&self, tk: Toolkit) {
+        eprintln!("\n== {} ==", tk.name());
+        for (step, r) in &self.rows {
+            match r {
+                Ok(d) => eprintln!("  ok    {step}: {d}"),
+                Err(d) => eprintln!("  FAIL  {step}: {d}"),
+            }
+        }
+    }
+    fn failures(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter_map(|(s, r)| r.as_ref().err().map(|e| format!("{s}: {e}")))
+            .collect()
+    }
+}
+
+async fn exercise(tk: Toolkit, stack: Stack) -> Report {
+    let mut rep = Report::new();
+    let c = stack.computer_for(tk, "acme");
+    let app = stack.start_toolkit(&c, tk, "tkapp", 0);
+    let name = app_name(tk, "tkapp");
+    let roles = tk.roles();
+    let depth = if matches!(tk, Toolkit::Chromium | Toolkit::Electron) { 30 } else { 8 };
+    let mut s = session_depth(&c, &name, true, METHOD_TIMEOUT, depth).await;
+    let mut bridge = xtest_bridge(&c);
+
+    // 1. Tree snapshot.
+    let p = Perception::connect_address(&c.a11y_address().unwrap(), Duration::from_secs(5))
+        .await
+        .unwrap();
+    let obs = observe_until(&mut s, Duration::from_secs(60), "Volume").await;
+    let entry = p
+        .applications()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|a| a.name == name)
+        .unwrap();
+    let t = std::time::Instant::now();
+    let tree = p.expand(&entry.handle, 14).await.unwrap();
+    let took = t.elapsed();
+    let mut all = Vec::new();
+    flatten(&tree, &mut all);
+    let has = |role: &str, nm: &str| all.iter().any(|n| n.role == role && n.name == nm);
+    let missing: Vec<String> = [
+        (roles.button, "Press Me"),
+        (roles.entry, "Name field"),
+        (roles.check, "Enable feature"),
+        (roles.slider, "Volume"),
+    ]
+    .iter()
+    .filter(|(r, n)| !has(r, n))
+    .map(|(r, n)| format!("{r} {n:?}"))
+    .collect();
+    rep.check(
+        "tree snapshot",
+        missing.is_empty(),
+        format!(
+            "{} nodes in {took:?}; missing: {missing:?}; offers {}",
+            count(&tree),
+            obs.actions.len()
+        ),
+    );
+
+    // 2. Find by role and name.
+    let found = p.find_by_name("Press Me", Some(roles.button)).await.unwrap();
+    rep.check(
+        "find by role and name",
+        found.len() == 1,
+        format!("{} match(es)", found.len()),
+    );
+
+    // 3. Default action on the button.
+    let r = s
+        .act(
+            &request(&obs, ActionKind::Perform, roles.button, "Press Me", None),
+            None,
+        )
+        .await;
+    let obs = match r {
+        Ok(resp) => {
+            let ok = app.wait_state(Duration::from_secs(5), |v| v["clicks"] == 1);
+            rep.check(
+                "default action (click)",
+                ok,
+                format!("{}; app state {:?}", resp.effect.mechanism, app.state()["clicks"]),
+            );
+            resp.observation
+        }
+        Err(e) => {
+            rep.fail("default action (click)", format!("{e:?}"));
+            s.observe().await.unwrap()
+        }
+    };
+
+    // 4. Check box and slider through their own interfaces. GTK 4 gives a check button an Action
+    //    interface with no actions, so there the keyboard is the way: focus it and press space.
+    let has_perform = obs.actions.iter().any(|a| {
+        a.kind == ActionKind::Perform && a.role == roles.check && a.label == "Enable feature"
+    });
+    let obs = if has_perform {
+        match s
+            .act(
+                &request(&obs, ActionKind::Perform, roles.check, "Enable feature", None),
+                None,
+            )
+            .await
+        {
+            Ok(resp) => {
+                rep.check(
+                    "check box (Action)",
+                    app.wait_state(Duration::from_secs(5), |v| v["check"] == true),
+                    format!("{:?}", app.state()["check"]),
+                );
+                resp.observation
+            }
+            Err(e) => {
+                rep.fail("check box (Action)", format!("{e:?}"));
+                s.observe().await.unwrap()
+            }
+        }
+    } else {
+        let mut o = obs;
+        let mut failed = None;
+        for (kind, data) in [
+            (ActionKind::Focus, None),
+            (ActionKind::Key, Some(json!({"keys": ["space"]}))),
+        ] {
+            match s
+                .act(
+                    &request(&o, kind, roles.check, "Enable feature", data),
+                    Some(&mut bridge),
+                )
+                .await
+            {
+                Ok(resp) => o = resp.observation,
+                Err(e) => {
+                    failed = Some(format!("{kind:?}: {e:?}"));
+                    o = s.observe().await.unwrap();
+                    break;
+                }
+            }
+        }
+        match failed {
+            None => rep.check(
+                "check box (no Action: focus + space)",
+                app.wait_state(Duration::from_secs(5), |v| v["check"] == true),
+                format!("{:?}", app.state()["check"]),
+            ),
+            Some(e) => rep.fail("check box (no Action: focus + space)", e),
+        }
+        o
+    };
+    let obs = match s
+        .act(
+            &request(
+                &obs,
+                ActionKind::Select,
+                roles.slider,
+                "Volume",
+                Some(json!({"value": 42.0})),
+            ),
+            None,
+        )
+        .await
+    {
+        Ok(resp) => {
+            rep.check(
+                "slider (Value)",
+                app.wait_state(Duration::from_secs(5), |v| v["slider"] == 42.0),
+                format!("{:?}", app.state()["slider"]),
+            );
+            resp.observation
+        }
+        Err(e) => {
+            rep.fail("slider (Value)", format!("{e:?}"));
+            s.observe().await.unwrap()
+        }
+    };
+
+    // 5. Keyboard focus, then text typed through XTEST.
+    let obs = match s
+        .act(
+            &request(&obs, ActionKind::Focus, roles.entry, "Name field", None),
+            Some(&mut bridge),
+        )
+        .await
+    {
+        Ok(resp) => {
+            let focused = resp
+                .observation
+                .actions
+                .iter()
+                .any(|a| a.label == "Name field" && a.states.iter().any(|st| st == "focused"));
+            rep.check("focus", focused, "the entry reports `focused` after Focus");
+            resp.observation
+        }
+        Err(e) => {
+            rep.fail("focus", format!("{e:?}"));
+            s.observe().await.unwrap()
+        }
+    };
+    let mut obs = obs;
+    let mut typed_ok = true;
+    for k in ["a", "b", "c"] {
+        match s
+            .act(
+                &request(
+                    &obs,
+                    ActionKind::Key,
+                    roles.entry,
+                    "Name field",
+                    Some(json!({"keys": [k]})),
+                ),
+                Some(&mut bridge),
+            )
+            .await
+        {
+            Ok(resp) => obs = resp.observation,
+            Err(e) => {
+                rep.fail("text via XTEST", format!("key {k}: {e:?}"));
+                typed_ok = false;
+                obs = s.observe().await.unwrap();
+                break;
+            }
+        }
+    }
+    if typed_ok {
+        rep.check(
+            "text via XTEST",
+            app.wait_state(Duration::from_secs(5), |v| v["entry"] == "abc"),
+            format!("the application holds {:?}", app.state()["entry"]),
+        );
+    }
+
+    // 6. Text through EditableText; the tree reports what the application holds.
+    match s
+        .act(
+            &request(
+                &obs,
+                ActionKind::Fill,
+                roles.entry,
+                "Name field",
+                Some(json!({"text": "hello"})),
+            ),
+            None,
+        )
+        .await
+    {
+        Ok(resp) => {
+            let held = app.wait_state(Duration::from_secs(5), |v| v["entry"] == "hello");
+            let after = s.observe().await.unwrap();
+            let seen = after
+                .actions
+                .iter()
+                .find(|a| a.kind == ActionKind::Fill && a.label == "Name field")
+                .and_then(|a| a.value.clone());
+            rep.check(
+                "text via EditableText",
+                held && seen.as_deref() == Some("hello"),
+                format!(
+                    "{}; application {:?}; tree {:?}",
+                    resp.effect.mechanism,
+                    app.state()["entry"],
+                    seen
+                ),
+            );
+        }
+        Err(e) => rep.fail("text via EditableText", format!("{e:?}")),
+    }
+
+    // 7. Stability: the button keeps its address and its old handle re-resolves after the
+    //    application changed; the status label whose text changed is refused as stale.
+    let first = {
+        let mut v = Vec::new();
+        flatten(&p.expand(&entry.handle, 14).await.unwrap(), &mut v);
+        v
+    };
+    let button = first
+        .iter()
+        .find(|n| n.role == roles.button && n.name == "Press Me")
+        .cloned();
+    let status = first.iter().find(|n| n.name == "clicks: 1").cloned();
+    let fresh = s.observe().await.unwrap();
+    let _ = s
+        .act(
+            &request(&fresh, ActionKind::Perform, roles.button, "Press Me", None),
+            None,
+        )
+        .await;
+    app.wait_state(Duration::from_secs(5), |v| v["clicks"] == 2);
+    let second = {
+        let mut v = Vec::new();
+        flatten(&p.expand(&entry.handle, 14).await.unwrap(), &mut v);
+        v
+    };
+    match (button, status) {
+        (Some(b1), Some(l1)) => {
+            let b2 = second
+                .iter()
+                .find(|n| n.role == roles.button && n.name == "Press Me");
+            let same_addr = b2.is_some_and(|b2| {
+                (&b1.r#ref.bus_name, &b1.r#ref.object_path)
+                    == (&b2.r#ref.bus_name, &b2.r#ref.object_path)
+            });
+            let button_ok = p.resolve_for_action(&b1.handle).await.is_ok();
+            let label_refused = p.resolve_for_action(&l1.handle).await.is_err();
+            rep.check(
+                "stability across updates",
+                same_addr && button_ok && label_refused && first.len() == second.len(),
+                format!(
+                    "same address {same_addr}; old button handle resolves {button_ok}; changed label refused {label_refused}; nodes {} -> {}",
+                    first.len(),
+                    second.len()
+                ),
+            );
+        }
+        _ => rep.fail(
+            "stability across updates",
+            "the button or the status label was not in the tree",
+        ),
+    }
+
+    c.close("test");
+    rep
+}
+
+macro_rules! toolkit_test {
+    ($fn_name:ident, $tk:expr) => {
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn $fn_name() {
+            if let Err(why) = $tk.available() {
+                eprintln!("SKIPPED: {why}");
+                return;
+            }
+            let rep = exercise($tk, Stack::with_wm()).await;
+            rep.print($tk);
+            let failures = rep.failures();
+            assert!(failures.is_empty(), "{}: {failures:#?}", $tk.name());
+        }
+    };
+}
+
+toolkit_test!(gtk3_full_scenario, Toolkit::Gtk3);
+toolkit_test!(gtk4_full_scenario, Toolkit::Gtk4);
+toolkit_test!(qt5_full_scenario, Toolkit::Qt5);
+toolkit_test!(qt6_full_scenario, Toolkit::Qt6);
+toolkit_test!(chromium_full_scenario, Toolkit::Chromium);
+toolkit_test!(electron_full_scenario, Toolkit::Electron);
+
+#[test]
+fn every_toolkit_has_a_distinct_name() {
+    let names: std::collections::HashSet<_> = ALL.iter().map(|t| t.name()).collect();
+    assert_eq!(names.len(), ALL.len());
+}

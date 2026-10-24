@@ -72,6 +72,15 @@ impl<E: fmt::Display> From<(&'static str, E)> for X11Error {
     }
 }
 
+/// The window a window manager reports as active.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActiveWindow {
+    /// The process that owns it (`_NET_WM_PID`), when the window says.
+    pub pid: Option<u32>,
+    /// Its title, when it has one.
+    pub title: Option<String>,
+}
+
 /// Where a private display lives and how to authenticate to it.
 #[derive(Clone, Debug)]
 pub struct DisplayAddr {
@@ -112,6 +121,91 @@ impl DisplayAddr {
         )
         .map_err(|e| X11Error::Setup(format!("X handshake refused: {e}")))?;
         Ok((conn, 0))
+    }
+
+    /// True when the root window carries the property `name` (of any type). A window manager that
+    /// is up announces itself with `_NET_SUPPORTING_WM_CHECK`.
+    pub fn has_root_property(&self, name: &str) -> Result<bool, X11Error> {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+        let (conn, screen) = self.connect()?;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or_else(|| X11Error::Setup("no screen".into()))?
+            .root;
+        let atom = conn
+            .intern_atom(true, name.as_bytes())
+            .map_err(|e| X11Error::Setup(format!("intern {name}: {e}")))?
+            .reply()
+            .map_err(|e| X11Error::Setup(format!("intern {name}: {e}")))?
+            .atom;
+        if u32::from(atom) == 0 {
+            return Ok(false);
+        }
+        let reply = conn
+            .get_property(false, root, atom, AtomEnum::ANY, 0, 1)
+            .map_err(|e| X11Error::Setup(format!("get {name}: {e}")))?
+            .reply()
+            .map_err(|e| X11Error::Setup(format!("get {name}: {e}")))?;
+        Ok(reply.type_ != 0u32)
+    }
+
+    /// The window the window manager reports as active (`_NET_ACTIVE_WINDOW`): its owner's process
+    /// id (`_NET_WM_PID`) and title (`_NET_WM_NAME`, else `WM_NAME`). `Ok(None)` when no window
+    /// manager is running or nothing is active; each field is `None` when the window does not
+    /// carry it.
+    pub fn active_window(&self) -> Result<Option<ActiveWindow>, X11Error> {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+        let (conn, screen) = self.connect()?;
+        let root = conn
+            .setup()
+            .roots
+            .get(screen)
+            .ok_or_else(|| X11Error::Setup("no screen".into()))?
+            .root;
+        let err = |what: &str, e: &dyn std::fmt::Display| X11Error::Setup(format!("{what}: {e}"));
+        let atom = |name: &str| -> Result<u32, X11Error> {
+            Ok(conn
+                .intern_atom(true, name.as_bytes())
+                .map_err(|e| err(name, &e))?
+                .reply()
+                .map_err(|e| err(name, &e))?
+                .atom)
+        };
+        let get = |window: u32, name: &str, ty: u32, len: u32| -> Result<Vec<u8>, X11Error> {
+            let a = atom(name)?;
+            if a == 0 {
+                return Ok(Vec::new());
+            }
+            Ok(conn
+                .get_property(false, window, a, ty, 0, len)
+                .map_err(|e| err(name, &e))?
+                .reply()
+                .map_err(|e| err(name, &e))?
+                .value)
+        };
+        let active = get(root, "_NET_ACTIVE_WINDOW", AtomEnum::WINDOW.into(), 1)?;
+        let Some(window) = active
+            .get(..4)
+            .map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
+            .filter(|w| *w != 0)
+        else {
+            return Ok(None);
+        };
+        let pid = get(window, "_NET_WM_PID", AtomEnum::CARDINAL.into(), 1)?
+            .get(..4)
+            .map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]]));
+        let mut title = get(window, "_NET_WM_NAME", 0, 256)?;
+        if title.is_empty() {
+            title = get(window, "WM_NAME", 0, 256)?;
+        }
+        Ok(Some(ActiveWindow {
+            pid,
+            title: String::from_utf8(title).ok().filter(|t| !t.is_empty()),
+        }))
     }
 
     /// Sets a STRING property on the root window, as a session's accessibility launcher does for

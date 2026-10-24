@@ -45,6 +45,7 @@ pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;
 mod usage;
+pub mod wm;
 
 #[cfg(feature = "x11-action-gate")]
 mod gate;
@@ -55,8 +56,8 @@ pub mod a11y;
 pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
-    LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
-    MAX_WORKLOADS,
+    LandlockMode, LandlockStatus, Limits, Terminator, WindowManager, WorkloadId, WorkloadSpec,
+    WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,

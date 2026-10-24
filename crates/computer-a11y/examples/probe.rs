@@ -47,6 +47,49 @@ fn dump(n: &UiNode, depth: usize, out: &mut usize) {
     }
 }
 
+/// One line per node: the interfaces `GetInterfaces` lists and the actions `probe` finds.
+fn dump_ifaces<'a>(
+    p: &'a Perception,
+    n: &'a UiNode,
+    depth: usize,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>> {
+    Box::pin(async move {
+        let caps = atspi_perception::actuate::probe(p, &n.r#ref).await;
+        let ifaces = match p.accessible_of(&n.r#ref).await {
+            Some(a) => a
+                .get_interfaces()
+                .await
+                .map(|s| s.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>().join(","))
+                .unwrap_or_else(|e| format!("error {e}")),
+            None => "unreachable".into(),
+        };
+        if ifaces.contains("Action") {
+            if let Some(a) = p.action_of(&n.r#ref).await {
+                println!(
+                    "{}  Action: get_actions {:?}; get_name(0) {:?}; get_name(1) {:?}; get_description(0) {:?}",
+                    "  ".repeat(depth),
+                    a.get_actions().await.map(|v| v.iter().map(|x| x.name.clone()).collect::<Vec<_>>()),
+                    a.get_name(0).await,
+                    a.get_name(1).await,
+                    a.get_description(0).await,
+                );
+            }
+        }
+        println!(
+            "{}{} {:?}: [{ifaces}] actions={:?} editable={} text={:?}",
+            "  ".repeat(depth),
+            n.role,
+            n.name,
+            caps.actions,
+            caps.editable,
+            caps.text
+        );
+        for c in &n.children {
+            dump_ifaces(p, c, depth + 1).await;
+        }
+    })
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -221,6 +264,9 @@ async fn main() {
     let tree = p.snapshot(14).await.unwrap();
     let took = t.elapsed();
     let mut n = 0;
+    if std::env::var("PROBE_IFACES").is_ok() {
+        dump_ifaces(&p, &tree, 0).await;
+    }
     dump(&tree, 0, &mut n);
     eprintln!("{n} nodes in {took:?}; status {:?}", c.status().workloads);
     if log {

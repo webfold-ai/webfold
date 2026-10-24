@@ -395,6 +395,54 @@ impl Perception {
         None
     }
 
+    /// The process id behind a bus name, as the bus daemon reports it.
+    pub async fn connection_pid(&self, bus_name: &str) -> Option<u32> {
+        let dbus = zbus::fdo::DBusProxy::new(self.connection.connection())
+            .await
+            .ok()?;
+        let name = zbus::names::BusName::try_from(bus_name.to_string()).ok()?;
+        dbus.get_connection_unix_process_id(name).await.ok()
+    }
+
+    /// For the top-level window containing `node`: its name, and whether *any* top-level window
+    /// of the same application reports `active`. `None` when the chain cannot be read.
+    pub async fn top_level_window_facts(&self, node: &NodeRef) -> Option<(String, bool)> {
+        const APPLICATION_ROOT: &str = "/org/a11y/atspi/accessible/root";
+        const MAX_ANCESTORS: usize = 64;
+        let mut current = node.clone();
+        for _ in 0..MAX_ANCESTORS {
+            let proxy = self.accessible_of(&current).await?;
+            let parent = proxy.parent().await.ok()?;
+            let (bus_name, object_path) = ref_parts(&parent)?;
+            if object_path == APPLICATION_ROOT {
+                let name = proxy.name().await.unwrap_or_default();
+                let root = self
+                    .accessible_at(&bus_name, APPLICATION_ROOT)
+                    .await
+                    .ok()?;
+                let mut any_active = false;
+                for sibling in root.get_children().await.ok()? {
+                    let Some((b, p)) = ref_parts(&sibling) else {
+                        continue;
+                    };
+                    let sibling_ref = NodeRef {
+                        bus_name: b,
+                        object_path: p,
+                    };
+                    if let Some(states) = self.states_at(&sibling_ref).await {
+                        any_active |= states.iter().any(|s| s == "active");
+                    }
+                }
+                return Some((name, any_active));
+            }
+            current = NodeRef {
+                bus_name,
+                object_path,
+            };
+        }
+        None
+    }
+
     /// Every application currently registered with `at-spi2-registryd`, each with a freshly
     /// minted handle so its subtree can be walked with [`Perception::expand`].
     ///

@@ -15,7 +15,9 @@ mod frames;
 mod input;
 mod xvfb;
 
-pub use connect::{write_xauthority, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN};
+pub use connect::{
+    write_xauthority, ActiveWindow, Cookie, DisplayAddr, X11Error, AUTH_NAME, COOKIE_LEN,
+};
 pub use frames::X11Frames;
 pub use input::X11Input;
 pub use xvfb::{ConfigureFn, XvfbOptions, XvfbServer};

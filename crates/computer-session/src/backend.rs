@@ -129,6 +129,19 @@ impl Default for Hardening {
     }
 }
 
+/// The window manager of a Computer's X display.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowManager {
+    /// None: a bare X server, where keyboard focus follows the pointer and no window is "active".
+    /// Applications that wait to be activated (Qt, Chromium, GTK 4) report no active window, which
+    /// refuses synthesized keys.
+    #[default]
+    None,
+    /// Openbox, started as the first workload of the Computer, inside the same hardening.
+    /// Honoured by `wm::WmBackend`; other backends ignore it.
+    Openbox,
+}
+
 /// What a Computer is.
 #[derive(Clone, Debug)]
 pub struct ComputerSpec {
@@ -149,6 +162,8 @@ pub struct ComputerSpec {
     /// Give the Computer a private accessibility (AT-SPI2) bus. Honoured by the `a11y` wrapper
     /// backend (`a11y::A11yBackend`); other backends ignore it.
     pub a11y: bool,
+    /// The window manager (default none). Honoured by `wm::WmBackend`.
+    pub window_manager: WindowManager,
 }
 
 impl Default for ComputerSpec {
@@ -162,6 +177,7 @@ impl Default for ComputerSpec {
             max_takeover: Duration::from_secs(30 * 60),
             hardening: Hardening::default(),
             a11y: false,
+            window_manager: WindowManager::None,
         }
     }
 }

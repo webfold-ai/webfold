@@ -52,7 +52,10 @@ impl NodeCaps {
                     .iter()
                     .position(|a| a.eq_ignore_ascii_case(wanted))
             })
-            .or(Some(0))
+            // An object whose single action has a name we do not recognise: act, and report the
+            // name used. With several unrecognised actions there is nothing to guess from (a GTK 4
+            // label offers `clipboard.copy`, `menu.popup`, …; none of them is "click").
+            .or((self.actions.len() == 1).then_some(0))
     }
 
     pub fn can_click(&self) -> bool {

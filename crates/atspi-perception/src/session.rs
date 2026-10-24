@@ -344,6 +344,7 @@ pub struct DesktopSession {
     audit: AuditLog,
     journal: Option<AuditJournal>,
     gate: Option<std::sync::Arc<dyn crate::gate::ActGate>>,
+    active_window: Option<std::sync::Arc<dyn crate::gate::ActiveWindow>>,
 }
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -405,7 +406,18 @@ impl DesktopSession {
             audit: AuditLog::new(),
             journal: None,
             gate: None,
+            active_window: None,
         }
+    }
+
+    /// Lets the window manager's answer stand in for the `active` state a toolkit never reports
+    /// (see [`crate::gate::ActiveWindow`]).
+    pub fn with_active_window(
+        mut self,
+        oracle: std::sync::Arc<dyn crate::gate::ActiveWindow>,
+    ) -> Self {
+        self.active_window = Some(oracle);
+        self
     }
 
     /// Puts every side effect of every act behind `gate` (see [`crate::gate::ActGate`]). Reads
@@ -1126,12 +1138,41 @@ impl DesktopSession {
         // Only synthesized input cares which window has focus, so only those kinds pay for the
         // window read. Every other kind passes this argument through as "not applicable".
         let window = if kind.is_hid() {
-            self.perception.top_level_window_active(&node.r#ref).await
+            match self.perception.top_level_window_active(&node.r#ref).await {
+                Some(false) => self.window_manager_says_active(&node.r#ref).await,
+                other => other,
+            }
         } else {
             Some(true)
         };
         safety_verdict(kind, &node.states, window)
             .map_err(|reason| ActError::safety_gate(&request.handle, reason))
+    }
+
+    /// `Some(false)` stays `Some(false)` unless the application never reports `active` on any of
+    /// its windows and the window manager says the window with this process and title is the
+    /// active one.
+    async fn window_manager_says_active(&self, node: &NodeRef) -> Option<bool> {
+        let Some(oracle) = &self.active_window else {
+            return Some(false);
+        };
+        let Some((title, any_reported)) = self.perception.top_level_window_facts(node).await
+        else {
+            return Some(false);
+        };
+        if any_reported {
+            return Some(false);
+        }
+        let Some(active) = oracle.active_window() else {
+            return Some(false);
+        };
+        let pid = self.perception.connection_pid(&node.bus_name).await;
+        let same_process = matches!((active.pid, pid), (Some(a), Some(b)) if a == b);
+        let same_title = match &active.title {
+            Some(t) => title.is_empty() || *t == title || t.starts_with(&format!("{title} - ")),
+            None => true,
+        };
+        Some(same_process && same_title)
     }
 
     /// The destination of a drag: a handle from the same observation, in scope, showing, and with

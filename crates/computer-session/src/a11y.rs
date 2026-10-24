@@ -250,6 +250,31 @@ async fn run_gated(
     }
 }
 
+/// The window manager's answer about which window is active, read from the Computer's display.
+/// Hand it to `DesktopSession::with_active_window`; see [`atspi_perception::ActiveWindow`] for
+/// when it is consulted.
+#[derive(Clone, Debug)]
+pub struct X11ActiveWindow {
+    display: DisplayAddr,
+}
+
+impl X11ActiveWindow {
+    /// For the display of one Computer (`Computer::x11_addr`).
+    pub fn new(display: DisplayAddr) -> Self {
+        Self { display }
+    }
+}
+
+impl atspi_perception::ActiveWindow for X11ActiveWindow {
+    fn active_window(&self) -> Option<atspi_perception::ActiveWindowInfo> {
+        let w = self.display.active_window().ok()??;
+        Some(atspi_perception::ActiveWindowInfo {
+            pid: w.pid,
+            title: w.title,
+        })
+    }
+}
+
 /// What a presented token allows on a Computer's accessibility bus.
 #[derive(Clone)]
 pub struct A11yAccess {

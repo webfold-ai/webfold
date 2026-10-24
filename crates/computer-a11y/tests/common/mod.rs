@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+pub mod toolkit;
+
 pub const PYTHON: &str = "/usr/bin/python3.12";
 
 pub fn fixture_script() -> PathBuf {
@@ -68,16 +70,27 @@ pub struct Stack {
     pub dir: tempfile::TempDir,
     pub root: PathBuf,
     pub mgr: ComputerManager,
+    pub wm: computer_session::WindowManager,
 }
 
 impl Stack {
     pub fn new() -> Stack {
+        Self::build(computer_session::WindowManager::None)
+    }
+
+    /// A stack whose Computers run Openbox.
+    pub fn with_wm() -> Stack {
+        Self::build(computer_session::WindowManager::Openbox)
+    }
+
+    fn build(wm: computer_session::WindowManager) -> Stack {
         let dir = tempfile::Builder::new().prefix("a11y").tempdir().unwrap();
         let root = dir.path().join("s");
         let local = LocalXvfbBackend::new(LocalConfig::new(root.clone())).unwrap();
-        let backend = A11yBackend::new(local, root.clone());
+        let managed = computer_session::wm::WmBackend::new(local, root.join(".wm"));
+        let backend = A11yBackend::new(managed, root.clone());
         let mgr = ComputerManager::new(Arc::new(backend), ManagerLimits::default());
-        Stack { dir, root, mgr }
+        Stack { dir, root, mgr, wm }
     }
 
     pub fn spec(&self, a11y: bool) -> ComputerSpec {
@@ -90,6 +103,7 @@ impl Stack {
             height: 600,
             a11y,
             hardening,
+            window_manager: self.wm,
             ..ComputerSpec::default()
         }
     }
@@ -134,6 +148,7 @@ impl Stack {
             name: name.to_string(),
             state,
             workload: id.0,
+            beacon: None,
         };
         let end = Instant::now() + Duration::from_secs(20);
         while !app.state.exists() {
@@ -152,10 +167,15 @@ pub struct App {
     pub name: String,
     pub state: PathBuf,
     pub workload: u32,
+    /// Set for web fixtures, which report their state to a local listener instead of a file.
+    pub beacon: Option<toolkit::Beacon>,
 }
 
 impl App {
     pub fn state(&self) -> serde_json::Value {
+        if let Some(b) = &self.beacon {
+            return b.state.lock().unwrap().clone();
+        }
         let text = std::fs::read_to_string(&self.state).unwrap_or_default();
         serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
     }
@@ -193,12 +213,24 @@ pub async fn session_with(c: &Computer, app: &str, hid: bool) -> DesktopSession 
 
 /// As [`session_with`] with an explicit bound on every D-Bus call.
 pub async fn session_opts(c: &Computer, app: &str, hid: bool, timeout: Duration) -> DesktopSession {
+    session_depth(c, app, hid, timeout, 8).await
+}
+
+/// As [`session_opts`] with the depth an observation walks to. A Chromium page sits 14 levels
+/// below the application root, so a web toolkit needs a deeper walk than the default of 8.
+pub async fn session_depth(
+    c: &Computer,
+    app: &str,
+    hid: bool,
+    timeout: Duration,
+    depth: usize,
+) -> DesktopSession {
     DesktopSession::connect_address(
         &c.a11y_address()
             .expect("the Computer has an accessibility bus"),
         timeout,
         vec![app.to_string()],
-        8,
+        depth,
         hid,
     )
     .await
@@ -451,6 +483,7 @@ impl Stack {
             name: name.to_string(),
             state,
             workload: id.0,
+            beacon: None,
         };
         let end = Instant::now() + Duration::from_secs(20);
         while !app.state.exists() {
