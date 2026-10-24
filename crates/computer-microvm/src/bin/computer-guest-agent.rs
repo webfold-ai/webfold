@@ -2,6 +2,7 @@
 //!
 //! * `--init`: run as PID 1 of the micro-VM (mounts, reads the boot block, serves on vsock).
 //! * `--exec-shim LIMITS -- PROGRAM ARGS`: apply limits and `no_new_privs`, then exec (internal).
+//! * `--serve-vsock`: container mode for Kata (config from the environment).
 //! * `--serve-unix SOCKET --config FILE [...]`: development and test mode over a unix socket.
 
 use computer_microvm::guest::{self, Agent, AgentOptions, GuestConfig};
@@ -139,6 +140,55 @@ fn dev_mode(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Container mode (Kata): the agent is the container's process inside the Kata guest, unprivileged,
+/// configured through `COMPUTER_GUEST_CONFIG`, listening on AF_VSOCK for the host only.
+fn vsock_mode() -> ExitCode {
+    let Ok(text) = std::env::var("COMPUTER_GUEST_CONFIG") else {
+        eprintln!("COMPUTER_GUEST_CONFIG is not set");
+        return ExitCode::from(2);
+    };
+    let cfg = match GuestConfig::from_block(text.as_bytes()) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("cannot find myself: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let mut opts = AgentOptions::guest(&cfg);
+    // Already unprivileged inside the container: nothing to drop, and the scratch areas are the
+    // container's tmpfs mounts.
+    opts.drop_to = None;
+    opts.run_dir = PathBuf::from("/tmp/computer-run");
+    opts.home = PathBuf::from("/scratch");
+    opts.reap_orphans = false;
+    opts.can_power_off = false;
+    opts.shim_exe = exe;
+    let listener = match computer_microvm::stream::VsockListener::bind(cfg.port) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("vsock listen on {}: {e}", cfg.port);
+            return ExitCode::from(1);
+        }
+    };
+    match Agent::start(cfg, opts) {
+        Ok(agent) => {
+            agent.serve(&listener);
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -150,6 +200,7 @@ fn main() -> ExitCode {
         Some("--init") => guest::init::run(),
         None if std::process::id() == 1 => guest::init::run(),
         Some("--serve-unix") => dev_mode(&args),
+        Some("--serve-vsock") => vsock_mode(),
         _ => usage(),
     }
 }

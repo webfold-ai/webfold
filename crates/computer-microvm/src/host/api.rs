@@ -8,7 +8,6 @@
 use super::error::MicroVmError;
 use serde_json::Value;
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -95,7 +94,7 @@ impl ApiClient {
             None => Vec::new(),
         };
         let deadline = Instant::now() + self.timeout;
-        let mut s = UnixStream::connect(&self.sock).map_err(|e| {
+        let mut s = crate::stream::uds_connect(&self.sock).map_err(|e| {
             MicroVmError::ApiTransport(format!("connect {}: {e}", self.sock.display()))
         })?;
         let io = |e: std::io::Error| {

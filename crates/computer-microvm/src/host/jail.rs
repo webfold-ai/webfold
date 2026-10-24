@@ -108,6 +108,9 @@ pub struct LaunchPlan {
     pub exec_name: String,
     /// True when the jailer contains the VMM.
     pub jailed: bool,
+    /// The spawned process is only a launcher: with `--new-pid-ns` the jailer forks the VMM into a
+    /// new PID namespace and exits, so the VMM's liveness is its pid file, not the child.
+    pub detached: bool,
 }
 
 /// The jailer's identifier for a Computer id: `[A-Za-z0-9-]` only, at most 64.
@@ -291,6 +294,7 @@ fn jailed_plan(
         pid_file: Some(root.join(format!("{name}.pid"))),
         exec_name: name,
         jailed: true,
+        detached: j.new_pid_ns,
     })
 }
 
@@ -341,6 +345,7 @@ fn direct_plan(
             .unwrap_or("vmm")
             .to_string(),
         jailed: false,
+        detached: false,
     }
 }
 

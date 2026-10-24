@@ -472,6 +472,17 @@ impl MicroVmConfig {
         if let NetworkMode::Tap(t) = &self.network {
             super::net::validate_tap(t)?;
         }
+        if matches!(self.jail, JailMode::Unjailed) {
+            // The VMM itself binds `<state dir>/api.sock` and `v.sock`; it cannot use the descriptor
+            // trick the host uses, so these paths must fit `sun_path`.
+            let longest = self.base_dir.as_os_str().len() + 1 + 36 + "/api.sock".len();
+            if longest > crate::stream::MAX_SUN_PATH {
+                return Err(MicroVmError::Config(format!(
+                    "base_dir is too long: {longest} bytes needed for the VMM sockets, {} allowed",
+                    crate::stream::MAX_SUN_PATH
+                )));
+            }
+        }
         if self.agent_port < 1024 || self.agent_port == u32::MAX {
             return Err(MicroVmError::Config(
                 "agent port must be 1024 or above".into(),

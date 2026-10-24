@@ -42,6 +42,31 @@ impl Duplex for Box<dyn Duplex> {
     }
 }
 
+/// Longest unix socket path the kernel accepts (`sun_path` is 108 bytes including the NUL).
+pub const MAX_SUN_PATH: usize = 107;
+
+/// Connects to a unix socket whatever the length of its path.
+///
+/// A jailer chroot path (`<base>/<exec name>/<36-character id>/root/run/firecracker.socket`) easily
+/// passes the 107 bytes `sun_path` allows. For such a path the connection goes through a descriptor
+/// of the socket's directory (`/proc/self/fd/N/<name>`), which is always short.
+pub fn uds_connect(path: &std::path::Path) -> io::Result<UnixStream> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+    if path.as_os_str().as_bytes().len() <= MAX_SUN_PATH {
+        return UnixStream::connect(path);
+    }
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket path has no directory",
+        ));
+    };
+    let handle = std::fs::File::open(dir)?;
+    let via = std::path::PathBuf::from(format!("/proc/self/fd/{}", handle.as_raw_fd())).join(name);
+    UnixStream::connect(via)
+}
+
 /// What the guest knows about who connected.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Peer {
@@ -172,5 +197,39 @@ impl Listener for VsockListener {
     }
     fn describe(&self) -> String {
         format!("vsock:*:{}", self.port)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_socket_with_a_path_longer_than_sun_path_can_still_be_reached() {
+        let d = tempfile::tempdir().unwrap();
+        let mut dir = d.path().to_path_buf();
+        while dir.as_os_str().len() < 150 {
+            dir.push("a-rather-long-directory-name");
+        }
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("firecracker.socket");
+        assert!(sock.as_os_str().len() > MAX_SUN_PATH);
+        assert!(
+            UnixStream::connect(&sock).is_err(),
+            "the plain connect cannot"
+        );
+        // Bind through the same trick (a server needs it too, in this test only).
+        let handle = std::fs::File::open(&dir).unwrap();
+        let via = format!(
+            "/proc/self/fd/{}/firecracker.socket",
+            std::os::fd::AsRawFd::as_raw_fd(&handle)
+        );
+        let l = UnixListener::bind(via).unwrap();
+        let t = std::thread::spawn(move || l.accept().map(|_| ()));
+        uds_connect(&sock).unwrap();
+        t.join().unwrap().unwrap();
+        // And short paths and missing sockets behave as before.
+        assert!(uds_connect(&d.path().join("missing")).is_err());
     }
 }

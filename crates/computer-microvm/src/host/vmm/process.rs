@@ -9,7 +9,6 @@ use crate::host::link::{Connector, VsockUds};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::Read;
-use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -81,6 +80,7 @@ impl ReapRecord {
             pid_file: self.pid_file.clone(),
             exec_name: self.exec_name.clone(),
             jailed: self.cgroup.is_some(),
+            detached: false,
         }
     }
 
@@ -153,6 +153,9 @@ pub struct ProcessVmm {
     cleaned: bool,
     exited: bool,
     stopped_probe: Option<StoppedProbe>,
+    /// For a detached launcher: the VMM's pid and start time, read from the jailer's pid file.
+    vmm_proc: Option<(u32, Option<u64>)>,
+    launcher_failed: Option<String>,
 }
 
 /// Asks the VMM's API whether the guest has stopped while the process still runs.
@@ -201,6 +204,8 @@ impl ProcessVmm {
             cleaned: false,
             exited: false,
             stopped_probe: None,
+            vmm_proc: None,
+            launcher_failed: None,
         })
     }
 
@@ -234,7 +239,7 @@ impl ProcessVmm {
                     self.output_tail().trim()
                 )));
             }
-            if UnixStream::connect(&self.plan.host.api_sock).is_ok() {
+            if crate::stream::uds_connect(&self.plan.host.api_sock).is_ok() {
                 return Ok(());
             }
             if Instant::now() >= deadline {
@@ -242,6 +247,52 @@ impl ProcessVmm {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// Liveness of a VMM started by a launcher that exits (`jailer --new-pid-ns`): alive while the
+    /// launcher runs, then while the process named by the pid file is the one first seen there.
+    fn detached_running(&mut self) -> bool {
+        if let Some(c) = self.child.as_mut() {
+            match c.try_wait() {
+                Ok(None) => return true,
+                Ok(Some(st)) => {
+                    if !st.success() {
+                        self.launcher_failed = Some(format!("the jailer exited with {st}"));
+                    }
+                    self.child = None;
+                    self.switch.disarm_child();
+                }
+                Err(_) => self.child = None,
+            }
+        }
+        if self.launcher_failed.is_some() {
+            self.exited = true;
+            return false;
+        }
+        if self.vmm_proc.is_none() {
+            let pid = self
+                .plan
+                .pid_file
+                .as_ref()
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|s| s.trim().parse::<u32>().ok());
+            self.vmm_proc = pid.map(|p| (p, process_start_time(p)));
+        }
+        let alive = match self.vmm_proc {
+            Some((pid, start)) => {
+                start.is_some()
+                    && process_start_time(pid) == start
+                    && std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| {
+                        s.rsplit_once(')')
+                            .is_some_and(|(_, r)| !r.trim_start().starts_with('Z'))
+                    })
+            }
+            None => false,
+        };
+        if !alive {
+            self.exited = true;
+        }
+        alive
     }
 
     fn reap(&mut self) {
@@ -265,6 +316,9 @@ impl Vmm for ProcessVmm {
     }
 
     fn is_running(&mut self) -> bool {
+        if self.plan.detached {
+            return self.detached_running();
+        }
         match self.child.as_mut().map(Child::try_wait) {
             Some(Ok(None)) => true,
             Some(Ok(Some(_))) | Some(Err(_)) | None => {
@@ -310,7 +364,11 @@ impl Vmm for ProcessVmm {
     }
 
     fn pids(&self) -> Vec<u32> {
-        self.child.iter().map(Child::id).collect()
+        self.child
+            .iter()
+            .map(Child::id)
+            .chain(self.vmm_proc.map(|(p, _)| p))
+            .collect()
     }
 
     fn cleanup(&mut self) {
@@ -356,11 +414,11 @@ impl Vmm for ProcessVmm {
 
     fn output_tail(&self) -> String {
         let (o, e) = (self.out.text(), self.err.text());
-        if o.is_empty() {
-            e
-        } else {
-            format!("{e}\n{o}")
+        let mut t = if o.is_empty() { e } else { format!("{e}\n{o}") };
+        if let Some(m) = &self.launcher_failed {
+            t = format!("{m}\n{t}");
         }
+        t
     }
 }
 

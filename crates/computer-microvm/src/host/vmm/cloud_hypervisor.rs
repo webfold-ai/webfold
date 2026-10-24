@@ -23,7 +23,7 @@ use std::path::PathBuf;
 const GUEST_CID: u32 = 3;
 
 /// The VM configuration document for `vm.create` (pure).
-pub fn ch_vm_config(cfg: &MicroVmConfig, paths: &VmPaths) -> Value {
+pub fn ch_vm_config(cfg: &MicroVmConfig, paths: &VmPaths, landlock: &[(String, &str)]) -> Value {
     let mut payload = json!({
         "kernel": paths.kernel,
         "cmdline": kernel_cmdline(VmmFamily::Pci, &cfg.image),
@@ -35,7 +35,7 @@ pub fn ch_vm_config(cfg: &MicroVmConfig, paths: &VmPaths) -> Value {
         NetworkMode::None => Vec::new(),
         NetworkMode::Tap(t) => vec![json!({ "tap": t.tap, "mac": t.guest_mac })],
     };
-    json!({
+    let mut v = json!({
         "cpus": { "boot_vcpus": cfg.resources.vcpus, "max_vcpus": cfg.resources.vcpus },
         "memory": { "size": u64::from(cfg.resources.mem_mib) << 20 },
         "payload": payload,
@@ -49,7 +49,18 @@ pub fn ch_vm_config(cfg: &MicroVmConfig, paths: &VmPaths) -> Value {
         "serial": { "mode": if cfg.image.debug_console { "Tty" } else { "Off" } },
         "console": { "mode": "Off" },
         "watchdog": false,
-    })
+    });
+    if let (false, Some(o)) = (landlock.is_empty(), v.as_object_mut()) {
+        o.insert("landlock_enable".into(), json!(true));
+        o.insert(
+            "landlock_rules".into(),
+            json!(landlock
+                .iter()
+                .map(|(p, a)| json!({ "path": p, "access": a }))
+                .collect::<Vec<_>>()),
+        );
+    }
+    v
 }
 
 /// The cloud-hypervisor driver.
@@ -75,6 +86,26 @@ impl CloudHypervisorDriver {
         self
     }
 
+    /// The Landlock rules put in the VM configuration when Landlock is on (the command-line flags
+    /// `--landlock --landlock-rules` are rejected by the real binary without `--kernel`, found by
+    /// running it; the REST configuration carries the same settings).
+    pub fn landlock_rules(
+        &self,
+        plan: &LaunchPlan,
+        cfg: &MicroVmConfig,
+    ) -> Vec<(String, &'static str)> {
+        if !self.landlock {
+            return Vec::new();
+        }
+        vec![
+            (plan.host.state_dir.display().to_string(), "rw"),
+            (cfg.image.kernel.display().to_string(), "r"),
+            (cfg.image.rootfs.display().to_string(), "r"),
+            ("/dev/kvm".to_string(), "rw"),
+            ("/dev/urandom".to_string(), "r"),
+        ]
+    }
+
     /// The VMM command line for a plan.
     pub fn args(&self, plan: &LaunchPlan, cfg: &MicroVmConfig) -> Vec<OsString> {
         let mut a: Vec<OsString> = vec![
@@ -83,19 +114,6 @@ impl CloudHypervisorDriver {
             "--seccomp".into(),
             "true".into(),
         ];
-        if self.landlock {
-            a.push("--landlock".into());
-            for (p, acc) in [
-                (plan.host.state_dir.display().to_string(), "rw"),
-                (cfg.image.kernel.display().to_string(), "r"),
-                (cfg.image.rootfs.display().to_string(), "r"),
-                ("/dev/kvm".to_string(), "rw"),
-                ("/dev/urandom".to_string(), "r"),
-            ] {
-                a.push("--landlock-rules".into());
-                a.push(format!("path={p},access={acc}").into());
-            }
-        }
         a
     }
 }
@@ -136,7 +154,7 @@ impl VmmDriver for CloudHypervisorDriver {
             host_mounts: 0,
         };
         stage(&plan)?;
-        let vm_config = ch_vm_config(cfg, &plan.vmm);
+        let vm_config = ch_vm_config(cfg, &plan.vmm, &self.landlock_rules(&plan, cfg));
         let stop: super::process::StopFn = Box::new(|api: &ApiClient| {
             let _ = api.call("PUT", "/api/v1/vm.shutdown", None);
             let _ = api.call("PUT", "/api/v1/vmm.shutdown", None);
@@ -223,7 +241,7 @@ mod tests {
 
     #[test]
     fn the_configuration_has_no_network_no_shared_directory_and_read_only_disks() {
-        let v = ch_vm_config(&cfg(), &paths());
+        let v = ch_vm_config(&cfg(), &paths(), &[]);
         assert_eq!(v["net"], json!([]));
         assert!(v.get("fs").is_none() && v.get("devices").is_none() && v.get("pmem").is_none());
         for d in v["disks"].as_array().unwrap() {
@@ -268,15 +286,30 @@ mod tests {
                 "true"
             ]
         );
+        let d = d.with_landlock(true);
         let a: Vec<String> = d
-            .with_landlock(true)
             .args(&plan, &c)
             .iter()
             .map(|x| x.to_string_lossy().into_owned())
             .collect();
-        assert!(a.contains(&"--landlock".to_string()));
-        assert!(a.iter().any(|x| x == "path=/state/x,access=rw"));
-        assert!(a.iter().any(|x| x == "path=/k/rootfs.ext4,access=r"));
+        assert_eq!(a.len(), 4, "the command line never carries Landlock flags");
+        let rules = d.landlock_rules(&plan, &c);
+        let v = ch_vm_config(&c, &plan.vmm, &rules);
+        assert_eq!(v["landlock_enable"], true);
+        let paths: Vec<&str> = v["landlock_rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["path"].as_str().unwrap())
+            .collect();
+        assert!(
+            paths.contains(&"/state/x")
+                && paths.contains(&"/k/rootfs.ext4")
+                && paths.contains(&"/dev/kvm")
+        );
+        assert!(ch_vm_config(&c, &plan.vmm, &[])
+            .get("landlock_enable")
+            .is_none());
     }
 
     #[test]

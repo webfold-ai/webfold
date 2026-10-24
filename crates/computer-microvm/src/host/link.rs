@@ -15,7 +15,6 @@ use crate::proto::{
 use crate::stream::{Duplex, VsockStream};
 use computer_rfb::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc;
@@ -39,7 +38,7 @@ pub struct VsockUds {
 
 impl Connector for VsockUds {
     fn connect(&self, port: u32, timeout: Duration) -> io::Result<Box<dyn Duplex>> {
-        let mut s = UnixStream::connect(&self.path)?;
+        let mut s = crate::stream::uds_connect(&self.path)?;
         s.set_write_timeout(Some(timeout))?;
         s.set_read_timeout(Some(timeout))?;
         s.write_all(format!("CONNECT {port}\n").as_bytes())?;
