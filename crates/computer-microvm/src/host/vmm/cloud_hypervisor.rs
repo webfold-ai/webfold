@@ -107,8 +107,8 @@ impl CloudHypervisorDriver {
     }
 
     /// The VMM command line for a plan.
-    pub fn args(&self, plan: &LaunchPlan, cfg: &MicroVmConfig) -> Vec<OsString> {
-        let mut a: Vec<OsString> = vec![
+    pub fn args(&self, plan: &LaunchPlan) -> Vec<OsString> {
+        let a: Vec<OsString> = vec![
             "--api-socket".into(),
             format!("path={}", plan.host.api_sock.display()).into(),
             "--seccomp".into(),
@@ -141,7 +141,7 @@ impl VmmDriver for CloudHypervisorDriver {
             req.guest_cfg_block.clone(),
             &self.binary,
         )?;
-        plan.args = self.args(&plan, cfg);
+        plan.args = self.args(&plan);
         let facts = VmmFacts {
             vmm: "cloud-hypervisor",
             jailed: false,
@@ -273,7 +273,7 @@ mod tests {
         )
         .unwrap();
         let a: Vec<String> = d
-            .args(&plan, &c)
+            .args(&plan)
             .iter()
             .map(|x| x.to_string_lossy().into_owned())
             .collect();
@@ -288,7 +288,7 @@ mod tests {
         );
         let d = d.with_landlock(true);
         let a: Vec<String> = d
-            .args(&plan, &c)
+            .args(&plan)
             .iter()
             .map(|x| x.to_string_lossy().into_owned())
             .collect();

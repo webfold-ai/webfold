@@ -126,9 +126,7 @@ fn launch_unjailed(dir: &Path) -> Result<(), MicroVmError> {
 #[ignore = "needs COMPUTERS_FC_RELEASE_DIR"]
 fn the_driver_configures_the_real_firecracker_up_to_instance_start() {
     let d = tempfile::tempdir().unwrap();
-    let err = launch_unjailed(d.path())
-        .err()
-        .expect("without KVM the start must fail");
+    let err = launch_unjailed(d.path()).expect_err("without KVM the start must fail");
     // Every request before the start was accepted by the real server, and the read-back of its
     // real GET /vm/config matched; the failure is exactly the missing /dev/kvm.
     match &err {
@@ -228,15 +226,16 @@ fn the_real_jailer_builds_the_planned_chroot_and_teardown_removes_it() {
             }
     );
     assert!(support::pids_with("cmp-00000000000000000000000000000002").is_empty());
-    for root in ["/sys/fs/cgroup"] {
-        let any = std::fs::read_dir(root).unwrap().flatten().any(|e| {
+    let any = std::fs::read_dir("/sys/fs/cgroup")
+        .unwrap()
+        .flatten()
+        .any(|e| {
             e.path()
                 .join(fc.file_name().unwrap())
                 .join("cmp-00000000000000000000000000000002")
                 .exists()
         });
-        assert!(!any, "a cgroup was left behind");
-    }
+    assert!(!any, "a cgroup was left behind");
 }
 
 const PROBES: &[(&str, &str, &str)] = &[
@@ -530,7 +529,7 @@ fn cloud_hypervisor_accepts_the_launch_arguments_and_stops_at_the_missing_hyperv
             &ch,
         )
         .unwrap();
-        let args = drv.args(&plan, &cfg);
+        let args = drv.args(&plan);
         let out = Command::new(&ch)
             .args(&args)
             .stdin(Stdio::null())
