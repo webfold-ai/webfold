@@ -25,7 +25,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::response::Response;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use computer_session::{
     Computer, ComputerError, ComputerId, ComputerManager, ComputerSpec, Hardening, LandlockMode,
@@ -101,6 +101,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/computers/{id}/suspend", post(suspend))
         .route("/v1/computers/{id}/unsuspend", post(unsuspend))
         .route("/v1/computers/{id}/audit", get(audit))
+        .route("/v1/computers/{id}/tree", get(crate::mobile::tree))
+        .route("/v1/computers/{id}/display", patch(crate::mobile::display))
         .route("/v1/computers/{id}/stream", get(stream::handler))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
         .layer(axum::middleware::map_response(harden_headers))
@@ -127,7 +129,7 @@ async fn harden_headers(mut r: Response) -> Response {
 
 // ---- responses -------------------------------------------------------------------------------
 
-fn respond(status: StatusCode, body: &Value) -> Response {
+pub(crate) fn respond(status: StatusCode, body: &Value) -> Response {
     let bytes = serde_json::to_vec(body).unwrap_or_else(|_| b"{}".to_vec());
     let mut r = Response::new(Body::from(bytes));
     *r.status_mut() = status;
@@ -236,7 +238,7 @@ pub(crate) fn unauthorized(state: &AppState) -> Response {
     err(StatusCode::UNAUTHORIZED, "unauthorized")
 }
 
-fn authn(
+pub(crate) fn authn(
     state: &AppState,
     c: &Computer,
     headers: &HeaderMap,
@@ -247,7 +249,7 @@ fn authn(
         .map_err(|_| unauthorized(state))
 }
 
-async fn read_json<T: for<'de> Deserialize<'de> + Default>(
+pub(crate) async fn read_json<T: for<'de> Deserialize<'de> + Default>(
     state: &AppState,
     body: Body,
 ) -> Result<T, Response> {
@@ -281,6 +283,8 @@ fn status_json(c: &Computer) -> Value {
         "holder": s.holder,
         "closed": s.closed,
         "size": { "width": s.size.0, "height": s.size.1 },
+        "kind": s.kind.as_str(),
+        "profile": s.profile,
         "remaining_ms": s.remaining_ms,
         "workloads": s.workloads.iter().map(|w| json!({
             "id": w.id.0, "running": w.running, "exit_code": w.exit_code
@@ -290,6 +294,7 @@ fn status_json(c: &Computer) -> Value {
             "shared_kernel": s.hardening.shared_kernel,
             "network_isolated": s.hardening.network_isolated,
             "pid_isolated": s.hardening.pid_isolated,
+            "vm_guest": s.vm_guest,
         },
         "hardening": {
             "no_new_privs": s.hardening.no_new_privs,
@@ -410,6 +415,10 @@ struct CreateBody {
     workload: Option<String>,
     max_lifetime_secs: Option<u64>,
     idle_timeout_secs: Option<u64>,
+    /// `desktop` (default), `android`. `ios` is not built.
+    kind: Option<String>,
+    /// The device preset of a mobile Computer (`pixel-6`, ...). Fixes the screen.
+    profile: Option<String>,
 }
 
 /// The spec a create request starts from; also the warm pool's class.
@@ -453,6 +462,16 @@ async fn create(
         Err(r) => return r,
     };
     let mut spec = default_spec(&state.cfg.landlock);
+    match crate::mobile::apply_kind(&mut spec, body.kind.as_deref(), body.profile.as_deref()) {
+        Ok(()) => {}
+        Err(code) => return err(StatusCode::BAD_REQUEST, code),
+    }
+    if spec.kind.is_mobile()
+        && (body.width.is_some() || body.height.is_some() || body.workload.is_some())
+    {
+        // The preset fixes the screen, and a mobile Computer runs APKs by digest, not programs.
+        return err(StatusCode::BAD_REQUEST, "invalid_spec");
+    }
     if let Some(w) = body.width {
         spec.width = w;
     }

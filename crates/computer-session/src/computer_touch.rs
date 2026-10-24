@@ -192,6 +192,27 @@ impl Computer {
         run_device_op(&self.shared, Who::Human(token), op)
     }
 
+    /// Performs a device operation for a remote agent. Requires an `agent` token and the fencing
+    /// epoch the agent was granted (`agent/resume`, `agent/guard`); the decision is made under the
+    /// Computer's lock with that epoch, like an in-process [`AgentHandle`] action.
+    pub fn agent_device_op(
+        &self,
+        token: &Verified,
+        epoch: Epoch,
+        op: &DeviceOp,
+    ) -> Result<DeviceReceipt, DeviceOpError> {
+        if token.scope != Scope::Agent {
+            return Err(DeviceOpError::Token(TokenError::WrongScope));
+        }
+        {
+            let c = lock(&self.shared.core);
+            if let Err(e) = c.tokens.check_live(&token.id, self.now()) {
+                return Err(DeviceOpError::Token(e));
+            }
+        }
+        run_device_op(&self.shared, Who::Agent(epoch), op)
+    }
+
     /// The Computer's screen reader, run now. May take seconds; never called under the lock.
     pub fn ui_tree(&self) -> Result<UiTree, TreeError> {
         let src = {

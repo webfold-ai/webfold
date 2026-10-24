@@ -96,11 +96,20 @@ pub async fn handler(
     // revocation that landed in between cannot be missed.
     let revoked = state.revocations.subscribe(computer.id().as_str());
     let st = state.clone();
-    ws.protocols(["binary"])
+    // `binary` is the pixel stream (RFB); `touch.v1` is the multi-touch channel of a mobile
+    // Computer (see `crate::mobile`). Both are admitted by everything above.
+    ws.protocols(["binary", "touch.v1"])
         .max_frame_size(state.cfg.max_ws_frame_bytes)
         .max_message_size(state.cfg.max_ws_message_bytes)
         .on_upgrade(move |socket| async move {
-            bridge(socket, st, computer, verified, revoked).await;
+            if socket
+                .protocol()
+                .is_some_and(|p| p.as_bytes() == b"touch.v1")
+            {
+                crate::mobile::touch_bridge(socket, st, computer, verified, revoked).await;
+            } else {
+                bridge(socket, st, computer, verified, revoked).await;
+            }
             drop(guard);
         })
 }

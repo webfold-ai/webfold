@@ -13,6 +13,8 @@ computer-takeover = { path = "../computer-takeover" }
 computer-audit = { path = "../computer-audit" }
 computer-rfb = { path = "../computer-rfb" }
 computer-session = { path = "../computer-session" }
+input-gate.workspace = true
+computer-mobile-core.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "service"] }
@@ -29,6 +31,8 @@ x11rb = "0.13"
 tokio-tungstenite = "0.24"
 tempfile = "3"
 computer-x11 = { path = "../computer-x11" }
+computer-android = { path = "../computer-android" }
+mobile-action.workspace = true
 # The latency harness reads per-hop timestamps; production builds do not enable the feature.
 computer-rfb = { path = "../computer-rfb", features = ["hop-trace"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
