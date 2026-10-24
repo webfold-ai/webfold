@@ -362,6 +362,7 @@ async fn the_replicator_ships_events_and_the_sealing_anchor_to_an_http_receiver(
         Some(AuditOpts {
             ship: Some(ship),
             fail_grace_secs: None,
+            tweak: None,
         }),
     )
     .await;

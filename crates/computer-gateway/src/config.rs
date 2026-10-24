@@ -42,8 +42,55 @@ pub enum TamperPolicy {
     Quarantine,
 }
 
+/// TLS settings for `https://` shipping (and for a `kleis` or signer reached over `https://`).
+/// Chain and name verification are always on; this only says whom to trust.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct TlsConfig {
+    /// PEM file with the CA certificate(s) that sign the server's certificate (a private CA).
+    pub ca_bundle: Option<PathBuf>,
+    /// Also trust the host's system roots (used alone when no `ca_bundle` is given).
+    pub system_roots: bool,
+    /// SHA-256 pins of the server certificate's public key: `sha256/<base64>` or 64 hex digits.
+    pub spki_sha256_pins: Vec<String>,
+    /// Verify the certificate for this name instead of the URL's host.
+    pub server_name: Option<String>,
+}
+
+/// A signing key held as a secret in `kleis` (unsealed into the gateway's memory at start).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KleisKeyConfig {
+    /// `http://` (loopback or mesh) or `https://` address of `kleis serve`.
+    pub url: String,
+    /// File with the tenant root token (`0600`), outside the audit directories.
+    pub token_file: PathBuf,
+    /// The secret's path, e.g. `computer-audit/anchor-key`.
+    pub path: String,
+    /// TLS settings when `url` is `https://`.
+    #[serde(default)]
+    pub tls: Option<TlsConfig>,
+}
+
+/// A signing key that stays in another process: `computer-audit-signer`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignerKeyConfig {
+    /// Unix socket of the signer.
+    pub socket: Option<PathBuf>,
+    /// Or the signer's HTTP(S) endpoint.
+    pub url: Option<String>,
+    /// File with the shared secret (`0600`).
+    pub secret_file: PathBuf,
+    /// The public key the signer must present (`name+id+base64`); strongly recommended.
+    pub expect_public_key: Option<String>,
+    /// TLS settings when `url` is `https://`.
+    #[serde(default)]
+    pub tls: Option<TlsConfig>,
+}
+
 /// Off-box shipping of the audit (optional): a webhook-style receiver for events and an anchor
-/// receiver, both plain `http://` (terminate TLS in a local sidecar or the mesh).
+/// receiver, `http://` (loopback or mesh) or `https://` (see `tls`).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ShipConfig {
@@ -57,6 +104,11 @@ pub struct ShipConfig {
     pub webhook_secret_file: Option<PathBuf>,
     /// Name the tenant in audit batches.
     pub include_tenant: bool,
+    /// TLS settings for `https://` URLs.
+    pub tls: Option<TlsConfig>,
+    /// Where the shipper remembers how far each Computer got (default: next to each log, so a
+    /// restart resumes instead of re-sending). Absolute path of a directory.
+    pub state_dir: Option<PathBuf>,
 }
 
 /// Durable, anchored audit. Absent: the audit trail lives in memory only and a restart loses it.
@@ -68,8 +120,21 @@ pub struct AuditConfig {
     /// Where the signed anchors live: must be in another trust domain than `dir` (another volume
     /// that a restore of `dir` does not rewind, another account, or a mount of remote storage).
     pub anchor_dir: PathBuf,
-    /// The Ed25519 signing key (`0600`), outside both directories.
-    pub key_file: PathBuf,
+    /// The Ed25519 signing key (`0600`), outside both directories. Exactly one of `key_file`,
+    /// `key_kleis` and `key_signer` is given.
+    #[serde(default)]
+    pub key_file: Option<PathBuf>,
+    /// Or: the key lives in `kleis`.
+    #[serde(default)]
+    pub key_kleis: Option<KleisKeyConfig>,
+    /// Or: the key lives in `computer-audit-signer`, in another process.
+    #[serde(default)]
+    pub key_signer: Option<SignerKeyConfig>,
+    /// A trust list (JSON, see `computer-audit trust`): pinned keys with validity windows,
+    /// revocations and rotation notes. Lets old anchors verify after a key rotation. When absent,
+    /// the signing key alone is trusted.
+    #[serde(default)]
+    pub trust_list: Option<PathBuf>,
     /// Anchor after this many unanchored events.
     #[serde(default = "d_every")]
     pub anchor_every_events: u64,
@@ -237,21 +302,56 @@ impl Default for GatewayConfig {
 impl AuditConfig {
     fn validate(&self) -> Result<(), String> {
         let bad = |m: &str| Err(format!("config: audit: {m}"));
-        for (name, p) in [
-            ("dir", &self.dir),
-            ("anchor_dir", &self.anchor_dir),
-            ("key_file", &self.key_file),
-        ] {
+        for (name, p) in [("dir", &self.dir), ("anchor_dir", &self.anchor_dir)] {
             if !p.is_absolute() {
                 return bad(&format!("{name} must be an absolute path"));
+            }
+        }
+        let sources = usize::from(self.key_file.is_some())
+            + usize::from(self.key_kleis.is_some())
+            + usize::from(self.key_signer.is_some());
+        if sources != 1 {
+            return bad("give exactly one of key_file, key_kleis and key_signer");
+        }
+        let mut abs: Vec<(&str, &PathBuf)> = Vec::new();
+        if let Some(p) = &self.key_file {
+            abs.push(("key_file", p));
+        }
+        if let Some(k) = &self.key_kleis {
+            abs.push(("key_kleis.token_file", &k.token_file));
+            if !k.url.starts_with("http://") && !k.url.starts_with("https://") {
+                return bad("key_kleis.url must be http:// or https://");
+            }
+        }
+        if let Some(k) = &self.key_signer {
+            abs.push(("key_signer.secret_file", &k.secret_file));
+            if let Some(s) = &k.socket {
+                abs.push(("key_signer.socket", s));
+            }
+            if k.socket.is_some() == k.url.is_some() {
+                return bad("key_signer needs exactly one of socket and url");
+            }
+            if k.url
+                .as_deref()
+                .is_some_and(|u| !u.starts_with("http://") && !u.starts_with("https://"))
+            {
+                return bad("key_signer.url must be http:// or https://");
+            }
+        }
+        if let Some(p) = &self.trust_list {
+            abs.push(("trust_list", p));
+        }
+        for (name, p) in abs {
+            if !p.is_absolute() {
+                return bad(&format!("{name} must be an absolute path"));
+            }
+            if p.starts_with(&self.dir) || p.starts_with(&self.anchor_dir) {
+                return bad(&format!("{name} must not be inside dir or anchor_dir"));
             }
         }
         let nested = |a: &PathBuf, b: &PathBuf| a.starts_with(b) || b.starts_with(a);
         if nested(&self.dir, &self.anchor_dir) {
             return bad("anchor_dir must not be inside dir (or the reverse): an anchor next to the log protects nothing");
-        }
-        if self.key_file.starts_with(&self.dir) || self.key_file.starts_with(&self.anchor_dir) {
-            return bad("key_file must not be inside dir or anchor_dir");
         }
         if self.anchor_every_events == 0 || self.anchor_every_events > 100_000 {
             return bad("anchor_every_events must be 1..=100000");
@@ -264,8 +364,13 @@ impl AuditConfig {
         }
         if let Some(sh) = &self.ship {
             for u in [&sh.audit_url, &sh.anchor_url].into_iter().flatten() {
-                if !u.starts_with("http://") {
-                    return bad("ship URLs must be http:// (terminate TLS in a sidecar)");
+                if !u.starts_with("http://") && !u.starts_with("https://") {
+                    return bad("ship URLs must be http:// or https://");
+                }
+            }
+            if let Some(d) = &sh.state_dir {
+                if !d.is_absolute() {
+                    return bad("ship.state_dir must be an absolute path");
                 }
             }
             for (name, f) in [
@@ -443,7 +548,12 @@ mod tests {
             r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "anchor_every_events": 0}}"#,
             r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "fail_grace_secs": 0}}"#,
             r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "surprise": 1}}"#,
-            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "ship": {"audit_url": "https://x"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "ship": {"audit_url": "ftp://x"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "key_kleis": {"url": "http://127.0.0.1:1", "token_file": "/t", "path": "p"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_signer": {"secret_file": "/s"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_signer": {"socket": "/x.sock", "url": "http://h", "secret_file": "/s"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_signer": {"socket": "/a/x.sock", "secret_file": "/s"}}}"#,
+            r#"{"audit": {"dir": "/a", "anchor_dir": "/b", "key_file": "/k", "trust_list": "rel.json"}}"#,
             r#"{"audit": {"dir": "/a", "anchor_dir": "/b"}}"#,
         ] {
             assert!(GatewayConfig::from_json(bad).is_err(), "{bad}");
