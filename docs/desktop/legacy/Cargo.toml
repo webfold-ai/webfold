@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/input-gate",
     "crates/atspi-perception",
     "crates/atspi-controls",
     "crates/uinput-action",
@@ -51,6 +52,7 @@ atspi-perception = { path = "crates/atspi-perception" }
 uinput-action = { path = "crates/uinput-action" }
 wayland-action = { path = "crates/wayland-action" }
 x11-action = { path = "crates/x11-action" }
+input-gate = { path = "crates/input-gate" }
 
 [profile.release]
 lto = "thin"

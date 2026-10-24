@@ -1163,6 +1163,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "input-gate"
+version = "0.1.0"
+
+[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2804,6 +2808,7 @@ name = "x11-action"
 version = "0.1.0"
 dependencies = [
  "atspi-perception",
+ "input-gate",
  "serde_json",
  "tokio",
  "uinput-action",
