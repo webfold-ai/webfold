@@ -413,6 +413,18 @@ pub trait ComputerBackend: Send + Sync + 'static {
         id: &ComputerId,
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError>;
+
+    /// Creates a desktop for the warm pool. Same contract as [`ComputerBackend::create`]; the
+    /// separate entry lets a backend refuse to build a pool member the expensive way. The micro-VM
+    /// backend, for one, only ever restores a pool member from a snapshot: a booted guest left
+    /// idle is exactly what its pool does not do. The default is `create`.
+    fn create_pooled(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        self.create(id, spec)
+    }
 }
 
 #[cfg(test)]

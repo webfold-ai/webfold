@@ -37,6 +37,26 @@ pub struct VmPaths {
     pub vsock: String,
 }
 
+/// The snapshot files of a template, as the host stores them (shared, read-only).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotFiles {
+    /// The VMM state file.
+    pub state: PathBuf,
+    /// The guest memory file.
+    pub mem: PathBuf,
+    /// Unjailed mode only: the directory whose `cfg.img` the snapshot's drive list names.
+    pub template_state_dir: PathBuf,
+}
+
+/// Paths of a restore, as the VMM process sees them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestorePaths {
+    /// The VMM state file.
+    pub state: String,
+    /// The guest memory file.
+    pub mem: String,
+}
+
 /// Paths as the host sees them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostPaths {
@@ -108,6 +128,8 @@ pub struct LaunchPlan {
     pub exec_name: String,
     /// True when the jailer contains the VMM.
     pub jailed: bool,
+    /// Set for a restore: the snapshot files to load.
+    pub restore: Option<RestorePaths>,
     /// The spawned process is only a launcher: with `--new-pid-ns` the jailer forks the VMM into a
     /// new PID namespace and exits, so the VMM's liveness is its pid file, not the child.
     pub detached: bool,
@@ -135,6 +157,10 @@ const ROOTFS: &str = "rootfs.img";
 const INITRD: &str = "initrd.img";
 const CFG: &str = "cfg.img";
 const VSOCK: &str = "v.sock";
+/// Snapshot file names inside a jail (and in a template's state directory).
+pub const SNAP_STATE: &str = "snap.state";
+/// Guest memory.
+pub const SNAP_MEM: &str = "snap.mem";
 /// Firecracker's default API socket inside the chroot.
 const JAIL_API: &str = "run/firecracker.socket";
 
@@ -167,10 +193,26 @@ pub fn build_plan(
     cfg_block: Vec<u8>,
     vmm_binary: &Path,
 ) -> Result<LaunchPlan, MicroVmError> {
+    build_plan_for(cfg, computer_id, state_dir, cfg_block, vmm_binary, None)
+}
+
+/// Like [`build_plan`], for a Computer restored from `restore` instead of booted. The kernel is not
+/// staged (a restore does not boot one); the snapshot files are linked in read-only; the
+/// configuration drive the snapshot names is staged with `cfg_block`, which must hold no key.
+pub fn build_plan_for(
+    cfg: &MicroVmConfig,
+    computer_id: &str,
+    state_dir: &Path,
+    cfg_block: Vec<u8>,
+    vmm_binary: &Path,
+    restore: Option<&SnapshotFiles>,
+) -> Result<LaunchPlan, MicroVmError> {
     let jid = jail_id(computer_id)?;
     match &cfg.jail {
-        JailMode::Jailer(j) => jailed_plan(cfg, j, &jid, state_dir, cfg_block),
-        JailMode::Unjailed => Ok(direct_plan(cfg, &jid, state_dir, cfg_block, vmm_binary)),
+        JailMode::Jailer(j) => jailed_plan(cfg, j, &jid, state_dir, cfg_block, restore),
+        JailMode::Unjailed => Ok(direct_plan(
+            cfg, &jid, state_dir, cfg_block, vmm_binary, restore,
+        )),
     }
 }
 
@@ -188,6 +230,7 @@ fn jailed_plan(
     jid: &str,
     state_dir: &Path,
     cfg_block: Vec<u8>,
+    restore: Option<&SnapshotFiles>,
 ) -> Result<LaunchPlan, MicroVmError> {
     j.validate()?;
     let name = exec_name(j)?;
@@ -239,33 +282,47 @@ fn jailed_plan(
         SeccompMode::Disabled => args.push("--no-seccomp".into()),
     }
 
-    let mut stage = vec![
-        StageItem {
+    let mut stage = Vec::new();
+    if restore.is_none() {
+        stage.push(StageItem {
             dest: root.join(KERNEL),
             kind: StageKind::Link(cfg.image.kernel.clone()),
             mode: 0,
             owner: None,
-        },
-        StageItem {
-            dest: root.join(ROOTFS),
-            kind: StageKind::Link(cfg.image.rootfs.clone()),
-            mode: 0,
-            owner: None,
-        },
-        StageItem {
-            dest: root.join(CFG),
-            kind: StageKind::Create(cfg_block),
-            mode: 0o400,
-            owner: Some((j.uid, j.gid)),
-        },
-    ];
-    if let Some(i) = &cfg.image.initrd {
-        stage.push(StageItem {
-            dest: root.join(INITRD),
-            kind: StageKind::Link(i.clone()),
-            mode: 0,
-            owner: None,
         });
+    }
+    stage.push(StageItem {
+        dest: root.join(ROOTFS),
+        kind: StageKind::Link(cfg.image.rootfs.clone()),
+        mode: 0,
+        owner: None,
+    });
+    stage.push(StageItem {
+        dest: root.join(CFG),
+        kind: StageKind::Create(cfg_block),
+        mode: 0o400,
+        owner: Some((j.uid, j.gid)),
+    });
+    if let Some(f) = restore {
+        // Private to the VMM's user: the memory file holds whatever the template's memory held.
+        for (src, name) in [(&f.state, SNAP_STATE), (&f.mem, SNAP_MEM)] {
+            stage.push(StageItem {
+                dest: root.join(name),
+                kind: StageKind::Link(src.clone()),
+                mode: 0o400,
+                owner: Some((j.uid, j.gid)),
+            });
+        }
+    }
+    if restore.is_none() {
+        if let Some(i) = &cfg.image.initrd {
+            stage.push(StageItem {
+                dest: root.join(INITRD),
+                kind: StageKind::Link(i.clone()),
+                mode: 0,
+                owner: None,
+            });
+        }
     }
     Ok(LaunchPlan {
         program: j.jailer.clone(),
@@ -294,6 +351,10 @@ fn jailed_plan(
         pid_file: Some(root.join(format!("{name}.pid"))),
         exec_name: name,
         jailed: true,
+        restore: restore.map(|_| RestorePaths {
+            state: format!("/{SNAP_STATE}"),
+            mem: format!("/{SNAP_MEM}"),
+        }),
         detached: j.new_pid_ns,
     })
 }
@@ -304,10 +365,15 @@ fn direct_plan(
     state_dir: &Path,
     cfg_block: Vec<u8>,
     vmm_binary: &Path,
+    restore: Option<&SnapshotFiles>,
 ) -> LaunchPlan {
     let api = state_dir.join("api.sock");
     let vsock = state_dir.join(VSOCK);
-    let cfg_path = state_dir.join(CFG);
+    // A restore opens the drive path the snapshot recorded, which is the template's.
+    let cfg_path = match restore {
+        Some(f) => f.template_state_dir.join(CFG),
+        None => state_dir.join(CFG),
+    };
     let path = |p: &Path| p.to_string_lossy().into_owned();
     LaunchPlan {
         program: vmm_binary.to_path_buf(),
@@ -330,12 +396,18 @@ fn direct_plan(
             state_dir: state_dir.to_path_buf(),
         },
         mkdirs: Vec::new(),
-        stage: vec![StageItem {
-            dest: cfg_path,
-            kind: StageKind::Create(cfg_block),
-            mode: 0o400,
-            owner: None,
-        }],
+        stage: if restore.is_some() {
+            // The shared, key-less configuration drive of the template is already in place.
+            let _ = cfg_block;
+            Vec::new()
+        } else {
+            vec![StageItem {
+                dest: cfg_path,
+                kind: StageKind::Create(cfg_block),
+                mode: 0o400,
+                owner: None,
+            }]
+        },
         remove_dirs: Vec::new(),
         cgroup: None,
         pid_file: None,
@@ -345,6 +417,10 @@ fn direct_plan(
             .unwrap_or("vmm")
             .to_string(),
         jailed: false,
+        restore: restore.map(|f| RestorePaths {
+            state: path(&f.state),
+            mem: path(&f.mem),
+        }),
         detached: false,
     }
 }
@@ -370,7 +446,26 @@ pub fn stage(plan: &LaunchPlan) -> Result<(), MicroVmError> {
     }
     for item in &plan.stage {
         match &item.kind {
-            StageKind::Link(src) => link_or_copy(src, &item.dest)?,
+            StageKind::Link(src) => {
+                link_or_copy(src, &item.dest)?;
+                if item.mode != 0 {
+                    // A private file (the snapshot): the link shares the template's inode and so
+                    // its mode and owner; a copy gets them here.
+                    std::fs::set_permissions(
+                        &item.dest,
+                        std::fs::Permissions::from_mode(item.mode),
+                    )
+                    .map_err(|e| err("chmod", &item.dest, &e))?;
+                    if let Some((uid, gid)) = item.owner {
+                        rustix::fs::chown(
+                            &item.dest,
+                            Some(rustix::fs::Uid::from_raw(uid)),
+                            Some(rustix::fs::Gid::from_raw(gid)),
+                        )
+                        .map_err(|e| err("chown", &item.dest, &e))?;
+                    }
+                }
+            }
             StageKind::Create(bytes) => {
                 use std::io::Write;
                 let mut f = std::fs::OpenOptions::new()

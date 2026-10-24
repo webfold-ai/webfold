@@ -15,13 +15,13 @@
 //! for, and refuses to start a VM whose device list differs.
 
 use super::process::ProcessVmm;
-use super::{LaunchRequest, Vmm, VmmDriver, VmmFacts};
+use super::{LaunchRequest, RestoreRequest, SnapshotTarget, Vmm, VmmDriver, VmmFacts};
 use crate::host::api::ApiClient;
 use crate::host::config::{
     kernel_cmdline, JailMode, MicroVmConfig, NetworkMode, SeccompMode, VmmFamily,
 };
 use crate::host::error::MicroVmError;
-use crate::host::jail::{build_plan, stage, LaunchPlan, VmPaths};
+use crate::host::jail::{build_plan, build_plan_for, stage, LaunchPlan, RestorePaths, VmPaths};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -100,6 +100,75 @@ pub fn firecracker_config_requests(cfg: &MicroVmConfig, paths: &VmPaths) -> Vec<
     ));
     v.push(put("/actions", json!({ "action_type": "InstanceStart" })));
     v
+}
+
+/// The requests that pause a running guest and write a full snapshot (Firecracker v1.17 shapes).
+/// The first is `PATCH /vm`, the second `PUT /snapshot/create`.
+pub fn firecracker_snapshot_requests(t: &SnapshotTarget) -> Vec<FcRequest> {
+    vec![
+        FcRequest {
+            method: "PATCH",
+            path: "/vm".to_string(),
+            body: json!({ "state": "Paused" }),
+        },
+        FcRequest {
+            method: "PUT",
+            path: "/snapshot/create".to_string(),
+            body: json!({
+                "snapshot_type": "Full",
+                "snapshot_path": t.state_vmm,
+                "mem_file_path": t.mem_vmm,
+            }),
+        },
+    ]
+}
+
+/// The requests that bring a fresh Firecracker process to the snapshot's state and resume it
+/// (v1.17 shapes). `PUT /snapshot/load` is the only configuration request a restore sends: the
+/// devices come from the snapshot. The memory is mapped privately from the file (`File` backend),
+/// so many restores can share one memory file. `resume_vm` is false so the host can check what was
+/// loaded (`GET /vm/config`) before the guest runs one instruction.
+pub fn firecracker_restore_requests(r: &RestorePaths, vsock_uds: &str) -> Vec<FcRequest> {
+    vec![
+        FcRequest {
+            method: "PUT",
+            path: "/snapshot/load".to_string(),
+            body: json!({
+                "snapshot_path": r.state,
+                "mem_backend": { "backend_type": "File", "backend_path": r.mem },
+                "resume_vm": false,
+                "vsock_override": { "uds_path": vsock_uds },
+            }),
+        },
+        FcRequest {
+            method: "PATCH",
+            path: "/vm".to_string(),
+            body: json!({ "state": "Resumed" }),
+        },
+    ]
+}
+
+fn fc_snapshot(api: &ApiClient, t: &SnapshotTarget) -> Result<(), MicroVmError> {
+    let reqs = firecracker_snapshot_requests(t);
+    let state_is = |want: &str| -> Result<(), MicroVmError> {
+        let info = api.get("/")?.json()?;
+        if info.get("state").and_then(Value::as_str) == Some(want) {
+            Ok(())
+        } else {
+            Err(MicroVmError::ApiTransport(format!(
+                "the VMM state is {:?}, expected {want}",
+                info.get("state")
+            )))
+        }
+    };
+    state_is("Running")?;
+    let (pause, create) = (&reqs[0], &reqs[1]);
+    api.call(pause.method, &pause.path, Some(&pause.body))?
+        .ok()?;
+    state_is("Paused")?;
+    api.call(create.method, &create.path, Some(&create.body))?
+        .ok()?;
+    Ok(())
 }
 
 /// What the read-back of `GET /vm/config` must show.
@@ -234,6 +303,7 @@ impl VmmDriver for FirecrackerDriver {
         });
         // From here the handle's Drop kills the process and removes everything, whatever fails.
         let mut vmm = ProcessVmm::spawn(plan, cfg.timeouts.api_request, stop, facts)?;
+        vmm.set_snapshotter(Box::new(fc_snapshot));
         vmm.wait_for_api(cfg.timeouts.api_ready)?;
 
         let info = vmm.api().get("/")?.json()?;
@@ -263,6 +333,101 @@ impl VmmDriver for FirecrackerDriver {
         if after.get("state").and_then(Value::as_str) != Some("Running") {
             return Err(MicroVmError::ApiTransport(format!(
                 "after InstanceStart the state is {:?}, not Running",
+                after.get("state")
+            )));
+        }
+        Ok(Box::new(vmm))
+    }
+
+    fn can_snapshot(&self) -> bool {
+        true
+    }
+
+    fn snapshot_identity(&self) -> String {
+        let m = std::fs::metadata(&self.binary).ok();
+        format!(
+            "firecracker:{}:{}:{:?}",
+            self.binary.display(),
+            m.as_ref().map_or(0, std::fs::Metadata::len),
+            m.and_then(|m| m.modified().ok())
+        )
+    }
+
+    fn restore(&self, req: &RestoreRequest<'_>) -> Result<Box<dyn Vmm>, MicroVmError> {
+        let cfg = req.cfg;
+        require_privileges(cfg)?;
+        if cfg.has_network() {
+            return Err(MicroVmError::Config(
+                "a restored guest cannot have a network device".into(),
+            ));
+        }
+        let plan = build_plan_for(
+            cfg,
+            req.computer_id,
+            req.state_dir,
+            req.keyless_block.clone(),
+            &self.binary,
+            Some(req.files),
+        )?;
+        let facts = Self::facts(cfg, &plan);
+        if let Err(e) = stage(&plan) {
+            for d in &plan.remove_dirs {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            return Err(e);
+        }
+        let Some(paths) = plan.restore.clone() else {
+            return Err(MicroVmError::Config(
+                "a restore plan without snapshot paths".into(),
+            ));
+        };
+        let requests = firecracker_restore_requests(&paths, &plan.vmm.vsock);
+        let stop: super::process::StopFn = Box::new(|api: &ApiClient| {
+            let _ = api.call(
+                "PUT",
+                "/actions",
+                Some(&json!({ "action_type": "SendCtrlAltDel" })),
+            );
+        });
+        let mut vmm = ProcessVmm::spawn(plan, cfg.timeouts.api_request, stop, facts)?;
+        vmm.set_snapshotter(Box::new(fc_snapshot));
+        vmm.wait_for_api(cfg.timeouts.api_ready)?;
+        let info = vmm.api().get("/")?.json()?;
+        if info.get("app_name").and_then(Value::as_str) != Some("Firecracker")
+            || info.get("state").and_then(Value::as_str) != Some("Not started")
+        {
+            return Err(MicroVmError::ApiTransport(
+                "the API socket is not a fresh Firecracker".into(),
+            ));
+        }
+        let (resume, load) = requests
+            .split_last()
+            .ok_or_else(|| MicroVmError::Config("empty request list".into()))?;
+        // A failed load makes the real Firecracker exit; the error carries its message and the
+        // handle's Drop cleans up.
+        for r in load {
+            vmm.api().call(r.method, &r.path, Some(&r.body))?.ok()?;
+        }
+        let held = vmm.api().get("/vm/config")?.json()?;
+        let (nics, ro) = verify_read_back(cfg, &held)?;
+        let mut f = vmm.facts();
+        f.nics = nics;
+        f.drives_read_only = ro;
+        vmm.set_facts(f);
+        let paused = vmm.api().get("/")?.json()?;
+        if paused.get("state").and_then(Value::as_str) != Some("Paused") {
+            return Err(MicroVmError::ApiTransport(format!(
+                "after loading the snapshot the state is {:?}, not Paused",
+                paused.get("state")
+            )));
+        }
+        vmm.api()
+            .call(resume.method, &resume.path, Some(&resume.body))?
+            .ok()?;
+        let after = vmm.api().get("/")?.json()?;
+        if after.get("state").and_then(Value::as_str) != Some("Running") {
+            return Err(MicroVmError::ApiTransport(format!(
+                "after resuming the state is {:?}, not Running",
                 after.get("state")
             )));
         }
@@ -329,6 +494,54 @@ mod tests {
         assert_eq!(r[2].body["is_root_device"], true);
         assert_eq!(r[3].body["is_root_device"], false);
         assert_eq!(r[4].body["guest_cid"], 3);
+    }
+
+    #[test]
+    fn the_snapshot_requests_pause_first_and_write_a_full_snapshot() {
+        let t = SnapshotTarget {
+            state_vmm: "/snap.state".into(),
+            mem_vmm: "/snap.mem".into(),
+            state_host: "/r/snap.state".into(),
+            mem_host: "/r/snap.mem".into(),
+        };
+        let r = firecracker_snapshot_requests(&t);
+        assert_eq!((r[0].method, r[0].path.as_str()), ("PATCH", "/vm"));
+        assert_eq!(r[0].body, json!({"state": "Paused"}));
+        assert_eq!(
+            (r[1].method, r[1].path.as_str()),
+            ("PUT", "/snapshot/create")
+        );
+        assert_eq!(r[1].body["snapshot_type"], "Full");
+        assert_eq!(r[1].body["snapshot_path"], "/snap.state");
+        assert_eq!(r[1].body["mem_file_path"], "/snap.mem");
+    }
+
+    #[test]
+    fn the_restore_requests_load_without_resuming_then_resume_and_name_no_device() {
+        let p = RestorePaths {
+            state: "/snap.state".into(),
+            mem: "/snap.mem".into(),
+        };
+        let r = firecracker_restore_requests(&p, "/v.sock");
+        assert_eq!(r.len(), 2);
+        assert_eq!((r[0].method, r[0].path.as_str()), ("PUT", "/snapshot/load"));
+        assert_eq!(
+            r[0].body["resume_vm"], false,
+            "the host looks before the guest runs"
+        );
+        assert_eq!(r[0].body["mem_backend"]["backend_type"], "File");
+        assert!(
+            r[0].body.get("mem_file_path").is_none(),
+            "exactly one memory source"
+        );
+        assert_eq!(r[0].body["vsock_override"]["uds_path"], "/v.sock");
+        assert!(r[0].body.get("network_overrides").is_none(), "no NIC, ever");
+        assert_eq!((r[1].method, r[1].path.as_str()), ("PATCH", "/vm"));
+        assert_eq!(r[1].body, json!({"state": "Resumed"}));
+        // And nothing else configures the VM: no machine-config, drives or boot source.
+        assert!(r
+            .iter()
+            .all(|x| x.path == "/snapshot/load" || x.path == "/vm"));
     }
 
     #[test]

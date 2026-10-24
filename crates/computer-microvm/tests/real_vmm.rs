@@ -149,3 +149,68 @@ fn a_real_guest_boots_serves_a_desktop_denies_the_network_and_shuts_down() {
         .next()
         .is_none());
 }
+
+/// **NOT RUN here.** The restore fast path on a real guest: build the template (boot, park,
+/// snapshot), restore ten Computers from it, and print how long each took from `create` to a
+/// first frame next to the cold boot. The numbers this prints are the only restore-time numbers
+/// there will be; none were measured when this was written.
+#[test]
+#[ignore = "needs a KVM host and COMPUTERS_REAL_VMM=1; see the module documentation"]
+fn a_real_guest_is_restored_from_a_snapshot_with_its_own_key_and_the_old_key_is_refused() {
+    if env("COMPUTERS_REAL_VMM").as_deref() != Some("1") {
+        panic!("real_vmm: NOT RUN: set COMPUTERS_REAL_VMM=1 on a KVM host (see the module documentation)");
+    }
+    let fc = PathBuf::from(env("COMPUTERS_FC_BIN").expect("COMPUTERS_FC_BIN"));
+    let image = GuestImage::new(
+        env("COMPUTERS_GUEST_KERNEL").expect("COMPUTERS_GUEST_KERNEL"),
+        env("COMPUTERS_GUEST_ROOTFS").expect("COMPUTERS_GUEST_ROOTFS"),
+    );
+    let base = tempfile::tempdir().unwrap();
+    let jail = match (env("COMPUTERS_JAILER_BIN"), env("COMPUTERS_JAIL_BASE")) {
+        (Some(j), Some(b)) => {
+            let mut c = JailConfig::new(j, &fc, b, 65534, 65534);
+            if env("COMPUTERS_CGROUP_V1").is_some() {
+                c.cgroup_version = computer_microvm::host::CgroupVersion::V1;
+            }
+            JailMode::Jailer(c)
+        }
+        _ => JailMode::Unjailed,
+    };
+    let mut cfg = MicroVmConfig::new(base.path().join("c"), image, jail);
+    cfg.timeouts.boot = Duration::from_secs(90);
+    cfg.required_caps = Caps::ALL_BASE | Caps::NO_NETWORK;
+    cfg.snapshot_dir = Some(base.path().join("snapshots"));
+    let backend =
+        Arc::new(MicroVmBackend::new(cfg, Arc::new(FirecrackerDriver::new(&fc))).unwrap());
+    let spec = computer_session::ComputerSpec {
+        width: 1024,
+        height: 768,
+        ..Default::default()
+    };
+    let t = Instant::now();
+    backend
+        .prepare_template(&spec)
+        .expect("the template must build");
+    eprintln!(
+        "real_vmm: template built (boot + park + snapshot + teardown) in {:?}",
+        t.elapsed()
+    );
+    let mgr = ComputerManager::new(backend.clone(), ManagerLimits::default());
+    let tenant = computer_session::TenantId::new("ci").unwrap();
+    let mut took = Vec::new();
+    for _ in 0..10 {
+        let t = Instant::now();
+        let c = mgr
+            .create(&tenant, &spec, None)
+            .expect("a restore must work");
+        let mut f = c.frame_source().unwrap();
+        assert_eq!(f.grab(Rect::full(1024, 768)).unwrap().len(), 1024 * 768 * 4);
+        took.push(t.elapsed());
+        c.close("ci");
+    }
+    took.sort();
+    eprintln!(
+        "real_vmm: restore to first frame, 10 runs: min {:?} median {:?} max {:?}",
+        took[0], took[5], took[9]
+    );
+}

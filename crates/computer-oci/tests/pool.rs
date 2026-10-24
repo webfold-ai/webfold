@@ -98,3 +98,82 @@ fn a_claimed_container_is_fresh_for_its_tenant_and_a_touched_one_is_never_handed
     });
     assert!(computer_oci::mounts_under(&r.base.path().canonicalize().unwrap()).is_empty());
 }
+
+/// A claim of a running container is a pop and a few X round trips. 250 ms would mean a container
+/// is being built again.
+const WARM_CEILING_MS: f64 = 250.0;
+
+fn claims(runs: usize) -> Vec<f64> {
+    let r = rig_with(|c| {
+        c.limits.memory_bytes = 256 << 20;
+        c.limits.pids = 256;
+        c.limits.cpu_millis = 2000;
+        c.limits.tmpfs_bytes = 16 << 20;
+    });
+    let mgr = ComputerManager::new(Arc::new(r.backend.clone()), ManagerLimits::default())
+        .with_pool(PoolConfig::new(Duration::from_secs(600)).class(spec(), 2))
+        .unwrap();
+    let mut out = Vec::new();
+    for i in 0..runs + 2 {
+        wait_ready(&mgr, 1);
+        let t = std::time::Instant::now();
+        let c = mgr.create(&tenant(), &spec(), None).unwrap();
+        let took = t.elapsed();
+        assert!(mgr.pool_origin(c.id()).is_some());
+        mgr.destroy(&tenant(), c.id(), "bench").unwrap();
+        if i >= 2 {
+            out.push(took.as_secs_f64() * 1000.0);
+        }
+    }
+    mgr.close_all("bench");
+    out
+}
+
+fn report_claims(mut v: Vec<f64>) -> f64 {
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let at = |q: f64| v[(((v.len() - 1) as f64) * q).round() as usize];
+    let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    println!(
+        "TIER container WARM ({profile}, n={}, load {})\n  claim          median {:8.2}  p90 {:8.2}  max {:8.2}  ms",
+        v.len(),
+        load.trim(),
+        at(0.5),
+        at(0.9),
+        v[v.len() - 1]
+    );
+    at(0.5)
+}
+
+#[test]
+fn a_warm_container_claim_has_not_regressed_badly() {
+    if !can_run("warm claim guard") {
+        return;
+    }
+    let ceiling = std::env::var("COMPUTER_WARM_MAX_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(WARM_CEILING_MS);
+    let median = report_claims(claims(10));
+    assert!(
+        median < ceiling,
+        "median warm claim {median:.1} ms is over {ceiling} ms; see docs/computers/latency-create.md"
+    );
+}
+
+#[test]
+#[ignore = "a measurement, not a test"]
+fn profile_warm() {
+    if !can_run("warm profile") {
+        return;
+    }
+    let runs = std::env::var("COMPUTER_CREATE_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(50);
+    report_claims(claims(runs));
+}

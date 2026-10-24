@@ -433,6 +433,11 @@ pub struct MicroVmConfig {
     pub required_caps: u32,
     /// Where the guest's `/sys/class/net` check applies: never relax in production.
     pub require_no_network_report: bool,
+    /// Where snapshot templates are kept (absolute, created 0700). `Some` turns on the restore
+    /// fast path: a Computer is restored from a snapshot of an already-booted, parked guest and
+    /// given its own key, instead of booting a kernel. `None`: every Computer cold-boots. Only
+    /// the Firecracker driver can snapshot, and only without a network device.
+    pub snapshot_dir: Option<PathBuf>,
 }
 
 impl MicroVmConfig {
@@ -450,6 +455,7 @@ impl MicroVmConfig {
             scratch_noexec: true,
             required_caps: crate::proto::Caps::ALL_BASE | crate::proto::Caps::NO_NETWORK,
             require_no_network_report: true,
+            snapshot_dir: None,
         }
     }
 
@@ -487,6 +493,18 @@ impl MicroVmConfig {
             return Err(MicroVmError::Config(
                 "agent port must be 1024 or above".into(),
             ));
+        }
+        if let Some(d) = &self.snapshot_dir {
+            if !d.is_absolute() {
+                return Err(MicroVmError::Config("snapshot_dir must be absolute".into()));
+            }
+            if self.has_network() {
+                return Err(MicroVmError::Config(
+                    "snapshot restore is only supported without a network device (a restored \
+                     guest would share the template's addresses)"
+                        .into(),
+                ));
+            }
         }
         if self.guest_user.0 == 0 || self.guest_user.1 == 0 {
             return Err(MicroVmError::Config(
