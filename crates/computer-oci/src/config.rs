@@ -141,6 +141,11 @@ pub struct OciConfig {
     pub seccomp: SeccompOptions,
     /// Where `/scratch` lives.
     pub scratch: ScratchKind,
+    /// A launcher every `exec`ed workload is started through: `wrapper... PROGRAM ARGS...`. The
+    /// first element is an absolute path inside the rootfs. This is the hook for Landlock (or any
+    /// other per-workload confinement) applied inside the container; see docs/computers/oci.md.
+    /// Empty: workloads start directly.
+    pub exec_wrapper: Vec<String>,
     /// Parent cgroup (relative to each controller's root) under which Computers get a leaf.
     pub cgroup_parent: String,
     /// First host uid of the first Computer's range (rootful mode).
@@ -172,6 +177,7 @@ impl OciConfig {
             egress: EgressConfig::default(),
             seccomp: SeccompOptions::default(),
             scratch: ScratchKind::default(),
+            exec_wrapper: Vec::new(),
             cgroup_parent: "tascloud-computers".into(),
             id_base: 0x2000_0000,
             id_slots: 1024,
@@ -183,6 +189,20 @@ impl OciConfig {
 
     pub(crate) fn validate(&self, host: &HostCaps) -> Result<(), OciError> {
         self.limits.validate()?;
+        if self.exec_wrapper.len() > 8
+            || self
+                .exec_wrapper
+                .iter()
+                .any(|a| a.contains('\0') || a.len() > 4096)
+            || self
+                .exec_wrapper
+                .first()
+                .is_some_and(|w| !std::path::Path::new(w).is_absolute())
+        {
+            return Err(OciError::Invalid(
+                "exec_wrapper must be at most 8 arguments, the first an absolute path".into(),
+            ));
+        }
         if !self.init_path.is_absolute() || !self.xvfb_path.is_absolute() {
             return Err(OciError::Invalid(
                 "init_path and xvfb_path must be absolute".into(),

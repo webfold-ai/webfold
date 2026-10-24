@@ -506,14 +506,15 @@ pub fn audit(cfg: &Value, mode: UserNsMode, seccomp: SeccompOptions) -> Vec<Stri
 
 /// The process definition for `runc exec`: the container's own process section with the
 /// workload's program, arguments, environment and limits.
-pub fn exec_process(cfg: &Value, w: &WorkloadSpec) -> Result<Value, OciError> {
+pub fn exec_process(cfg: &Value, w: &WorkloadSpec, wrapper: &[String]) -> Result<Value, OciError> {
     w.validate().map_err(|e| OciError::Invalid(e.to_string()))?;
     let mut p = cfg
         .get("process")
         .cloned()
         .ok_or_else(|| OciError::Spec("no process section".into()))?;
     let program = path_str(&w.program)?;
-    let mut args = vec![program];
+    let mut args: Vec<String> = wrapper.to_vec();
+    args.push(program);
     args.extend(w.args.iter().cloned());
     p["args"] = json!(args);
     let mut env = base_env();
@@ -912,7 +913,7 @@ mod tests {
         let cfg = rootful();
         let mut w = WorkloadSpec::new("/usr/bin/app", &["--x"]);
         w.env = vec![("FOO".into(), "bar".into())];
-        let p = exec_process(&cfg, &w).unwrap();
+        let p = exec_process(&cfg, &w, &[]).unwrap();
         assert_eq!(p["args"], json!(["/usr/bin/app", "--x"]));
         assert_eq!(p["noNewPrivileges"], true);
         assert_eq!(p["user"]["uid"], 65532);
@@ -934,7 +935,13 @@ mod tests {
         // Dangerous workloads are refused before they reach the runtime.
         let mut bad = WorkloadSpec::new("/usr/bin/app", &[]);
         bad.env = vec![("LD_PRELOAD".into(), "/tmp/x".into())];
-        assert!(exec_process(&cfg, &bad).is_err());
-        assert!(exec_process(&cfg, &WorkloadSpec::new("relative", &[])).is_err());
+        assert!(exec_process(&cfg, &bad, &[]).is_err());
+        assert!(exec_process(&cfg, &WorkloadSpec::new("relative", &[]), &[]).is_err());
+        // A launcher goes in front, and the workload stays an argument of it.
+        let wrapped = exec_process(&cfg, &w, &["/usr/libexec/launch".into(), "--".into()]).unwrap();
+        assert_eq!(
+            wrapped["args"],
+            json!(["/usr/libexec/launch", "--", "/usr/bin/app", "--x"])
+        );
     }
 }

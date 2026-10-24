@@ -906,7 +906,7 @@ impl Instance for OciInstance {
         if self.workloads.len() >= MAX_WORKLOADS {
             return Err(BackendError::Invalid("too many workloads".into()));
         }
-        let process = exec_process(&self.config, spec)?;
+        let process = exec_process(&self.config, spec, &self.inner.cfg.exec_wrapper)?;
         let n = self.next_id;
         let path = self.dir.join(format!("exec-{n}.json"));
         write_private(

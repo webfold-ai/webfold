@@ -430,3 +430,166 @@ fn destroying_a_loaded_computer_is_quick() {
     assert!(took < Duration::from_secs(3), "{took:?}");
     assert_no_leaks(&r, &leaks);
 }
+
+#[test]
+fn what_an_idle_computer_costs() {
+    if !can_run("idle overhead") {
+        return;
+    }
+    let r = rig();
+    let mut v = Vec::new();
+    for _ in 0..4 {
+        v.push(create(&r));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let u = v[0].usage().unwrap();
+    let dir_bytes: u64 = walk_size(v[0].dir());
+    let rootfs_bytes: u64 = walk_size(&r.backend.rootfs().path);
+    eprintln!(
+        "idle Computer: memory {} KiB (peak {} KiB), pids {}, cpu {} ms since start, session dir {} bytes, shared rootfs {} KiB, host processes per Computer {}",
+        u.memory_bytes.unwrap() / 1024,
+        u.memory_peak_bytes.unwrap() / 1024,
+        u.pids.unwrap(),
+        u.cpu_usage_ns.unwrap() / 1_000_000,
+        dir_bytes,
+        rootfs_bytes / 1024,
+        v[0].process_ids().len()
+    );
+    assert!(
+        u.memory_bytes.unwrap() < 100 << 20,
+        "an idle desktop should be small: {u:?}"
+    );
+    assert!(dir_bytes < 64 * 1024);
+}
+
+fn walk_size(p: &Path) -> u64 {
+    let mut n = 0;
+    if let Ok(rd) = std::fs::read_dir(p) {
+        for e in rd.flatten() {
+            let md = e.path().symlink_metadata().unwrap();
+            n += if md.is_dir() {
+                walk_size(&e.path())
+            } else {
+                md.len()
+            };
+        }
+    }
+    n
+}
+
+/// Run by `rootless_mode_is_detected_and_fails_closed` as an unprivileged user.
+#[test]
+#[ignore = "helper for the rootless test"]
+fn rootless_helper() {
+    let Ok(base) = std::env::var("COMPUTER_OCI_ROOTLESS_BASE") else {
+        return;
+    };
+    let base = std::path::PathBuf::from(base);
+    let mut out = serde_json::Map::new();
+    let host = HostCaps::detect();
+    out.insert(
+        "userns_mode".into(),
+        format!("{:?}", host.userns_mode).into(),
+    );
+    out.insert("euid".into(), host.euid.into());
+    // 1. By default the unprivileged gateway is refused: it cannot write the cgroup tree.
+    let strict = OciBackend::new(config(&base.join("strict")));
+    out.insert(
+        "strict".into(),
+        strict
+            .err()
+            .map_or("started".to_string(), |e| e.to_string())
+            .into(),
+    );
+    // 2. With the requirement switched off explicitly, try to run a rootless Computer.
+    let mut cfg = config(&base.join("loose"));
+    cfg.require_cgroup_limits = false;
+    match OciBackend::new(cfg) {
+        Err(e) => {
+            out.insert("loose".into(), format!("backend: {e}").into());
+        }
+        Ok(b) => match b.create_with(&new_id(), &spec(), &CreateOptions::default()) {
+            Err(e) => {
+                out.insert("loose".into(), format!("create: {e}").into());
+            }
+            Ok(mut i) => {
+                let v = probe(&mut i, &["info"]);
+                out.insert("loose".into(), "running".into());
+                out.insert("uid_in".into(), v["uid"].clone());
+                out.insert("caps".into(), v["status"]["CapEff"].clone());
+                out.insert("seccomp".into(), v["status"]["Seccomp"].clone());
+                out.insert("net".into(), v["net_dev"].clone());
+                out.insert("uid_map".into(), v["uid_map"].clone());
+                let leaks = leaks_of(&i);
+                i.destroy();
+                out.insert("clean".into(), (!leaks.dir.exists()).into());
+            }
+        },
+    }
+    std::fs::write(
+        base.join("result.json"),
+        serde_json::Value::Object(out).to_string(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn rootless_mode_is_detected_and_fails_closed() {
+    if !can_run("rootless") {
+        return;
+    }
+    if which("setpriv").is_none() {
+        skip("rootless", "setpriv is not installed");
+        return;
+    }
+    let base = tempfile::Builder::new()
+        .prefix("tcr")
+        .tempdir_in("/tmp")
+        .unwrap();
+    std::os::unix::fs::chown(base.path(), Some(65534), Some(65534)).unwrap();
+    // The cache and the test binary must be readable by that user: they are under the target dir.
+    let out = std::process::Command::new("setpriv")
+        .args(["--reuid=65534", "--regid=65534", "--clear-groups"])
+        .arg(std::env::current_exe().unwrap())
+        .args(["--exact", "rootless_helper", "--ignored", "--nocapture"])
+        .env("COMPUTER_OCI_ROOTLESS_BASE", base.path())
+        .env("TMPDIR", base.path())
+        .output()
+        .unwrap();
+    let text = std::fs::read_to_string(base.path().join("result.json")).unwrap_or_else(|_| {
+        panic!(
+            "no result; stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    eprintln!("{v:#}");
+    assert_eq!(v["userns_mode"], "Rootless");
+    assert!(
+        v["strict"].as_str().unwrap().contains("not writable"),
+        "an unprivileged gateway must be refused by default: {v}"
+    );
+    // Switching the up-front check off does not help: the audit still refuses a bundle without a
+    // memory and pids limit, so a rootless Computer needs a delegated cgroup to start at all.
+    if v["loose"] != "running" {
+        assert!(
+            v["loose"].as_str().unwrap().contains("no memory limit"),
+            "refused for the stated reason: {v}"
+        );
+    }
+    if v["loose"] == "running" {
+        assert_eq!(v["caps"], "0000000000000000");
+        assert_eq!(v["seccomp"], "2");
+        assert_eq!(v["net"], serde_json::json!(["lo"]));
+        assert_eq!(v["clean"], true);
+    } else {
+        skip(
+            "rootless run",
+            &format!("a rootless Computer could not start here: {}", v["loose"]),
+        );
+    }
+}
+
+fn which(bin: &str) -> Option<std::path::PathBuf> {
+    find_binary(bin)
+}

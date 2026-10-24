@@ -426,3 +426,34 @@ fn a_missing_program_is_reported_as_a_failed_workload_not_a_hang() {
         "a bad workload does not take the desktop down"
     );
 }
+
+#[test]
+fn every_workload_can_be_started_through_a_launcher() {
+    if !can_run("exec wrapper") {
+        return;
+    }
+    // The Landlock hook: a launcher that confines the workload and then execs it. Here it only
+    // leaves a mark, which proves the workload really ran through it.
+    let r = rig_with(|c| {
+        c.exec_wrapper = vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "echo wrapped > /scratch/wrapped; exec \"$@\"".into(),
+            "sh".into(),
+        ];
+    });
+    let mut inst = create(&r);
+    let v = probe(&mut inst, &["ready"]);
+    assert_eq!(v["ready"], true);
+    assert_eq!(
+        std::fs::read_to_string(inst.dir().join("home/wrapped"))
+            .unwrap()
+            .trim(),
+        "wrapped"
+    );
+    // A relative launcher is refused up front.
+    let base = tempfile::tempdir().unwrap();
+    let mut cfg = config(&base.path().join("s"));
+    cfg.exec_wrapper = vec!["sh".into()];
+    assert!(computer_oci::OciBackend::new(cfg).is_err());
+}
