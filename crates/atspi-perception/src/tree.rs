@@ -51,8 +51,51 @@ impl RawFields {
 }
 
 pub struct Perception {
-    connection: atspi::AccessibilityConnection,
+    connection: ConnectionHandle,
     refs: RefRegistry,
+    /// Applications that just stopped answering, and when. While an entry is fresh, further reads
+    /// from that application fail at once instead of each waiting out its own timeout, so one
+    /// wedged application costs a walk one wait, not one wait per element.
+    hung: std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
+    /// How long a `hung` entry stays fresh. Zero disables the breaker (the historical session-bus
+    /// connection, which has no call timeout to base it on).
+    hold_off: std::time::Duration,
+}
+
+/// True when `e` says the other end is not answering (a timeout, a dead connection, no reply), as
+/// opposed to answering "no such object" or "no such interface", which are ordinary tree shape.
+fn is_unresponsive(e: &zbus::Error) -> bool {
+    use zbus::fdo::Error as Fdo;
+    match e {
+        zbus::Error::InputOutput(_) => true,
+        zbus::Error::FDO(f) => matches!(
+            **f,
+            Fdo::TimedOut(_) | Fdo::NoReply(_) | Fdo::Disconnected(_)
+        ),
+        zbus::Error::MethodError(name, ..) => matches!(
+            name.as_str(),
+            "org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.TimedOut"
+        ),
+        _ => false,
+    }
+}
+
+/// The bus connection every proxy is built on. `Session` is the historical path (the
+/// accessibility bus found through the session bus's `org.a11y.Bus`); `Address` is a connection
+/// opened directly on a known accessibility bus address, with an upper bound on every method
+/// call, which is what a Computer's private bus needs.
+enum ConnectionHandle {
+    Session(atspi::AccessibilityConnection),
+    Address(zbus::Connection),
+}
+
+impl ConnectionHandle {
+    fn connection(&self) -> &zbus::Connection {
+        match self {
+            ConnectionHandle::Session(c) => c.connection(),
+            ConnectionHandle::Address(c) => c,
+        }
+    }
 }
 
 impl Perception {
@@ -148,9 +191,66 @@ impl Perception {
     pub async fn connect() -> Result<Self> {
         let connection = atspi::AccessibilityConnection::new().await?;
         Ok(Self {
-            connection,
+            connection: ConnectionHandle::Session(connection),
             refs: RefRegistry::new(),
+            hung: Default::default(),
+            hold_off: std::time::Duration::ZERO,
         })
+    }
+
+    /// Connects straight to the accessibility bus at `address` (`unix:path=…`), without asking any
+    /// session bus where it is. Every D-Bus method call on this connection fails with a timeout
+    /// error after `method_timeout`, so an application that stops answering (stopped, wedged,
+    /// crashed) costs a bounded wait per call instead of hanging the caller.
+    pub async fn connect_address(
+        address: &str,
+        method_timeout: std::time::Duration,
+    ) -> Result<Self> {
+        let address: zbus::Address = address.parse()?;
+        let connection = zbus::connection::Builder::address(address)?
+            .method_timeout(method_timeout)
+            .build()
+            .await?;
+        Ok(Self {
+            connection: ConnectionHandle::Address(connection),
+            refs: RefRegistry::new(),
+            hung: Default::default(),
+            hold_off: method_timeout,
+        })
+    }
+
+    fn hung_map(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, std::time::Instant>> {
+        self.hung.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Fails at once if `bus_name` stopped answering within the hold-off window.
+    fn check_not_hung(&self, bus_name: &str) -> Result<()> {
+        if self.hold_off.is_zero() {
+            return Ok(());
+        }
+        let mut hung = self.hung_map();
+        match hung.get(bus_name) {
+            Some(since) if since.elapsed() < self.hold_off => Err(Error::Zbus(
+                zbus::Error::InputOutput(std::sync::Arc::new(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("{bus_name} stopped answering a moment ago"),
+                ))),
+            )),
+            Some(_) => {
+                hung.remove(bus_name);
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn note_hung(&self, bus_name: &str) {
+        if !self.hold_off.is_zero() {
+            self.hung_map()
+                .insert(bus_name.to_string(), std::time::Instant::now());
+        }
     }
 
     fn node_ref_of(proxy: &AccessibleProxy<'_>) -> NodeRef {
@@ -249,8 +349,12 @@ impl Perception {
     /// test from ever being able to act on an unrelated user application.
     pub async fn applications(&self) -> Result<Vec<ApplicationEntry>> {
         let root = self.root().await?;
-        let Ok(child_refs) = root.get_children().await else {
-            return Ok(Vec::new());
+        let child_refs = match root.get_children().await {
+            Ok(children) => children,
+            // A bus that is gone or a registry that does not answer is an error, not an empty
+            // desktop: an agent must be able to tell "nothing is running" from "I cannot see".
+            Err(e) if is_unresponsive(&e) => return Err(e.into()),
+            Err(_) => return Ok(Vec::new()),
         };
         let mut out = Vec::with_capacity(child_refs.len());
         for child in child_refs {
@@ -264,7 +368,15 @@ impl Perception {
             let Some(proxy) = self.accessible_of(&node).await else {
                 continue;
             };
-            let fields = self.fields_of(&proxy).await?;
+            let fields = match self.fields_of(&proxy).await {
+                Ok(fields) => fields,
+                Err(e) => {
+                    // An application that is registered but not answering is left out rather than
+                    // failing the whole listing: the others are still observable.
+                    tracing::warn!(error = %e, "skipping an unresponsive application");
+                    continue;
+                }
+            };
             let app = ApplicationEntry {
                 handle: self.finish_node(fields, Vec::new(), None).handle,
                 node_ref: node,
@@ -315,11 +427,19 @@ impl Perception {
     /// or a handle's re-validation.
     async fn fields_of(&self, proxy: &AccessibleProxy<'_>) -> Result<RawFields> {
         let node_ref = Self::node_ref_of(proxy);
-        let role = proxy
-            .get_role()
-            .await
-            .map(|r| r.name().to_string())
-            .unwrap_or_default();
+        self.check_not_hung(&node_ref.bus_name)?;
+        // The first read decides whether the element answers at all. A timeout or a dead
+        // connection is an error (the caller skips the element, and later reads from the same
+        // application fail at once); "no such object" is ordinary and yields an empty role, which
+        // the identity check turns into a stale handle.
+        let role = match proxy.get_role().await {
+            Ok(r) => r.name().to_string(),
+            Err(e) if is_unresponsive(&e) => {
+                self.note_hung(&node_ref.bus_name);
+                return Err(e.into());
+            }
+            Err(_) => String::new(),
+        };
         let name = proxy.name().await.unwrap_or_default();
         let description = proxy.description().await.ok().filter(|d| !d.is_empty());
         let states: Vec<String> = proxy

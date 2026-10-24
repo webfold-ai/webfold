@@ -106,6 +106,16 @@ impl Guard {
         self.revision
     }
 
+    /// Discards the current observation: the revision advances and every offer, scope entry and
+    /// handle address is forgotten, so any act built on the old observation is refused until the
+    /// caller observes again.
+    fn invalidate(&mut self) {
+        self.revision += 1;
+        self.scope.clear();
+        self.offers.clear();
+        self.node_refs.clear();
+    }
+
     /// The application-name fragments this session was constructed with, in the order given. A
     /// caller that has to decide whether an existing session is the one it wants compares this
     /// rather than re-deriving scope from a live observation.
@@ -330,6 +340,7 @@ pub struct DesktopSession {
     backend: BackendIdentity,
     audit: AuditLog,
     journal: Option<AuditJournal>,
+    gate: Option<std::sync::Arc<dyn crate::gate::ActGate>>,
 }
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -344,20 +355,61 @@ impl DesktopSession {
         uinput_available: bool,
     ) -> Result<Self> {
         let perception = Perception::connect().await?;
+        Ok(Self::with_perception(
+            perception,
+            allowlist,
+            depth,
+            uinput_available,
+        ))
+    }
+
+    /// Like [`DesktopSession::connect`], but on the accessibility bus at `address` rather than the
+    /// one the session bus advertises, and with every D-Bus call bounded by `method_timeout`. This
+    /// is how a session is pointed at one sandbox Computer's private bus.
+    pub async fn connect_address(
+        address: &str,
+        method_timeout: std::time::Duration,
+        allowlist: Vec<String>,
+        depth: usize,
+        uinput_available: bool,
+    ) -> Result<Self> {
+        let perception = Perception::connect_address(address, method_timeout).await?;
+        Ok(Self::with_perception(
+            perception,
+            allowlist,
+            depth,
+            uinput_available,
+        ))
+    }
+
+    fn with_perception(
+        perception: Perception,
+        allowlist: Vec<String>,
+        depth: usize,
+        uinput_available: bool,
+    ) -> Self {
         let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
         let session_id = format!("atspi2-cua-{}-{}", std::process::id(), seq);
         let backend = BackendIdentity {
             uinput_available,
             ..BackendIdentity::default()
         };
-        Ok(Self {
+        Self {
             perception,
             guard: Guard::new(session_id, allowlist),
             depth: depth.max(1),
             backend,
             audit: AuditLog::new(),
             journal: None,
-        })
+            gate: None,
+        }
+    }
+
+    /// Puts every side effect of every act behind `gate` (see [`crate::gate::ActGate`]). Reads
+    /// (`observe`) are never gated. Without a gate the session behaves as it always did.
+    pub fn with_gate(mut self, gate: std::sync::Arc<dyn crate::gate::ActGate>) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     pub fn guard(&self) -> &Guard {
@@ -961,38 +1013,53 @@ impl DesktopSession {
             _ => None,
         };
 
-        let performed = match actuate::perform(
-            &self.perception,
-            &node.r#ref,
-            kind,
-            request.action.data.as_ref(),
-            self.backend.uinput_available,
-        )
-        .await?
-        {
-            Actuation::Done(performed) => performed,
-            Actuation::NeedsUinput { kind, data } => {
-                let actuator = uinput.ok_or_else(|| {
-                    ActError::actuation_failed(
-                        kind.as_str(),
-                        "this action needs synthesized HID events and the session has no uinput actuator",
-                    )
-                })?;
-                let hid = HidRequest {
-                    kind,
-                    data,
-                    from: node.bounds,
-                    to: destination.as_ref().and_then(|d| d.bounds),
-                };
-                let mechanism = actuator
-                    .act(&hid)
-                    .map_err(|why| ActError::actuation_failed(kind.as_str(), why))?;
-                actuate::Performed {
-                    mechanism,
-                    accepted: true,
-                    detail: json!({}),
+        // The side effect, as one future that the gate (if any) decides whether to poll.
+        let perception = &self.perception;
+        let uinput_available = self.backend.uinput_available;
+        let node_ref = &node.r#ref;
+        let node_bounds = node.bounds;
+        let destination_bounds = destination.as_ref().and_then(|d| d.bounds);
+        let data = request.action.data.as_ref();
+        let side_effect: crate::gate::GateFuture<'_> = Box::pin(async move {
+            match actuate::perform(perception, node_ref, kind, data, uinput_available).await? {
+                Actuation::Done(performed) => Ok(performed),
+                Actuation::NeedsUinput { kind, data } => {
+                    let actuator = uinput.ok_or_else(|| {
+                        ActError::actuation_failed(
+                            kind.as_str(),
+                            "this action needs synthesized HID events and the session has no uinput actuator",
+                        )
+                    })?;
+                    let hid = HidRequest {
+                        kind,
+                        data,
+                        from: node_bounds,
+                        to: destination_bounds,
+                    };
+                    let mechanism = actuator
+                        .act(&hid)
+                        .map_err(|why| ActError::actuation_failed(kind.as_str(), why))?;
+                    Ok(actuate::Performed {
+                        mechanism,
+                        accepted: true,
+                        detail: json!({}),
+                    })
                 }
             }
+        });
+        let performed = match self.gate.clone() {
+            None => side_effect.await?,
+            Some(gate) => match gate.permit_and_run(side_effect).await {
+                Ok(performed) => performed,
+                Err(err) => {
+                    if err.code == ActErrorCode::SafetyGate {
+                        // A refusal means control may have changed hands: the observation the
+                        // agent holds no longer describes the desktop it would act on.
+                        self.guard.invalidate();
+                    }
+                    return Err(err);
+                }
+            },
         };
 
         // The verification read happens only when the caller asked for a check. Evidence is read
@@ -1253,6 +1320,25 @@ mod tests {
             handle: handle.into(),
             action: Action::new(kind, None),
         }
+    }
+
+    #[test]
+    fn an_invalidated_observation_refuses_every_act_built_on_it() {
+        let mut g = seeded();
+        g.revision = 3;
+        let r = request(3, "e0", ActionKind::Click);
+        assert!(g.check_identity(&r).is_ok());
+        assert!(g.check_offer("e0", ActionKind::Click).is_ok());
+        g.invalidate();
+        // The old revision no longer matches, and nothing the old observation offered is left.
+        assert_eq!(g.revision(), 4);
+        assert_eq!(
+            g.check_identity(&r).unwrap_err().code,
+            ActErrorCode::RevisionMismatch
+        );
+        assert!(g.check_offer("e0", ActionKind::Click).is_err());
+        assert!(g.check_scope("e0").is_err());
+        assert!(g.node_ref("e0").is_none());
     }
 
     #[test]

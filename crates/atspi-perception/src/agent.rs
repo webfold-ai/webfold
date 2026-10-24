@@ -307,15 +307,19 @@ impl ActRequest {
                 Ok(())
             }
             ActionKind::Select => {
-                let ok = self
-                    .action
-                    .data
-                    .as_ref()
-                    .is_some_and(|d| d.get("child_index").and_then(|i| i.as_i64()).is_some());
+                let data = self.action.data.as_ref();
+                // A list or combo box takes the index of the child to select; a slider, spin
+                // button or scroll bar takes the number to set (`Value` interface).
+                let ok = data.is_some_and(|d| {
+                    d.get("child_index").and_then(|i| i.as_i64()).is_some()
+                        || d.get("value")
+                            .and_then(|v| v.as_f64())
+                            .is_some_and(f64::is_finite)
+                });
                 if !ok {
                     return Err(ActError::unsupported_action(
                         "select",
-                        "select requires data.child_index (integer), as offered on the ActionOffer params",
+                        "select requires data.child_index (integer) or data.value (number), as offered on the ActionOffer params",
                     ));
                 }
                 Ok(())
@@ -603,6 +607,33 @@ mod tests {
         assert!(request_of(ActionKind::Scroll, None)
             .validate_data()
             .is_err());
+    }
+
+    #[test]
+    fn select_also_takes_a_number_for_a_value_widget_and_refuses_anything_else() {
+        for ok in [
+            json!({ "value": 42 }),
+            json!({ "value": 0.5 }),
+            json!({ "value": -3.0 }),
+        ] {
+            assert!(request_of(ActionKind::Select, Some(ok))
+                .validate_data()
+                .is_ok());
+        }
+        for bad in [
+            json!({ "value": "42" }),
+            json!({ "value": null }),
+            json!({ "value": true }),
+            json!({ "child_index": "2" }),
+            json!({}),
+        ] {
+            assert!(
+                request_of(ActionKind::Select, Some(bad.clone()))
+                    .validate_data()
+                    .is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]
