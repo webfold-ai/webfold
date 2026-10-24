@@ -268,8 +268,8 @@ about 4 to 6 in the container tier (1 / 0.115 s and 1 / 0.18 s, load permitting)
 
 * `size` should cover the **burst** you expect between refills: peak creates in a window of a few seconds.
   A pool of 2 served 50 sequential claims here with the refill always finished before the next claim.
-* A member costs what an idle Computer costs: a fresh 1024x768 Xvfb was **12 to 14 MiB resident**
-  (two samples; one that had been used was 59 MiB); the container's init and the runtime's shim were not
+* A member costs what an idle Computer costs: a fresh Xvfb was **12 to 14 MiB resident** (640x480 and 1024x768)
+  (one that had served clients was 59 MiB); the container's init and the runtime's shim were not
   measured. Multiply by `size` and by the number of classes.
 * An unused pool recycles itself every `max_idle_secs`: one create per member per interval, which is why
   the default is ten minutes and not ten seconds.
