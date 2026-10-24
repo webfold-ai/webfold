@@ -219,6 +219,23 @@ impl AdbClient {
         read_to_end(&mut s, self.cfg.max_output, deadline)
     }
 
+    /// Starts a long-running command (a scrcpy server) and returns the stream without reading its
+    /// output. The command lives as long as the stream is open: dropping it ends the process.
+    /// Only commands that take no stdin can be started this way.
+    pub fn start(&self, serial: &str, cmd: &AdbCmd) -> Result<TcpStream, AdbError> {
+        cmd.check().map_err(AdbError::Rejected)?;
+        let req = cmd.request();
+        if req.stdin != Stdin::None {
+            return Err(AdbError::Rejected(Reject(
+                "a started command takes no stdin",
+            )));
+        }
+        let mut s = self.transport(serial)?;
+        send_request(&mut s, &req.service)?;
+        s.set_read_timeout(None).map_err(io)?;
+        Ok(s)
+    }
+
     /// Connects to an abstract socket on the device through the adb transport and hands back the
     /// raw stream (scrcpy's video and control sockets).
     pub fn open_abstract(&self, serial: &str, name: AbstractSocket) -> Result<TcpStream, AdbError> {

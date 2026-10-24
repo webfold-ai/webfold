@@ -24,6 +24,6 @@ pub mod parse;
 
 pub use client::{AbstractSocket, AdbClient, AdbError, ClientConfig, MAX_SERIAL_LEN};
 pub use cmd::{
-    AdbCmd, AppClass, Jar, PushTarget, Reject, Request, SafeArg, Stdin, SvcTarget, MAX_ARGS,
-    MAX_SAFE_ARG_LEN, URL_SERVICE,
+    AdbCmd, AppClass, Jar, PushTarget, Reject, Request, SafeArg, Stdin, SvcTarget, DUMP_FILE,
+    MAX_ARGS, MAX_SAFE_ARG_LEN, URL_SERVICE,
 };

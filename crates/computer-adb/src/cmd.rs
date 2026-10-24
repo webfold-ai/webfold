@@ -18,6 +18,32 @@ const MAX_DPI: u16 = 640;
 /// that follows on stdin.
 pub const URL_SERVICE: &str = "exec:sh -c 'IFS= read -r b; u=$(printf %s \"$b\" | base64 -d) || exit 1; exec am start -a android.intent.action.VIEW -d \"$u\"'";
 const UIDUMP_JAR: &str = "/data/local/tmp/tc-uidump.jar";
+/// Where both dumpers write the hierarchy, and where [`AdbCmd::CatDump`] reads it from. (`exec:`
+/// has no terminal, so `/dev/tty` is not an option, and a socket cannot be opened as
+/// `/dev/stdout`.)
+pub const DUMP_FILE: &str = "/data/local/tmp/tc-dump.xml";
+/// The only options the scrcpy server is ever started with (the keys of `key=value` arguments).
+const SCRCPY_KEYS: [&str; 19] = [
+    "scid",
+    "log_level",
+    "video",
+    "audio",
+    "control",
+    "tunnel_forward",
+    "send_dummy_byte",
+    "send_device_meta",
+    "send_frame_meta",
+    "send_codec_meta",
+    "video_codec",
+    "max_size",
+    "video_bit_rate",
+    "max_fps",
+    "clipboard_autosync",
+    "power_on",
+    "stay_awake",
+    "show_touches",
+    "cleanup",
+];
 const SCRCPY_JAR: &str = "/data/local/tmp/scrcpy-server.jar";
 
 /// A command-line argument that cannot carry shell syntax: `[A-Za-z0-9._:/@=-]`, 1..=128 bytes,
@@ -153,8 +179,10 @@ pub enum AdbCmd {
     UserRotationGet,
     /// `screencap` (raw frame with a header).
     Screencap,
-    /// `uiautomator dump /dev/tty`.
+    /// `uiautomator dump <DUMP_FILE>`.
     UiautomatorDump,
+    /// `cat <DUMP_FILE>`: reads back what a dumper wrote.
+    CatDump,
     /// `CLASSPATH=<jar> app_process <dir> <class> <args...>`.
     AppProcess {
         /// The class (and through it, the jar).
@@ -248,7 +276,8 @@ impl AdbCmd {
             }
             AdbCmd::UserRotationGet => exec("settings get system user_rotation".into()),
             AdbCmd::Screencap => exec("screencap".into()),
-            AdbCmd::UiautomatorDump => exec("uiautomator dump /dev/tty".into()),
+            AdbCmd::UiautomatorDump => exec(format!("uiautomator dump {DUMP_FILE}")),
+            AdbCmd::CatDump => exec(format!("cat {DUMP_FILE}")),
             AdbCmd::AppProcess { class, args } => {
                 let mut s = format!(
                     "CLASSPATH={} app_process {} {}",
@@ -306,6 +335,45 @@ impl AdbCmd {
             }
             AdbCmd::AppProcess { args, .. } if args.len() > MAX_ARGS => {
                 Err(Reject("too many arguments"))
+            }
+            AdbCmd::AppProcess {
+                class: AppClass::TreeDump,
+                args,
+            } => {
+                // `<out file> <idle ms>`: the output path is fixed, so the helper cannot be
+                // pointed at another file.
+                match args.as_slice() {
+                    [out, idle]
+                        if out.as_str() == DUMP_FILE
+                            && idle.as_str().len() <= 5
+                            && idle.as_str().bytes().all(|b| b.is_ascii_digit()) =>
+                    {
+                        Ok(())
+                    }
+                    _ => Err(Reject("TreeDump arguments")),
+                }
+            }
+            AdbCmd::AppProcess {
+                class: AppClass::ScrcpyServer,
+                args,
+            } => {
+                // The version, then `key=value` options from the pinned list only.
+                let mut it = args.iter();
+                if it.next().map(SafeArg::as_str) != Some("3.3") {
+                    return Err(Reject("scrcpy version"));
+                }
+                for a in it {
+                    let ok = a.as_str().split_once('=').is_some_and(|(k, v)| {
+                        SCRCPY_KEYS.contains(&k)
+                            && !v.is_empty()
+                            && v.bytes()
+                                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                    });
+                    if !ok {
+                        return Err(Reject("scrcpy option"));
+                    }
+                }
+                Ok(())
             }
             AdbCmd::InstallStream { size } | AdbCmd::Push { size, .. }
                 if *size == 0 || *size > MAX_PUSH_BYTES =>
@@ -373,7 +441,8 @@ impl AdbCmd {
             }
             ["settings", "get", "system", "user_rotation"] => Ok(AdbCmd::UserRotationGet),
             ["screencap"] => Ok(AdbCmd::Screencap),
-            ["uiautomator", "dump", "/dev/tty"] => Ok(AdbCmd::UiautomatorDump),
+            ["uiautomator", "dump", path] if *path == DUMP_FILE => Ok(AdbCmd::UiautomatorDump),
+            ["cat", path] if *path == DUMP_FILE => Ok(AdbCmd::CatDump),
             ["pm", "clear", p] => PackageName::parse(p)
                 .map(AdbCmd::PmClear)
                 .ok_or(Reject("package")),
@@ -445,6 +514,7 @@ mod tests {
             AdbCmd::UserRotationGet,
             AdbCmd::Screencap,
             AdbCmd::UiautomatorDump,
+            AdbCmd::CatDump,
             AdbCmd::AppProcess {
                 class: AppClass::ScrcpyServer,
                 args: ["3.3", "scid=0a1b2c3d", "log_level=warn"]
@@ -454,7 +524,7 @@ mod tests {
             },
             AdbCmd::AppProcess {
                 class: AppClass::TreeDump,
-                args: ["/dev/tty", "1000"]
+                args: [DUMP_FILE, "1000"]
                     .iter()
                     .map(|a| SafeArg::new(a).unwrap())
                     .collect(),

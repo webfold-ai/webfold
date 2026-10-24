@@ -305,10 +305,17 @@ pub struct SimpleState {
     pub installs: Vec<usize>,
     /// Files pushed: target and bytes.
     pub pushed: Vec<(PushTarget, Vec<u8>)>,
-    /// What `uiautomator dump` / `TreeDump` print.
+    /// The hierarchy `uiautomator dump` writes to the dump file.
     pub dump_output: String,
-    /// What `TreeDump` prints instead, when set.
+    /// What `uiautomator dump` prints on its terminal instead of writing (for example
+    /// "ERROR: could not get idle state."); the dump file is then left as it was.
+    pub dump_message: Option<String>,
+    /// The hierarchy `TreeDump` writes, when it differs from `dump_output`.
     pub tree_dump_output: Option<String>,
+    /// What `TreeDump` prints (`TAPFLOW_UIDUMP_UNSUPPORTED ...`, `ERROR ...`) instead of writing.
+    pub tree_dump_message: Option<String>,
+    /// The dump file's content.
+    pub dump_file: String,
     /// A wrong answer for the Wi-Fi read-back.
     pub wifi_readback_lies: bool,
 }
@@ -329,7 +336,10 @@ impl SimpleAndroid {
                 installs: Vec::new(),
                 pushed: Vec::new(),
                 dump_output: String::new(),
+                dump_message: None,
                 tree_dump_output: None,
+                tree_dump_message: None,
+                dump_file: String::new(),
                 wifi_readback_lies: false,
             }),
             sockets: Mutex::new(Vec::new()),
@@ -399,13 +409,25 @@ impl FakeAndroid for SimpleAndroid {
                 }
                 Ok(out)
             }
-            AdbCmd::UiautomatorDump => text(format!(
-                "{}\nUI hierchary dumped to: /dev/tty\n",
-                s.dump_output
-            )),
-            AdbCmd::AppProcess { class, .. } => match (class, &s.tree_dump_output) {
-                (crate::cmd::AppClass::TreeDump, Some(o)) => text(o.clone()),
-                (crate::cmd::AppClass::TreeDump, None) => text(s.dump_output.clone()),
+            AdbCmd::UiautomatorDump => match s.dump_message.clone() {
+                Some(m) => text(format!("{m}\n")),
+                None => {
+                    s.dump_file = s.dump_output.clone();
+                    text("UI hierchary dumped to: /data/local/tmp/tc-dump.xml\n".into())
+                }
+            },
+            AdbCmd::CatDump => text(s.dump_file.clone()),
+            AdbCmd::AppProcess { class, .. } => match class {
+                crate::cmd::AppClass::TreeDump => match s.tree_dump_message.clone() {
+                    Some(m) => text(format!("{m}\n")),
+                    None => {
+                        s.dump_file = s
+                            .tree_dump_output
+                            .clone()
+                            .unwrap_or_else(|| s.dump_output.clone());
+                        Ok(vec![])
+                    }
+                },
                 _ => Ok(vec![]),
             },
             AdbCmd::OpenUrl(u) => {

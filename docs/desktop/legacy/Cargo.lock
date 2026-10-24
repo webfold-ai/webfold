@@ -589,6 +589,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer-scrcpy"
+version = "0.1.0"
+dependencies = [
+ "computer-adb",
+ "computer-mobile-core",
+ "input-gate",
+]
+
+[[package]]
 name = "computer-session"
 version = "0.1.0"
 dependencies = [

@@ -239,6 +239,15 @@ fn the_tokenizer_itself_catches_what_it_should() {
 }
 
 /// Every command that can be built from values the corpus got past the validators.
+/// Commands the platform could actually send: the ones that pass the command's own range and
+/// vocabulary check. (Rendering alone accepts any [`SafeArg`] list; sending does not.)
+fn sendable() -> Vec<AdbCmd> {
+    commands_from_accepted_values()
+        .into_iter()
+        .filter(|c| c.check().is_ok())
+        .collect()
+}
+
 fn commands_from_accepted_values() -> Vec<AdbCmd> {
     let mut out = vec![];
     for h in corpus() {
@@ -452,12 +461,11 @@ fn the_strict_server_runs_nothing_outside_the_vocabulary() {
 
 #[test]
 fn mutating_a_valid_service_with_any_metacharacter_never_gets_it_accepted() {
-    let valid: Vec<String> = commands_from_accepted_values()
+    let valid: Vec<String> = sendable()
         .iter()
         .filter(|c| !matches!(c, AdbCmd::OpenUrl(_)))
         .map(|c| c.service())
         .filter(|s| s.len() < 200)
-        .take(60)
         .collect();
     let meta = [
         ";", "&", "|", "`", "$(", "\n", "\r", "\0", "'", "\"", "\\", ">", "<", "*", "?", "(", ")",
@@ -482,12 +490,12 @@ fn mutating_a_valid_service_with_any_metacharacter_never_gets_it_accepted() {
             }
         }
     }
-    assert!(tried > 20_000, "{tried}");
+    assert!(tried > 5_000, "{tried}");
 }
 
 #[test]
 fn single_character_edits_are_accepted_only_as_other_canonical_commands() {
-    let base = commands_from_accepted_values();
+    let base = sendable();
     let mut accepted_other = 0;
     for c in base.iter().take(200) {
         let v = c.service();
@@ -525,14 +533,14 @@ fn hostile_values_through_the_client_never_make_the_server_reject_or_run_anythin
     let srv = FakeAdbServer::start(dev.clone()).unwrap();
     let client = AdbClient::new(ClientConfig::local(srv.addr()));
     let mut sent = 0;
-    for c in commands_from_accepted_values() {
+    for c in sendable() {
         if matches!(c, AdbCmd::InstallStream { .. } | AdbCmd::Push { .. }) {
             continue;
         }
         client.run("emulator-5554", &c).unwrap();
         sent += 1;
     }
-    assert!(sent > 100);
+    assert!(sent > 20, "{sent}");
     assert!(srv.rejected().is_empty(), "{:?}", srv.rejected());
     // What the device ran is exactly what the client was asked to send.
     dev.with(|s| {
@@ -669,4 +677,53 @@ fn a_real_shell_sees_exactly_the_intended_arguments() {
         checked += 1;
     }
     assert!(checked > 100, "{checked}");
+}
+
+#[test]
+fn app_process_accepts_only_the_pinned_scrcpy_options_and_the_fixed_dump_file() {
+    let arg = |s: &str| SafeArg::new(s).unwrap();
+    let scrcpy = |a: &[&str]| AdbCmd::AppProcess {
+        class: AppClass::ScrcpyServer,
+        args: a.iter().map(|x| arg(x)).collect(),
+    };
+    let tree = |a: &[&str]| AdbCmd::AppProcess {
+        class: AppClass::TreeDump,
+        args: a.iter().map(|x| arg(x)).collect(),
+    };
+    assert!(scrcpy(&["3.3", "scid=0a1b2c3d", "video=true"])
+        .check()
+        .is_ok());
+    for bad in [
+        vec![],
+        vec!["3.2"],
+        vec!["3.3", "push_target=/sdcard"],
+        vec!["3.3", "video_source=camera"],
+        vec!["3.3", "new_display=1080x1920"],
+        vec!["3.3", "start_app=com.evil"],
+        vec!["3.3", "video_codec_options=x=y"],
+        vec!["3.3", "scid="],
+        vec!["3.3", "scid=0A1B"],
+        vec!["3.3", "scid"],
+        vec!["scid=1", "3.3"],
+    ] {
+        assert!(scrcpy(&bad).check().is_err(), "{bad:?}");
+    }
+    assert!(tree(&[computer_adb::DUMP_FILE, "1000"]).check().is_ok());
+    for bad in [
+        vec!["/dev/tty", "1000"],
+        vec!["/sdcard/x.xml", "1000"],
+        vec![computer_adb::DUMP_FILE],
+        vec![computer_adb::DUMP_FILE, "1e9"],
+        vec![computer_adb::DUMP_FILE, "1000", "x"],
+        vec![computer_adb::DUMP_FILE, "123456"],
+    ] {
+        assert!(tree(&bad).check().is_err(), "{bad:?}");
+    }
+    // The strict parser applies the same check to whatever arrives.
+    for bad in [
+        "exec:CLASSPATH=/data/local/tmp/scrcpy-server.jar app_process / com.genymobile.scrcpy.Server 3.3 push_target=/sdcard",
+        "exec:CLASSPATH=/data/local/tmp/tc-uidump.jar:/system/framework/uiautomator.jar app_process /system/bin dev.tapflow.uidump.TreeDump /sdcard/x 1000",
+    ] {
+        assert!(AdbCmd::parse_service(bad, b"").is_err(), "{bad}");
+    }
 }

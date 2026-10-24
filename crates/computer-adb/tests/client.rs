@@ -152,7 +152,7 @@ fn app_process_runs_only_the_known_jars_with_safe_arguments() {
         &AdbCmd::AppProcess {
             class: AppClass::TreeDump,
             args: vec![
-                SafeArg::new("/dev/tty").unwrap(),
+                SafeArg::new(computer_adb::DUMP_FILE).unwrap(),
                 SafeArg::new("1000").unwrap(),
             ],
         },
