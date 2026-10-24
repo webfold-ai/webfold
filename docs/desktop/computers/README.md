@@ -56,6 +56,7 @@ Status labels used below, for every control:
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
+| `computer-rfb`, `computer-x11` (settings and viewports) | RandR resize, per-viewer views (crop, scale, fit, turn), ExtendedDesktopSize/SetDesktopSize, touch via a private extension; see [settings.md](settings.md) | none (`forbid`) |
 | `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
 | `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
@@ -110,6 +111,13 @@ moment up to `burst` = 3 updates go out back to back), woken by XDamage when the
 See [latency-pixels.md](latency-pixels.md). `ClientCutText` is read and dropped (at most 64 KiB, otherwise the stream ends); the server
 never sends clipboard data. Unknown message types, more than 128 encodings, extended-clipboard
 lengths and oversized fields end the stream.
+
+## Settings and viewports
+
+Every setting of a Computer (display, viewport, stream, input, limits) is named, ranged and scoped in
+[settings.md](settings.md). It can be given at creation or changed at runtime with
+`PATCH /v1/computers/{id}/settings`; a change never loosens a hardening setting unless the Computer was
+created with that key `adjustable`, and every change and refusal is audited.
 
 ## Scopes and who may do what
 
