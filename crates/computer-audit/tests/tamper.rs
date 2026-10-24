@@ -418,6 +418,27 @@ fn a_gap_in_the_anchor_sequence_is_detected() {
 }
 
 #[test]
+fn a_validly_signed_anchor_with_a_broken_previous_link_is_refused() {
+    // A signer fault or a split-brain writer: right key, right Computer, right sequence number, the
+    // right head, but it does not continue the anchor before it. Only the link check sees it.
+    let w = sealed(3);
+    let mut l = lines(&w.anchors());
+    let parsed: Vec<computer_audit::SignedAnchor> = l
+        .iter()
+        .map(|x| computer_audit::SignedAnchor::parse(&decode_b64(x.trim())).unwrap())
+        .collect();
+    let mut bent = parsed[2].anchor.clone();
+    bent.prev = Some([7u8; 32]);
+    let bent = computer_audit::SignedAnchor::sign(bent, w.key.as_ref()).unwrap();
+    l[2] = format!("{}\n", encode_b64(bent.to_bytes()));
+    write_lines(&w.anchors(), &l);
+    assert!(matches!(
+        verify(&w).unwrap_err(),
+        VerifyError::AnchorChainBroken { index: 2 }
+    ));
+}
+
+#[test]
 fn reordered_or_repeated_anchors_are_detected() {
     let w = sealed(3);
     let original = lines(&w.anchors());
