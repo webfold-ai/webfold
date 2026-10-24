@@ -138,6 +138,30 @@ impl Computer {
         lock(&self.shared.core).settings.clone()
     }
 
+    /// True when this Computer's backend can change the screen at run time.
+    pub fn can_change_display(&self) -> bool {
+        lock(&self.shared.core).display.is_some()
+    }
+
+    /// Writes a note into the audit on behalf of an operator: the change of something that is
+    /// not a setting but should leave a trace (a view pushed to a viewer). Bounded and free of
+    /// control characters like every record.
+    pub fn audit_note(&self, by: &Verified, detail: &str) -> Result<(), ComputerError> {
+        let mut c = lock(&self.shared.core);
+        if c.closed.is_some() {
+            return Err(ComputerError::Closed);
+        }
+        let now = self.now();
+        c.tokens.check_live(&by.id, now)?;
+        if by.scope != crate::capability::Scope::Operator {
+            return Err(ComputerError::WrongScope);
+        }
+        let actor = format!("{}:{}", by.scope.as_str(), by.id);
+        c.machine.record_settings(now, &actor, Ok(()), detail);
+        let _ = c.flush_audit(Flush::Transition);
+        Ok(())
+    }
+
     /// Counts applied settings changes (a stream compares it with the last one it saw).
     pub fn settings_generation(&self) -> u64 {
         self.shared.settings_gen.load(Ordering::SeqCst)

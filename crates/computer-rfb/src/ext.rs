@@ -198,6 +198,9 @@ pub struct StreamTuning {
     pub allow_zrle: bool,
     /// Large incompressible rectangles may go Raw on a fast link instead of ZRLE.
     pub adaptive_raw: bool,
+    /// The viewer may change its own view with ViewRequest (on top of
+    /// [`ServeOptions::allow_view_requests`]).
+    pub allow_view_requests: bool,
 }
 
 impl Default for StreamTuning {
@@ -207,6 +210,7 @@ impl Default for StreamTuning {
             burst: 3,
             allow_zrle: true,
             adaptive_raw: true,
+            allow_view_requests: true,
         }
     }
 }
@@ -226,6 +230,8 @@ pub struct ServeOptions {
     pub view_updates: Option<tokio::sync::watch::Receiver<ViewSpec>>,
     /// Whether the viewer may change its own view with ViewRequest.
     pub allow_view_requests: bool,
+    /// Called with every view the viewer set itself (so the owner can keep track of it).
+    pub on_view: Option<std::sync::Arc<dyn Fn(ViewSpec) + Send + Sync>>,
 }
 
 impl Default for ServeOptions {
@@ -237,6 +243,7 @@ impl Default for ServeOptions {
             view: ViewSpec::IDENTITY,
             view_updates: None,
             allow_view_requests: true,
+            on_view: None,
         }
     }
 }

@@ -81,7 +81,7 @@ pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
 pub use settings::{
-    AdjKey, Change, Code as SettingsCode, ComputerSettings, DefaultView, Effect, Field,
+    AdjKey, Change, Code as SettingsCode, ComputerSettings, DefaultView, Effect, Field, FieldInfo,
     Plan as SettingsPlan, Preset, ResizePolicy, SettingsError, SettingsPatch, Val, Who, PRESETS,
 };
 pub use usage::{InstanceFault, ResourceUsage};

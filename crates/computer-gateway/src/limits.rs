@@ -27,6 +27,17 @@ impl TokenBucket {
         }
     }
 
+    /// Changes the rate and burst while keeping the tokens already stored (cut to the new burst).
+    pub fn reconfigure(&mut self, cfg: Bucket) {
+        self.cfg = cfg;
+        self.tokens = self.tokens.min(cfg.burst);
+    }
+
+    /// The rate and burst now in force.
+    pub fn config(&self) -> Bucket {
+        self.cfg
+    }
+
     /// Takes one token if available.
     pub fn allow(&mut self, now: Instant) -> bool {
         let dt = now.saturating_duration_since(self.last).as_secs_f64();
@@ -135,6 +146,17 @@ impl StreamLimits {
         tenant: &TenantId,
         computer: &ComputerId,
     ) -> Result<StreamGuard, Denied> {
+        self.acquire_limited(tenant, computer, self.max_computer)
+    }
+
+    /// Like [`StreamLimits::acquire`] with this Computer's own ceiling (its `limits.max_streams`
+    /// setting, which can change while it runs).
+    pub fn acquire_limited(
+        self: &Arc<Self>,
+        tenant: &TenantId,
+        computer: &ComputerId,
+        max_computer: usize,
+    ) -> Result<StreamGuard, Denied> {
         let mut c = self.counts.lock().unwrap_or_else(|p| p.into_inner());
         if c.total >= self.max_total {
             return Err(Denied::Total);
@@ -142,7 +164,7 @@ impl StreamLimits {
         if c.per_tenant.get(tenant).copied().unwrap_or(0) >= self.max_tenant {
             return Err(Denied::Tenant);
         }
-        if c.per_computer.get(computer).copied().unwrap_or(0) >= self.max_computer {
+        if c.per_computer.get(computer).copied().unwrap_or(0) >= max_computer {
             return Err(Denied::Computer);
         }
         c.total += 1;
@@ -258,6 +280,44 @@ mod tests {
         // A long quiet period refills only up to the burst.
         let later = t0 + Duration::from_secs(100);
         assert_eq!((0..8).filter(|_| b.allow(later)).count(), 5);
+    }
+
+    #[test]
+    fn a_bucket_can_be_retuned_while_in_use() {
+        let t0 = Instant::now();
+        let mut b = TokenBucket::new(
+            Bucket {
+                per_second: 10.0,
+                burst: 10.0,
+            },
+            t0,
+        );
+        b.reconfigure(Bucket {
+            per_second: 100.0,
+            burst: 2.0,
+        });
+        assert_eq!(
+            (0..5).filter(|_| b.allow(t0)).count(),
+            2,
+            "stored tokens are cut to the new burst"
+        );
+        assert!(b.allow(t0 + std::time::Duration::from_millis(15)));
+        assert_eq!(b.config().burst, 2.0);
+    }
+
+    #[test]
+    fn stream_limits_take_a_per_computer_ceiling() {
+        let l = StreamLimits::new(10, 10, 4);
+        let (t, c) = (TenantId::new("a").unwrap(), ComputerId::random().unwrap());
+        let g1 = l.acquire_limited(&t, &c, 1).unwrap();
+        assert_eq!(l.acquire_limited(&t, &c, 1).err(), Some(Denied::Computer));
+        let _g2 = l.acquire_limited(&t, &c, 2).unwrap();
+        assert_eq!(l.acquire_limited(&t, &c, 2).err(), Some(Denied::Computer));
+        drop(g1);
+        assert!(
+            l.acquire(&t, &c).is_ok(),
+            "the configured ceiling still applies to acquire"
+        );
     }
 
     #[test]

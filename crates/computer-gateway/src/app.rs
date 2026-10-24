@@ -58,6 +58,8 @@ pub struct AppState {
     pub metrics: GatewayMetrics,
     /// Push notification of revocations to open streams.
     pub revocations: Revocations,
+    /// Live settings, tuning and viewers of the Computers that have streams.
+    pub live: crate::settings::Live,
 }
 
 impl AppState {
@@ -74,6 +76,7 @@ impl AppState {
             streams,
             metrics: GatewayMetrics::default(),
             revocations: Revocations::default(),
+            live: crate::settings::Live::default(),
             cfg,
             mgr,
         })
@@ -102,6 +105,19 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/computers/{id}/unsuspend", post(unsuspend))
         .route("/v1/computers/{id}/audit", get(audit))
         .route("/v1/computers/{id}/stream", get(stream::handler))
+        .route(
+            "/v1/computers/{id}/settings",
+            get(crate::settings::get_settings).patch(crate::settings::patch_settings),
+        )
+        .route("/v1/settings/schema", get(crate::settings::schema))
+        .route(
+            "/v1/computers/{id}/viewers",
+            get(crate::viewport::list_viewers),
+        )
+        .route(
+            "/v1/computers/{id}/viewers/{viewer}",
+            axum::routing::patch(crate::viewport::patch_viewer),
+        )
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
         .layer(axum::middleware::map_response(harden_headers))
         .with_state(state)
@@ -410,6 +426,10 @@ struct CreateBody {
     workload: Option<String>,
     max_lifetime_secs: Option<u64>,
     idle_timeout_secs: Option<u64>,
+    /// Settings beyond the above: the JSON form of `PATCH …/settings` plus the create-only fields.
+    settings: Option<Value>,
+    /// Create-time hardening request: `landlock`, `seccomp`, `seccomp_profile`, `cgroup`.
+    hardening: Option<Value>,
 }
 
 fn landlock_mode(s: &str) -> LandlockMode {
@@ -448,6 +468,15 @@ async fn create(
         },
         ..ComputerSpec::default()
     };
+    match crate::settings::spec_settings(&state.cfg, body.settings.as_ref()) {
+        Ok(p) => spec.settings = p,
+        Err(e) => return crate::settings::settings_error(&e),
+    }
+    if let Err(e) =
+        crate::settings::hardening_request(&state.cfg, body.hardening.as_ref(), &mut spec.hardening)
+    {
+        return crate::settings::settings_error(&e);
+    }
     if let Some(w) = body.width {
         spec.width = w;
     }
@@ -459,6 +488,9 @@ async fn create(
     }
     if let Some(s) = body.idle_timeout_secs {
         spec.idle_timeout = Duration::from_secs(s);
+    }
+    if let Err(e) = computer_session::ComputerSettings::for_spec(&spec) {
+        return crate::settings::settings_error(&e);
     }
     let preset = match body.workload.as_deref() {
         None => None,
@@ -532,6 +564,7 @@ async fn destroy(
         Ok(Ok(())) => {
             // The Computer is closed (and its audit sealed): end its streams now.
             state.revocations.notify(&cid_text);
+            state.live.forget(&cid_text);
             state
                 .metrics
                 .computers_destroyed

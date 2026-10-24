@@ -803,6 +803,53 @@ impl Field {
     }
 }
 
+/// What a field is, for the schema endpoint and the documentation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldInfo {
+    /// Dotted name.
+    pub name: &'static str,
+    /// Fixed when the Computer is created.
+    pub create_only: bool,
+    /// How soon a change takes effect.
+    pub effect: Effect,
+    /// The lowest scope that may change it: `"control"` (the display fields only while
+    /// `viewport.resize_policy` is `control`) or `"operator"`.
+    pub min_scope: &'static str,
+    /// `"none"`, `"lower_is_tighter"`, `"off_is_tighter"` or `"locked_is_tighter"`.
+    pub hardening: &'static str,
+    /// The `adjustable` name that allows loosening it.
+    pub adjustable_key: Option<AdjKey>,
+    /// Allowed range of an integer field (inclusive).
+    pub range: Option<(u64, u64)>,
+}
+
+impl Field {
+    /// Describes this field.
+    pub fn info(self) -> FieldInfo {
+        let r = self.rule();
+        FieldInfo {
+            name: r.name,
+            create_only: r.create_only,
+            effect: r.effect,
+            min_scope: if r.create_only {
+                "operator (creation only)"
+            } else if self.is_view_side() || self.is_display() {
+                "control"
+            } else {
+                "operator"
+            },
+            hardening: match r.hard {
+                Hard::Free => "none",
+                Hard::Lower(_) => "lower_is_tighter",
+                Hard::FlagOff(_) => "off_is_tighter",
+                Hard::Policy(_) => "locked_is_tighter",
+            },
+            adjustable_key: self.hard_key(),
+            range: self.range(),
+        }
+    }
+}
+
 impl ComputerSettings {
     /// The current value of a field.
     pub fn get(&self, f: Field) -> Val {
@@ -950,6 +997,7 @@ impl ComputerSettings {
             burst: u32::from(self.stream.burst),
             allow_zrle: self.stream.allow_zrle,
             adaptive_raw: self.stream.adaptive_raw,
+            allow_view_requests: self.viewport.allow_view_requests,
         }
     }
 

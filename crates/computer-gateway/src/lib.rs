@@ -24,7 +24,9 @@ pub mod limits;
 pub mod metrics;
 pub mod revocations;
 pub mod server;
+pub mod settings;
 pub mod stream;
+pub mod viewport;
 
 pub use app::{router, AppState, Peer};
 pub use config::{GatewayConfig, WorkloadPreset};

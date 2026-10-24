@@ -544,6 +544,7 @@ struct Conn<F> {
     viewer: u64,
     control: Option<Arc<dyn DesktopControl>>,
     allow_view_requests: bool,
+    on_view: Option<Arc<dyn Fn(ViewSpec) + Send + Sync>>,
     tuning_rx: Option<watch::Receiver<StreamTuning>>,
     view_rx: Option<watch::Receiver<ViewSpec>>,
     /// The client asked for continuous updates of this area.
@@ -693,6 +694,7 @@ where
         viewer: opts.viewer,
         control: opts.control,
         allow_view_requests: opts.allow_view_requests,
+        on_view: opts.on_view,
         tuning_rx,
         view_rx: opts.view_updates,
         continuous: None,
@@ -1257,9 +1259,14 @@ impl<F: FrameSource> Conn<F> {
                         "extension message without the pseudo-encoding".into(),
                     ));
                 }
-                if !self.allow_view_requests || spec.validate().is_err() {
+                if !(self.allow_view_requests && self.tuning.allow_view_requests)
+                    || spec.validate().is_err()
+                {
                     self.stats.inputs_refused += 1;
                 } else {
+                    if let Some(f) = &self.on_view {
+                        f(spec);
+                    }
                     self.want_view = Some(spec);
                 }
             }

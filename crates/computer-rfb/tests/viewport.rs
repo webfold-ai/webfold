@@ -1135,6 +1135,7 @@ async fn the_frame_rate_and_encoding_can_be_changed_while_streaming() {
         burst: 1,
         allow_zrle: true,
         adaptive_raw: true,
+        allow_view_requests: true,
     });
     let (mut c, srv) = start(
         &screen,
@@ -1182,6 +1183,7 @@ async fn the_frame_rate_and_encoding_can_be_changed_while_streaming() {
         burst: 8,
         allow_zrle: false,
         adaptive_raw: true,
+        allow_view_requests: true,
     })
     .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1211,4 +1213,59 @@ async fn the_frame_rate_and_encoding_can_be_changed_while_streaming() {
     drop(c);
     let stats = srv.await.unwrap().unwrap();
     assert_eq!(stats.encoding, "raw");
+}
+
+#[tokio::test]
+async fn view_requests_can_be_switched_off_live_and_the_owner_hears_of_the_ones_that_count() {
+    let screen = Screen::new(400, 300);
+    let (tx, rx) = watch::channel(StreamTuning::default());
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let h2 = heard.clone();
+    let (mut c, srv) = start(
+        &screen,
+        &Sink::default(),
+        ServeOptions {
+            tuning: Some(rx),
+            on_view: Some(Arc::new(move |v| h2.lock().unwrap().push(v))),
+            ..ServeOptions::default()
+        },
+    )
+    .await;
+    c.set_encodings(&[16, 0, -223, computer_rfb::ENC_EXT])
+        .await
+        .unwrap();
+    c.request_full().await.unwrap();
+    update(&mut c).await;
+    let half = ViewSpec {
+        scale_percent: 50,
+        ..ViewSpec::IDENTITY
+    };
+    c.view_request(&half).await.unwrap();
+    c.request(true, Rect::full(400, 300)).await.unwrap();
+    update(&mut c).await;
+    assert_eq!((c.width, c.height), (200, 150));
+    assert_eq!(heard.lock().unwrap().as_slice(), &[half]);
+    // Switched off while the stream is open: the next request is refused and not reported.
+    tx.send(StreamTuning {
+        allow_view_requests: false,
+        ..StreamTuning::default()
+    })
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    c.view_request(&ViewSpec::IDENTITY).await.unwrap();
+    c.request(true, Rect::full(200, 150)).await.unwrap();
+    screen.paint(
+        Rect {
+            x: 0,
+            y: 0,
+            w: 20,
+            h: 20,
+        },
+        [9, 9, 9],
+    );
+    update(&mut c).await;
+    assert_eq!((c.width, c.height), (200, 150), "still the old view");
+    assert_eq!(heard.lock().unwrap().len(), 1);
+    drop(c);
+    assert_eq!(srv.await.unwrap().unwrap().inputs_refused, 1);
 }
