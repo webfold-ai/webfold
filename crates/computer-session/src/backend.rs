@@ -145,6 +145,9 @@ pub struct ComputerSpec {
     pub max_takeover: Duration,
     /// Hardening.
     pub hardening: Hardening,
+    /// Give the Computer a private accessibility (AT-SPI2) bus. Honoured by the `a11y` wrapper
+    /// backend (`a11y::A11yBackend`); other backends ignore it.
+    pub a11y: bool,
 }
 
 impl Default for ComputerSpec {
@@ -157,6 +160,7 @@ impl Default for ComputerSpec {
             takeover_idle_timeout: Duration::from_secs(5 * 60),
             max_takeover: Duration::from_secs(30 * 60),
             hardening: Hardening::default(),
+            a11y: false,
         }
     }
 }
@@ -326,6 +330,11 @@ pub trait Instance: Send {
 
     /// X11 address and cookie, when the backend is X11-based (for in-process agent actuators).
     fn x11_addr(&self) -> Option<DisplayAddr>;
+
+    /// Address of the Computer's private accessibility bus (`unix:path=…`), when it has one.
+    fn a11y_address(&self) -> Option<String> {
+        None
+    }
 
     /// Starts a workload inside the Computer.
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError>;

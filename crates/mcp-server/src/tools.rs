@@ -121,31 +121,96 @@ fn no_session() -> ToolOutcome {
 /// only ever done by an act, and every other path takes one of them.
 pub struct Toolbox {
     perception: Perception,
+    /// Set when the toolbox serves one sandbox Computer's private accessibility bus instead of the
+    /// local desktop (see [`Toolbox::for_bus`]).
+    target: Option<BusTarget>,
     /// Opened at construction when `/dev/uinput` is writable, and absent otherwise. Only the
     /// session's `key`/`scroll`/`drag` acts use it: the MCP face has no other path that synthesizes
     /// input, so every synthesized event passes the session's policy and gates. An unavailable mechanism is reported per tool, where an agent can act on it,
     /// rather than stopping the server; the accessibility-only tools need no HID synthesis.
-    uinput: Mutex<Option<UinputBridge>>,
+    uinput: Mutex<Option<Box<dyn UinputActuator + Send>>>,
     /// The one desktop session the server currently holds. Created by `observe_desktop`, keyed by
     /// its own `session_id`; every `act_on_desktop` is checked against it before anything is
     /// touched. `None` means no observation has happened yet, which is itself an explicit refusal.
     desktop: Mutex<Option<DesktopSession>>,
 }
 
+/// One sandbox Computer's accessibility bus, as the embedder that owns the Computer hands it over.
+///
+/// The embedder (not this crate) authenticated the caller and decided what the caller may do: it
+/// passes a `gate` only to a caller that may act, and the gate is the Computer's takeover arbiter,
+/// so every act is still fenced. With no gate the toolbox is read-only: observation tools work and
+/// every act is refused before it reaches the bus.
+pub struct BusBinding {
+    /// The Computer's id, for logs.
+    pub label: String,
+    /// The accessibility bus address.
+    pub address: String,
+    /// Upper bound on every D-Bus call, so an application that stops answering cannot hang a tool.
+    pub method_timeout: std::time::Duration,
+    /// Fences every act; `None` makes the toolbox read-only.
+    pub gate: Option<std::sync::Arc<dyn atspi_perception::ActGate>>,
+    /// Synthesizes keys, wheel and drags on the Computer's display (for example an `x11-action`
+    /// bridge carrying the same gate). `None`: those kinds are offered as unsupported.
+    pub actuator: Option<Box<dyn UinputActuator + Send>>,
+}
+
+struct BusTarget {
+    label: String,
+    address: String,
+    method_timeout: std::time::Duration,
+    gate: Option<std::sync::Arc<dyn atspi_perception::ActGate>>,
+}
+
 impl Toolbox {
+    /// A toolbox on one Computer's private accessibility bus instead of the local desktop.
+    pub async fn for_bus(binding: BusBinding) -> Result<Self> {
+        let perception = Perception::connect_address(&binding.address, binding.method_timeout)
+            .await
+            .context("connecting to the Computer's accessibility bus")?;
+        tracing::info!(computer = %binding.label, can_act = binding.gate.is_some(), "computer toolbox ready");
+        Ok(Self {
+            perception,
+            target: Some(BusTarget {
+                label: binding.label,
+                address: binding.address,
+                method_timeout: binding.method_timeout,
+                gate: binding.gate,
+            }),
+            uinput: Mutex::new(binding.actuator),
+            desktop: Mutex::new(None),
+        })
+    }
+
+    /// True when acts are refused because this toolbox serves a Computer without a gate.
+    fn read_only(&self) -> bool {
+        self.target.as_ref().is_some_and(|t| t.gate.is_none())
+    }
+
+    fn read_only_refusal() -> ToolOutcome {
+        ToolOutcome::from_act_error(ActError::new(
+            atspi_perception::ActErrorCode::SafetyGate,
+            "this session is read-only: its token does not allow the agent to act",
+            "observe only; acting needs the operator scope",
+        ))
+    }
+
     pub async fn new() -> Result<Self> {
         let perception = Perception::connect()
             .await
             .context("connecting to org.a11y.Bus")?;
         let uinput_available = uinput_available();
         tracing::info!(uinput_available, "at-spi toolbox ready");
-        let uinput = if uinput_available {
-            Some(UinputBridge::open().context("opening uinput devices")?)
+        let uinput: Option<Box<dyn UinputActuator + Send>> = if uinput_available {
+            Some(Box::new(
+                UinputBridge::open().context("opening uinput devices")?,
+            ))
         } else {
             None
         };
         Ok(Self {
             perception,
+            target: None,
             uinput: Mutex::new(uinput),
             desktop: Mutex::new(None),
         })
@@ -237,7 +302,10 @@ impl Toolbox {
             .get("new_session")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        let uinput = uinput_available();
+        let uinput = match &self.target {
+            Some(_) => self.uinput.lock().await.is_some(),
+            None => uinput_available(),
+        };
 
         let mut guard = self.desktop.lock().await;
         let replace = match guard.as_ref() {
@@ -249,10 +317,32 @@ impl Toolbox {
                 .as_ref()
                 .is_some_and(|existing| existing.guard().deny() != deny.as_slice());
         if replace {
-            let session = DesktopSession::connect(allowlist, depth, uinput)
-                .await
-                .context("opening a desktop session on org.a11y.Bus")?
-                .with_deny(deny);
+            let session = match &self.target {
+                None => DesktopSession::connect(allowlist, depth, uinput)
+                    .await
+                    .context("opening a desktop session on org.a11y.Bus")?,
+                Some(t) => {
+                    let session = DesktopSession::connect_address(
+                        &t.address,
+                        t.method_timeout,
+                        allowlist,
+                        depth,
+                        uinput,
+                    )
+                    .await
+                    .with_context(|| {
+                        format!(
+                            "opening a session on Computer {}'s accessibility bus",
+                            t.label
+                        )
+                    })?;
+                    match &t.gate {
+                        Some(gate) => session.with_gate(gate.clone()),
+                        None => session,
+                    }
+                }
+            }
+            .with_deny(deny);
             *guard = Some(session);
         }
         let session = guard.as_mut().expect("just installed");
@@ -302,6 +392,9 @@ impl Toolbox {
                 verify,
             },
         };
+        if self.read_only() {
+            return Ok(Self::read_only_refusal());
+        }
 
         let mut guard = self.desktop.lock().await;
         let Some(session) = guard.as_mut() else {
@@ -313,7 +406,9 @@ impl Toolbox {
             });
         };
         let mut uinput = self.uinput.lock().await;
-        let actuator = uinput.as_mut().map(|b| b as &mut dyn UinputActuator);
+        let actuator = uinput
+            .as_mut()
+            .map(|b| b.as_mut() as &mut dyn UinputActuator);
         match session.act(&request, actuator).await {
             Ok(response) => Ok(ToolOutcome::Ok(serde_json::to_value(&response)?)),
             Err(err) => Ok(ToolOutcome::from_act_error(err)),
@@ -328,13 +423,18 @@ impl Toolbox {
             Ok(parsed) => parsed,
             Err(e) => return Ok(ToolOutcome::from_act_error(e)),
         };
+        if self.read_only() {
+            return Ok(Self::read_only_refusal());
+        }
 
         let mut desktop = self.desktop.lock().await;
         let Some(session) = desktop.as_mut() else {
             return Ok(no_session());
         };
         let mut uinput = self.uinput.lock().await;
-        let actuator = uinput.as_mut().map(|b| b as &mut dyn UinputActuator);
+        let actuator = uinput
+            .as_mut()
+            .map(|b| b.as_mut() as &mut dyn UinputActuator);
         match session
             .act_burst(&requests, actuator, stop_on_failure)
             .await

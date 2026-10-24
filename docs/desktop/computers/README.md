@@ -52,6 +52,8 @@ Status labels used below, for every control:
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
+| `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
+| `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
 
 ## Wire protocol
 
@@ -219,6 +221,8 @@ what stops `mount`).
   returning ENOSYS/EPERM/EOPNOTSUPP, 16 stacked domains, a confined gateway, 64 denied syscalls, `int 0x80`,
   fork bomb, memory hog, cpu quota, `setsid` escape, stale cgroup reaping. Scripted: kernels of other Landlock
   ABIs, `lsm=` without landlock, cgroup v2 file layout.
+* **A real GTK 3 application** on a real private AT-SPI2 bus inside a Computer, driven through the accessibility tree
+  and XTEST, fenced by the takeover arbiter ([`a11y.md`](a11y.md)).
 
 ## What is NOT done
 
@@ -241,6 +245,7 @@ what stops `mount`).
   agent daemon needs endpoints, and the agent must be told when a takeover starts.
 * **TLS** (terminated by the platform proxy), **cursor shapes** (noVNC draws its own), **client-initiated
   resize**, **Tight/H.264**.
-* **AT-SPI**: the agent's perception (`atspi-perception`) was not run against these Computers: there is no AT-SPI bus
-  launcher in the build environment. Only the `x11-action` XTEST face is exercised.
+* **AT-SPI**: now done for GTK 3 (private bus per Computer, perception, actions fenced by the takeover, MCP binding,
+  latency measured); see [`a11y.md`](a11y.md). Not done there: Qt, Electron/Chromium, GTK 4, a gateway endpoint for the
+  tree, and stopping a same-uid workload from connecting to another Computer's bus socket.
 * `cargo deny` was not run (not installed here); `deny.toml` gained `BSD-3-Clause` and `Zlib` for `subtle`, `matchit`, `zlib-rs`.
