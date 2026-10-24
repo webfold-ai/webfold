@@ -251,6 +251,31 @@ fn a_history_rewritten_behind_an_anchor_is_detected_even_with_every_hash_recompu
 }
 
 #[test]
+fn one_event_edited_with_every_later_hash_recomputed_is_caught_by_the_anchored_head_alone() {
+    // Same states, same epochs, same sequence numbers: nothing but the digest differs, so only the
+    // comparison against the anchored head can expose it.
+    let w = sealed(2);
+    let mut events: Vec<computer_takeover::Event> = lines(&w.log())[1..]
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    events[2].detail = "a different reason".into();
+    for i in 2..events.len() {
+        events[i].prev = events[i - 1].hash;
+        events[i].hash = events[i].compute_hash();
+    }
+    let mut l = vec![lines(&w.log())[0].clone()];
+    l.extend(
+        events
+            .iter()
+            .map(|e| format!("{}\n", serde_json::to_string(e).unwrap())),
+    );
+    write_lines(&w.log(), &l);
+    let e = verify(&w).unwrap_err();
+    assert!(matches!(e, VerifyError::AnchorHeadMismatch { .. }), "{e}");
+}
+
+#[test]
 fn forking_the_history_at_an_anchor_and_extending_it_is_detected() {
     let w = sealed(2);
     let events = FileAuditSink::open(&w.log(), &w.computer).unwrap();
