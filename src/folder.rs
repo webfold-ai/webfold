@@ -4,8 +4,8 @@
 //! walk never follows a symlink. Files are split into [`WINDOW`]-line passages and scored with
 //! [`crate::postings`]' BM25, so a hit is a `path:first-last` range, not a whole file.
 //!
-//! [`Index`] is built once and can be saved under the user cache directory (never inside the searched folder) and
-//! reused while every file's size and mtime are unchanged. [`grep_folder`] is the exact arm: hashtrinity's `tregex`
+//! [`Index`] is built once and can be saved under the user cache directory (never inside the searched folder). On the
+//! next use only files whose size or mtime changed are re-read; unchanged files, and their passages, are reused. [`grep_folder`] is the exact arm: hashtrinity's `tregex`
 //! over each line, for patterns BM25 cannot express.
 //!
 //! Bounds (each is a refusal to read more, not an error): [`MAX_FILE_BYTES`] per file, [`MAX_FILES`] files, and
@@ -45,15 +45,6 @@ pub struct Hit {
     pub score: f32,
     /// The first non-blank line of the passage, trimmed to 160 characters.
     pub snippet: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct Passage {
-    path: usize,
-    first_line: usize,
-    last_line: usize,
-    len: u32,
-    snippet: String,
 }
 
 fn tokens(text: &str) -> impl Iterator<Item = String> + '_ {
@@ -116,62 +107,131 @@ fn listing(root: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// A searchable index of one folder: every passage and an inverted index over them.
+
+/// One passage of a file, with the term frequencies the ranking needs, so a file's passages can be reused without
+/// re-reading it.
+#[derive(Debug, Clone, PartialEq)]
+struct Chunk {
+    first_line: usize,
+    last_line: usize,
+    len: u32,
+    snippet: String,
+    terms: Vec<(String, u32)>,
+}
+
+/// One indexed file: its path, the (size, mtime) stamp it was read at, and its passages.
+#[derive(Debug, Clone, PartialEq)]
+struct FileEntry {
+    path: PathBuf,
+    stamp: (u64, u128),
+    chunks: Vec<Chunk>,
+}
+
+fn read_entry(path: &Path, stamp: (u64, u128)) -> FileEntry {
+    let mut chunks = Vec::new();
+    if let Ok(text) = fs::read_to_string(path) {
+        let lines: Vec<&str> = text.lines().collect();
+        for (w, chunk) in lines.chunks(WINDOW).enumerate() {
+            let mut tf: HashMap<String, u32> = HashMap::new();
+            let mut len = 0u32;
+            for line in chunk {
+                for t in tokens(line) {
+                    *tf.entry(t).or_insert(0) += 1;
+                    len += 1;
+                }
+            }
+            if len == 0 {
+                continue;
+            }
+            let snippet = chunk
+                .iter()
+                .find(|l| !l.trim().is_empty())
+                .map(|l| l.trim().chars().take(160).collect())
+                .unwrap_or_default();
+            let mut terms: Vec<(String, u32)> = tf.into_iter().collect();
+            terms.sort();
+            chunks.push(Chunk {
+                first_line: w * WINDOW + 1,
+                last_line: w * WINDOW + chunk.len(),
+                len,
+                snippet,
+                terms,
+            });
+        }
+    }
+    FileEntry {
+        path: path.to_path_buf(),
+        stamp,
+        chunks,
+    }
+}
+
+/// What a refresh did: files reused as they were, files (re)read, and files that disappeared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RefreshStats {
+    pub reused: usize,
+    pub read: usize,
+    pub removed: usize,
+}
+
+/// A searchable index of one folder: per-file passages plus an inverted index assembled from them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Index {
-    files: Vec<PathBuf>,
-    stamps: Vec<(u64, u128)>,
-    passages: Vec<Passage>,
+    entries: Vec<FileEntry>,
+    /// (entry index, chunk index) per passage id.
+    passages: Vec<(usize, usize)>,
     postings: HashMap<String, Vec<(u64, u32)>>,
 }
 
 impl Index {
-    /// Walk `root` and index every readable text file.
-    pub fn build(root: &Path) -> Result<Self, String> {
-        let files = listing(root)?;
-        let stamps: Vec<_> = files.iter().map(|f| stamp(f)).collect();
-        let mut passages: Vec<Passage> = Vec::new();
+    fn assemble(entries: Vec<FileEntry>) -> Self {
+        let mut passages = Vec::new();
         let mut postings: HashMap<String, Vec<(u64, u32)>> = HashMap::new();
-        for (fi, path) in files.iter().enumerate() {
-            let Ok(text) = fs::read_to_string(path) else {
-                continue;
-            };
-            let lines: Vec<&str> = text.lines().collect();
-            for (w, chunk) in lines.chunks(WINDOW).enumerate() {
-                let mut tf: HashMap<String, u32> = HashMap::new();
-                let mut len = 0u32;
-                for line in chunk {
-                    for t in tokens(line) {
-                        *tf.entry(t).or_insert(0) += 1;
-                        len += 1;
-                    }
-                }
-                if len == 0 {
-                    continue;
-                }
+        for (ei, e) in entries.iter().enumerate() {
+            for (ci, c) in e.chunks.iter().enumerate() {
                 let id = passages.len() as u64;
-                for (t, f) in tf {
-                    postings.entry(t).or_default().push((id, f));
+                passages.push((ei, ci));
+                for (t, f) in &c.terms {
+                    postings.entry(t.clone()).or_default().push((id, *f));
                 }
-                let snippet = chunk
-                    .iter()
-                    .find(|l| !l.trim().is_empty())
-                    .map(|l| l.trim().chars().take(160).collect())
-                    .unwrap_or_default();
-                passages.push(Passage {
-                    path: fi,
-                    first_line: w * WINDOW + 1,
-                    last_line: w * WINDOW + chunk.len(),
-                    len,
-                    snippet,
-                });
             }
         }
-        Ok(Self {
-            files,
-            stamps,
+        Self {
+            entries,
             passages,
             postings,
-        })
+        }
+    }
+
+    /// Walk `root` and index every readable text file.
+    pub fn build(root: &Path) -> Result<Self, String> {
+        Ok(Self::refresh(None, root)?.0)
+    }
+
+    /// Bring `previous` (or nothing) up to date with `root`: files whose size and mtime are unchanged keep their
+    /// passages; new and changed files are read; vanished files are dropped.
+    pub fn refresh(previous: Option<Index>, root: &Path) -> Result<(Self, RefreshStats), String> {
+        let files = listing(root)?;
+        let mut old: HashMap<PathBuf, FileEntry> = previous
+            .map(|p| p.entries.into_iter().map(|e| (e.path.clone(), e)).collect())
+            .unwrap_or_default();
+        let mut stats = RefreshStats::default();
+        let mut entries = Vec::with_capacity(files.len());
+        for path in files {
+            let st = stamp(&path);
+            match old.remove(&path) {
+                Some(e) if e.stamp == st => {
+                    stats.reused += 1;
+                    entries.push(e);
+                }
+                _ => {
+                    stats.read += 1;
+                    entries.push(read_entry(&path, st));
+                }
+            }
+        }
+        stats.removed = old.len();
+        Ok((Self::assemble(entries), stats))
     }
 
     /// Number of indexed passages.
@@ -181,6 +241,11 @@ impl Index {
 
     pub fn is_empty(&self) -> bool {
         self.passages.is_empty()
+    }
+
+    fn chunk(&self, id: u64) -> (&FileEntry, &Chunk) {
+        let (ei, ci) = self.passages[id as usize];
+        (&self.entries[ei], &self.entries[ei].chunks[ci])
     }
 
     /// The best `n` passages for `query`, best first. A query with no searchable term is an error.
@@ -193,8 +258,10 @@ impl Index {
             return Ok(Vec::new());
         }
         let n_docs = self.passages.len() as u32;
-        let avgdl =
-            self.passages.iter().map(|p| p.len as f32).sum::<f32>() / self.passages.len() as f32;
+        let avgdl = (0..n_docs as u64)
+            .map(|id| self.chunk(id).1.len as f32)
+            .sum::<f32>()
+            / self.passages.len() as f32;
         let mut scores: HashMap<u64, f32> = HashMap::new();
         for term in &q {
             let Some(list) = self.postings.get(term) else {
@@ -206,7 +273,7 @@ impl Index {
                     tf as f32,
                     df,
                     n_docs,
-                    self.passages[doc as usize].len,
+                    self.chunk(doc).1.len,
                     avgdl,
                     Bm25Params::default(),
                 );
@@ -219,26 +286,16 @@ impl Index {
             .into_iter()
             .take(n)
             .map(|(id, score)| {
-                let p = &self.passages[id as usize];
+                let (file, c) = self.chunk(id);
                 Hit {
-                    path: self.files[p.path].clone(),
-                    first_line: p.first_line,
-                    last_line: p.last_line,
+                    path: file.path.clone(),
+                    first_line: c.first_line,
+                    last_line: c.last_line,
                     score,
-                    snippet: p.snippet.clone(),
+                    snippet: c.snippet.clone(),
                 }
             })
             .collect())
-    }
-
-    /// True while every file in `root` still has the size and mtime this index recorded.
-    fn is_current(&self, root: &Path) -> bool {
-        match listing(root) {
-            Ok(files) => {
-                files == self.files && files.iter().zip(&self.stamps).all(|(f, s)| stamp(f) == *s)
-            }
-            Err(_) => false,
-        }
     }
 }
 
@@ -284,6 +341,8 @@ mod persist {
     use super::*;
     use serde_json::{json, Value};
 
+    const VERSION: u64 = 2;
+
     fn cache_dir() -> Option<PathBuf> {
         if let Some(d) = std::env::var_os("WEBFOLD_CACHE_DIR") {
             return Some(PathBuf::from(d));
@@ -306,114 +365,104 @@ mod persist {
     }
 
     fn to_json(ix: &Index, root: &Path) -> Value {
-        json!({
-            "version": 1,
-            "root": root.display().to_string(),
-            "files": ix.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
-            "stamps": ix.stamps.iter().map(|(s, m)| json!([s, m.to_string()])).collect::<Vec<_>>(),
-            "passages": ix.passages.iter().map(|p| json!([p.path, p.first_line, p.last_line, p.len, p.snippet])).collect::<Vec<_>>(),
-            "postings": ix.postings,
-        })
+        let files: Vec<Value> = ix
+            .entries
+            .iter()
+            .map(|e| {
+                let chunks: Vec<Value> = e
+                    .chunks
+                    .iter()
+                    .map(|c| json!([c.first_line, c.last_line, c.len, c.snippet, c.terms]))
+                    .collect();
+                json!([
+                    e.path.display().to_string(),
+                    e.stamp.0,
+                    e.stamp.1.to_string(),
+                    chunks
+                ])
+            })
+            .collect();
+        json!({ "version": VERSION, "root": root.display().to_string(), "files": files })
     }
 
     fn from_json(v: &Value, root: &Path) -> Option<Index> {
-        if v.get("version")?.as_u64()? != 1
+        if v.get("version")?.as_u64()? != VERSION
             || v.get("root")?.as_str()? != root.display().to_string()
         {
             return None;
         }
-        let files = v
+        let entries = v
             .get("files")?
             .as_array()?
             .iter()
-            .map(|f| f.as_str().map(PathBuf::from))
-            .collect::<Option<Vec<_>>>()?;
-        let stamps = v
-            .get("stamps")?
-            .as_array()?
-            .iter()
-            .map(|s| {
-                let a = s.as_array()?;
-                Some((
-                    a.first()?.as_u64()?,
-                    a.get(1)?.as_str()?.parse::<u128>().ok()?,
-                ))
-            })
-            .collect::<Option<Vec<_>>>()?;
-        let passages = v
-            .get("passages")?
-            .as_array()?
-            .iter()
-            .map(|p| {
-                let a = p.as_array()?;
-                Some(Passage {
-                    path: a.first()?.as_u64()? as usize,
-                    first_line: a.get(1)?.as_u64()? as usize,
-                    last_line: a.get(2)?.as_u64()? as usize,
-                    len: a.get(3)?.as_u64()? as u32,
-                    snippet: a.get(4)?.as_str()?.to_string(),
+            .map(|f| {
+                let a = f.as_array()?;
+                let chunks = a
+                    .get(3)?
+                    .as_array()?
+                    .iter()
+                    .map(|c| {
+                        let c = c.as_array()?;
+                        Some(Chunk {
+                            first_line: c.first()?.as_u64()? as usize,
+                            last_line: c.get(1)?.as_u64()? as usize,
+                            len: c.get(2)?.as_u64()? as u32,
+                            snippet: c.get(3)?.as_str()?.to_string(),
+                            terms: serde_json::from_value(c.get(4)?.clone()).ok()?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Some(FileEntry {
+                    path: PathBuf::from(a.first()?.as_str()?),
+                    stamp: (a.get(1)?.as_u64()?, a.get(2)?.as_str()?.parse().ok()?),
+                    chunks,
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        let postings: HashMap<String, Vec<(u64, u32)>> =
-            serde_json::from_value(v.get("postings")?.clone()).ok()?;
-        if files.len() != stamps.len() || passages.iter().any(|p| p.path >= files.len()) {
-            return None;
-        }
-        let n = passages.len() as u64;
-        if postings.values().flatten().any(|&(d, _)| d >= n) {
-            return None;
-        }
-        Some(Index {
-            files,
-            stamps,
-            passages,
-            postings,
-        })
+        Some(Index::assemble(entries))
     }
 
-    /// The saved index for `root` if one exists and every file is unchanged; otherwise build, save (best effort)
-    /// and return a fresh one. The second value is true when the saved index was reused.
-    pub fn load_or_build(root: &Path) -> Result<(Index, bool), String> {
+    /// Refresh the saved index for `root` (or build one), save it if anything changed (best effort), and return it
+    /// with what the refresh did.
+    pub fn load_or_build(root: &Path) -> Result<(Index, RefreshStats), String> {
         let file = cache_file(root);
-        if let Some(f) = &file {
-            if let Some(ix) = fs::read_to_string(f)
+        let previous = file.as_ref().and_then(|f| {
+            fs::read_to_string(f)
                 .ok()
                 .and_then(|t| serde_json::from_str::<Value>(&t).ok())
                 .and_then(|v| from_json(&v, root))
-            {
-                if ix.is_current(root) {
-                    return Ok((ix, true));
+        });
+        let had_previous = previous.is_some();
+        let (ix, stats) = Index::refresh(previous, root)?;
+        if let Some(f) = &file {
+            if !had_previous || stats.read > 0 || stats.removed > 0 {
+                if let Some(dir) = f.parent() {
+                    let _ = fs::create_dir_all(dir);
+                }
+                let tmp = f.with_extension("tmp");
+                if fs::write(&tmp, to_json(&ix, root).to_string()).is_ok() {
+                    let _ = fs::rename(&tmp, f);
                 }
             }
         }
-        let ix = Index::build(root)?;
-        if let Some(f) = &file {
-            if let Some(dir) = f.parent() {
-                let _ = fs::create_dir_all(dir);
-            }
-            let tmp = f.with_extension("tmp");
-            if fs::write(&tmp, to_json(&ix, root).to_string()).is_ok() {
-                let _ = fs::rename(&tmp, f);
-            }
-        }
-        Ok((ix, false))
+        Ok((ix, stats))
     }
 }
 
-/// Like [`search_folder`], but reuses a saved index (under `$WEBFOLD_CACHE_DIR`, `$XDG_CACHE_HOME/webfold` or
-/// `~/.cache/webfold`) while the folder is unchanged. Returns the hits and whether the saved index was reused.
+/// Like [`search_folder`], but keeps a saved index (under `$WEBFOLD_CACHE_DIR`, `$XDG_CACHE_HOME/webfold` or
+/// `~/.cache/webfold`) and re-reads only the files that changed since it was saved. Returns the hits and what the
+/// refresh did.
 #[cfg(feature = "native")]
 pub fn search_folder_cached(
     root: &Path,
     query: &str,
     n: usize,
-) -> Result<(Vec<Hit>, bool), String> {
+) -> Result<(Vec<Hit>, RefreshStats), String> {
     if tokens(query).next().is_none() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
-    let (ix, reused) = persist::load_or_build(root)?;
-    Ok((ix.query(query, n)?, reused))
+    let (ix, stats) = persist::load_or_build(root)?;
+    Ok((ix.query(query, n)?, stats))
 }
 
 #[cfg(test)]
@@ -493,19 +542,26 @@ mod tests {
 
     #[cfg(feature = "native")]
     #[test]
-    fn a_saved_index_is_reused_until_a_file_changes() {
+    fn a_saved_index_rereads_only_the_files_that_changed() {
         let d = scratch("cache");
         let cache = scratch("cachedir");
         std::env::set_var("WEBFOLD_CACHE_DIR", &cache);
         fs::write(d.join("a.txt"), "alpha beta\n").unwrap();
-        let (hits, reused) = search_folder_cached(&d, "alpha", 3).unwrap();
-        assert_eq!((hits.len(), reused), (1, false));
-        let (_, reused) = search_folder_cached(&d, "alpha", 3).unwrap();
-        assert!(reused, "an unchanged folder reuses the saved index");
+        fs::write(d.join("b.txt"), "omega\n").unwrap();
+        let (hits, st) = search_folder_cached(&d, "alpha", 3).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!((st.reused, st.read, st.removed), (0, 2, 0));
+        let (_, st) = search_folder_cached(&d, "alpha", 3).unwrap();
+        assert_eq!((st.reused, st.read, st.removed), (2, 0, 0));
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(d.join("a.txt"), "gamma delta extra\n").unwrap();
-        let (hits, reused) = search_folder_cached(&d, "gamma", 3).unwrap();
-        assert_eq!((hits.len(), reused), (1, false));
+        fs::write(d.join("c.txt"), "sigma\n").unwrap();
+        fs::remove_file(d.join("b.txt")).unwrap();
+        let (hits, st) = search_folder_cached(&d, "gamma", 3).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].path.ends_with("a.txt"));
+        assert_eq!((st.reused, st.read, st.removed), (0, 2, 1));
+        assert!(search_folder_cached(&d, "alpha", 3).unwrap().0.is_empty());
         let _ = fs::remove_dir_all(&d);
         let _ = fs::remove_dir_all(&cache);
     }
