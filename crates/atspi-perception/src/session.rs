@@ -1046,6 +1046,8 @@ impl DesktopSession {
         let node_bounds = node.bounds;
         let destination_bounds = destination.as_ref().and_then(|d| d.bounds);
         let data = request.action.data.as_ref();
+        let oracle = self.active_window.clone();
+        let node_states_are_window = node.role == "frame" || node.role == "window";
         let side_effect: crate::gate::GateFuture<'_> = Box::pin(async move {
             match actuate::perform(perception, node_ref, kind, data, uinput_available).await? {
                 Actuation::Done(performed) => Ok(performed),
@@ -1056,6 +1058,33 @@ impl DesktopSession {
                             "this action needs synthesized HID events and the session has no uinput actuator",
                         )
                     })?;
+                    // A pointer click lands on whatever window is under it, so the fallback
+                    // for a Focus the toolkit would not grant needs the same window check as keys.
+                    if kind == ActionKind::Focus {
+                        // GTK 4 reports every widget's extents with its origin at (0, 0): the
+                        // size is real, the position is not. Aiming a pointer at that would hit
+                        // whatever is really there, so it is refused.
+                        let unplaced = node_bounds.is_none_or(|b| {
+                            b.x == 0
+                                && b.y == 0
+                                && node_ref.object_path != "/org/a11y/atspi/accessible/root"
+                                && !node_states_are_window
+                        });
+                        if unplaced {
+                            return Err(ActError::actuation_failed(
+                                "focus",
+                                "the toolkit refused focus and reports no usable geometry for this element, so it cannot be clicked either",
+                            ));
+                        }
+                        let active =
+                            window_is_active(perception, oracle.as_deref(), node_ref).await;
+                        if active != Some(true) {
+                            return Err(ActError::safety_gate(
+                                "focus",
+                                "the application has no active window, so a pointer click would land in another window",
+                            ));
+                        }
+                    }
                     let hid = HidRequest {
                         kind,
                         data,
@@ -1138,41 +1167,12 @@ impl DesktopSession {
         // Only synthesized input cares which window has focus, so only those kinds pay for the
         // window read. Every other kind passes this argument through as "not applicable".
         let window = if kind.is_hid() {
-            match self.perception.top_level_window_active(&node.r#ref).await {
-                Some(false) => self.window_manager_says_active(&node.r#ref).await,
-                other => other,
-            }
+            window_is_active(&self.perception, self.active_window.as_deref(), &node.r#ref).await
         } else {
             Some(true)
         };
         safety_verdict(kind, &node.states, window)
             .map_err(|reason| ActError::safety_gate(&request.handle, reason))
-    }
-
-    /// `Some(false)` stays `Some(false)` unless the application never reports `active` on any of
-    /// its windows and the window manager says the window with this process and title is the
-    /// active one.
-    async fn window_manager_says_active(&self, node: &NodeRef) -> Option<bool> {
-        let Some(oracle) = &self.active_window else {
-            return Some(false);
-        };
-        let Some((title, any_reported)) = self.perception.top_level_window_facts(node).await
-        else {
-            return Some(false);
-        };
-        if any_reported {
-            return Some(false);
-        }
-        let Some(active) = oracle.active_window() else {
-            return Some(false);
-        };
-        let pid = self.perception.connection_pid(&node.bus_name).await;
-        let same_process = matches!((active.pid, pid), (Some(a), Some(b)) if a == b);
-        let same_title = match &active.title {
-            Some(t) => title.is_empty() || *t == title || t.starts_with(&format!("{title} - ")),
-            None => true,
-        };
-        Some(same_process && same_title)
     }
 
     /// The destination of a drag: a handle from the same observation, in scope, showing, and with
@@ -1306,6 +1306,35 @@ pub fn map_perception_error(err: Error) -> ActError {
 /// around after it has been offered.
 pub fn bounds_of(node: &UiNode) -> Option<Bounds> {
     node.bounds
+}
+
+/// Whether `node`'s top-level window is the one input goes to: the accessibility `active` state,
+/// or, only when `Some(false)` and the application never reports `active` on any of its windows,
+/// the window manager's answer (the window with this process and title is the active one).
+async fn window_is_active(
+    perception: &Perception,
+    oracle: Option<&dyn crate::gate::ActiveWindow>,
+    node: &NodeRef,
+) -> Option<bool> {
+    match perception.top_level_window_active(node).await {
+        Some(false) => {}
+        other => return other,
+    }
+    let oracle = oracle?;
+    let (title, any_reported) = perception.top_level_window_facts(node).await?;
+    if any_reported {
+        return Some(false);
+    }
+    let Some(active) = oracle.active_window() else {
+        return Some(false);
+    };
+    let pid = perception.connection_pid(&node.bus_name).await;
+    let same_process = matches!((active.pid, pid), (Some(a), Some(b)) if a == b);
+    let same_title = match &active.title {
+        Some(t) => title.is_empty() || *t == title || t.starts_with(&format!("{title} - ")),
+        None => true,
+    };
+    Some(same_process && same_title)
 }
 
 #[cfg(test)]

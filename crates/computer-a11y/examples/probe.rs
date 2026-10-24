@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 fn dump(n: &UiNode, depth: usize, out: &mut usize) {
     *out += 1;
     println!(
-        "{}{} {:?} {:?}{}",
+        "{}{} {:?} {:?}{} {:?}",
         "  ".repeat(depth),
         n.role,
         n.name,
@@ -40,7 +40,8 @@ fn dump(n: &UiNode, depth: usize, out: &mut usize) {
             " [truncated]"
         } else {
             ""
-        }
+        },
+        n.bounds
     );
     for c in &n.children {
         dump(c, depth + 1, out);
@@ -59,7 +60,12 @@ fn dump_ifaces<'a>(
             Some(a) => a
                 .get_interfaces()
                 .await
-                .map(|s| s.iter().map(|i| format!("{i:?}")).collect::<Vec<_>>().join(","))
+                .map(|s| {
+                    s.iter()
+                        .map(|i| format!("{i:?}"))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                })
                 .unwrap_or_else(|e| format!("error {e}")),
             None => "unreachable".into(),
         };

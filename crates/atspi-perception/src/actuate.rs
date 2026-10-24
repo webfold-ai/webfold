@@ -433,9 +433,24 @@ pub async fn perform(
                     "element does not implement org.a11y.atspi.Component",
                 )
             })?;
-            let accepted = component.grab_focus().await.map_err(|e| {
-                ActError::actuation_failed("focus", format!("grab_focus failed: {e}"))
-            })?;
+            // GTK 4 answers `NotSupported` and some toolkits refuse: where a pointer is available,
+            // a click on the element is how a person would focus it.
+            let accepted = match component.grab_focus().await {
+                Ok(true) => true,
+                Ok(false) if uinput_available => {
+                    return Ok(Actuation::NeedsUinput { kind, data: None });
+                }
+                Err(e) if uinput_available && !crate::tree::is_unresponsive(&e) => {
+                    return Ok(Actuation::NeedsUinput { kind, data: None });
+                }
+                Ok(false) => false,
+                Err(e) => {
+                    return Err(ActError::actuation_failed(
+                        "focus",
+                        format!("grab_focus failed: {e}"),
+                    ));
+                }
+            };
             if !accepted {
                 return Err(ActError::actuation_failed(
                     "focus",

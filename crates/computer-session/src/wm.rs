@@ -149,12 +149,15 @@ impl<B: ComputerBackend> ComputerBackend for WmBackend<B> {
         );
         // On any failure below `inst` is dropped, which destroys the desktop it holds.
         inst.exec(&wm)?;
-        let addr = inst
-            .x11_addr()
-            .ok_or_else(|| BackendError::Failed("window manager: the Computer has no X display".into()))?;
+        let addr = inst.x11_addr().ok_or_else(|| {
+            BackendError::Failed("window manager: the Computer has no X display".into())
+        })?;
         let end = Instant::now() + self.cfg.ready_timeout;
         loop {
-            if addr.has_root_property("_NET_SUPPORTING_WM_CHECK").unwrap_or(false) {
+            if addr
+                .has_root_property("_NET_SUPPORTING_WM_CHECK")
+                .unwrap_or(false)
+            {
                 return Ok(inst);
             }
             if Instant::now() >= end {

@@ -79,7 +79,7 @@ const REGISTRY_BUS: &str = "org.a11y.atspi.Registry";
 
 /// True when `e` says the other end is not answering (a timeout, a dead connection, no reply), as
 /// opposed to answering "no such object" or "no such interface", which are ordinary tree shape.
-fn is_unresponsive(e: &zbus::Error) -> bool {
+pub(crate) fn is_unresponsive(e: &zbus::Error) -> bool {
     use zbus::fdo::Error as Fdo;
     match e {
         zbus::Error::InputOutput(_) => true,
@@ -416,10 +416,7 @@ impl Perception {
             let (bus_name, object_path) = ref_parts(&parent)?;
             if object_path == APPLICATION_ROOT {
                 let name = proxy.name().await.unwrap_or_default();
-                let root = self
-                    .accessible_at(&bus_name, APPLICATION_ROOT)
-                    .await
-                    .ok()?;
+                let root = self.accessible_at(&bus_name, APPLICATION_ROOT).await.ok()?;
                 let mut any_active = false;
                 for sibling in root.get_children().await.ok()? {
                     let Some((b, p)) = ref_parts(&sibling) else {

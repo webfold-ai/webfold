@@ -83,8 +83,16 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
     let app = stack.start_toolkit(&c, tk, "tkapp", 0);
     let name = app_name(tk, "tkapp");
     let roles = tk.roles();
-    let depth = if matches!(tk, Toolkit::Chromium | Toolkit::Electron) { 30 } else { 8 };
-    let mut s = session_depth(&c, &name, true, METHOD_TIMEOUT, depth).await;
+    let depth = if matches!(tk, Toolkit::Chromium | Toolkit::Electron) {
+        30
+    } else {
+        8
+    };
+    let mut s = session_depth(&c, &name, true, METHOD_TIMEOUT, depth)
+        .await
+        .with_active_window(std::sync::Arc::new(
+            computer_session::a11y::X11ActiveWindow::new(c.x11_addr().unwrap()),
+        ));
     let mut bridge = xtest_bridge(&c);
 
     // 1. Tree snapshot.
@@ -126,7 +134,10 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
     );
 
     // 2. Find by role and name.
-    let found = p.find_by_name("Press Me", Some(roles.button)).await.unwrap();
+    let found = p
+        .find_by_name("Press Me", Some(roles.button))
+        .await
+        .unwrap();
     rep.check(
         "find by role and name",
         found.len() == 1,
@@ -146,7 +157,11 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
             rep.check(
                 "default action (click)",
                 ok,
-                format!("{}; app state {:?}", resp.effect.mechanism, app.state()["clicks"]),
+                format!(
+                    "{}; app state {:?}",
+                    resp.effect.mechanism,
+                    app.state()["clicks"]
+                ),
             );
             resp.observation
         }
@@ -158,13 +173,20 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
 
     // 4. Check box and slider through their own interfaces. GTK 4 gives a check button an Action
     //    interface with no actions, so there the keyboard is the way: focus it and press space.
+    let gtk4 = tk == Toolkit::Gtk4;
     let has_perform = obs.actions.iter().any(|a| {
         a.kind == ActionKind::Perform && a.role == roles.check && a.label == "Enable feature"
     });
     let obs = if has_perform {
         match s
             .act(
-                &request(&obs, ActionKind::Perform, roles.check, "Enable feature", None),
+                &request(
+                    &obs,
+                    ActionKind::Perform,
+                    roles.check,
+                    "Enable feature",
+                    None,
+                ),
                 None,
             )
             .await
@@ -182,6 +204,23 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
                 s.observe().await.unwrap()
             }
         }
+    } else if gtk4 {
+        // GTK 4 gives the check button no actions and reports no widget positions, so neither the
+        // accessibility tree nor a pointer can reach it: Focus must be refused, saying why.
+        match s
+            .act(
+                &request(&obs, ActionKind::Focus, roles.check, "Enable feature", None),
+                Some(&mut bridge),
+            )
+            .await
+        {
+            Err(e) if format!("{e:?}").contains("no usable geometry") => rep.ok(
+                "check box (GTK 4 limit)",
+                "no Action and no widget geometry: Focus is refused with that reason",
+            ),
+            other => rep.fail("check box (GTK 4 limit)", format!("{other:?}")),
+        }
+        obs
     } else {
         let mut o = obs;
         let mut failed = None;
@@ -258,14 +297,24 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
             rep.check("focus", focused, "the entry reports `focused` after Focus");
             resp.observation
         }
+        Err(e) if gtk4 && format!("{e:?}").contains("no usable geometry") => {
+            rep.ok(
+                "focus (GTK 4 limit)",
+                "grab_focus is NotSupported and widgets report no position: refused with that reason",
+            );
+            s.observe().await.unwrap()
+        }
         Err(e) => {
             rep.fail("focus", format!("{e:?}"));
             s.observe().await.unwrap()
         }
     };
     let mut obs = obs;
-    let mut typed_ok = true;
+    let mut typed_ok = !gtk4;
     for k in ["a", "b", "c"] {
+        if gtk4 {
+            break;
+        }
         match s
             .act(
                 &request(
@@ -283,7 +332,6 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
             Err(e) => {
                 rep.fail("text via XTEST", format!("key {k}: {e:?}"));
                 typed_ok = false;
-                obs = s.observe().await.unwrap();
                 break;
             }
         }
@@ -296,40 +344,55 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
         );
     }
 
-    // 6. Text through EditableText; the tree reports what the application holds.
-    match s
-        .act(
-            &request(
-                &obs,
-                ActionKind::Fill,
-                roles.entry,
-                "Name field",
-                Some(json!({"text": "hello"})),
-            ),
-            None,
-        )
-        .await
-    {
-        Ok(resp) => {
-            let held = app.wait_state(Duration::from_secs(5), |v| v["entry"] == "hello");
-            let after = s.observe().await.unwrap();
-            let seen = after
-                .actions
-                .iter()
-                .find(|a| a.kind == ActionKind::Fill && a.label == "Name field")
-                .and_then(|a| a.value.clone());
-            rep.check(
-                "text via EditableText",
-                held && seen.as_deref() == Some("hello"),
-                format!(
-                    "{}; application {:?}; tree {:?}",
-                    resp.effect.mechanism,
-                    app.state()["entry"],
-                    seen
+    // 6. Text through EditableText; the tree reports what the application holds. A toolkit whose
+    //    entry has no EditableText (Chromium and Electron expose a Text-only entry) is typed
+    //    into through XTEST above, which is the supported path there.
+    let obs = s.observe().await.unwrap();
+    let has_fill = obs
+        .actions
+        .iter()
+        .any(|a| a.kind == ActionKind::Fill && a.label == "Name field" && a.supported);
+    if !has_fill {
+        rep.check(
+            "text via EditableText",
+            matches!(tk, Toolkit::Chromium | Toolkit::Electron),
+            "no EditableText on this toolkit's entry; XTEST typing above is the path",
+        );
+    } else {
+        match s
+            .act(
+                &request(
+                    &obs,
+                    ActionKind::Fill,
+                    roles.entry,
+                    "Name field",
+                    Some(json!({"text": "hello"})),
                 ),
-            );
+                None,
+            )
+            .await
+        {
+            Ok(resp) => {
+                let held = app.wait_state(Duration::from_secs(5), |v| v["entry"] == "hello");
+                let after = s.observe().await.unwrap();
+                let seen = after
+                    .actions
+                    .iter()
+                    .find(|a| a.kind == ActionKind::Fill && a.label == "Name field")
+                    .and_then(|a| a.value.clone());
+                rep.check(
+                    "text via EditableText",
+                    held && seen.as_deref() == Some("hello"),
+                    format!(
+                        "{}; application {:?}; tree {:?}",
+                        resp.effect.mechanism,
+                        app.state()["entry"],
+                        seen
+                    ),
+                );
+            }
+            Err(e) => rep.fail("text via EditableText", format!("{e:?}")),
         }
-        Err(e) => rep.fail("text via EditableText", format!("{e:?}")),
     }
 
     // 7. Stability: the button keeps its address and its old handle re-resolves after the

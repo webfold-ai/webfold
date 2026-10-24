@@ -141,7 +141,7 @@ impl DisplayAddr {
             .reply()
             .map_err(|e| X11Error::Setup(format!("intern {name}: {e}")))?
             .atom;
-        if u32::from(atom) == 0 {
+        if atom == 0 {
             return Ok(false);
         }
         let reply = conn

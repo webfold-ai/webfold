@@ -70,7 +70,9 @@ pub fn chromium_binary() -> Option<PathBuf> {
 pub fn electron_binary() -> Option<PathBuf> {
     let p = std::env::var("ELECTRON_BIN")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("/home/user/electron-lab/node_modules/electron/dist/electron"));
+        .unwrap_or_else(|_| {
+            PathBuf::from("/home/user/electron-lab/node_modules/electron/dist/electron")
+        });
     p.is_file().then_some(p)
 }
 
@@ -110,7 +112,9 @@ impl Toolkit {
         match self {
             Toolkit::Gtk3 => Ok(()),
             Toolkit::Gtk4 => {
-                if module_ok("import gi; gi.require_version('Gtk','4.0'); from gi.repository import Gtk") {
+                if module_ok(
+                    "import gi; gi.require_version('Gtk','4.0'); from gi.repository import Gtk",
+                ) {
                     Ok(())
                 } else {
                     missing("python3-gi, gir1.2-gtk-4.0")
@@ -130,9 +134,9 @@ impl Toolkit {
                     missing("python3-pyqt6")
                 }
             }
-            Toolkit::Chromium => chromium_binary()
-                .map(|_| ())
-                .ok_or_else(|| "Chromium is not installed (/opt/pw-browsers or CHROMIUM_BIN)".into()),
+            Toolkit::Chromium => chromium_binary().map(|_| ()).ok_or_else(|| {
+                "Chromium is not installed (/opt/pw-browsers or CHROMIUM_BIN)".into()
+            }),
             Toolkit::Electron => electron_binary()
                 .map(|_| ())
                 .ok_or_else(|| "Electron is not installed (ELECTRON_BIN)".into()),
@@ -219,7 +223,8 @@ impl Beacon {
                                 *st.lock().unwrap() = v;
                             }
                         }
-                        let _ = conn.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
+                        let _ =
+                            conn.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n");
                     }
                     Err(_) => std::thread::sleep(Duration::from_millis(10)),
                 }
@@ -259,7 +264,11 @@ impl Stack {
         let mut w = match tk {
             Toolkit::Gtk3 => {
                 let script = copy(&fixtures.join("a11y_fixture.py"), "a11y_fixture.py");
-                let mut a = vec![script.to_str().unwrap().to_string(), "--name".into(), name.into()];
+                let mut a = vec![
+                    script.to_str().unwrap().to_string(),
+                    "--name".into(),
+                    name.into(),
+                ];
                 a.extend(["--state".into(), state.to_str().unwrap().into()]);
                 if rows > 0 {
                     a.extend(["--rows".into(), rows.to_string()]);
@@ -269,7 +278,11 @@ impl Stack {
             }
             Toolkit::Gtk4 => {
                 let script = copy(&fixtures.join("gtk4_fixture.py"), "gtk4_fixture.py");
-                let mut a = vec![script.to_str().unwrap().to_string(), "--name".into(), name.into()];
+                let mut a = vec![
+                    script.to_str().unwrap().to_string(),
+                    "--name".into(),
+                    name.into(),
+                ];
                 a.extend(["--state".into(), state.to_str().unwrap().into()]);
                 if rows > 0 {
                     a.extend(["--rows".into(), rows.to_string()]);
