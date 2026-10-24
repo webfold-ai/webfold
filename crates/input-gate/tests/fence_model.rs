@@ -180,8 +180,10 @@ fn three_hundred_random_sequences_never_break_the_device_protocol_or_outlive_a_g
 #[test]
 fn a_swipe_cut_by_a_takeover_ends_in_cancel_and_the_tail_is_dropped() {
     let mut fence = TouchFence::new();
-    let mut dev = Device::default();
-    dev.now_epoch = 7;
+    let mut dev = Device {
+        now_epoch: 7,
+        ..Device::default()
+    };
     let h = Holder::Agent;
     let p = |ph, x| Pointer::new(0, x, 0.5, ph);
     fence

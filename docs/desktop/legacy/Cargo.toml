@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/input-gate",
+    "crates/computer-mobile-core",
     "crates/atspi-perception",
     "crates/atspi-controls",
     "crates/uinput-action",
@@ -53,6 +54,7 @@ uinput-action = { path = "crates/uinput-action" }
 wayland-action = { path = "crates/wayland-action" }
 x11-action = { path = "crates/x11-action" }
 input-gate = { path = "crates/input-gate" }
+computer-mobile-core = { path = "crates/computer-mobile-core" }
 
 [profile.release]
 lto = "thin"

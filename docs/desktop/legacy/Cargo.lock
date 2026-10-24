@@ -526,6 +526,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "computer-mobile-core"
+version = "0.1.0"
+dependencies = [
+ "input-gate",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "computer-oci"
 version = "0.1.0"
 dependencies = [
