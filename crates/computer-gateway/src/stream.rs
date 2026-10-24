@@ -249,7 +249,7 @@ async fn bridge(
         })
     };
 
-    let mut buf = vec![0u8; 32 * 1024];
+    let mut buf = vec![0u8; 128 * 1024];
     let mut tick = tokio::time::interval(Duration::from_millis(cfg.reauth_interval_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let idle = Duration::from_millis(cfg.stream_idle_timeout_ms);

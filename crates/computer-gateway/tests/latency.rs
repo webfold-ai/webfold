@@ -228,6 +228,10 @@ impl Human {
         Human { tx, _keep: keep }
     }
 
+    async fn send_raw(&mut self, m: Vec<u8>) {
+        self.tx.send(Message::Binary(m)).await.unwrap();
+    }
+
     async fn key(&mut self, down: bool, keysym: u32) {
         let mut m = vec![4, u8::from(down), 0, 0];
         m.extend(keysym.to_be_bytes());
@@ -1003,6 +1007,88 @@ async fn table_draws_to_pixels() {
     guard("16x16 draw", &s, GUARD_P50_MS, GUARD_P99_MS);
     let s = draw(300, 200, &[16, 0], samples()).await;
     guard("300x200 draw", &s, GUARD_P50_MS, GUARD_P99_MS);
+}
+
+/// A viewer that waits for a change that never comes must cost next to nothing: the connection
+/// sleeps on the X socket instead of polling.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement; run with --ignored"]
+async fn table_idle_viewer_cpu() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    header("one viewer with a request pending and a static screen, 4 s");
+    let (f, id, view) = start().await;
+    let mut c = framing_client(&f, &id, &view).await;
+    c.set_encodings(&[16, 0]).await;
+    c.request(false, 640, 480).await;
+    let _ = c.update().await;
+    c.request(true, 640, 480).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let me = std::process::id();
+    let c0 = cpu_ticks(me);
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let ms = c1_minus(cpu_ticks(me), c0) * 10.0 / 4.0;
+    eprintln!(
+        "   process CPU while idle: {ms:.1} ms per second (gateway, one viewer, probe workload)"
+    );
+    assert!(
+        ms < 40.0,
+        "an idle viewer costs {ms:.1} ms of CPU per second"
+    );
+}
+
+fn c1_minus(a: u64, b: u64) -> f64 {
+    a.saturating_sub(b) as f64
+}
+
+/// What one input event costs the gateway end to end (parse, gate, audit counters, XTEST).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement; run with --ignored"]
+async fn table_input_event_cost() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    header("cost of one pointer event through the gate (rate limit raised so none are dropped)");
+    let f = Fixture::start_with(|c| {
+        c.rate_input = computer_gateway::config::Bucket {
+            per_second: 1.0e6,
+            burst: 1.0e6,
+        };
+    })
+    .await;
+    let id = f.create_probe().await;
+    let ctl = take_over(&f, &id).await;
+    let mut human = Human::connect(&f, &id, &ctl).await;
+    let n = 4000u64;
+    let computer = f.computer(&id);
+    let before = computer
+        .metrics()
+        .human_input_accepted
+        .load(std::sync::atomic::Ordering::Relaxed);
+    let t0 = Instant::now();
+    for i in 0..n {
+        let mut m = vec![5, 0];
+        m.extend(((i % 600) as u16).to_be_bytes());
+        m.extend(((i % 400) as u16).to_be_bytes());
+        human.send_raw(m).await;
+    }
+    loop {
+        let got = computer
+            .metrics()
+            .human_input_accepted
+            .load(std::sync::atomic::Ordering::Relaxed)
+            - before;
+        if got >= n {
+            break;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(20),
+            "only {got} of {n} arrived"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let per = t0.elapsed().as_secs_f64() * 1e6 / n as f64;
+    eprintln!(
+        "   {n} pointer events in {:.1} ms: {per:.1} microseconds each",
+        ms(t0.elapsed())
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
