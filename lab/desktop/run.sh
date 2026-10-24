@@ -11,7 +11,7 @@
 #   --leaf             v2 only: test runs in a leaf cgroup beside an empty delegated one
 #   --env K=V          exported to the test (repeatable; no spaces)
 #   --nic              attach one virtio-net NIC
-#   --smp N  --mem MB  guest CPUs (default 2) and memory (default 768)
+#   --smp N  --mem MB  guest CPUs (default 2) and memory (default 768; 1536 for cgroup and compat)
 #   --timeout S        wall-clock limit for the whole boot+test (default 900)
 #   --initrd FILE      default $LAB_WORK/initramfs/tests.cpio.gz
 #   --tag NAME         suffix for the output directory (so variants do not overwrite each other)
@@ -27,7 +27,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 
-kargs="" cgroup=v2 leaf=0 nic=0 smp=2 mem=768 tmo=900 initrd="" tag="" quiet=0 verbose=0 envs=() pos=() script=""
+kargs="" cgroup=v2 leaf=0 nic=0 smp=2 mem="" tmo=900 initrd="" tag="" quiet=0 verbose=0 envs=() pos=() script=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --kargs) kargs=$2; shift 2 ;;
@@ -50,10 +50,12 @@ done
 if [ -n "$script" ] && [ ${#pos[@]} -eq 1 ]; then pos+=(adhoc); fi
 [ ${#pos[@]} -eq 2 ] || { sed -n '2,24p' "$0" >&2; exit 125; }
 sel=${pos[0]}; test=${pos[1]}
+# The cgroup tests' memory hog is a 300 MB shell variable (about twice that in the shell's buffers).
+if [ -z "$mem" ]; then case "$test" in cgroup|compat) mem=1536 ;; *) mem=768 ;; esac; fi
 command -v qemu-system-x86_64 >/dev/null || { say "qemu-system-x86_64 not installed"; exit 125; }
-vmlinuz=$(resolve_kernel "$sel") || { say "no kernel matches '$sel' (run lab/setup.sh)"; exit 125; }
+vmlinuz=$(resolve_kernel "$sel") || { say "no kernel matches '$sel' (run lab/fetch.sh and lab/mkinitramfs.sh)"; exit 125; }
 : "${initrd:=$LAB_WORK/initramfs/tests.cpio.gz}"
-[ -f "$initrd" ] || { say "no initramfs at $initrd (run lab/setup.sh)"; exit 125; }
+[ -f "$initrd" ] || { say "no initramfs at $initrd (run lab/fetch.sh and lab/mkinitramfs.sh)"; exit 125; }
 
 kname=$(kernel_name "$vmlinuz"); [ -f "$vmlinuz" ] && [ "$kname" != "." ] || kname=custom
 od=$LAB_WORK/out/$kname/$test${tag:+.$tag}

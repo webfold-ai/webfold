@@ -62,7 +62,7 @@ if [ "$CGMODE" = v2 ]; then
   cd /
 fi
 # Everything is 10-50x slower under software emulation; the tests' waits scale with this.
-: "${COMPUTERS_TEST_TIME_FACTOR:=6}"; export COMPUTERS_TEST_TIME_FACTOR
+: "${COMPUTERS_TEST_TIME_FACTOR:=15}"; export COMPUTERS_TEST_TIME_FACTOR
 
 echo "LAB-BEGIN: kernel=$(uname -r) test=$TEST cgroup=$CGMODE leaf=$LEAF"
 if [ -x "/lab/tests/$TEST.sh" ]; then
