@@ -397,6 +397,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "wayland-action",
  "x11-action",
  "x11rb",
 ]

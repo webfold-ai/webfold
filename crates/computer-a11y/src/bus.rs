@@ -359,6 +359,12 @@ impl A11yBus {
         // 3. Start and confirm the registry. Activation is the supported way to start it.
         self.activate_registry(cfg, deadline)?;
 
+        // 4. The launcher owns org.a11y.Bus on the session bus only a moment after the accessibility
+        //    bus socket exists. Toolkits that look the address up through the session bus ask once at
+        //    start-up, so the Computer is not handed out before the name is owned. (This does not cure
+        //    Qt 5 on Wayland, which still misses the bus about half of the time; see docs.)
+        self.wait_session_name(cfg, "org.a11y.Bus", deadline)?;
+
         // Defence in depth: the directory is 0700 already.
         for s in [session_sock, a11y_sock] {
             let _ = fs::set_permissions(s, fs::Permissions::from_mode(0o600));
@@ -454,6 +460,45 @@ impl A11yBus {
                 )));
             }
             std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn wait_session_name(
+        &mut self,
+        cfg: &A11yConfig,
+        name: &str,
+        deadline: Instant,
+    ) -> Result<(), A11yError> {
+        loop {
+            let out = Command::new(&cfg.dbus_send)
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .arg(format!("--bus={}", self.session_address))
+                .arg("--print-reply")
+                .arg("--dest=org.freedesktop.DBus")
+                .arg("/org/freedesktop/DBus")
+                .arg("org.freedesktop.DBus.NameHasOwner")
+                .arg(format!("string:{name}"))
+                .stdin(Stdio::null())
+                .output();
+            let last = match out {
+                Ok(o) if o.status.success() => {
+                    let text = String::from_utf8_lossy(&o.stdout).into_owned();
+                    if text.contains("boolean true") {
+                        return Ok(());
+                    }
+                    text.trim().to_string()
+                }
+                Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
+                Err(e) => e.to_string(),
+            };
+            if Instant::now() >= deadline {
+                return Err(A11yError::Start(format!(
+                    "{name} was not registered on the session bus ({last}): {}",
+                    self.log_tail()
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 
