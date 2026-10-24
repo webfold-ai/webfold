@@ -125,6 +125,9 @@ impl<B: Phased + Send + Sync + 'static> ComputerBackend for Timed<B> {
     fn name(&self) -> &'static str {
         "timed"
     }
+    fn supports_pool(&self) -> bool {
+        true
+    }
     fn create(
         &self,
         id: &ComputerId,

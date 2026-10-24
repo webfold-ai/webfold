@@ -76,6 +76,122 @@ workload can read. The agent also accepts only vsock peers with context id 2 (th
 most 1 MiB; the host splits a larger one into bands and checks each reply carries exactly the requested
 rectangle and `w·h·4` bytes. Damage rectangles from the guest are clamped to the screen.
 
+## Snapshot restore: the fast path, and the pool of this tier
+
+Booting a kernel is the slow part of this tier. With `MicroVmConfig.snapshot_dir` set (Firecracker
+driver only, no network device), a Computer is **restored** from a snapshot of an already-booted guest
+instead of booting one. This is the only way this tier is pooled: a pool member is a restored guest
+that has been re-keyed, never a booted guest left idle (`ComputerBackend::create_pooled` refuses
+otherwise, and `supports_pool()` is false without a snapshot directory).
+
+> **Restore time is NOT measured.** No guest has been booted or restored in this environment (no
+> `/dev/kvm`). Everything below is tested against the real Firecracker v1.17.0 binary only as far as a
+> host without KVM lets it go, and against the fake VMM. `tests/real_vmm.rs`
+> (`a_real_guest_is_restored_from_a_snapshot_...`) is written and prints the numbers on a KVM host;
+> it has **not run**.
+
+### The template
+
+`prepare_template(spec)` (called lazily by the first pooled request, or by the operator) builds one
+template per **class**: screen size, resources, image files (path, size, mtime), the Firecracker binary
+(path, size, mtime), agent port, user. Any change makes a new class; an old template is never reused for
+it. Building a template: boot one guest as usual, send it `Park`, pause it, write a full snapshot, move
+the two files into `snapshot_dir/<class>/`, destroy the guest. The booted guest does not outlive the
+snapshot.
+
+| file | mode | holds |
+|---|---|---|
+| `snap.state`, `snap.mem` | `0400`, owned by the jail user when jailed | the VMM state and the guest's memory **including the parked session key** |
+| `meta.json` | `0600` | class, VMM identity, the parked key (hex) |
+| `tplvm/cfg.img` (unjailed only) | `0400` | the configuration drive the snapshot names, with the key zeroed |
+
+`snapshot_dir` is created `0700`. Anyone who can read it can read the parked key; see "What the parked
+key is worth" below.
+
+### Restoring, in order
+
+1. `MicroVmBackend::create` uses a template if one already exists (a tenant's request never builds
+   one) and otherwise boots as before. `create_pooled` builds the template if needed and only restores.
+2. A fresh Firecracker process (jailed as usual) gets the snapshot files hard-linked in read-only, a
+   **key-less** `cfg.img` at the path the snapshot recorded, and the same rootfs. No kernel is staged.
+3. `PUT /snapshot/load` is the **first and only** configuration request (the real server refuses a load
+   after any boot-specific resource: probed). It names the memory with the `File` backend (mapped
+   privately, so many restores share one file), `resume_vm: false`, and a `vsock_override` for this
+   Computer's socket. A failed load makes the real Firecracker **exit**; the driver treats it as dead and
+   cleans up.
+4. `GET /vm/config` is read back and checked exactly as for a boot (two read-only drives, no NIC, no
+   balloon, no metadata service, no pmem), `GET /` must say `Paused`, then `PATCH /vm {Resumed}`.
+5. The guest is **parked**: it answers only the `Restore` role. The host connects with the parked key and
+   sends `Rekey`; the guest replies with a proof under the new key; the host checks it and from then on
+   uses the new key for everything. Only after that is the Computer an ordinary one (heartbeat, frames,
+   input, `Exec`).
+
+### The re-key
+
+New messages (protocol version unchanged; an old agent answers `NotAllowed`): `Park`, `ParkOk`, `Rekey`,
+`RekeyOk`, and the role `Restore`.
+
+```text
+template:  host --Control--> Park        guest: refuses if any workload has ever run or if it was
+                                         re-keyed before; closes every other connection; from now on
+                                         answers only the Restore role
+restore:   host --Restore--> Hello/Auth under the PARKED key K0 (mutual HMAC as always)
+           host --> Rekey { nonce N (fresh, host-chosen),
+                            sealed = K1 xor HMAC(K0, "pad" || N),
+                            mac    = HMAC(K0, "mac" || N || sealed) }
+           guest: under one lock, checks parked + no workload ever + mac; K := K1; phase := Live
+           guest --> RekeyOk { mac = HMAC(K1, "ok" || N) }       host verifies it holds K1
+```
+
+* **Exactly once.** The guest leaves the parked phase in the same critical section that checks the MAC;
+  afterwards the `Restore` role is not answered under any key, and a re-keyed guest cannot be parked
+  again. A second `Rekey`, or a replay of the first, finds a live guest.
+* **Only before any workload.** `Park` is refused after a workload has run; `Rekey` re-checks. `Exec`
+  needs the `Control` role, which a parked guest does not answer, so nothing can be attached between
+  restore and re-key.
+* **The old key is refused.** While parked, only `Restore` is answered. After the re-key, a handshake
+  that began under K0 and finishes later is refused too (the key is re-read at `Auth`). Tested for every
+  role.
+* **K1 never exists in the snapshot**, the config drive of a restored guest, or the kernel command line;
+  the host generates it per restore and the guest's own randomness is not involved.
+* **Nothing is authenticated under a shared key for long.** `Park` closes the template's connections.
+
+What these protect, and what they do not:
+
+* **What the parked key is worth.** K0 is in `snap.mem` and in `meta.json`, and in every restored guest's
+  memory until the re-key. It lets a party that can open the guest's vsock (only the host) re-key a
+  **parked** guest once. It is worth nothing against a live guest. The files are `0400` for the VMM user
+  and `0600`; they are as sensitive as the gateway's own state.
+* **Randomness and time.** Guests restored from one snapshot start with the same kernel RNG state and a
+  stale clock unless the guest kernel reseeds on resume (VMGenID, where the guest kernel and the Firecracker release support it: not checked here). The image
+  must be checked for it. The session key does not depend on
+  it (the host chooses K1); the handshake nonces the agent draws and anything a workload derives from
+  `/dev/urandom` in the first moments do.
+* **Memory sharing.** Restores map one memory file privately; the pages are copy-on-write per VM. This is
+  how the `File` backend is documented to behave, not something observed here.
+
+### Pool members, by restore only
+
+`ComputerManager::with_pool` on this backend creates members with `create_pooled`. A member's
+`claim_check` asks the guest for `Status`: alive, display up, **no workload ever**. (The host cannot
+look at the guest's display, but nothing except the agent can reach it, and the agent starts nothing by
+itself.) A claim then binds a new id, a new audit trail and fresh tokens exactly as for the other tiers.
+A member that fails its check is destroyed. If the VMM cannot load the snapshot (a file is gone, the
+binary changed) the template is deleted and the next pooled request rebuilds it, once; a failed re-key is
+reported and does not delete anything.
+
+### Verified, and against what
+
+| claim | evidence |
+|---|---|
+| the request bodies (`/snapshot/load`, `/snapshot/create`, `PATCH /vm`) are accepted by v1.17.0 | **real binary**: 23 probes plus the driver's own restore request, compared with the fake by status and kind of refusal (`real_binaries.rs`); the real server reads the state file and refuses a non-snapshot ("Load snapshot error", bitcode) |
+| a load after any boot-specific resource is refused; a failed load ends the process | **real binary**, three failing loads |
+| the real server's `snapshot_load` field list includes `clock_realtime` and `huge_pages` (shown in its unknown-field error) | **real binary** for the list only; a successful load with those fields was not sent (the probe configured a boot resource first), so their behaviour is unverified. The fake accepts both |
+| pause, create and resume of a **running** guest | **not verifiable here** (needs KVM). The fake refuses a pause of a paused guest and a resume of a running one, and a create of an unpaused guest, so the driver cannot come to rely on an answer nobody checked |
+| park / re-key / old-key-refused | real agent, real Xvfb, raw clients (`tests/rekey.rs`, 9 tests); ten hand-made mutations of the agent: nine caught, one is redundant by design (the phase check inside the re-key repeats the role gate) |
+| template, restore, pool of restored members, failure paths leaving nothing | real agent and Xvfb behind the fake VMM (`tests/restore.rs`, 12 tests). The fake's "memory" is the guest configuration and a `parked` flag; it restarts the agent in the parked state, which stands in for restored memory |
+| the guest's kernel, devices, vmgenid, restore time | **not run** |
+
 ## Containment of the VMM
 
 | control | status |
@@ -176,8 +292,9 @@ Firecracker v1.17.0, jailer v1.17.0 and cloud-hypervisor v54.0 were downloaded a
 3. Kata and cloud-hypervisor were not run at all past argument parsing.
 4. cgroup v2 against a real hierarchy; `cgroup.kill`.
 5. Tap mode application, guest address configuration, an egress proxy.
-6. Snapshots, memory ballooning, a console, metrics and a logger sink are deliberately absent (the
-   read-back refuses a logger/balloon/metadata service).
+6. Memory ballooning, a console, metrics and a logger sink are deliberately absent (the read-back
+   refuses a logger/balloon/metadata service). Snapshot restore exists but has never restored a real
+   guest, and its time is not measured (see "Snapshot restore").
 7. A guest-to-host call (guest-initiated vsock) does not exist: the host never listens on a vsock.
 8. One Computer's frame and input channels share the host CPU of the gateway; nothing meters them.
 
