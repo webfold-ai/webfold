@@ -26,6 +26,8 @@ pub struct Leaf {
     pub chain: Vec<CertificateDer<'static>>,
     pub key: PrivateKeyDer<'static>,
     pub cert_der: Vec<u8>,
+    pub cert_pem: String,
+    pub key_pem: String,
 }
 
 pub fn ca(name: &str) -> Ca {
@@ -58,6 +60,8 @@ pub fn leaf(ca: &Ca, names: &[&str], start_days: i64, end_days: i64) -> Leaf {
         cert_der: cert.der().to_vec(),
         chain: vec![cert.der().clone()],
         key: PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+        cert_pem: cert.pem(),
+        key_pem: key.serialize_pem(),
     }
 }
 
@@ -76,6 +80,8 @@ pub fn self_signed(names: &[&str]) -> (Leaf, String) {
             cert_der: cert.der().to_vec(),
             chain: vec![cert.der().clone()],
             key: PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+            cert_pem: cert.pem(),
+            key_pem: key.serialize_pem(),
         },
         cert.pem(),
     )

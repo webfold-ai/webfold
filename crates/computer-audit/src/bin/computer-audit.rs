@@ -4,10 +4,12 @@
 //! computer-audit verify <log> <anchors> (--pubkey <KEY|@FILE|FILE> ... | --trust FILE)
 //!                       [--witness FILE] [--require-sealed] [--max-unanchored N]
 //!                       [--computer ID] [--json]
-//! computer-audit keygen <private-key-file> [--name NAME]
-//! computer-audit pubkey <private-key-file>
-//! computer-audit rotate <old-private-key-file> --new <KEY|@FILE|FILE> --effective MS
+//! computer-audit keygen (<private-key-file> | KLEIS) [--name NAME]
+//! computer-audit pubkey (<private-key-file> | KLEIS)
+//! computer-audit rotate (<old-private-key-file> | KLEIS) --new <KEY|@FILE|FILE> --effective MS
 //!                       [--grace MS] [--seq N] [--trust FILE]
+//!
+//! KLEIS = --kleis URL --kleis-token-file FILE --kleis-path PATH   (the key lives in kleis)
 //! computer-audit trust <trust-list.json>
 //! ```
 //!
@@ -29,8 +31,9 @@
 #![forbid(unsafe_code)]
 
 use computer_audit::{
-    verify_files, FailureClass, FileKeyProvider, FileVerifyError, KeyProvider, RotationNote,
-    SoftKey, TrustSet, VerifierKey, VerifyError, VerifyOptions, Witness, DEFAULT_KEY_NAME,
+    verify_files, AutoHttp, FailureClass, FileKeyProvider, FileVerifyError, KeyProvider, KleisHttp,
+    KleisKeyProvider, KleisLocation, PlainHttp, RotationNote, SoftKey, TlsHttp, TlsOptions,
+    TrustSet, VerifierKey, VerifyError, VerifyOptions, Witness, DEFAULT_KEY_NAME,
 };
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,9 +42,10 @@ use std::process::ExitCode;
 const USAGE: &str = "usage:
   computer-audit verify <log> <anchors> (--pubkey <KEY|@FILE|FILE> [--pubkey ...] | --trust FILE)
                         [--witness FILE] [--require-sealed] [--max-unanchored N] [--computer ID] [--json]
-  computer-audit keygen <private-key-file> [--name NAME]
-  computer-audit pubkey <private-key-file>
-  computer-audit rotate <old-private-key-file> --new <KEY|@FILE|FILE> --effective MS [--grace MS] [--seq N] [--trust FILE]
+  computer-audit keygen (<private-key-file> | KLEIS) [--name NAME]
+  computer-audit pubkey (<private-key-file> | KLEIS)
+  computer-audit rotate (<old-private-key-file> | KLEIS) --new <KEY|@FILE|FILE> --effective MS [--grace MS] [--seq N] [--trust FILE]
+    KLEIS = --kleis URL --kleis-token-file FILE --kleis-path PATH   (the key is a secret in kleis, not a file)
   computer-audit trust <trust-list.json>";
 
 fn usage(msg: &str) -> ExitCode {
@@ -226,7 +230,86 @@ fn verify(args: &[String]) -> ExitCode {
     }
 }
 
+/// `--kleis URL --kleis-token-file FILE --kleis-path PATH`, picked out of `args`; the rest are
+/// returned in order.
+fn take_kleis(args: &[String]) -> Result<(Option<KleisLocation>, Vec<String>), String> {
+    let (mut url, mut tok, mut path) = (None, None, None);
+    let mut rest = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--kleis" => url = it.next().cloned(),
+            "--kleis-token-file" => tok = it.next().cloned(),
+            "--kleis-path" => path = it.next().cloned(),
+            _ => rest.push(a.clone()),
+        }
+    }
+    match (url, tok, path) {
+        (None, None, None) => Ok((None, rest)),
+        (Some(url), Some(tok), Some(path)) => Ok((
+            Some(KleisLocation {
+                url,
+                token_file: PathBuf::from(tok),
+                path,
+            }),
+            rest,
+        )),
+        _ => Err("--kleis, --kleis-token-file and --kleis-path go together".into()),
+    }
+}
+
+fn kleis_transport(loc: &KleisLocation) -> Result<Box<AutoHttp>, String> {
+    let tls = if loc.url.starts_with("https://") {
+        Some(TlsHttp::new(TlsOptions::default()).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    Ok(Box::new(AutoHttp::new(PlainHttp::default(), tls)))
+}
+
+fn kleis_client(loc: &KleisLocation) -> Result<KleisHttp, String> {
+    let token = KleisHttp::token_from_file(&loc.token_file).map_err(|e| e.to_string())?;
+    KleisHttp::new(&loc.url, token, kleis_transport(loc)?).map_err(|e| e.to_string())
+}
+
 fn keygen(args: &[String]) -> ExitCode {
+    let (kleis, args) = match take_kleis(args) {
+        Ok(x) => x,
+        Err(e) => return usage(&e),
+    };
+    if let Some(loc) = kleis {
+        let mut name = DEFAULT_KEY_NAME.to_string();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--name" => match it.next() {
+                    Some(v) => name = v.clone(),
+                    None => return usage("--name needs a value"),
+                },
+                _ => return usage("keygen with --kleis takes only --name"),
+            }
+        }
+        let client = match kleis_client(&loc) {
+            Ok(c) => c,
+            Err(e) => return input_error(e),
+        };
+        return match KleisKeyProvider::create(&client, &loc.path, &name).and_then(|k| k.verifier())
+        {
+            Ok(v) => {
+                println!("{}", v.encode());
+                eprintln!(
+                    "stored the private key in kleis at {} (it exists nowhere else)",
+                    loc.path
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => input_error(e),
+        };
+    }
+    keygen_file(&args)
+}
+
+fn keygen_file(args: &[String]) -> ExitCode {
     let mut path = None;
     let mut name = DEFAULT_KEY_NAME.to_string();
     let mut it = args.iter();
@@ -261,6 +344,11 @@ fn load_trust(path: &Path) -> Result<TrustSet, String> {
 /// `rotate`: signs a rotation note with the key being retired. Prints the note (base64, one
 /// line); with `--trust FILE` also adds it to that trust list (created if missing).
 fn rotate(args: &[String]) -> ExitCode {
+    let (kleis, args) = match take_kleis(args) {
+        Ok(x) => x,
+        Err(e) => return usage(&e),
+    };
+    let args = &args[..];
     let (mut old, mut new, mut trust_path) = (None::<PathBuf>, None::<String>, None::<PathBuf>);
     let (mut effective, mut grace, mut seq) = (None::<u64>, 0u64, 0u64);
     let mut it = args.iter();
@@ -285,18 +373,27 @@ fn rotate(args: &[String]) -> ExitCode {
             _ => old = Some(PathBuf::from(a)),
         }
     }
-    let (Some(old), Some(new), Some(effective)) = (old, new, effective) else {
-        return usage("rotate needs <old-private-key-file>, --new and --effective");
+    let (Some(new), Some(effective)) = (new, effective) else {
+        return usage("rotate needs the old key, --new and --effective");
     };
-    let signer = match FileKeyProvider::load(&old, &[]) {
-        Ok(k) => k,
-        Err(e) => return input_error(format!("{}: {e}", old.display())),
+    let signer: Box<dyn KeyProvider> = match (&kleis, old) {
+        (Some(loc), None) => match kleis_client(loc)
+            .and_then(|c| KleisKeyProvider::load(&c, &loc.path).map_err(|e| e.to_string()))
+        {
+            Ok(k) => Box::new(k),
+            Err(e) => return input_error(format!("old key from kleis: {e}")),
+        },
+        (None, Some(old)) => match FileKeyProvider::load(&old, &[]) {
+            Ok(k) => Box::new(k),
+            Err(e) => return input_error(format!("{}: {e}", old.display())),
+        },
+        _ => return usage("give the old key as a file or as --kleis options, not both"),
     };
     let new_key = match load_key(&new) {
         Ok(k) => k,
         Err(e) => return input_error(format!("--new: {e}")),
     };
-    let note = match RotationNote::sign(seq, &new_key, effective, grace, &signer) {
+    let note = match RotationNote::sign(seq, &new_key, effective, grace, signer.as_ref()) {
         Ok(n) => n,
         Err(e) => return input_error(e),
     };
@@ -373,7 +470,23 @@ fn trust_show(args: &[String]) -> ExitCode {
 }
 
 fn pubkey(args: &[String]) -> ExitCode {
-    let [path] = args else {
+    let (kleis, args) = match take_kleis(args) {
+        Ok(x) => x,
+        Err(e) => return usage(&e),
+    };
+    if let Some(loc) = kleis {
+        return match kleis_client(&loc)
+            .and_then(|c| KleisKeyProvider::load(&c, &loc.path).map_err(|e| e.to_string()))
+            .and_then(|k| k.verifier().map_err(|e| e.to_string()))
+        {
+            Ok(v) => {
+                println!("{}", v.encode());
+                ExitCode::SUCCESS
+            }
+            Err(e) => input_error(e),
+        };
+    }
+    let [path] = args.as_slice() else {
         return usage("pubkey needs a private key file");
     };
     match FileKeyProvider::load(Path::new(path), &[]).and_then(|k| k.verifier()) {
