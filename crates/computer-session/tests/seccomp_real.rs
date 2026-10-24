@@ -236,9 +236,14 @@ fn seccomp_child() {
     let st = std::process::Command::new("/bin/true").status().unwrap();
     assert!(st.success(), "fork+exec must work under the filter");
     assert_eq!(unsafe { libc::getpid() } as u32, std::process::id());
+    // (A kernel without Landlock answers ENOSYS with or without our filter: nothing to keep usable.)
+    let landlock_wanted = match SystemProbe::default().landlock() {
+        LandlockSupport::Available { .. } => 0,
+        _ => libc::ENOSYS,
+    };
     assert_eq!(
         try_call(libc::SYS_landlock_create_ruleset, [0, 0, 1, 0, 0, 0]),
-        0,
+        landlock_wanted,
         "landlock stays usable by the workload"
     );
     // 5. x32 numbers.

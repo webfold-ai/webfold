@@ -406,7 +406,16 @@ fn a_delegated_v2_parent_gives_real_limits_and_kills_everything_with_the_compute
     assert_eq!(cg_read(&dir, "memory.max"), (256u64 << 20).to_string());
     assert_eq!(cg_read(&dir, "pids.max"), "40");
     assert_eq!(cg_read(&dir, "cpu.max"), "50000 100000");
-    assert_eq!(cg_read(&dir, "memory.swap.max"), "0");
+    // `memory.swap.max` exists only when swap accounting is on (Ubuntu's 5.4 boots with it off); the
+    // module treats it as optional, so it is checked where the kernel has it.
+    if dir.join("memory.swap.max").exists() {
+        assert_eq!(cg_read(&dir, "memory.swap.max"), "0");
+    } else {
+        fact(
+            "memory_swap_max",
+            "absent: swap accounting is off on this kernel",
+        );
+    }
     let procs = cg_read(&dir, "cgroup.procs");
     for pid in &st.pids {
         assert!(
@@ -572,7 +581,7 @@ fn a_gateway_inside_a_leaf_cgroup_cannot_delegate_a_domain_controller_and_degrad
                 && g.detail.contains("empty delegated cgroup")),
         "the EBUSY explanation must reach the operator: {rep:?}"
     );
-    drop(comp);
+    r.mgr.destroy(&tenant(), comp.id(), "test").unwrap();
     assert!(
         computer_dirs_in(&own).is_empty(),
         "no cgroup directory left behind"
@@ -603,47 +612,64 @@ fn a_gateway_inside_a_leaf_cgroup_cannot_delegate_a_domain_controller_and_degrad
 }
 
 #[test]
-fn a_gateway_inside_a_leaf_cgroup_that_also_wants_pids_gets_a_defined_outcome_and_leaks_nothing() {
-    // KNOWN ISSUE found by the kernel lab (6.8, cgroup v2). In a populated leaf the kernel lets the
-    // module enable the *threaded* `pids` controller for children (only domain controllers such as
-    // memory are refused with EBUSY), but a child of such a cgroup is "domain invalid" and cannot
-    // take a process: writing to its `cgroup.procs` fails with EOPNOTSUPP. `cgroup.rs` treats the
-    // enable as success, so `best_effort` ends in a failed spawn instead of a reported gap.
-    // `required` is unaffected (the memory gap refuses it first). This test pins what must hold
-    // whatever the outcome: a defined result, nothing leaked; and prints which one it is.
+fn a_gateway_inside_a_leaf_cgroup_that_also_wants_pids_degrades_cleanly_instead_of_failing_the_spawn(
+) {
+    // Found by the kernel lab (6.8, cgroup v2), fixed in `cgroup.rs`: in a populated leaf, enabling
+    // even the threaded `pids` controller for children turned them "domain invalid" and the forked
+    // child died writing `cgroup.procs` (EOPNOTSUPP), failing the Xvfb spawn. The module now leaves
+    // the controllers alone, reports why, and the Computer runs without cgroup limits.
     let Some(own) = in_leaf() else { return };
     let r = rig();
     let before = footprint(&r);
-    match r.mgr.create(
-        &tenant(),
-        &spec(leaf_hardening(true, true, EnforceMode::BestEffort)),
-        None,
-    ) {
-        Ok(comp) => {
-            let rep = comp.status().enforcement.cgroup;
-            fact(
-                "leaf_pids_best_effort",
-                format!("degraded:{}", rep.state.as_str()),
-            );
-            assert_ne!(rep.state, EnforcementState::Enforced, "{rep:?}");
-            assert!(!rep.gaps.is_empty());
-        }
-        Err(e) => {
-            let msg = e.to_string();
-            fact("leaf_pids_best_effort", format!("create_failed:{msg}"));
-            assert!(
-                msg.contains("Not supported") || msg.contains("os error 95"),
-                "only the known EOPNOTSUPP failure is accepted here: {msg}"
-            );
-        }
-    }
-    assert_eq!(
-        footprint(&r),
-        before,
-        "a failed or closed Computer leaves no process or directory"
+    let comp = r
+        .mgr
+        .create(
+            &tenant(),
+            &spec(leaf_hardening(true, true, EnforceMode::BestEffort)),
+            None,
+        )
+        .expect("best_effort must degrade, never fail the spawn");
+    let rep = comp.status().enforcement.cgroup;
+    fact("leaf_pids_best_effort_state", rep.state.as_str());
+    assert_eq!(rep.state, EnforcementState::Unavailable, "{rep:?}");
+    assert!(
+        rep.gaps
+            .iter()
+            .all(|g| g.code == GapCode::CgroupNotDelegated),
+        "{rep:?}"
     );
+    assert!(
+        rep.gaps
+            .iter()
+            .any(|g| g.detail.contains("holds processes")),
+        "{rep:?}"
+    );
+    assert!(
+        comp.frame_source().is_ok(),
+        "the desktop works without cgroup limits"
+    );
+    // The parent's controllers were not touched.
+    let sc = std::fs::read_to_string(own.join("cgroup.subtree_control")).unwrap_or_default();
+    assert!(
+        sc.trim().is_empty(),
+        "controllers enabled in the leaf: {sc:?}"
+    );
+    r.mgr.destroy(&tenant(), comp.id(), "test").unwrap();
+    assert_eq!(footprint(&r), before, "nothing left behind");
     assert!(
         computer_dirs_in(&own).is_empty(),
         "no cgroup directory left behind"
     );
+    // required: refused before any process exists.
+    let r2 = rig();
+    let before2 = footprint(&r2);
+    let Err(e) = r2.mgr.create(
+        &tenant(),
+        &spec(leaf_hardening(true, true, EnforceMode::Required)),
+        None,
+    ) else {
+        panic!("required must refuse")
+    };
+    assert!(matches!(e, ManagerError::HardeningRefused(_)), "{e}");
+    assert_eq!(footprint(&r2), before2);
 }
