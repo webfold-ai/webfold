@@ -43,6 +43,7 @@ fn transition_table_is_pinned() {
         (AgentControl, Close, Some(Closed)),
         (AgentControl, InputRefused, None),
         (AgentControl, TokenRevoked, None),
+        (AgentControl, TokenMinted, None),
         (HumanControl, Create, None),
         (HumanControl, RequestTakeover, None),
         (HumanControl, Release, Some(Handback)),
@@ -55,6 +56,7 @@ fn transition_table_is_pinned() {
         (HumanControl, Close, Some(Closed)),
         (HumanControl, InputRefused, None),
         (HumanControl, TokenRevoked, None),
+        (HumanControl, TokenMinted, None),
         (Handback, Create, None),
         (Handback, RequestTakeover, Some(HumanControl)),
         (Handback, Release, None),
@@ -67,6 +69,7 @@ fn transition_table_is_pinned() {
         (Handback, Close, Some(Closed)),
         (Handback, InputRefused, None),
         (Handback, TokenRevoked, None),
+        (Handback, TokenMinted, None),
         (Suspended, Create, None),
         (Suspended, RequestTakeover, None),
         (Suspended, Release, None),
@@ -79,6 +82,7 @@ fn transition_table_is_pinned() {
         (Suspended, Close, Some(Closed)),
         (Suspended, InputRefused, None),
         (Suspended, TokenRevoked, None),
+        (Suspended, TokenMinted, None),
     ];
     for &(from, op, to) in expected {
         assert_eq!(next_state(from, op), to, "{from:?} --{op:?}-->");
@@ -1093,6 +1097,31 @@ fn token_revocation_notes_are_bounded() {
         m.record_token_revoked(i, "operator:op1", "t");
     }
     assert!(m.events().len() <= 64 + 8);
+    assert!(m.suppressed_records() > 0);
+    verify_chain("computer-1", m.events()).unwrap();
+}
+
+#[test]
+fn token_minting_is_a_note_that_changes_nothing_else_and_is_bounded() {
+    let mut m = machine();
+    let (state, epoch) = (m.state(), m.epoch());
+    m.record_token_minted(5, "tenant:acme", "token=abcd scope=view ttl_secs=60");
+    assert_eq!((m.state(), m.epoch()), (state, epoch));
+    let e = m.events().last().unwrap().clone();
+    assert_eq!(e.op, Op::TokenMinted);
+    assert_eq!(e.outcome, Outcome::Applied);
+    assert_eq!((e.from, e.to, e.epoch), (state, state, epoch));
+    assert_eq!(e.actor, "tenant:acme");
+    verify_chain("computer-1", m.events()).unwrap();
+    // Changing who minted it breaks the chain.
+    let mut forged = m.events().to_vec();
+    forged.last_mut().unwrap().actor = "tenant:evil".into();
+    assert!(verify_chain("computer-1", &forged).is_err());
+    // Bounded like revocation notes; the overflow is summarised, not lost silently.
+    for i in 0..200 {
+        m.record_token_minted(i, "tenant:acme", "t");
+    }
+    assert!(m.events().len() <= 64 + 8 + 2);
     assert!(m.suppressed_records() > 0);
     verify_chain("computer-1", m.events()).unwrap();
 }

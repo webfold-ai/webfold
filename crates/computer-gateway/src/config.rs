@@ -120,6 +120,10 @@ pub struct GatewayConfig {
     pub trusted_proxies: Vec<IpAddr>,
     /// Header the platform proxy sets to the authenticated tenant.
     pub tenant_header: String,
+    /// Optional header in which the proxy names the authenticated user who asks for a token
+    /// (recorded as the minter in the audit trail; trusted exactly like the tenant header, i.e.
+    /// only from `trusted_proxies`). Empty: only the tenant is recorded.
+    pub actor_header: String,
     /// Origins allowed to open a stream (exact match, e.g. `https://app.example.com`).
     pub allowed_origins: Vec<String>,
     /// Accept a WebSocket upgrade with no Origin header (non-browser clients).
@@ -191,6 +195,7 @@ impl Default for GatewayConfig {
                 IpAddr::V6(Ipv6Addr::LOCALHOST),
             ],
             tenant_header: "x-ptyktos-tenant".into(),
+            actor_header: "x-ptyktos-actor".into(),
             allowed_origins: Vec::new(),
             allow_missing_origin: false,
             max_body_bytes: 16 * 1024,
@@ -294,6 +299,15 @@ impl GatewayConfig {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
             return bad("tenant_header must be a plain header name");
+        }
+        if !self.actor_header.is_empty()
+            && (self
+                .actor_header
+                .bytes()
+                .any(|b| !(b.is_ascii_alphanumeric() || b == b'-'))
+                || self.actor_header.eq_ignore_ascii_case(&self.tenant_header))
+        {
+            return bad("actor_header must be a plain header name different from tenant_header");
         }
         if self.max_body_bytes == 0 || self.max_body_bytes > 1 << 20 {
             return bad("max_body_bytes must be 1..=1 MiB");
@@ -416,6 +430,8 @@ mod tests {
             r#"{"reauth_interval_ms": 60000}"#,
             r#"{"trusted_proxies": []}"#,
             r#"{"tenant_header": "bad header"}"#,
+            r#"{"actor_header": "bad header"}"#,
+            r#"{"actor_header": "X-Ptyktos-Tenant"}"#,
             r#"{"landlock": "maybe"}"#,
             r#"{"rate_input": {"per_second": 0.0, "burst": 5.0}}"#,
             r#"{"max_ws_frame_bytes": 10}"#,

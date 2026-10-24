@@ -246,10 +246,20 @@ fn audit_contains_every_transition_and_verifies() {
     agent.resume().unwrap();
     r.computer.close("done");
     let audit = r.computer.audit();
+    // The two tokens minted above are audit events too (who/scope/ttl; see audit_hook.rs for
+    // their content); they are notes, not transitions.
+    assert_eq!(
+        audit
+            .events
+            .iter()
+            .filter(|e| e.op == Op::TokenMinted)
+            .count(),
+        2
+    );
     let applied: Vec<Op> = audit
         .events
         .iter()
-        .filter(|e| e.outcome == Outcome::Applied)
+        .filter(|e| e.outcome == Outcome::Applied && e.op != Op::TokenMinted)
         .map(|e| e.op)
         .collect();
     assert_eq!(

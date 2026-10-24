@@ -188,9 +188,15 @@ async fn watch_take_over_hand_back_audit_and_close() {
     let events: Vec<Event> = serde_json::from_value(a["events"].clone()).unwrap();
     let head = verify_chain(a["context"].as_str().unwrap(), &events).unwrap();
     assert_eq!(serde_json::to_value(head).unwrap(), a["head"]);
+    // Each token minted above is an audit event too (a note, not a transition).
+    assert_eq!(
+        events.iter().filter(|e| e.op == Op::TokenMinted).count(),
+        3,
+        "view, control and operator tokens"
+    );
     let applied: Vec<Op> = events
         .iter()
-        .filter(|e| e.outcome == Outcome::Applied)
+        .filter(|e| e.outcome == Outcome::Applied && e.op != Op::TokenMinted)
         .map(|e| e.op)
         .collect();
     assert_eq!(

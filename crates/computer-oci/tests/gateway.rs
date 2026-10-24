@@ -185,7 +185,7 @@ async fn watch_take_over_hand_back_audit_and_delete_over_containers() {
     assert_eq!(serde_json::to_value(head).unwrap(), a["head"]);
     let applied: Vec<Op> = events
         .iter()
-        .filter(|e| e.outcome == Outcome::Applied)
+        .filter(|e| e.outcome == Outcome::Applied && e.op != Op::TokenMinted)
         .map(|e| e.op)
         .collect();
     assert_eq!(
