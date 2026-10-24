@@ -27,6 +27,10 @@ use std::time::Duration;
 mod ops;
 pub use ops::{GuardReport, RevokedAll};
 
+#[path = "computer_settings.rs"]
+mod settings_ops;
+pub use settings_ops::{ApplyError, SettingsOutcome};
+
 /// Most live tokens per Computer.
 const MAX_LIVE_TOKENS: usize = 64;
 /// Longest token lifetime.
@@ -106,6 +110,12 @@ pub struct Metrics {
     pub agent_accepted: AtomicU64,
     /// Agent actions refused.
     pub agent_refused: AtomicU64,
+    /// Settings changes applied.
+    pub settings_applied: AtomicU64,
+    /// Settings changes refused.
+    pub settings_refused: AtomicU64,
+    /// Screen resizes refused because they came too fast.
+    pub resizes_rate_limited: AtomicU64,
 }
 
 /// A snapshot for status endpoints.
@@ -168,6 +178,10 @@ pub struct AuditStatus {
 }
 
 struct Core {
+    /// The settings in force (display, viewport, stream, input, limits).
+    settings: crate::settings::ComputerSettings,
+    /// Changes the screen without the Computer's lock, when the backend can.
+    display: Option<Arc<dyn crate::backend::DisplayControl>>,
     machine: Takeover,
     instance: Box<dyn Instance>,
     human_input: Box<dyn InputSink>,
@@ -194,9 +208,14 @@ struct Shared {
     tenant: TenantId,
     clock: Arc<dyn Clock>,
     created_ms: u64,
-    max_lifetime_ms: u64,
-    idle_timeout_ms: u64,
-    size: (u16, u16),
+    max_lifetime_ms: AtomicU64,
+    idle_timeout_ms: AtomicU64,
+    /// Counts applied settings changes.
+    settings_gen: AtomicU64,
+    /// One settings change at a time (the display is changed outside the Computer's lock).
+    settings_gate: Mutex<()>,
+    /// Limits how often the screen geometry may change.
+    resize_bucket: Mutex<settings_ops::ResizeBucket>,
     core: Mutex<Core>,
     metrics: Metrics,
 }
@@ -266,11 +285,17 @@ impl Computer {
         audit: Option<Box<dyn AuditHook>>,
     ) -> Result<Computer, ComputerError> {
         let now = clock.now_ms();
+        let settings = crate::settings::ComputerSettings::for_spec(spec)
+            .map_err(|e| ComputerError::Backend(format!("settings: {e}")))?;
+        let lim = &settings.limits;
         let machine = Takeover::new(
             id.as_str(),
             TakeoverConfig {
-                idle_timeout_ms: ms(spec.takeover_idle_timeout),
-                max_takeover_ms: ms(spec.max_takeover),
+                idle_timeout_ms: settings_ops::exact_ms(
+                    spec.takeover_idle_timeout,
+                    lim.takeover_idle_timeout_secs,
+                ),
+                max_takeover_ms: settings_ops::exact_ms(spec.max_takeover, lim.max_takeover_secs),
                 max_undrained_events: MAX_AUDIT_EVENTS,
             },
             now,
@@ -278,9 +303,14 @@ impl Computer {
         let human_input = instance
             .input_sink()
             .map_err(|e| ComputerError::Backend(e.to_string()))?;
-        let size = instance.size();
+        let max_lifetime_ms = settings_ops::exact_ms(spec.max_lifetime, lim.max_lifetime_secs);
+        let idle_timeout_ms = settings_ops::exact_ms(spec.idle_timeout, lim.idle_timeout_secs);
+        let display = instance.display_control();
         let terminator = instance.terminator();
+        let resize_bucket = settings_ops::ResizeBucket::new(&settings, now);
         let mut core = Core {
+            settings,
+            display,
             machine,
             instance,
             human_input,
@@ -307,9 +337,11 @@ impl Computer {
                 tenant,
                 clock,
                 created_ms: now,
-                max_lifetime_ms: ms(spec.max_lifetime),
-                idle_timeout_ms: ms(spec.idle_timeout),
-                size,
+                max_lifetime_ms: AtomicU64::new(max_lifetime_ms),
+                idle_timeout_ms: AtomicU64::new(idle_timeout_ms),
+                settings_gen: AtomicU64::new(0),
+                settings_gate: Mutex::new(()),
+                resize_bucket: Mutex::new(resize_bucket),
                 core: Mutex::new(core),
                 metrics: Metrics::default(),
             }),
@@ -326,9 +358,10 @@ impl Computer {
         &self.shared.tenant
     }
 
-    /// Screen size.
+    /// Screen size now.
     pub fn size(&self) -> (u16, u16) {
-        self.shared.size
+        let c = lock(&self.shared.core);
+        (c.settings.display.width, c.settings.display.height)
     }
 
     /// Counters.
@@ -619,8 +652,12 @@ impl Computer {
             epoch: c.machine.epoch(),
             holder: c.machine.holder().map(|p| p.as_str().to_string()),
             closed: c.closed.clone(),
-            size: self.shared.size,
-            remaining_ms: self.shared.max_lifetime_ms.saturating_sub(age),
+            size: (c.settings.display.width, c.settings.display.height),
+            remaining_ms: self
+                .shared
+                .max_lifetime_ms
+                .load(Ordering::Relaxed)
+                .saturating_sub(age),
             workloads: c.instance.workloads(),
             hardening: c.instance.hardening(),
             enforcement: c.instance.enforcement(),
@@ -676,9 +713,13 @@ impl Computer {
         let audit_fatal = matches!(c.flush_audit(Flush::Periodic), Err(HookError::Fatal(_)));
         let reason = if audit_fatal {
             Some("audit_unavailable")
-        } else if now.saturating_sub(self.shared.created_ms) >= self.shared.max_lifetime_ms {
+        } else if now.saturating_sub(self.shared.created_ms)
+            >= self.shared.max_lifetime_ms.load(Ordering::Relaxed)
+        {
             Some("max_lifetime")
-        } else if now.saturating_sub(c.last_activity_ms) >= self.shared.idle_timeout_ms {
+        } else if now.saturating_sub(c.last_activity_ms)
+            >= self.shared.idle_timeout_ms.load(Ordering::Relaxed)
+        {
             Some("idle")
         } else if !c.instance.is_alive() {
             Some(c.instance.fault().map_or("desktop_died", |f| f.reason()))

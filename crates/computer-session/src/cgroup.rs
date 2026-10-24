@@ -787,6 +787,88 @@ impl Cgroup {
     pub(crate) fn destroy(&self) {
         remove(self.fs.as_ref(), &self.dirs, self.layout);
     }
+
+    /// Changes the limits of the running cgroup from `old` to `new`: a resource with a value is
+    /// written (and read back, as at creation); one that had a value and now has none is set to
+    /// no limit. Either every write took or the error says which did not (earlier ones stay
+    /// written: the caller restores `old` by calling this again with the arguments swapped).
+    pub(crate) fn update_limits(
+        &self,
+        old: &CgroupLimits,
+        new: &CgroupLimits,
+    ) -> Result<(), String> {
+        let mut todo: Vec<(Setting, bool)> = settings(self.layout, new)
+            .into_iter()
+            .map(|s| (s, true))
+            .collect();
+        for (res, had, has) in [
+            (
+                Res::Memory,
+                old.memory_max_bytes.is_some(),
+                new.memory_max_bytes.is_some(),
+            ),
+            (Res::Pids, old.pids_max.is_some(), new.pids_max.is_some()),
+            (
+                Res::Cpu,
+                old.cpu_percent.is_some(),
+                new.cpu_percent.is_some(),
+            ),
+        ] {
+            if had && !has {
+                todo.extend(unlimited(self.layout, res).into_iter().map(|s| (s, false)));
+            }
+        }
+        let mut failures = Vec::new();
+        for (setting, check) in &todo {
+            let mut wrote = false;
+            for dir in &self.dirs {
+                let path = dir.join(setting.file);
+                if self.fs.read(&path).is_err() {
+                    continue; // this directory does not have the control file
+                }
+                let r = if *check {
+                    apply_one(self.fs.as_ref(), dir, setting).map_err(|g| g.detail)
+                } else {
+                    self.fs
+                        .write(&path, &setting.value)
+                        .map_err(|e| e.to_string())
+                };
+                match r {
+                    Ok(()) => wrote = true,
+                    Err(why) if !setting.optional => {
+                        failures.push(format!("{}: {why}", setting.file))
+                    }
+                    Err(_) => wrote = true,
+                }
+            }
+            if !wrote && !setting.optional {
+                failures.push(format!("{}: no such control file", setting.file));
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(failures.join("; "))
+        }
+    }
+}
+
+/// The settings that remove a resource's limit.
+fn unlimited(layout: Layout, res: Res) -> Vec<Setting> {
+    let one = |file, value: &str| Setting {
+        res,
+        file,
+        value: value.to_string(),
+        rounded: false,
+        optional: false,
+    };
+    match (layout, res) {
+        (Layout::V2, Res::Memory) => vec![one("memory.max", "max")],
+        (Layout::V1, Res::Memory) => vec![one("memory.limit_in_bytes", "-1")],
+        (_, Res::Pids) => vec![one("pids.max", "max")],
+        (Layout::V2, Res::Cpu) => vec![one("cpu.max", &format!("max {CPU_PERIOD_US}"))],
+        (Layout::V1, Res::Cpu) => vec![one("cpu.cfs_quota_us", "-1")],
+    }
 }
 
 fn pids_in(fs: &dyn CgFs, dirs: &[PathBuf]) -> Vec<u32> {
@@ -1144,6 +1226,66 @@ mod tests {
             );
         }
         assert_eq!(s.cgroup.unwrap().procs().len(), 1);
+    }
+
+    #[test]
+    fn limits_can_be_changed_and_removed_on_a_running_cgroup_and_are_read_back() {
+        let f = v2_host("cpuset cpu io memory pids", "");
+        let s = run(&f, &policy(EnforceMode::Required, Some(250))).unwrap();
+        let cg = s.cgroup.unwrap();
+        let d = "/sys/fs/cgroup/gw.slice/computer-abc";
+        let was = CgroupLimits {
+            memory_max_bytes: Some(256 << 20),
+            pids_max: Some(64),
+            cpu_percent: Some(250),
+        };
+        // Tighten memory and pids, remove the cpu limit.
+        let now = CgroupLimits {
+            memory_max_bytes: Some(128 << 20),
+            pids_max: Some(32),
+            cpu_percent: None,
+        };
+        cg.update_limits(&was, &now).unwrap();
+        assert_eq!(
+            f.get(&format!("{d}/memory.max")).unwrap(),
+            (128u64 << 20).to_string()
+        );
+        assert_eq!(f.get(&format!("{d}/pids.max")).unwrap(), "32");
+        assert_eq!(f.get(&format!("{d}/cpu.max")).unwrap(), "max 100000");
+        // Put a limit back, drop the others.
+        let again = CgroupLimits {
+            memory_max_bytes: None,
+            pids_max: None,
+            cpu_percent: Some(50),
+        };
+        cg.update_limits(&now, &again).unwrap();
+        assert_eq!(f.get(&format!("{d}/memory.max")).unwrap(), "max");
+        assert_eq!(f.get(&format!("{d}/pids.max")).unwrap(), "max");
+        assert_eq!(f.get(&format!("{d}/cpu.max")).unwrap(), "50000 100000");
+    }
+
+    #[test]
+    fn a_limit_the_kernel_does_not_accept_is_an_error_not_a_claim() {
+        let f = v2_host("cpuset cpu io memory pids", "");
+        let s = run(&f, &policy(EnforceMode::Required, None)).unwrap();
+        let cg = s.cgroup.unwrap();
+        let d = "/sys/fs/cgroup/gw.slice/computer-abc";
+        // The control file disappears (a controller was disabled under us).
+        f.files
+            .lock()
+            .unwrap()
+            .remove(&PathBuf::from(format!("{d}/pids.max")));
+        let old = CgroupLimits {
+            memory_max_bytes: Some(256 << 20),
+            pids_max: Some(64),
+            cpu_percent: None,
+        };
+        let new = CgroupLimits {
+            pids_max: Some(10),
+            ..old
+        };
+        let e = cg.update_limits(&old, &new).unwrap_err();
+        assert!(e.contains("pids.max"), "{e}");
     }
 
     #[test]

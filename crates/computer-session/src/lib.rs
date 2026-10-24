@@ -44,6 +44,7 @@ pub mod oci;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;
+pub mod settings;
 mod usage;
 
 #[cfg(feature = "x11-action-gate")]
@@ -54,9 +55,9 @@ pub mod a11y;
 
 pub use audit_factory::AuditFactory;
 pub use backend::{
-    BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
-    LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
-    MAX_WORKLOADS,
+    BackendError, ComputerBackend, ComputerSpec, DisplayControl, Geometry, Hardening,
+    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, Terminator, WorkloadId,
+    WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,
@@ -64,8 +65,8 @@ pub use capability::{
 pub use cgroup::{CgroupHost, CgroupLimits, CgroupPolicy};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use computer::{
-    AgentHandle, AuditExport, AuditStatus, Computer, ComputerError, GuardReport, InputError,
-    Metrics, RevokedAll, Status,
+    AgentHandle, ApplyError, AuditExport, AuditStatus, Computer, ComputerError, GuardReport,
+    InputError, Metrics, RevokedAll, SettingsOutcome, Status,
 };
 pub use enforcement::{
     hardening_metrics, render_hardening_metrics, ControlReport, EnforceMode, EnforcementReport,
@@ -79,4 +80,8 @@ pub use kernel_caps::{
 pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
+pub use settings::{
+    AdjKey, Change, Code as SettingsCode, ComputerSettings, DefaultView, Effect, Field,
+    Plan as SettingsPlan, Preset, ResizePolicy, SettingsError, SettingsPatch, Val, Who, PRESETS,
+};
 pub use usage::{InstanceFault, ResourceUsage};
