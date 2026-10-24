@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub mod server;
+pub mod tls;
 
 pub struct World {
     pub dir: tempfile::TempDir,

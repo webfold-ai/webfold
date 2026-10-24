@@ -25,6 +25,7 @@ serde_json.workspace = true
 [dev-dependencies]
 tempfile = "3"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+time = "0.3"
 
 [[bin]]
 name = "computer-audit"
