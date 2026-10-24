@@ -238,6 +238,51 @@ fn the_real_jailer_builds_the_planned_chroot_and_teardown_removes_it() {
     assert!(!any, "a cgroup was left behind");
 }
 
+#[test]
+#[ignore = "needs COMPUTERS_FC_RELEASE_DIR"]
+fn the_real_firecracker_runs_with_its_seccomp_filters_on_by_default() {
+    let d = tempfile::tempdir().unwrap();
+    let sock = d.path().join("a.sock");
+    let mut child = Command::new(firecracker())
+        .arg("--api-sock")
+        .arg(&sock)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    for _ in 0..200 {
+        if sock.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Seccomp mode 2 is "filter": the status of the main thread and of the API thread.
+    let status = |tid: &str| {
+        std::fs::read_to_string(format!("/proc/{}/task/{tid}/status", child.id())).unwrap()
+    };
+    let main = status(&child.id().to_string());
+    let tasks: Vec<String> = std::fs::read_dir(format!("/proc/{}/task", child.id()))
+        .unwrap()
+        .flatten()
+        .map(|e| status(&e.file_name().to_string_lossy()))
+        .collect();
+    let seccomp: Vec<&str> = tasks
+        .iter()
+        .filter_map(|t| t.lines().find(|l| l.starts_with("Seccomp:")))
+        .collect();
+    eprintln!("REAL: threads' seccomp lines: {seccomp:?}");
+    let _ = child.kill();
+    let _ = child.wait();
+    // Before boot the process has the main thread (no filter, it only waits) and the API thread
+    // (filtered). The VMM and vCPU threads, which carry the larger filters, exist only after a start,
+    // which needs KVM: not observed here.
+    let _ = main;
+    assert!(
+        seccomp.iter().any(|l| l.ends_with('2')),
+        "the API thread has no seccomp filter: {seccomp:?}"
+    );
+}
+
 const PROBES: &[(&str, &str, &str)] = &[
     ("GET", "/", ""),
     ("GET", "/version", ""),

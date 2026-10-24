@@ -51,6 +51,7 @@ Status labels used below, for every control:
 | `computer-x11` | Xvfb launcher, `FrameSource` (GetImage + XDamage), `InputSink` (XTEST, keysym→keycode) | none (`forbid`) |
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor | one `pre_exec` hook in `harden.rs` (`#[expect(unsafe_code)]`, justified in the module) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
+| `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
 
 ## Wire protocol
@@ -142,7 +143,7 @@ It follows the `hosting-core` trust-class ideas where a process can: no capabili
 (`no_new_privs`), a data area the workload cannot execute from (Landlock grants write but not execute on the
 session's home and tmp), a private per-session directory, egress is **not** denied (that needs a network
 namespace). It is suitable for a developer's machine or a single-tenant host. Untrusted tenant code needs the
-micro-VM tier (see "Not done").
+micro-VM tier (see [microvm.md](microvm.md)).
 
 ## Threat model
 
@@ -183,6 +184,11 @@ micro-VM tier (see "Not done").
 | 33 | resources leak after hostile bursts | RAII guards for connections and streams | enforced+tested (fd count, slot counters) |
 | 34 | a wedged display (a same-uid workload `SIGSTOP`s Xvfb) blocks the gateway | `is_closed` is lock-free; `tick` uses `try_lock` and closes a Computer whose injection has been stuck for 2 s; `close` kills the processes before taking the lock; the RFB server asks the display for its size off the async workers | enforced+tested (mock, and a real stopped Xvfb recovers in about 2 s). Until the tick fires, up to a few async workers can be parked in that Computer's injector: bounded, not eliminated |
 | 35 | viewer stops asking for updates and the X event queue grows | damage hints drained every 250 ms while idle | enforced+tested |
+| 36 | workload in a micro-VM reaches the network | the VMM is never given a network device; the driver reads the VMM's configuration back and refuses to start with a NIC; the guest agent reports and checks it has only loopback | read-back (real Firecracker format) and agent logic: enforced+tested; in a real guest: enforced-untested ([microvm.md](microvm.md)) |
+| 37 | workload in a micro-VM attacks the host kernel | separate guest kernel behind KVM; the VMM runs jailed (chroot, uid drop, cgroups, PID namespace, seccomp) | jailer plan against the real jailer 1.17 (cgroup v1): enforced+tested; no guest booted, cgroup v2 and the vCPU-thread seccomp filters: enforced-untested |
+| 38 | a guest impersonates the host's agent, or another process dials it | mutual HMAC-SHA-256 challenge on every connection, key on a private device, host context id checked | enforced+tested (hostile-client suites both ways); real vsock stream: enforced-untested |
+| 39 | hostile guest floods or stalls the host (huge frames, wrong pixels, silence) | bounded frames, replies checked against the request, deadlines, clamped damage, heartbeat that closes a hung guest | enforced+tested |
+| 40 | a micro-VM or its jail survives `close` | kill by pid file, cgroup and verified child pid; cgroup removal; state directory removal; `reap_stale` after a gateway crash | enforced+tested (fake VMM, real jailer path) |
 
 ## Verified against real software
 
@@ -197,9 +203,9 @@ micro-VM tier (see "Not done").
 
 ## What is NOT done
 
-* **Micro-VM backend** (the tenant-grade tier). Only `oci::hardened_config`/`weaknesses` exist for the
-  container tier (generates and audits a hardened OCI `config.json`); there is no backend that starts it.
-  The follow-on is a `ComputerBackend` over `hosting-runtime`'s `sandbox-oci` and then the micro-VM lane.
+* **Micro-VM backend**: built as `computer-microvm` ([microvm.md](microvm.md)) and tested without a booted
+  guest (this build host has no `/dev/kvm`); booting one is a gated test that has not been run.
+  The container tier (`oci::hardened_config`/`weaknesses` start nothing yet) is a separate follow-on.
 * **Network isolation and egress policy** (needs a namespace; see row 25).
 * **WebRTC, audio, a custom tile protocol** (the design agent suggests one for later).
 * **Clipboard**: no server→client clipboard; client→server is dropped. A policy (per-tenant, audited) is open.
