@@ -129,6 +129,31 @@ fn handle(msg: &Value) {
 }
 
 fn tools() -> Value {
+    #[allow(unused_mut)]
+    let mut all = match core_tools() {
+        Value::Array(a) => a,
+        _ => Vec::new(),
+    };
+    #[cfg(feature = "osint")]
+    for t in webfold::osint::mcp::tool_defs() {
+        all.push(
+            json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }),
+        );
+    }
+    #[cfg(feature = "view")]
+    all.push(tool(
+        "webfold_view",
+        "Fetch a page through the SSRF-guarded native path, convert it, and return its Markdown or its structured regions (title, paragraph, table, ...) in reading order.",
+        json!({
+            "url": string_schema(),
+            "kind": { "type": "string", "description": "Return only regions of this kind (title, paragraph, list, table, figure, caption, header_footer, formula, form, unknown) instead of the Markdown" }
+        }),
+        &["url"],
+    ));
+    Value::Array(all)
+}
+
+fn core_tools() -> Value {
     json!([
         tool(
             "webfold_fetch",
@@ -725,6 +750,19 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "webfold_service_status" => service_status(),
         "webfold_service_stop" => service_stop(args),
+        #[cfg(feature = "view")]
+        "webfold_view" => {
+            let url = required(args, "url")?;
+            run_fetch(webfold::view::cli::view_page(url, opt_str(args, "kind")))
+                .map(|v| v.to_string())
+        }
+        #[cfg(feature = "osint")]
+        n if n.starts_with("webfold_osint_") => {
+            match run_fetch(webfold::osint::mcp::dispatch(n, args)) {
+                Some(out) => out.map(|v| v.to_string()),
+                None => Err(format!("unknown tool: {name}")),
+            }
+        }
         _ => Err(format!("unknown tool: {name}")),
     }
 }

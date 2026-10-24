@@ -26,6 +26,30 @@ fn parse_kind(s: &str) -> Option<RegionKind> {
     })
 }
 
+/// Acquire `url` and return the converted page: its Markdown, or, with `kind`, the matching regions
+/// as `{"kind", "text"}` objects in reading order. Shared by the CLI and the `view_page` MCP tool.
+pub async fn view_page(url: &str, kind: Option<&str>) -> Result<serde_json::Value, String> {
+    let kind = match kind {
+        None => None,
+        Some(k) => Some(parse_kind(k).ok_or_else(|| format!("unknown region kind {k:?}"))?),
+    };
+    let acquired = acquire(url).await.map_err(|e| e.to_string())?;
+    let converted =
+        convert("html", &acquired.body).map_err(|e| format!("convert failed: {e:?}"))?;
+    Ok(match kind {
+        None => {
+            serde_json::json!({ "url": acquired.url, "status": acquired.status, "markdown": converted.markdown })
+        }
+        Some(k) => {
+            let regions: Vec<_> = query(&converted.graph, &Selector::kind(k))
+                .iter()
+                .map(|n| serde_json::json!({ "kind": n.kind().label(), "text": n.text() }))
+                .collect();
+            serde_json::json!({ "url": acquired.url, "status": acquired.status, "regions": regions })
+        }
+    })
+}
+
 /// Run the subcommand; `args` is everything after the `view` word. Returns the process exit code.
 pub async fn run(args: &[String]) -> i32 {
     let Some(url) = args.first().filter(|a| !a.starts_with("--")) else {
