@@ -97,7 +97,13 @@ JSON and every object becomes a block; pages that render their content never pay
 
 - Content that exists only after a client-side fetch or interaction cannot be seen without running
   the page. Nothing here claims to.
-- Slot projection order is not reproduced; slotted light-DOM text and shadow content are both kept.
+- Slots are composed by a source rewrite (`src/html_extract/slots.rs`): light children go where
+  their `<slot name>` is (default slot for unnamed children and text), a slot nobody fills shows its
+  fallback, a name is consumed by its first slot. Deliberate deviations from a browser: light
+  children assigned to no slot are appended after the composed content instead of dropped, a
+  shadow root with no `<slot>` is left as it was (shadow content, then light children), and a
+  `<slot>` inside another slot's fallback is not projected. A host the rewrite cannot parse
+  cleanly (stray close tags, unterminated elements) is left untouched.
 - Qwik's and Solid's payloads are only read when they hold an article-shaped object (title plus body of eight words or more); the docs pages checked carry only a title and description there, which is correct to leave unread.
 - Closed shadow roots built by script are not visible (no declarative form exists for them).
 - The fixtures are shaped like each framework's real output but are hand-built; a corpus run on

@@ -10,7 +10,8 @@
    "SECRET",
    "Alice"
   ],
-  "note": "Next pages router, fields at pageProps top level"
+  "note": "Next pages router, fields at pageProps top level",
+  "order": []
  },
  {
   "file": "next_sections.html",
@@ -21,7 +22,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "sections[] reader"
+  "note": "sections[] reader",
+  "order": []
  },
  {
   "file": "next_nested_refused.html",
@@ -30,7 +32,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "nested pageProps is configuration/state by policy"
+  "note": "nested pageProps is configuration/state by policy",
+  "order": []
  },
  {
   "file": "nuxt3_devalue.html",
@@ -40,7 +43,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "Nuxt 3 index-linked array"
+  "note": "Nuxt 3 index-linked array",
+  "order": []
  },
  {
   "file": "nuxt2_json.html",
@@ -52,7 +56,8 @@
   "forbid": [
    "SECRET"
   ],
-  "note": "Nuxt 2 JSON-object form"
+  "note": "Nuxt 2 JSON-object form",
+  "order": []
  },
  {
   "file": "nuxt2_iife_refused.html",
@@ -61,7 +66,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "minified IIFE needs evaluation; refused, not guessed"
+  "note": "minified IIFE needs evaluation; refused, not guessed",
+  "order": []
  },
  {
   "file": "remix_context.html",
@@ -71,7 +77,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": ""
+  "note": "",
+  "order": []
  },
  {
   "file": "angular_ng_state.html",
@@ -81,7 +88,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "Angular TransferState"
+  "note": "Angular TransferState",
+  "order": []
  },
  {
   "file": "initial_state.html",
@@ -91,7 +99,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "Vue/Vuex SSR"
+  "note": "Vue/Vuex SSR",
+  "order": []
  },
  {
   "file": "preloaded_state_escaped.html",
@@ -102,7 +111,8 @@
    "kept"
   ],
   "forbid": [],
-  "note": "Redux, \\u003c escaping"
+  "note": "Redux, \\u003c escaping",
+  "order": []
  },
  {
   "file": "apollo_state.html",
@@ -112,7 +122,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": ""
+  "note": "",
+  "order": []
  },
  {
   "file": "astro_island.html",
@@ -122,7 +133,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "Astro [type,value] props"
+  "note": "Astro [type,value] props",
+  "order": []
  },
  {
   "file": "noscript_article.html",
@@ -132,7 +144,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": ""
+  "note": "",
+  "order": []
  },
  {
   "file": "noscript_js_notice.html",
@@ -141,7 +154,8 @@
   "forbid": [
    "enable JavaScript"
   ],
-  "note": "the standard notice is not content"
+  "note": "the standard notice is not content",
+  "order": []
  },
  {
   "file": "jsonld_article.html",
@@ -151,7 +165,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": ""
+  "note": "",
+  "order": []
  },
  {
   "file": "sveltekit_fetched.html",
@@ -161,7 +176,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "rendered HTML, no payload needed"
+  "note": "rendered HTML, no payload needed",
+  "order": []
  },
  {
   "file": "lit_ssr_shadow.html",
@@ -173,7 +189,8 @@
   "forbid": [
    "lit-part"
   ],
-  "note": "Lit SSR declarative shadow root"
+  "note": "Lit SSR declarative shadow root",
+  "order": []
  },
  {
   "file": "shadow_nested.html",
@@ -183,7 +200,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "shadow root inside shadow root"
+  "note": "shadow root inside shadow root",
+  "order": []
  },
  {
   "file": "slot_fallback.html",
@@ -193,7 +211,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": ""
+  "note": "",
+  "order": []
  },
  {
   "file": "inert_template.html",
@@ -202,7 +221,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "a plain template is inert, as in a browser"
+  "note": "a plain template is inert, as in a browser",
+  "order": []
  },
  {
   "file": "turbo_custom_elements.html",
@@ -212,7 +232,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "custom elements with light-DOM children"
+  "note": "custom elements with light-DOM children",
+  "order": []
  },
  {
   "file": "gatsby_ssr.html",
@@ -222,7 +243,8 @@
    "sustained increase"
   ],
   "forbid": [],
-  "note": "already server-rendered"
+  "note": "already server-rendered",
+  "order": []
  },
  {
   "file": "arbitrary_json_refused.html",
@@ -231,7 +253,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "unmarked JSON is page state, not content"
+  "note": "unmarked JSON is page state, not content",
+  "order": []
  },
  {
   "file": "window_state_unlisted_refused.html",
@@ -240,7 +263,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "only the named framework globals are read"
+  "note": "only the named framework globals are read",
+  "order": []
  },
  {
   "file": "meta_only_refused.html",
@@ -249,14 +273,16 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "metadata is not page content"
+  "note": "metadata is not page content",
+  "order": []
  },
  {
   "file": "empty_shell.html",
   "kind": "shell",
   "want": [],
   "forbid": [],
-  "note": "client-fetched data: nothing to recover"
+  "note": "client-fetched data: nothing to recover",
+  "order": []
  },
  {
   "file": "rendered_page_ignores_state.html",
@@ -269,7 +295,8 @@
    "STATE_BODY",
    "STATE_NOSCRIPT"
   ],
-  "note": "state is only for shells"
+  "note": "state is only for shells",
+  "order": []
  },
  {
   "file": "first_source_wins.html",
@@ -281,7 +308,8 @@
   "forbid": [
    "NOSCRIPT_COPY"
   ],
-  "note": "a later source is not appended once an earlier one filled the page"
+  "note": "a later source is not appended once an earlier one filled the page",
+  "order": []
  },
  {
   "file": "qwik_json_state.html",
@@ -295,7 +323,8 @@
    "Alice",
    "alice@"
   ],
-  "note": "Qwik 1.x qwik/json objs table, base-36 references; shape checked on live qwik.dev"
+  "note": "Qwik 1.x qwik/json objs table, base-36 references; shape checked on live qwik.dev",
+  "order": []
  },
  {
   "file": "qwik_special_value_refused.html",
@@ -304,7 +333,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "a control-prefixed entry is a special type, not text"
+  "note": "a control-prefixed entry is a special type, not text",
+  "order": []
  },
  {
   "file": "qwik_config_only_refused.html",
@@ -313,7 +343,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "a dict with no title and body keys is configuration"
+  "note": "a dict with no title and body keys is configuration",
+  "order": []
  },
  {
   "file": "solid_hydration_resource.html",
@@ -326,7 +357,8 @@
    "SECRET",
    "Alice"
   ],
-  "note": "SolidStart seroval _$HY.r literal; shape checked on live docs.solidjs.com"
+  "note": "SolidStart seroval _$HY.r literal; shape checked on live docs.solidjs.com",
+  "order": []
  },
  {
   "file": "solid_function_only_refused.html",
@@ -335,7 +367,8 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "a function is never evaluated"
+  "note": "a function is never evaluated",
+  "order": []
  },
  {
   "file": "marko6_minified_keys_refused.html",
@@ -344,6 +377,45 @@
   "forbid": [
    "sustained increase"
   ],
-  "note": "Marko 6 property names are minified; no title/body keys exist to read (shape from live markojs.com)"
+  "note": "Marko 6 property names are minified; no title/body keys exist to read (shape from live markojs.com)",
+  "order": []
+ },
+ {
+  "file": "slot_projection_order.html",
+  "kind": "recovered",
+  "want": [
+   "Shadow head",
+   "By Clay Townsend",
+   "sustained increase",
+   "Shadow tail",
+   "Unassigned note"
+  ],
+  "forbid": [
+   "Anonymous"
+  ],
+  "order": [
+   "Shadow head",
+   "By Clay Townsend",
+   "Between",
+   "sustained increase",
+   "Shadow tail",
+   "Unassigned note"
+  ],
+  "note": "named and default slots project at their positions; the fallback is replaced; unassigned light content is kept after"
+ },
+ {
+  "file": "slot_fallback_when_unassigned.html",
+  "kind": "recovered",
+  "want": [
+   "Anonymous",
+   "sustained increase"
+  ],
+  "forbid": [],
+  "order": [
+   "Shadow head",
+   "Anonymous",
+   "sustained increase"
+  ],
+  "note": "a slot nobody names shows its fallback; the default slot still takes the loose child"
  }
 ]

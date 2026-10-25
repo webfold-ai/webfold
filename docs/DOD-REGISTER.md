@@ -1070,7 +1070,8 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 - **DoD:**
   1. Fixture suite, strict reader, shadow DOM, refusals documented: MET (tested).
   2. A live-corpus run reporting recovered, shell and wrong-content counts by framework: OPEN.
-  3. Qwik 1.x and SolidStart payloads: MET (tested, shapes verified on live pages). Marko 6 is unreadable by construction (minified keys); Marko 5 `$MC` and Qwik 2 unverified: OPEN. A reviewed decision on nested Next props: OPEN.
+  3. Slot projection order (named and default slots, fallback, nested hosts): MET (tested, mutation-checked); unassigned light content is kept, not dropped.
+  4. Qwik 1.x and SolidStart payloads: MET (tested, shapes verified on live pages). Marko 6 is unreadable by construction (minified keys); Marko 5 `$MC` and Qwik 2 unverified: OPEN. A reviewed decision on nested Next props: OPEN.
 - **Formal:** none; the reader is a pure function of the bytes and a Lean model is owed (G15).
 - **Owner:** webfold (`src/html_extract/`, `tests/spa_nojs_review.rs`).
 

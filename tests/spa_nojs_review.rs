@@ -17,6 +17,8 @@ struct Case {
     kind: String,
     want: Vec<String>,
     forbid: Vec<String>,
+    #[serde(default)]
+    order: Vec<String>,
     note: String,
 }
 
@@ -50,6 +52,16 @@ fn every_case_recovers_or_refuses_as_declared() {
         for f in &c.forbid {
             if out.contains(f.as_str()) {
                 failures.push(format!("{}: leaked {f:?} ({}) in {out:?}", c.file, c.note));
+            }
+        }
+        let mut last = 0;
+        for o in &c.order {
+            match out[last..].find(o.as_str()) {
+                Some(p) => last += p + o.len(),
+                None => failures.push(format!(
+                    "{}: {o:?} missing or out of order ({}) in {out:?}",
+                    c.file, c.note
+                )),
             }
         }
         if c.kind == "shell" && out.split_whitespace().count() >= 20 {

@@ -16,6 +16,7 @@ mod next_data_fallback;
 mod photo;
 mod scan;
 mod script_authority;
+mod slots;
 mod state_blobs;
 mod table;
 #[cfg(feature = "native")]
@@ -700,6 +701,8 @@ fn scan_blocks_collect(
 ) -> (Vec<Block>, Vec<ctx::BlockCtx>) {
     #[cfg(not(feature = "native"))]
     let _ = original_url;
+    let projected = slots::project(html); // composed slots; borrowed unless a slotted host exists
+    let html: &str = &projected;
     let b = html.as_bytes();
     let n = b.len();
     let mut i = 0;
