@@ -157,7 +157,7 @@ Notes:
 * Newer ABIs (7, 8, 9) are capped at ABI 6: rights the policy was not written for are never requested (ABI 9's
   `resolve_unix` would stop the workload from connecting to the X socket).
 * seccomp profile `desktop` allows write+execute mappings and `memfd_create` (JIT, Mesa, GTK and Chromium need
-  them); `strict` is the `hosting-core` baseline unchanged. Both are default-allow: see "Denylist".
+  them); `strict` is the same policy with neither relaxation. Both are default-allow: see "Denylist".
 * The gateway's JSON config exposes `landlock` and the `hardening` section (seccomp, seccomp profile, cgroup mode,
   root and limits).
 * `LocalConfig.probe` takes a `KernelProbe`. The default reads the real kernel; `FixedProbe` scripts a kernel
@@ -234,16 +234,11 @@ The module creates `computer-<id>` and writes `memory.max`, `pids.max`, `cpu.max
 
 ### Denylist
 
-The seccomp filter is default-allow with `EPERM` for the listed syscalls. This is the `hosting-core` decision
-for arbitrary workloads (an allowlist not captured against the real binary becomes an outage or an "unconfined"
-override), kept here because a Computer runs whatever its user or agent installs. The deny list is **one
-source of truth**: `crates/computer-session/src/seccomp_baseline.rs` is a verbatim copy of
-`hosting-runtime/crates/hosting-core/src/hardening/seccomp.rs` (commit `e883f824…`, SHA-256 pinned in
-`seccomp.rs`); the tests fail if the copy is edited or, when `HOSTING_CORE_SECCOMP_RS` (default
-`/home/user/hosting-runtime/…`) exists, differs from it. To take an upstream change: copy the file, run
-`cargo test -p computer-session`, update `BASELINE_SHA256` and the commit in the module doc. The local additions
-(`pidfd_getfd`, `process_madvise`, `personality` with a non-default persona) are in `LOCAL_EXTRA` and are
-candidates to move upstream. Syscall numbers are cross-checked against `seccompiler`'s own table in a test.
+The seccomp filter is default-allow with `EPERM` for the listed syscalls. A denylist is the decision for
+arbitrary workloads: an allowlist not captured against the real binary becomes an outage or an "unconfined"
+override. The deny list lives in `crates/computer-session/src/seccomp_policy.rs`, and this repository is its only
+source. The local additions (`pidfd_getfd`, `process_madvise`, `personality` with a non-default persona) are in
+`LOCAL_EXTRA` in `seccomp.rs`. Syscall numbers are cross-checked against `seccompiler`'s own table in a test.
 
 A workload can still use any syscall not listed, create files with `memfd_create` and execute them in the
 `desktop` profile, and, as root, keep its capabilities. 32-bit x86 binaries do not run (their entry is killed).

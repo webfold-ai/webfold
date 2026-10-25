@@ -282,7 +282,7 @@ const SECCOMP_ALLOW: &[&str] = &[
 ];
 
 /// Syscalls no allow-list for a Computer may contain, whatever else it holds. This is the
-/// `hosting-core` seccomp baseline's `DENIED_ALWAYS` set (cross-process memory access and tracing,
+/// The seccomp policy's `DENIED_ALWAYS` set (cross-process memory access and tracing,
 /// the mount API, kernel module and kexec loading, `bpf`/`perf_event_open`/`userfaultfd`/`io_uring`,
 /// namespace creation and entry, the keyring and handle-based file access, host-global state, NUMA
 /// policy), kept as the one list [`weaknesses`] audits against.

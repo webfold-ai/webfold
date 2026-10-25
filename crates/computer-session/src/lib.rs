@@ -45,7 +45,7 @@ pub mod oci;
 pub mod pool;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
-mod seccomp_baseline;
+mod seccomp_policy;
 pub mod settings;
 mod timings;
 mod usage;
