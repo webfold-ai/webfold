@@ -1055,7 +1055,7 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 
 ## G24. Rendering client-side pages without running JavaScript
 
-- **Evidence, grade `tested`:** `tests/spa_nojs_review.rs` runs 28 fixture pages (Next, Nuxt 2 and 3,
+- **Evidence, grade `tested`:** `tests/spa_nojs_review.rs` runs 34 fixture pages (Next, Nuxt 2 and 3,
   Remix, Angular, Vue/Redux/Apollo state, Astro islands, Lit and nested declarative shadow DOM,
   slots, noscript, JSON-LD, already-rendered pages) and asserts which must yield content and which
   must not, with forbidden strings for config and sibling state. Two mutation controls were run: the
@@ -1070,7 +1070,7 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 - **DoD:**
   1. Fixture suite, strict reader, shadow DOM, refusals documented: MET (tested).
   2. A live-corpus run reporting recovered, shell and wrong-content counts by framework: OPEN.
-  3. Qwik/Solid/Marko payloads, and a reviewed decision on nested Next props: OPEN.
+  3. Qwik 1.x and SolidStart payloads: MET (tested, shapes verified on live pages). Marko 6 is unreadable by construction (minified keys); Marko 5 `$MC` and Qwik 2 unverified: OPEN. A reviewed decision on nested Next props: OPEN.
 - **Formal:** none; the reader is a pure function of the bytes and a Lean model is owed (G15).
 - **Owner:** webfold (`src/html_extract/`, `tests/spa_nojs_review.rs`).
 

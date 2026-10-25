@@ -9,8 +9,13 @@
 //! 2. a standalone state assignment, `window.__NUXT__ = {...}` / `__INITIAL_STATE__` /
 //!    `__PRELOADED_STATE__` / `__APOLLO_STATE__` / `__INITIAL_DATA__` (JSON object only; an IIFE,
 //!    a call or a second statement is refused, because that would need evaluation);
-//! 3. `<astro-island props="...">` (Astro's `[type, value]` encoding);
-//! 4. `<noscript>` bodies, minus the "enable JavaScript" notice.
+//! 3. Qwik's `<script type="qwik/json">` object table (base-36 references resolved);
+//! 4. Solid's `_$HY.r["key"]=<literal>` statements, read by a literal-only parser (no evaluation);
+//! 5. `<astro-island props="...">` (Astro's `[type, value]` encoding);
+//! 6. `<noscript>` bodies, minus the "enable JavaScript" notice.
+//!
+//! Marko 6 is not readable: its serialised state uses minified property names, so there is no
+//! title or body key to find. Marko 5's `$MC` shape was not verified and is not implemented.
 //!
 //! Deliberately not read: an arbitrary `<script type="application/json">` and fields nested below
 //! `pageProps` are page state or configuration, not content (`tests/empty_hydration_review.rs`
@@ -207,7 +212,11 @@ fn state_assignments(html: &str, _base: &str, w: &mut Walk) {
 /// type, a nested object or array for structure). References are resolved here and handed to the
 /// strict reader. Verified against the live qwik.dev pages (Qwik 1.20); Qwik 2's format is not.
 #[cfg(feature = "native")]
-fn qwik_resolve(objs: &[serde_json::Value], v: &serde_json::Value, depth: usize) -> serde_json::Value {
+fn qwik_resolve(
+    objs: &[serde_json::Value],
+    v: &serde_json::Value,
+    depth: usize,
+) -> serde_json::Value {
     use serde_json::Value;
     let entry = |s: &str| -> Value {
         usize::from_str_radix(s, 36)
@@ -245,9 +254,14 @@ fn qwik_state(html: &str, _base: &str, w: &mut Walk) {
         if !attr_val(attrs, b"type").eq_ignore_ascii_case("qwik/json") || inner.len() > MAX_BLOB {
             return;
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(inner.trim()) else { return };
-        let Some(objs) = v.get("objs").and_then(serde_json::Value::as_array) else { return };
-        let resolved = serde_json::Value::Array(objs.iter().map(|o| qwik_resolve(objs, o, 0)).collect());
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(inner.trim()) else {
+            return;
+        };
+        let Some(objs) = v.get("objs").and_then(serde_json::Value::as_array) else {
+            return;
+        };
+        let resolved =
+            serde_json::Value::Array(objs.iter().map(|o| qwik_resolve(objs, o, 0)).collect());
         content_nodes(&resolved, w, 0, &mut NODE_BUDGET.clone());
     });
 }
@@ -258,14 +272,19 @@ fn qwik_state(html: &str, _base: &str, w: &mut Walk) {
 #[cfg(feature = "native")]
 fn solid_state(html: &str, _base: &str, w: &mut Walk) {
     each_element(html, "script", true, |attrs, inner| {
-        if !attr_val(attrs, b"src").is_empty() || inner.len() > MAX_BLOB || !inner.contains("_$HY.r[") {
+        if !attr_val(attrs, b"src").is_empty()
+            || inner.len() > MAX_BLOB
+            || !inner.contains("_$HY.r[")
+        {
             return;
         }
         let mut from = 0;
         while let Some(pos) = inner[from..].find("_$HY.r[") {
             let key_at = from + pos + "_$HY.r[".len();
             from = key_at;
-            let Some(close) = inner[key_at..].find("]=") else { break };
+            let Some(close) = inner[key_at..].find("]=") else {
+                break;
+            };
             let expr_at = key_at + close + 2;
             let mut p = jsliteral::Parser::new(inner);
             if let Some(v) = p.expression_at(expr_at) {

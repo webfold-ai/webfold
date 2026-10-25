@@ -18,7 +18,12 @@ pub(super) struct Parser<'a> {
 
 impl<'a> Parser<'a> {
     pub(super) fn new(text: &'a str) -> Self {
-        Self { s: text.as_bytes(), at: 0, refs: Vec::new(), steps: 0 }
+        Self {
+            s: text.as_bytes(),
+            at: 0,
+            refs: Vec::new(),
+            steps: 0,
+        }
     }
 
     /// Parse one expression starting at byte `at`; `None` if it is not within the subset.
@@ -45,7 +50,11 @@ impl<'a> Parser<'a> {
 
     fn word(&mut self) -> &'a str {
         let start = self.at;
-        while self.s.get(self.at).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$')) {
+        while self
+            .s
+            .get(self.at)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$'))
+        {
             self.at += 1;
         }
         std::str::from_utf8(&self.s[start..self.at]).unwrap_or("")
@@ -90,11 +99,17 @@ impl<'a> Parser<'a> {
         if self.s.get(self.at) == Some(&b'-') {
             self.at += 1;
         }
-        while self.s.get(self.at).is_some_and(|c| c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-')) {
+        while self
+            .s
+            .get(self.at)
+            .is_some_and(|c| c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-'))
+        {
             self.at += 1;
         }
         let text = std::str::from_utf8(&self.s[start..self.at]).ok()?;
-        serde_json::from_str::<Value>(text).ok().filter(Value::is_number)
+        serde_json::from_str::<Value>(text)
+            .ok()
+            .filter(Value::is_number)
     }
 
     fn identifier(&mut self, depth: usize) -> Option<Value> {
@@ -115,7 +130,10 @@ impl<'a> Parser<'a> {
                 while self.s.get(self.at).is_some_and(u8::is_ascii_digit) {
                     self.at += 1;
                 }
-                let index: usize = std::str::from_utf8(&self.s[start..self.at]).ok()?.parse().ok()?;
+                let index: usize = std::str::from_utf8(&self.s[start..self.at])
+                    .ok()?
+                    .parse()
+                    .ok()?;
                 if index >= MAX_REFS || !self.eat(b']') {
                     return None;
                 }
@@ -166,8 +184,11 @@ impl<'a> Parser<'a> {
                     let mut code = u32::from_str_radix(hex, 16).ok()?;
                     self.at += digits;
                     // a UTF-16 surrogate pair is written as two \u escapes
-                    if (0xD800..0xDC00).contains(&code) && self.s.get(self.at..self.at + 2) == Some(b"\\u") {
-                        let low = std::str::from_utf8(self.s.get(self.at + 2..self.at + 6)?).ok()?;
+                    if (0xD800..0xDC00).contains(&code)
+                        && self.s.get(self.at..self.at + 2) == Some(b"\\u")
+                    {
+                        let low =
+                            std::str::from_utf8(self.s.get(self.at + 2..self.at + 6)?).ok()?;
                         let low = u32::from_str_radix(low, 16).ok()?;
                         if (0xDC00..0xE000).contains(&low) {
                             code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
@@ -242,8 +263,16 @@ mod tests {
 
     #[test]
     fn reads_the_literal_subset_seroval_emits() {
-        assert_eq!(parse(r#"{a:1,"b-c":"x\ny",d:[!0,!1,null,void 0,-2.5e1],e:{}}"#), Some(json!({"a":1,"b-c":"x\ny","d":[true,false,null,null,-25.0],"e":{}})));
-        assert_eq!(parse(r#"($R[3]={frontmatter:$R[4]={title:"Overview",tags:$R[5]=["a","b"]},again:$R[5]})"#), Some(json!({"frontmatter":{"title":"Overview","tags":["a","b"]},"again":["a","b"]})));
+        assert_eq!(
+            parse(r#"{a:1,"b-c":"x\ny",d:[!0,!1,null,void 0,-2.5e1],e:{}}"#),
+            Some(json!({"a":1,"b-c":"x\ny","d":[true,false,null,null,-25.0],"e":{}}))
+        );
+        assert_eq!(
+            parse(
+                r#"($R[3]={frontmatter:$R[4]={title:"Overview",tags:$R[5]=["a","b"]},again:$R[5]})"#
+            ),
+            Some(json!({"frontmatter":{"title":"Overview","tags":["a","b"]},"again":["a","b"]}))
+        );
         assert_eq!(parse(r#""é😀\x41""#), Some(json!("é😀A")));
         assert_eq!(parse("[1,2,]"), Some(json!([1, 2])));
     }

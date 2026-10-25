@@ -5,7 +5,7 @@ engine. The reason it can: a page that renders in a browser must carry its data 
 sends, so that data can be read as data. This is a closed-form, single-pass reader. It never
 evaluates, never fetches a second time, and its cost is linear in the page.
 
-Tests: `tests/spa_nojs_review.rs` over `tests/fixtures/spa/` (28 cases), plus
+Tests: `tests/spa_nojs_review.rs` over `tests/fixtures/spa/` (34 cases), plus
 `tests/empty_hydration_review.rs`, `hydration_authority_review.rs`, `hydration_scope_review.rs`.
 Code: `src/html_extract.rs` (scanner and the framework payload readers),
 `src/html_extract/state_blobs.rs` (state globals, islands, noscript),
@@ -26,9 +26,10 @@ Code: `src/html_extract.rs` (scanner and the framework payload readers),
 3. **State globals** (sparse only): a script that is exactly `[window.]NAME = {json};` for
    `__NUXT__`, `__INITIAL_STATE__`, `__PRELOADED_STATE__`, `__APOLLO_STATE__`, `__INITIAL_DATA__`.
    Read with the strict reader below.
-4. **Astro islands** (sparse only): `<astro-island props="...">`, unwrapping Astro's `[0, value]`
+4. **Qwik and Solid state** (sparse only, strict reader): `qwik/json` and `_$HY.r[...]` literals.
+5. **Astro islands** (sparse only): `<astro-island props="...">`, unwrapping Astro's `[0, value]`
    and `[1, [values]]` encoding, strict reader.
-5. **`<noscript>` bodies** (sparse only), minus the "enable JavaScript" notice.
+6. **`<noscript>` bodies** (sparse only), minus the "enable JavaScript" notice.
 
 "Sparse" means fewer than 50 words of rendered text. A page that rendered its content never has
 state appended; later sources are skipped once an earlier one fills the page, and a later source
@@ -78,7 +79,10 @@ an assumption.
 | Gatsby | yes | (rendered) |
 | Lit, Stencil, any declarative shadow DOM | yes | (rendered, nested roots, slots) |
 | Hotwire / Turbo, htmx, custom elements | yes | (rendered) |
-| Qwik, Solid, Marko | partly | not read |
+| Qwik 1.x | yes | `qwik/json` object table, strict reader (verified on live qwik.dev pages) |
+| SolidStart | yes | `_$HY.r[...]` literals, strict reader, no evaluation (verified on live docs.solidjs.com) |
+| Marko 6 | yes | not readable: minified property names (verified on live markojs.com) |
+| Marko 5 (`$MC`), Qwik 2 | - | not implemented; shapes not verified |
 | Client-only React/Vue/Svelte shell | no | nothing to read |
 
 ## Cost
@@ -94,6 +98,7 @@ JSON and every object becomes a block; pages that render their content never pay
 - Content that exists only after a client-side fetch or interaction cannot be seen without running
   the page. Nothing here claims to.
 - Slot projection order is not reproduced; slotted light-DOM text and shadow content are both kept.
+- Qwik's and Solid's payloads are only read when they hold an article-shaped object (title plus body of eight words or more); the docs pages checked carry only a title and description there, which is correct to leave unread.
 - Closed shadow roots built by script are not visible (no declarative form exists for them).
 - The fixtures are shaped like each framework's real output but are hand-built; a corpus run on
   live pages (counting recovered against shell by host) is the next measurement and is not done.
