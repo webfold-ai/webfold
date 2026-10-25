@@ -59,34 +59,65 @@ fn words(w: &Walk) -> usize {
     n
 }
 
+/// What the last [`recover`] call on this thread did: diagnostic for corpus measurement, not part
+/// of the extraction result.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Recovery {
+    /// The rendered HTML already held enough text; nothing was recovered.
+    pub rendered: bool,
+    /// Names of the sources that added blocks, in the order they ran.
+    pub sources: Vec<&'static str>,
+}
+
+thread_local! {
+    static LAST: std::cell::RefCell<Recovery> = std::cell::RefCell::new(Recovery::default());
+}
+
+/// The recovery record of the most recent extraction on this thread.
+pub fn last_recovery() -> Recovery {
+    LAST.with(|l| l.borrow().clone())
+}
+
 /// Entry point: the scanner's own hydration fallback, then every source above while still sparse.
 pub(super) fn recover(hydrations: &[HydrationPayload], html: &str, base: &str, w: &mut Walk) {
-    if words(w) >= SPARSE_WORDS {
-        return;
-    }
-    if !hydrations.is_empty() {
-        unpack_hydration_to_blocks(hydrations, w, base);
-    }
-    #[cfg(feature = "native")]
-    {
-        let sources: [fn(&str, &str, &mut Walk); 5] = [
-            state_assignments,
-            qwik_state,
-            solid_state,
-            astro_islands,
-            noscript_bodies,
-        ];
-        for source in sources {
-            if words(w) >= SPARSE_WORDS {
-                break;
+    let mut record = Recovery {
+        rendered: words(w) >= SPARSE_WORDS,
+        sources: Vec::new(),
+    };
+    if !record.rendered {
+        let before = w.blocks.len();
+        if !hydrations.is_empty() {
+            unpack_hydration_to_blocks(hydrations, w, base);
+            if w.blocks.len() > before {
+                record.sources.push("framework-payload");
             }
-            let from = w.blocks.len();
-            source(html, base, w);
-            dedupe_from(w, from);
         }
+        #[cfg(feature = "native")]
+        {
+            type Source = (&'static str, fn(&str, &str, &mut Walk));
+            let sources: [Source; 5] = [
+                ("state-global", state_assignments),
+                ("qwik", qwik_state),
+                ("solid", solid_state),
+                ("astro-island", astro_islands),
+                ("noscript", noscript_bodies),
+            ];
+            for (name, source) in sources {
+                if words(w) >= SPARSE_WORDS {
+                    break;
+                }
+                let from = w.blocks.len();
+                source(html, base, w);
+                dedupe_from(w, from);
+                if w.blocks.len() > from {
+                    record.sources.push(name);
+                }
+            }
+        }
+        #[cfg(not(feature = "native"))]
+        let _ = (html, base);
     }
-    #[cfg(not(feature = "native"))]
-    let _ = (html, base);
+    LAST.with(|l| *l.borrow_mut() = record);
 }
 
 /// Drop blocks at `from..` that repeat an earlier block's text.

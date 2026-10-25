@@ -18,6 +18,7 @@ mod scan;
 mod script_authority;
 mod slots;
 mod state_blobs;
+pub use state_blobs::{last_recovery, Recovery};
 mod table;
 #[cfg(feature = "native")]
 mod video;

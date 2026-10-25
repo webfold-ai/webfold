@@ -108,3 +108,45 @@ JSON and every object becomes a block; pages that render their content never pay
 - Closed shadow roots built by script are not visible (no declarative form exists for them).
 - The fixtures are shaped like each framework's real output but are hand-built; a corpus run on
   live pages (counting recovered against shell by host) is the next measurement and is not done.
+
+## Live pages (measured 2026-10-25, one network, one run)
+
+`tests/spa_live_corpus.rs` (ignored, needs the network) fetches 37 real pages through webfold's own
+`NativeFetcher`, extracts them with `to_blocks`, and records per page whether the text was in the
+rendered HTML, was recovered from a payload, or is a shell; `tools/spa_corpus/summarize.py` tabulates.
+Raw rows: `data/spa-live-2026-10-25.jsonl`. URL list and the keyword each page must contain:
+`tests/data/spa-live-urls.json`.
+
+| framework | urls | rendered | recovered | shell | http error |
+|---|---|---|---|---|---|
+| Next | 5 | 4 | 0 | 0 | 1 (hashicorp.com, 429) |
+| Nuxt | 3 | 3 | 0 | 0 | 0 |
+| Remix / React Router | 2 | 2 | 0 | 0 | 0 |
+| SvelteKit | 2 | 2 | 0 | 0 | 0 |
+| Angular | 2 | 2 | 0 | 0 | 0 |
+| Astro | 3 | 3 | 0 | 0 | 0 |
+| Qwik | 3 | 3 | 0 | 0 | 0 |
+| Solid | 3 | 2 | 0 | 1 (www.solidjs.com, 3.6 KB) | 0 |
+| Marko 6 | 1 | 1 | 0 | 0 | 0 |
+| Lit and other web components | 5 | 5 | 0 | 0 | 0 |
+| Gatsby | 2 | 2 | 0 | 0 | 0 |
+| other (SPA shells, GitHub, VitePress, htmx) | 6 | 4 | 0 | 2 (excalidraw.com, todomvc.com) | 0 |
+| **all** | 37 | 33 | 0 | 3 | 1 |
+
+What it says, and what it does not:
+
+- Every server-rendering framework page in the sample already has its text in the HTML (33 of 36
+  fetched). The recovery sources never ran on a live page, so **no live recovered-versus-shell
+  rate exists for them**; the three shells are genuine client-only apps (645 bytes to 6.9 KB of
+  HTML, nothing in a payload) and nothing was available to recover.
+- "Rendered" means at least 50 words and the expected keyword present. The keyword check is weak: it
+  would not catch a page that returned the wrong article. No page returned the wrong content by that
+  test; that is an absence of evidence of a weak detector, not proof.
+- Payload-only simulation (the rendered body removed, scripts and islands kept) estimates what the
+  payloads alone would recover. Medians: Nuxt 5,435 words against 831 rendered (2 of 3 pages at
+  least 50 words, and more text than the page shows, so the loose `__NUXT_DATA__` reader also
+  picks up non-article strings); Next 19 against 463 (1 of 4); Gatsby 1; Angular, Astro, Qwik,
+  Remix, SvelteKit, Solid, Marko and web components 0. The strict reader finds nothing in Qwik and
+  Solid docs payloads because those hold titles and descriptions, not article bodies.
+- Not covered: hosts that block the fetcher (hashicorp.com answered 429), pages behind consent or
+  login, and any large-scale sample. 37 URLs is a probe, not a survey.

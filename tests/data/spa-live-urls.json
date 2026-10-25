@@ -1,0 +1,187 @@
+[
+ {
+  "framework": "next",
+  "url": "https://nextjs.org/",
+  "expect": "Next.js"
+ },
+ {
+  "framework": "next",
+  "url": "https://nextjs.org/docs",
+  "expect": "Next.js"
+ },
+ {
+  "framework": "next",
+  "url": "https://vercel.com/blog",
+  "expect": "Vercel"
+ },
+ {
+  "framework": "next",
+  "url": "https://react.dev/",
+  "expect": "React"
+ },
+ {
+  "framework": "next",
+  "url": "https://www.hashicorp.com/blog",
+  "expect": "HashiCorp"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://nuxt.com/",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://nuxt.com/docs/getting-started/introduction",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://content.nuxt.com/",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "remix",
+  "url": "https://remix.run/",
+  "expect": "Remix"
+ },
+ {
+  "framework": "remix",
+  "url": "https://reactrouter.com/",
+  "expect": "React Router"
+ },
+ {
+  "framework": "sveltekit",
+  "url": "https://svelte.dev/",
+  "expect": "Svelte"
+ },
+ {
+  "framework": "sveltekit",
+  "url": "https://svelte.dev/docs/kit/introduction",
+  "expect": "SvelteKit"
+ },
+ {
+  "framework": "angular",
+  "url": "https://angular.dev/",
+  "expect": "Angular"
+ },
+ {
+  "framework": "angular",
+  "url": "https://angular.dev/overview",
+  "expect": "Angular"
+ },
+ {
+  "framework": "astro",
+  "url": "https://astro.build/",
+  "expect": "Astro"
+ },
+ {
+  "framework": "astro",
+  "url": "https://docs.astro.build/en/getting-started/",
+  "expect": "Astro"
+ },
+ {
+  "framework": "astro",
+  "url": "https://astro.build/blog/",
+  "expect": "Astro"
+ },
+ {
+  "framework": "qwik",
+  "url": "https://qwik.dev/",
+  "expect": "Qwik"
+ },
+ {
+  "framework": "qwik",
+  "url": "https://qwik.dev/docs/",
+  "expect": "Qwik"
+ },
+ {
+  "framework": "qwik",
+  "url": "https://www.builder.io/",
+  "expect": "Builder"
+ },
+ {
+  "framework": "solid",
+  "url": "https://docs.solidjs.com/",
+  "expect": "Solid"
+ },
+ {
+  "framework": "solid",
+  "url": "https://start.solidjs.com/",
+  "expect": "Solid"
+ },
+ {
+  "framework": "solid",
+  "url": "https://www.solidjs.com/",
+  "expect": "Solid"
+ },
+ {
+  "framework": "marko",
+  "url": "https://markojs.com/",
+  "expect": "Marko"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://lit.dev/",
+  "expect": "Lit"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://lit.dev/docs/",
+  "expect": "Lit"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://shoelace.style/",
+  "expect": "Shoelace"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_components",
+  "expect": "Web components"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://open-wc.org/",
+  "expect": "open-wc"
+ },
+ {
+  "framework": "gatsby",
+  "url": "https://www.gatsbyjs.com/",
+  "expect": "Gatsby"
+ },
+ {
+  "framework": "gatsby",
+  "url": "https://www.gatsbyjs.com/docs/",
+  "expect": "Gatsby"
+ },
+ {
+  "framework": "spa-or-other",
+  "url": "https://excalidraw.com/",
+  "expect": "Excalidraw"
+ },
+ {
+  "framework": "spa-or-other",
+  "url": "https://squoosh.app/",
+  "expect": "Squoosh"
+ },
+ {
+  "framework": "spa-or-other",
+  "url": "https://todomvc.com/examples/react/dist/",
+  "expect": "todo"
+ },
+ {
+  "framework": "spa-or-other",
+  "url": "https://github.com/vercel/next.js",
+  "expect": "next.js"
+ },
+ {
+  "framework": "spa-or-other",
+  "url": "https://vuejs.org/",
+  "expect": "Vue"
+ },
+ {
+  "framework": "spa-or-other",
+  "url": "https://htmx.org/",
+  "expect": "htmx"
+ }
+]

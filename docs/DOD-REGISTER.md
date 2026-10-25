@@ -876,10 +876,14 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
   took the selection stages from about 55 ms to about 30 ms. A page whose blocks total more than
   1 MB of Markdown (about 4 MB of HTML) is now returned whole, which keeps the 5 MB page at a median
   of about 87 ms. WCXB held-out output is byte-identical after all of it (511 pages, F1 0.8608); the
-  development split has three pages over that size. `real_world_stress::
-  test_massive_document_throughput_and_scaling` (the pillar-5 gate, a repetitive-table page) fails
-  here at 162 to 268 ms, the same as the 217 to 274 ms recorded on `main` in section 0: the cost is
-  the scanner, not the selection, and this branch neither causes nor fixes it.
+  development split has three pages over that size. The pillar-5 gate
+  (`real_world_stress::test_massive_document_throughput_and_scaling`, a repetitive-table page) failed
+  on `main` and here at 126 to 268 ms; the cost was the scanner, not selection. Table cells became
+  byte ranges of a per-table arena (74k allocations per MB of rows gone), tag classification (void,
+  depth-optional, drop tags) a single match instead of 14-25 case-insensitive compares per tag, and
+  the depth gate decides once per element: 1 MB of rows 359M to 222M instructions (callgrind), gate
+  test 5 MB at 91 to 97 ms in 7 of 8 runs and 112 ms in the eighth, on a noisy shared 4-core box.
+  The margin is thin; WCXB held-out output stays byte-identical.
 
 ## G20. Search: consensus, engine verdicts, reading, cited answers
 
@@ -1069,7 +1073,7 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
   `pageProps` (refused by an existing policy test). Synthetic 4-7 MB shells recover in 0.33-0.62 s (release), slower per byte than rendered HTML.
 - **DoD:**
   1. Fixture suite, strict reader, shadow DOM, refusals documented: MET (tested).
-  2. A live-corpus run reporting recovered, shell and wrong-content counts by framework: OPEN.
+  2. A live-corpus run reporting recovered, shell and wrong-content counts by framework: PARTLY MET. 37 real pages (`tests/spa_live_corpus.rs`, `data/spa-live-2026-10-25.jsonl`): 33 rendered, 0 recovered, 3 shell (genuine client-only apps), 1 http error (429), 0 wrong content by a weak keyword test. No live page needed recovery, so recovered-versus-shell rates for server-rendering frameworks remain unmeasured; a larger sample and a stronger wrong-content check are OPEN.
   3. Slot projection order (named and default slots, fallback, nested hosts): MET (tested, mutation-checked); unassigned light content is kept, not dropped.
   4. Qwik 1.x and SolidStart payloads: MET (tested, shapes verified on live pages). Marko 6 is unreadable by construction (minified keys); Marko 5 `$MC` and Qwik 2 unverified: OPEN. A reviewed decision on nested Next props: OPEN.
 - **Formal:** none; the reader is a pure function of the bytes and a Lean model is owed (G15).
