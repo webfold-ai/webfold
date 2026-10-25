@@ -4,8 +4,13 @@
 use super::{heading_level, Walk};
 use std::borrow::Cow;
 
+/// A cell is a byte range of its table's `arena`, not a `String` of its own: a 90,000-row table
+/// otherwise allocates once per cell. Only the open cell ever grows, and it always ends at the
+/// arena's tail, so appending a further part to it stays contiguous.
+#[derive(Clone, Copy)]
 struct Cell {
-    md: String,
+    start: usize,
+    end: usize,
     header: bool,
 }
 
@@ -44,6 +49,7 @@ impl Context {
 }
 
 pub(super) struct Table {
+    arena: String,
     rows: Vec<Vec<Cell>>,
     row: Vec<Cell>,
     cell: Option<Cell>,
@@ -62,6 +68,18 @@ fn append_part(target: &mut String, part: &str) {
     }
 }
 
+/// Add `part` to the open cell (`<br>` between parts), at the arena's tail.
+fn append_cell(arena: &mut String, cell: &mut Cell, part: &str) {
+    if !part.is_empty() {
+        debug_assert_eq!(cell.end, arena.len());
+        if cell.end > cell.start {
+            arena.push_str("<br>");
+        }
+        arena.push_str(part);
+        cell.end = arena.len();
+    }
+}
+
 fn write_row<'a>(output: &mut String, cells: impl Iterator<Item = &'a str>) {
     if !output.is_empty() {
         output.push('\n');
@@ -77,12 +95,16 @@ fn write_row<'a>(output: &mut String, cells: impl Iterator<Item = &'a str>) {
 }
 
 impl Table {
+    fn md(&self, cell: &Cell) -> &str {
+        &self.arena[cell.start..cell.end]
+    }
+
     fn flatten(&self) -> String {
         let mut output = self.loose.clone();
         for row in &self.rows {
             let text = row
                 .iter()
-                .map(|cell| cell.md.as_str())
+                .map(|cell| self.md(cell))
                 .collect::<Vec<_>>()
                 .join(" / ");
             append_part(&mut output, &text);
@@ -114,7 +136,7 @@ impl Table {
             if header {
                 write_row(
                     &mut output,
-                    (0..width).map(|i| self.rows[0].get(i).map_or("", |cell| cell.md.as_str())),
+                    (0..width).map(|i| self.rows[0].get(i).map_or("", |cell| self.md(cell))),
                 );
             } else {
                 write_row(&mut output, (0..width).map(|_| ""));
@@ -123,14 +145,14 @@ impl Table {
             for row in self.rows.iter().skip(usize::from(header)) {
                 write_row(
                     &mut output,
-                    (0..width).map(|i| row.get(i).map_or("", |cell| cell.md.as_str())),
+                    (0..width).map(|i| row.get(i).map_or("", |cell| self.md(cell))),
                 );
             }
         } else {
             // Preserve source cells, order and markup without padded allocation.
             // These lines are deliberately not presented as a rectangular grid.
             for row in &self.rows {
-                write_row(&mut output, row.iter().map(|cell| cell.md.as_str()));
+                write_row(&mut output, row.iter().map(|cell| self.md(cell)));
             }
         }
         if !self.loose.is_empty() {
@@ -173,7 +195,7 @@ impl Walk {
             Cow::Borrowed(trimmed)
         };
         if let Some(cell) = table.cell.as_mut() {
-            append_part(&mut cell.md, &part);
+            append_cell(&mut table.arena, cell, &part);
         } else {
             append_part(&mut table.loose, &part);
         }
@@ -262,8 +284,11 @@ impl Walk {
         self.finish_table_cell();
         self.ordered.clear();
         self.list_depth = 0;
-        self.tables.last_mut().unwrap().cell = Some(Cell {
-            md: String::new(),
+        let table = self.tables.last_mut().unwrap();
+        let at = table.arena.len();
+        table.cell = Some(Cell {
+            start: at,
+            end: at,
             header,
         });
     }
@@ -284,6 +309,7 @@ impl Walk {
             self.flush();
             let context = Context::take(self);
             self.tables.push(Table {
+                arena: String::new(),
                 rows: Vec::new(),
                 row: Vec::new(),
                 cell: None,

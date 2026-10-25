@@ -115,43 +115,27 @@ pub enum DropTag {
 impl DropTag {
     #[inline]
     pub fn from_tag(tag: &[u8]) -> Option<Self> {
-        if eqi(tag, b"script") {
-            Some(Self::Script)
-        } else if eqi(tag, b"style") {
-            Some(Self::Style)
-        } else if eqi(tag, b"noscript") {
-            Some(Self::Noscript)
-        } else if eqi(tag, b"svg") {
-            Some(Self::Svg)
-        } else if eqi(tag, b"head") {
-            Some(Self::Head)
-        } else if eqi(tag, b"nav") {
-            Some(Self::Nav)
-        } else if eqi(tag, b"header") {
-            Some(Self::Header)
-        } else if eqi(tag, b"footer") {
-            Some(Self::Footer)
-        } else if eqi(tag, b"aside") {
-            Some(Self::Aside)
-        } else if eqi(tag, b"form") {
-            Some(Self::Form)
-        } else if eqi(tag, b"button") {
-            Some(Self::Button)
-        } else if eqi(tag, b"iframe") {
-            Some(Self::Iframe)
-        } else if eqi(tag, b"template") {
-            Some(Self::Template)
-        } else if eqi(tag, b"dialog") {
-            Some(Self::Dialog)
-        } else if eqi(tag, b"select") {
-            Some(Self::Select)
-        } else if eqi(tag, b"option") {
-            Some(Self::Option)
-        } else if eqi(tag, b"figure") {
-            Some(Self::Figure)
-        } else {
-            None
-        }
+        let (buf, n) = scan::lower8(tag)?;
+        Some(match &buf[..n] {
+            b"script" => Self::Script,
+            b"style" => Self::Style,
+            b"noscript" => Self::Noscript,
+            b"svg" => Self::Svg,
+            b"head" => Self::Head,
+            b"nav" => Self::Nav,
+            b"header" => Self::Header,
+            b"footer" => Self::Footer,
+            b"aside" => Self::Aside,
+            b"form" => Self::Form,
+            b"button" => Self::Button,
+            b"iframe" => Self::Iframe,
+            b"template" => Self::Template,
+            b"dialog" => Self::Dialog,
+            b"select" => Self::Select,
+            b"option" => Self::Option,
+            b"figure" => Self::Figure,
+            _ => return None,
+        })
     }
 }
 

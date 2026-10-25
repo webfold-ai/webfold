@@ -109,21 +109,42 @@ pub(super) fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
 }
 
 #[inline]
+/// An ASCII-lowercased copy of a tag name no longer than eight bytes (every name the scanner
+/// classifies fits), so classification is one `match` instead of a chain of case-insensitive compares.
+#[inline]
+pub(super) fn lower8(tag: &[u8]) -> Option<([u8; 8], usize)> {
+    if tag.len() > 8 {
+        return None;
+    }
+    let mut buf = [0u8; 8];
+    for (slot, c) in buf.iter_mut().zip(tag) {
+        *slot = c.to_ascii_lowercase();
+    }
+    Some((buf, tag.len()))
+}
+
+#[inline]
 pub(super) fn is_void_tag(tag: &[u8]) -> bool {
-    eqi(tag, b"area")
-        || eqi(tag, b"base")
-        || eqi(tag, b"br")
-        || eqi(tag, b"col")
-        || eqi(tag, b"embed")
-        || eqi(tag, b"hr")
-        || eqi(tag, b"img")
-        || eqi(tag, b"input")
-        || eqi(tag, b"link")
-        || eqi(tag, b"meta")
-        || eqi(tag, b"param")
-        || eqi(tag, b"source")
-        || eqi(tag, b"track")
-        || eqi(tag, b"wbr")
+    let Some((buf, n)) = lower8(tag) else {
+        return false;
+    };
+    matches!(
+        &buf[..n],
+        b"area"
+            | b"base"
+            | b"br"
+            | b"col"
+            | b"embed"
+            | b"hr"
+            | b"img"
+            | b"input"
+            | b"link"
+            | b"meta"
+            | b"param"
+            | b"source"
+            | b"track"
+            | b"wbr"
+    )
 }
 
 pub(super) fn find_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
@@ -304,5 +325,116 @@ mod tests {
         assert_eq!(attr_val(attrs, b"id"), "a b");
         assert_eq!(attr_text(b"a&amp;b"), "a&b");
         assert_eq!(attr_text(b"plain"), "plain");
+    }
+}
+
+#[cfg(test)]
+mod classify_tests {
+    use super::*;
+
+    /// The case-insensitive compare chains these `match`es replaced, kept as the reference.
+    fn void_reference(tag: &[u8]) -> bool {
+        [
+            &b"area"[..],
+            b"base",
+            b"br",
+            b"col",
+            b"embed",
+            b"hr",
+            b"img",
+            b"input",
+            b"link",
+            b"meta",
+            b"param",
+            b"source",
+            b"track",
+            b"wbr",
+        ]
+        .iter()
+        .any(|t| tag.eq_ignore_ascii_case(t))
+    }
+
+    const NAMES: &[&str] = &[
+        "area",
+        "BASE",
+        "Br",
+        "col",
+        "embed",
+        "hr",
+        "IMG",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+        "p",
+        "P",
+        "li",
+        "dt",
+        "dd",
+        "option",
+        "optgroup",
+        "tr",
+        "TD",
+        "th",
+        "thead",
+        "tbody",
+        "tfoot",
+        "rt",
+        "rp",
+        "colgroup",
+        "body",
+        "div",
+        "span",
+        "script",
+        "NOSCRIPT",
+        "template",
+        "figure",
+        "svg",
+        "custom-element-name",
+        "",
+        "a",
+        "x-y",
+        "tbodyy",
+        "optgroups",
+    ];
+
+    #[test]
+    fn void_and_depth_classification_match_the_reference_chains() {
+        let optional = [
+            "p", "li", "dt", "dd", "option", "optgroup", "tr", "td", "th", "thead", "tbody",
+            "tfoot", "rt", "rp", "colgroup", "body",
+        ];
+        for name in NAMES {
+            let t = name.as_bytes();
+            assert_eq!(is_void_tag(t), void_reference(t), "void {name}");
+            let counts =
+                !void_reference(t) && !optional.iter().any(|o| name.eq_ignore_ascii_case(o));
+            assert_eq!(
+                crate::html_extract::extraction_state::counts_toward_depth(t),
+                counts,
+                "depth {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn drop_tag_classification_is_case_insensitive_and_exact() {
+        use crate::html_extract::DropTag;
+        assert_eq!(DropTag::from_tag(b"SCRIPT"), Some(DropTag::Script));
+        assert_eq!(DropTag::from_tag(b"Template"), Some(DropTag::Template));
+        assert_eq!(DropTag::from_tag(b"noscript"), Some(DropTag::Noscript));
+        for no in [
+            "div",
+            "scripts",
+            "scrip",
+            "",
+            "custom-element-name",
+            "templates",
+        ] {
+            assert_eq!(DropTag::from_tag(no.as_bytes()), None, "{no}");
+        }
     }
 }

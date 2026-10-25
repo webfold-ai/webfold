@@ -164,32 +164,35 @@ impl std::fmt::Display for ExtractionRefusal {
 
 impl std::error::Error for ExtractionRefusal {}
 
-/// Elements whose end tag HTML makes optional, and which therefore do not count toward the
-/// depth bound: a document may leave thousands of them open without nesting. The tag stack still
-/// records them, so `extract_traced` still refuses a source that leaves them unclosed.
-const OPTIONAL_END_TAG: [&[u8]; 16] = [
-    b"p",
-    b"li",
-    b"dt",
-    b"dd",
-    b"option",
-    b"optgroup",
-    b"tr",
-    b"td",
-    b"th",
-    b"thead",
-    b"tbody",
-    b"tfoot",
-    b"rt",
-    b"rp",
-    b"colgroup",
-    b"body",
-];
-
 /// Whether an element counts toward the depth bound: it must be neither void nor one of the
-/// elements HTML lets stand unclosed.
+/// elements HTML lets stand unclosed (`p`, `li`, `dt`, `dd`, `option`, `optgroup`, `tr`, `td`, `th`,
+/// `thead`, `tbody`, `tfoot`, `rt`, `rp`, `colgroup`, `body`): a document may leave thousands of
+/// them open without nesting. The tag stack still records them, so `extract_traced` still refuses
+/// a source that leaves them unclosed.
+#[inline]
 pub fn counts_toward_depth(tag: &[u8]) -> bool {
-    !super::scan::is_void_tag(tag) && !OPTIONAL_END_TAG.iter().any(|known| super::eqi(tag, known))
+    let Some((buf, n)) = super::scan::lower8(tag) else {
+        return true;
+    };
+    !(super::scan::is_void_tag(tag)
+        || matches!(
+            &buf[..n],
+            b"p" | b"li"
+                | b"dt"
+                | b"dd"
+                | b"option"
+                | b"optgroup"
+                | b"tr"
+                | b"td"
+                | b"th"
+                | b"thead"
+                | b"tbody"
+                | b"tfoot"
+                | b"rt"
+                | b"rp"
+                | b"colgroup"
+                | b"body"
+        ))
 }
 
 /// One open element: its normalised name, the source byte offset of its start tag, and its
@@ -235,7 +238,8 @@ pub struct BoundedExtraction {
 #[derive(Debug)]
 pub(crate) struct DepthGate {
     max_depth: usize,
-    open: Vec<(usize, usize)>,
+    /// Name range and whether the element counts toward depth, decided once at open.
+    open: Vec<(usize, usize, bool)>,
     nesting: usize,
 }
 
@@ -257,22 +261,21 @@ impl DepthGate {
         if counted {
             self.nesting += 1;
         }
-        self.open.push(name);
+        self.open.push((name.0, name.1, counted));
         true
     }
 
     /// Mirrors [`BoundedExtraction::close`]: pops only a case-insensitively matching
     /// innermost element; a refused close leaves the stack as it was.
     pub(crate) fn close(&mut self, src: &[u8], name: (usize, usize)) {
-        let Some(&(start, end)) = self.open.last() else {
+        let Some(&(start, end, counted)) = self.open.last() else {
             return;
         };
-        let innermost = &src[start..end];
-        if !innermost.eq_ignore_ascii_case(&src[name.0..name.1]) {
+        if !src[start..end].eq_ignore_ascii_case(&src[name.0..name.1]) {
             return;
         }
         self.open.pop();
-        if counts_toward_depth(innermost) {
+        if counted {
             self.nesting = self.nesting.saturating_sub(1);
         }
     }
@@ -593,7 +596,7 @@ mod tests {
                 let _ = state.close(tag, 0);
             }
             assert_eq!(gate.nesting, state.nesting, "nesting at step {step}");
-            let open_names: Vec<&[u8]> = gate.open.iter().map(|&(a, b)| &src[a..b]).collect();
+            let open_names: Vec<&[u8]> = gate.open.iter().map(|&(a, b, _)| &src[a..b]).collect();
             let state_names: Vec<&[u8]> = state.open.iter().map(|tag| tag.tag.as_bytes()).collect();
             assert_eq!(open_names, state_names, "stack at step {step}");
         }
