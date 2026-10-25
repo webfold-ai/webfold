@@ -12,6 +12,8 @@ pub(super) async fn dispatch(
     match method {
         "webfold.getCapabilities" => Ok(caps::capability_report()),
         "webfold.getEmulation" => emulation_state(session),
+        #[cfg(feature = "secrets")]
+        "webfold.login" => login::webfold_login(session, &params).await,
         "webfold.getHandleStats" => pw::glue::handle_stats(session),
         "Runtime.releaseObject" => pw::glue::release_object(session, &params),
         "Runtime.releaseObjectGroup" => pw::glue::release_object_group(session, &params),

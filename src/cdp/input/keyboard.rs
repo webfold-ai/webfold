@@ -92,7 +92,7 @@ fn is_text_editable(doc: &Document, idx: usize) -> bool {
     }
 }
 
-fn set_control_value(doc: &mut Document, idx: usize, value: &str) {
+pub(in crate::cdp) fn set_control_value(doc: &mut Document, idx: usize, value: &str) {
     let is_ce = tag_of(doc, idx) != "input" && tag_of(doc, idx) != "textarea";
     if is_ce {
         doc.set_text_content(idx, value);
@@ -111,7 +111,7 @@ fn editable_text(doc: &Document, idx: usize) -> String {
 
 /// Replace the selection (the whole value when selected, else the end) with `text` in the
 /// focused editable element and fire `input`.
-async fn insert_into(
+pub(in crate::cdp) async fn insert_into(
     session: &mut Session,
     id: u64,
     idx: usize,

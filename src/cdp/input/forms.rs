@@ -88,7 +88,7 @@ fn attr_of(doc: &Document, idx: usize, name: &str) -> Option<String> {
     doc.elements.get(idx)?.attr(name).map(str::to_string)
 }
 
-pub(super) fn ancestors_or_self(doc: &Document, idx: usize) -> Vec<usize> {
+pub(in crate::cdp) fn ancestors_or_self(doc: &Document, idx: usize) -> Vec<usize> {
     let mut out = Vec::new();
     let mut cur = Some(idx);
     while let Some(i) = cur {
@@ -348,7 +348,7 @@ fn is_submit_control(doc: &Document, idx: usize) -> bool {
 
 /// Implicit submission (Enter in a text field): click the form's first submit button, or
 /// submit the form directly when it has only one text field.
-pub(super) async fn implicit_submit(
+pub(in crate::cdp) async fn implicit_submit(
     session: &mut Session,
     id: u64,
     field: usize,

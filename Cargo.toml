@@ -26,7 +26,7 @@ default = ["native", "bundled-fonts", "osint", "view", "secrets"]
 # `ops_to_screenshot` path is unaffected.
 bundled-fonts = []
 # Sealed secrets (kleis) + TOTP: `webfold totp` / `webfold secret-put`, MCP `webfold_totp`.
-secrets = ["dep:kleis", "dep:hashtrinity_totp"]
+secrets = ["native", "dep:kleis", "dep:hashtrinity_totp"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.

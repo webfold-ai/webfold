@@ -7,3 +7,13 @@ moli (https://github.com/lexmount/moli, commit 1e08c68)
     - the atomic temp-file-and-rename write (from moli-cookie-cache/src/atomic_file.rs),
     - the versioned cookie file that drops expired cookies on load (from moli-cookie-cache/src/cache.rs).
   The code is reworked onto webfold's cookie jar and error style, not copied verbatim.
+
+agent-browser (https://github.com/vercel-labs/agent-browser, commit 372ac5c)
+  Licensed under Apache-2.0; Copyright Vercel, Inc. and the agent-browser contributors.
+  Used in: src/cdp/login.rs
+    - the username/password/submit candidate selector lists and their preference order, and the
+      origin binding that confines a credential to its own site (from cli/src/native/actions.rs,
+      handle_auth_login, and auth_login_origin).
+  Reworked onto webfold's own DOM and form machinery. The page-state loop, one-time-code detection,
+  challenge hand-off and progress checks are webfold's own; agent-browser's login fills one fixed
+  user/password/submit sequence.

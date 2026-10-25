@@ -48,6 +48,8 @@ mod held;
 mod input;
 mod inspect;
 mod lifecycle;
+#[cfg(feature = "secrets")]
+mod login;
 mod network;
 mod page;
 mod pw;
@@ -59,6 +61,8 @@ mod target;
 mod tests;
 
 pub use caps::capabilities_json;
+#[cfg(feature = "secrets")]
+pub use login::LoginCredential;
 use cookies::*;
 use dispatch::*;
 use dom::*;
@@ -305,4 +309,30 @@ fn error_resp(id: Option<Value>, code: i64, message: &str) -> Value {
         resp["id"] = Value::Null;
     }
     resp
+}
+
+/// Sign in with the kleis credential `login/<name>` in a fresh in-process engine, no CDP client needed,
+/// and (with a profile) keep what the login set. Returns `{state, steps, url, detail?}`; never a secret.
+#[cfg(feature = "secrets")]
+pub async fn login_in_process(
+    name: &str,
+    url: Option<&str>,
+    profile: Option<Arc<crate::profile::Profile>>,
+) -> Result<Value, String> {
+    let engine = Arc::new(Mutex::new(Engine::new()));
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut session = Session::with_gate(engine, tx, Arc::new(Semaphore::new(1)));
+    if let Some(p) = profile {
+        session.attach_profile(p);
+    }
+    dispatch::dispatch(&mut session, "Target.createTarget", json!({ "url": "about:blank" }))
+        .await
+        .map_err(|(_, m)| m)?;
+    let mut params = json!({ "credential": name });
+    if let Some(u) = url {
+        params["url"] = json!(u);
+    }
+    let out = dispatch::dispatch(&mut session, "webfold.login", params).await.map_err(|(_, m)| m)?;
+    session.sync_profile();
+    Ok(out)
 }

@@ -76,6 +76,8 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "Browser.grantPermissions",
     "Browser.resetPermissions",
     "webfold.getEmulation",
+    #[cfg(feature = "secrets")]
+    "webfold.login",
     "webfold.getHandleStats",
     "Runtime.releaseObject",
     "Runtime.releaseObjectGroup",

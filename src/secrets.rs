@@ -37,13 +37,17 @@ fn open() -> Result<(kleis::CredentialStore, String), String> {
 }
 
 fn secret_path(name: &str) -> Result<String, String> {
+    secret_path_with(PREFIX, name)
+}
+
+fn secret_path_with(prefix: &str, name: &str) -> Result<String, String> {
     let ok = !name.is_empty()
         && name.len() <= 128
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@'));
     if ok {
-        Ok(format!("{PREFIX}{name}"))
+        Ok(format!("{prefix}{name}"))
     } else {
         Err("name must be 1-128 chars of [A-Za-z0-9-_.@]".into())
     }
@@ -75,4 +79,54 @@ pub fn totp_code_at(name: &str, unix_secs: u64) -> Result<(String, u64), String>
     let text = String::from_utf8(raw).map_err(|_| "stored secret is not text".to_string())?;
     let s = Secret::parse(&text).map_err(|e| format!("stored secret invalid: {e:?}"))?;
     Ok((s.code(unix_secs), s.seconds_remaining(unix_secs)))
+}
+
+const LOGIN_PREFIX: &str = "login/";
+
+/// Seal a sign-in credential under `login/<name>`. `json` is
+/// `{"url", "username", "password", "totp"?, "origins"?}`; it is validated before it is stored.
+pub fn login_put(name: &str, json: &str) -> Result<(), String> {
+    let path = secret_path_with(LOGIN_PREFIX, name)?;
+    parse_login(json)?;
+    let (mut store, tenant) = open()?;
+    match store.put_secret(&tenant, &path, json.trim().as_bytes(), None, now()) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("store is sealed".into()),
+        Err(e) => Err(format!("kleis write: {e}")),
+    }
+}
+
+/// The credential sealed under `login/<name>`. Never log or return the result.
+#[cfg(feature = "native")]
+pub fn login_get(name: &str) -> Result<crate::cdp::LoginCredential, String> {
+    let path = secret_path_with(LOGIN_PREFIX, name)?;
+    let (store, tenant) = open()?;
+    let raw = store
+        .get_secret(&tenant, &path, now())
+        .ok_or_else(|| format!("no credential at {path} (or wrong seed)"))?;
+    parse_login(&String::from_utf8(raw).map_err(|_| "stored credential is not text".to_string())?)
+}
+
+#[cfg(feature = "native")]
+fn parse_login(json: &str) -> Result<crate::cdp::LoginCredential, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("credential json: {e}"))?;
+    let field = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let url = field("url").ok_or("credential needs a url")?;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("credential url must be http(s)".into());
+    }
+    let totp = field("totp");
+    if let Some(t) = &totp {
+        Secret::parse(t).map_err(|e| format!("not a TOTP secret: {e:?}"))?;
+    }
+    Ok(crate::cdp::LoginCredential {
+        url,
+        username: field("username").ok_or("credential needs a username")?,
+        password: field("password").ok_or("credential needs a password")?,
+        totp,
+        origins: v["origins"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|o| o.as_str().map(str::to_string)).collect())
+            .unwrap_or_default(),
+    })
 }
