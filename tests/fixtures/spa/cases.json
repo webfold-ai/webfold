@@ -417,5 +417,18 @@
    "sustained increase"
   ],
   "note": "a slot nobody names shows its fallback; the default slot still takes the loose child"
+ },
+ {
+  "file": "nuxt3_navigation_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "Get Started",
+   "Installation",
+   "Prerendering",
+   "component layers"
+  ],
+  "order": [],
+  "note": "titles and descriptions of a navigation tree are site chrome, not an article (measured on live nuxt.com: 4,452 words of it)"
  }
 ]

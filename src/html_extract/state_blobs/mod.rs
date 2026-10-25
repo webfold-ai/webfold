@@ -237,6 +237,59 @@ fn state_assignments(html: &str, _base: &str, w: &mut Walk) {
     });
 }
 
+/// Nuxt 3's `__NUXT_DATA__`: a devalue array whose objects hold *indices* into the array. Indices
+/// are resolved (wrapper arrays such as `["Reactive", n]` unwrapped) and the tree goes to the strict
+/// reader. The earlier flat reader took every `title`/`name` plus any `description` it met, which on
+/// a real Nuxt site returned the whole documentation navigation (4,452 words from nuxt.com's home
+/// payload against 831 rendered); now an object counts only with a title and a real body.
+#[cfg(feature = "native")]
+pub(super) fn nuxt3_payload(json: &str, w: &mut Walk) {
+    use serde_json::Value;
+    fn resolve(arr: &[Value], v: &Value, depth: usize, budget: &mut usize) -> Value {
+        if depth > 12 || *budget == 0 {
+            return Value::Null;
+        }
+        *budget -= 1;
+        let Some(entry) = v.as_u64().and_then(|i| arr.get(i as usize)) else {
+            return Value::Null;
+        };
+        match entry {
+            Value::Object(m) => Value::Object(
+                m.iter()
+                    .map(|(k, x)| (k.clone(), resolve(arr, x, depth + 1, budget)))
+                    .collect(),
+            ),
+            Value::Array(items) => match items.as_slice() {
+                // devalue's reactive wrappers carry the real value one index along
+                [Value::String(tag), inner]
+                    if matches!(
+                        tag.as_str(),
+                        "Reactive" | "ShallowReactive" | "Ref" | "ShallowRef"
+                    ) =>
+                {
+                    resolve(arr, inner, depth + 1, budget)
+                }
+                _ => Value::Array(
+                    items
+                        .iter()
+                        .map(|x| resolve(arr, x, depth + 1, budget))
+                        .collect(),
+                ),
+            },
+            other => other.clone(),
+        }
+    }
+    let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(json) else {
+        return;
+    };
+    if arr.is_empty() {
+        return;
+    }
+    let mut budget = NODE_BUDGET;
+    let root = resolve(&arr, &Value::from(0u64), 0, &mut budget);
+    content_nodes(&root, w, 0, &mut NODE_BUDGET.clone());
+}
+
 /// Qwik's resumable state: `<script type="qwik/json">{"refs":..,"ctx":..,"objs":[..],"subs":[..]}`.
 /// `objs` is a flat table; an object's string values are base-36 indices into it, and the entry
 /// there is the value (a plain string for text, a control-character-prefixed string for a special

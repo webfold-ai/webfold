@@ -348,55 +348,7 @@ fn unpack_hydration_to_blocks(hydrations: &[HydrationPayload], w: &mut Walk, bas
                     extract_json_content_recursively(&target, w, 0);
                 }
             }
-            HydrationKind::Nuxt3Data => {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&h.json) {
-                    if let serde_json::Value::Array(ref arr) = val {
-                        for item in arr {
-                            if let serde_json::Value::Object(map) = item {
-                                for key in ["title", "headline", "name", "heading"] {
-                                    if let Some(serde_json::Value::Number(num)) = map.get(key) {
-                                        if let Some(idx) = num.as_u64() {
-                                            if let Some(serde_json::Value::String(s)) =
-                                                arr.get(idx as usize)
-                                            {
-                                                if !s.trim().is_empty() {
-                                                    w.flush();
-                                                    w.prefix = "# ".to_string();
-                                                    w.push_text(s, false);
-                                                    w.flush();
-                                                    w.prefix.clear();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                for key in [
-                                    "content",
-                                    "articleBody",
-                                    "body",
-                                    "markdown",
-                                    "description",
-                                    "text",
-                                ] {
-                                    if let Some(serde_json::Value::Number(num)) = map.get(key) {
-                                        if let Some(idx) = num.as_u64() {
-                                            if let Some(serde_json::Value::String(s)) =
-                                                arr.get(idx as usize)
-                                            {
-                                                if !s.trim().is_empty() {
-                                                    w.flush();
-                                                    w.push_text(s, false);
-                                                    w.flush();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            HydrationKind::Nuxt3Data => state_blobs::nuxt3_payload(&h.json, w),
             HydrationKind::NextAppRouterRsc => {
                 extract_rsc_stream_content(&h.json, w);
             }
