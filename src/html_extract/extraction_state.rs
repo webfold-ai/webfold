@@ -174,25 +174,39 @@ pub fn counts_toward_depth(tag: &[u8]) -> bool {
     let Some((buf, n)) = super::scan::lower8(tag) else {
         return true;
     };
-    !(super::scan::is_void_tag(tag)
-        || matches!(
-            &buf[..n],
-            b"p" | b"li"
-                | b"dt"
-                | b"dd"
-                | b"option"
-                | b"optgroup"
-                | b"tr"
-                | b"td"
-                | b"th"
-                | b"thead"
-                | b"tbody"
-                | b"tfoot"
-                | b"rt"
-                | b"rp"
-                | b"colgroup"
-                | b"body"
-        ))
+    !matches!(
+        &buf[..n],
+        b"area"
+            | b"base"
+            | b"br"
+            | b"col"
+            | b"embed"
+            | b"hr"
+            | b"img"
+            | b"input"
+            | b"link"
+            | b"meta"
+            | b"param"
+            | b"source"
+            | b"track"
+            | b"wbr"
+            | b"p"
+            | b"li"
+            | b"dt"
+            | b"dd"
+            | b"option"
+            | b"optgroup"
+            | b"tr"
+            | b"td"
+            | b"th"
+            | b"thead"
+            | b"tbody"
+            | b"tfoot"
+            | b"rt"
+            | b"rp"
+            | b"colgroup"
+            | b"body"
+    )
 }
 
 /// One open element: its normalised name, the source byte offset of its start tag, and its

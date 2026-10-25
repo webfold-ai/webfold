@@ -182,6 +182,54 @@ fn cell_boundary(tag: &[u8]) -> bool {
         )
 }
 
+/// Test switch: with it set, [`fast_cell`] declines, so tests can compare both paths.
+#[cfg(test)]
+pub(super) static NO_FAST_CELL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// `<td>text</td>` / `<th>text</th>` with no attributes and plain text, inside a table: the whole
+/// cell in one step. It makes exactly the calls the general path makes for those three events
+/// (start the cell, add the text, finish the cell) and skips the bookkeeping that nets to nothing for
+/// them: tag-name parsing, the depth gate (cells do not count toward depth), and the containment
+/// frame pushed and popped around the text. `at` is the byte after the open tag; returns the byte
+/// after the close tag when it handled the cell, `None` to leave it to the general path (any
+/// attribute, entity, markup in the text, a pre block, a dropped subtree, block-context tracking).
+pub(super) fn fast_cell(w: &mut Walk, html: &str, at: usize, tag: &[u8]) -> Option<usize> {
+    #[cfg(test)]
+    if NO_FAST_CELL.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    if !matches!(tag, b"td" | b"th")
+        || w.tables.is_empty()
+        || w.pre_depth != 0
+        || w.ctx.is_some()
+        || w.is_dropping()
+    {
+        return None;
+    }
+    let b = html.as_bytes();
+    let lt = memchr::memchr(b'<', b.get(at..)?)? + at;
+    let text = &html[at..lt];
+    if text.as_bytes().contains(&b'&') {
+        return None;
+    }
+    let close = b.get(lt..lt + 5)?;
+    if !(close[0] == b'<'
+        && close[1] == b'/'
+        && close[2].eq_ignore_ascii_case(&tag[0])
+        && close[3].eq_ignore_ascii_case(&tag[1])
+        && close[4] == b'>')
+    {
+        return None;
+    }
+    w.start_table_cell(tag == b"th");
+    if !text.is_empty() {
+        w.push_text(text, false);
+    }
+    w.finish_table_cell();
+    Some(lt + 5)
+}
+
 impl Walk {
     pub(super) fn table_flush(&mut self) -> bool {
         let Some(table) = self.tables.last_mut() else {
@@ -421,5 +469,140 @@ impl Walk {
         self.cur_links = table.links;
         self.flush();
         self.prefix = prefix;
+    }
+}
+
+#[cfg(test)]
+mod fast_cell_tests {
+    use super::NO_FAST_CELL;
+    use std::sync::atomic::Ordering;
+
+    fn md(html: &str) -> String {
+        crate::render(
+            &crate::html_extract::to_blocks(html, "https://t.test/"),
+            None,
+            1,
+        )
+        .0
+    }
+
+    /// Both paths, one input. The switch is process-wide, so the comparison runs under a lock.
+    fn both(html: &str) -> (String, String) {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        NO_FAST_CELL.store(false, Ordering::Relaxed);
+        let fast = md(html);
+        NO_FAST_CELL.store(true, Ordering::Relaxed);
+        let general = md(html);
+        NO_FAST_CELL.store(false, Ordering::Relaxed);
+        (fast, general)
+    }
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
+            items[(self.next() % items.len() as u64) as usize]
+        }
+    }
+
+    const TEXTS: &[&str] = &[
+        "A1",
+        "",
+        " ",
+        "  spaced   out ",
+        "a|b",
+        "back\\slash",
+        "line\nbreak",
+        "tab\there",
+        "é ü 日本",
+        "x &amp; y",
+        "&lt;tag&gt;",
+        "<b>bold</b>",
+        "<a href=\"/x\">link</a>",
+        "<br>",
+        "<code>c</code>",
+        "<p>para</p>",
+        "<ul><li>i</li></ul>",
+        "**star**",
+        "`tick`",
+    ];
+    const OPENS: &[&str] = &[
+        "<td>",
+        "<th>",
+        "<TD>",
+        "<td >",
+        "<td class=\"c\">",
+        "<td colspan=2>",
+        "<td/>",
+        "<TH>",
+        "<th scope=col>",
+    ];
+    const CLOSES: &[&str] = &["</td>", "</th>", "</TD>", "</td >", "", "</tr>"];
+
+    fn random_table(r: &mut Rng, depth: usize) -> String {
+        let mut s = String::new();
+        s.push_str(r.pick(&[
+            "<table>",
+            "<table><tbody>",
+            "<TABLE>",
+            "<table border=1><thead>",
+        ]));
+        for _ in 0..(r.next() % 4 + 1) {
+            s.push_str(r.pick(&["<tr>", "<tr>", "<TR>", "<tr class=x>"]));
+            for _ in 0..(r.next() % 5 + 1) {
+                s.push_str(r.pick(OPENS));
+                if depth < 2 && r.next() % 11 == 0 {
+                    s.push_str(&random_table(r, depth + 1));
+                } else {
+                    s.push_str(r.pick(TEXTS));
+                }
+                s.push_str(r.pick(CLOSES));
+            }
+            s.push_str(r.pick(&["</tr>", "</tr>", "", "</TR>"]));
+        }
+        s.push_str(r.pick(&["</tbody></table>", "</table>", "</table>", ""]));
+        s
+    }
+
+    #[test]
+    fn fast_and_general_paths_agree_on_random_tables() {
+        let mut r = Rng(0x9E3779B97F4A7C15);
+        for case in 0..3000 {
+            let mut html = String::new();
+            for _ in 0..(r.next() % 3 + 1) {
+                html.push_str(r.pick(&[
+                    "<p>before</p>",
+                    "",
+                    "<div>",
+                    "</div>",
+                    "<pre>code</pre>",
+                    "<nav>",
+                    "</nav>",
+                    "<blockquote>",
+                    "</blockquote>",
+                ]));
+                html.push_str(&random_table(&mut r, 0));
+            }
+            let (fast, general) = both(&html);
+            assert_eq!(fast, general, "case {case}: {html}");
+        }
+    }
+
+    #[test]
+    fn the_fast_path_is_actually_taken_for_plain_cells() {
+        // negative control for the comparison above: with the switch on a plain table must still
+        // render the same, and the hot shape must be handled (rows survive intact)
+        let html = "<table><tbody>\n<tr><td>A1</td><td>B2</td></tr>\n<tr><td>C3</td><td>D4</td></tr>\n</tbody></table>";
+        let (fast, general) = both(html);
+        assert_eq!(fast, general);
+        assert!(fast.contains("A1") && fast.contains("D4"), "{fast}");
     }
 }

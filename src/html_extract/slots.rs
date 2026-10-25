@@ -22,7 +22,7 @@ const MAX_DEPTH: usize = 8;
 
 /// The source with every understood slotted host composed; borrowed when nothing changed.
 pub(super) fn project(html: &str) -> Cow<'_, str> {
-    if find_ci(html.as_bytes(), 0, b"shadowroot").is_none() {
+    if !has_shadow_template(html.as_bytes()) {
         return Cow::Borrowed(html);
     }
     let out = project_depth(html, 0);
@@ -31,6 +31,22 @@ pub(super) fn project(html: &str) -> Cow<'_, str> {
     } else {
         Cow::Owned(out)
     }
+}
+
+/// Whether the source holds a `<template>` that declares a shadow root. A SIMD substring search for
+/// the tag opener (lowercase or uppercase, as servers emit it) and a look at each template's own
+/// attributes: pages without a template cost one memory-speed pass, not a case-insensitive scan.
+fn has_shadow_template(b: &[u8]) -> bool {
+    [&b"<template"[..], b"<TEMPLATE"].iter().any(|opener| {
+        memchr::memmem::find_iter(b, opener).any(|at| {
+            let after = at + opener.len();
+            tag_end(b, after).is_some_and(|end| {
+                let attrs = &b[after..end];
+                !attr_val(attrs, b"shadowrootmode").is_empty()
+                    || !attr_val(attrs, b"shadowroot").is_empty()
+            })
+        })
+    })
 }
 
 /// One tag found by [`next_tag`].

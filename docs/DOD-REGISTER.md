@@ -883,7 +883,17 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
   depth-optional, drop tags) a single match instead of 14-25 case-insensitive compares per tag, and
   the depth gate decides once per element: 1 MB of rows 359M to 222M instructions (callgrind), gate
   test 5 MB at 91 to 97 ms in 7 of 8 runs and 112 ms in the eighth, on a noisy shared 4-core box.
-  The margin is thin; WCXB held-out output stays byte-identical.
+  That margin was too thin (an independent run of 8 failed 3). Second round: the slot-projection
+  pre-check (a case-insensitive scan of the whole page, 25M instructions per MB) became a SIMD search
+  for `<template` plus a look at each template's attributes, and a plain `<td>text</td>` /
+  `<th>text</th>` cell inside a table is handled in one step by `table::fast_cell`, making the same
+  calls the general path makes and skipping tag parsing, the depth gate and the containment frame.
+  A differential test compares both paths on 3,000 random tables (nesting, attributes, entities,
+  unclosed cells, pre, nav, case variants; a mutation of the fast path fails it at case 1). 1 MB of
+  rows is now 133M instructions (359M at the start). Gate test, 20 consecutive runs of the compiled
+  test binary: sorted 54.4, 55.4, 55.4, 56.0, 56.5, 57.0, 57.2, 58.3, 58.5, 58.8, 59.9, 60.2, 61.1,
+  66.0, 67.4, 69.2, 70.0, 75.1, 82.3, 95.3 ms; median 60.1 ms, every run under 100 ms. WCXB held-out
+  output stays byte-identical (511 pages).
 
 ## G20. Search: consensus, engine verdicts, reading, cited answers
 

@@ -905,6 +905,12 @@ fn scan_blocks_collect(
                     i = end_pos;
                     continue;
                 }
+                if attr_region.is_empty() && !self_close {
+                    if let Some(next) = table::fast_cell(&mut w, html, i, tag) {
+                        i = next;
+                        continue;
+                    }
+                }
                 // Exceeding the nesting bound invalidates all partial document output.
                 if !self_close && !is_void_tag(tag) && !bounds_state.open(b, (start, j)) {
                     return (Vec::new(), Vec::new());
