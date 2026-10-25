@@ -227,14 +227,17 @@ impl Engine {
         } else {
             extra
         };
+        let mut final_url: Option<String> = None;
         let (body, status, headers) = if post_body.is_none() {
             // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
             // `Network.setCacheDisabled` bypass.
+            let landed = std::sync::Arc::new(std::sync::Mutex::new(None));
             let backend: std::sync::Arc<dyn crate::fetch::FetchBackend> =
                 std::sync::Arc::new(NavigationFetch {
                     stealth: stealth.clone(),
                     bot_identity: self.bot_identity.clone(),
                     cookie: cookie.clone(),
+                    landed: landed.clone(),
                 });
             let backend = crate::http_cache::with_http_cache(backend, None);
             let options = crate::fetch::FetchOptions {
@@ -244,9 +247,10 @@ impl Engine {
                 ..Default::default()
             };
             let response = backend.fetch(url, &options).await?;
+            final_url = landed.lock().ok().and_then(|mut s| s.take());
             (response.body, response.status, response.headers)
         } else {
-            crate::headless::fetch_bytes_with_options(
+            let (body, status, headers, landed) = crate::headless::fetch_bytes_traced(
                 url,
                 &ua,
                 None,
@@ -256,7 +260,9 @@ impl Engine {
                 post_body,
                 &extra,
             )
-            .await?
+            .await?;
+            final_url = landed;
+            (body, status, headers)
         };
         let Some((body, headers)) =
             self.capture_if_download(page_id, url, status, headers, body, download_attr)
@@ -265,7 +271,9 @@ impl Engine {
         };
         let html =
             crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
-        self.install_document(page_id, url, html, status, headers)
+        // The document commits where the redirects ended; relative links and cookies resolve there.
+        let committed = final_url.as_deref().unwrap_or(url);
+        self.install_document(page_id, committed, html, status, headers)
             .await
     }
 
@@ -3017,6 +3025,8 @@ struct NavigationFetch {
     stealth: crate::stealth::StealthConfig,
     bot_identity: Option<crate::identity::BotIdentityConfig>,
     cookie: Option<String>,
+    /// Where the last redirect landed, written by `fetch` for the navigation that built this.
+    landed: std::sync::Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl crate::fetch::FetchBackend for NavigationFetch {
@@ -3037,7 +3047,7 @@ impl crate::fetch::FetchBackend for NavigationFetch {
                 .clone()
                 .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
             let extra = options.extra_headers.clone().unwrap_or_default();
-            let (body, status, headers) = crate::headless::fetch_bytes_with_options(
+            let (body, status, headers, landed) = crate::headless::fetch_bytes_traced(
                 url,
                 &ua,
                 None,
@@ -3048,6 +3058,9 @@ impl crate::fetch::FetchBackend for NavigationFetch {
                 &extra,
             )
             .await?;
+            if let Ok(mut slot) = self.landed.lock() {
+                *slot = landed;
+            }
             Ok(crate::fetch::FetchResponse {
                 status,
                 headers,

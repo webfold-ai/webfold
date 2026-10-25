@@ -619,6 +619,32 @@ pub(crate) async fn fetch_bytes_with_options(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
+    fetch_bytes_traced(
+        url,
+        ua,
+        proxy,
+        stealth,
+        bot_identity,
+        cookie_header,
+        post_body,
+        extra_headers,
+    )
+    .await
+    .map(|(body, status, headers, _)| (body, status, headers))
+}
+
+/// [`fetch_bytes_with_options`] plus the URL the last redirect landed on (`None` on the `curl`
+/// path, which does not report it). A navigation commits at that URL, not the one requested.
+pub(crate) async fn fetch_bytes_traced(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    bot_identity: Option<&crate::identity::BotIdentityConfig>,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+    extra_headers: &[(String, String)],
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>, Option<String>), String> {
     let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
     let custom_ua = !stealth.is_enabled() && ua != default_user_agent;
     if proxy.is_some() || custom_ua {
@@ -642,7 +668,8 @@ pub(crate) async fn fetch_bytes_with_options(
             )
         })
         .await
-        .map_err(|e| format!("fetch task join: {e}"))?;
+        .map_err(|e| format!("fetch task join: {e}"))?
+        .map(|(b, s, h)| (b, s, h, None));
     }
 
     fetch_via_transport(url, cookie_header, post_body, extra_headers, bot_identity).await
@@ -654,10 +681,12 @@ async fn fetch_via_transport(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
     bot_identity: Option<&crate::identity::BotIdentityConfig>,
-) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
-    let mut builder = transport::http_client::Client::builder();
-    builder = builder.max_redirects(10);
-    let client = builder.build();
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>, Option<String>), String> {
+    // Redirects are followed here, not in the client, so the final URL is known and the
+    // `Set-Cookie` headers of every hop reach the caller (a login that sets its session
+    // cookie on the 303 would otherwise lose it). The client is shared across hops, so its jar
+    // still threads those cookies into the next request.
+    let client = transport::http_client::Client::builder().redirect(false).build();
 
     // The pinned transport always writes `User-Agent: bedrock/0.1.0` itself and
     // provides no replace/suppress API. Do not append a second field. Its fixed UA
@@ -675,9 +704,6 @@ async fn fetch_via_transport(
     headers.insert("Upgrade-Insecure-Requests", "1");
     if let Some(c) = cookie_header.filter(|c| !c.is_empty()) {
         headers.insert("Cookie", c);
-    }
-    if post_body.is_some() {
-        headers.insert("Content-Type", "application/x-www-form-urlencoded");
     }
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
@@ -713,25 +739,75 @@ async fn fetch_via_transport(
         }
     }
 
-    let request = match post_body {
-        Some(body) => client.post(url).headers(&headers).body(body.to_string()),
-        None => client.get(url).headers(&headers),
-    };
-    let resp = timeout(Duration::from_secs(30), request.send())
-        .await
-        .map_err(|_| format!("request timeout: {url}"))?
-        .map_err(|e| format!("request {url}: {e}"))?;
+    let mut current = url.to_string();
+    let mut post = post_body.map(str::to_string);
+    let mut hop_cookies: Vec<(String, String)> = Vec::new();
+    for _ in 0..=10 {
+        let request = match &post {
+            Some(body) => {
+                let mut with_type = headers.clone();
+                with_type.insert("Content-Type", "application/x-www-form-urlencoded");
+                client.post(&current).headers(&with_type).body(body.clone())
+            }
+            None => client.get(&current).headers(&headers),
+        };
+        let resp = timeout(Duration::from_secs(30), request.send())
+            .await
+            .map_err(|_| format!("request timeout: {current}"))?
+            .map_err(|e| format!("request {current}: {e}"))?;
 
-    // Any status is returned to the caller — a 403/503 challenge page is exactly what a caller
-    // like `flaresolverr::request_get` needs to see, not an error that discards the body.
-    let status = resp.status().as_u16();
-    let out_headers: Vec<(String, String)> = resp
-        .headers()
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
-        .collect();
-    let body = resp.bytes().await;
-    Ok((body.to_vec(), status, out_headers))
+        // Any status is returned to the caller — a 403/503 challenge page is exactly what a caller
+        // like `flaresolverr::request_get` needs to see, not an error that discards the body.
+        let status = resp.status().as_u16();
+        let mut out_headers: Vec<(String, String)> = resp
+            .headers()
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+            .collect();
+        let location = resp
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        if (300..400).contains(&status) {
+            if let Some(location) = location {
+                for (k, v) in &out_headers {
+                    if k.eq_ignore_ascii_case("set-cookie") {
+                        hop_cookies.push((k.clone(), v.clone()));
+                    }
+                }
+                current = resolve_location(&current, &location)?;
+                // 303 always, and 301/302 after a POST, become a bodyless GET; 307/308 keep both.
+                if status == 303 || (post.is_some() && matches!(status, 301 | 302)) {
+                    post = None;
+                }
+                continue;
+            }
+        }
+        let body = resp.bytes().await;
+        out_headers.extend(hop_cookies);
+        let landed = (current != url).then_some(current);
+        return Ok((body.to_vec(), status, out_headers, landed));
+    }
+    Err(format!("too many redirects from {url}"))
+}
+
+/// `location` resolved against `base`, for the origin-form and absolute forms a `Location` takes.
+fn resolve_location(base: &str, location: &str) -> Result<String, String> {
+    if location.starts_with("http://") || location.starts_with("https://") {
+        return Ok(location.to_string());
+    }
+    let (scheme, rest) = base.split_once("://").ok_or("redirect from a non-http URL")?;
+    let (authority, path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
+    if let Some(abs) = location.strip_prefix("//") {
+        return Ok(format!("{scheme}://{abs}"));
+    }
+    if location.starts_with('/') {
+        return Ok(format!("{scheme}://{authority}{location}"));
+    }
+    let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+    let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+    Ok(format!("{scheme}://{authority}/{dir}{location}"))
 }
 
 fn block_on_fetch<'a, F>(future: F) -> Result<&'a str, String>
@@ -987,23 +1063,6 @@ fn parse_authority(authority: &str) -> Result<(String, u16), String> {
     }
 
     Ok((authority.to_string(), 80))
-}
-
-fn resolve_location(base: &str, location: &str) -> Result<String, String> {
-    if location.starts_with("http://") || location.starts_with("https://") {
-        return Ok(location.to_string());
-    }
-    let parsed = HttpUrl::parse(base)?;
-    if location.starts_with('/') {
-        return Ok(format!("http://{}{}", parsed.host_header(), location));
-    }
-    let base_dir = parsed.path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-    Ok(format!(
-        "http://{}{}/{}",
-        parsed.host_header(),
-        base_dir,
-        location
-    ))
 }
 
 #[allow(dead_code)]
@@ -2062,5 +2121,21 @@ mod bot_identity_thread_tests {
         assert!(signed.signature_input.contains("alg=\"ed25519\""));
         // Signature: sig1=:<base64>:
         assert!(signed.signature.starts_with("sig1=:") && signed.signature.ends_with(":"));
+    }
+}
+
+#[cfg(test)]
+mod redirect_location_tests {
+    use super::resolve_location;
+
+    #[test]
+    fn resolves_each_location_form_against_the_requested_url() {
+        let base = "https://example.com/a/b?q=1";
+        assert_eq!(resolve_location(base, "https://other.test/x").unwrap(), "https://other.test/x");
+        assert_eq!(resolve_location(base, "//cdn.test/x").unwrap(), "https://cdn.test/x");
+        assert_eq!(resolve_location(base, "/login").unwrap(), "https://example.com/login");
+        assert_eq!(resolve_location(base, "c").unwrap(), "https://example.com/a/c");
+        assert_eq!(resolve_location("http://h:8080", "next").unwrap(), "http://h:8080/next");
+        assert!(resolve_location("about:blank", "/x").is_err());
     }
 }

@@ -1182,6 +1182,39 @@ fn main() {
                 }
             }
         }
+        #[cfg(feature = "secrets")]
+        "totp" => {
+            let Some(name) = args.get(2) else {
+                eprintln!("usage: webfold totp <name>   (current code from kleis secret totp/<name>; see src/secrets.rs for WEBFOLD_KLEIS_*)");
+                std::process::exit(2)
+            };
+            match webfold::secrets::totp_code(name) {
+                Ok((code, left)) => {
+                    println!("{code}");
+                    eprintln!("(valid for {left}s)");
+                }
+                Err(e) => {
+                    eprintln!("totp: {e}");
+                    std::process::exit(1)
+                }
+            }
+        }
+        #[cfg(feature = "secrets")]
+        "totp-put" => {
+            let Some(name) = args.get(2) else {
+                eprintln!("usage: webfold totp-put <name>   (base32 secret or otpauth:// URI on stdin)");
+                std::process::exit(2)
+            };
+            let mut value = String::new();
+            if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut value) {
+                eprintln!("totp-put: {e}");
+                std::process::exit(1)
+            }
+            if let Err(e) = webfold::secrets::totp_put(name, &value) {
+                eprintln!("totp-put: {e}");
+                std::process::exit(1)
+            }
+        }
         "username" => cli_username::username_cmd(&args),
         #[cfg(feature = "view")]
         "view" => {

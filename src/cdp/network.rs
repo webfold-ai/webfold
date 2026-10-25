@@ -541,7 +541,15 @@ pub(super) async fn execute(
                 .bodies
                 .insert(nav.request_id.clone(), (body, false));
             session.emit_lifecycle(id, &frame_id, &nav.loader_id, held::nav::INIT);
-            emit_load_events(session, id, &nav.url, &nav.loader_id, LoadKind::NewDocument);
+            // The committed document's URL is where redirects ended, not where the request began.
+            let final_url = session
+                .engine
+                .lock()
+                .await
+                .page_url(id)
+                .filter(|u| !u.is_empty())
+                .map_or_else(|| nav.url.clone(), str::to_string);
+            emit_load_events(session, id, &final_url, &nav.loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
             Ok(json!({
                 "frameId": frame_id,

@@ -1284,6 +1284,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hashtrinity"
+version = "0.1.0"
+source = "git+https://github.com/Ptyktos/hashtrinity?rev=71af824787a47378f4ad7521868df0005d5d899a#71af824787a47378f4ad7521868df0005d5d899a"
+dependencies = [
+ "rustls",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1739,6 +1749,11 @@ dependencies = [
  "futures-util",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "kleis"
+version = "0.1.0"
+source = "git+https://github.com/Ptyktos/kleis?rev=128e66c7e82035cbe0b5797d5aaca164c29a3964#128e66c7e82035cbe0b5797d5aaca164c29a3964"
 
 [[package]]
 name = "landlock"
@@ -2425,7 +2440,7 @@ name = "relayfold"
 version = "0.1.0"
 source = "git+https://github.com/Ptyktos/relayfold#39538daedeccd5933e022f9929ae5d9586d129f6"
 dependencies = [
- "hashtrinity",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0)",
 ]
 
 [[package]]
@@ -2943,7 +2958,7 @@ source = "git+https://github.com/Ptyktos/superdocuments?rev=e0fb9a808ce7eca632d8
 dependencies = [
  "apeiron",
  "encoding_rs",
- "hashtrinity",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0)",
  "lopdf",
  "quick-xml",
  "serde",
@@ -3251,7 +3266,7 @@ version = "0.1.0"
 source = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6#7d18e36924acc18922b51b41f9739c04a63547b6"
 dependencies = [
  "bytes",
- "hashtrinity",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0)",
  "relayfold",
  "rustls",
  "rustls-native-certs",
@@ -3554,10 +3569,12 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "futures-util",
- "hashtrinity",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0)",
+ "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity?rev=71af824787a47378f4ad7521868df0005d5d899a)",
  "hmac",
  "iceberg",
  "iceberg-catalog-rest",
+ "kleis",
  "landlock",
  "libc",
  "memchr",

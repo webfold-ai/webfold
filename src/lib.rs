@@ -107,6 +107,8 @@ pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7
 pub mod scan;
 #[cfg(feature = "native")]
 pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
+#[cfg(feature = "secrets")]
+pub mod secrets; // TOTP codes from kleis-sealed secrets
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

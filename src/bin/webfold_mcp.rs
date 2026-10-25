@@ -146,6 +146,13 @@ fn tools() -> Value {
         }),
         &["dir", "query"],
     ));
+    #[cfg(feature = "secrets")]
+    all.push(tool(
+        "webfold_totp",
+        "Current TOTP code for a secret sealed in the server's kleis store (totp/<name>). Returns the code and seconds until it rotates; never the secret itself.",
+        json!({ "name": string_schema() }),
+        &["name"],
+    ));
     #[cfg(feature = "osint")]
     for t in webfold::osint::mcp::tool_defs() {
         all.push(
@@ -782,6 +789,11 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .map(|h| json!({ "path": h.path.display().to_string(), "first_line": h.first_line, "last_line": h.last_line, "score": h.score, "snippet": h.snippet }))
                 .collect();
             Ok(json!({ "hits": rows }).to_string())
+        }
+        #[cfg(feature = "secrets")]
+        "webfold_totp" => {
+            let (code, valid_for) = webfold::secrets::totp_code(required(args, "name")?)?;
+            Ok(json!({ "code": code, "valid_for_secs": valid_for }).to_string())
         }
         #[cfg(feature = "view")]
         "webfold_view" => {
