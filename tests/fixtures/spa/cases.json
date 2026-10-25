@@ -282,5 +282,68 @@
    "NOSCRIPT_COPY"
   ],
   "note": "a later source is not appended once an earlier one filled the page"
+ },
+ {
+  "file": "qwik_json_state.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [
+   "SECRET",
+   "Alice",
+   "alice@"
+  ],
+  "note": "Qwik 1.x qwik/json objs table, base-36 references; shape checked on live qwik.dev"
+ },
+ {
+  "file": "qwik_special_value_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "a control-prefixed entry is a special type, not text"
+ },
+ {
+  "file": "qwik_config_only_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "a dict with no title and body keys is configuration"
+ },
+ {
+  "file": "solid_hydration_resource.html",
+  "kind": "recovered",
+  "want": [
+   "Housing Report",
+   "sustained increase"
+  ],
+  "forbid": [
+   "SECRET",
+   "Alice"
+  ],
+  "note": "SolidStart seroval _$HY.r literal; shape checked on live docs.solidjs.com"
+ },
+ {
+  "file": "solid_function_only_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "a function is never evaluated"
+ },
+ {
+  "file": "marko6_minified_keys_refused.html",
+  "kind": "shell",
+  "want": [],
+  "forbid": [
+   "sustained increase"
+  ],
+  "note": "Marko 6 property names are minified; no title/body keys exist to read (shape from live markojs.com)"
  }
 ]

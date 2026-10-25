@@ -21,6 +21,9 @@
 //! same gate the scanner's own hydration fallback uses, so a page that rendered its content never
 //! gets state appended to it. Later sources do not repeat blocks an earlier one produced.
 
+#[cfg(feature = "native")]
+mod jsliteral;
+
 use super::scan::{attr_val, find_ci, rawtext_end, tag_end};
 use super::script_authority::assignment_json;
 use super::{unpack_hydration_to_blocks, HydrationPayload, Walk};
@@ -61,8 +64,13 @@ pub(super) fn recover(hydrations: &[HydrationPayload], html: &str, base: &str, w
     }
     #[cfg(feature = "native")]
     {
-        let sources: [fn(&str, &str, &mut Walk); 3] =
-            [state_assignments, astro_islands, noscript_bodies];
+        let sources: [fn(&str, &str, &mut Walk); 5] = [
+            state_assignments,
+            qwik_state,
+            solid_state,
+            astro_islands,
+            noscript_bodies,
+        ];
         for source in sources {
             if words(w) >= SPARSE_WORDS {
                 break;
@@ -187,6 +195,80 @@ fn state_assignments(html: &str, _base: &str, w: &mut Walk) {
         }
         if let Some(json) = assignment_json(inner, STATE_NAMES) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(json) {
+                content_nodes(&v, w, 0, &mut NODE_BUDGET.clone());
+            }
+        }
+    });
+}
+
+/// Qwik's resumable state: `<script type="qwik/json">{"refs":..,"ctx":..,"objs":[..],"subs":[..]}`.
+/// `objs` is a flat table; an object's string values are base-36 indices into it, and the entry
+/// there is the value (a plain string for text, a control-character-prefixed string for a special
+/// type, a nested object or array for structure). References are resolved here and handed to the
+/// strict reader. Verified against the live qwik.dev pages (Qwik 1.20); Qwik 2's format is not.
+#[cfg(feature = "native")]
+fn qwik_resolve(objs: &[serde_json::Value], v: &serde_json::Value, depth: usize) -> serde_json::Value {
+    use serde_json::Value;
+    let entry = |s: &str| -> Value {
+        usize::from_str_radix(s, 36)
+            .ok()
+            .and_then(|i| objs.get(i))
+            .map_or(Value::Null, |o| match o {
+                // control-prefixed strings are special types (refs to DOM, signals, QRLs), not text
+                Value::String(t) if t.chars().next().is_some_and(char::is_control) => Value::Null,
+                other => other.clone(),
+            })
+    };
+    let step = |x: &Value| -> Value {
+        match x {
+            Value::String(s) => {
+                let target = entry(s);
+                if depth >= 3 || !matches!(target, Value::Object(_) | Value::Array(_)) {
+                    target
+                } else {
+                    qwik_resolve(objs, &target, depth + 1)
+                }
+            }
+            _ => Value::Null,
+        }
+    };
+    match v {
+        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), step(x))).collect()),
+        Value::Array(a) => Value::Array(a.iter().map(step).collect()),
+        other => other.clone(),
+    }
+}
+
+#[cfg(feature = "native")]
+fn qwik_state(html: &str, _base: &str, w: &mut Walk) {
+    each_element(html, "script", true, |attrs, inner| {
+        if !attr_val(attrs, b"type").eq_ignore_ascii_case("qwik/json") || inner.len() > MAX_BLOB {
+            return;
+        }
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(inner.trim()) else { return };
+        let Some(objs) = v.get("objs").and_then(serde_json::Value::as_array) else { return };
+        let resolved = serde_json::Value::Array(objs.iter().map(|o| qwik_resolve(objs, o, 0)).collect());
+        content_nodes(&resolved, w, 0, &mut NODE_BUDGET.clone());
+    });
+}
+
+/// Solid(Start) streams resource data as `_$HY.r["key"]=<seroval literal>;` statements. Each one is
+/// read as a literal (see [`jsliteral`]): a promise, a function or any call makes that statement
+/// unreadable and it is skipped. Verified against the live docs.solidjs.com page (SolidStart).
+#[cfg(feature = "native")]
+fn solid_state(html: &str, _base: &str, w: &mut Walk) {
+    each_element(html, "script", true, |attrs, inner| {
+        if !attr_val(attrs, b"src").is_empty() || inner.len() > MAX_BLOB || !inner.contains("_$HY.r[") {
+            return;
+        }
+        let mut from = 0;
+        while let Some(pos) = inner[from..].find("_$HY.r[") {
+            let key_at = from + pos + "_$HY.r[".len();
+            from = key_at;
+            let Some(close) = inner[key_at..].find("]=") else { break };
+            let expr_at = key_at + close + 2;
+            let mut p = jsliteral::Parser::new(inner);
+            if let Some(v) = p.expression_at(expr_at) {
                 content_nodes(&v, w, 0, &mut NODE_BUDGET.clone());
             }
         }
