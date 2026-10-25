@@ -20,6 +20,8 @@ ap.add_argument("--name", default="qtfixture")
 ap.add_argument("--state", required=True)
 ap.add_argument("--rows", type=int, default=0)
 ap.add_argument("--platform", default=None)
+# Root-cause experiment: show the window from the event loop instead of before it.
+ap.add_argument("--show-in-loop", action="store_true")
 ARGS, QT_ARGV = ap.parse_known_args()
 
 if ARGS.qt == 5:
@@ -110,7 +112,10 @@ def main() -> int:
         box.addWidget(lst)
 
     win.setCentralWidget(central)
-    win.show()
+    if ARGS.show_in_loop:
+        QtCore.QTimer.singleShot(0, win.show)
+    else:
+        win.show()
     save()
     QtCore.QTimer.singleShot(0, lambda: (print("READY %d" % os.getpid(), flush=True)))
     return app.exec() if ARGS.qt == 6 else app.exec_()
