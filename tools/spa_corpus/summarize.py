@@ -2,7 +2,7 @@
 usage: python3 tools/spa_corpus/summarize.py out.jsonl"""
 import json, sys, collections
 rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
-order = ["rendered", "rendered_sparse", "recovered", "shell", "wrong_content", "http_error", "fetch_error"]
+order = ["rendered", "rendered_sparse", "recovered", "shell", "wrong_content", "blocked", "http_error", "fetch_error"]
 by_fw = collections.defaultdict(collections.Counter)
 for r in rows:
     by_fw[r["framework"]][r["status"]] += 1
@@ -16,7 +16,7 @@ print(f"| **all** | {sum(tot.values())} | " + " | ".join(str(tot.get(k, 0)) for 
 print()
 for r in rows:
     if r["status"] not in ("rendered",):
-        print(r["status"], r["host"], r["url"], r.get("http"), r.get("words"), r.get("recovery_sources"), r.get("fingerprints"))
+        print(r["status"], r["host"], r["url"], r.get("http"), r.get("words"), r.get("flags"), r.get("attempts"), r.get("recovery_sources"))
 
 print()
 print("Payload-only recovery (rendered body removed; scripts and islands kept):")

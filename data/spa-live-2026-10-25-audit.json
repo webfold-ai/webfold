@@ -1,0 +1,73 @@
+{
+ "https://nextjs.org/docs/app": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "# App Router\n\nThe **App Router** is a file-system based router that uses React's latest features such as [Server Compone"
+ },
+ "https://vercel.com/blog": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "[Skip to content](#geist-skip-nav)\n\n# Blog\n\n## Featured articles\n\n[15 October General Backends on Vercel: Python, contai"
+ },
+ "https://vercel.com/docs": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "[Skip to content](#geist-skip-nav)\n\n# Ship anything with Vercel\n\nDeploy your first app, set up your coding agent to buil"
+ },
+ "https://remix.run/docs/en/main": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "[](https://remix.run/)\n\n[Docs](https://remix.run/docs)[Blog](https://remix.run/blog)[Resources](https://remix.run/resour"
+ },
+ "https://svelte.dev/blog": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "[Skip to main content](#main)\n\n# Blog\n\n[What\u2019s new in Svelte: October 2026 SvelteKit 3 and sv 1.0 have arrived, official"
+ },
+ "https://angular.dev/overview": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "Introduction\n\n  - [What is Angular?](https://angular.dev/overview)\n\n  - [Installation](https://angular.dev/installation)"
+ },
+ "https://docs.astro.build/en/getting-started/": {
+  "flags": [
+   "title_mismatch"
+  ],
+  "verdict": "correct: title tokens (getting, started, docs) differ from the page heading \"Astro Docs\"",
+  "head": "[Skip to content](#_top)\n\nAstro v7 is here! [Learn how to upgrade your site](https://docs.astro.build/en/guides/upgrade-"
+ },
+ "https://www.gatsbyjs.com/blog/": {
+  "flags": [
+   "link_dominated"
+  ],
+  "verdict": "correct: index, listing or docs landing page; links are the content",
+  "head": "Migrate to Netlify Today\n\nNetlify announces the next evolution of Gatsby Cloud. [**Learn more**](https://www.netlify.com"
+ },
+ "https://open.spotify.com/": {
+  "flags": [
+   "title_mismatch",
+   "link_dominated"
+  ],
+  "verdict": "correct: trending lists; title overlap is low because the title is generic",
+  "head": "## [Trending songs](https://open.spotify.com/section/0JQ5DB5E8N831KzFzsBBQ2)\n\n![](https://i.scdn.co/image/ab67616d00001e"
+ },
+ "https://app.diagrams.net/": {
+  "flags": [
+   "keyword_missing"
+  ],
+  "verdict": "correct: draw.io text; the expected keyword \"diagrams\" was a bad choice",
+  "head": "# Flowchart Maker and Online Diagram Software\n\ndraw.io is free online diagram software. You can use it as a flowchart ma"
+ }
+}

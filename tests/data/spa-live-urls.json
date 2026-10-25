@@ -11,7 +11,37 @@
  },
  {
   "framework": "next",
+  "url": "https://nextjs.org/docs/app",
+  "expect": "Next.js"
+ },
+ {
+  "framework": "next",
+  "url": "https://nextjs.org/learn",
+  "expect": "Next.js"
+ },
+ {
+  "framework": "next",
+  "url": "https://nextjs.org/blog",
+  "expect": "Next.js"
+ },
+ {
+  "framework": "next",
+  "url": "https://vercel.com/",
+  "expect": "Vercel"
+ },
+ {
+  "framework": "next",
   "url": "https://vercel.com/blog",
+  "expect": "Vercel"
+ },
+ {
+  "framework": "next",
+  "url": "https://vercel.com/docs",
+  "expect": "Vercel"
+ },
+ {
+  "framework": "next",
+  "url": "https://vercel.com/templates",
   "expect": "Vercel"
  },
  {
@@ -21,8 +51,53 @@
  },
  {
   "framework": "next",
+  "url": "https://react.dev/learn",
+  "expect": "React"
+ },
+ {
+  "framework": "next",
+  "url": "https://react.dev/reference/react",
+  "expect": "React"
+ },
+ {
+  "framework": "next",
   "url": "https://www.hashicorp.com/blog",
   "expect": "HashiCorp"
+ },
+ {
+  "framework": "next",
+  "url": "https://tailwindcss.com/docs",
+  "expect": "Tailwind"
+ },
+ {
+  "framework": "next",
+  "url": "https://supabase.com/docs",
+  "expect": "Supabase"
+ },
+ {
+  "framework": "next",
+  "url": "https://trpc.io/",
+  "expect": "tRPC"
+ },
+ {
+  "framework": "next",
+  "url": "https://swr.vercel.app/",
+  "expect": "SWR"
+ },
+ {
+  "framework": "next",
+  "url": "https://ui.shadcn.com/",
+  "expect": "shadcn"
+ },
+ {
+  "framework": "next",
+  "url": "https://cal.com/",
+  "expect": "Cal.com"
+ },
+ {
+  "framework": "next",
+  "url": "https://www.notion.so/",
+  "expect": "Notion"
  },
  {
   "framework": "nuxt",
@@ -36,8 +111,43 @@
  },
  {
   "framework": "nuxt",
+  "url": "https://nuxt.com/docs/getting-started/installation",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://nuxt.com/modules",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://nuxt.com/blog",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
   "url": "https://content.nuxt.com/",
   "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://ui.nuxt.com/",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://image.nuxt.com/",
+  "expect": "Nuxt"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://nitro.build/",
+  "expect": "Nitro"
+ },
+ {
+  "framework": "nuxt",
+  "url": "https://vueuse.org/",
+  "expect": "VueUse"
  },
  {
   "framework": "remix",
@@ -46,7 +156,27 @@
  },
  {
   "framework": "remix",
+  "url": "https://remix.run/docs/en/main",
+  "expect": "Remix"
+ },
+ {
+  "framework": "remix",
+  "url": "https://remix.run/blog",
+  "expect": "Remix"
+ },
+ {
+  "framework": "remix",
   "url": "https://reactrouter.com/",
+  "expect": "React Router"
+ },
+ {
+  "framework": "remix",
+  "url": "https://reactrouter.com/start/framework/installation",
+  "expect": "React Router"
+ },
+ {
+  "framework": "remix",
+  "url": "https://reactrouter.com/home",
   "expect": "React Router"
  },
  {
@@ -60,6 +190,26 @@
   "expect": "SvelteKit"
  },
  {
+  "framework": "sveltekit",
+  "url": "https://svelte.dev/docs/svelte/overview",
+  "expect": "Svelte"
+ },
+ {
+  "framework": "sveltekit",
+  "url": "https://svelte.dev/blog",
+  "expect": "Svelte"
+ },
+ {
+  "framework": "sveltekit",
+  "url": "https://svelte.dev/tutorial",
+  "expect": "Svelte"
+ },
+ {
+  "framework": "sveltekit",
+  "url": "https://svelte.dev/playground",
+  "expect": "Svelte"
+ },
+ {
   "framework": "angular",
   "url": "https://angular.dev/",
   "expect": "Angular"
@@ -70,8 +220,38 @@
   "expect": "Angular"
  },
  {
+  "framework": "angular",
+  "url": "https://angular.dev/tutorials",
+  "expect": "Angular"
+ },
+ {
+  "framework": "angular",
+  "url": "https://angular.dev/guide/components",
+  "expect": "Angular"
+ },
+ {
+  "framework": "angular",
+  "url": "https://material.angular.io/",
+  "expect": "Angular"
+ },
+ {
+  "framework": "angular",
+  "url": "https://angular.dev/api",
+  "expect": "Angular"
+ },
+ {
   "framework": "astro",
   "url": "https://astro.build/",
+  "expect": "Astro"
+ },
+ {
+  "framework": "astro",
+  "url": "https://astro.build/blog/",
+  "expect": "Astro"
+ },
+ {
+  "framework": "astro",
+  "url": "https://astro.build/themes/",
   "expect": "Astro"
  },
  {
@@ -81,8 +261,18 @@
  },
  {
   "framework": "astro",
-  "url": "https://astro.build/blog/",
+  "url": "https://docs.astro.build/en/guides/content-collections/",
   "expect": "Astro"
+ },
+ {
+  "framework": "astro",
+  "url": "https://docs.astro.build/en/concepts/islands/",
+  "expect": "Astro"
+ },
+ {
+  "framework": "astro",
+  "url": "https://starlight.astro.build/",
+  "expect": "Starlight"
  },
  {
   "framework": "qwik",
@@ -96,12 +286,37 @@
  },
  {
   "framework": "qwik",
+  "url": "https://qwik.dev/docs/getting-started/",
+  "expect": "Qwik"
+ },
+ {
+  "framework": "qwik",
+  "url": "https://qwik.dev/docs/components/overview/",
+  "expect": "Qwik"
+ },
+ {
+  "framework": "qwik",
   "url": "https://www.builder.io/",
+  "expect": "Builder"
+ },
+ {
+  "framework": "qwik",
+  "url": "https://www.builder.io/blog",
+  "expect": "Builder"
+ },
+ {
+  "framework": "qwik",
+  "url": "https://www.builder.io/c/docs/developers",
   "expect": "Builder"
  },
  {
   "framework": "solid",
   "url": "https://docs.solidjs.com/",
+  "expect": "Solid"
+ },
+ {
+  "framework": "solid",
+  "url": "https://docs.solidjs.com/concepts/intro-to-reactivity",
   "expect": "Solid"
  },
  {
@@ -115,8 +330,18 @@
   "expect": "Solid"
  },
  {
+  "framework": "solid",
+  "url": "https://www.solidjs.com/tutorial/introduction_basics",
+  "expect": "Solid"
+ },
+ {
   "framework": "marko",
   "url": "https://markojs.com/",
+  "expect": "Marko"
+ },
+ {
+  "framework": "marko",
+  "url": "https://markojs.com/docs/",
   "expect": "Marko"
  },
  {
@@ -131,7 +356,17 @@
  },
  {
   "framework": "web-components",
+  "url": "https://lit.dev/docs/components/overview/",
+  "expect": "Lit"
+ },
+ {
+  "framework": "web-components",
   "url": "https://shoelace.style/",
+  "expect": "Shoelace"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://shoelace.style/components/button",
   "expect": "Shoelace"
  },
  {
@@ -141,8 +376,38 @@
  },
  {
   "framework": "web-components",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM",
+  "expect": "shadow"
+ },
+ {
+  "framework": "web-components",
   "url": "https://open-wc.org/",
   "expect": "open-wc"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://www.webcomponents.org/",
+  "expect": "Web Components"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://stenciljs.com/",
+  "expect": "Stencil"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://github.com/vercel/next.js",
+  "expect": "next.js"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://github.com/sveltejs/svelte",
+  "expect": "svelte"
+ },
+ {
+  "framework": "web-components",
+  "url": "https://github.com/angular/angular",
+  "expect": "angular"
  },
  {
   "framework": "gatsby",
@@ -155,33 +420,133 @@
   "expect": "Gatsby"
  },
  {
-  "framework": "spa-or-other",
+  "framework": "gatsby",
+  "url": "https://www.gatsbyjs.com/docs/tutorial/",
+  "expect": "Gatsby"
+ },
+ {
+  "framework": "gatsby",
+  "url": "https://www.gatsbyjs.com/blog/",
+  "expect": "Gatsby"
+ },
+ {
+  "framework": "spa-shell",
   "url": "https://excalidraw.com/",
   "expect": "Excalidraw"
  },
  {
-  "framework": "spa-or-other",
+  "framework": "spa-shell",
   "url": "https://squoosh.app/",
   "expect": "Squoosh"
  },
  {
-  "framework": "spa-or-other",
+  "framework": "spa-shell",
   "url": "https://todomvc.com/examples/react/dist/",
   "expect": "todo"
  },
  {
-  "framework": "spa-or-other",
-  "url": "https://github.com/vercel/next.js",
-  "expect": "next.js"
+  "framework": "spa-shell",
+  "url": "https://open.spotify.com/",
+  "expect": "Spotify"
  },
  {
-  "framework": "spa-or-other",
+  "framework": "spa-shell",
+  "url": "https://www.netflix.com/",
+  "expect": "Netflix"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://www.reddit.com/",
+  "expect": "Reddit"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://x.com/",
+  "expect": "X"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://discord.com/",
+  "expect": "Discord"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://www.figma.com/",
+  "expect": "Figma"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://codepen.io/",
+  "expect": "CodePen"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://stackblitz.com/",
+  "expect": "StackBlitz"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://observablehq.com/",
+  "expect": "Observable"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://app.diagrams.net/",
+  "expect": "diagrams"
+ },
+ {
+  "framework": "spa-shell",
+  "url": "https://www.youtube.com/",
+  "expect": "YouTube"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://en.wikipedia.org/wiki/Web_component",
+  "expect": "Web component"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://en.wikipedia.org/wiki/Single-page_application",
+  "expect": "single-page"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://www.bbc.com/news",
+  "expect": "BBC"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://www.python.org/",
+  "expect": "Python"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://www.rust-lang.org/",
+  "expect": "Rust"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://htmx.org/",
+  "expect": "htmx"
+ },
+ {
+  "framework": "server-rendered-control",
   "url": "https://vuejs.org/",
   "expect": "Vue"
  },
  {
-  "framework": "spa-or-other",
-  "url": "https://htmx.org/",
-  "expect": "htmx"
+  "framework": "server-rendered-control",
+  "url": "https://docs.python.org/3/tutorial/index.html",
+  "expect": "Python"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://news.ycombinator.com/",
+  "expect": "Hacker News"
+ },
+ {
+  "framework": "server-rendered-control",
+  "url": "https://stackoverflow.com/questions",
+  "expect": "Stack Overflow"
  }
 ]

@@ -111,42 +111,58 @@ JSON and every object becomes a block; pages that render their content never pay
 
 ## Live pages (measured 2026-10-25, one network, one run)
 
-`tests/spa_live_corpus.rs` (ignored, needs the network) fetches 37 real pages through webfold's own
-`NativeFetcher`, extracts them with `to_blocks`, and records per page whether the text was in the
-rendered HTML, was recovered from a payload, or is a shell; `tools/spa_corpus/summarize.py` tabulates.
-Raw rows: `data/spa-live-2026-10-25.jsonl`. URL list and the keyword each page must contain:
-`tests/data/spa-live-urls.json`.
+`tests/spa_live_corpus.rs` (ignored, needs the network) fetches 110 real pages through webfold's own
+`NativeExecutor` (the router's `NativeFetcher` path) under the router's retry policy, extracts them
+with `to_blocks`, and records whether the text was in the rendered HTML, recovered from a payload, or
+is a shell; `tools/spa_corpus/summarize.py` tabulates. Rows: `data/spa-live-2026-10-25.jsonl`; manual
+audit of the flagged ones: `data/spa-live-2026-10-25-audit.json`; URLs: `tests/data/spa-live-urls.json`.
 
-| framework | urls | rendered | recovered | shell | http error |
-|---|---|---|---|---|---|
-| Next | 5 | 4 | 0 | 0 | 1 (hashicorp.com, 429) |
-| Nuxt | 3 | 3 | 0 | 0 | 0 |
-| Remix / React Router | 2 | 2 | 0 | 0 | 0 |
-| SvelteKit | 2 | 2 | 0 | 0 | 0 |
-| Angular | 2 | 2 | 0 | 0 | 0 |
-| Astro | 3 | 3 | 0 | 0 | 0 |
-| Qwik | 3 | 3 | 0 | 0 | 0 |
-| Solid | 3 | 2 | 0 | 1 (www.solidjs.com, 3.6 KB) | 0 |
-| Marko 6 | 1 | 1 | 0 | 0 | 0 |
-| Lit and other web components | 5 | 5 | 0 | 0 | 0 |
-| Gatsby | 2 | 2 | 0 | 0 | 0 |
-| other (SPA shells, GitHub, VitePress, htmx) | 6 | 4 | 0 | 2 (excalidraw.com, todomvc.com) | 0 |
-| **all** | 37 | 33 | 0 | 3 | 1 |
+| framework | urls | rendered | recovered | shell | flagged, audited correct | blocked / error |
+|---|---|---|---|---|---|---|
+| Next | 20 | 15 | 1 | 0 | 3 | 1 (hashicorp.com, 429 x3) |
+| Nuxt | 10 | 10 | 0 | 0 | 0 | 0 |
+| Remix / React Router | 6 | 5 | 0 | 0 | 1 | 0 |
+| SvelteKit | 6 | 5 | 0 | 0 | 1 | 0 |
+| Angular | 6 | 4 | 0 | 1 (material.angular.io) | 1 | 0 |
+| Astro | 7 | 6 | 0 | 0 | 1 | 0 |
+| Qwik | 7 | 7 | 0 | 0 | 0 | 0 |
+| Solid | 5 | 3 | 0 | 2 | 0 | 0 |
+| Marko | 2 | 1 | 0 | 1 | 0 | 0 |
+| Lit and web components | 13 | 12 | 0 | 1 (webcomponents.org) | 0 | 0 |
+| Gatsby | 4 | 3 | 0 | 0 | 1 | 0 |
+| client-side apps and big consumer sites | 14 | 4 | 0 | 4 | 2 | 4 (reddit 403, codepen 403, observablehq 429 x3, netflix transport error) |
+| server-rendered controls | 10 | 8 | 0 | 0 | 0 | 2 (bbc.com 403, stackoverflow.com 403) |
+| **all** | 110 | 83 | 1 | 9 | 10 | 7 |
 
-What it says, and what it does not:
+Reading it honestly:
 
-- Every server-rendering framework page in the sample already has its text in the HTML (33 of 36
-  fetched). The recovery sources never ran on a live page, so **no live recovered-versus-shell
-  rate exists for them**; the three shells are genuine client-only apps (645 bytes to 6.9 KB of
-  HTML, nothing in a payload) and nothing was available to recover.
-- "Rendered" means at least 50 words and the expected keyword present. The keyword check is weak: it
-  would not catch a page that returned the wrong article. No page returned the wrong content by that
-  test; that is an absence of evidence of a weak detector, not proof.
-- Payload-only simulation (the rendered body removed, scripts and islands kept) estimates what the
-  payloads alone would recover. Medians: Nuxt 5,435 words against 831 rendered (2 of 3 pages at
-  least 50 words, and more text than the page shows, so the loose `__NUXT_DATA__` reader also
-  picks up non-article strings); Next 19 against 463 (1 of 4); Gatsby 1; Angular, Astro, Qwik,
-  Remix, SvelteKit, Solid, Marko and web components 0. The strict reader finds nothing in Qwik and
-  Solid docs payloads because those hold titles and descriptions, not article bodies.
-- Not covered: hosts that block the fetcher (hashicorp.com answered 429), pages behind consent or
-  login, and any large-scale sample. 37 URLs is a probe, not a survey.
+- **One live recovery.** `vercel.com/templates` rendered under 50 words in its HTML and webfold
+  recovered 332 words of template titles and descriptions from the Next payload; the rendered
+  page lists the same templates. Every other server-rendering page had its text in the HTML. The
+  other recovery sources (state globals, Qwik, Solid, Astro islands, noscript) never fired on a
+  live page. One recovery is not a rate.
+- **Nine shells**, all genuine client-only or login-walled pages (excalidraw.com, todomvc.com,
+  youtube.com, x.com's 37-word sign-in prompt, webcomponents.org, material.angular.io, solidjs.com,
+  solidjs.com tutorial, markojs.com/docs). Nothing in their HTML or payloads to read.
+- **Wrong-content check.** Four tests beyond the keyword: expected keyword present, the page
+  `<title>` words found in the first 400 output words (at least a third), link-label share of the
+  output under 70%, and distinct-line ratio at least a half. Ten pages tripped one. Reading each
+  flagged output against its page, all ten are correct (index, listing and docs-landing pages whose
+  content is links; a generic title; a poorly chosen keyword). So the heuristics have a false
+  positive rate of 10 in 83 non-shell pages and no true positive in this sample; they cannot be
+  said to have found anything, and a wrong article that echoes its own title would pass them.
+- **Blocked, after the policy's retries.** 429s (hashicorp.com, observablehq.com) were retried three
+  times honouring `Retry-After` and stayed 429. 403s (reddit.com, bbc.com, stackoverflow.com,
+  codepen.io) are final under the default policy, which does not escalate a 403 or a challenge
+  without a configured FlareSolverr worker or proxy; none was available here. netflix.com failed
+  twice at the transport. These are unreachable from this network and policy, not extraction failures.
+- **A classifier bug found by this run.** `classify` called www.solidjs.com a Cloudflare challenge
+  because its 200 page carries Cloudflare's passive `/cdn-cgi/challenge-platform` detection script,
+  which rides on every page it fronts. Interstitial markers are now split into strong (any status)
+  and weak (error statuses only), with tests.
+- **Payload-only simulation** (rendered body removed, scripts and islands kept; medians): Next 61
+  words against 484 rendered (10 of 19 pages at least 50 words); Gatsby 1; Nuxt, Angular, Astro, Qwik,
+  Remix, SvelteKit, Solid, Marko and web components 0. Nuxt was 5,435 words against 831 before the
+  Nuxt 3 payload moved to the strict reader (it was returning documentation navigation); it is 0 now.
+- Not covered: pages behind consent or login, other networks, other days. 110 URLs is a probe chosen
+  by framework, not a sample of the web.

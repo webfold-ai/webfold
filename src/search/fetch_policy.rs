@@ -192,21 +192,29 @@ pub struct Observation {
     pub metadata_only: bool,
 }
 
-const CHALLENGE_MARKERS: &[&str] = &[
+/// Text that only an interstitial carries; trusted on any status.
+const CHALLENGE_STRONG: &[&str] = &[
     "just a moment...",
     "cf-browser-verification",
-    "cf-chl-",
-    "challenge-platform",
     "attention required! | cloudflare",
     "checking your browser",
     "vercel security checkpoint",
-    "datadome",
     "px-captcha",
     "enable javascript and cookies to continue",
     "verify you are human",
+];
+/// Text that also appears on ordinary pages (Cloudflare's passive `/cdn-cgi/challenge-platform`
+/// detection script rides along on every page it fronts, captcha widgets sit in forms), so it only
+/// counts on an error status. Measured: www.solidjs.com answered 200 with its page and that script,
+/// and the earlier single list called it a challenge.
+const CHALLENGE_WEAK: &[&str] = &[
+    "cf-chl-",
+    "challenge-platform",
+    "datadome",
     "g-recaptcha",
     "h-captcha",
 ];
+
 const PAYWALL_MARKERS: &[&str] = &[
     "subscribe to read",
     "purchase this article",
@@ -239,7 +247,9 @@ pub fn classify(o: &Observation) -> Outcome {
         return Outcome::Transient;
     };
     let head = o.body_head.to_ascii_lowercase();
-    let challenge = CHALLENGE_MARKERS.iter().any(|m| head.contains(m));
+    let strong = CHALLENGE_STRONG.iter().any(|m| head.contains(m));
+    let challenge = strong
+        || (status >= 400 || status == 202) && CHALLENGE_WEAK.iter().any(|m| head.contains(m));
     match status {
         429 => Outcome::RateLimited,
         503 | 403 | 401 | 202 if challenge => Outcome::Challenge,
@@ -250,7 +260,7 @@ pub fn classify(o: &Observation) -> Outcome {
         408 => Outcome::Timeout,
         500..=599 => Outcome::Transient,
         200..=299 => {
-            if challenge && o.body_len < 60_000 {
+            if strong && o.body_len < 60_000 {
                 return Outcome::Challenge;
             }
             if let Some(ct) = &o.content_type {
