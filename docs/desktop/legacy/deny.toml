@@ -32,6 +32,17 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "Unicode-3.0",
     "Unlicense",
+    # Added with the computer-* crates: `subtle` (constant-time token compare) and `matchit`
+    # (axum's router) are BSD-3-Clause; `zlib-rs` is Zlib. Both are permissive.
+    "BSD-3-Clause",
+    "Zlib",
+    # Added with the HTTPS shipping sinks (computer-audit -> rustls with the `ring` provider):
+    # `ring` is "Apache-2.0 AND ISC", `rustls-webpki` and `untrusted` are ISC. ISC is the
+    # OpenBSD-style permissive licence (functionally MIT), OSI approved and FSF free; nothing
+    # copyleft and no patent or attribution surprise beyond keeping the notice.
+    # `webpki-roots` (CDLA-Permissive-2.0) is deliberately NOT used: an audit sink should trust a
+    # configured private CA bundle (or the host's roots), not the public Mozilla list.
+    "ISC",
 ]
 
 [bans]

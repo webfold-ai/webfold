@@ -156,6 +156,26 @@ impl WaylandBridge {
     pub fn connect() -> Result<Self, String> {
         let conn = Connection::connect_to_env()
             .map_err(|e| format!("no Wayland display to connect to: {e}"))?;
+        let dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| "XDG_RUNTIME_DIR is not set; cannot place the keymap".to_string())?;
+        Self::over(conn, &dir)
+    }
+
+    /// Connects to the compositor listening on the socket at `socket` (for example one Computer's
+    /// `<runtime dir>/wayland-1`), without reading or changing this process's environment. The
+    /// keymap file is made in the socket's directory.
+    pub fn connect_socket(socket: &std::path::Path) -> Result<Self, String> {
+        let stream = std::os::unix::net::UnixStream::connect(socket)
+            .map_err(|e| format!("cannot connect to {}: {e}", socket.display()))?;
+        let conn = Connection::from_socket(stream).map_err(|e| format!("wayland: {e}"))?;
+        let dir = socket
+            .parent()
+            .ok_or_else(|| "the socket path has no directory".to_string())?;
+        Self::over(conn, dir)
+    }
+
+    fn over(conn: Connection, keymap_dir: &std::path::Path) -> Result<Self, String> {
         let (globals, mut queue): (GlobalList, EventQueue<State>) =
             registry_queue_init(&conn).map_err(|e| format!("registry: {e}"))?;
         let qh = queue.handle();
@@ -183,7 +203,7 @@ impl WaylandBridge {
         let _ = output;
 
         let keyboard = kbd_mgr.create_virtual_keyboard(&seat, &qh, ());
-        upload_keymap(&keyboard)?;
+        upload_keymap(&keyboard, keymap_dir)?;
         let pointer = ptr_mgr.create_virtual_pointer_with_output(Some(&seat), None, &qh, ());
         queue
             .roundtrip(&mut state)
@@ -262,6 +282,25 @@ impl WaylandBridge {
         self.sync()
     }
 
+    /// Focus by a left click on the middle of the element, for a toolkit that will not grant
+    /// `grab_focus`.
+    fn click_center(&mut self, request: &HidRequest) -> Result<String, String> {
+        let (x, y) = request
+            .from
+            .ok_or_else(|| "focus target has no on-screen bounds".to_string())?
+            .center();
+        self.move_to(x, y)?;
+        let t = self.time();
+        self.pointer
+            .button(t, BTN_LEFT, wl_pointer::ButtonState::Pressed);
+        self.pointer.frame();
+        self.pointer
+            .button(t, BTN_LEFT, wl_pointer::ButtonState::Released);
+        self.pointer.frame();
+        self.sync()?;
+        Ok(format!("wayland:click({x},{y}) to focus"))
+    }
+
     fn wheel(&mut self, request: &HidRequest) -> Result<String, String> {
         let (x, y) = request
             .from
@@ -338,15 +377,12 @@ impl WaylandBridge {
 
 /// Sends [`KEYMAP_SOURCE`] to the virtual keyboard through an unlinked file.
 ///
-/// The file is created in `$XDG_RUNTIME_DIR` and removed at once, so only the open descriptor
+/// The file is created in the runtime directory and removed at once, so only the open descriptor
 /// remains. The compositor maps it; nothing is left behind on disk.
-fn upload_keymap(keyboard: &ZwpVirtualKeyboardV1) -> Result<(), String> {
+fn upload_keymap(keyboard: &ZwpVirtualKeyboardV1, dir: &std::path::Path) -> Result<(), String> {
     use std::io::Write;
     use std::os::fd::AsFd;
 
-    let dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .ok_or_else(|| "XDG_RUNTIME_DIR is not set; cannot place the keymap".to_string())?;
     let path = dir.join(format!("cua-keymap-{}", std::process::id()));
     let mut file = std::fs::OpenOptions::new()
         .read(true)
@@ -369,6 +405,7 @@ impl UinputActuator for WaylandBridge {
             ActionKind::Key => self.key_chord(request.data.as_ref()),
             ActionKind::Scroll => self.wheel(request),
             ActionKind::Drag => self.drag(request),
+            ActionKind::Focus => self.click_center(request),
             other => Err(format!(
                 "{} is not an action this bridge synthesizes",
                 other.as_str()

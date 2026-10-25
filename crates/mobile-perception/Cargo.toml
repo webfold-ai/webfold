@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "mobile-perception"
+description = "Reads a mobile Computer's screen as a tree: a bounded uiautomator-XML parser (ported rules from tapflow, MIT), a per-device serialised dump source, and an explicit error instead of an empty tree."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+computer-mobile-core.workspace = true
+quick-xml = "0.41"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

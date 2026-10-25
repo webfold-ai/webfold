@@ -106,6 +106,16 @@ impl Guard {
         self.revision
     }
 
+    /// Discards the current observation: the revision advances and every offer, scope entry and
+    /// handle address is forgotten, so any act built on the old observation is refused until the
+    /// caller observes again.
+    fn invalidate(&mut self) {
+        self.revision += 1;
+        self.scope.clear();
+        self.offers.clear();
+        self.node_refs.clear();
+    }
+
     /// The application-name fragments this session was constructed with, in the order given. A
     /// caller that has to decide whether an existing session is the one it wants compares this
     /// rather than re-deriving scope from a live observation.
@@ -320,6 +330,9 @@ fn unperformed_requests<'a>(
         .collect()
 }
 
+/// Elements whose interfaces are probed at once while building an observation.
+const OFFER_CONCURRENCY: usize = 16;
+
 /// An agent-facing desktop session over the accessibility bus: observe the allowlisted
 /// applications, offer typed actions on what was really observed, and act on exactly one offered
 /// handle at a time with every check made before the side effect happens.
@@ -330,6 +343,8 @@ pub struct DesktopSession {
     backend: BackendIdentity,
     audit: AuditLog,
     journal: Option<AuditJournal>,
+    gate: Option<std::sync::Arc<dyn crate::gate::ActGate>>,
+    active_window: Option<std::sync::Arc<dyn crate::gate::ActiveWindow>>,
 }
 
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -344,20 +359,72 @@ impl DesktopSession {
         uinput_available: bool,
     ) -> Result<Self> {
         let perception = Perception::connect().await?;
+        Ok(Self::with_perception(
+            perception,
+            allowlist,
+            depth,
+            uinput_available,
+        ))
+    }
+
+    /// Like [`DesktopSession::connect`], but on the accessibility bus at `address` rather than the
+    /// one the session bus advertises, and with every D-Bus call bounded by `method_timeout`. This
+    /// is how a session is pointed at one sandbox Computer's private bus.
+    pub async fn connect_address(
+        address: &str,
+        method_timeout: std::time::Duration,
+        allowlist: Vec<String>,
+        depth: usize,
+        uinput_available: bool,
+    ) -> Result<Self> {
+        let perception = Perception::connect_address(address, method_timeout).await?;
+        Ok(Self::with_perception(
+            perception,
+            allowlist,
+            depth,
+            uinput_available,
+        ))
+    }
+
+    fn with_perception(
+        perception: Perception,
+        allowlist: Vec<String>,
+        depth: usize,
+        uinput_available: bool,
+    ) -> Self {
         let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
         let session_id = format!("atspi2-cua-{}-{}", std::process::id(), seq);
         let backend = BackendIdentity {
             uinput_available,
             ..BackendIdentity::default()
         };
-        Ok(Self {
+        Self {
             perception,
             guard: Guard::new(session_id, allowlist),
             depth: depth.max(1),
             backend,
             audit: AuditLog::new(),
             journal: None,
-        })
+            gate: None,
+            active_window: None,
+        }
+    }
+
+    /// Lets the window manager's answer stand in for the `active` state a toolkit never reports
+    /// (see [`crate::gate::ActiveWindow`]).
+    pub fn with_active_window(
+        mut self,
+        oracle: std::sync::Arc<dyn crate::gate::ActiveWindow>,
+    ) -> Self {
+        self.active_window = Some(oracle);
+        self
+    }
+
+    /// Puts every side effect of every act behind `gate` (see [`crate::gate::ActGate`]). Reads
+    /// (`observe`) are never gated. Without a gate the session behaves as it always did.
+    pub fn with_gate(mut self, gate: std::sync::Arc<dyn crate::gate::ActGate>) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     pub fn guard(&self) -> &Guard {
@@ -420,12 +487,23 @@ impl DesktopSession {
             let Ok(tree) = self.perception.expand(&app.handle, self.depth).await else {
                 continue;
             };
-            for node in flatten(&tree) {
+            let nodes = flatten(&tree);
+            // The interface probing of the elements goes out concurrently (bounded); the results
+            // are applied in document order.
+            let offered: Vec<Vec<ActionOffer>> = {
+                use futures_util::StreamExt;
+                let this = &*self;
+                futures_util::stream::iter(nodes.iter().copied())
+                    .map(|node| this.offer_for(node))
+                    .buffered(OFFER_CONCURRENCY)
+                    .collect()
+                    .await
+            };
+            for (node, offers) in nodes.into_iter().zip(offered) {
                 text.push_str(&format!("{} {:?}\n", node.role, node.name));
                 self.guard
                     .node_refs
                     .insert(node.handle.clone(), node.r#ref.clone());
-                let offers = self.offer_for(node).await;
                 for offer in offers {
                     self.guard.record_offer(
                         &offer.handle,
@@ -961,38 +1039,82 @@ impl DesktopSession {
             _ => None,
         };
 
-        let performed = match actuate::perform(
-            &self.perception,
-            &node.r#ref,
-            kind,
-            request.action.data.as_ref(),
-            self.backend.uinput_available,
-        )
-        .await?
-        {
-            Actuation::Done(performed) => performed,
-            Actuation::NeedsUinput { kind, data } => {
-                let actuator = uinput.ok_or_else(|| {
-                    ActError::actuation_failed(
-                        kind.as_str(),
-                        "this action needs synthesized HID events and the session has no uinput actuator",
-                    )
-                })?;
-                let hid = HidRequest {
-                    kind,
-                    data,
-                    from: node.bounds,
-                    to: destination.as_ref().and_then(|d| d.bounds),
-                };
-                let mechanism = actuator
-                    .act(&hid)
-                    .map_err(|why| ActError::actuation_failed(kind.as_str(), why))?;
-                actuate::Performed {
-                    mechanism,
-                    accepted: true,
-                    detail: json!({}),
+        // The side effect, as one future that the gate (if any) decides whether to poll.
+        let perception = &self.perception;
+        let uinput_available = self.backend.uinput_available;
+        let node_ref = &node.r#ref;
+        let node_bounds = node.bounds;
+        let destination_bounds = destination.as_ref().and_then(|d| d.bounds);
+        let data = request.action.data.as_ref();
+        let oracle = self.active_window.clone();
+        let node_states_are_window = node.role == "frame" || node.role == "window";
+        let side_effect: crate::gate::GateFuture<'_> = Box::pin(async move {
+            match actuate::perform(perception, node_ref, kind, data, uinput_available).await? {
+                Actuation::Done(performed) => Ok(performed),
+                Actuation::NeedsUinput { kind, data } => {
+                    let actuator = uinput.ok_or_else(|| {
+                        ActError::actuation_failed(
+                            kind.as_str(),
+                            "this action needs synthesized HID events and the session has no uinput actuator",
+                        )
+                    })?;
+                    // A pointer click lands on whatever window is under it, so the fallback
+                    // for a Focus the toolkit would not grant needs the same window check as keys.
+                    if kind == ActionKind::Focus {
+                        // GTK 4 reports every widget's extents with its origin at (0, 0): the
+                        // size is real, the position is not. Aiming a pointer at that would hit
+                        // whatever is really there, so it is refused.
+                        let unplaced = node_bounds.is_none_or(|b| {
+                            b.x == 0
+                                && b.y == 0
+                                && node_ref.object_path != "/org/a11y/atspi/accessible/root"
+                                && !node_states_are_window
+                        });
+                        if unplaced {
+                            return Err(ActError::actuation_failed(
+                                "focus",
+                                "the toolkit refused focus and reports no usable geometry for this element, so it cannot be clicked either",
+                            ));
+                        }
+                        let active =
+                            window_is_active(perception, oracle.as_deref(), node_ref).await;
+                        if active != Some(true) {
+                            return Err(ActError::safety_gate(
+                                "focus",
+                                "the application has no active window, so a pointer click would land in another window",
+                            ));
+                        }
+                    }
+                    let hid = HidRequest {
+                        kind,
+                        data,
+                        from: node_bounds,
+                        to: destination_bounds,
+                    };
+                    let mechanism = actuator
+                        .act(&hid)
+                        .map_err(|why| ActError::actuation_failed(kind.as_str(), why))?;
+                    Ok(actuate::Performed {
+                        mechanism,
+                        accepted: true,
+                        detail: json!({}),
+                    })
                 }
             }
+        });
+        let performed = match self.gate.clone() {
+            None => side_effect.await?,
+            Some(gate) => match gate.permit_and_run(side_effect).await {
+                Ok(performed) => performed,
+                Err(err) => {
+                    if err.code == ActErrorCode::SafetyGate {
+                        // A refusal means control may have changed hands: the observation the
+                        // agent holds no longer describes the desktop it would act on.
+                        self.guard.invalidate();
+                    }
+                    return Err(err);
+                }
+            },
         };
 
         // The verification read happens only when the caller asked for a check. Evidence is read
@@ -1045,7 +1167,7 @@ impl DesktopSession {
         // Only synthesized input cares which window has focus, so only those kinds pay for the
         // window read. Every other kind passes this argument through as "not applicable".
         let window = if kind.is_hid() {
-            self.perception.top_level_window_active(&node.r#ref).await
+            window_is_active(&self.perception, self.active_window.as_deref(), &node.r#ref).await
         } else {
             Some(true)
         };
@@ -1186,6 +1308,35 @@ pub fn bounds_of(node: &UiNode) -> Option<Bounds> {
     node.bounds
 }
 
+/// Whether `node`'s top-level window is the one input goes to: the accessibility `active` state,
+/// or, only when `Some(false)` and the application never reports `active` on any of its windows,
+/// the window manager's answer (the window with this process and title is the active one).
+async fn window_is_active(
+    perception: &Perception,
+    oracle: Option<&dyn crate::gate::ActiveWindow>,
+    node: &NodeRef,
+) -> Option<bool> {
+    match perception.top_level_window_active(node).await {
+        Some(false) => {}
+        other => return other,
+    }
+    let oracle = oracle?;
+    let (title, any_reported) = perception.top_level_window_facts(node).await?;
+    if any_reported {
+        return Some(false);
+    }
+    let Some(active) = oracle.active_window() else {
+        return Some(false);
+    };
+    let pid = perception.connection_pid(&node.bus_name).await;
+    let same_process = matches!((active.pid, pid), (Some(a), Some(b)) if a == b);
+    let same_title = match &active.title {
+        Some(t) => title.is_empty() || *t == title || t.starts_with(&format!("{title} - ")),
+        None => true,
+    };
+    Some(same_process && same_title)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1253,6 +1404,25 @@ mod tests {
             handle: handle.into(),
             action: Action::new(kind, None),
         }
+    }
+
+    #[test]
+    fn an_invalidated_observation_refuses_every_act_built_on_it() {
+        let mut g = seeded();
+        g.revision = 3;
+        let r = request(3, "e0", ActionKind::Click);
+        assert!(g.check_identity(&r).is_ok());
+        assert!(g.check_offer("e0", ActionKind::Click).is_ok());
+        g.invalidate();
+        // The old revision no longer matches, and nothing the old observation offered is left.
+        assert_eq!(g.revision(), 4);
+        assert_eq!(
+            g.check_identity(&r).unwrap_err().code,
+            ActErrorCode::RevisionMismatch
+        );
+        assert!(g.check_offer("e0", ActionKind::Click).is_err());
+        assert!(g.check_scope("e0").is_err());
+        assert!(g.node_ref("e0").is_none());
     }
 
     #[test]
