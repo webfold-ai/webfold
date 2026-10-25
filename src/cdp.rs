@@ -91,17 +91,36 @@ type WsStream = WebSocketStream<tokio::net::TcpStream>;
 
 /// Bind `addr` and serve CDP connections forever.
 pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
+    serve_with_profile(engine, addr, None).await
+}
+
+/// [`serve`] with the default browser context of every connection backed by `profile`: cookies
+/// from earlier runs are there when a client connects, and what a login sets survives the process.
+pub async fn serve_with_profile(
+    engine: Engine,
+    addr: &str,
+    profile: Option<Arc<crate::profile::Profile>>,
+) -> Result<(), String> {
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cdp bind {addr}: {e}"))?;
     eprintln!("webfold CDP server on ws://{addr}");
-    serve_listener(engine, listener).await;
+    serve_listener_with_profile(engine, listener, profile).await;
     Ok(())
 }
 
 /// Serve CDP connections on an already-bound listener (lets an embedder or a test bind port 0
 /// and read the address back). Never returns while the listener is healthy.
-pub async fn serve_listener(mut engine: Engine, listener: TcpListener) {
+pub async fn serve_listener(engine: Engine, listener: TcpListener) {
+    serve_listener_with_profile(engine, listener, None).await;
+}
+
+/// [`serve_listener`] with a persistent profile (see [`serve_with_profile`]).
+pub async fn serve_listener_with_profile(
+    mut engine: Engine,
+    listener: TcpListener,
+    profile: Option<Arc<crate::profile::Profile>>,
+) {
     // The CDP server captures downloads instead of rendering attachments (`domains.rs`), on
     // the engine it owns only.
     engine.set_capture_downloads(true);
@@ -109,6 +128,7 @@ pub async fn serve_listener(mut engine: Engine, listener: TcpListener) {
         listener,
         Arc::new(Mutex::new(engine)),
         Arc::new(Semaphore::new(8)),
+        profile,
     )
     .await;
 }
@@ -117,23 +137,24 @@ async fn accept_loop(
     listener: TcpListener,
     engine: Arc<Mutex<Engine>>,
     navigation_gate: Arc<Semaphore>,
+    profile: Option<Arc<crate::profile::Profile>>,
 ) {
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
                 let engine = engine.clone();
                 let navigation_gate = navigation_gate.clone();
+                let profile = profile.clone();
                 tokio::spawn(async move {
                     match accept_async(stream).await {
                         Ok(ws) => {
                             let (tx, rx) = ws.split();
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
-                            message_loop(
-                                tx,
-                                rx,
-                                Session::with_gate(engine, event_tx, navigation_gate),
-                                event_rx,
-                            )
+                            let mut session = Session::with_gate(engine, event_tx, navigation_gate);
+                            if let Some(profile) = profile {
+                                session.attach_profile(profile);
+                            }
+                            message_loop(tx, rx, session, event_rx)
                             .await;
                         }
                         Err(e) => eprintln!("cdp ws accept: {e}"),
@@ -185,6 +206,7 @@ async fn message_loop(
                 if let Some(resp) = resp {
                     send_json(&mut tx, &resp).await;
                 }
+                session.sync_profile();
                 if closing {
                     let _ = tx.send(Message::Close(None)).await;
                     return;
@@ -194,6 +216,8 @@ async fn message_loop(
                 if let Some(ev) = event {
                     send_json(&mut tx, &ev).await;
                 }
+                // A deferred navigation finishes between messages; its Set-Cookie lands here.
+                session.sync_profile();
             }
         }
     }

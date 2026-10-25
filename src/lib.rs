@@ -85,6 +85,8 @@ pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for
 pub mod pii;
 #[cfg(feature = "osint")]
 pub mod policy; // collection doctrine: what a probe may ask, of whom, and why (docs/ee/EE-SCOPE.md)
+#[cfg(feature = "native")]
+pub mod profile; // persistent browser profile: locked, atomic, optionally sealed cookie store
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;

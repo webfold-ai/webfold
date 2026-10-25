@@ -1093,10 +1093,21 @@ fn main() {
                         stealth.enable_all();
                         engine = engine.with_stealth(stealth);
                     }
+                    // `--profile DIR`: keep the default context's cookies in DIR across runs (locked,
+                    // atomic, sealed when WEBFOLD_PROFILE_SEED[_FILE] is set; see src/profile.rs).
+                    let profile = arg_val(&args, "--profile").map(|dir| {
+                        match webfold::profile::Profile::open(std::path::Path::new(&dir)) {
+                            Ok(p) => std::sync::Arc::new(p),
+                            Err(e) => {
+                                eprintln!("profile: {e}");
+                                std::process::exit(1)
+                            }
+                        }
+                    });
                     eprintln!("webfold headless server starting on ws://{addr} ...");
                     eprintln!("connect Puppeteer/Playwright with browserWSEndpoint: ws://{addr}");
                     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-                    if let Err(e) = rt.block_on(webfold::cdp::serve(engine, &addr)) {
+                    if let Err(e) = rt.block_on(webfold::cdp::serve_with_profile(engine, &addr, profile)) {
                         eprintln!("cdp server error: {e}");
                         std::process::exit(1);
                     }

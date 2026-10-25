@@ -19,6 +19,9 @@ pub(super) struct Session {
     pub(super) attached: hashtrinity::Table<String, bool>,
     pub(super) isolated_worlds: Vec<String>,
     pub(super) navigation_gate: Arc<Semaphore>,
+    /// The persistent profile behind this connection's default browser context, if the server
+    /// was started with one.
+    pub(super) profile: Option<Arc<crate::profile::Profile>>,
     /// Coordinates of the most recent `Input.dispatchMouseEvent` mousePressed — paired
     /// with the next matching mouseReleased to translate `page.mouse.click(...)` into
     /// webfold's native link-navigation path. `last_click_button` is `"left"` only on
@@ -189,6 +192,30 @@ impl Session {
         Self::with_gate(engine, event_tx, Arc::new(Semaphore::new(8)))
     }
 
+    /// Back the default browser context with `profile`: its cookies are loaded now, and every
+    /// change to the context's jar is written back by [`Self::sync_profile`].
+    pub(super) fn attach_profile(&mut self, profile: Arc<crate::profile::Profile>) {
+        if let Some(ctx) = self.contexts.get_mut("default") {
+            for c in profile.cookies() {
+                if let Ok(c) = super::cookies::cookie_from_param(&c) {
+                    ctx.cookies.set(c);
+                }
+            }
+        }
+        self.profile = Some(profile);
+    }
+
+    /// Write the default context's cookies to the profile when they changed.
+    pub(super) fn sync_profile(&mut self) {
+        let (Some(profile), Some(ctx)) = (&self.profile, self.contexts.get("default")) else {
+            return;
+        };
+        let cookies = ctx.cookies.all().iter().map(super::cookies::Cookie::to_json).collect();
+        if let Err(e) = profile.store(cookies) {
+            eprintln!("profile: {e}");
+        }
+    }
+
     pub(super) fn with_gate(
         engine: Arc<Mutex<Engine>>,
         event_tx: mpsc::UnboundedSender<Value>,
@@ -207,6 +234,7 @@ impl Session {
             attached: hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),
             navigation_gate,
+            profile: None,
             last_click_x: None,
             last_click_y: None,
             last_click_button: String::new(),
