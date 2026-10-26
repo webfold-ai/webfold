@@ -19,9 +19,12 @@ pub(super) struct Session {
     pub(super) attached: hashtrinity::Table<String, bool>,
     pub(super) isolated_worlds: Vec<String>,
     pub(super) navigation_gate: Arc<Semaphore>,
-    /// The persistent profile behind this connection's default browser context, if the server
-    /// was started with one.
-    pub(super) profile: Option<Arc<crate::profile::Profile>>,
+    /// The default browser context's cookies, shared by every connection to the server (Chrome has one default
+    /// context per browser, whoever is connected) and, when the server has a profile, kept in it.
+    pub(super) shared: Option<Arc<SharedDefault>>,
+    /// The shared jar as this connection last saw it: the base its own changes are measured against.
+    pub(super) shared_base: CookieJar,
+    pub(super) shared_gen: u64,
     /// Coordinates of the most recent `Input.dispatchMouseEvent` mousePressed — paired
     /// with the next matching mouseReleased to translate `page.mouse.click(...)` into
     /// webfold's native link-navigation path. `last_click_button` is `"left"` only on
@@ -54,6 +57,27 @@ pub(super) struct Session {
     /// Objects returned by handle from interpreted in-page functions: `(page, value)`.
     pub(super) pw_handles: std::collections::HashMap<String, super::pw::Handle>,
     pub(super) pw_seq: u64,
+}
+
+/// The default browser context's cookies as one server-wide jar: `(generation, jar)`, plus the profile that persists it.
+pub(crate) struct SharedDefault {
+    pub(super) jar: std::sync::Mutex<(u64, CookieJar)>,
+    pub(super) profile: Option<Arc<crate::profile::Profile>>,
+}
+
+impl SharedDefault {
+    /// A shared default context, starting from the profile's cookies when there is one.
+    pub(crate) fn new(profile: Option<Arc<crate::profile::Profile>>) -> Arc<Self> {
+        let mut jar = CookieJar::default();
+        if let Some(p) = &profile {
+            for c in p.cookies() {
+                if let Ok(c) = super::cookies::cookie_from_param(&c) {
+                    jar.set(c);
+                }
+            }
+        }
+        Arc::new(Self { jar: std::sync::Mutex::new((0, jar)), profile })
+    }
 }
 
 /// State shared by every page of one browser context.
@@ -192,27 +216,61 @@ impl Session {
         Self::with_gate(engine, event_tx, Arc::new(Semaphore::new(8)))
     }
 
-    /// Back the default browser context with `profile`: its cookies are loaded now, and every
-    /// change to the context's jar is written back by [`Self::sync_profile`].
-    pub(super) fn attach_profile(&mut self, profile: Arc<crate::profile::Profile>) {
+    /// Join the server's shared default context: its cookies are loaded now, and this connection's changes to them are
+    /// published by [`Self::push_shared`].
+    pub(super) fn attach_shared(&mut self, shared: Arc<SharedDefault>) {
+        self.shared = Some(shared);
+        self.shared_gen = u64::MAX;
+        self.pull_shared();
+    }
+
+    /// Take the shared jar if another connection (or an earlier call) changed it since this one looked.
+    pub(super) fn pull_shared(&mut self) {
+        let Some(shared) = &self.shared else { return };
+        let Ok(g) = shared.jar.lock() else { return };
+        if g.0 == self.shared_gen {
+            return;
+        }
         if let Some(ctx) = self.contexts.get_mut("default") {
-            for c in profile.cookies() {
-                if let Ok(c) = super::cookies::cookie_from_param(&c) {
-                    ctx.cookies.set(c);
+            // keep what this connection changed since it last looked, on top of what the others did
+            let mut merged = g.1.clone();
+            if self.shared_gen != u64::MAX {
+                merged.apply_delta(&self.shared_base, &ctx.cookies);
+            }
+            ctx.cookies = merged;
+        }
+        self.shared_base = g.1.clone();
+        self.shared_gen = g.0;
+    }
+
+    /// Publish this connection's changes to the default context: merged into the shared jar, and written to the
+    /// profile (cookies and the engine's `localStorage`) when there is one.
+    pub(super) async fn push_shared(&mut self) {
+        let Some(shared) = self.shared.clone() else { return };
+        if let Some(profile) = &shared.profile {
+            let storage = self.engine.lock().await.local_storage_snapshot();
+            if storage != profile.local_storage() {
+                if let Err(e) = profile.store_local_storage(storage) {
+                    eprintln!("profile: {e}");
                 }
             }
         }
-        self.profile = Some(profile);
-    }
-
-    /// Write the default context's cookies to the profile when they changed.
-    pub(super) fn sync_profile(&mut self) {
-        let (Some(profile), Some(ctx)) = (&self.profile, self.contexts.get("default")) else {
+        let Some(ctx) = self.contexts.get_mut("default") else { return };
+        if ctx.cookies == self.shared_base {
             return;
-        };
-        let cookies = ctx.cookies.all().iter().map(super::cookies::Cookie::to_json).collect();
-        if let Err(e) = profile.store(cookies) {
-            eprintln!("profile: {e}");
+        }
+        let Ok(mut g) = shared.jar.lock() else { return };
+        let mine = ctx.cookies.clone();
+        g.1.apply_delta(&self.shared_base, &mine);
+        g.0 += 1;
+        ctx.cookies = g.1.clone();
+        self.shared_base = g.1.clone();
+        self.shared_gen = g.0;
+        if let Some(profile) = &shared.profile {
+            let cookies = g.1.all().iter().map(super::cookies::Cookie::to_json).collect();
+            if let Err(e) = profile.store(cookies) {
+                eprintln!("profile: {e}");
+            }
         }
     }
 
@@ -234,7 +292,9 @@ impl Session {
             attached: hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),
             navigation_gate,
-            profile: None,
+            shared: None,
+            shared_base: CookieJar::default(),
+            shared_gen: 0,
             last_click_x: None,
             last_click_y: None,
             last_click_button: String::new(),

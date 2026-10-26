@@ -64,8 +64,9 @@ fn blocked_origin_affects_fetch() {
 fn engine_fetch_and_render_static_html() {
     let mut engine = Engine::new();
     let id = engine.new_page("about:blank");
-    // We can't actually fetch, but we can check the page structure
-    assert!(engine.query(id, "body").is_none()); // no DOM yet
+    // We can't actually fetch, but we can check the page structure: a new page shows an empty document, as Chrome's does.
+    assert!(engine.page_document(id).is_some());
+    assert_eq!(engine.query(id, "body").as_deref(), Some(""));
 }
 
 #[test]

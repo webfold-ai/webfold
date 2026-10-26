@@ -23,11 +23,11 @@ async fn cdp_capture_screenshot_errors_cleanly_with_no_document() {
     let engine = Arc::new(Mutex::new(eng));
     let mut session = Session::new(engine, event_tx);
     session.target_id = Some(id.to_string());
+    // A new page shows an empty document, so it can be captured (Chrome's blank page can); only a page with no
+    // document at all, which no navigation or new_page leaves behind, would fail.
     let r = dispatch(&mut session, "Page.captureScreenshot", json!({})).await;
-    assert!(r.is_err());
-    let (code, msg) = r.unwrap_err();
-    assert_eq!(code, -32000);
-    assert_eq!(msg, "no document");
+    let v = r.expect("a blank page is capturable");
+    assert!(v["data"].as_str().is_some_and(|d| !d.is_empty()));
 }
 
 #[tokio::test]

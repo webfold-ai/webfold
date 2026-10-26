@@ -124,6 +124,7 @@ fn parse_login(json: &str) -> Result<crate::cdp::LoginCredential, String> {
         username: field("username").ok_or("credential needs a username")?,
         password: field("password").ok_or("credential needs a password")?,
         totp,
+        check_url: field("check_url"),
         origins: v["origins"]
             .as_array()
             .map(|a| a.iter().filter_map(|o| o.as_str().map(str::to_string)).collect())

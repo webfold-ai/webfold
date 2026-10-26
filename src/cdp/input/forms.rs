@@ -391,7 +391,7 @@ pub(in crate::cdp) async fn implicit_submit(
 }
 
 /// Activate `target` as a click would (without dispatching the click event itself).
-pub(super) async fn click_default_action(
+pub(in crate::cdp) async fn click_default_action(
     session: &mut Session,
     id: u64,
     target: usize,

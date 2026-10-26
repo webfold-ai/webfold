@@ -57,7 +57,14 @@ pub struct Engine {
     /// captured (`take_download`) instead of being rendered as a document. Other engines in the
     /// same process render it.
     capture_downloads: bool,
+    /// `localStorage` by origin, as of each page's last navigation away from it (a page's live copy is in the page). A
+    /// document loads the entry for its own origin, so two origins never see each other's keys and a page opened later sees
+    /// what an earlier one stored.
+    origin_storage: HashMap<String, HashMap<String, String>>, // LOOP-EXEMPT: get/insert by origin
 }
+
+/// `localStorage` of every origin: origin → key → value.
+pub type LocalStorageSnapshot = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
 impl Engine {
     pub fn new() -> Self {
@@ -70,6 +77,34 @@ impl Engine {
             stealth: StealthConfig::new(),
             bot_identity: None,
             capture_downloads: false,
+            origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
+        }
+    }
+
+    /// `localStorage` of every origin, pages' live copies included. Opaque origins (`null`, empty) are not storage a
+    /// later session could reach, so they are left out.
+    pub fn local_storage_snapshot(&self) -> LocalStorageSnapshot {
+        let mut out: LocalStorageSnapshot = self
+            .origin_storage
+            .iter()
+            .map(|(o, kv)| (o.clone(), kv.iter().map(|(k, v)| (k.clone(), v.clone())).collect()))
+            .collect();
+        for page in self.pages.values() {
+            if !page.origin.is_empty() {
+                out.insert(
+                    page.origin.clone(),
+                    page.local_storage.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                );
+            }
+        }
+        out.retain(|o, kv| o != "null" && !o.is_empty() && !kv.is_empty());
+        out
+    }
+
+    /// Start the engine with `localStorage` from an earlier run (a profile).
+    pub fn seed_local_storage(&mut self, snapshot: LocalStorageSnapshot) {
+        for (origin, kv) in snapshot {
+            self.origin_storage.insert(origin, kv.into_iter().collect());
         }
     }
 
@@ -120,7 +155,12 @@ impl Engine {
             url: url.to_string(),
             origin,
             system,
-            document: None,
+            // A new page shows an empty document, as Chrome's blank page does, so DOM, accessibility and
+            // emulation calls made before the first navigation answer for it instead of failing with "no document".
+            document: Some(build_dom_tree(
+                "<!doctype html><html><head></head><body></body></html>",
+                url,
+            )),
             js_cache: hashtrinity::Table::new(),
             cone_stats: None,
             stealth: self.stealth.clone(),
@@ -372,7 +412,15 @@ impl Engine {
             page.url = url.to_string();
             page.last_status = status;
             page.last_headers = headers;
-            page.origin = crate::syscall::url_to_origin(url);
+            let new_origin = crate::syscall::url_to_origin(url);
+            // Storage follows the origin: keep what the document we are leaving stored, load what the one we are
+            // entering has (including what other pages of that origin stored since).
+            if !page.origin.is_empty() {
+                let leaving = std::mem::take(&mut page.local_storage);
+                self.origin_storage.insert(page.origin.clone(), leaving);
+            }
+            page.local_storage = self.origin_storage.get(&new_origin).cloned().unwrap_or_default();
+            page.origin = new_origin;
             page_push_history(page, url);
 
             // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
@@ -752,6 +800,13 @@ impl Engine {
     /// Block an origin at the engine level (presence set).
     pub fn block_origin(&mut self, origin: &str) {
         self.syscalls.block_origin(origin);
+    }
+
+    /// The ids of the open pages, ascending.
+    pub fn page_ids(&self) -> Vec<u64> {
+        let mut ids: Vec<u64> = self.pages.keys().copied().collect();
+        ids.sort_unstable();
+        ids
     }
 
     /// Close a page and reclaim its substrate.

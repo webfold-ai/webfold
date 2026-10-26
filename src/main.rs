@@ -1232,16 +1232,10 @@ fn main() {
                 eprintln!("usage: webfold login <credential> [--url URL] [--profile DIR]\n  signs in with the kleis credential login/<credential> (see src/secrets.rs for WEBFOLD_KLEIS_*);\n  --profile keeps the session (src/profile.rs). Exit 0 authenticated, 3 needs a person, 1 failed.");
                 std::process::exit(2)
             };
-            let profile = arg_val(&args, "--profile").map(|d| match webfold::profile::Profile::open(std::path::Path::new(&d)) {
-                Ok(p) => std::sync::Arc::new(p),
-                Err(e) => {
-                    eprintln!("profile: {e}");
-                    std::process::exit(1)
-                }
-            });
+            let profile = arg_val(&args, "--profile");
             let url = arg_val(&args, "--url");
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-            match rt.block_on(webfold::cdp::login_in_process(name, url.as_deref(), profile)) {
+            match rt.block_on(webfold::cdp::login_in_process(name, url.as_deref(), None, profile.as_deref().map(std::path::Path::new))) {
                 Ok(v) => {
                     println!("{v}");
                     std::process::exit(match v["state"].as_str() {

@@ -45,6 +45,7 @@ mod dom;
 mod domains;
 mod emulation;
 mod held;
+mod http;
 mod input;
 mod inspect;
 mod lifecycle;
@@ -62,7 +63,7 @@ mod tests;
 
 pub use caps::capabilities_json;
 #[cfg(feature = "secrets")]
-pub use login::LoginCredential;
+pub use login::{LoginCredential, LoginOpts};
 use cookies::*;
 use dispatch::*;
 use dom::*;
@@ -143,23 +144,41 @@ async fn accept_loop(
     navigation_gate: Arc<Semaphore>,
     profile: Option<Arc<crate::profile::Profile>>,
 ) {
+    // One default context for every connection, as in Chrome; persisted when there is a profile.
+    if let Some(p) = &profile {
+        engine.lock().await.seed_local_storage(p.local_storage());
+    }
+    let shared = session::SharedDefault::new(profile);
+    // The id in `/devtools/browser/<id>`, stable for the life of the server.
+    let browser_id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) as u64 ^ std::process::id() as u64);
     loop {
         match listener.accept().await {
-            Ok((stream, _)) => {
+            Ok((mut stream, _)) => {
                 let engine = engine.clone();
                 let navigation_gate = navigation_gate.clone();
-                let profile = profile.clone();
+                let shared = shared.clone();
+                let browser_id = browser_id.clone();
                 tokio::spawn(async move {
+                    let page = match http::route(&mut stream, &engine, &browser_id).await {
+                        http::Route::WebSocket { page } => page,
+                        http::Route::Answered | http::Route::Drop => return,
+                    };
                     match accept_async(stream).await {
                         Ok(ws) => {
                             let (tx, rx) = ws.split();
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
                             let mut session = Session::with_gate(engine, event_tx, navigation_gate);
-                            if let Some(profile) = profile {
-                                session.attach_profile(profile);
+                            session.attach_shared(shared);
+                            if let Some(id) = page {
+                                // A connection to `/devtools/page/<id>` speaks to that one page, with no sessionId.
+                                session.targets.insert(
+                                    id,
+                                    target::TargetMeta { context: "default".into(), ..Default::default() },
+                                );
+                                session.target_context.insert(id, "default".into());
+                                session.target_id = Some(id.to_string());
                             }
-                            message_loop(tx, rx, session, event_rx)
-                            .await;
+                            message_loop(tx, rx, session, event_rx).await;
                         }
                         Err(e) => eprintln!("cdp ws accept: {e}"),
                     }
@@ -199,6 +218,7 @@ async fn message_loop(
                         return;
                     }
                 };
+                session.pull_shared();
                 let resp = handle_message(&mut session, &text).await;
                 let closing = session.closing;
                 // Chrome emits events (targetCreated, attachedToTarget) BEFORE the
@@ -210,7 +230,7 @@ async fn message_loop(
                 if let Some(resp) = resp {
                     send_json(&mut tx, &resp).await;
                 }
-                session.sync_profile();
+                session.push_shared().await;
                 if closing {
                     let _ = tx.send(Message::Close(None)).await;
                     return;
@@ -221,7 +241,8 @@ async fn message_loop(
                     send_json(&mut tx, &ev).await;
                 }
                 // A deferred navigation finishes between messages; its Set-Cookie lands here.
-                session.sync_profile();
+                session.pull_shared();
+                session.push_shared().await;
             }
         }
     }
@@ -311,28 +332,101 @@ fn error_resp(id: Option<Value>, code: i64, message: &str) -> Value {
     resp
 }
 
-/// Sign in with the kleis credential `login/<name>` in a fresh in-process engine, no CDP client needed,
-/// and (with a profile) keep what the login set. Returns `{state, steps, url, detail?}`; never a secret.
+/// A login stopped at a challenge: the credential, the engine and page it stopped on, and the default context's cookies
+/// (which hold the half-finished session the server is waiting on).
+#[cfg(feature = "secrets")]
+struct PendingLogin {
+    name: String,
+    engine: Arc<Mutex<Engine>>,
+    page: u64,
+    shared: Arc<session::SharedDefault>,
+}
+
+#[cfg(feature = "secrets")]
+static PENDING_LOGINS: std::sync::Mutex<Vec<PendingLogin>> = std::sync::Mutex::new(Vec::new());
+
+/// Open profiles by directory: a profile is locked to one holder, so a long-lived process (the MCP server) opens each
+/// once and every login reuses it.
+#[cfg(feature = "secrets")]
+static OPEN_PROFILES: std::sync::Mutex<Vec<(std::path::PathBuf, Arc<crate::profile::Profile>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "secrets")]
+fn open_profile(dir: &std::path::Path) -> Result<Arc<crate::profile::Profile>, String> {
+    let mut all = OPEN_PROFILES.lock().map_err(|_| "profile registry poisoned")?;
+    if let Some((_, p)) = all.iter().find(|(d, _)| d == dir) {
+        return Ok(p.clone());
+    }
+    let p = Arc::new(crate::profile::Profile::open(dir)?);
+    all.push((dir.to_path_buf(), p.clone()));
+    Ok(p)
+}
+
+/// Sign in with the kleis credential `login/<name>` in an in-process engine, no CDP client needed, and (with a
+/// `profile_dir`) keep what the login set. Returns `{state, steps, url, evidence, detail?}`; never a secret.
+///
+/// A `challenge` result leaves the page and its cookies where they stopped. Calling again with the same `name` and a `code`
+/// types that code into the challenge and continues; without a `code` the pending login is discarded and starts over.
 #[cfg(feature = "secrets")]
 pub async fn login_in_process(
     name: &str,
     url: Option<&str>,
-    profile: Option<Arc<crate::profile::Profile>>,
+    code: Option<&str>,
+    profile_dir: Option<&std::path::Path>,
 ) -> Result<Value, String> {
-    let engine = Arc::new(Mutex::new(Engine::new()));
-    let (tx, _rx) = mpsc::unbounded_channel();
-    let mut session = Session::with_gate(engine, tx, Arc::new(Semaphore::new(1)));
-    if let Some(p) = profile {
-        session.attach_profile(p);
+    let pending = {
+        let mut all = PENDING_LOGINS.lock().map_err(|_| "login state poisoned")?;
+        let at = all.iter().position(|p| p.name == name);
+        at.map(|i| all.remove(i))
+    };
+    let resumed = pending.filter(|_| code.is_some());
+    if code.is_some() && resumed.is_none() {
+        return Err(format!(
+            "no login for `{name}` is waiting on a code in this process; call without a code first (a one-shot CLI process cannot resume)"
+        ));
     }
-    dispatch::dispatch(&mut session, "Target.createTarget", json!({ "url": "about:blank" }))
-        .await
-        .map_err(|(_, m)| m)?;
+    let (engine, shared, page_id) = match resumed {
+        Some(p) => (p.engine, p.shared, Some(p.page)),
+        None => {
+            let profile = profile_dir.map(open_profile).transpose()?;
+            let mut engine = Engine::new();
+            if let Some(p) = &profile {
+                engine.seed_local_storage(p.local_storage());
+            }
+            (Arc::new(Mutex::new(engine)), session::SharedDefault::new(profile), None)
+        }
+    };
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut session = Session::with_gate(engine.clone(), tx, Arc::new(Semaphore::new(1)));
+    session.attach_shared(shared.clone());
+    match page_id {
+        Some(id) => {
+            session.targets.insert(id, target::TargetMeta { context: "default".into(), ..Default::default() });
+            session.target_context.insert(id, "default".into());
+            session.target_id = Some(id.to_string());
+        }
+        None => {
+            dispatch::dispatch(&mut session, "Target.createTarget", json!({ "url": "about:blank" }))
+                .await
+                .map_err(|(_, m)| m)?;
+        }
+    }
     let mut params = json!({ "credential": name });
     if let Some(u) = url {
         params["url"] = json!(u);
     }
+    if let Some(c) = code {
+        params["code"] = json!(c);
+    }
     let out = dispatch::dispatch(&mut session, "webfold.login", params).await.map_err(|(_, m)| m)?;
-    session.sync_profile();
+    session.push_shared().await;
+    if out["state"] == "challenge" {
+        if let Some(page) = session.target_id.as_deref().and_then(|t| t.parse::<u64>().ok()) {
+            if let Ok(mut all) = PENDING_LOGINS.lock() {
+                all.retain(|p| p.name != name);
+                all.push(PendingLogin { name: name.to_string(), engine, page, shared });
+            }
+        }
+    }
     Ok(out)
 }

@@ -122,11 +122,23 @@ fn known_target(session: &Session, params: &Value) -> Result<u64, (i64, String)>
         .ok_or_else(|| bad("No target with given id found"))
 }
 
+/// Make the connection know every open page (ones another connection or `/json/new` opened), as Chrome's browser target does.
+async fn adopt_open_pages(session: &mut Session) {
+    let open = session.engine.lock().await.page_ids();
+    for id in open {
+        session.targets.entry(id).or_insert_with(|| TargetMeta {
+            context: "default".into(),
+            ..Default::default()
+        });
+    }
+}
+
 pub(super) async fn set_discover_targets(session: &mut Session, params: &Value) -> R {
     let discover = params["discover"].as_bool().unwrap_or(true);
     session.discover = discover;
     if discover {
         session.enabled_domains.mark("Target".into());
+        adopt_open_pages(session).await;
         let ids: Vec<u64> = session.targets.keys().copied().collect();
         for id in ids {
             let info = target_info(session, id).await;
@@ -141,6 +153,7 @@ pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R 
     session.wait_for_debugger = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
     session.enabled_domains.mark("Target".into());
     if session.auto_attach {
+        adopt_open_pages(session).await;
         let ids: Vec<u64> = session.targets.keys().copied().collect();
         for id in ids {
             emit_attached(session, &id.to_string(), false).await;
@@ -295,6 +308,8 @@ pub(super) async fn target_close(session: &mut Session, params: Value) -> R {
 }
 
 pub(super) async fn target_get_targets(session: &mut Session) -> R {
+    // The browser target lists every page, including ones another connection (or `/json/new`) opened.
+    adopt_open_pages(session).await;
     let ids: Vec<u64> = session.targets.keys().copied().collect();
     let mut infos = Vec::new();
     for id in ids {

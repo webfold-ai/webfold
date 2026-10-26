@@ -1,6 +1,6 @@
 //! A persistent browser profile: the session state a login produced, kept across processes.
 //!
-//! A profile is a directory holding the cookies of the default browser context. [`Profile::open`]
+//! A profile is a directory holding the cookies and the `localStorage` of the default browser context. [`Profile::open`]
 //! takes an exclusive lock on it, so two processes cannot write the same profile; the lock is
 //! released when the process exits, however it exits. Writes are atomic (temp file, then rename),
 //! the file is versioned, and cookies that expired while the profile sat on disk are dropped when
@@ -11,13 +11,14 @@
 //! refused without it, and vice versa, rather than silently downgraded. Session tokens are
 //! credentials, so an operator who stores profiles for other people should set a seed.
 //!
-//! Cookies are kept in the CDP `Network.Cookie` shape, which is also what Playwright's
-//! `storageState` uses.
+//! Cookies are kept in the CDP `Network.Cookie` shape, `localStorage` as origin → key → value; together they are what
+//! Playwright's `storageState` holds (cookies and per-origin localStorage).
 //!
 //! The lock, the atomic write and the load-time expiry filter follow `moli-browser-profile` and
 //! `moli-cookie-cache` (github.com/lexmount/moli, Apache-2.0 OR MIT), reworked here onto webfold's
 //! cookie jar and error style. See NOTICE.
 
+use crate::engine::LocalStorageSnapshot;
 use serde_json::{json, Value};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
@@ -34,8 +35,8 @@ pub struct Profile {
     dir: PathBuf,
     _lock: File,
     seed: Option<Vec<u8>>,
-    /// The cookies as last loaded or stored; a store of an equal set writes nothing.
-    current: Mutex<Vec<Value>>,
+    /// The cookies and storage as last loaded or stored; storing an equal set writes nothing.
+    current: Mutex<(Vec<Value>, LocalStorageSnapshot)>,
 }
 
 impl Profile {
@@ -66,7 +67,7 @@ impl Profile {
             dir: dir.to_path_buf(),
             _lock: lock,
             seed,
-            current: Mutex::new(Vec::new()),
+            current: Mutex::new((Vec::new(), LocalStorageSnapshot::new())),
         };
         let loaded = profile.read()?;
         *profile.current.lock().map_err(|_| "profile state poisoned")? = loaded;
@@ -75,32 +76,49 @@ impl Profile {
 
     /// The stored cookies that have not expired.
     pub fn cookies(&self) -> Vec<Value> {
-        self.current.lock().map(|c| c.clone()).unwrap_or_default()
+        self.current.lock().map(|c| c.0.clone()).unwrap_or_default()
     }
 
-    /// Replace the stored cookies. Writes only when the set changed. A failed write leaves the
-    /// previous file intact.
+    /// The stored `localStorage`, origin → key → value.
+    pub fn local_storage(&self) -> LocalStorageSnapshot {
+        self.current.lock().map(|c| c.1.clone()).unwrap_or_default()
+    }
+
+    /// Replace the stored cookies (the stored `localStorage` stays). Writes only when the set changed. A failed write
+    /// leaves the previous file intact.
     pub fn store(&self, cookies: Vec<Value>) -> Result<(), String> {
+        let storage = self.local_storage();
+        self.store_state(cookies, storage)
+    }
+
+    /// Replace the stored `localStorage` (the stored cookies stay).
+    pub fn store_local_storage(&self, storage: LocalStorageSnapshot) -> Result<(), String> {
+        let cookies = self.cookies();
+        self.store_state(cookies, storage)
+    }
+
+    /// Replace both. Writes only when something changed.
+    pub fn store_state(&self, cookies: Vec<Value>, storage: LocalStorageSnapshot) -> Result<(), String> {
         let mut current = self.current.lock().map_err(|_| "profile state poisoned")?;
-        if *current == cookies {
+        if current.0 == cookies && current.1 == storage {
             return Ok(());
         }
-        let body = json!({ "version": VERSION, "cookies": cookies }).to_string();
+        let body = json!({ "version": VERSION, "cookies": cookies, "local_storage": storage }).to_string();
         let bytes = match &self.seed {
             None => format!("webfold-profile v{VERSION} plain\n{body}").into_bytes(),
             Some(seed) => seal(seed, &body)?,
         };
         write_atomically(&self.dir.join(FILE), &bytes)?;
-        *current = cookies;
+        *current = (cookies, storage);
         Ok(())
     }
 
-    fn read(&self) -> Result<Vec<Value>, String> {
+    fn read(&self) -> Result<(Vec<Value>, LocalStorageSnapshot), String> {
         let path = self.dir.join(FILE);
         let bytes = match fs::read(&path) {
-            Ok(b) if b.is_empty() => return Ok(Vec::new()),
+            Ok(b) if b.is_empty() => return Ok(Default::default()),
             Ok(b) => b,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
             Err(e) => return Err(format!("profile read {}: {e}", path.display())),
         };
         let text = String::from_utf8(bytes).map_err(|_| "profile file is not text".to_string())?;
@@ -123,7 +141,7 @@ impl Profile {
             return Err(format!("profile version {} is not supported", doc["version"]));
         }
         let now = now_secs();
-        Ok(doc["cookies"]
+        let cookies = doc["cookies"]
             .as_array()
             .map(|a| {
                 a.iter()
@@ -134,7 +152,9 @@ impl Profile {
                     .cloned()
                     .collect()
             })
-            .unwrap_or_default())
+            .unwrap_or_default();
+        let storage = serde_json::from_value(doc["local_storage"].clone()).unwrap_or_default();
+        Ok((cookies, storage))
     }
 }
 
@@ -247,6 +267,21 @@ mod tests {
         let p = Profile::open_with_seed(&d, None).unwrap();
         let names: Vec<_> = p.cookies().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect();
         assert_eq!(names, ["session", "live"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn local_storage_round_trips_and_cookies_and_storage_do_not_clobber_each_other() {
+        let d = tmp("ls");
+        let p = Profile::open_with_seed(&d, None).unwrap();
+        let mut ls = LocalStorageSnapshot::new();
+        ls.entry("https://a.test".into()).or_default().insert("token".into(), "T".into());
+        p.store_local_storage(ls.clone()).unwrap();
+        p.store(vec![cookie("sid", -1.0)]).unwrap();
+        drop(p);
+        let p = Profile::open_with_seed(&d, None).unwrap();
+        assert_eq!(p.local_storage(), ls);
+        assert_eq!(p.cookies().len(), 1);
         let _ = fs::remove_dir_all(&d);
     }
 
