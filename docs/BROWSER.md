@@ -42,36 +42,51 @@ shared with other pages, saved sessions or profiles. The proxy
 - serves only loopback, the browser endpoint's own address, and `WEBFOLD_BROWSER_PROXY_PEERS`;
   any other client is dropped and recorded as a blocker.
 
-The proxy cannot see traffic the browser sends around it. **The browser must not be able to
-reach the network except through the proxy** (WebRTC and other UDP are not governed by an HTTP
-proxy). Enforce that where the browser runs, with an egress rule or a network that routes
-nowhere else; webfold cannot do it from outside.
+The proxy cannot see traffic that goes around it (WebRTC and other UDP ignore an HTTP proxy), so
+the browser must have no other way out. That comes from where the browser runs, not from anyone
+remembering a rule: `deploy/browser/compose.yaml` puts it on an `internal` Docker network, which
+has no gateway. The only other member is webfold, so the proxy is the browser's only route and
+there is nothing for UDP to reach. Nothing is published to the host.
 
 ## Running it
 
-Same host, shared network (the default settings work):
+**Locked down (the way to run a kernel-images browser):**
 
 ```sh
-# the browser, from whatever you use; for kernel-images follow its README
+# build the image once from kernel-images (images/chromium-headful/build-docker.sh), then:
+WEBFOLD_BROWSER_IMAGE=<that image> \
+  docker compose -f deploy/browser/compose.yaml run --rm webfold scrape https://example.com --render
+```
+
+`webfold` joins the internal network and an `egress` network; the proxy listens on its internal
+address (`10.89.0.2:8899`) and the browser is reached at `http://browser:9222`. The browser's own
+address is allowed as a proxy client automatically, so no peer list is needed.
+
+kernel-images' own `run-docker.sh` runs the container `--privileged` (2g `/dev/shm`, 8g memory),
+and the compose file keeps that. The network is what contains it, which is why the browser is never
+run with published ports or on a network with a route out.
+
+**Same host, shared network** (a browser you already run, on loopback; the defaults work):
+
+```sh
 WEBFOLD_BROWSER_CDP_URL=http://127.0.0.1:9222 webfold scrape https://example.com --render
 ```
 
-Browser in a container on a bridge network: the browser must reach webfold's proxy, and
-webfold must serve it.
+Here the browser has whatever network the host gives it, so the lockdown is only as good as that
+host's. Prefer the compose file for anything beyond local testing. For a browser in a container on
+an ordinary bridge, set `WEBFOLD_BROWSER_PROXY_BIND`, `..._ADVERTISE` and `..._PEERS` (see the
+table), and note that it can then reach whatever that bridge can.
 
-```sh
-export WEBFOLD_BROWSER_CDP_URL=http://127.0.0.1:9222        # published CDP port
-export WEBFOLD_BROWSER_PROXY_BIND=0.0.0.0:8899              # listen where the container can dial
-export WEBFOLD_BROWSER_PROXY_ADVERTISE=172.17.0.1:8899      # the host as the container sees it
-export WEBFOLD_BROWSER_PROXY_PEERS=172.17.0.0/16            # the container network
-```
-
-Bind the proxy as narrowly as the network allows: it is only as private as `PROXY_PEERS` and
-the interface it listens on.
-
-## Verified
+## Verified, and not
 
 Exercised against a stock Chromium started separately with `--remote-debugging-port=9222`: the
 27 tests of `tests/browser_acquisition_review.rs`, including that a private redirect or
-subresource cannot escape the proxy. The `kernel-images` container exposes the same protocol on
-9222 (per its README) but was not run here.
+subresource cannot escape the proxy; unit tests for endpoint discovery, peer ranges and peer
+refusal.
+
+Not run: a kernel-images container, and `deploy/browser/compose.yaml` itself (the sandbox this was
+written in has no Docker daemon). The compose file parses (`docker compose config`) and uses
+documented Docker behaviour (`internal: true` networks have no external route), and kernel-images
+documents CDP on port 9222, but whether that port listens on all interfaces inside the container is
+not confirmed. Try `docker compose run` once and check that `browser` cannot reach the internet
+(`docker compose exec browser curl -m 3 https://example.com` must fail).

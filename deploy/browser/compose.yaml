@@ -1,0 +1,51 @@
+# The browser tier, locked down by construction.
+#
+# `browser` sits on an `internal` Docker network: that network has no gateway, so the browser has
+# no route to the internet or to the host. The only other thing on it is `webfold`, which also
+# sits on `egress`. So the browser's sole way out is webfold's validating proxy (public addresses
+# only, addresses pinned, byte and time bounds), and WebRTC/UDP or anything else that ignores a
+# proxy simply has nowhere to go. Nothing is published to the host.
+#
+#   WEBFOLD_BROWSER_IMAGE=<image built from github.com/kernel/kernel-images> \
+#     docker compose -f deploy/browser/compose.yaml run --rm webfold scrape https://example.com --render
+#
+# docs/BROWSER.md has the details and what has and has not been run.
+
+name: webfold-browser
+
+services:
+  browser:
+    image: ${WEBFOLD_BROWSER_IMAGE:?build the image from kernel-images (images/chromium-headful/build-docker.sh) and set WEBFOLD_BROWSER_IMAGE}
+    # kernel-images' own run-docker.sh runs the container privileged with these limits. The
+    # network below, not these flags, is what contains it.
+    privileged: true
+    shm_size: 2g
+    mem_limit: 8g
+    networks:
+      - browser-net
+    # No `ports:` on purpose: CDP (9222) is reachable only from webfold, over browser-net.
+
+  webfold:
+    image: ${WEBFOLD_IMAGE:-webfold:latest}
+    profiles: ["run"]
+    entrypoint: ["webfold"]
+    environment:
+      WEBFOLD_BROWSER_CDP_URL: http://browser:9222
+      # The proxy listens on this container's address on the internal network, which is also the
+      # address the browser dials. The browser's own address is allowed as a client automatically.
+      WEBFOLD_BROWSER_PROXY_BIND: 10.89.0.2:8899
+      WEBFOLD_BROWSER_PROXY_ADVERTISE: 10.89.0.2:8899
+    networks:
+      browser-net:
+        ipv4_address: 10.89.0.2
+      egress: {}
+    depends_on:
+      - browser
+
+networks:
+  browser-net:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24
+  egress: {}
