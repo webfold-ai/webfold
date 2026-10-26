@@ -130,11 +130,21 @@ impl Parser {
         }
     }
 
+    /// A few characters of source around the cursor, for error messages.
+    fn ctx(&self) -> String {
+        let at = self.toks[self.pos.min(self.toks.len() - 1)].start;
+        let from = at.saturating_sub(40);
+        let to = (at + 40).min(self.src.len());
+        let before: String = self.src[from..at].iter().collect();
+        let after: String = self.src[at..to].iter().collect();
+        format!(" near `{}⟨here⟩{}`", before.replace('\n', " "), after.replace('\n', " "))
+    }
+
     fn expect(&mut self, p: &str) -> P<()> {
         if self.eat(p) {
             Ok(())
         } else {
-            Err(format!("expected `{p}`, found {:?}", self.peek()))
+            Err(format!("expected `{p}`, found {:?}{}", self.peek(), self.ctx()))
         }
     }
 
@@ -161,7 +171,7 @@ impl Parser {
         if self.eat(";") || self.is("}") || self.at_eof() || self.nl_before() {
             Ok(())
         } else {
-            Err(format!("expected `;`, found {:?}", self.peek()))
+            Err(format!("expected `;`, found {:?}{}", self.peek(), self.ctx()))
         }
     }
 
@@ -356,6 +366,20 @@ impl Parser {
                 }
                 init = Some(Box::new(Stmt::Var(decls, is_var)));
             } else {
+                // `for (x in obj)` / `for (a.b of list)`: an assignment target, not a declaration
+                let save = self.pos;
+                if let Ok(lhs) = self.call_member() {
+                    if self.is_kw("in") || self.is_kw("of") {
+                        let is_in = self.is_kw("in");
+                        self.pos += 1;
+                        let iter = self.expression()?;
+                        self.expect(")")?;
+                        let body = Box::new(self.statement()?);
+                        let pat = expr_to_pat(lhs)?;
+                        return Ok(Stmt::ForOf { pat, iter, body, is_in });
+                    }
+                }
+                self.pos = save;
                 init = Some(Box::new(Stmt::Expr(self.expression()?)));
             }
         }

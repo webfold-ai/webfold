@@ -22,6 +22,9 @@ fn index_arg(n: f64, len: usize) -> usize {
 
 impl Interp<'_> {
     pub(super) fn number_method(&mut self, n: f64, name: &str, args: &[V]) -> R<Option<V>> {
+        if let Some(v) = self.number_extra_method(n, name, args)? {
+            return Ok(Some(v));
+        }
         Ok(Some(match name {
             "toString" => match args.first() {
                 Some(r) if !matches!(r, V::Undef) => {
@@ -200,7 +203,17 @@ impl Interp<'_> {
                     std::cmp::Ordering::Greater => 1.0,
                 })
             }
-            "normalize" => V::Str(s.clone()),
+            "normalize" => {
+                let form = match args.first() {
+                    Some(f) if !matches!(f, V::Undef) => self.to_str(f)?,
+                    _ => "NFC".into(),
+                };
+                V::str(&Self::normalize_str(s, &form))
+            }
+            "isWellFormed" => V::Bool(true),
+            "toLocaleString" => V::Str(s.clone()),
+            "trimLeft" => V::str(s.trim_start()),
+            "trimRight" => V::str(s.trim_end()),
             "replace" | "replaceAll" => {
                 return self.string_replace(s, name == "replaceAll", args).map(Some)
             }
@@ -590,6 +603,18 @@ impl Interp<'_> {
         }
         if g == "Symbol" {
             return self.symbol_static(name, args);
+        }
+        if g == "JSON" {
+            return self.json_static(name, args);
+        }
+        if g == "Math" {
+            return self.math_static(name, args);
+        }
+        if g == "Reflect" {
+            return self.reflect_static(name, args);
+        }
+        if g == "String" && matches!(name, "fromCodePoint" | "raw") {
+            return self.string_static(name, args);
         }
         let a0 = arg(args, 0);
         Ok(Some(match (g, name) {

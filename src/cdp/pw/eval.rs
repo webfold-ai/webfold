@@ -540,6 +540,7 @@ impl<'a> Interp<'a> {
             Closure(Rc<FuncDef>, ScopeRef, V),
             Bound(V, Rc<str>),
             BoundFn(V, V, Vec<V>),
+            Proxy(V, V),
             Global(&'static str),
             Other,
         }
@@ -547,12 +548,20 @@ impl<'a> Interp<'a> {
             Kind::Func(c) => Target::Closure(c.def.clone(), c.scope.clone(), c.this.clone()),
             Kind::Bound(t, n) => Target::Bound(t.clone(), n.clone()),
             Kind::BoundFn(t, th, a) => Target::BoundFn(t.clone(), th.clone(), a.clone()),
+            Kind::Proxy(t, h) => Target::Proxy(t.clone(), h.clone()),
             Kind::Host(Host::Global(g)) => Target::Global(g),
             _ => Target::Other,
         };
         match target {
             Target::Closure(def, cscope, cthis) => {
                 self.call_closure(&def, &cscope, cthis, (f, this), args)
+            }
+            Target::Proxy(t, h) => {
+                let trap = self.get_member(&h, "apply")?;
+                if trap.is_function() {
+                    return self.call(&trap, h, vec![t, this, V::array(args)]);
+                }
+                self.call(&t, this, args)
             }
             Target::BoundFn(t, th, mut a) => {
                 a.extend(args);
@@ -792,6 +801,10 @@ impl<'a> Interp<'a> {
             Expr::New(callee, args) => {
                 let c = self.eval(callee, scope)?;
                 let argv = self.eval_args(args, scope)?;
+                let ok = matches!(&c, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..) | Kind::Host(Host::Global(_)) | Kind::Proxy(..)));
+                if !ok {
+                    return self.type_error(&format!("{} is not a constructor", describe_expr(callee)));
+                }
                 self.construct(&c, argv)
             }
             Expr::Member {
@@ -1055,6 +1068,13 @@ impl<'a> Interp<'a> {
     }
 
     pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
+        if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Proxy(..))) {
+            let f = self.get_member(this, name)?;
+            if f.is_function() {
+                return self.call(&f, this.clone(), args);
+            }
+            return self.type_error(&format!("{name} is not a function"));
+        }
         if matches!(this, V::Obj(_)) && this.host_kind().is_none() {
             match self.find_prop(this, name) {
                 Some(Found::Data(f)) if f.is_function() => return self.call(&f, this.clone(), args),
@@ -1230,6 +1250,21 @@ impl<'a> Interp<'a> {
             "in" => {
                 let key = self.to_str(a)?;
                 let key = self.to_prop_key(a)?;
+                if let V::Obj(o) = b {
+                    let proxy = match &*o.kind.borrow() {
+                        Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+                        _ => None,
+                    };
+                    if let Some((t, h)) = proxy {
+                        let trap = self.get_member(&h, "has")?;
+                        if trap.is_function() {
+                            let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(&key) };
+                            let r = self.call(&trap, h, vec![t, k])?;
+                            return Ok(V::Bool(r.truthy()));
+                        }
+                        return self.binary("in", a, &t);
+                    }
+                }
                 V::Bool(match b {
                     V::Obj(_) => {
                         self.has_own(b, &key)
@@ -1306,5 +1341,20 @@ impl Drop for Interp<'_> {
             self.engine
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));
         }
+    }
+}
+
+/// A short source-like name for an expression, for error messages.
+pub(super) fn describe_expr(e: &Expr) -> String {
+    match e {
+        Expr::Ident(n) => n.to_string(),
+        Expr::Member { obj, prop, computed: false, .. } => match &**prop {
+            Expr::Str(p) => format!("{}.{p}", describe_expr(obj)),
+            _ => describe_expr(obj),
+        },
+        Expr::Member { obj, .. } => format!("{}[...]", describe_expr(obj)),
+        Expr::This => "this".into(),
+        Expr::Call { callee, .. } => format!("{}(...)", describe_expr(callee)),
+        _ => "expression".into(),
     }
 }

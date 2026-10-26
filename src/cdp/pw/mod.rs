@@ -14,9 +14,11 @@ mod dom_ops;
 mod eval;
 mod fetchapi;
 pub(in crate::cdp) mod glue;
+mod globals;
 mod host;
 mod host_methods;
 mod injected;
+mod json;
 mod jsre;
 mod lex;
 mod objects;
@@ -171,7 +173,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 Kind::Host(h) => K::Host(h.clone()),
                 Kind::Promise(p) => K::Promise(p.clone()),
                 Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => K::Func,
-                Kind::Symbol(..) => K::Other,
+                Kind::Symbol(..) | Kind::Proxy(..) => K::Other,
                 Kind::Error => K::Error,
                 Kind::Plain => K::Plain,
                 Kind::Regex(..) => K::Other,

@@ -108,6 +108,8 @@ pub(super) enum Kind {
     Symbol(u64, Rc<str>),
     /// `fn.bind(this, ...args)`.
     BoundFn(V, V, Vec<V>),
+    /// `new Proxy(target, handler)`.
+    Proxy(V, V),
 }
 
 impl Obj {
@@ -178,7 +180,7 @@ impl V {
             V::Obj(o) => matches!(
                 &*o.kind.borrow(),
                 Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) | Kind::Host(Host::Global(_))
-            ),
+            ) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
             _ => false,
         }
     }

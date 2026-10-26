@@ -65,6 +65,18 @@ pub(super) const GLOBALS: &[&str] = &[
     "HTMLImageElement",
     "IntersectionObserver",
     "URLSearchParams",
+    "encodeURIComponent",
+    "encodeURI",
+    "decodeURIComponent",
+    "decodeURI",
+    "escape",
+    "unescape",
+    "btoa",
+    "atob",
+    "structuredClone",
+    "Proxy",
+    "Reflect",
+    "WeakRef",
     "Headers",
     "Response",
     "Request",
@@ -369,6 +381,17 @@ impl Interp<'_> {
         }
         let Some(Host::Global(name)) = c.host_kind() else {
             if let V::Obj(o) = c {
+                let proxy = match &*o.kind.borrow() {
+                    Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+                    _ => None,
+                };
+                if let Some((t, h)) = proxy {
+                    let trap = self.get_member(&h, "construct")?;
+                    if trap.is_function() {
+                        return self.call(&trap, h, vec![t, V::array(args), c.clone()]);
+                    }
+                    return self.construct(&t, args);
+                }
                 let bound = match &*o.kind.borrow() {
                     Kind::BoundFn(t, _, a) => Some((t.clone(), a.clone())),
                     _ => None,
@@ -439,6 +462,10 @@ impl Interp<'_> {
                 self.construct_promise(&executor)
             }
             "Date" => self.construct_date(&args),
+            "Proxy" => Ok(V::Obj(Obj::new(Kind::Proxy(arg(&args, 0), arg(&args, 1))))),
+            "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
+            "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
+            "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
             "Headers" => {
                 let pairs = self.headers_from_init(&arg(&args, 0))?;
                 Ok(self.make_headers(&pairs))
@@ -530,6 +557,8 @@ impl Interp<'_> {
                 Some(i) => Ok(V::host(Host::Style(i))),
                 None => self.type_error("getComputedStyle needs an element"),
             },
+            "encodeURIComponent" | "encodeURI" | "decodeURIComponent" | "decodeURI" | "escape" | "unescape" | "btoa" | "atob"
+            | "structuredClone" => Ok(self.call_global_fn(name, &args)?.unwrap_or(V::Undef)),
             "Symbol" => {
                 let desc = match args.first() {
                     Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
@@ -567,6 +596,7 @@ impl Interp<'_> {
             V::Num(_) | V::Bool(_) => Ok(Self::bound_if_method(obj, key)),
             V::Obj(o) => {
                 enum Special {
+                    Proxy(V, V),
                     Arr(Option<V>),
                     Size(usize),
                     Host(Host),
@@ -574,6 +604,7 @@ impl Interp<'_> {
                     None,
                 }
                 let sp = match &*o.kind.borrow() {
+                    Kind::Proxy(t, h) => Special::Proxy(t.clone(), h.clone()),
                     Kind::Array(a) => {
                         if key == "length" {
                             Special::Arr(Some(V::Num(a.len() as f64)))
@@ -590,6 +621,14 @@ impl Interp<'_> {
                     _ => Special::None,
                 };
                 match sp {
+                    Special::Proxy(t, h) => {
+                        let trap = self.get_member(&h, "get")?;
+                        if trap.is_function() {
+                            let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(key) };
+                            return self.call(&trap, h, vec![t, k, obj.clone()]);
+                        }
+                        return self.get_member(&t, key);
+                    }
                     Special::Arr(Some(v)) => return Ok(v),
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
@@ -675,6 +714,19 @@ impl Interp<'_> {
         };
         if let Some(h) = host {
             return self.host_set(&h, key, v);
+        }
+        let proxy = match &*o.kind.borrow() {
+            Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+            _ => None,
+        };
+        if let Some((t, h)) = proxy {
+            let trap = self.get_member(&h, "set")?;
+            if trap.is_function() {
+                let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(key) };
+                self.call(&trap, h, vec![t, k, v, obj.clone()])?;
+                return Ok(());
+            }
+            return self.set_member(&t, key, v);
         }
         let is_array = matches!(&*o.kind.borrow(), Kind::Array(_));
         if is_array {

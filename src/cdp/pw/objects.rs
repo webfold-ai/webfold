@@ -306,6 +306,20 @@ impl Interp<'_> {
 
     // ───────────────────────────── symbols ─────────────────────────────
 
+    /// The symbol whose key string is `@@<id>` (a property key coming back to script as a value).
+    pub(super) fn symbol_for_key(&mut self, id: &str) -> V {
+        let n: u64 = id.parse().unwrap_or(0);
+        if let Some((_, v)) = self.w().symbols.iter().find(|(k, _)| *k == format!("@@{n}")) {
+            return v.clone();
+        }
+        for (_, v) in &self.w().symbol_registry {
+            if matches!(v, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(i, _) if *i == n)) {
+                return v.clone();
+            }
+        }
+        V::Obj(Obj::new(Kind::Symbol(n, Rc::from(""))))
+    }
+
     pub(super) fn new_symbol(&mut self, desc: &str) -> V {
         let id = self.w().id() + 100;
         V::Obj(Obj::new(Kind::Symbol(id, Rc::from(desc))))

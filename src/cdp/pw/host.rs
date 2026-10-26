@@ -562,8 +562,7 @@ impl Interp<'_> {
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
             Host::Global(g) => Ok(match (*g, key) {
-                ("Math", "PI") => V::Num(std::f64::consts::PI),
-                ("Math", "E") => V::Num(std::f64::consts::E),
+                ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
                 ("Number", "MAX_SAFE_INTEGER") => V::Num(9_007_199_254_740_991.0),
                 ("Number", "MIN_SAFE_INTEGER") => V::Num(-9_007_199_254_740_991.0),
                 ("Number", "MAX_VALUE") => V::Num(f64::MAX),
@@ -750,6 +749,9 @@ impl Interp<'_> {
             "performance" | "navigator" | "history" | "screen" => this.clone(),
             "innerHTML" => V::Undef,
             name if self.global.lookup(name).is_some() => self.global.lookup(name).unwrap_or(V::Undef),
+            name if super::builtins::GLOBALS.contains(&name) => V::host(Host::Global(
+                super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object"),
+            )),
             name if name.starts_with("on") && name.len() > 2 && !name.starts_with("__") => {
                 self.handler_property(&super::world::Tgt::Window, &name[2..])
             }
