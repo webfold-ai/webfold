@@ -1,0 +1,177 @@
+//! `MutationObserver`: the observed subtrees are snapshotted when observation starts and compared at every microtask
+//! checkpoint, so a callback sees the records for what changed since the last one.
+
+use super::eval::*;
+use super::host::arg;
+use super::value::*;
+use super::world::{ObsTarget, Observer, Snap};
+use crate::dom::{ChildRef, Document};
+
+fn walk(d: &Document, el: usize, subtree: bool, snap: &mut Snap) {
+    let Some(e) = d.elements.get(el) else { return };
+    snap.elems.insert(el, (e.attributes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), e.node.children.clone()));
+    for c in &e.node.children {
+        match *c {
+            ChildRef::Text(t) => {
+                if let Some(n) = d.nodes.get(t) {
+                    snap.texts.insert(t, n.node_value.clone());
+                }
+            }
+            ChildRef::Element(k) if subtree => walk(d, k, true, snap),
+            ChildRef::Element(_) => {}
+        }
+    }
+}
+
+impl Interp<'_> {
+    pub(super) fn construct_mutation_observer(&mut self, cb: V) -> R {
+        if !cb.is_function() {
+            return self.type_error("Failed to construct 'MutationObserver': The callback provided as parameter 1 is not a function.");
+        }
+        let id = self.w().id();
+        let handle = V::object(vec![("%mo", V::Num(id as f64))]);
+        self.w().observers.push(Observer { id, cb, handle: handle.clone(), targets: Vec::new() });
+        Ok(handle)
+    }
+
+    fn snapshot(&self, el: usize, subtree: bool) -> Snap {
+        let mut s = Snap::default();
+        self.with_doc(|d| walk(d, el, subtree, &mut s));
+        s
+    }
+
+    pub(super) fn mutation_observer_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let Some(V::Num(id)) = this.own("%mo") else { return Ok(None) };
+        let id = id as u64;
+        Ok(Some(match name {
+            "observe" => {
+                let target = arg(args, 0);
+                let el = match target.host_kind() {
+                    Some(Host::Element(i)) => i,
+                    Some(Host::Document) => match self.with_doc(|d| d.document_element).flatten() {
+                        Some(e) => e,
+                        None => return Ok(Some(V::Undef)),
+                    },
+                    _ => return self.type_error("Failed to execute 'observe' on 'MutationObserver': parameter 1 is not of type 'Node'.").map(Some),
+                };
+                let opts = arg(args, 1);
+                let flag = |k: &str| opts.own(k).is_some_and(|v| v.truthy());
+                let filter: Option<Vec<String>> = match opts.own("attributeFilter") {
+                    Some(f) if f.is_array() => Some(f.array_items().unwrap_or_default().iter().map(|x| if let V::Str(s) = x { s.to_string() } else { String::new() }).collect()),
+                    _ => None,
+                };
+                let attributes = flag("attributes") || filter.is_some() || flag("attributeOldValue");
+                let char_data = flag("characterData") || flag("characterDataOldValue");
+                if !flag("childList") && !attributes && !char_data {
+                    return self.type_error("Failed to execute 'observe' on 'MutationObserver': The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.").map(Some);
+                }
+                let subtree = flag("subtree");
+                let snap = self.snapshot(el, subtree);
+                let t = ObsTarget { el, child_list: flag("childList"), attributes, char_data, subtree, filter, old_value: flag("attributeOldValue"), snap };
+                if let Some(o) = self.w().observers.iter_mut().find(|o| o.id == id) {
+                    o.targets.retain(|x| x.el != el);
+                    o.targets.push(t);
+                }
+                V::Undef
+            }
+            "disconnect" => {
+                self.w().observers.retain(|o| o.id != id);
+                V::Undef
+            }
+            "takeRecords" => V::array(vec![]),
+            _ => return Ok(None),
+        }))
+    }
+
+    /// Compare each observed subtree with its snapshot and call the observers that have records. `true` if any ran.
+    pub(super) fn scan_mutations(&mut self) -> R<bool> {
+        if self.w().observers.is_empty() {
+            return Ok(false);
+        }
+        let mut deliveries: Vec<(V, V, Vec<V>)> = Vec::new();
+        let n = self.w().observers.len();
+        for oi in 0..n {
+            let mut records: Vec<V> = Vec::new();
+            let tcount = self.w().observers[oi].targets.len();
+            for ti in 0..tcount {
+                let (el, subtree, child_list, attributes, char_data, filter, old_value) = {
+                    let t = &self.w().observers[oi].targets[ti];
+                    (t.el, t.subtree, t.child_list, t.attributes, t.char_data, t.filter.clone(), t.old_value)
+                };
+                let new = self.snapshot(el, subtree);
+                let old = std::mem::take(&mut self.w().observers[oi].targets[ti].snap);
+                let mut keys: Vec<usize> = new.elems.keys().copied().collect();
+                keys.sort_unstable();
+                for k in keys {
+                    let (nattrs, nkids) = &new.elems[&k];
+                    let Some((oattrs, okids)) = old.elems.get(&k) else { continue };
+                    if attributes {
+                        let mut names: Vec<&String> = nattrs.iter().map(|(a, _)| a).chain(oattrs.iter().map(|(a, _)| a)).collect();
+                        names.sort();
+                        names.dedup();
+                        for a in names {
+                            if filter.as_ref().is_some_and(|f| !f.contains(a)) {
+                                continue;
+                            }
+                            let ov = oattrs.iter().find(|(x, _)| x == a).map(|(_, v)| v.clone());
+                            let nv = nattrs.iter().find(|(x, _)| x == a).map(|(_, v)| v.clone());
+                            if ov != nv {
+                                let r = Self::mutation_record("attributes", V::host(Host::Element(k)), vec![], vec![]);
+                                r.set_own("attributeName", V::str(a));
+                                if old_value {
+                                    r.set_own("oldValue", ov.map_or(V::Null, |s| V::str(&s)));
+                                }
+                                records.push(r);
+                            }
+                        }
+                    }
+                    if child_list && okids != nkids {
+                        let added: Vec<V> = nkids.iter().filter(|c| !okids.contains(c)).map(Self::node_ref).collect();
+                        let removed: Vec<V> = okids.iter().filter(|c| !nkids.contains(c)).map(Self::node_ref).collect();
+                        if !added.is_empty() || !removed.is_empty() {
+                            records.push(Self::mutation_record("childList", V::host(Host::Element(k)), added, removed));
+                        }
+                    }
+                }
+                if char_data {
+                    let mut tk: Vec<usize> = new.texts.keys().copied().collect();
+                    tk.sort_unstable();
+                    for t in tk {
+                        if let Some(ov) = old.texts.get(&t) {
+                            if *ov != new.texts[&t] {
+                                let r = Self::mutation_record("characterData", V::host(Host::TextNode(t)), vec![], vec![]);
+                                records.push(r);
+                            }
+                        }
+                    }
+                }
+                self.w().observers[oi].targets[ti].snap = new;
+            }
+            if !records.is_empty() {
+                let o = &self.w().observers[oi];
+                deliveries.push((o.cb.clone(), o.handle.clone(), records));
+            }
+        }
+        let any = !deliveries.is_empty();
+        for (cb, handle, records) in deliveries {
+            if let Err(Ctl::Throw(e)) = self.call(&cb, handle.clone(), vec![V::array(records), handle]) {
+                self.report_uncaught(&e);
+            }
+        }
+        Ok(any)
+    }
+
+    fn mutation_record(ty: &str, target: V, added: Vec<V>, removed: Vec<V>) -> V {
+        V::object(vec![
+            ("type", V::str(ty)),
+            ("target", target),
+            ("addedNodes", V::array(added)),
+            ("removedNodes", V::array(removed)),
+            ("previousSibling", V::Null),
+            ("nextSibling", V::Null),
+            ("attributeName", V::Null),
+            ("attributeNamespace", V::Null),
+            ("oldValue", V::Null),
+        ])
+    }
+}

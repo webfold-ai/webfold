@@ -396,6 +396,9 @@ impl Interp<'_> {
 
     /// Methods of an element that change the tree. `None` when `name` is not one of them.
     pub(super) fn element_dom_method(&mut self, i: usize, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if name == "attachShadow" {
+            return self.dom_extra_element_method(i, name, args);
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "appendChild" => self.dom_insert(i, &a0, None)?,
@@ -464,6 +467,14 @@ impl Interp<'_> {
                 self.create_text_node_v(&s)
             }
             "createEvent" => self.make_event("", false, false, vec![]),
+            "createTreeWalker" => self.create_walker(args, false)?,
+            "createNodeIterator" => self.create_walker(args, true)?,
+            "createRange" => self.create_range(),
+            "importNode" => {
+                let deep = args.get(1).is_some_and(V::truthy);
+                self.dom_clone(&a0, deep)
+            }
+            "adoptNode" => a0,
             _ => return Ok(None),
         }))
     }

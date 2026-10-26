@@ -66,6 +66,27 @@ pub(super) const GLOBALS: &[&str] = &[
     "IntersectionObserver",
     "URLSearchParams",
     "encodeURIComponent",
+    "MutationObserver",
+    "customElements",
+    "NodeFilter",
+    "DOMParser",
+    "Int8Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "Int16Array",
+    "Uint16Array",
+    "Int32Array",
+    "Uint32Array",
+    "Float32Array",
+    "Float64Array",
+    "ArrayBuffer",
+    "TextEncoder",
+    "TextDecoder",
+    "crypto",
+    "Blob",
+    "File",
+    "Intl",
+    "CSS",
     "encodeURI",
     "decodeURIComponent",
     "decodeURI",
@@ -87,6 +108,21 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "observe",
+    "disconnect",
+    "takeRecords",
+    "parseFromString",
+    "unobserve",
+    "subarray",
+    "encode",
+    "decode",
+    "bytes",
+    "format",
+    "formatToParts",
+    "compare",
+    "select",
+    "segment",
+    "resolvedOptions",
     "push",
     "pop",
     "shift",
@@ -295,8 +331,7 @@ impl Interp<'_> {
                     }
                     if matches!(
                         n,
-                        "MutationObserver"
-                            | "ResizeObserver"
+                        "ResizeObserver"
                             | "WebSocket"
                             | "Worker"
                     ) {
@@ -462,6 +497,18 @@ impl Interp<'_> {
                 self.construct_promise(&executor)
             }
             "Date" => self.construct_date(&args),
+            n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
+            "ArrayBuffer" => {
+                let n = self.to_num(&arg(&args, 0))?;
+                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n))]);
+                Ok(b)
+            }
+            "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
+            "MutationObserver" => self.construct_mutation_observer(arg(&args, 0)),
+            "DOMParser" => Ok(V::object(vec![("%domparser", V::Bool(true))])),
+            "Blob" | "File" => self.construct_blob(name, &args),
+            "Function" => self.construct_function(&args),
+            n if n.starts_with("Intl.") => self.construct_intl(&n[5..], &args),
             "Proxy" => Ok(V::Obj(Obj::new(Kind::Proxy(arg(&args, 0), arg(&args, 1))))),
             "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
             "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
@@ -543,6 +590,11 @@ impl Interp<'_> {
                     },
                 }
             }
+            "Array" | "Set" | "Map" | "Promise" | "RegExp" | "Headers" | "Request" | "Response" | "URL" | "URLSearchParams" | "Blob"
+                if name == "Array" || name == "RegExp" =>
+            {
+                self.construct(&V::host(Host::Global(GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Array"))), args)
+            }
             "Error" | "TypeError" | "RangeError" | "SyntaxError" => self.construct(
                 &V::host(Host::Global(
                     GLOBALS
@@ -585,6 +637,9 @@ impl Interp<'_> {
                 if key == "length" {
                     return Ok(V::Num(s.encode_utf16().count() as f64));
                 }
+                if key == super::objects::SYM_ITERATOR {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
+                }
                 if let Ok(i) = key.parse::<usize>() {
                     return Ok(s
                         .chars()
@@ -602,6 +657,18 @@ impl Interp<'_> {
                     Host(Host),
                     FuncName,
                     None,
+                }
+                if key == super::objects::SYM_ITERATOR
+                    && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Set(_) | Kind::Map(_))
+                {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
+                }
+                if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
+                    let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
+                    return Ok(match pos {
+                        Some(p) if p > 0 => self.fn_stack[p - 1].clone(),
+                        _ => V::Null,
+                    });
                 }
                 let sp = match &*o.kind.borrow() {
                     Kind::Proxy(t, h) => Special::Proxy(t.clone(), h.clone()),
@@ -630,6 +697,9 @@ impl Interp<'_> {
                         return self.get_member(&t, key);
                     }
                     Special::Arr(Some(v)) => return Ok(v),
+                    Special::Arr(None) if obj.own("%typed").is_some() && self.typed_get(obj, key).is_some() => {
+                        return Ok(self.typed_get(obj, key).unwrap_or(V::Undef));
+                    }
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
                     Special::FuncName => {
@@ -684,6 +754,15 @@ impl Interp<'_> {
                         obj.clone(),
                         Rc::from("%gen_next"),
                     ))));
+                }
+                if obj.own("%domdoc").is_some() && matches!(key, "getElementById" | "querySelector" | "querySelectorAll" | "getElementsByTagName" | "getElementsByClassName") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))));
+                }
+                if obj.own("%tw").is_some() && matches!(key, "nextNode" | "previousNode" | "parentNode" | "firstChild" | "lastChild" | "nextSibling" | "previousSibling" | "detach") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(format!("%tw_{key}"))))));
+                }
+                if obj.own("%range").is_some() && matches!(key, "setStart" | "setEnd" | "setStartBefore" | "setStartAfter" | "setEndBefore" | "setEndAfter" | "selectNode" | "selectNodeContents" | "collapse" | "cloneRange" | "toString" | "getBoundingClientRect" | "getClientRects" | "detach" | "deleteContents" | "insertNode" | "surroundContents") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(format!("%range_{key}"))))));
                 }
                 if obj.own("%poller").is_some() && matches!(key, "start" | "stop" | "result") {
                     return Ok(V::Obj(Obj::new(Kind::Bound(
@@ -780,6 +859,13 @@ impl Interp<'_> {
     // ─────────────────────────────── method dispatch ───────────────────────────────
 
     pub(super) fn builtin_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if name == "%iter" {
+            let items = match this {
+                V::Str(s) => s.chars().map(|c| V::str(&c.to_string())).collect(),
+                _ => self.iterate(this)?,
+            };
+            return Ok(Some(V::object(vec![("%gen_items", V::array(items))])));
+        }
         if name == "toString"
             && matches!(this, V::Obj(_))
             && this.host_kind().is_none()
@@ -790,6 +876,26 @@ impl Interp<'_> {
         if name == "call" || name == "apply" || name == "bind" {
             if this.is_function() {
                 return self.function_method(this, name, args).map(Some);
+            }
+        }
+        // Object.prototype, for every kind of object
+        if matches!(this, V::Obj(_)) && matches!(name, "hasOwnProperty" | "propertyIsEnumerable" | "isPrototypeOf") {
+            match name {
+                "isPrototypeOf" => {
+                    let mut cur = self.proto_of(&arg(args, 0));
+                    while let Some(p) = cur {
+                        if p.same_obj(this) {
+                            return Ok(Some(V::Bool(true)));
+                        }
+                        cur = self.proto_of(&p);
+                    }
+                    return Ok(Some(V::Bool(false)));
+                }
+                _ => {
+                    let k = self.to_prop_key(&arg(args, 0))?;
+                    let own = self.has_own(this, &k) || self.host_has_own(this, &k);
+                    return Ok(Some(V::Bool(own)));
+                }
             }
         }
         match this {
@@ -816,7 +922,14 @@ impl Interp<'_> {
                     _ => K::Plain,
                 };
                 match k {
-                    K::Arr => self.array_method(this, name, args),
+                    K::Arr => {
+                        if this.own("%typed").is_some() {
+                            if let Some(v) = self.typed_method(this, name, args)? {
+                                return Ok(Some(v));
+                            }
+                        }
+                        self.array_method(this, name, args)
+                    }
                     K::Set => self.set_method(this, name, args),
                     K::Map => self.map_method(this, name, args),
                     K::Regex => self.regex_method(this, name, args),
@@ -827,6 +940,21 @@ impl Interp<'_> {
                     }
                     K::Plain if name.starts_with("%comb_") => self.combinator_step(this, name, args),
                     K::Plain if this.own("%date").is_some() => self.date_method(this, name, args),
+                    K::Plain if this.own("%textenc").is_some() || this.own("%textdec").is_some() => self.text_codec_method(this, name, args),
+                    K::Plain if name.starts_with("%tw_") => self.walker_method(this, &name[4..]).map(Some),
+                    K::Plain if name.starts_with("%range_") => self.range_method(this, &name[7..], args).map(Some),
+                    K::Plain if this.own("%mo").is_some() => self.mutation_observer_method(this, name, args),
+                    K::Plain if this.own("%domparser").is_some() && name == "parseFromString" => self.parse_from_string(args),
+                    K::Plain if this.own("%domdoc").is_some() => {
+                        let frag = this.own("%domdoc").unwrap_or(V::Undef);
+                        if name == "getElementById" {
+                            let id = self.to_str(&arg(args, 0))?;
+                            return self.call_method(&frag, "querySelector", vec![V::str(&format!("[id=\"{}\"]", id.replace('"', "\\\"")))]).map(Some);
+                        }
+                        self.call_method(&frag, name, args.to_vec()).map(Some)
+                    }
+                    K::Plain if this.own("%blob").is_some() => self.blob_method(this, name, args),
+                    K::Plain if this.own("%intl").is_some() => self.intl_method(this, name, args),
                     K::Plain if this.own("%hdrs").is_some() => self.headers_method(this, name, args),
                     K::Plain if this.own("%fd").is_some() => self.formdata_method(this, name, args),
                     K::Plain if this.own("%resp").is_some() => self.response_method(this, name),

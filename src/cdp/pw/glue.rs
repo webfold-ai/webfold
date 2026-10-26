@@ -92,6 +92,93 @@ fn object_id_for(
     })
 }
 
+fn collect_elements(j: &Js, out: &mut Vec<usize>) {
+    match j {
+        Js::Element(i) => out.push(*i),
+        Js::Array(a) | Js::Set(a) => a.iter().for_each(|x| collect_elements(x, out)),
+        Js::Object(o) => o.iter().for_each(|(_, x)| collect_elements(x, out)),
+        Js::Map(m) => m.iter().for_each(|(k, v)| {
+            collect_elements(k, out);
+            collect_elements(v, out);
+        }),
+        _ => {}
+    }
+}
+
+/// CDP `DeepSerializedValue` (the WebDriver BiDi value format) of a result: what chromedriver asks for with
+/// `serializationOptions: {serialization: "deep"}`.
+fn deep_value(j: &Js, nodes: &std::collections::HashMap<usize, Value>, depth: usize) -> Value {
+    if depth > 500 {
+        return json!({"type": "object"});
+    }
+    match j {
+        Js::Undef => json!({"type": "undefined"}),
+        Js::Null => json!({"type": "null"}),
+        Js::Bool(b) => json!({"type": "boolean", "value": b}),
+        Js::Num(n) => {
+            if n.is_nan() {
+                json!({"type": "number", "value": "NaN"})
+            } else if n.is_infinite() {
+                json!({"type": "number", "value": if *n > 0.0 { "Infinity" } else { "-Infinity" }})
+            } else if *n == 0.0 && n.is_sign_negative() {
+                json!({"type": "number", "value": "-0"})
+            } else {
+                json!({"type": "number", "value": n})
+            }
+        }
+        Js::Str(s) => json!({"type": "string", "value": s}),
+        Js::Array(a) => json!({"type": "array", "value": a.iter().map(|x| deep_value(x, nodes, depth + 1)).collect::<Vec<_>>()}),
+        Js::Set(a) => json!({"type": "set", "value": a.iter().map(|x| deep_value(x, nodes, depth + 1)).collect::<Vec<_>>()}),
+        Js::Map(m) => json!({"type": "map", "value": m.iter().map(|(k, v)| json!([deep_value(k, nodes, depth + 1), deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()}),
+        Js::Object(o) => json!({"type": "object", "value": o.iter().map(|(k, v)| json!([k, deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()}),
+        Js::Element(i) => nodes.get(i).cloned().unwrap_or_else(|| json!({"type": "node"})),
+        Js::Document => json!({"type": "node", "value": {"nodeType": 9, "childNodeCount": 1}}),
+        Js::Window => json!({"type": "window", "value": {"context": "", "isTopLevel": true}}),
+        Js::Error { .. } => json!({"type": "error"}),
+        Js::Func => json!({"type": "function"}),
+        _ => json!({"type": "object"}),
+    }
+}
+
+/// Add `deepSerializedValue` to a rendered result when the call asked for deep serialization.
+async fn add_deep(session: &mut Session, page: u64, params: &Value, value: &Js, rendered: &mut R) {
+    if params["serializationOptions"]["serialization"].as_str() != Some("deep") {
+        return;
+    }
+    let Ok(res) = rendered else { return };
+    let mut els = Vec::new();
+    collect_elements(value, &mut els);
+    let mut nodes = std::collections::HashMap::new();
+    let loader = session.loader_id(page);
+    for i in els {
+        let oid = object_id_for(session, page, &Js::Element(i), None).unwrap_or_default();
+        let backend: i64 = oid.trim_start_matches("node:").parse().unwrap_or(0);
+        let info = {
+            let engine = session.engine.lock().await;
+            engine.with_document(page, |d| {
+                d.elements.get(i).map(|e| {
+                    let attrs: serde_json::Map<String, Value> = e.attributes.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+                    json!({
+                        "backendNodeId": backend,
+                        "loaderId": loader,
+                        "nodeType": 1,
+                        "nodeValue": "",
+                        "localName": e.tag_name.to_ascii_lowercase(),
+                        "namespaceURI": e.namespace_uri.clone().unwrap_or_else(|| "http://www.w3.org/1999/xhtml".into()),
+                        "childNodeCount": e.node.children.len(),
+                        "attributes": attrs,
+                        "shadowRoot": Value::Null,
+                    })
+                })
+            })
+        };
+        if let Some(Some(info)) = info {
+            nodes.insert(i, json!({"type": "node", "value": info, "objectId": oid}));
+        }
+    }
+    res["result"]["deepSerializedValue"] = deep_value(value, &nodes, 0);
+}
+
 /// `Runtime.releaseObject`: drop one handle. Ids that name page nodes or fixed helpers are
 /// accepted and ignored (their lifetime is the page's).
 pub(in crate::cdp) async fn release_object(session: &mut Session, params: &Value) -> R {
@@ -541,7 +628,11 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
     match out.result {
-        Ok(v) => render(session, id, &v, by_value, false, out.handle.as_deref()),
+        Ok(v) => {
+            let mut r = render(session, id, &v, by_value, false, out.handle.as_deref());
+            add_deep(session, id, &params, &v, &mut r).await;
+            r
+        }
         Err(f) => failure(session, id, f, &url),
     }
 }

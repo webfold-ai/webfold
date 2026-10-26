@@ -67,6 +67,8 @@ pub(super) enum Host {
     Proto(&'static str),
     /// `localStorage` (true) or `sessionStorage` (false).
     Storage(bool),
+    /// `el.dataset`: live view of the element's `data-*` attributes.
+    Dataset(usize),
     History,
     Performance,
 }
@@ -179,15 +181,23 @@ impl V {
         match self {
             V::Obj(o) => matches!(
                 &*o.kind.borrow(),
-                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) | Kind::Host(Host::Global(_))
-            ) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
+                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..)
+            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
             _ => false,
         }
     }
 
+    pub(super) fn same_obj(&self, other: &V) -> bool {
+        matches!((self, other), (V::Obj(a), V::Obj(b)) if Rc::ptr_eq(a, b))
+    }
+
     pub(super) fn is_array(&self) -> bool {
         match self {
-            V::Obj(o) => matches!(&*o.kind.borrow(), Kind::Array(_)),
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Array(_) => true,
+                Kind::Proxy(t, _) => t.is_array(),
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -196,6 +206,7 @@ impl V {
         match self {
             V::Obj(o) => match &*o.kind.borrow() {
                 Kind::Array(a) => Some(a.clone()),
+                Kind::Proxy(t, _) => t.array_items(),
                 _ => None,
             },
             _ => None,

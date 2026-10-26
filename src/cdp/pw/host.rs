@@ -78,6 +78,11 @@ const DOCUMENT_METHODS: &[&str] = &[
     "createDocumentFragment",
     "createComment",
     "createEvent",
+    "createTreeWalker",
+    "createNodeIterator",
+    "createRange",
+    "importNode",
+    "adoptNode",
 ];
 const TEXT_METHODS: &[&str] = &["contains"];
 
@@ -460,6 +465,7 @@ impl Interp<'_> {
             Host::TextNode(_) => "[object Text]".into(),
             Host::Location => self.env.url.clone(),
             Host::Storage(_) => "[object Storage]".into(),
+            Host::Dataset(_) => "[object DOMStringMap]".into(),
             Host::Proto(g) => format!("[object {g}]"),
             Host::History => "[object History]".into(),
             Host::Performance => "[object Performance]".into(),
@@ -563,6 +569,30 @@ impl Interp<'_> {
             }),
             Host::Global(g) => Ok(match (*g, key) {
                 ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
+                ("Intl", "NumberFormat") => V::host(Host::Global("Intl.NumberFormat")),
+                ("Intl", "DateTimeFormat") => V::host(Host::Global("Intl.DateTimeFormat")),
+                ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
+                ("Intl", "PluralRules") => V::host(Host::Global("Intl.PluralRules")),
+                ("Intl", "RelativeTimeFormat") => V::host(Host::Global("Intl.RelativeTimeFormat")),
+                ("Intl", "ListFormat") => V::host(Host::Global("Intl.ListFormat")),
+                ("Intl", "Segmenter") => V::host(Host::Global("Intl.Segmenter")),
+                ("NodeFilter", k) => match k {
+                    "FILTER_ACCEPT" => V::Num(1.0),
+                    "FILTER_REJECT" => V::Num(2.0),
+                    "FILTER_SKIP" => V::Num(3.0),
+                    "SHOW_ALL" => V::Num(4_294_967_295.0),
+                    "SHOW_ELEMENT" => V::Num(1.0),
+                    "SHOW_TEXT" => V::Num(4.0),
+                    "SHOW_COMMENT" => V::Num(128.0),
+                    _ => V::Undef,
+                },
+                ("crypto", "subtle") => V::object(vec![]),
+                (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => V::Num(match t {
+                    "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
+                    "Int16Array" | "Uint16Array" => 2.0,
+                    "Float64Array" => 8.0,
+                    _ => 4.0,
+                }),
                 ("Number", "MAX_SAFE_INTEGER") => V::Num(9_007_199_254_740_991.0),
                 ("Number", "MIN_SAFE_INTEGER") => V::Num(-9_007_199_254_740_991.0),
                 ("Number", "MAX_VALUE") => V::Num(f64::MAX),
@@ -586,6 +616,7 @@ impl Interp<'_> {
                 k => self.w().proto_ext.iter().rev().find(|(c, n, _)| c == g && &**n == k).map_or(V::Undef, |(_, _, f)| f.clone()),
             }),
             Host::Storage(local) => self.storage_get(*local, this, key),
+            Host::Dataset(i) => Ok(self.attr(*i, &dataset_attr(key)).map_or(V::Undef, |v| V::str(&v))),
             Host::History => self.history_get(this, key),
             Host::Performance => Ok(match key {
                 "now" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
@@ -717,6 +748,18 @@ impl Interp<'_> {
             "window" | "self" | "globalThis" | "top" | "parent" => V::host(Host::Window),
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
+            "language" => V::str("en-US"),
+            "languages" => V::array(vec![V::str("en-US"), V::str("en")]),
+            "platform" => V::str("Linux x86_64"),
+            "vendor" => V::str("Google Inc."),
+            "hardwareConcurrency" => V::Num(8.0),
+            "deviceMemory" => V::Num(8.0),
+            "maxTouchPoints" => V::Num(0.0),
+            "onLine" | "cookieEnabled" | "pdfViewerEnabled" => V::Bool(true),
+            "webdriver" => V::Bool(false),
+            "width" | "availWidth" => V::Num(vw as f64),
+            "height" | "availHeight" => V::Num(vh as f64),
+            "colorDepth" | "pixelDepth" => V::Num(24.0),
             "length" => V::Num(0.0),
             "name" => V::str(""),
             "origin" => V::str(
@@ -897,7 +940,9 @@ impl Interp<'_> {
             "previousElementSibling" => self.sibling(i, -1, true),
             "classList" => V::host(Host::ClassList(i)),
             "style" => V::host(Host::Style(i)),
-            "shadowRoot" | "assignedSlot" | "offsetParent" | "form" | "control" | "files"
+            "content" if tag == "template" => self.template_content(i),
+            "shadowRoot" => self.shadow_root_of(i).unwrap_or(V::Null),
+            "assignedSlot" | "offsetParent" | "form" | "control" | "files"
             | "labels" => {
                 if key == "control" {
                     return Ok(self.label_control(i).map_or(V::Null, |c| self.elem(c)));
@@ -969,38 +1014,7 @@ impl Interp<'_> {
                     .unwrap_or_default();
                 V::array(items)
             }
-            "dataset" => {
-                let o = V::object(vec![]);
-                let attrs: Vec<(String, String)> = self
-                    .with_doc(|d| {
-                        d.elements.get(i).map(|e| {
-                            e.attributes
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.to_string()))
-                                .collect()
-                        })
-                    })
-                    .flatten()
-                    .unwrap_or_default();
-                for (k, v) in attrs {
-                    if let Some(rest) = k.strip_prefix("data-") {
-                        let mut camel = String::new();
-                        let mut up = false;
-                        for c in rest.chars() {
-                            if c == '-' {
-                                up = true;
-                            } else if up {
-                                camel.push(c.to_ascii_uppercase());
-                                up = false;
-                            } else {
-                                camel.push(c);
-                            }
-                        }
-                        o.set_own(&camel, V::str(&v));
-                    }
-                }
-                o
-            }
+            "dataset" => V::host(Host::Dataset(i)),
             "offsetWidth" | "clientWidth" | "scrollWidth" | "offsetHeight" | "clientHeight"
             | "scrollHeight" => {
                 let r = self.rect_of(i);
@@ -1127,6 +1141,11 @@ impl Interp<'_> {
             }
             Host::Style(i) => self.style_set(*i, key, v),
             Host::Storage(local) => self.storage_put(*local, key, v),
+            Host::Dataset(i) => {
+                let s = self.to_str(&v)?;
+                self.set_attr(*i, &dataset_attr(key), Some(s));
+                Ok(())
+            }
             Host::Proto(g) => {
                 self.w().proto_ext.push((g, Rc::from(key), v));
                 Ok(())
@@ -1267,4 +1286,36 @@ pub(super) fn rect_v(x: i64, y: i64, w: i64, h: i64) -> V {
         ("right", V::Num((x + w) as f64)),
         ("bottom", V::Num((y + h) as f64)),
     ])
+}
+
+/// `dataset.fooBar` → `data-foo-bar`.
+pub(super) fn dataset_attr(key: &str) -> String {
+    let mut out = String::from("data-");
+    for c in key.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('-');
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// `data-foo-bar` → `fooBar`.
+pub(super) fn dataset_key(attr: &str) -> Option<String> {
+    let rest = attr.strip_prefix("data-")?;
+    let mut out = String::new();
+    let mut up = false;
+    for c in rest.chars() {
+        if c == '-' {
+            up = true;
+        } else if up {
+            out.push(c.to_ascii_uppercase());
+            up = false;
+        } else {
+            out.push(c);
+        }
+    }
+    Some(out)
 }

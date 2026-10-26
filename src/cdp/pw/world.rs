@@ -69,6 +69,31 @@ pub(crate) struct Resume {
     pub fields: Vec<(String, crate::substrate::Value)>,
 }
 
+/// An element's attributes and children, and the text of its text children, as they were at the last checkpoint.
+#[derive(Default)]
+pub(super) struct Snap {
+    pub elems: std::collections::HashMap<usize, (Vec<(String, String)>, Vec<crate::dom::ChildRef>)>,
+    pub texts: std::collections::HashMap<usize, String>,
+}
+
+pub(super) struct ObsTarget {
+    pub el: usize,
+    pub child_list: bool,
+    pub attributes: bool,
+    pub char_data: bool,
+    pub subtree: bool,
+    pub filter: Option<Vec<String>>,
+    pub old_value: bool,
+    pub snap: Snap,
+}
+
+pub(super) struct Observer {
+    pub id: u64,
+    pub cb: V,
+    pub handle: V,
+    pub targets: Vec<ObsTarget>,
+}
+
 pub(crate) struct World {
     pub(super) global: ScopeRef,
     pub(super) listeners: Vec<Listener>,
@@ -89,6 +114,7 @@ pub(crate) struct World {
     pub(super) symbol_registry: Vec<(String, V)>,
     /// `Array.prototype.x = ...` and the like: `(constructor name, key, value)`.
     pub(super) proto_ext: Vec<(&'static str, Rc<str>, V)>,
+    pub(super) observers: Vec<Observer>,
     origin: std::time::Instant,
     /// Virtual time skipped by waiting on a timer that was not yet due.
     pub(super) skew_ms: f64,
@@ -113,6 +139,7 @@ impl World {
             symbols: Vec::new(),
             symbol_registry: Vec::new(),
             proto_ext: Vec::new(),
+            observers: Vec::new(),
             origin: std::time::Instant::now(),
             skew_ms: 0.0,
         }

@@ -287,6 +287,15 @@ impl Interp<'_> {
 
     /// Run queued microtasks until none are left.
     pub(super) fn drain_jobs(&mut self) -> R<()> {
+        loop {
+            self.drain_job_queue()?;
+            if !self.scan_mutations()? {
+                return Ok(());
+            }
+        }
+    }
+
+    fn drain_job_queue(&mut self) -> R<()> {
         let mut budget = 200_000usize;
         while let Some(job) = self.w().jobs.pop_front() {
             budget -= 1;

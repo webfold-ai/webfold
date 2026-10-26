@@ -607,6 +607,21 @@ impl Interp<'_> {
         if g == "JSON" {
             return self.json_static(name, args);
         }
+        if super::webobjs::TYPED.contains(&g) {
+            return self.typed_static(g, name, args);
+        }
+        if g == "customElements" {
+            return self.custom_elements_static(name, args);
+        }
+        if g == "crypto" {
+            return self.crypto_static(name, args);
+        }
+        if g == "CSS" {
+            return self.css_static(name, args);
+        }
+        if g == "Intl" {
+            return self.intl_static(name, args);
+        }
         if g == "Math" {
             return self.math_static(name, args);
         }

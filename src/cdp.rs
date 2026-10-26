@@ -263,7 +263,8 @@ fn trace(dir: char, text: &str) {
     use std::io::Write;
     if let Some(path) = std::env::var_os("WEBFOLD_CDP_TRACE") {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let cut: String = text.chars().take(1500).collect();
+            let limit = std::env::var("WEBFOLD_CDP_TRACE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
+            let cut: String = text.chars().take(limit).collect();
             let _ = writeln!(f, "{dir} {cut}");
         }
     }

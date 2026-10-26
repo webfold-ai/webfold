@@ -146,6 +146,14 @@ impl Interp<'_> {
     /// creation order. Accessors are read.
     pub(super) fn enumerable_entries(&mut self, v: &V) -> Vec<(String, V)> {
         let mut out: Vec<(String, V)> = Vec::new();
+        if let Some((t, h)) = Self::proxy_parts(v) {
+            let keys = self.proxy_keys(&t, &h);
+            for k in keys {
+                let val = self.get_member(v, &k).unwrap_or(V::Undef);
+                out.push((k, val));
+            }
+            return out;
+        }
         if let V::Obj(o) = v {
             if let Kind::Array(a) = &*o.kind.borrow() {
                 for (i, x) in a.iter().enumerate() {
@@ -923,7 +931,22 @@ impl Interp<'_> {
     /// Own property keys of `obj` (all of them when `all`, else the enumerable ones).
     pub(super) fn own_keys(&mut self, obj: &V, all: bool) -> Vec<String> {
         let mut keys: Vec<String> = Vec::new();
+        if let Some((t, h)) = Self::proxy_parts(obj) {
+            return self.proxy_keys(&t, &h);
+        }
         if let V::Obj(o) = obj {
+            let hk = if let Kind::Host(h) = &*o.kind.borrow() { Some(h.clone()) } else { None };
+            match hk {
+                Some(Host::Dataset(i)) => {
+                    let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attributes.iter().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
+                    keys.extend(attrs.iter().filter_map(|a| super::host::dataset_key(a)));
+                }
+                Some(Host::Storage(local)) => {
+                    let page = self.env.page;
+                    keys.extend(self.engine.storage_items(page, local).into_iter().map(|(k, _)| k));
+                }
+                _ => {}
+            }
             if let Kind::Array(a) = &*o.kind.borrow() {
                 keys.extend((0..a.len()).map(|i| i.to_string()));
                 if all {
@@ -994,4 +1017,43 @@ impl Interp<'_> {
 enum ClosureKind {
     User,
     Other,
+}
+
+impl Interp<'_> {
+    pub(super) fn proxy_parts(v: &V) -> Option<(V, V)> {
+        match v {
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The keys of a proxy: its `ownKeys` trap, or its target's own enumerable keys.
+    fn proxy_keys(&mut self, target: &V, handler: &V) -> Vec<String> {
+        if let Ok(trap) = self.get_member(handler, "ownKeys") {
+            if trap.is_function() {
+                if let Ok(list) = self.call(&trap, handler.clone(), vec![target.clone()]) {
+                    return self.iterate(&list).unwrap_or_default().iter().filter_map(|k| if let V::Str(s) = k { Some(s.to_string()) } else { None }).collect();
+                }
+            }
+        }
+        self.enumerable_entries(target).into_iter().map(|(k, _)| k).collect()
+    }
+}
+
+impl Interp<'_> {
+    /// Own properties a host object carries: what the page put on it.
+    pub(super) fn host_has_own(&mut self, v: &V, key: &str) -> bool {
+        let tgt = match v.host_kind() {
+            Some(Host::Element(i)) => super::world::Tgt::Element(i),
+            Some(Host::Document) => super::world::Tgt::Document,
+            Some(Host::Window) => {
+                return self.global.snapshot().iter().any(|(k, _)| &**k == key);
+            }
+            _ => return false,
+        };
+        self.get_expando(&tgt, key).is_some()
+    }
 }

@@ -75,6 +75,8 @@ pub(super) struct Interp<'a> {
     /// Element whose whole value the script selected (`input.select()`); written back to the page.
     pub selection_request: Option<Option<usize>>,
     yield_stack: Vec<Vec<V>>,
+    /// Functions being run, innermost last (`fn.caller`).
+    pub fn_stack: Vec<V>,
     /// Labels written on the loop statement about to run (`outer: for (...)`).
     pending_labels: Vec<Rc<str>>,
 }
@@ -156,6 +158,7 @@ impl<'a> Interp<'a> {
             can_suspend: false,
             steps: 0,
             depth: 0,
+            fn_stack: Vec::new(),
             layout: None,
             scroll_request: None,
             selection_request: None,
@@ -590,7 +593,9 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
+        self.fn_stack.push(callee_this.0.clone());
         let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
+        self.fn_stack.pop();
         self.depth -= 1;
         if def.is_async {
             // an async function reports its outcome through a promise
@@ -615,7 +620,12 @@ impl<'a> Interp<'a> {
         scope.is_fn.set(true);
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
-            scope.declare("arguments", V::array(args.clone()));
+            let arguments = V::array(args.clone());
+            arguments.set_own("callee", callee.clone());
+            if let V::Obj(o) = &arguments {
+                o.nonenum.borrow_mut().push(Rc::from("callee"));
+            }
+            scope.declare("arguments", arguments);
             if let V::Obj(o) = callee {
                 if let Kind::Func(c) = &*o.kind.borrow() {
                     if let Some(h) = &c.home {
@@ -932,6 +942,18 @@ impl<'a> Interp<'a> {
             {
                 let o = self.eval(obj, scope)?;
                 let key = self.member_key(prop, *computed, scope)?;
+                match o.host_kind() {
+                    Some(Host::Dataset(i)) => {
+                        self.set_attr(i, &super::host::dataset_attr(&key), None);
+                        return Ok(V::Bool(true));
+                    }
+                    Some(Host::Storage(local)) => {
+                        let page = self.env.page;
+                        self.engine.storage_set(page, local, &key, None);
+                        return Ok(V::Bool(true));
+                    }
+                    _ => {}
+                }
                 if let V::Obj(ob) = &o {
                     if ob.flags.get() & (FROZEN | SEALED) != 0 {
                         return Ok(V::Bool(false));
@@ -1316,6 +1338,7 @@ impl<'a> Interp<'a> {
                     Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
                     Kind::Map(m) => It::Pairs(m.clone()),
                     Kind::Host(h) => It::Host(h.clone()),
+                    Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),
                     _ => It::No,
                 };
                 match it {

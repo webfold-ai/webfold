@@ -1,0 +1,670 @@
+//! Typed arrays, `TextEncoder`/`TextDecoder`, `crypto`, `Blob`, `Intl`, `CSS` and the `Function` constructor.
+
+use super::eval::*;
+use super::host::arg;
+use super::value::*;
+
+pub(super) const TYPED: &[&str] = &[
+    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+];
+
+fn coerce(kind: &str, n: f64) -> f64 {
+    let wrap = |bits: u32, signed: bool| -> f64 {
+        if !n.is_finite() {
+            return 0.0;
+        }
+        let m = 2f64.powi(bits as i32);
+        let mut r = n.trunc().rem_euclid(m);
+        if signed && r >= m / 2.0 {
+            r -= m;
+        }
+        r
+    };
+    match kind {
+        "Int8Array" => wrap(8, true),
+        "Uint8Array" => wrap(8, false),
+        "Uint8ClampedArray" => {
+            if n.is_nan() { 0.0 } else { n.clamp(0.0, 255.0).round_ties_even() }
+        }
+        "Int16Array" => wrap(16, true),
+        "Uint16Array" => wrap(16, false),
+        "Int32Array" => wrap(32, true),
+        "Uint32Array" => wrap(32, false),
+        "Float32Array" => f64::from(n as f32),
+        _ => n,
+    }
+}
+
+fn bytes_of(v: &V) -> Vec<u8> {
+    v.array_items()
+        .unwrap_or_default()
+        .iter()
+        .map(|x| if let V::Num(n) = x { *n as i64 as u8 } else { 0 })
+        .collect()
+}
+
+impl Interp<'_> {
+    pub(super) fn typed_array(&mut self, kind: &str, items: Vec<f64>) -> V {
+        let a = V::array(items.into_iter().map(|n| V::Num(coerce(kind, n))).collect());
+        a.set_own("%typed", V::str(kind));
+        a
+    }
+
+    pub(super) fn bytes_array(&mut self, b: &[u8]) -> V {
+        self.typed_array("Uint8Array", b.iter().map(|x| f64::from(*x)).collect())
+    }
+
+    pub(super) fn construct_typed(&mut self, kind: &str, args: &[V]) -> R {
+        let a0 = arg(args, 0);
+        let items: Vec<f64> = match &a0 {
+            V::Undef => Vec::new(),
+            V::Num(n) => vec![0.0; self.array_len(*n)?],
+            V::Obj(_) if a0.own("%abuf").is_some() => {
+                let len = a0.own("%abuf").and_then(|v| if let V::Num(n) = v { Some(n as usize) } else { None }).unwrap_or(0);
+                let bytes = match &a0.own("%bytes") {
+                    Some(b) => bytes_of(b),
+                    None => vec![0; len],
+                };
+                bytes.iter().map(|b| f64::from(*b)).collect()
+            }
+            _ => {
+                let mut out = Vec::new();
+                for v in self.iterate(&a0)? {
+                    out.push(self.to_num(&v)?);
+                }
+                out
+            }
+        };
+        Ok(self.typed_array(kind, items))
+    }
+
+    pub(super) fn typed_static(&mut self, kind: &str, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(Some(match name {
+            "from" => {
+                let mut out = Vec::new();
+                let f = arg(args, 1);
+                for (i, v) in self.iterate(&arg(args, 0))?.into_iter().enumerate() {
+                    let v = if f.is_function() { self.call(&f, V::Undef, vec![v, V::Num(i as f64)])? } else { v };
+                    out.push(self.to_num(&v)?);
+                }
+                self.typed_array(kind, out)
+            }
+            "of" => {
+                let mut out = Vec::new();
+                for v in args {
+                    out.push(self.to_num(v)?);
+                }
+                self.typed_array(kind, out)
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// Methods typed arrays have beyond the array ones.
+    pub(super) fn typed_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let Some(V::Str(kind)) = this.own("%typed") else { return Ok(None) };
+        match name {
+            "subarray" => {
+                let v = self.array_method(this, "slice", args)?.unwrap_or(V::Undef);
+                v.set_own("%typed", V::Str(kind));
+                Ok(Some(v))
+            }
+            "set" => {
+                let off = match args.get(1) {
+                    Some(v) => self.to_num(v)? as usize,
+                    None => 0,
+                };
+                let src = self.iterate(&arg(args, 0))?;
+                if let V::Obj(o) = this {
+                    if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                        if off + src.len() > a.len() {
+                            return throw(self, "RangeError", "offset is out of bounds").map(Some);
+                        }
+                        for (i, v) in src.iter().enumerate() {
+                            let n = if let V::Num(n) = v { *n } else { f64::NAN };
+                            a[off + i] = V::Num(coerce(&kind, n));
+                        }
+                    }
+                }
+                Ok(Some(V::Undef))
+            }
+            "slice" | "map" | "filter" => {
+                let v = self.array_method(this, name, args)?.unwrap_or(V::Undef);
+                v.set_own("%typed", V::Str(kind));
+                Ok(Some(v))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub(super) fn typed_get(&self, this: &V, key: &str) -> Option<V> {
+        let Some(V::Str(kind)) = this.own("%typed") else { return None };
+        let per = match &*kind {
+            "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
+            "Int16Array" | "Uint16Array" => 2.0,
+            "Float64Array" => 8.0,
+            _ => 4.0,
+        };
+        let len = this.array_items().map_or(0, |a| a.len()) as f64;
+        match key {
+            "BYTES_PER_ELEMENT" => Some(V::Num(per)),
+            "byteLength" => Some(V::Num(len * per)),
+            "byteOffset" => Some(V::Num(0.0)),
+            "buffer" => {
+                let b = V::object(vec![("%abuf", V::Num(len * per))]);
+                b.set_own("%bytes", this.clone());
+                b.set_own("byteLength", V::Num(len * per));
+                Some(b)
+            }
+            _ => None,
+        }
+    }
+
+    // ───────────── TextEncoder / TextDecoder / crypto / Blob ─────────────
+
+    pub(super) fn construct_text_codec(&mut self, name: &str, args: &[V]) -> R {
+        let o = V::object(vec![]);
+        if name == "TextEncoder" {
+            o.set_own("%textenc", V::Bool(true));
+            o.set_own("encoding", V::str("utf-8"));
+        } else {
+            o.set_own("%textdec", V::Bool(true));
+            let label = match args.first() {
+                Some(v) if !matches!(v, V::Undef) => self.to_str(v)?.to_ascii_lowercase(),
+                _ => "utf-8".into(),
+            };
+            o.set_own("encoding", V::str(if label == "utf8" { "utf-8" } else { &label }));
+        }
+        Ok(o)
+    }
+
+    pub(super) fn text_codec_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(match name {
+            "encode" if this.own("%textenc").is_some() => {
+                let s = match args.first() {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => String::new(),
+                };
+                Some(self.bytes_array(s.as_bytes()))
+            }
+            "decode" if this.own("%textdec").is_some() => {
+                let a0 = arg(args, 0);
+                let src = if a0.own("%abuf").is_some() { a0.own("%bytes").unwrap_or(V::Undef) } else { a0 };
+                Some(V::str(&String::from_utf8_lossy(&bytes_of(&src))))
+            }
+            _ => None,
+        })
+    }
+
+    pub(super) fn crypto_static(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(Some(match name {
+            "getRandomValues" => {
+                let a0 = arg(args, 0);
+                let Some(V::Str(kind)) = a0.own("%typed") else { return throw(self, "TypeMismatchError", "The data argument must be an integer-type TypedArray").map(Some) };
+                if let V::Obj(o) = &a0 {
+                    if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                        for slot in a.iter_mut() {
+                            use std::hash::{BuildHasher, Hasher};
+                            let r = std::collections::hash_map::RandomState::new().build_hasher().finish();
+                            *slot = V::Num(coerce(&kind, (r % (1 << 32)) as f64));
+                        }
+                    }
+                }
+                a0
+            }
+            "randomUUID" => {
+                use std::hash::{BuildHasher, Hasher};
+                let mut b = [0u8; 16];
+                for chunk in b.chunks_mut(8) {
+                    let r = std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes();
+                    chunk.copy_from_slice(&r[..chunk.len()]);
+                }
+                b[6] = (b[6] & 0x0f) | 0x40;
+                b[8] = (b[8] & 0x3f) | 0x80;
+                let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+                V::str(&format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]))
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    pub(super) fn construct_blob(&mut self, name: &str, args: &[V]) -> R {
+        let mut bytes: Vec<u8> = Vec::new();
+        let (parts, opts) = if name == "File" { (arg(args, 0), arg(args, 2)) } else { (arg(args, 0), arg(args, 1)) };
+        if !matches!(parts, V::Undef) {
+            for p in self.iterate(&parts)? {
+                if p.own("%blob").is_some() {
+                    bytes.extend(bytes_of(&p.own("%blob").unwrap_or(V::Undef)));
+                } else if p.own("%typed").is_some() {
+                    bytes.extend(bytes_of(&p));
+                } else {
+                    bytes.extend(self.to_str(&p)?.into_bytes());
+                }
+            }
+        }
+        let ty = match opts.own("type") {
+            Some(t) => self.to_str(&t)?.to_ascii_lowercase(),
+            None => String::new(),
+        };
+        let b = V::object(vec![]);
+        let data = self.bytes_array(&bytes);
+        b.set_own("%blob", data);
+        b.set_own("size", V::Num(bytes.len() as f64));
+        b.set_own("type", V::str(&ty));
+        if name == "File" {
+            let n = self.to_str(&arg(args, 1))?;
+            b.set_own("name", V::str(&n));
+            b.set_own("lastModified", V::Num(self.wall_ms().floor()));
+        }
+        Ok(b)
+    }
+
+    pub(super) fn blob_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let bytes = bytes_of(&this.own("%blob").unwrap_or(V::Undef));
+        Ok(Some(match name {
+            "text" => {
+                let s = V::str(&String::from_utf8_lossy(&bytes));
+                self.promise_resolved(s)
+            }
+            "arrayBuffer" => {
+                let b = V::object(vec![("%abuf", V::Num(bytes.len() as f64))]);
+                let data = self.bytes_array(&bytes);
+                b.set_own("%bytes", data);
+                b.set_own("byteLength", V::Num(bytes.len() as f64));
+                self.promise_resolved(b)
+            }
+            "bytes" => {
+                let a = self.bytes_array(&bytes);
+                self.promise_resolved(a)
+            }
+            "slice" => {
+                let len = bytes.len() as f64;
+                let norm = |me: &mut Self, v: Option<&V>, d: f64| -> R<f64> {
+                    Ok(match v {
+                        Some(v) if !matches!(v, V::Undef) => {
+                            let n = me.to_num(v)?;
+                            if n < 0.0 { (len + n).max(0.0) } else { n.min(len) }
+                        }
+                        _ => d,
+                    })
+                };
+                let s = norm(self, args.first(), 0.0)? as usize;
+                let e = norm(self, args.get(1), len)? as usize;
+                let part = self.bytes_array(&bytes[s.min(e)..e]);
+                let nb = self.construct_blob("Blob", &[V::array(vec![part])])?;
+                if let Some(t) = args.get(2) {
+                    let t = self.to_str(t)?;
+                    nb.set_own("type", V::str(&t));
+                }
+                nb
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    // ───────────── Function constructor ─────────────
+
+    pub(super) fn construct_function(&mut self, args: &[V]) -> R {
+        let mut params: Vec<String> = Vec::new();
+        for a in args.iter().take(args.len().saturating_sub(1)) {
+            params.push(self.to_str(a)?);
+        }
+        let body = match args.last() {
+            Some(b) => self.to_str(b)?,
+            None => String::new(),
+        };
+        let src = format!("(function anonymous({}\n) {{\n{}\n}})", params.join(","), body);
+        let scope = self.global.clone();
+        match super::parse::parse_expression(&src) {
+            Ok(expr) => self.eval(&expr, &scope),
+            Err(e) => throw(self, "SyntaxError", &e.to_string()),
+        }
+    }
+
+    // ───────────── CSS ─────────────
+
+    pub(super) fn css_static(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(Some(match name {
+            "supports" => {
+                let (prop, val) = if args.len() >= 2 {
+                    (self.to_str(&args[0])?, self.to_str(&args[1])?)
+                } else {
+                    let cond = self.to_str(&arg(args, 0))?;
+                    let cond = cond.trim().trim_start_matches('(').trim_end_matches(')').to_string();
+                    match cond.split_once(':') {
+                        Some((p, v)) => (p.trim().to_string(), v.trim().to_string()),
+                        None => return Ok(Some(V::Bool(false))),
+                    }
+                };
+                let p = prop.to_ascii_lowercase();
+                let known = crate::css::initial::INITIAL.iter().any(|(k, _)| *k == p)
+                    || p.starts_with("--")
+                    || matches!(p.as_str(), "display" | "color" | "margin" | "padding" | "border" | "background" | "font" | "flex" | "grid" | "gap" | "transition" | "animation" | "overflow" | "outline" | "inset" | "place-items" | "place-content");
+                V::Bool(known && !val.trim().is_empty() && val.trim() != "invalid")
+            }
+            "escape" => {
+                let s = self.to_str(&arg(args, 0))?;
+                let mut out = String::new();
+                for (i, c) in s.chars().enumerate() {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' || (c as u32) >= 0x80 {
+                        if i == 0 && c.is_ascii_digit() {
+                            out.push_str(&format!("\\{:x} ", c as u32));
+                        } else {
+                            out.push(c);
+                        }
+                    } else if c == '\0' {
+                        out.push('\u{fffd}');
+                    } else if (c as u32) < 0x20 || c as u32 == 0x7f {
+                        out.push_str(&format!("\\{:x} ", c as u32));
+                    } else {
+                        out.push('\\');
+                        out.push(c);
+                    }
+                }
+                V::str(&out)
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    // ───────────── Intl ─────────────
+
+    pub(super) fn construct_intl(&mut self, kind: &str, args: &[V]) -> R {
+        let o = V::object(vec![]);
+        o.set_own("%intl", V::str(kind));
+        let loc = match args.first() {
+            Some(V::Str(s)) => s.to_string(),
+            Some(a) if a.is_array() => match a.array_items().and_then(|v| v.into_iter().next()) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => "en-US".into(),
+            },
+            _ => "en-US".into(),
+        };
+        o.set_own("%locale", V::str(&loc));
+        o.set_own("%opts", arg(args, 1));
+        Ok(o)
+    }
+
+    pub(super) fn intl_static(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(match name {
+            "getCanonicalLocales" => {
+                let a0 = arg(args, 0);
+                let list = if a0.is_array() { self.iterate(&a0)? } else if matches!(a0, V::Undef) { vec![] } else { vec![a0] };
+                Some(V::array(list))
+            }
+            "supportedValuesOf" => Some(V::array(vec![])),
+            _ => None,
+        })
+    }
+
+    pub(super) fn intl_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let Some(V::Str(kind)) = this.own("%intl") else { return Ok(None) };
+        let opts = this.own("%opts").unwrap_or(V::Undef);
+        let loc = this.own("%locale").map_or("en-US".into(), |v| if let V::Str(s) = v { s.to_string() } else { "en-US".into() });
+        Ok(Some(match (&*kind, name) {
+            ("NumberFormat", "format") => {
+                let n = self.to_num(&arg(args, 0))?;
+                V::str(&self.format_number_with(n, &opts)?)
+            }
+            ("NumberFormat", "formatToParts") => {
+                let n = self.to_num(&arg(args, 0))?;
+                let s = self.format_number_with(n, &opts)?;
+                V::array(vec![V::object(vec![("type", V::str("literal")), ("value", V::str(&s))])])
+            }
+            ("DateTimeFormat", "format") => {
+                let d = arg(args, 0);
+                let ms = match d.own("%date") {
+                    Some(V::Num(n)) => n,
+                    _ if matches!(d, V::Undef) => self.wall_ms(),
+                    _ => self.to_num(&d)?,
+                };
+                V::str(&Self::format_date_en(ms, &opts, self)?)
+            }
+            ("Collator", "compare") => {
+                let (a, b) = (self.to_str(&arg(args, 0))?, self.to_str(&arg(args, 1))?);
+                let numeric = opts.own("numeric").is_some_and(|v| v.truthy());
+                let base = opts.own("sensitivity").is_some_and(|v| matches!(v, V::Str(s) if &*s == "base" || &*s == "accent"));
+                let (a, b) = if base { (a.to_lowercase(), b.to_lowercase()) } else { (a, b) };
+                let ord = if numeric { natural_cmp(&a, &b) } else { locale_cmp(&a, &b) };
+                V::Num(ord as i32 as f64)
+            }
+            ("PluralRules", "select") => {
+                let n = self.to_num(&arg(args, 0))?;
+                let ordinal = opts.own("type").is_some_and(|v| matches!(v, V::Str(s) if &*s == "ordinal"));
+                let r = if ordinal {
+                    let (m10, m100) = (n % 10.0, n % 100.0);
+                    if m10 == 1.0 && m100 != 11.0 { "one" } else if m10 == 2.0 && m100 != 12.0 { "two" } else if m10 == 3.0 && m100 != 13.0 { "few" } else { "other" }
+                } else if n == 1.0 {
+                    "one"
+                } else {
+                    "other"
+                };
+                V::str(r)
+            }
+            ("RelativeTimeFormat", "format") => {
+                let n = self.to_num(&arg(args, 0))?;
+                let unit = self.to_str(&arg(args, 1))?;
+                let unit = unit.trim_end_matches('s').to_string();
+                let auto = opts.own("numeric").is_some_and(|v| matches!(v, V::Str(s) if &*s == "auto"));
+                if auto && n == 0.0 {
+                    V::str(&match &*unit { "day" => "today".to_string(), u => format!("this {u}") })
+                } else if auto && n == 1.0 && unit == "day" {
+                    V::str("tomorrow")
+                } else if auto && n == -1.0 && unit == "day" {
+                    V::str("yesterday")
+                } else {
+                    let a = n.abs();
+                    let u = if a == 1.0 { unit.clone() } else { format!("{unit}s") };
+                    let num = super::globals::format_number_en(a, 0, 3, true, "decimal", "", false);
+                    V::str(&if n < 0.0 || (n == 0.0 && n.is_sign_negative()) { format!("{num} {u} ago") } else { format!("in {num} {u}") })
+                }
+            }
+            ("ListFormat", "format") => {
+                let items: Vec<String> = {
+                    let mut v = Vec::new();
+                    for x in self.iterate(&arg(args, 0))? {
+                        v.push(self.to_str(&x)?);
+                    }
+                    v
+                };
+                let word = match opts.own("type") {
+                    Some(V::Str(t)) if &*t == "disjunction" => "or",
+                    _ => "and",
+                };
+                V::str(&match items.len() {
+                    0 => String::new(),
+                    1 => items[0].clone(),
+                    2 => format!("{} {word} {}", items[0], items[1]),
+                    n => format!("{}, {word} {}", items[..n - 1].join(", "), items[n - 1]),
+                })
+            }
+            ("Segmenter", "segment") => {
+                let s = self.to_str(&arg(args, 0))?;
+                let gran = match opts.own("granularity") {
+                    Some(V::Str(g)) => g.to_string(),
+                    _ => "grapheme".into(),
+                };
+                let mut segs: Vec<V> = Vec::new();
+                let mut idx = 0usize;
+                if gran == "word" {
+                    let mut cur = String::new();
+                    let mut cur_word = false;
+                    let mut start = 0usize;
+                    for c in s.chars() {
+                        let w = c.is_alphanumeric() || c == '\'';
+                        if !cur.is_empty() && (w != cur_word || !w) {
+                            segs.push(seg_obj(&cur, start, Some(cur_word)));
+                            start = idx;
+                            cur.clear();
+                        }
+                        cur.push(c);
+                        cur_word = w;
+                        idx += c.len_utf16();
+                    }
+                    if !cur.is_empty() {
+                        segs.push(seg_obj(&cur, start, Some(cur_word)));
+                    }
+                } else {
+                    for c in s.chars() {
+                        let is_mark = ('\u{300}'..='\u{36f}').contains(&c) || c == '\u{200d}' || ('\u{fe00}'..='\u{fe0f}').contains(&c);
+                        if is_mark && !segs.is_empty() {
+                            if let Some(V::Str(prev)) = segs.last().and_then(|p| p.own("segment")) {
+                                let start = segs.last().and_then(|p| p.own("index")).map_or(0, |v| if let V::Num(n) = v { n as usize } else { 0 });
+                                let joined = format!("{prev}{c}");
+                                segs.pop();
+                                segs.push(seg_obj(&joined, start, None));
+                                idx += c.len_utf16();
+                                continue;
+                            }
+                        }
+                        segs.push(seg_obj(&c.to_string(), idx, None));
+                        idx += c.len_utf16();
+                    }
+                }
+                V::array(segs)
+            }
+            (_, "resolvedOptions") => {
+                let o = V::object(vec![("locale", V::str(&loc))]);
+                if &*kind == "DateTimeFormat" {
+                    o.set_own("timeZone", V::str("UTC"));
+                    o.set_own("calendar", V::str("gregory"));
+                    o.set_own("numberingSystem", V::str("latn"));
+                }
+                if let V::Obj(_) = &opts {
+                    for (k, v) in self.own_entries(&opts) {
+                        o.set_own(&k, v);
+                    }
+                }
+                o
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    fn format_date_en(ms: f64, opts: &V, me: &mut Self) -> R<String> {
+        let days = (ms / 86_400_000.0).floor();
+        let rem = ms - days * 86_400_000.0;
+        let (y, m, d) = civil_from_days(days as i64);
+        let (hh, mm, ss) = ((rem / 3_600_000.0) as i64, ((rem % 3_600_000.0) / 60_000.0) as i64, ((rem % 60_000.0) / 1000.0) as i64);
+        let get = |me: &mut Self, k: &str| -> R<Option<String>> {
+            match opts.own(k) {
+                Some(v) if !matches!(v, V::Undef) => Ok(Some(me.to_str(&v)?)),
+                _ => Ok(None),
+            }
+        };
+        const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        let month_style = get(me, "month")?;
+        let year_style = get(me, "year")?;
+        let day_style = get(me, "day")?;
+        let hour = get(me, "hour")?;
+        let date_style = get(me, "dateStyle")?;
+        let time_style = get(me, "timeStyle")?;
+        let weekday = get(me, "weekday")?;
+        if month_style.is_none() && year_style.is_none() && day_style.is_none() && hour.is_none() && date_style.is_none() && time_style.is_none() && weekday.is_none() {
+            return Ok(format!("{m}/{d}/{y}"));
+        }
+        let mut parts: Vec<String> = Vec::new();
+        let mname = MONTHS[(m - 1) as usize];
+        let wd_names = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+        let wd = wd_names[(days as i64).rem_euclid(7) as usize];
+        let mut date_part = String::new();
+        match (date_style.as_deref(), month_style.as_deref()) {
+            (Some("full"), _) => date_part = format!("{wd}, {mname} {d}, {y}"),
+            (Some("long"), _) => date_part = format!("{mname} {d}, {y}"),
+            (Some("medium"), _) => date_part = format!("{} {d}, {y}", &mname[..3]),
+            (Some(_), _) => date_part = format!("{m}/{d}/{y}"),
+            (None, Some("long")) => date_part = format!("{mname}{}{}", day_style.as_ref().map_or(String::new(), |_| format!(" {d}")), year_style.as_ref().map_or(String::new(), |_| format!(", {y}"))),
+            (None, Some("short")) => date_part = format!("{}{}{}", &mname[..3], day_style.as_ref().map_or(String::new(), |_| format!(" {d}")), year_style.as_ref().map_or(String::new(), |_| format!(", {y}"))),
+            (None, Some(_)) | (None, None) if month_style.is_some() || year_style.is_some() || day_style.is_some() => {
+                let mut seg = Vec::new();
+                if month_style.is_some() {
+                    seg.push(if month_style.as_deref() == Some("2-digit") { format!("{m:02}") } else { m.to_string() });
+                }
+                if day_style.is_some() {
+                    seg.push(if day_style.as_deref() == Some("2-digit") { format!("{d:02}") } else { d.to_string() });
+                }
+                if year_style.is_some() {
+                    seg.push(if year_style.as_deref() == Some("2-digit") { format!("{:02}", y % 100) } else { y.to_string() });
+                }
+                date_part = seg.join("/");
+            }
+            _ => {}
+        }
+        if weekday.is_some() && date_style.is_none() {
+            date_part = if date_part.is_empty() { wd.to_string() } else { format!("{wd}, {date_part}") };
+        }
+        if !date_part.is_empty() {
+            parts.push(date_part);
+        }
+        if hour.is_some() || time_style.is_some() {
+            let h12 = if hh % 12 == 0 { 12 } else { hh % 12 };
+            let ap = if hh < 12 { "AM" } else { "PM" };
+            let with_sec = time_style.is_some() || get(me, "second")?.is_some();
+            parts.push(if with_sec { format!("{h12}:{mm:02}:{ss:02} {ap}") } else { format!("{h12}:{mm:02} {ap}") });
+        }
+        Ok(parts.join(if date_style.is_some() && time_style.is_some() { " at " } else { ", " }))
+    }
+}
+
+fn seg_obj(s: &str, idx: usize, word: Option<bool>) -> V {
+    let o = V::object(vec![("segment", V::str(s)), ("index", V::Num(idx as f64))]);
+    if let Some(w) = word {
+        o.set_own("isWordLike", V::Bool(w));
+    }
+    o
+}
+
+/// Days since 1970-01-01 → (year, month, day).
+pub(super) fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Locale-ish order: case-insensitive first, lowercase before uppercase on ties.
+pub(super) fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (la, lb) = (a.to_lowercase(), b.to_lowercase());
+    la.cmp(&lb).then_with(|| b.cmp(a))
+}
+
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut ai, mut bi) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (ai.peek().copied(), bi.peek().copied()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, _) => return std::cmp::Ordering::Less,
+            (_, None) => return std::cmp::Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let mut na = String::new();
+                while let Some(c) = ai.peek().copied().filter(char::is_ascii_digit) {
+                    na.push(c);
+                    ai.next();
+                }
+                let mut nb = String::new();
+                while let Some(c) = bi.peek().copied().filter(char::is_ascii_digit) {
+                    nb.push(c);
+                    bi.next();
+                }
+                let (x, y): (u128, u128) = (na.parse().unwrap_or(0), nb.parse().unwrap_or(0));
+                if x != y {
+                    return x.cmp(&y);
+                }
+            }
+            (Some(x), Some(y)) => {
+                let o = x.to_lowercase().collect::<String>().cmp(&y.to_lowercase().collect::<String>());
+                if o != std::cmp::Ordering::Equal {
+                    return o;
+                }
+                ai.next();
+                bi.next();
+            }
+        }
+    }
+}
