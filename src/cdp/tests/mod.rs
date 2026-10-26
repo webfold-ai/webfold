@@ -209,10 +209,10 @@ async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
         .as_u64()
         .unwrap();
     for sel in [
-        "a:hover",    // dynamic pseudo-class
+        "a:made-up",  // a pseudo-class that does not exist
         "::before",   // pseudo-element
-        "div:has(p)", // relational pseudo-class
-        "a:is(b)",    // functional pseudo-class
+        "div:has(",   // unterminated functional pseudo-class
+        "a:not()",    // empty argument
         "[x",         // unterminated attribute selector
         "> p",        // leading combinator
         "",           // empty

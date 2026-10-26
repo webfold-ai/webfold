@@ -118,6 +118,20 @@ pub enum PseudoClass {
     Not(Vec<Selector>),
     Is(Vec<Selector>),
     Where(Vec<Selector>),
+    /// `:has(> a, + b, c d)`: relative selectors, each a leading combinator and a selector.
+    Has(Vec<(Combinator, Selector)>),
+    /// `:nth-child(An+B of S)` / `:nth-last-child(An+B of S)`: the position counts only siblings that match `S`.
+    NthChildOf(Nth, Vec<Selector>, bool),
+    /// `:scope`: the element a query started from.
+    Scope,
+    Defined,
+    ReadOnly,
+    ReadWrite,
+    PlaceholderShown,
+    Default,
+    Indeterminate,
+    /// Matches nothing a static document can show (`:target`, `:playing`, `:fullscreen`, ...).
+    Never,
 }
 
 /// One compound selector: all the simple selectors that must match the *same* element.
@@ -186,6 +200,14 @@ impl Compound {
             match p {
                 PseudoClass::Where(_) => {}
                 PseudoClass::Not(l) | PseudoClass::Is(l) => sp.add(max_specificity(l)),
+                PseudoClass::Has(l) => {
+                    let sels: Vec<Selector> = l.iter().map(|(_, s)| s.clone()).collect();
+                    sp.add(max_specificity(&sels));
+                }
+                PseudoClass::NthChildOf(_, l, _) => {
+                    sp.1 += 1;
+                    sp.add(max_specificity(l));
+                }
                 _ => sp.1 += 1,
             }
         }
@@ -521,14 +543,75 @@ fn parse_simple_pseudo(name: &str) -> Option<PseudoClass> {
         "only-of-type" => PseudoClass::OnlyOfType,
         "empty" => PseudoClass::Empty,
         "root" => PseudoClass::Root,
+        "scope" => PseudoClass::Scope,
+        "defined" => PseudoClass::Defined,
+        "read-only" => PseudoClass::ReadOnly,
+        "read-write" => PseudoClass::ReadWrite,
+        "placeholder-shown" => PseudoClass::PlaceholderShown,
+        "default" => PseudoClass::Default,
+        "indeterminate" => PseudoClass::Indeterminate,
+        "target" | "target-within" | "playing" | "paused" | "fullscreen" | "modal" | "popover-open" | "autofill" | "user-invalid"
+        | "user-valid" | "past" | "future" | "current" | "local-link" | "host" => PseudoClass::Never,
+        "valid" | "in-range" => PseudoClass::Defined,
+        "invalid" | "out-of-range" => PseudoClass::Never,
         _ => return None,
     })
 }
 
+/// Split `An+B of S` at its top-level ` of `.
+fn split_of(arg: &str) -> Option<(&str, &str)> {
+    let lower = arg.to_ascii_lowercase();
+    let mut depth = 0i32;
+    let b = lower.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            _ if depth == 0 && lower[i..].starts_with(" of ") => return Some((&arg[..i], &arg[i + 4..])),
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// One relative selector of `:has()`: an optional leading combinator, then a selector.
+fn parse_relative(member: &str) -> Option<(Combinator, Selector)> {
+    let m = member.trim();
+    let (comb, rest) = match m.as_bytes().first()? {
+        b'>' => (Combinator::Child, &m[1..]),
+        b'+' => (Combinator::NextSibling, &m[1..]),
+        b'~' => (Combinator::SubsequentSibling, &m[1..]),
+        _ => (Combinator::Descendant, m),
+    };
+    Some((comb, parse_selector(rest.trim())?))
+}
+
 fn parse_functional_pseudo(name: &str, arg: &str) -> Option<PseudoClass> {
     Some(match name {
-        "nth-child" => PseudoClass::NthChild(Nth::parse(arg)?),
-        "nth-last-child" => PseudoClass::NthLastChild(Nth::parse(arg)?),
+        "nth-child" | "nth-last-child" => match split_of(arg) {
+            Some((n, sel)) => {
+                let (list, dropped) = parse_selector_list_checked(sel);
+                if list.is_empty() || !dropped.is_empty() {
+                    return None;
+                }
+                PseudoClass::NthChildOf(Nth::parse(n)?, list, name == "nth-last-child")
+            }
+            None if name == "nth-child" => PseudoClass::NthChild(Nth::parse(arg)?),
+            None => PseudoClass::NthLastChild(Nth::parse(arg)?),
+        },
+        "has" => {
+            let mut rels = Vec::new();
+            for m in split_top_level(arg, b',') {
+                rels.push(parse_relative(m)?);
+            }
+            if rels.is_empty() {
+                return None;
+            }
+            PseudoClass::Has(rels)
+        }
+        "lang" | "dir" => PseudoClass::Defined,
         "nth-of-type" => PseudoClass::NthOfType(Nth::parse(arg)?),
         "nth-last-of-type" => PseudoClass::NthLastOfType(Nth::parse(arg)?),
         "not" => {
@@ -604,18 +687,22 @@ impl StateSet {
 pub struct MatchState {
     pub target: Option<usize>,
     pub states: StateSet,
+    /// The element `:scope` stands for.
+    pub scope: Option<usize>,
 }
 
 impl MatchState {
     pub const NONE: MatchState = MatchState {
         target: None,
         states: StateSet::NONE,
+        scope: None,
     };
 
     pub fn forced(target: usize, states: StateSet) -> MatchState {
         MatchState {
             target: Some(target),
             states,
+            scope: None,
         }
     }
 }
@@ -810,11 +897,96 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
             .get(el)
             .is_some_and(|e| e.node.children.is_empty()),
         PseudoClass::Root => doc.document_element == Some(el) || parent_of(doc, el).is_none(),
+        PseudoClass::Scope => match ms.scope {
+            Some(sc) => sc == el,
+            None => doc.document_element == Some(el) || parent_of(doc, el).is_none(),
+        },
+        PseudoClass::Defined => true,
+        PseudoClass::Never => false,
+        PseudoClass::ReadOnly | PseudoClass::ReadWrite => {
+            let e = &doc.elements[el];
+            let tag = tag_of(doc, el);
+            let editable_control = (tag == "textarea" || (tag == "input" && !matches!(e.attr("type").unwrap_or("text"), "checkbox" | "radio" | "button" | "submit" | "reset" | "image" | "file" | "range" | "color" | "hidden")))
+                && e.attr("readonly").is_none()
+                && !natively_disabled(doc, el);
+            let editable = editable_control || matches!(e.attr("contenteditable"), Some("" | "true" | "plaintext-only"));
+            if matches!(p, PseudoClass::ReadWrite) { editable } else { !editable }
+        }
+        PseudoClass::PlaceholderShown => {
+            let e = &doc.elements[el];
+            matches!(tag_of(doc, el).as_str(), "input" | "textarea")
+                && e.attr("placeholder").is_some()
+                && e.attr("value").unwrap_or("").is_empty()
+        }
+        PseudoClass::Default => {
+            let e = &doc.elements[el];
+            matches!(tag_of(doc, el).as_str(), "input" | "option") && (e.attr("checked").is_some() || e.attr("selected").is_some())
+        }
+        PseudoClass::Indeterminate => {
+            let e = &doc.elements[el];
+            tag_of(doc, el) == "progress" && e.attr("value").is_none() || tag_of(doc, el) == "input" && e.attr("indeterminate").is_some()
+        }
+        PseudoClass::NthChildOf(nth, list, from_end) => {
+            if !list.iter().any(|s| selector_matches_with(doc, el, s, ms)) {
+                return false;
+            }
+            let sibs: Vec<usize> = element_siblings(doc, el)
+                .into_iter()
+                .filter(|s| list.iter().any(|sel| selector_matches_with(doc, *s, sel, ms)))
+                .collect();
+            let Some(pos) = sibs.iter().position(|s| *s == el) else { return false };
+            let p1 = if *from_end { sibs.len() - pos } else { pos + 1 };
+            nth.matches(p1 as i64)
+        }
+        PseudoClass::Has(rels) => rels.iter().any(|(comb, sel)| has_relative(doc, el, *comb, sel, ms)),
         PseudoClass::Not(list) => !list.iter().any(|s| selector_matches_with(doc, el, s, ms)),
         PseudoClass::Is(list) | PseudoClass::Where(list) => {
             list.iter().any(|s| selector_matches_with(doc, el, s, ms))
         }
     }
+}
+
+/// The elements related to `el` by `comb`.
+fn related(doc: &Document, el: usize, comb: Combinator) -> Vec<usize> {
+    match comb {
+        Combinator::Child => doc
+            .elements
+            .get(el)
+            .map(|e| e.node.children.iter().filter_map(|c| if let ChildRef::Element(i) = c { Some(*i) } else { None }).collect())
+            .unwrap_or_default(),
+        Combinator::Descendant => {
+            let mut out = Vec::new();
+            doc.walk_children(el, &mut |i, _| out.push(i));
+            out
+        }
+        Combinator::NextSibling | Combinator::SubsequentSibling => {
+            let sibs = element_siblings(doc, el);
+            match sibs.iter().position(|s| *s == el) {
+                Some(pos) => {
+                    let after = &sibs[pos + 1..];
+                    if comb == Combinator::NextSibling { after.iter().take(1).copied().collect() } else { after.to_vec() }
+                }
+                None => Vec::new(),
+            }
+        }
+    }
+}
+
+/// Does `sel`, read left to right starting from the elements `comb` away from `el`, match something?
+fn has_relative(doc: &Document, el: usize, comb: Combinator, sel: &Selector, ms: &MatchState) -> bool {
+    fn forward(doc: &Document, at: usize, sel: &Selector, k: usize, ms: &MatchState) -> bool {
+        if !compound_matches_with(doc, at, &sel.compounds[k], ms) {
+            return false;
+        }
+        if k + 1 == sel.compounds.len() {
+            return true;
+        }
+        related(doc, at, sel.combinators[k]).into_iter().any(|n| forward(doc, n, sel, k + 1, ms))
+    }
+    if sel.compounds.is_empty() {
+        return false;
+    }
+    related(doc, el, comb).into_iter().any(|c| forward(doc, c, sel, 0, ms))
 }
 
 fn attr_matches(doc: &Document, el: usize, a: &AttrSelector) -> bool {

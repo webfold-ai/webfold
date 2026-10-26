@@ -340,6 +340,35 @@ fn pseudo_text(p: &PseudoClass) -> String {
         P::Not(l) => format!(":not({})", list_text(l)),
         P::Is(l) => format!(":is({})", list_text(l)),
         P::Where(l) => format!(":where({})", list_text(l)),
+        P::Has(l) => format!(
+            ":has({})",
+            l.iter()
+                .map(|(c, s)| {
+                    let lead = match c {
+                        Combinator::Child => "> ",
+                        Combinator::NextSibling => "+ ",
+                        Combinator::SubsequentSibling => "~ ",
+                        Combinator::Descendant => "",
+                    };
+                    format!("{lead}{}", selector_text(s))
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        P::NthChildOf(n, l, last) => format!(
+            ":nth-{}child({} of {})",
+            if *last { "last-" } else { "" },
+            nth_text(n.a, n.b),
+            list_text(l)
+        ),
+        P::Scope => ":scope".into(),
+        P::Defined => ":defined".into(),
+        P::ReadOnly => ":read-only".into(),
+        P::ReadWrite => ":read-write".into(),
+        P::PlaceholderShown => ":placeholder-shown".into(),
+        P::Default => ":default".into(),
+        P::Indeterminate => ":indeterminate".into(),
+        P::Never => ":target".into(),
     }
 }
 

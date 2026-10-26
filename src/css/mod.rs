@@ -877,7 +877,8 @@ mod tests {
     fn pseudo_elements_and_unknown_pseudo_classes_are_rejected() {
         assert!(parse_selector_list("a::before").is_empty());
         assert!(parse_selector_list("a:not-a-real-pseudo").is_empty());
-        assert!(parse_selector_list("a:has(img)").is_empty());
+        assert_eq!(parse_selector_list("a:has(img)").len(), 1, ":has() is supported");
+        assert!(parse_selector_list("a:has(").is_empty());
     }
 
     #[test]
