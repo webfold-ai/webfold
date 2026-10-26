@@ -114,6 +114,7 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "getPropertyValue",
     "initEvent",
     "initUIEvent",
     "initMouseEvent",
@@ -655,6 +656,10 @@ impl Interp<'_> {
                 args,
             ),
             "getComputedStyle" => match a.element() {
+                Some(i) if matches!(args.get(1), Some(V::Str(p)) if p.starts_with(':')) => {
+                    let p = self.to_str(&arg(&args, 1))?;
+                    Ok(self.pseudo_element_style(i, &p))
+                }
                 Some(i) => Ok(V::host(Host::Style(i))),
                 None => self.type_error("getComputedStyle needs an element"),
             },
@@ -1023,6 +1028,7 @@ impl Interp<'_> {
                     K::Plain if this.own("%textenc").is_some() || this.own("%textdec").is_some() => self.text_codec_method(this, name, args),
                     K::Plain if name.starts_with("%tw_") => self.walker_method(this, &name[4..]).map(Some),
                     K::Plain if name.starts_with("%range_") => self.range_method(this, &name[7..], args).map(Some),
+                    K::Plain if this.own("%pseudostyle").is_some() => self.pseudo_style_method(this, name, args),
                     K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
                     K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
                     K::Plain if this.own("%mo").is_some() => self.mutation_observer_method(this, name, args),

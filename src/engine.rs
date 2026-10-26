@@ -688,6 +688,7 @@ impl Engine {
             p.history_index = p.history.len() - 1;
             p.url = url.to_string();
             p.origin = crate::syscall::url_to_origin(url);
+            p.sync_target();
         }
     }
 
@@ -715,6 +716,7 @@ impl Engine {
         p.history_index = entry;
         p.url = p.history[entry].clone();
         p.origin = crate::syscall::url_to_origin(&p.url);
+        p.sync_target();
         Some((old, p.url.clone()))
     }
 
@@ -737,6 +739,7 @@ impl Engine {
             }
             p.url = url.to_string();
             p.origin = crate::syscall::url_to_origin(url);
+            p.sync_target();
         }
     }
 
@@ -1165,6 +1168,7 @@ impl Engine {
             p.history_index = p.history.len().saturating_sub(1);
             p.url = url.to_string();
             p.origin = crate::syscall::url_to_origin(url);
+            p.sync_target();
         }
     }
 
@@ -1228,6 +1232,7 @@ impl Engine {
             .clone();
         page.url = url.clone();
         page.origin = crate::syscall::url_to_origin(&url);
+        page.sync_target();
         page.history_index = entry_index;
         Ok(())
     }
@@ -1277,6 +1282,7 @@ impl Engine {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
+        page.sync_target();
         let doc = crate::headless::build_document(html, url);
         page.document = Some(doc);
         page_push_history(page, url);
@@ -1292,6 +1298,7 @@ impl Engine {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
+        page.sync_target();
         Ok(())
     }
 
@@ -2255,6 +2262,7 @@ fn history_delta(page: &mut Page, delta: isize) {
     if let Some(url) = page.history.get(next).cloned() {
         page.url = url;
         page.origin = crate::syscall::url_to_origin(&page.url);
+        page.sync_target();
     }
 }
 
@@ -2332,6 +2340,7 @@ fn storage_dispatch(page: &mut Page, path: &str, args: &[&str]) -> Option<Value>
 fn navigate_to(page: &mut Page, url: &str, replace: bool) {
     page.url = resolve_page_url(&page.url, url);
     page.origin = crate::syscall::url_to_origin(&page.url);
+    page.sync_target();
     let current = page.url.clone();
     if replace {
         page_replace_history(page, &current);
@@ -3230,6 +3239,16 @@ fn walk_to_anchor_href(doc: &crate::dom::Document, el_idx: usize) -> Option<Stri
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// A single page/tab. One substrate (System) + the parsed DOM tree.
+impl Page {
+    /// `:target`: the document's fragment is whatever the page's URL says.
+    fn sync_target(&mut self) {
+        let frag = self.url.split_once('#').map(|(_, f)| f.to_string());
+        if let Some(d) = self.document.as_mut() {
+            d.target = frag;
+        }
+    }
+}
+
 struct Page {
     id: u64,
     url: String,

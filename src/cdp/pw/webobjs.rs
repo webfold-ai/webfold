@@ -302,6 +302,158 @@ impl Interp<'_> {
         }))
     }
 
+    // ───────────── pseudo-element styles ─────────────
+
+    /// `getComputedStyle(el, '::before')`: the `content` and other declarations of the rules that target the pseudo-element.
+    pub(super) fn pseudo_element_style(&mut self, el: usize, pseudo: &str) -> V {
+        use crate::css::selector as sel;
+        let want = pseudo.trim_start_matches(':').to_ascii_lowercase();
+        let css: String = self
+            .with_doc(|d| {
+                let mut out = String::new();
+                if let Some(root) = d.document_element {
+                    d.walk_children(root, &mut |idx, e| {
+                        if e.tag_name.eq_ignore_ascii_case("style") {
+                            out.push_str(&d.inner_text(idx));
+                            out.push('\n');
+                        }
+                    });
+                }
+                out
+            })
+            .unwrap_or_default();
+        // strip comments
+        let mut text = String::new();
+        let mut rest = css.as_str();
+        while let Some(p) = rest.find("/*") {
+            text.push_str(&rest[..p]);
+            rest = match rest[p + 2..].find("*/") {
+                Some(e) => &rest[p + 2 + e + 2..],
+                None => "",
+            };
+        }
+        text.push_str(rest);
+        let mut hits: Vec<((u32, u32, u32), usize, Vec<(String, String)>)> = Vec::new();
+        let b = text.as_bytes();
+        let (mut i, mut order) = (0usize, 0usize);
+        while i < b.len() {
+            let Some(open) = text[i..].find('{').map(|p| i + p) else { break };
+            let head = text[i..open].trim().to_string();
+            let mut depth = 0;
+            let mut j = open;
+            while j < b.len() {
+                match b[j] {
+                    b'{' => depth += 1,
+                    b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                j += 1;
+            }
+            let body = text[open + 1..j.min(text.len())].to_string();
+            i = (j + 1).min(b.len());
+            if head.starts_with('@') {
+                continue;
+            }
+            for member in head.split(',') {
+                let m = member.trim();
+                let lower = m.to_ascii_lowercase();
+                let stripped = [format!("::{want}"), format!(":{want}")]
+                    .iter()
+                    .find_map(|suf| lower.strip_suffix(suf.as_str()).map(|_| m[..m.len() - suf.len()].to_string()));
+                let Some(base) = stripped else { continue };
+                let base = if base.trim().is_empty() { "*".to_string() } else { base };
+                let (list, _) = sel::parse_selector_list_checked(&base);
+                for s in list {
+                    let matched = self.with_doc(|d| sel::selector_matches(d, el, &s)).unwrap_or(false);
+                    if matched {
+                        let sp = s.specificity();
+                        let decls: Vec<(String, String)> = body
+                            .split(';')
+                            .filter_map(|d| d.split_once(':'))
+                            .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().trim_end_matches("!important").trim().to_string()))
+                            .collect();
+                        hits.push(((sp.0, sp.1, sp.2), order, decls));
+                    }
+                }
+            }
+            order += 1;
+        }
+        hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        let mut props: Vec<(String, String)> = Vec::new();
+        for (_, _, decls) in hits {
+            for (k, v) in decls {
+                props.retain(|(pk, _)| *pk != k);
+                props.push((k, v));
+            }
+        }
+        let o = V::object(vec![("%pseudostyle", V::Bool(true))]);
+        let mut content = "none".to_string();
+        for (k, v) in &props {
+            let val = if k == "content" {
+                let t = v.trim();
+                if (t.starts_with('\'') && t.ends_with('\'') || t.starts_with('"') && t.ends_with('"')) && t.len() >= 2 {
+                    format!("\"{}\"", &t[1..t.len() - 1])
+                } else {
+                    t.to_string()
+                }
+            } else {
+                v.clone()
+            };
+            if k == "content" {
+                content = val.clone();
+            }
+            let camel: String = {
+                let mut c = String::new();
+                let mut up = false;
+                for ch in k.chars() {
+                    if ch == '-' {
+                        up = true;
+                    } else if up {
+                        c.push(ch.to_ascii_uppercase());
+                        up = false;
+                    } else {
+                        c.push(ch);
+                    }
+                }
+                c
+            };
+            o.set_own(&camel, V::str(&val));
+            o.set_own(&format!("%p:{k}"), V::str(&val));
+        }
+        o.set_own("content", V::str(&content));
+        o.set_own("%p:content", V::str(&content));
+        let el_style = self.computed(el);
+        for prop in ["color", "display", "font-size", "font-weight", "background-color"] {
+            if !props.iter().any(|(k, _)| k == prop) {
+                let v = crate::css::initial::value_of(&el_style, prop).unwrap_or_default();
+                let camel = match prop {
+                    "font-size" => "fontSize",
+                    "font-weight" => "fontWeight",
+                    "background-color" => "backgroundColor",
+                    p => p,
+                };
+                o.set_own(camel, V::str(&v));
+                o.set_own(&format!("%p:{prop}"), V::str(&v));
+            }
+        }
+        o
+    }
+
+    pub(super) fn pseudo_style_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(match name {
+            "getPropertyValue" => {
+                let k = self.to_str(&arg(args, 0))?.to_ascii_lowercase();
+                Some(this.own(&format!("%p:{k}")).unwrap_or(V::str("")))
+            }
+            _ => None,
+        })
+    }
+
     // ───────────── geometry ─────────────
 
     pub(super) fn construct_dom_rect(&mut self, args: &[V]) -> R {

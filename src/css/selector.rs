@@ -124,6 +124,8 @@ pub enum PseudoClass {
     NthChildOf(Nth, Vec<Selector>, bool),
     /// `:scope`: the element a query started from.
     Scope,
+    /// `:target`: the element the URL fragment names.
+    Target,
     Defined,
     ReadOnly,
     ReadWrite,
@@ -550,7 +552,8 @@ fn parse_simple_pseudo(name: &str) -> Option<PseudoClass> {
         "placeholder-shown" => PseudoClass::PlaceholderShown,
         "default" => PseudoClass::Default,
         "indeterminate" => PseudoClass::Indeterminate,
-        "target" | "target-within" | "playing" | "paused" | "fullscreen" | "modal" | "popover-open" | "autofill" | "user-invalid"
+        "target" => PseudoClass::Target,
+        "target-within" | "playing" | "paused" | "fullscreen" | "modal" | "popover-open" | "autofill" | "user-invalid"
         | "user-valid" | "past" | "future" | "current" | "local-link" | "host" => PseudoClass::Never,
         "valid" | "in-range" => PseudoClass::Defined,
         "invalid" | "out-of-range" => PseudoClass::Never,
@@ -901,6 +904,10 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
             Some(sc) => sc == el,
             None => doc.document_element == Some(el) || parent_of(doc, el).is_none(),
         },
+        PseudoClass::Target => doc.target.as_deref().is_some_and(|t| {
+            let t = t.trim_start_matches('#');
+            !t.is_empty() && doc.elements.get(el).is_some_and(|e| e.attr("id") == Some(t) || (e.tag_name.eq_ignore_ascii_case("a") && e.attr("name") == Some(t)))
+        }),
         PseudoClass::Defined => true,
         PseudoClass::Never => false,
         PseudoClass::ReadOnly | PseudoClass::ReadWrite => {

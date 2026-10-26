@@ -228,6 +228,10 @@ impl Interp<'_> {
                 V::Undef
             }
             "getComputedStyle" => match arg(args, 0).element() {
+                Some(i) if matches!(args.get(1), Some(V::Str(p)) if p.starts_with(':')) => {
+                    let p = self.to_str(&arg(args, 1))?;
+                    self.pseudo_element_style(i, &p)
+                }
                 Some(i) => V::host(Host::Style(i)),
                 None => {
                     return self
@@ -599,7 +603,14 @@ impl Interp<'_> {
             },
             "getRootNode" => V::host(Host::Document),
             "getBoundingClientRect" => self.rect_object(i),
-            "getClientRects" => V::array(vec![self.rect_object(i)]),
+            "getClientRects" => {
+                // an element that generates no box (`display: none`, not in the document) has no rectangles
+                if self.rect_of(i).is_some_and(|r| r.w > 0 || r.h > 0) || self.is_visible(i) {
+                    V::array(vec![self.rect_object(i)])
+                } else {
+                    V::array(vec![])
+                }
+            }
             "checkVisibility" => V::Bool(self.is_visible(i)),
             "getAnimations" | "getElementsByClassName" => V::array(vec![]),
             "focus" => {

@@ -362,6 +362,7 @@ fn pseudo_text(p: &PseudoClass) -> String {
             list_text(l)
         ),
         P::Scope => ":scope".into(),
+        P::Target => ":target".into(),
         P::Defined => ":defined".into(),
         P::ReadOnly => ":read-only".into(),
         P::ReadWrite => ":read-write".into(),

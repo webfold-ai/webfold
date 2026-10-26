@@ -317,7 +317,23 @@ impl Interp<'_> {
                     for x in &items {
                         out.push(self.v_to_ival(x, depth + 1)?);
                     }
+                    // a typed array keeps its kind
+                    if let Some(V::Str(kind)) = v.own("%typed") {
+                        return Ok(IVal::Obj(vec![("%typed".into(), IVal::Str(kind.to_string())), ("%items".into(), IVal::Arr(out))]));
+                    }
                     return Ok(IVal::Arr(out));
+                }
+                // Blob, File and ArrayBuffer keep their internal parts too
+                if v.own("%blob").is_some() || v.own("%abuf").is_some() {
+                    let raw: Vec<(String, V)> = match v {
+                        V::Obj(o) => o.props.borrow().iter().map(|(k, x)| (k.to_string(), x.clone())).collect(),
+                        _ => Vec::new(),
+                    };
+                    let mut props = Vec::new();
+                    for (k, x) in raw {
+                        props.push((k, self.v_to_ival(&x, depth + 1)?));
+                    }
+                    return Ok(IVal::Obj(props));
                 }
                 let mut props = Vec::new();
                 for (k, x) in self.enumerable_entries(v) {
@@ -341,6 +357,12 @@ impl Interp<'_> {
                 V::array(items)
             }
             IVal::Obj(props) => {
+                if let (Some((_, IVal::Str(kind))), Some((_, IVal::Arr(items)))) =
+                    (props.iter().find(|(k, _)| k == "%typed"), props.iter().find(|(k, _)| k == "%items"))
+                {
+                    let nums: Vec<f64> = items.iter().map(|x| if let IVal::Num(n) = x { *n } else { 0.0 }).collect();
+                    return self.typed_array(kind, nums);
+                }
                 let o = V::object(vec![]);
                 for (k, x) in props {
                     let xv = self.ival_to_v(x);
