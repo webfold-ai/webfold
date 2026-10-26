@@ -55,9 +55,11 @@ mod login;
 mod network;
 mod page;
 mod pw;
-pub(crate) use pw::{call_page_function, run_page_script};
+pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq};
+pub(crate) use pw::{call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch, same_document_traversal, run_page_script, WorldBox};
 mod runtime;
 mod session;
+mod subrequest;
 mod target;
 #[cfg(test)]
 mod tests;
@@ -130,6 +132,12 @@ pub async fn serve_listener_with_profile(
     // The CDP server captures downloads instead of rendering attachments (`domains.rs`), on
     // the engine it owns only.
     engine.set_capture_downloads(true);
+    // Listener and timer callbacks run in the interpreter, which sees the whole script language the lifter does not.
+    engine.set_defer_callbacks(true);
+    // Like a browser that has just started, the server has a tab open; chromedriver and the like look for one.
+    if engine.page_ids().is_empty() {
+        engine.new_page("about:blank");
+    }
     accept_loop(
         listener,
         Arc::new(Mutex::new(engine)),
@@ -274,6 +282,7 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         }
         session.target_id = Some(t);
     }
+    session.via_tab = sid.as_deref().filter(|s| s.starts_with("WFS-tab-")).map(str::to_string);
     // The page the command addresses, for its `Performance` accounting: only a command sent on
     // a page session has one (`session.target_id` is whichever page was addressed last).
     let page = sid

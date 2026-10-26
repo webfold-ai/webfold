@@ -48,9 +48,21 @@ impl Interp<'_> {
                 Ok(None)
             }
             Host::ClassList(i) => self.classlist_method(*i, name, args),
+            Host::Style(i) if name == "setProperty" => {
+                let n = self.to_str(&arg(args, 0))?;
+                let v = self.to_str(&arg(args, 1))?;
+                self.style_update(*i, &n.to_ascii_lowercase(), if v.is_empty() { None } else { Some(v) });
+                Ok(Some(V::Undef))
+            }
+            Host::Style(i) if name == "removeProperty" => {
+                let n = self.to_str(&arg(args, 0))?;
+                self.style_update(*i, &n.to_ascii_lowercase(), None);
+                Ok(Some(V::Undef))
+            }
             Host::Style(i) if name == "getPropertyValue" => {
                 let n = self.to_str(&arg(args, 0))?;
-                Ok(Some(V::str(self.computed(*i).get(&n).unwrap_or(""))))
+                let cs = self.computed(*i);
+                Ok(Some(V::str(&crate::css::initial::value_of(&cs, &n).unwrap_or_default())))
             }
             Host::Console => {
                 let mut parts = Vec::new();
@@ -78,8 +90,13 @@ impl Interp<'_> {
                 )),
                 _ => None,
             }),
-            Host::Location => Ok(match name {
-                "toString" => Some(V::str(&self.env.url)),
+            Host::Location => self.location_method(name, args),
+            Host::Storage(local) => self.storage_method(*local, name, args),
+            Host::History => self.history_method(name, args),
+            Host::Performance => Ok(match name {
+                "now" => Some(V::Num(self.w().now())),
+                "mark" | "measure" | "clearMarks" | "clearMeasures" => Some(V::Undef),
+                "getEntriesByType" | "getEntriesByName" | "getEntries" => Some(V::array(vec![])),
                 _ => None,
             }),
             other => self.special_method(other, this, name, args),
@@ -242,14 +259,44 @@ impl Interp<'_> {
                 }
                 V::Undef
             }
-            "setTimeout"
-            | "requestAnimationFrame"
-            | "clearTimeout"
-            | "cancelAnimationFrame"
-            | "addEventListener"
-            | "removeEventListener" => {
-                return Err(Ctl::Unsupported(format!("window.{name}: timers and listeners are not available to interpreted functions")));
+            "alert" | "confirm" | "prompt" => self.dialog_call(name, args)?,
+            "fetch" => self.fetch_call(args)?,
+            "setTimeout" | "setInterval" => {
+                let f = arg(args, 0);
+                if !f.is_function() {
+                    return Err(Ctl::Unsupported(format!("window.{name} with a string callback")));
+                }
+                let delay = self.to_num(&arg(args, 1))?;
+                let rest = args.iter().skip(2).cloned().collect();
+                V::Num(self.add_timer(f, if delay.is_nan() { 0.0 } else { delay }, rest, name == "setInterval"))
             }
+            "requestAnimationFrame" | "requestIdleCallback" => {
+                let f = arg(args, 0);
+                let delay = if name == "requestAnimationFrame" { 16.0 } else { 1.0 };
+                V::Num(self.add_timer(f, delay, vec![V::Num(0.0)], false))
+            }
+            "clearTimeout" | "clearInterval" | "cancelAnimationFrame" => {
+                if let V::Num(n) = arg(args, 0) {
+                    self.clear_timer(n);
+                }
+                V::Undef
+            }
+            "queueMicrotask" => {
+                let f = arg(args, 0);
+                self.w().jobs.push_back(super::world::Job::Call { f, this: V::Undef, args: vec![] });
+                V::Undef
+            }
+            "addEventListener" => {
+                let ty = self.to_str(&arg(args, 0))?;
+                self.add_listener(super::world::Tgt::Window, &ty, arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "removeEventListener" => {
+                let ty = self.to_str(&arg(args, 0))?;
+                self.remove_listener(&super::world::Tgt::Window, &ty, &arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Window, &arg(args, 0))?),
             // A function the page's engine holds on `window` (an `exposeFunction` binding): call it there, with
             // primitive arguments, and bring back a primitive.
             n if n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') => {
@@ -283,6 +330,9 @@ impl Interp<'_> {
     }
 
     pub(super) fn document_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        if let Some(v) = self.document_dom_method(name, args)? {
+            return Ok(Some(v));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "getElementById" => {
@@ -350,11 +400,17 @@ impl Interp<'_> {
                 None => V::Bool(false),
             },
             "getRootNode" => V::host(Host::Document),
-            "addEventListener" | "removeEventListener" => {
-                return Err(Ctl::Unsupported(format!(
-                    "document.{name}: listeners are not available to interpreted functions"
-                )));
+            "addEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.add_listener(super::world::Tgt::Document, &ty, arg(args, 1), &arg(args, 2));
+                V::Undef
             }
+            "removeEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.remove_listener(&super::world::Tgt::Document, &ty, &arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Document, &a0)?),
             _ => return Ok(None),
         }))
     }
@@ -405,6 +461,9 @@ impl Interp<'_> {
         name: &str,
         args: &[V],
     ) -> R<Option<V>> {
+        if let Some(v) = self.element_dom_method(i, this, name, args)? {
+            return Ok(Some(v));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "getAttribute" => {
@@ -549,19 +608,22 @@ impl Interp<'_> {
                 V::Undef
             }
             "dispatchEvent" => {
-                let ty = self.to_str(&a0.own("type").unwrap_or(V::Undef))?;
-                let bubbles = a0.own("bubbles").is_some_and(|b| b.truthy());
-                let page = self.env.page;
-                self.engine
-                    .dispatch_dom_event(page, i, &ty, bubbles, Vec::new())
-                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                let ok = self.dispatch_event_world(super::world::Tgt::Element(i), &a0)?;
                 self.layout = None;
-                V::Bool(true)
+                V::Bool(ok)
+            }
+            "addEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.add_listener(super::world::Tgt::Element(i), &ty, arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "removeEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.remove_listener(&super::world::Tgt::Element(i), &ty, &arg(args, 1), &arg(args, 2));
+                V::Undef
             }
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
             "click"
-            | "addEventListener"
-            | "removeEventListener"
             | "remove"
             | "appendChild"
             | "insertBefore"

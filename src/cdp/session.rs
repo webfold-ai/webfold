@@ -7,6 +7,8 @@ use super::*;
 pub(super) struct Session {
     pub(super) engine: Arc<Mutex<Engine>>,
     pub(super) target_id: Option<String>,
+    /// The tab session the current command arrived on (`WFS-tab-<page>`), if any.
+    pub(super) via_tab: Option<String>,
     pub(super) enabled_domains: hashtrinity::Table<String, bool>,
     pub(super) next_node_id: AtomicU64,
     pub(super) nodes: NodeRegistry,
@@ -283,8 +285,13 @@ impl Session {
         event_tx: mpsc::UnboundedSender<Value>,
         navigation_gate: Arc<Semaphore>,
     ) -> Self {
+        // A session speaks for the CDP server, whose interpreter runs the pages' scripts.
+        if let Ok(mut e) = engine.try_lock() {
+            e.set_defer_callbacks(true);
+        }
         Self {
             engine,
+            via_tab: None,
             target_id: None,
             enabled_domains: hashtrinity::Table::new(),
             next_node_id: AtomicU64::new(1),
@@ -357,6 +364,17 @@ impl Session {
         self.next_node_id.fetch_add(1, Ordering::Relaxed)
     }
 
+    /// Emit a `Target.*` event on the flatten-mode session `parent` (the session whose auto-attach raised it).
+    pub(super) fn emit_event_in(&self, parent: Option<&str>, method: &str, params: Value) {
+        let mut msg = serde_json::Map::new();
+        msg.insert("method".to_string(), Value::String(method.to_string()));
+        msg.insert("params".to_string(), params);
+        if let Some(p) = parent {
+            msg.insert("sessionId".to_string(), Value::String(p.to_string()));
+        }
+        let _ = self.event_tx.send(Value::Object(msg));
+    }
+
     pub(super) fn emit_event(&self, method: &str, params: Value) {
         self.emit_event_for(self.target_id.as_deref(), method, params);
     }
@@ -381,6 +399,7 @@ impl Session {
 /// The page a flatten-mode `sessionId` addresses: `WFS-<id>` or a bare numeric target id.
 pub(super) fn target_of_session_id(session_id: &str) -> Option<String> {
     let raw = session_id.strip_prefix("WFS-").unwrap_or(session_id);
+    let raw = raw.strip_prefix("tab-").unwrap_or(raw);
     (!raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit())).then(|| raw.to_string())
 }
 

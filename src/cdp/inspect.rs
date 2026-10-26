@@ -466,7 +466,7 @@ pub(super) async fn css_get_computed_style(session: &mut Session, params: &Value
     let snap = snapshot(session, page).await?;
     let states = live_states(session, page, &snap.doc, idx).await;
     let cs = computed_style_with_state(&snap.doc, &snap.sheet, idx, states);
-    let list: Vec<Value> = cs
+    let list: Vec<Value> = crate::css::initial::complete(&cs)
         .iter()
         .map(|(k, v)| json!({"name": k, "value": v}))
         .collect();

@@ -1,0 +1,129 @@
+//! The page's persistent script world: the global scope, the listeners, timers and queued jobs that outlive one
+//! evaluation. It lives on the engine's page between evaluations and is lent to each interpreter for its run.
+
+use super::eval::{Scope, ScopeRef};
+use super::value::V;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+/// What an event listener is attached to.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Tgt {
+    Window,
+    Document,
+    Element(usize),
+}
+
+pub(super) struct Listener {
+    pub id: u64,
+    pub tgt: Tgt,
+    pub ty: Rc<str>,
+    pub f: V,
+    pub capture: bool,
+    pub once: bool,
+    /// Set through an `on<event>` property rather than `addEventListener`.
+    pub prop: bool,
+}
+
+pub(super) struct Timer {
+    pub id: u64,
+    /// Due time on the world clock, in milliseconds.
+    pub due: f64,
+    pub seq: u64,
+    pub f: V,
+    pub args: Vec<V>,
+    /// Repeat interval for `setInterval`.
+    pub every: Option<f64>,
+}
+
+/// A queued unit of work for the microtask checkpoint.
+pub(super) enum Job {
+    Call { f: V, this: V, args: Vec<V> },
+    /// A promise reaction: run `handler` on `arg` and settle `child` with the outcome.
+    React { handler: V, arg: V, child: V, rejected: bool },
+    /// `finally(f)`: run `f`, then settle `child` as the source settled.
+    Finally { f: V, arg: V, child: V, rejected: bool },
+}
+
+/// How the client answered a dialog the page opened.
+#[derive(Clone, Debug)]
+pub(super) enum DialogAnswer {
+    /// `alert`: nothing to answer.
+    Ack,
+    Confirm(bool),
+    Prompt(Option<String>),
+}
+
+/// An event dispatch that stopped at a `confirm`/`prompt` and runs again, from its start, once the client answers.
+#[derive(Clone)]
+pub(crate) struct Resume {
+    pub element: usize,
+    pub name: String,
+    pub bubbles: bool,
+    pub fields: Vec<(String, crate::substrate::Value)>,
+}
+
+pub(crate) struct World {
+    pub(super) global: ScopeRef,
+    pub(super) listeners: Vec<Listener>,
+    pub(super) next_id: u64,
+    pub(super) timers: Vec<Timer>,
+    pub(super) jobs: VecDeque<Job>,
+    /// Properties the page put on host objects (`el.myProp = 1`), which have no object of their own to hold them.
+    pub(super) expandos: Vec<(Tgt, Rc<str>, V)>,
+    /// Dialog answers in the order the dispatch being run opens them; a replay reads them back.
+    pub(super) dialog_log: Vec<DialogAnswer>,
+    pub(super) dialog_cursor: usize,
+    pub(super) resume: Option<Resume>,
+    origin: std::time::Instant,
+    /// Virtual time skipped by waiting on a timer that was not yet due.
+    pub(super) skew_ms: f64,
+}
+
+impl World {
+    pub(super) fn new() -> World {
+        World {
+            global: Scope::new(None),
+            listeners: Vec::new(),
+            next_id: 1,
+            timers: Vec::new(),
+            jobs: VecDeque::new(),
+            expandos: Vec::new(),
+            dialog_log: Vec::new(),
+            dialog_cursor: 0,
+            resume: None,
+            origin: std::time::Instant::now(),
+            skew_ms: 0.0,
+        }
+    }
+
+    /// The world clock, in milliseconds since the document began.
+    pub(super) fn now(&self) -> f64 {
+        self.origin.elapsed().as_secs_f64() * 1000.0 + self.skew_ms
+    }
+
+    pub(super) fn id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+}
+
+/// A world held by the engine between evaluations.
+///
+/// The values inside are reference counted and not `Send`. They are only ever touched while the engine's lock is
+/// held (an interpreter takes the world out of the page for its run and puts it back), so the box may move between
+/// threads with the engine.
+pub(crate) struct WorldBox(pub(in crate::cdp) Box<World>);
+
+unsafe impl Send for WorldBox {}
+
+impl WorldBox {
+    pub(crate) fn global_names(&self) -> Vec<String> {
+        self.0.global.snapshot().iter().map(|(k, _)| k.to_string()).collect()
+    }
+
+    /// Timers or microtasks are waiting.
+    pub(crate) fn has_work(&self) -> bool {
+        !self.0.timers.is_empty() || !self.0.jobs.is_empty()
+    }
+}

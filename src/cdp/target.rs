@@ -63,6 +63,20 @@ const PERMISSIONS: &[&str] = &[
 ];
 
 /// `Target.TargetInfo` for page `id`, with its live URL and title.
+/// The page a target id names: a page id, or a tab id (`tab-<page>`).
+pub(super) fn page_of_target(tid: &str) -> Option<u64> {
+    tid.strip_prefix("tab-").unwrap_or(tid).parse().ok()
+}
+
+/// The `tab` target that wraps page `id` (Chrome's target model since the tab became its own target).
+pub(super) async fn tab_info(session: &Session, id: u64) -> Value {
+    let mut v = target_info(session, id).await;
+    v["targetId"] = json!(format!("tab-{id}"));
+    v["type"] = json!("tab");
+    v["attached"] = json!(session.attached.has(&format!("tab-{id}")));
+    v
+}
+
 pub(super) async fn target_info(session: &Session, id: u64) -> Value {
     let (url, title) = {
         let engine = session.engine.lock().await;
@@ -112,9 +126,7 @@ fn known_target(session: &Session, params: &Value) -> Result<u64, (i64, String)>
     let tid = params["targetId"]
         .as_str()
         .ok_or_else(|| bad("missing targetId"))?;
-    let id = tid
-        .parse::<u64>()
-        .map_err(|_| bad("No target with given id found"))?;
+    let id = page_of_target(tid).ok_or_else(|| bad("No target with given id found"))?;
     session
         .targets
         .contains_key(&id)
@@ -149,6 +161,29 @@ pub(super) async fn set_discover_targets(session: &mut Session, params: &Value) 
 }
 
 pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R {
+    if let Some(tab_session) = session.via_tab.clone() {
+        // on a tab's session: attach the page the tab wraps, as a child of that session
+        let page = tab_session.trim_start_matches("WFS-tab-").parse::<u64>().ok();
+        if let (Some(id), true) = (page, params["autoAttach"].as_bool().unwrap_or(true)) {
+            let waiting = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
+            let tid = id.to_string();
+            if !session.attached.has(&tid) {
+                session.attached.mark(tid.clone());
+                session.detached.remove(&tid);
+                let info = target_info(session, id).await;
+                if waiting {
+                    session.page_state(id).held_start = None;
+                }
+                let msg = json!({
+                    "sessionId": session_id_for(&tid),
+                    "targetInfo": info,
+                    "waitingForDebugger": waiting
+                });
+                session.emit_event_in(Some(&tab_session), "Target.attachedToTarget", msg);
+            }
+        }
+        return Ok(empty());
+    }
     session.auto_attach = params["autoAttach"].as_bool().unwrap_or(true);
     session.wait_for_debugger = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
     session.enabled_domains.mark("Target".into());
@@ -294,9 +329,7 @@ pub(super) async fn retire_target(session: &mut Session, id: u64) {
 
 pub(super) async fn target_close(session: &mut Session, params: Value) -> R {
     let id = match params["targetId"].as_str() {
-        Some(t) => t
-            .parse::<u64>()
-            .map_err(|_| bad("No target with given id found"))?,
+        Some(t) => page_of_target(t).ok_or_else(|| bad("No target with given id found"))?,
         None => target_id(session)?,
     };
     // pages created directly in the engine (library embedding) are closable too
@@ -307,13 +340,30 @@ pub(super) async fn target_close(session: &mut Session, params: Value) -> R {
     Ok(json!({ "success": true }))
 }
 
-pub(super) async fn target_get_targets(session: &mut Session) -> R {
+pub(super) async fn target_get_targets(session: &mut Session, params: &Value) -> R {
     // The browser target lists every page, including ones another connection (or `/json/new`) opened.
     adopt_open_pages(session).await;
     let ids: Vec<u64> = session.targets.keys().copied().collect();
+    // `filter`: the first entry that matches a target's type decides; the default hides browser and tab targets.
+    let default_filter = json!([{"type": "browser", "exclude": true}, {"type": "tab", "exclude": true}, {}]);
+    let filter = params.get("filter").filter(|f| f.is_array()).unwrap_or(&default_filter);
+    let decide = |ty: &str| -> bool {
+        for rule in filter.as_array().into_iter().flatten() {
+            let matches = rule["type"].as_str().map_or(true, |t| t == ty);
+            if matches {
+                return !rule["exclude"].as_bool().unwrap_or(false);
+            }
+        }
+        false
+    };
     let mut infos = Vec::new();
     for id in ids {
-        infos.push(target_info(session, id).await);
+        if decide("page") {
+            infos.push(target_info(session, id).await);
+        }
+        if decide("tab") {
+            infos.push(tab_info(session, id).await);
+        }
     }
     Ok(json!({ "targetInfos": infos }))
 }
@@ -325,11 +375,9 @@ pub(super) async fn target_get_info(session: &mut Session, params: &Value) -> R 
             "attached": true, "canAccessOpener": false
         }}));
     };
-    let id = tid
-        .parse::<u64>()
-        .ok()
-        .filter(|i| session.targets.contains_key(i));
+    let id = page_of_target(tid).filter(|i| session.targets.contains_key(i));
     match id {
+        Some(id) if tid.starts_with("tab-") => Ok(json!({"targetInfo": tab_info(session, id).await})),
         Some(id) => Ok(json!({"targetInfo": target_info(session, id).await})),
         None => Err(bad("No target with given id found")),
     }
@@ -343,6 +391,19 @@ pub(super) async fn target_activate(session: &mut Session, params: &Value) -> R 
 
 pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
     let id = known_target(session, params)?;
+    if params["targetId"].as_str().is_some_and(|t| t.starts_with("tab-")) {
+        // a tab target: its own session, whose auto-attach hands out the page it wraps
+        let tab = format!("tab-{id}");
+        if !session.attached.has(&tab) {
+            session.attached.mark(tab.clone());
+        }
+        let info = tab_info(session, id).await;
+        session.emit_event(
+            "Target.attachedToTarget",
+            json!({"sessionId": session_id_for(&tab), "targetInfo": info, "waitingForDebugger": false}),
+        );
+        return Ok(json!({ "sessionId": session_id_for(&tab) }));
+    }
     let tid = id.to_string();
     emit_attached(session, &tid, false).await;
     Ok(json!({ "sessionId": session_id_for(&tid) }))
@@ -430,10 +491,7 @@ pub(super) async fn browser_close(session: &mut Session) -> R {
 fn window_id_for(session: &Session, params: &Value) -> Result<u64, (i64, String)> {
     match params["targetId"].as_str() {
         Some(t) => {
-            let id = t
-                .parse::<u64>()
-                .ok()
-                .filter(|i| session.targets.contains_key(i));
+            let id = page_of_target(t).filter(|i| session.targets.contains_key(i));
             id.ok_or_else(|| bad("No target with given id found"))
         }
         None => target_id(session),

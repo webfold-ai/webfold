@@ -10,7 +10,9 @@
 //! `-32000` error from the caller, never a silent success.
 
 mod builtins;
+mod dom_ops;
 mod eval;
+mod fetchapi;
 pub(in crate::cdp) mod glue;
 mod host;
 mod host_methods;
@@ -19,7 +21,12 @@ mod lex;
 mod parse;
 mod puppeteer;
 mod stdlib;
+mod runtime;
 mod value;
+mod webapi;
+mod world;
+
+pub(crate) use world::WorldBox;
 
 use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};
@@ -290,7 +297,9 @@ pub(super) fn run(
             return Err(Ctl::Unsupported("the expression is not a function".into()));
         }
         let r = it.call(&f, this_v.clone(), argv.clone())?;
-        it.settle_r(r)
+        let r = it.settle_r(r)?;
+        it.drain_jobs()?;
+        Ok(r)
     })();
     let mut arg_states = vec![detach_lossy(&this_v)];
     arg_states.extend(argv.iter().map(detach_lossy));
@@ -336,11 +345,9 @@ pub(super) fn evaluate(
     source: &str,
     saved: &[(String, Js)],
 ) -> (Result<Js, Failure>, Vec<(String, Js)>, Effects) {
+    let _ = saved;
     let mut it = Interp::new(engine, env);
     let scope = it.global.clone();
-    for (name, value) in saved {
-        scope.declare(name, revive(value, &[]));
-    }
     let outcome = (|| -> eval::R {
         let v = match parse::parse_expression(source) {
             Ok(expr) => it.eval(&expr, &scope)?,
@@ -350,16 +357,12 @@ pub(super) fn evaluate(
                 it.run_script(&program, &scope)?
             }
         };
-        it.settle_r(v)
+        let v = it.settle_r(v)?;
+        it.drain_jobs()?;
+        Ok(v)
     })();
-    let keep: Vec<(String, Js)> = scope
-        .snapshot()
-        .iter()
-        .filter_map(|(k, v)| match detach_lossy(v) {
-            Js::Func | Js::Opaque | Js::Undef => None,
-            j => Some((k.to_string(), j)),
-        })
-        .collect();
+    // the globals live in the page's world now; nothing is saved on the side
+    let keep: Vec<(String, Js)> = Vec::new();
     let effects = Effects {
         scroll: it.scroll_request,
         selected_all: it.selection_request,
@@ -847,4 +850,221 @@ pub(in crate::cdp) fn surface() -> Value {
         "notSupported": NOT_SUPPORTED,
         "unrecognised": "a function outside this surface answers a JSON-RPC error -32000 (\"webfold cannot run this in-page function natively: ...\") or throws a JavaScript exception",
     })
+}
+
+
+/// What became of one page script.
+pub(in crate::cdp) enum ScriptOutcome {
+    Ran,
+    /// The interpreter could not parse it; the page's other evaluator may be able to.
+    Unparsed,
+    /// It threw, or used a feature the interpreter lacks; the message is the page's error.
+    Failed(String),
+}
+
+fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
+    match c {
+        Ctl::Throw(e) => {
+            let t = it_to_string(it, &e);
+            format!("Uncaught {t}")
+        }
+        Ctl::Unsupported(m) => format!("Uncaught webfold: {m}"),
+        Ctl::Return(_) | Ctl::Break | Ctl::Continue => "Uncaught SyntaxError: illegal control flow".to_string(),
+    }
+}
+
+/// Run a document's scripts in the page's world, then fire `DOMContentLoaded` and `load` at its listeners.
+pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[String]) -> (Vec<ScriptOutcome>, Effects) {
+    let page = env.page;
+    let mut it = Interp::new(engine, env);
+    let scope = it.global.clone();
+    let mut out = Vec::new();
+    for src in scripts {
+        let program = match parse::parse_program(src) {
+            Ok(p) => p,
+            Err(_) => {
+                out.push(ScriptOutcome::Unparsed);
+                continue;
+            }
+        };
+        let r = it.run_script(&program, &scope).map(|_| ()).and_then(|()| it.drain_jobs());
+        match r {
+            Ok(()) => out.push(ScriptOutcome::Ran),
+            Err(c) => {
+                let m = failure_text(&mut it, c);
+                it.engine.report_script_error(page, m.clone());
+                out.push(ScriptOutcome::Failed(m));
+            }
+        }
+    }
+    it.engine.set_loading(page, false);
+    for (tgt, ty) in [
+        (world::Tgt::Document, "readystatechange"),
+        (world::Tgt::Document, "DOMContentLoaded"),
+        (world::Tgt::Window, "load"),
+    ] {
+        let ev = it.make_event(ty, ty == "DOMContentLoaded", false, vec![]);
+        if let Err(c) = it.dispatch_event_world(tgt, &ev).and_then(|_| it.drain_jobs()) {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+        }
+    }
+    let fx = Effects {
+        scroll: it.scroll_request,
+        selected_all: it.selection_request,
+        arg_states: Vec::new(),
+        handle_states: Vec::new(),
+    };
+    (out, fx)
+}
+
+/// Run the timers and microtasks that are due. Returns the effects and whether timers remain.
+pub(in crate::cdp) fn pump(engine: &mut Engine, env: Env) -> (Effects, bool) {
+    let page = env.page;
+    let mut it = Interp::new(engine, env);
+    let more = match it.run_due_timers() {
+        Ok(next) => next.is_some(),
+        Err(c) => {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+            false
+        }
+    };
+    let fx = Effects {
+        scroll: it.scroll_request,
+        selected_all: it.selection_request,
+        arg_states: Vec::new(),
+        handle_states: Vec::new(),
+    };
+    (fx, more)
+}
+
+/// `Engine::dispatch_dom_event` for the CDP server: the page's script listeners run now, in the page's world.
+/// `true` when no listener called `preventDefault`.
+pub(crate) fn dispatch_in_world(
+    engine: &mut Engine,
+    page: u64,
+    element: usize,
+    name: &str,
+    bubbles: bool,
+    fields: &[(String, crate::substrate::Value)],
+) -> bool {
+    run_dispatch(engine, page, element, name, bubbles, fields, false)
+}
+
+/// The client answered the dialog a dispatch stopped at: run that dispatch again with the answer in hand.
+pub(crate) fn resume_dispatch(engine: &mut Engine, page: u64, kind: &str, accept: bool, text: Option<String>) -> bool {
+    let Some(mut world) = engine.take_world(page) else { return false };
+    let resume = world.0.resume.take();
+    let Some(resume) = resume else {
+        engine.put_world(page, world);
+        return false;
+    };
+    let answer = if kind == "prompt" {
+        world::DialogAnswer::Prompt(if accept { text } else { None })
+    } else {
+        world::DialogAnswer::Confirm(accept)
+    };
+    world.0.dialog_log.push(answer);
+    engine.put_world(page, world);
+    run_dispatch(engine, page, resume.element, &resume.name, resume.bubbles, &resume.fields, true)
+}
+
+fn run_dispatch(
+    engine: &mut Engine,
+    page: u64,
+    element: usize,
+    name: &str,
+    bubbles: bool,
+    fields: &[(String, crate::substrate::Value)],
+    replay: bool,
+) -> bool {
+    use crate::substrate::Value as S;
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    it.can_suspend = true;
+    {
+        let w = it.w();
+        w.dialog_cursor = 0;
+        if !replay {
+            w.dialog_log.clear();
+        }
+    }
+    let extra: Vec<(String, V)> = fields
+        .iter()
+        .map(|(k, v)| {
+            let v = match v {
+                S::Num(n) => V::Num(*n as f64),
+                S::Str(s) => V::str(s),
+                S::Bool(b) => V::Bool(*b),
+                S::Null => V::Null,
+                _ => V::Undef,
+            };
+            (k.clone(), v)
+        })
+        .collect();
+    let ev = it.make_event(name, bubbles, true, extra);
+    ev.set_own("isTrusted", V::Bool(true));
+    match it
+        .dispatch_event_world(world::Tgt::Element(element), &ev)
+        .and_then(|ok| it.drain_jobs().map(|()| ok))
+    {
+        Ok(ok) => {
+            let w = it.w();
+            w.dialog_log.clear();
+            w.resume = None;
+            ok
+        }
+        Err(Ctl::Unsupported(m)) if m == runtime::DIALOG_SUSPEND => {
+            it.w().resume = Some(world::Resume {
+                element,
+                name: name.to_string(),
+                bubbles,
+                fields: fields.to_vec(),
+            });
+            true
+        }
+        Err(c) => {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+            true
+        }
+    }
+}
+
+/// A history traversal that stayed in the document: `popstate` (with the entry's state) and, when only the fragment
+/// moved, `hashchange`.
+pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usize, old: &str, new: &str) {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let state = it.get_expando(&world::Tgt::Window, &format!("__hs:{entry}")).unwrap_or(V::Null);
+    it.set_expando(world::Tgt::Window, "%history_state", state.clone());
+    let pop = it.make_event("popstate", true, false, vec![("state".to_string(), state)]);
+    let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
+    let mut result = it.dispatch_event_world(world::Tgt::Window, &pop).map(|_| ());
+    if result.is_ok() && strip(old) == strip(new) && old != new {
+        let hc = it.make_event(
+            "hashchange",
+            false,
+            false,
+            vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))],
+        );
+        result = it.dispatch_event_world(world::Tgt::Window, &hc).map(|_| ());
+    }
+    if let Err(c) = result.and_then(|()| it.drain_jobs()) {
+        let m = failure_text(&mut it, c);
+        it.engine.report_script_error(page, m);
+    }
+}
+
+/// A window event raised by the engine (`focus`, `blur`): the page's script listeners run now.
+pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &str) {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let ev = it.make_event(name, false, false, vec![]);
+    ev.set_own("isTrusted", V::Bool(true));
+    if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
+        let m = failure_text(&mut it, c);
+        it.engine.report_script_error(page, m);
+    }
 }

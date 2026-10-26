@@ -568,7 +568,7 @@ pub(super) async fn execute(
 /// Store the response's `Set-Cookie` headers and `document.cookie` writes in the jar. Each
 /// `document.cookie` write is applied for the document that made it, which is not `url` when
 /// it was queued before this navigation.
-async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
+pub(super) async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
     let ctx = session.context_of(id);
     let writes = session.engine.lock().await.take_page_cookie_writes(id);
     let Some(context) = session.contexts.get_mut(&ctx) else {

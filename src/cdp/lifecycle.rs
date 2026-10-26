@@ -367,7 +367,7 @@ pub(super) async fn page_bring_to_front(session: &mut Session) -> Result<Value, 
 /// `Page.handleJavaScriptDialog`. The runtime is synchronous, so the page code that raised the
 /// dialog has already continued with the dismissed default; this acknowledges the open dialog
 /// and reports it closed, which is what a client's dialog handler waits for.
-pub(super) fn page_handle_dialog(
+pub(super) async fn page_handle_dialog(
     session: &mut Session,
     params: &Value,
 ) -> Result<Value, (i64, String)> {
@@ -392,12 +392,22 @@ pub(super) fn page_handle_dialog(
         "Page.javascriptDialogClosed",
         json!({"result": accept, "userInput": user_input}),
     );
+    // A dispatch that stopped at this dialog runs again with the answer.
+    let answered = if dialog.kind == "prompt" && accept { Some(user_input.clone()) } else { None };
+    let resumed = {
+        let mut engine = session.engine.lock().await;
+        crate::cdp::resume_dispatch(&mut engine, id, &dialog.kind, accept, answered)
+    };
+    if resumed {
+        flush_page_events(session, id).await;
+    }
     Ok(empty())
 }
 
 /// Announce what page code did since the last flush: console lines, uncaught exceptions,
 /// binding calls and dialogs. Call after anything that may have run page script.
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
+    pw::glue::run_deferred(session, id).await;
     push_env(session, id).await;
     // Once per document load (a new document or replaced content): the mixed-content audit of
     // the loaded document.

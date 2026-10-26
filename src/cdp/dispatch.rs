@@ -9,6 +9,36 @@ pub(super) async fn dispatch(
     method: &str,
     params: Value,
 ) -> Result<Value, (i64, String)> {
+    let page = target_id(session).ok();
+    if let Some(id) = page {
+        pw::glue::net_begin(session, id).await;
+    }
+    let mut out = dispatch_inner(session, method, params).await;
+    if let Some(id) = page {
+        pw::glue::net_end(session, id).await;
+    }
+    // A result with no exception carries no `exceptionDetails` at all, as in Chrome; a null there reads as a throw.
+    if let Ok(v) = out.as_mut() {
+        if let Some(o) = v.as_object_mut() {
+            if o.get("exceptionDetails").is_some_and(Value::is_null) {
+                o.remove("exceptionDetails");
+            }
+        }
+    }
+    out
+}
+
+async fn dispatch_inner(
+    session: &mut Session,
+    method: &str,
+    params: Value,
+) -> Result<Value, (i64, String)> {
+    // Timers and microtasks that came due while the client was away run before its next call looks at the page.
+    if !method.starts_with("Target.") && !method.starts_with("Browser.") && method != "Page.navigate" {
+        if let Ok(id) = target_id(session) {
+            pw::glue::run_deferred(session, id).await;
+        }
+    }
     match method {
         "webfold.getCapabilities" => Ok(caps::capability_report()),
         "webfold.getEmulation" => emulation_state(session),
@@ -63,7 +93,7 @@ pub(super) async fn dispatch(
         "Target.detachFromTarget" => target_detach(session, &params),
         "Target.activateTarget" => target_activate(session, &params).await,
         "Target.setAutoAttach" => set_auto_attach(session, &params).await,
-        "Target.getTargets" => target_get_targets(session).await,
+        "Target.getTargets" => target_get_targets(session, &params).await,
         "Target.getTargetInfo" => target_get_info(session, &params).await,
         "Target.createBrowserContext" => create_browser_context(session, &params),
         "Target.getBrowserContexts" => get_browser_contexts(session),
@@ -147,7 +177,7 @@ pub(super) async fn dispatch(
         "Page.removeScriptToEvaluateOnNewDocument" => page_remove_script(session, &params).await,
         "Page.setDocumentContent" => page_set_document_content(session, &params).await,
         "Page.bringToFront" => page_bring_to_front(session).await,
-        "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params),
+        "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params).await,
         "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,
         "Runtime.removeBinding" => runtime_remove_binding(session, &params).await,
@@ -262,9 +292,9 @@ pub(super) async fn dispatch(
 pub(super) fn browser_version() -> Value {
     json!({
         "protocolVersion": "1.3",
-        "product": "Chrome/145.0.0.0",
-        "revision": "@webfold",
-        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+        "product": "Chrome/150.0.7871.49",
+        "revision": "@7ab03afd1c9903523ed81ffbb459a307bcb8a0bf",
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
         "jsVersion": "14.0"
     })
 }

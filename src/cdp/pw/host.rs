@@ -45,6 +45,17 @@ const ELEMENT_METHODS: &[&str] = &[
     "setPointerCapture",
     "releasePointerCapture",
     "attachShadow",
+    "removeChild",
+    "replaceChild",
+    "append",
+    "prepend",
+    "before",
+    "after",
+    "replaceWith",
+    "insertAdjacentHTML",
+    "insertAdjacentElement",
+    "hasChildNodes",
+    "toggleAttribute",
 ];
 const DOCUMENT_METHODS: &[&str] = &[
     "getElementById",
@@ -60,6 +71,13 @@ const DOCUMENT_METHODS: &[&str] = &[
     "getRootNode",
     "addEventListener",
     "removeEventListener",
+    "dispatchEvent",
+    "createElement",
+    "createElementNS",
+    "createTextNode",
+    "createDocumentFragment",
+    "createComment",
+    "createEvent",
 ];
 const TEXT_METHODS: &[&str] = &["contains"];
 
@@ -113,7 +131,7 @@ const BLOCK_TAGS: &[&str] = &[
     "ul",
 ];
 
-fn camel_to_kebab(s: &str) -> String {
+pub(super) fn camel_to_kebab(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars() {
         if c.is_ascii_uppercase() {
@@ -441,6 +459,9 @@ impl Interp<'_> {
             Host::ModelContext => "[object ModelContext]".into(),
             Host::TextNode(_) => "[object Text]".into(),
             Host::Location => self.env.url.clone(),
+            Host::Storage(_) => "[object Storage]".into(),
+            Host::History => "[object History]".into(),
+            Host::Performance => "[object Performance]".into(),
             Host::Global(g) => format!("function {g}() {{ [native code] }}"),
             _ => "[object Object]".into(),
         }
@@ -474,12 +495,12 @@ impl Interp<'_> {
                 let cs = self.computed(*i);
                 if key == "getPropertyValue" || key == "length" {
                     return Ok(if key == "length" {
-                        V::Num(cs.iter().count() as f64)
+                        V::Num(crate::css::initial::complete(&cs).len() as f64)
                     } else {
                         V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
                     });
                 }
-                Ok(cs.get(&camel_to_kebab(key)).map_or_else(
+                Ok(crate::css::initial::value_of(&cs, &camel_to_kebab(key)).map_or_else(
                     || {
                         if key.chars().next().is_some_and(char::is_lowercase) {
                             V::str("")
@@ -487,7 +508,7 @@ impl Interp<'_> {
                             V::Undef
                         }
                     },
-                    V::str,
+                    |v| V::str(&v),
                 ))
             }
             Host::ClassList(i) => {
@@ -554,6 +575,14 @@ impl Interp<'_> {
                 ("Node", "DOCUMENT_FRAGMENT_NODE") => V::Num(11.0),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
+            Host::Storage(local) => self.storage_get(*local, this, key),
+            Host::History => self.history_get(this, key),
+            Host::Performance => Ok(match key {
+                "now" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
+                "timeOrigin" => V::Num(self.wall_ms() - self.w().now()),
+                "timing" | "navigation" => V::object(vec![]),
+                _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+            }),
             Host::Console
             | Host::Injected
             | Host::InjectedUtils
@@ -613,7 +642,11 @@ impl Interp<'_> {
                         .as_str(),
                 )
             }
-            "readyState" => V::str("complete"),
+            "readyState" => V::str(if self.engine.page_loading(self.env.page) { "loading" } else { "complete" }),
+            "cookie" => match self.engine.evaluate_once(self.env.page, "document.cookie") {
+                Ok(crate::substrate::Value::Str(c)) => V::str(&c),
+                _ => V::str(""),
+            },
             "URL" | "documentURI" | "baseURI" => V::str(&self.env.url),
             "location" => V::host(Host::Location),
             "defaultView" => V::host(Host::Window),
@@ -691,6 +724,7 @@ impl Interp<'_> {
             | "eval"
             | "now"
             | "setTimeout"
+            | "fetch"
             | "clearTimeout"
             | "requestAnimationFrame"
             | "cancelAnimationFrame"
@@ -704,6 +738,10 @@ impl Interp<'_> {
             | "blur" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             "performance" | "navigator" | "history" | "screen" => this.clone(),
             "innerHTML" => V::Undef,
+            name if self.global.lookup(name).is_some() => self.global.lookup(name).unwrap_or(V::Undef),
+            name if name.starts_with("on") && name.len() > 2 && !name.starts_with("__") => {
+                self.handler_property(&super::world::Tgt::Window, &name[2..])
+            }
             name if name.starts_with("__")
                 || name
                     .chars()
@@ -964,7 +1002,13 @@ impl Interp<'_> {
                 )
             }
             "scrollTop" | "scrollLeft" | "clientTop" | "clientLeft" => V::Num(0.0),
-            _ => method_or_undefined(this, key, ELEMENT_METHODS),
+            k if k.starts_with("on") && k.len() > 2 && ELEMENT_METHODS.iter().all(|m| *m != k) => {
+                self.handler_property(&super::world::Tgt::Element(i), &k[2..])
+            }
+            _ => match self.get_expando(&super::world::Tgt::Element(i), key) {
+                Some(v) => v,
+                None => method_or_undefined(this, key, ELEMENT_METHODS),
+            },
         })
     }
 
@@ -1048,21 +1092,40 @@ impl Interp<'_> {
         match h {
             Host::Element(i) => self.element_set(*i, key, v),
             Host::Window => {
+                if key.starts_with("on") && key.len() > 2 && !matches!(v, V::Str(_)) {
+                    self.set_handler_property(super::world::Tgt::Window, &key[2..], v);
+                    return Ok(());
+                }
+                self.global.declare(key, v.clone());
+                // primitives are also visible to the page's own evaluator (Playwright's init scripts read them there)
                 let lit = match &v {
-                    V::Str(s) => serde_json::to_string(&**s).unwrap_or_default(),
-                    V::Num(n) => num_to_string(*n),
-                    V::Bool(b) => b.to_string(),
-                    V::Null => "null".into(),
-                    _ => {
-                        return Err(Ctl::Unsupported(format!(
-                            "assigning a non-primitive to window.{key}"
-                        )))
-                    }
+                    V::Str(s) => serde_json::to_string(&**s).ok(),
+                    V::Num(n) => Some(num_to_string(*n)),
+                    V::Bool(b) => Some(b.to_string()),
+                    V::Null => Some("null".into()),
+                    _ => None,
                 };
-                self.engine
-                    .evaluate_once(self.env.page, &format!("window.{key} = {lit}"))
-                    .map(|_| ())
-                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))
+                if let Some(lit) = lit {
+                    let _ = self
+                        .engine
+                        .evaluate_once(self.env.page, &format!("window.{key} = {lit}"));
+                }
+                Ok(())
+            }
+            Host::Style(i) => self.style_set(*i, key, v),
+            Host::Storage(local) => self.storage_put(*local, key, v),
+            Host::Location => self.location_set(key, v),
+            Host::Document if key.starts_with("on") && key.len() > 2 => {
+                self.set_handler_property(super::world::Tgt::Document, &key[2..], v);
+                Ok(())
+            }
+            Host::Document if key == "cookie" => {
+                let s = self.to_str(&v)?;
+                let lit = serde_json::to_string(&s).unwrap_or_default();
+                let _ = self
+                    .engine
+                    .evaluate_once(self.env.page, &format!("document.cookie = {lit}"));
+                Ok(())
             }
             Host::Document if key == "title" => {
                 let t = self.to_str(&v)?;
@@ -1139,8 +1202,39 @@ impl Interp<'_> {
                 self.set_attr(i, attr, Some(s));
                 Ok(())
             }
+            "innerHTML" => {
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                self.set_inner_html_v(i, &s);
+                Ok(())
+            }
+            "outerHTML" => {
+                let s = self.to_str(&v)?;
+                self.set_outer_html_v(i, &s);
+                Ok(())
+            }
+            "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min" | "max" | "step"
+            | "pattern" | "autocomplete" | "role" | "accept" | "enctype" | "wrap" | "dir" | "slot" | "alt"
+            | "srcset" | "media" | "content" | "charset" | "colspan" | "rowspan" | "accesskey" => {
+                let s = self.to_str(&v)?;
+                let attr = if key == "htmlFor" { "for" } else { key };
+                self.set_attr(i, attr, Some(s));
+                Ok(())
+            }
+            "tabIndex" => {
+                let n = self.to_num(&v)?;
+                self.set_attr(i, "tabindex", Some(num_to_string(n)));
+                Ok(())
+            }
             "scrollTop" | "scrollLeft" => Ok(()),
-            other => Err(Ctl::Unsupported(format!("setting element.{other}"))),
+            k if k.starts_with("on") && k.len() > 2 => {
+                self.set_handler_property(super::world::Tgt::Element(i), &k[2..], v);
+                Ok(())
+            }
+            other => {
+                // an expando: kept on the page's side so a later read through another handle finds it
+                self.set_expando(super::world::Tgt::Element(i), other, v);
+                Ok(())
+            }
         }
     }
 }

@@ -128,7 +128,7 @@ pub(super) async fn route(
                 "Protocol-Version": v["protocolVersion"],
                 "User-Agent": v["userAgent"],
                 "V8-Version": v["jsVersion"],
-                "WebKit-Version": "537.36 (@webfold)",
+                "WebKit-Version": "537.36 (@7ab03afd1c9903523ed81ffbb459a307bcb8a0bf)",
                 "webSocketDebuggerUrl": format!("ws://{host}/devtools/browser/{browser_id}"),
             });
             respond(stream, "200 OK", "application/json; charset=UTF-8", &json_ok(body)).await;

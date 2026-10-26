@@ -1,0 +1,503 @@
+//! DOM mutation for interpreted scripts: creating, inserting, removing and cloning nodes, and the HTML setters.
+
+use super::eval::*;
+use super::host::arg;
+use super::value::*;
+use crate::dom::{ChildRef, Document};
+
+const FRAGMENT: &str = "#document-fragment";
+
+fn parent_of_node(d: &Document, c: ChildRef) -> Option<usize> {
+    match c {
+        ChildRef::Element(e) => d.elements.get(e).and_then(|x| x.node.parent),
+        ChildRef::Text(t) => d.nodes.get(t).and_then(|x| x.parent),
+    }
+}
+
+fn set_connected(d: &mut Document, c: ChildRef, connected: bool) {
+    match c {
+        ChildRef::Element(e) => {
+            let kids = d.elements.get(e).map(|x| x.node.children.clone()).unwrap_or_default();
+            if let Some(x) = d.elements.get_mut(e) {
+                x.node.connected = connected;
+                let id = x.attr("id").map(str::to_string);
+                if let Some(id) = id.filter(|i| !i.is_empty()) {
+                    if connected {
+                        d.id_map.put(id, e);
+                    } else if d.id_map.get(&id).copied() == Some(e) {
+                        d.id_map.remove(&id);
+                    }
+                }
+            }
+            for k in kids {
+                set_connected(d, k, connected);
+            }
+        }
+        ChildRef::Text(t) => {
+            if let Some(n) = d.nodes.get_mut(t) {
+                n.connected = connected;
+            }
+        }
+    }
+}
+
+fn is_attached(d: &Document, mut cur: usize) -> bool {
+    loop {
+        if d.document_element == Some(cur) {
+            return true;
+        }
+        match d.elements.get(cur).and_then(|e| e.node.parent) {
+            Some(p) => cur = p,
+            None => return false,
+        }
+    }
+}
+
+/// Take `c` out of its parent's child list.
+pub(super) fn detach(d: &mut Document, c: ChildRef) {
+    if let Some(p) = parent_of_node(d, c) {
+        if let Some(pe) = d.elements.get_mut(p) {
+            pe.node.children.retain(|x| *x != c);
+        }
+    }
+    match c {
+        ChildRef::Element(e) => {
+            if let Some(x) = d.elements.get_mut(e) {
+                x.node.parent = None;
+            }
+        }
+        ChildRef::Text(t) => {
+            if let Some(x) = d.nodes.get_mut(t) {
+                x.parent = None;
+            }
+        }
+    }
+    set_connected(d, c, false);
+}
+
+/// Insert `c` under `parent` at `index` (the end when `None`), moving it out of any former parent.
+pub(super) fn insert_at(d: &mut Document, parent: usize, index: Option<usize>, c: ChildRef) {
+    detach(d, c);
+    let Some(pe) = d.elements.get_mut(parent) else { return };
+    let at = index.unwrap_or(pe.node.children.len()).min(pe.node.children.len());
+    pe.node.children.insert(at, c);
+    match c {
+        ChildRef::Element(e) => {
+            if let Some(x) = d.elements.get_mut(e) {
+                x.node.parent = Some(parent);
+            }
+        }
+        ChildRef::Text(t) => {
+            if let Some(x) = d.nodes.get_mut(t) {
+                x.parent = Some(parent);
+            }
+        }
+    }
+    let attached = is_attached(d, parent);
+    set_connected(d, c, attached);
+}
+
+fn index_in(d: &Document, parent: usize, c: ChildRef) -> Option<usize> {
+    d.elements.get(parent)?.node.children.iter().position(|x| *x == c)
+}
+
+fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
+    match c {
+        ChildRef::Text(t) => {
+            let v = d.nodes.get(t).map(|n| n.node_value.clone()).unwrap_or_default();
+            let n = d.create_text_node(&v);
+            if let Some(x) = d.nodes.get_mut(n) {
+                x.connected = false;
+            }
+            ChildRef::Text(n)
+        }
+        ChildRef::Element(e) => {
+            let (tag, attrs, ns, kids) = {
+                let src = &d.elements[e];
+                (
+                    src.tag_name.clone(),
+                    src.attributes.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
+                    src.namespace_uri.clone(),
+                    src.node.children.clone(),
+                )
+            };
+            let n = d.create_element(&tag);
+            {
+                let el = &mut d.elements[n];
+                el.node.connected = false;
+                el.namespace_uri = ns;
+                for (k, v) in &attrs {
+                    el.set_attr(k, v);
+                }
+                el.parse_class_attr();
+            }
+            if deep {
+                for k in kids {
+                    let copy = clone_deep(d, k, true);
+                    let at = d.elements[n].node.children.len();
+                    insert_at(d, n, Some(at), copy);
+                }
+            }
+            ChildRef::Element(n)
+        }
+    }
+}
+
+impl Interp<'_> {
+    pub(super) fn child_ref_of(v: &V) -> Option<ChildRef> {
+        match v.host_kind()? {
+            Host::Element(e) => Some(ChildRef::Element(e)),
+            Host::TextNode(t) => Some(ChildRef::Text(t)),
+            _ => None,
+        }
+    }
+
+    pub(super) fn create_element_node(&mut self, tag: &str) -> V {
+        let tag = tag.to_ascii_lowercase();
+        let i = self
+            .mutate(|d| {
+                let i = d.create_element(&tag);
+                d.elements[i].node.connected = false;
+                i
+            })
+            .unwrap_or(0);
+        V::host(Host::Element(i))
+    }
+
+    pub(super) fn create_text_node_v(&mut self, text: &str) -> V {
+        let t = self
+            .mutate(|d| {
+                let t = d.create_text_node(text);
+                d.nodes[t].connected = false;
+                t
+            })
+            .unwrap_or(0);
+        V::host(Host::TextNode(t))
+    }
+
+    pub(super) fn create_fragment(&mut self) -> V {
+        let v = self.create_element_node(FRAGMENT);
+        v
+    }
+
+    fn is_fragment(&self, e: usize) -> bool {
+        self.tag(e) == FRAGMENT
+    }
+
+    fn hierarchy_check(&self, parent: usize, child: ChildRef) -> R<()> {
+        if let ChildRef::Element(c) = child {
+            let cyc = self
+                .with_doc(|d| {
+                    let mut cur = Some(parent);
+                    while let Some(p) = cur {
+                        if p == c {
+                            return true;
+                        }
+                        cur = d.elements.get(p).and_then(|e| e.node.parent);
+                    }
+                    false
+                })
+                .unwrap_or(false);
+            if cyc {
+                return throw(self, "HierarchyRequestError", "The new child element contains the parent.");
+            }
+        }
+        Ok(())
+    }
+
+    /// `parent.insertBefore(node, reference)`; `appendChild` is the `None` case.
+    pub(super) fn dom_insert(&mut self, parent: usize, node: &V, before: Option<&V>) -> R<V> {
+        let Some(child) = Self::child_ref_of(node) else {
+            return self.type_error("Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.");
+        };
+        self.hierarchy_check(parent, child)?;
+        let anchor = before.and_then(Self::child_ref_of);
+        if let ChildRef::Element(e) = child {
+            if self.is_fragment(e) {
+                let kids = self
+                    .with_doc(|d| d.elements.get(e).map(|x| x.node.children.clone()))
+                    .flatten()
+                    .unwrap_or_default();
+                for k in kids {
+                    self.insert_one(parent, k, anchor);
+                }
+                return Ok(node.clone());
+            }
+        }
+        self.insert_one(parent, child, anchor);
+        Ok(node.clone())
+    }
+
+    fn insert_one(&mut self, parent: usize, child: ChildRef, anchor: Option<ChildRef>) {
+        self.mutate(|d| {
+            // an anchor must be computed after the child leaves its old position
+            detach(d, child);
+            let at = anchor.and_then(|a| index_in(d, parent, a));
+            insert_at(d, parent, at, child);
+        });
+    }
+
+    pub(super) fn dom_remove_child(&mut self, parent: usize, node: &V) -> R<V> {
+        let Some(child) = Self::child_ref_of(node) else {
+            return self.type_error("Failed to execute 'removeChild' on 'Node': parameter 1 is not of type 'Node'.");
+        };
+        let is_child = self
+            .with_doc(|d| parent_of_node(d, child) == Some(parent))
+            .unwrap_or(false);
+        if !is_child {
+            return throw(self, "NotFoundError", "The node to be removed is not a child of this node.");
+        }
+        self.mutate(|d| detach(d, child));
+        Ok(node.clone())
+    }
+
+    pub(super) fn dom_remove_self(&mut self, node: &V) {
+        if let Some(c) = Self::child_ref_of(node) {
+            self.mutate(|d| detach(d, c));
+        }
+    }
+
+    pub(super) fn dom_replace_child(&mut self, parent: usize, new: &V, old: &V) -> R<V> {
+        let Some(old_ref) = Self::child_ref_of(old) else {
+            return self.type_error("Failed to execute 'replaceChild' on 'Node': parameter 2 is not of type 'Node'.");
+        };
+        let next = self
+            .with_doc(|d| {
+                let i = index_in(d, parent, old_ref)?;
+                d.elements.get(parent)?.node.children.get(i + 1).copied()
+            })
+            .flatten();
+        self.dom_remove_child(parent, old)?;
+        let anchor = next.map(|c| match c {
+            ChildRef::Element(e) => V::host(Host::Element(e)),
+            ChildRef::Text(t) => V::host(Host::TextNode(t)),
+        });
+        self.dom_insert(parent, new, anchor.as_ref())?;
+        Ok(old.clone())
+    }
+
+    pub(super) fn dom_clone(&mut self, node: &V, deep: bool) -> V {
+        let Some(c) = Self::child_ref_of(node) else { return V::Null };
+        match self.mutate(|d| clone_deep(d, c, deep)) {
+            Some(ChildRef::Element(e)) => V::host(Host::Element(e)),
+            Some(ChildRef::Text(t)) => V::host(Host::TextNode(t)),
+            None => V::Null,
+        }
+    }
+
+    /// `el.innerHTML = html`.
+    pub(super) fn set_inner_html_v(&mut self, i: usize, html: &str) {
+        let base = self.env.url.clone();
+        self.mutate(|d| {
+            let kids = d.elements.get(i).map(|e| e.node.children.clone()).unwrap_or_default();
+            for k in kids {
+                detach(d, k);
+            }
+            let before = crate::engine::append_html(d, i, html, &base);
+            let _ = before;
+            let attached = is_attached(d, i);
+            let now = d.elements.get(i).map(|e| e.node.children.clone()).unwrap_or_default();
+            for k in now {
+                set_connected(d, k, attached);
+            }
+        });
+    }
+
+    /// `el.outerHTML = html`.
+    pub(super) fn set_outer_html_v(&mut self, i: usize, html: &str) {
+        let base = self.env.url.clone();
+        self.mutate(|d| {
+            crate::engine::replace_with_html(d, i, html, &base);
+        });
+    }
+
+    /// `el.insertAdjacentHTML(position, html)`.
+    pub(super) fn insert_adjacent_html(&mut self, i: usize, position: &str, html: &str) -> R<()> {
+        let base = self.env.url.clone();
+        let pos = position.to_ascii_lowercase();
+        let parent = match pos.as_str() {
+            "beforebegin" | "afterend" => self.parent_of(i),
+            "afterbegin" | "beforeend" => Some(i),
+            _ => return throw(self, "SyntaxError", "The value provided is not one of 'beforebegin', 'afterbegin', 'beforeend', or 'afterend'."),
+        };
+        let Some(parent) = parent else { return Ok(()) };
+        self.mutate(|d| {
+            let before = crate::engine::append_html(d, parent, html, &base);
+            let tail = d.elements[parent].node.children.split_off(before);
+            let at = match pos.as_str() {
+                "afterbegin" => 0,
+                "beforebegin" => index_in(d, parent, ChildRef::Element(i)).unwrap_or(before),
+                "afterend" => index_in(d, parent, ChildRef::Element(i)).map_or(before, |x| x + 1),
+                _ => before,
+            };
+            let kids = &mut d.elements[parent].node.children;
+            let at = at.min(kids.len());
+            for (n, c) in tail.into_iter().enumerate() {
+                kids.insert(at + n, c);
+            }
+            let attached = is_attached(d, parent);
+            let all = d.elements[parent].node.children.clone();
+            for c in all {
+                set_connected(d, c, attached);
+            }
+        });
+        Ok(())
+    }
+
+    /// `append` / `prepend` / `before` / `after` / `replaceWith`: nodes or strings.
+    pub(super) fn dom_variadic(&mut self, i: usize, name: &str, args: &[V]) -> R<()> {
+        let mut nodes = Vec::new();
+        for a in args {
+            if Self::child_ref_of(a).is_some() {
+                nodes.push(a.clone());
+            } else {
+                let s = self.to_str(a)?;
+                nodes.push(self.create_text_node_v(&s));
+            }
+        }
+        let me = V::host(Host::Element(i));
+        match name {
+            "append" => {
+                for n in &nodes {
+                    self.dom_insert(i, n, None)?;
+                }
+            }
+            "prepend" => {
+                let first = self
+                    .with_doc(|d| d.elements.get(i).and_then(|e| e.node.children.first().copied()))
+                    .flatten();
+                let anchor = first.map(|c| match c {
+                    ChildRef::Element(e) => V::host(Host::Element(e)),
+                    ChildRef::Text(t) => V::host(Host::TextNode(t)),
+                });
+                for n in &nodes {
+                    self.dom_insert(i, n, anchor.as_ref())?;
+                }
+            }
+            "before" | "after" | "replaceWith" => {
+                let Some(p) = self.parent_of(i) else { return Ok(()) };
+                let anchor = if name == "before" {
+                    Some(me.clone())
+                } else {
+                    let sib = self.sibling(i, 1, false);
+                    if matches!(sib, V::Null) { None } else { Some(sib) }
+                };
+                for n in &nodes {
+                    self.dom_insert(p, n, anchor.as_ref())?;
+                }
+                if name == "replaceWith" {
+                    self.dom_remove_self(&me);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Methods of an element that change the tree. `None` when `name` is not one of them.
+    pub(super) fn element_dom_method(&mut self, i: usize, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let a0 = arg(args, 0);
+        Ok(Some(match name {
+            "appendChild" => self.dom_insert(i, &a0, None)?,
+            "insertBefore" => {
+                let r = arg(args, 1);
+                self.dom_insert(i, &a0, if r.is_nullish() { None } else { Some(&r) })?
+            }
+            "removeChild" => self.dom_remove_child(i, &a0)?,
+            "replaceChild" => self.dom_replace_child(i, &a0, &arg(args, 1))?,
+            "remove" => {
+                self.dom_remove_self(this);
+                V::Undef
+            }
+            "cloneNode" => self.dom_clone(this, a0.truthy()),
+            "append" | "prepend" | "before" | "after" | "replaceWith" => {
+                self.dom_variadic(i, name, args)?;
+                V::Undef
+            }
+            "insertAdjacentHTML" => {
+                let pos = self.to_str(&a0)?;
+                let html = self.to_str(&arg(args, 1))?;
+                self.insert_adjacent_html(i, &pos, &html)?;
+                V::Undef
+            }
+            "insertAdjacentElement" => {
+                let pos = self.to_str(&a0)?.to_ascii_lowercase();
+                let node = arg(args, 1);
+                match pos.as_str() {
+                    "beforebegin" => self.dom_variadic(i, "before", &[node.clone()])?,
+                    "afterend" => self.dom_variadic(i, "after", &[node.clone()])?,
+                    "afterbegin" => self.dom_variadic(i, "prepend", &[node.clone()])?,
+                    _ => self.dom_variadic(i, "append", &[node.clone()])?,
+                }
+                node
+            }
+            "hasChildNodes" => V::Bool(
+                self.with_doc(|d| d.elements.get(i).is_some_and(|e| !e.node.children.is_empty()))
+                    .unwrap_or(false),
+            ),
+            "toggleAttribute" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let has = self.attr(i, &n).is_some();
+                let want = args.get(1).map_or(!has, V::truthy);
+                self.set_attr(i, &n, if want { Some(String::new()) } else { None });
+                V::Bool(want)
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// Methods of `document` that make nodes.
+    pub(super) fn document_dom_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        let a0 = arg(args, 0);
+        Ok(Some(match name {
+            "createElement" | "createElementNS" => {
+                let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0 })?;
+                self.create_element_node(&tag)
+            }
+            "createTextNode" => {
+                let s = self.to_str(&a0)?;
+                self.create_text_node_v(&s)
+            }
+            "createDocumentFragment" => self.create_fragment(),
+            "createComment" => {
+                let s = self.to_str(&a0)?;
+                self.create_text_node_v(&s)
+            }
+            "createEvent" => self.make_event("", false, false, vec![]),
+            _ => return Ok(None),
+        }))
+    }
+
+    /// `el.style.prop = value`: rewrite the element's `style` attribute.
+    pub(super) fn style_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
+        let value = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+        if key == "cssText" {
+            self.set_attr(i, "style", Some(value));
+            return Ok(());
+        }
+        let prop = super::host::camel_to_kebab(key);
+        self.style_update(i, &prop, if value.is_empty() { None } else { Some(value) });
+        Ok(())
+    }
+
+    pub(super) fn style_update(&mut self, i: usize, prop: &str, value: Option<String>) {
+        let cur = self.attr(i, "style").unwrap_or_default();
+        let mut decls: Vec<(String, String)> = cur
+            .split(';')
+            .filter_map(|d| {
+                let (k, v) = d.split_once(':')?;
+                Some((k.trim().to_ascii_lowercase(), v.trim().to_string()))
+            })
+            .collect();
+        decls.retain(|(k, _)| k != prop);
+        if let Some(v) = value {
+            decls.push((prop.to_string(), v));
+        }
+        let text = decls
+            .iter()
+            .map(|(k, v)| format!("{k}: {v};"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        self.set_attr(i, "style", if text.is_empty() { None } else { Some(text) });
+    }
+}

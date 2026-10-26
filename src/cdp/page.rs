@@ -72,10 +72,13 @@ async fn load_document(
     };
     engine.set_download_attr(id, None);
     fetched?;
-    Ok((
+    let result = (
         engine.page_status(id).unwrap_or(0),
         engine.page_headers(id).unwrap_or_default(),
-    ))
+    );
+    drop(engine);
+    pw::glue::run_pending_scripts(session, id).await;
+    Ok(result)
 }
 
 fn navigate_response(
@@ -343,6 +346,22 @@ pub(super) async fn page_navigate_to_history_entry(
         .ok_or((-32602, "missing entryId".to_string()))? as usize;
     let id = target_id(session)?;
     let frame_id = id.to_string();
+    // A traversal between entries of one document (pushState, fragments) loads nothing.
+    let same = session.engine.lock().await.traverse_same_document(id, entry_id);
+    if let Some((old, new)) = same {
+        {
+            let mut engine = session.engine.lock().await;
+            crate::cdp::same_document_traversal(&mut engine, id, entry_id, &old, &new);
+        }
+        if session.delivery(id).page {
+            session.emit_event(
+                "Page.navigatedWithinDocument",
+                json!({"frameId": frame_id, "url": new}),
+            );
+        }
+        flush_page_events(session, id).await;
+        return Ok(json!({}));
+    }
     let _permit = session.acquire_navigation().await?;
     session.dismiss_open_dialog(id);
     let loader_id = session.begin_navigation(id);
@@ -356,9 +375,9 @@ pub(super) async fn page_navigate_to_history_entry(
     sync_init_scripts(session, id).await?;
     let (url, response_code, response_headers) = {
         let mut engine = session.engine.lock().await;
-        // Truncate the forward stack at the requested entry, then navigate. Without the
-        // truncate, `goto_async`'s `page_push_history` would append a duplicate entry.
-        engine.truncate_history_at(id, entry_id);
+        // Park the cursor on the requested entry (forward entries stay, as in a browser), so `goto_async`'s
+        // `page_push_history` sees the entry as current and appends nothing.
+        engine.set_history_cursor(id, entry_id);
         // If the fetch fails (DNS, TLS, offline), fall back to the local history-replay path
         // which only updates URL + cursor: Chromium commits the navigation synchronously.
         if engine.goto_history_entry(id, entry_id).await.is_err() {

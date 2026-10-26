@@ -41,6 +41,10 @@ pub(super) struct Interp<'a> {
     pub engine: &'a mut Engine,
     pub env: Env,
     pub global: ScopeRef,
+    /// The page's persistent world, lent for this run (returned to the page on drop).
+    pub world: Option<super::world::World>,
+    /// A `confirm`/`prompt` may stop this run to be replayed once the client answers (event dispatches only).
+    pub can_suspend: bool,
     steps: u64,
     depth: usize,
     /// Rich layout, computed on first use and dropped when the document changes.
@@ -72,7 +76,7 @@ impl Scope {
         self.vars.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
-    fn lookup(&self, name: &str) -> Option<V> {
+    pub(super) fn lookup(&self, name: &str) -> Option<V> {
         if let Some(v) = self.vars.borrow().get(name) {
             return Some(v.clone());
         }
@@ -97,11 +101,17 @@ pub(super) fn throw<T>(interp: &Interp<'_>, name: &str, msg: &str) -> R<T> {
 
 impl<'a> Interp<'a> {
     pub(super) fn new(engine: &'a mut Engine, env: Env) -> Self {
-        let global = Scope::new(None);
+        let world = engine
+            .take_world(env.page)
+            .map(|b| *b.0)
+            .unwrap_or_else(super::world::World::new);
+        let global = world.global.clone();
         Interp {
             engine,
             env,
             global,
+            world: Some(world),
+            can_suspend: false,
             steps: 0,
             depth: 0,
             layout: None,
@@ -480,6 +490,14 @@ impl<'a> Interp<'a> {
         }
         let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
         self.depth -= 1;
+        if def.is_async {
+            // an async function reports its outcome through a promise
+            return match r {
+                Ok(v) => Ok(self.promise_resolved(v)),
+                Err(Ctl::Throw(e)) => Ok(self.promise_rejected(e)),
+                Err(other) => Err(other),
+            };
+        }
         r
     }
 
@@ -528,8 +546,8 @@ impl<'a> Interp<'a> {
             let items = self.yield_stack.pop().unwrap_or_default();
             ran?;
             return Ok(V::object(vec![
-                ("__gen_items", V::array(items)),
-                ("__gen_pos", V::Num(0.0)),
+                ("%gen_items", V::array(items)),
+                ("%gen_pos", V::Num(0.0)),
             ]));
         }
         match &def.body {
@@ -679,7 +697,7 @@ impl<'a> Interp<'a> {
             }
             Expr::Await(x) => {
                 let v = self.eval(x, scope)?;
-                self.settle_r(v)
+                self.await_value(v)
             }
             Expr::Yield(arg, delegate) => {
                 let v = match arg {
@@ -700,21 +718,19 @@ impl<'a> Interp<'a> {
         }
     }
 
-    /// Await `v`: a rejected promise throws; one that is still pending can never settle because
-    /// the interpreter has no event loop.
-    pub(super) fn settle_r(&self, v: V) -> R {
-        if let V::Obj(o) = &v {
-            if let Kind::Promise(inner) = &*o.kind.borrow() {
-                return match v.own("__state") {
-                    Some(V::Str(st)) if &*st == "pending" => Err(Ctl::Unsupported(
-                        "a promise that never settles synchronously (the interpreter has no event loop)".into(),
-                    )),
-                    Some(V::Str(st)) if &*st == "rejected" => Err(Ctl::Throw(inner.clone())),
-                    _ => Ok(inner.clone()),
-                };
-            }
+    /// The value of `v` at the end of a run: a promise is unwrapped once its microtasks have run; a rejected one
+    /// throws, one that cannot settle is out of this interpreter's reach.
+    pub(super) fn settle_r(&mut self, v: V) -> R {
+        if Self::promise_state(&v).is_none() {
+            return Ok(v);
         }
-        Ok(v)
+        self.drain_jobs()?;
+        match Self::promise_state(&v) {
+            Some("pending") => Err(Ctl::Unsupported(
+                "a promise that is still pending when the call returns".into(),
+            )),
+            _ => self.await_value(v),
+        }
     }
 
     /// Promises are always settled in this synchronous interpreter.
@@ -1097,6 +1113,15 @@ impl<'a> Interp<'a> {
                 }
             }
             _ => self.type_error("value is not iterable"),
+        }
+    }
+}
+
+impl Drop for Interp<'_> {
+    fn drop(&mut self) {
+        if let Some(world) = self.world.take() {
+            self.engine
+                .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));
         }
     }
 }

@@ -228,7 +228,7 @@ pub(super) async fn runtime_run_script(session: &mut Session, params: &Value) ->
 
 pub(super) async fn runtime_global_lexical_scope_names(session: &mut Session) -> R {
     let id = target_id(session)?;
-    let mut names: Vec<String> = session.page_state(id).eval_globals.iter().map(|(k, _)| k.clone()).collect();
+    let mut names: Vec<String> = session.engine.lock().await.world_global_names(id);
     names.sort();
     Ok(json!({"names": names}))
 }

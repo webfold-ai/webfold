@@ -557,6 +557,7 @@ impl Parser {
             body,
             arrow: false,
             generator,
+            is_async,
             source,
         }))
     }
@@ -597,6 +598,7 @@ impl Parser {
         } else {
             Body::Expr(self.assignment()?)
         };
+        let is_async = matches!(&self.toks[first].tok, Tok::Ident(k) if k == "async");
         let source = self.source_from(first);
         Ok(Expr::Func(Rc::new(FuncDef {
             name: None,
@@ -605,6 +607,7 @@ impl Parser {
             body,
             arrow: true,
             generator: false,
+            is_async,
             source,
         })))
     }
@@ -1021,6 +1024,7 @@ impl Parser {
                             body,
                             arrow: false,
                             generator: false,
+                            is_async: false,
                             source,
                         })),
                     ));

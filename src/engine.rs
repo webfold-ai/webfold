@@ -61,6 +61,10 @@ pub struct Engine {
     /// document loads the entry for its own origin, so two origins never see each other's keys and a page opened later sees
     /// what an earlier one stored.
     origin_storage: HashMap<String, HashMap<String, String>>, // LOOP-EXEMPT: get/insert by origin
+    /// What the CDP connection lends page script for its sub-requests during one call.
+    net: Option<crate::cdp::NetCtx>,
+    /// Set on the engine a CDP server owns: pages hand their scripts and callbacks to the server's interpreter.
+    defer: bool,
 }
 
 /// `localStorage` of every origin: origin → key → value.
@@ -78,6 +82,8 @@ impl Engine {
             bot_identity: None,
             capture_downloads: false,
             origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
+            net: None,
+            defer: false,
         }
     }
 
@@ -162,6 +168,12 @@ impl Engine {
                 "<!doctype html><html><head></head><body></body></html>",
                 url,
             )),
+            history_same: Vec::new(),
+            defer: self.defer,
+            nav_request: None,
+            last_dispatch_allowed: true,
+            world: None,
+            pending_scripts: Vec::new(),
             js_cache: hashtrinity::Table::new(),
             cone_stats: None,
             stealth: self.stealth.clone(),
@@ -432,6 +444,8 @@ impl Engine {
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
             page.hooks.reset_document();
+            page.world = None;
+            page.pending_scripts.clear();
             page.hooks.set_response_body(&html);
 
             // Build DOM tree.
@@ -468,17 +482,7 @@ impl Engine {
             self.run_init_scripts(page_id)?;
             scripts
         };
-        if let Some(p) = self.pages.get_mut(&page_id) {
-            p.loading = true;
-        }
-        for script in &scripts {
-            if let Err(e) = self.evaluate_once(page_id, script) {
-                self.note_script_error(page_id, e);
-            }
-        }
-        if let Some(p) = self.pages.get_mut(&page_id) {
-            p.loading = false;
-        }
+        self.schedule_scripts(page_id, &scripts);
 
         // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
         let rendered_html = if !scripts.is_empty() {
@@ -629,6 +633,121 @@ impl Engine {
             return Ok(result);
         }
         eval_arrow_value(page, &mut scope, &mut next, &body)
+    }
+
+    /// The CDP server runs this engine's page scripts in its own interpreter.
+    pub fn set_defer_callbacks(&mut self, on: bool) {
+        self.defer = on;
+        for p in self.pages.values_mut() {
+            p.defer = on;
+        }
+    }
+
+    pub(crate) fn set_net_ctx(&mut self, ctx: Option<crate::cdp::NetCtx>) {
+        self.net = ctx;
+    }
+
+    pub(crate) fn take_net_ctx(&mut self) -> Option<crate::cdp::NetCtx> {
+        self.net.take()
+    }
+
+    /// Perform a request for page script; `Err` when the connection lent no network context.
+    pub(crate) fn net_fetch(&mut self, req: &crate::cdp::SubReq) -> Result<crate::cdp::Fetched, String> {
+        match self.net.as_mut() {
+            Some(ctx) => ctx.fetch(req),
+            None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
+        }
+    }
+
+    /// `history.pushState` and fragment changes: a new entry in the same document.
+    pub(crate) fn push_same_document_entry(&mut self, page_id: u64, url: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            let keep = p.history_index.saturating_add(1);
+            p.history.truncate(keep);
+            p.history_same.truncate(keep);
+            p.history_same.resize(p.history.len(), false);
+            p.history.push(url.to_string());
+            p.history_same.push(true);
+            p.history_index = p.history.len() - 1;
+            p.url = url.to_string();
+            p.origin = crate::syscall::url_to_origin(url);
+        }
+    }
+
+    /// Move the history cursor to `entry` without loading anything (the caller loads the document).
+    pub(crate) fn set_history_cursor(&mut self, page_id: u64, entry: usize) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if entry < p.history.len() {
+                p.history_index = entry;
+            }
+        }
+    }
+
+    /// Traverse to `entry` if every step to it stays in one document; returns the URLs before and after.
+    pub(crate) fn traverse_same_document(&mut self, page_id: u64, entry: usize) -> Option<(String, String)> {
+        let p = self.pages.get_mut(&page_id)?;
+        if entry >= p.history.len() || entry == p.history_index {
+            return None;
+        }
+        p.history_same.resize(p.history.len(), false);
+        let (lo, hi) = if entry < p.history_index { (entry + 1, p.history_index) } else { (p.history_index + 1, entry) };
+        if !(lo..=hi).all(|i| p.history_same[i]) {
+            return None;
+        }
+        let old = p.url.clone();
+        p.history_index = entry;
+        p.url = p.history[entry].clone();
+        p.origin = crate::syscall::url_to_origin(&p.url);
+        Some((old, p.url.clone()))
+    }
+
+    pub(crate) fn history_position(&self, page_id: u64) -> (usize, usize) {
+        self.pages.get(&page_id).map_or((0, 1), |p| (p.history_index, p.history.len().max(1)))
+    }
+
+    pub(crate) fn history_len(&self, page_id: u64) -> usize {
+        self.pages.get(&page_id).map_or(1, |p| p.history.len().max(1))
+    }
+
+    /// `history.replaceState` / `location.replace` within the document: the current entry now names `url`.
+    pub(crate) fn replace_history_entry(&mut self, page_id: u64, url: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            let at = p.history_index.min(p.history.len().saturating_sub(1));
+            if p.history.is_empty() {
+                p.history.push(url.to_string());
+            } else {
+                p.history[at] = url.to_string();
+            }
+            p.url = url.to_string();
+            p.origin = crate::syscall::url_to_origin(url);
+        }
+    }
+
+    /// A page script asked to load `url`; the CDP server performs it once the script's call returns.
+    pub(crate) fn request_navigation(&mut self, page_id: u64, url: &str, replace: bool) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::Url(url.to_string(), replace));
+        }
+    }
+
+    pub(crate) fn request_history_navigation(&mut self, page_id: u64, delta: i64) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::History(delta));
+        }
+    }
+
+    pub(crate) fn take_navigation_request(&mut self, page_id: u64) -> Option<NavRequest> {
+        self.pages.get_mut(&page_id)?.nav_request.take()
+    }
+
+    pub(crate) fn page_loading(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| p.loading)
+    }
+
+    /// Run the timers and events that have come due on `page_id` (what `evaluate_async` does after each script).
+    pub(crate) fn drain_page_runtime(&mut self, page_id: u64) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        drain_runtime(page)
     }
 
     pub(crate) fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
@@ -1550,7 +1669,7 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
 /// substrate intentionally has no stringly DOM shortcut: fragments are parsed
 /// into the same `Document` graph used by navigation, then cloned under the
 /// target node so subsequent selector extraction sees the post-click state.
-fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) {
+pub(crate) fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) {
     let parsed = build_dom_tree(html, base_url);
     if let Some(target) = doc.elements.get_mut(parent) {
         target.node.children.clear();
@@ -1565,6 +1684,31 @@ fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str)
     for root in roots {
         clone_fragment_element(doc, &parsed, root, parent);
     }
+}
+
+/// Append the nodes `html` parses to under `parent`, text included; returns how many children `parent` had before.
+pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) -> usize {
+    let wrapped = format!("<div id=\"__wf_frag\">{html}</div>");
+    let parsed = build_dom_tree(&wrapped, base_url);
+    let before = doc.elements.get(parent).map_or(0, |e| e.node.children.len());
+    let Some(root) = parsed.elements.iter().position(|e| e.attr("id") == Some("__wf_frag")) else {
+        return before;
+    };
+    for k in parsed.elements[root].node.children.clone() {
+        match k {
+            ChildRef::Element(c) => {
+                clone_fragment_element(doc, &parsed, c, parent);
+            }
+            ChildRef::Text(t) => {
+                if let Some(n) = parsed.nodes.get(t) {
+                    let text = format!("{}{}{}", n.ws_lead, n.node_value, n.ws_trail);
+                    let idx = doc.create_text_node(&text);
+                    doc.append_text_child(parent, idx);
+                }
+            }
+        }
+    }
+    before
 }
 
 /// Replace element `idx` with the elements `html` parses to, in place (`DOM.setOuterHTML`). `false` when `idx` has no parent.
@@ -1601,7 +1745,7 @@ pub(crate) fn replace_with_html(doc: &mut Document, idx: usize, html: &str, base
     true
 }
 
-fn clone_fragment_element(
+pub(crate) fn clone_fragment_element(
     dst: &mut Document,
     src: &Document,
     src_idx: usize,
@@ -1622,7 +1766,7 @@ fn clone_fragment_element(
             }
             ChildRef::Text(text_idx) => {
                 if let Some(text) = src.nodes.get(text_idx) {
-                    let idx = dst.create_text_node(&text.node_value);
+                    let idx = dst.create_text_node(&format!("{}{}{}", text.ws_lead, text.node_value, text.ws_trail));
                     dst.append_text_child(new_idx, idx);
                 }
             }
@@ -1938,6 +2082,8 @@ fn page_push_history(page: &mut Page, url: &str) {
     page.history.truncate(keep);
     page.history.push(url.to_string());
     page.history_index = page.history.len().saturating_sub(1);
+    page.history_same.truncate(keep);
+    page.history_same.resize(page.history.len(), false);
 }
 
 fn page_replace_history(page: &mut Page, url: &str) {
@@ -2464,7 +2610,9 @@ fn run_page_event(page: &mut Page, ev: PageEvent) -> Result<(), String> {
     if page.hooks.scripts_disabled() {
         return Ok(());
     }
-    run_inline_event(page, &ev.target, &ev.event)?;
+    if !page.defer {
+        run_inline_event(page, &ev.target, &ev.event)?;
+    }
     if let Some(rotor) = page
         .event_rotors
         .get(&event_key(&ev.target, &ev.event))
@@ -2943,6 +3091,16 @@ struct Page {
     system: System,
     document: Option<Document>,
     /// Cache of lifted JS → Term (B Map: script hash → Term)
+    /// Per history entry: created by `history.pushState` / a fragment change, so the same document as the entry before.
+    history_same: Vec<bool>,
+    nav_request: Option<NavRequest>,
+    /// The CDP server's interpreter runs this page's inline `on<event>` attributes.
+    defer: bool,
+    last_dispatch_allowed: bool,
+    /// The page's persistent script world (see `cdp::pw::world`).
+    world: Option<crate::cdp::WorldBox>,
+    /// Scripts of the loaded document the CDP server will run in its interpreter.
+    pending_scripts: Vec<String>,
     js_cache: hashtrinity::Table<u64, Term>,
     /// Last spectral fold stats
     cone_stats: Option<crate::fold::ConeSpectrum>,
@@ -3003,6 +3161,13 @@ struct PropertyDescriptor {
     value: Option<String>,
     /// `writable: false` flag — if false, writes via `dom_set` are rejected.
     writable: bool,
+}
+
+/// A navigation a page script asked for.
+#[derive(Clone, Debug)]
+pub(crate) enum NavRequest {
+    Url(String, bool),
+    History(i64),
 }
 
 struct PageEvent {

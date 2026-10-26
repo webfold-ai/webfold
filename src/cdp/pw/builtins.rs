@@ -27,10 +27,17 @@ pub(super) const GLOBALS: &[&str] = &[
     "XMLSerializer",
     "Event",
     "CustomEvent",
+    "KeyboardEvent",
+    "MouseEvent",
+    "MessageEvent",
+    "InputEvent",
+    "FocusEvent",
+    "PointerEvent",
     "parseInt",
     "parseFloat",
     "isNaN",
     "isFinite",
+    "eval",
     "getComputedStyle",
     "Element",
     "HTMLElement",
@@ -56,6 +63,13 @@ pub(super) const GLOBALS: &[&str] = &[
     "HTMLFormElement",
     "HTMLImageElement",
     "IntersectionObserver",
+    "URLSearchParams",
+    "Headers",
+    "Response",
+    "Request",
+    "FormData",
+    "AbortController",
+    "XMLHttpRequest",
 ];
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
@@ -132,6 +146,60 @@ const METHODS: &[&str] = &[
     "valueOf",
     "toJSON",
     "toLowerCase",
+    "text",
+    "json",
+    "clone",
+    "arrayBuffer",
+    "blob",
+    "open",
+    "send",
+    "setRequestHeader",
+    "getResponseHeader",
+    "getAllResponseHeaders",
+    "overrideMimeType",
+    "abort",
+    "getSetCookie",
+    "addEventListener",
+    "removeEventListener",
+    "getTime",
+    "getFullYear",
+    "getMonth",
+    "getDate",
+    "getDay",
+    "getHours",
+    "getMinutes",
+    "getSeconds",
+    "getMilliseconds",
+    "getUTCFullYear",
+    "getUTCMonth",
+    "getUTCDate",
+    "getUTCDay",
+    "getUTCHours",
+    "getUTCMinutes",
+    "getUTCSeconds",
+    "getUTCMilliseconds",
+    "getTimezoneOffset",
+    "toISOString",
+    "toDateString",
+    "toTimeString",
+    "toUTCString",
+    "toLocaleDateString",
+    "toLocaleTimeString",
+    "toLocaleString",
+    "setTime",
+    "setFullYear",
+    "setMonth",
+    "setDate",
+    "setHours",
+    "setMinutes",
+    "setSeconds",
+    "setMilliseconds",
+    "getAll",
+    "append",
+    "preventDefault",
+    "stopPropagation",
+    "stopImmediatePropagation",
+    "composedPath",
 ];
 
 /// Longest array the interpreter will build or resize to (elements). Larger requests are a
@@ -189,7 +257,11 @@ impl Interp<'_> {
             "console" => V::host(Host::Console),
             "location" => V::host(Host::Location),
             "navigator" => V::host(Host::Navigator),
-            "performance" | "history" | "screen" => V::host(Host::Window),
+            "performance" => V::host(Host::Performance),
+            "history" => V::host(Host::History),
+            "screen" => V::host(Host::Window),
+            "localStorage" => V::host(Host::Storage(true)),
+            "sessionStorage" => V::host(Host::Storage(false)),
             _ => match GLOBALS.iter().find(|g| **g == n) {
                 Some(g) => V::host(Host::Global(g)),
                 None => {
@@ -220,15 +292,22 @@ impl Interp<'_> {
                             | "cancelAnimationFrame"
                             | "requestIdleCallback"
                             | "queueMicrotask"
+                            | "alert"
+                            | "confirm"
+                            | "prompt"
                             | "fetch"
-                            | "XMLHttpRequest"
-                            | "MutationObserver"
+                    ) {
+                        return Ok(V::Obj(Obj::new(Kind::Bound(w, Rc::from(n)))));
+                    }
+                    if matches!(
+                        n,
+                        "MutationObserver"
                             | "ResizeObserver"
                             | "WebSocket"
                             | "Worker"
                     ) {
                         return Err(Ctl::Unsupported(format!(
-                            "{n}: timers, observers and network are not available to interpreted functions"
+                            "{n}: observers and network are not available to interpreted functions"
                         )));
                     }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
@@ -349,33 +428,41 @@ impl Interp<'_> {
                 self.make_regex(&src, &flags)
             }
             "XMLSerializer" => Ok(V::host(Host::Global("XMLSerializer"))),
-            "IntersectionObserver" => Ok(V::object(vec![("__io_cb", arg(&args, 0))])),
+            "IntersectionObserver" => Ok(V::object(vec![("%io_cb", arg(&args, 0))])),
             "Promise" => {
-                let p = V::Obj(Obj::new(Kind::Promise(V::Undef)));
-                p.set_own("__state", V::str("pending"));
-                let resolve = V::Obj(Obj::new(Kind::Bound(p.clone(), Rc::from("__resolve"))));
-                let reject = V::Obj(Obj::new(Kind::Bound(p.clone(), Rc::from("__reject"))));
                 let executor = arg(&args, 0);
-                if let Err(Ctl::Throw(e)) = self.call(&executor, V::Undef, vec![resolve, reject]) {
-                    *match &p {
-                        V::Obj(o) => o.kind.borrow_mut(),
-                        _ => return Ok(p),
-                    } = Kind::Promise(e);
-                    p.set_own("__state", V::str("rejected"));
-                }
-                Ok(p)
+                self.construct_promise(&executor)
             }
-            "Event" | "CustomEvent" => {
+            "Date" => self.construct_date(&args),
+            "Headers" => {
+                let pairs = self.headers_from_init(&arg(&args, 0))?;
+                Ok(self.make_headers(&pairs))
+            }
+            "Response" => self.construct_response(&args),
+            "Request" => self.construct_request(&args),
+            "FormData" => self.construct_formdata(&arg(&args, 0)),
+            "AbortController" => Ok(self.construct_abort_controller()),
+            "XMLHttpRequest" => Ok(self.construct_xhr()),
+            "URL" => self.construct_url(&args),
+            "URLSearchParams" => self.construct_usp(&arg(&args, 0)),
+            "Event" | "CustomEvent" | "KeyboardEvent" | "MouseEvent" | "MessageEvent" | "InputEvent"
+            | "FocusEvent" | "PointerEvent" => {
                 let ty = self.to_str(&arg(&args, 0))?;
                 let init = arg(&args, 1);
                 let flag = |k: &str| init.own(k).is_some_and(|v| v.truthy());
-                let e = V::object(vec![
-                    ("type", V::str(&ty)),
-                    ("bubbles", V::Bool(flag("bubbles"))),
-                    ("cancelable", V::Bool(flag("cancelable"))),
-                    ("composed", V::Bool(flag("composed"))),
-                    ("detail", init.own("detail").unwrap_or(V::Null)),
-                ]);
+                let mut extra: Vec<(String, V)> = Vec::new();
+                if matches!(init, V::Obj(_)) {
+                    for (k, v) in self.own_entries(&init) {
+                        if !matches!(k.as_str(), "bubbles" | "cancelable" | "composed") {
+                            extra.push((k, v));
+                        }
+                    }
+                }
+                if name == "CustomEvent" && !extra.iter().any(|(k, _)| k == "detail") {
+                    extra.push(("detail".into(), V::Null));
+                }
+                let e = self.make_event(&ty, flag("bubbles"), flag("cancelable"), extra);
+                e.set_own("composed", V::Bool(flag("composed")));
                 Ok(e)
             }
             other => Err(Ctl::Unsupported(format!("new {other}(...)"))),
@@ -411,6 +498,19 @@ impl Interp<'_> {
             }
             "isNaN" => Ok(V::Bool(self.to_num(&a)?.is_nan())),
             "isFinite" => Ok(V::Bool(self.to_num(&a)?.is_finite())),
+            // Indirect eval: a non-string argument is returned as is; a string runs in the global scope.
+            "eval" => {
+                let V::Str(_) = &a else { return Ok(a) };
+                let src = self.to_str(&a)?;
+                let scope = self.global.clone();
+                match super::parse::parse_expression(&src) {
+                    Ok(expr) => self.eval(&expr, &scope),
+                    Err(_) => match super::parse::parse_program(&src) {
+                        Ok(program) => self.run_script(&program, &scope),
+                        Err(e) => super::eval::throw(self, "SyntaxError", &e.to_string()),
+                    },
+                }
+            }
             "Error" | "TypeError" | "RangeError" | "SyntaxError" => self.construct(
                 &V::host(Host::Global(
                     GLOBALS
@@ -426,6 +526,7 @@ impl Interp<'_> {
                 None => self.type_error("getComputedStyle needs an element"),
             },
             "Symbol" => Ok(V::str("Symbol()")),
+            "Date" => Ok(self.date_string_now()),
             other => Err(Ctl::Unsupported(format!("call to {other}(...)"))),
         }
     }
@@ -489,16 +590,16 @@ impl Interp<'_> {
                 }
                 // generators and pollers are plain data (so they survive in the handle
                 // registry); their methods hang off marker properties
-                if obj.own("__gen_items").is_some() && key == "next" {
+                if obj.own("%gen_items").is_some() && key == "next" {
                     return Ok(V::Obj(Obj::new(Kind::Bound(
                         obj.clone(),
-                        Rc::from("__gen_next"),
+                        Rc::from("%gen_next"),
                     ))));
                 }
-                if obj.own("__poller").is_some() && matches!(key, "start" | "stop" | "result") {
+                if obj.own("%poller").is_some() && matches!(key, "start" | "stop" | "result") {
                     return Ok(V::Obj(Obj::new(Kind::Bound(
                         obj.clone(),
-                        Rc::from(format!("__poller_{key}")),
+                        Rc::from(format!("%poller_{key}")),
                     ))));
                 }
                 Ok(Self::bound_if_method(obj, key))
@@ -596,87 +697,48 @@ impl Interp<'_> {
                     K::Map => self.map_method(this, name, args),
                     K::Regex(re, flags) => self.regex_method(&re, &flags, name, args),
                     K::Host(h) => self.host_method(&h, this, name, args),
-                    K::Promise(inner) => {
-                        let state = match this.own("__state") {
-                            Some(V::Str(st)) => st.to_string(),
-                            _ => "resolved".to_string(),
-                        };
-                        let settle_with = |v: V, st: &str| {
-                            if let V::Obj(o) = this {
-                                *o.kind.borrow_mut() = Kind::Promise(v);
-                            }
-                            this.set_own("__state", V::str(st));
-                        };
-                        match name {
-                            "__resolve" => {
-                                if state == "pending" {
-                                    settle_with(arg(args, 0), "resolved");
-                                }
-                                Ok(Some(V::Undef))
-                            }
-                            "__reject" => {
-                                if state == "pending" {
-                                    settle_with(arg(args, 0), "rejected");
-                                }
-                                Ok(Some(V::Undef))
-                            }
-                            "then" | "catch" => {
-                                let (on_ok, on_err) = if name == "then" {
-                                    (arg(args, 0), arg(args, 1))
-                                } else {
-                                    (V::Undef, arg(args, 0))
-                                };
-                                let out = match (
-                                    state.as_str(),
-                                    on_ok.is_function(),
-                                    on_err.is_function(),
-                                ) {
-                                    ("resolved", true, _) => {
-                                        self.call(&on_ok, V::Undef, vec![inner])?
-                                    }
-                                    ("rejected", _, true) => {
-                                        self.call(&on_err, V::Undef, vec![inner])?
-                                    }
-                                    _ => return Ok(Some(this.clone())),
-                                };
-                                Ok(Some(V::Obj(Obj::new(Kind::Promise(out)))))
-                            }
-                            "finally" => {
-                                if let Some(f) = args.first().filter(|f| f.is_function()) {
-                                    self.call(f, V::Undef, vec![])?;
-                                }
-                                Ok(Some(this.clone()))
-                            }
-                            _ => Ok(None),
-                        }
+                    K::Promise(_) => self.promise_method(this, name, args),
+                    K::Plain if this.own("%evt").is_some() && self.event_method(this, name).is_some() => {
+                        Ok(Some(V::Undef))
                     }
-                    K::Plain if this.own("__io_cb").is_some() => match name {
+                    K::Plain if name.starts_with("%comb_") => self.combinator_step(this, name, args),
+                    K::Plain if this.own("%date").is_some() => self.date_method(this, name, args),
+                    K::Plain if this.own("%hdrs").is_some() => self.headers_method(this, name, args),
+                    K::Plain if this.own("%fd").is_some() => self.formdata_method(this, name, args),
+                    K::Plain if this.own("%resp").is_some() => self.response_method(this, name),
+                    K::Plain if this.own("%xhr").is_some() => self.xhr_method(this, name, args),
+                    K::Plain if this.own("%abort_ctl").is_some() => self.abort_method(this, name),
+                    K::Plain if this.own("%usp").is_some() => self.usp_method(this, name, args),
+                    K::Plain if this.own("%url").is_some() && matches!(name, "toString" | "toJSON") => {
+                        self.url_method(this, name)
+                    }
+                    K::Plain if this.own("%io_cb").is_some() => match name {
                         "observe" => {
                             let target = arg(args, 0);
                             let entry = self.intersection_entry(&target);
-                            let cb = this.own("__io_cb").unwrap_or(V::Undef);
+                            let cb = this.own("%io_cb").unwrap_or(V::Undef);
                             self.call(&cb, V::Undef, vec![V::array(vec![entry]), this.clone()])?;
                             Ok(Some(V::Undef))
                         }
                         "disconnect" | "unobserve" => Ok(Some(V::Undef)),
                         _ => Ok(None),
                     },
-                    K::Plain if name == "next" && this.own("__gen_items").is_some() => {
-                        self.builtin_method(this, "__gen_next", args)
+                    K::Plain if name == "next" && this.own("%gen_items").is_some() => {
+                        self.builtin_method(this, "%gen_next", args)
                     }
                     K::Plain
                         if matches!(name, "start" | "stop" | "result")
-                            && this.own("__poller").is_some() =>
+                            && this.own("%poller").is_some() =>
                     {
-                        self.poller_method(this, &format!("__poller_{name}"))
+                        self.poller_method(this, &format!("%poller_{name}"))
                     }
-                    K::Plain if name.starts_with("__poller_") => self.poller_method(this, name),
-                    K::Plain if name == "__gen_next" => {
+                    K::Plain if name.starts_with("%poller_") => self.poller_method(this, name),
+                    K::Plain if name == "%gen_next" => {
                         let items = this
-                            .own("__gen_items")
+                            .own("%gen_items")
                             .and_then(|i| i.array_items())
                             .unwrap_or_default();
-                        let pos = match this.own("__gen_pos") {
+                        let pos = match this.own("%gen_pos") {
                             Some(V::Num(n)) => n as usize,
                             _ => 0,
                         };
@@ -686,7 +748,7 @@ impl Interp<'_> {
                             }
                             None => V::object(vec![("value", V::Undef), ("done", V::Bool(true))]),
                         };
-                        this.set_own("__gen_pos", V::Num((pos + 1) as f64));
+                        this.set_own("%gen_pos", V::Num((pos + 1) as f64));
                         Ok(Some(r))
                     }
                     K::Plain => match name {

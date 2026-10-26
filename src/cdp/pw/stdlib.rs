@@ -864,18 +864,14 @@ impl Interp<'_> {
                 }
                 V::str(&s)
             }
-            ("Date", "now") => V::Num(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0.0, |d| d.as_millis() as f64),
-            ),
-            ("Promise", "resolve") => V::Obj(Obj::new(Kind::Promise(a0))),
-            ("Promise", "all") => {
-                let items = self.iterate(&a0)?;
-                V::Obj(Obj::new(Kind::Promise(V::array(
-                    items.into_iter().map(|x| self.settle(x)).collect(),
-                ))))
-            }
+            ("Date", "now") => V::Num(self.wall_ms().floor()),
+            ("Date", "parse" | "UTC") => match self.date_static(name, args)? {
+                Some(v) => v,
+                None => return Ok(None),
+            },
+            ("Promise", "resolve") => self.promise_resolved(a0),
+            ("Promise", "reject") => self.promise_rejected(a0),
+            ("Promise", "all" | "allSettled" | "race" | "any") => self.promise_combinator(name, &a0)?,
             _ => return Ok(None),
         }))
     }

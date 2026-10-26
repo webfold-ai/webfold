@@ -44,6 +44,10 @@ pub(super) enum Host {
     /// `setupHitTargetInterceptor` result: `stop()` reports the verdict.
     HitInterceptor,
     Selection,
+    /// `localStorage` (true) or `sessionStorage` (false).
+    Storage(bool),
+    History,
+    Performance,
 }
 
 pub(super) struct Closure {
@@ -330,6 +334,7 @@ pub(super) struct FuncDef {
     pub body: Body,
     pub arrow: bool,
     pub generator: bool,
+    pub is_async: bool,
     /// The function's source text as a standalone expression (`function (…) {…}` or an arrow),
     /// so it can be parsed and called again after the call that created it has ended.
     pub source: Rc<str>,

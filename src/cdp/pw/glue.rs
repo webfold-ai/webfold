@@ -461,7 +461,14 @@ pub(in crate::cdp) async fn evaluate_native(
         super::evaluate(&mut engine, env, expression, &saved)
     };
     match result {
-        Err(Failure::Unsupported(_)) => None,
+        Err(Failure::Unsupported(m)) => {
+            // WEBFOLD_NO_LIFT: report what the interpreter lacks instead of handing the script to the lifter
+            if std::env::var_os("WEBFOLD_NO_LIFT").is_some() {
+                session.page_state(id).eval_globals = keep;
+                return Some(failure(session, id, Failure::Thrown("Unsupported".into(), m), &url));
+            }
+            None
+        }
         Err(f) => {
             session.page_state(id).eval_globals = keep;
             flush_page_events(session, id).await;
@@ -596,4 +603,185 @@ pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> 
         out.push(json!({"name": "length", "value": {"type": "number", "value": a.len(), "description": a.len().to_string()}, "enumerable": false, "isOwn": true}));
     }
     Ok(json!({"result": out, "internalProperties": [], "exceptionDetails": Value::Null}))
+}
+
+/// Everything that is due on the page before the client looks at it again: the document's scripts, then timers and
+/// microtasks, then a navigation the page asked for.
+pub(in crate::cdp) async fn run_deferred(session: &mut Session, id: u64) {
+    run_pending_scripts(session, id).await;
+    if session.engine.lock().await.world_has_work(id) {
+        let env = build_env(session, id).await;
+        let (fx, _more) = {
+            let mut engine = session.engine.lock().await;
+            super::pump(&mut engine, env)
+        };
+        apply_effects(session, id, fx, &[]).await;
+    }
+    let _ = session.engine.lock().await.drain_page_runtime(id);
+    run_requested_navigation(session, id).await;
+}
+
+/// Run the scripts of a freshly loaded document in the page's world; any the interpreter cannot parse go to the
+/// page's other evaluator.
+pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) {
+    if !session.engine.lock().await.has_pending_scripts(id) {
+        return;
+    }
+    let scripts = session.engine.lock().await.take_pending_scripts(id);
+    let env = build_env(session, id).await;
+    let (outcomes, fx) = {
+        let mut engine = session.engine.lock().await;
+        super::run_scripts(&mut engine, env, &scripts)
+    };
+    {
+        let mut engine = session.engine.lock().await;
+        for (src, outcome) in scripts.iter().zip(outcomes) {
+            if let super::ScriptOutcome::Unparsed = outcome {
+                if let Err(e) = engine.evaluate_once(id, src) {
+                    engine.report_script_error(id, e);
+                }
+            }
+        }
+    }
+    apply_effects(session, id, fx, &[]).await;
+}
+
+/// A page script called `location.assign`, `history.back` or the like: perform the navigation it asked for.
+async fn run_requested_navigation(session: &mut Session, id: u64) {
+    use crate::engine::NavRequest;
+    let req = session.engine.lock().await.take_navigation_request(id);
+    match req {
+        Some(NavRequest::Url(url, _replace)) => {
+            let _ = Box::pin(super::super::page::run_navigation(session, &url, None, None)).await;
+        }
+        Some(NavRequest::History(delta)) => {
+            let (idx, len) = session.engine.lock().await.history_position(id);
+            let target = idx as i64 + delta;
+            if (0..len as i64).contains(&target) {
+                let _ = Box::pin(super::super::page::page_navigate_to_history_entry(
+                    session,
+                    &json!({"entryId": target}),
+                ))
+                .await;
+            }
+        }
+        None => {}
+    }
+}
+
+/// Lend the connection's cookies and request settings to page script for the duration of one call.
+pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
+    let ctx_name = session.context_of(id);
+    let jar = session
+        .contexts
+        .get(&ctx_name)
+        .map(|c| c.cookies.clone())
+        .unwrap_or_default();
+    let net = &session.page_state(id).net;
+    let ctx = crate::cdp::NetCtx {
+        jar,
+        user_agent: net.user_agent.clone().unwrap_or_default(),
+        extra_headers: net.extra_headers.clone(),
+        accept_language: net.accept_language.clone(),
+        offline: net.offline,
+        blocked: net.blocked.clone(),
+        log: Vec::new(),
+        cookies_changed: false,
+    };
+    session.engine.lock().await.set_net_ctx(Some(ctx));
+}
+
+/// Take back what page script's requests changed: cookies, and the requests themselves as `Network.*` events.
+pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
+    let Some(ctx) = session.engine.lock().await.take_net_ctx() else { return };
+    // the call may have closed the page; its state is not to be recreated
+    if !session.pages.contains_key(&id) {
+        return;
+    }
+    if ctx.cookies_changed {
+        let ctx_name = session.context_of(id);
+        if let Some(c) = session.contexts.get_mut(&ctx_name) {
+            c.cookies = ctx.jar.clone();
+        }
+        cookies_to_page(session, id).await;
+    }
+    // `document.cookie` writes reach the jar now, so the next request carries them
+    let url = session_url(session, id).await;
+    if url.starts_with("http") {
+        super::super::network::absorb_cookies(session, id, &url, &[]).await;
+    }
+    if !session.page_state(id).net.enabled {
+        return;
+    }
+    for (n, l) in ctx.log.iter().enumerate() {
+        session.page_state(id).net.request_seq += 1;
+        let seq = session.page_state(id).net.request_seq;
+        let request_id = format!("wfr-{id}-{seq}-{n}");
+        let hdrs = |h: &[(String, String)]| {
+            let mut m = serde_json::Map::new();
+            for (k, v) in h {
+                m.insert(k.clone(), json!(v));
+            }
+            Value::Object(m)
+        };
+        session.emit_event(
+            "Network.requestWillBeSent",
+            json!({
+                "requestId": request_id,
+                "loaderId": "",
+                "documentURL": "",
+                "request": {
+                    "url": l.url, "method": l.method, "headers": hdrs(&l.request_headers),
+                    "initialPriority": "High", "referrerPolicy": "strict-origin-when-cross-origin",
+                },
+                "timestamp": 0.0,
+                "wallTime": 0.0,
+                "initiator": {"type": "script"},
+                "type": l.resource_type,
+                "frameId": id.to_string(),
+                "hasUserGesture": false,
+            }),
+        );
+        if let Some(err) = &l.failed {
+            session.emit_event(
+                "Network.loadingFailed",
+                json!({"requestId": request_id, "timestamp": 0.0, "type": l.resource_type, "errorText": err, "canceled": false}),
+            );
+            continue;
+        }
+        let mime = l
+            .response_headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_string())
+            .unwrap_or_default();
+        session.emit_event(
+            "Network.responseReceived",
+            json!({
+                "requestId": request_id, "loaderId": "", "timestamp": 0.0, "type": l.resource_type,
+                "response": {
+                    "url": l.url, "status": l.status, "statusText": "", "headers": hdrs(&l.response_headers),
+                    "mimeType": mime, "connectionReused": false, "connectionId": 0,
+                    "encodedDataLength": l.size, "securityState": "unknown",
+                },
+                "frameId": id.to_string(),
+            }),
+        );
+        session.emit_event(
+            "Network.loadingFinished",
+            json!({"requestId": request_id, "timestamp": 0.0, "encodedDataLength": l.size}),
+        );
+    }
+}
+
+/// Show `document.cookie` the jar's cookies for the page's URL.
+pub(in crate::cdp) async fn cookies_to_page(session: &mut Session, id: u64) {
+    let url = session_url(session, id).await;
+    let ctx = session.context_of(id);
+    let visible = session
+        .contexts
+        .get(&ctx)
+        .map(|c| c.cookies.document_visible(&url))
+        .unwrap_or_default();
+    session.engine.lock().await.set_page_cookies(id, visible);
 }

@@ -44,7 +44,7 @@ pub(super) struct PageHooks {
     /// `focus` and `blur` are then not dispatched; `document.hasFocus()` is false.
     unfocused: bool,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
-    current_event: Option<Vec<(String, Value)>>,
+    pub(crate) current_event: Option<Vec<(String, Value)>>,
     /// Headers (and user agent) the next document request carries.
     request_headers: Vec<(String, String)>,
     request_cookie: Option<String>,
@@ -1020,6 +1020,13 @@ impl Engine {
         Ok(())
     }
 
+    pub(crate) fn report_script_error(&mut self, page_id: u64, error: String) {
+        if std::env::var_os("WEBFOLD_DEBUG_JS").is_some() {
+            eprintln!("[page {page_id}] {error}");
+        }
+        self.note_script_error(page_id, error);
+    }
+
     pub(super) fn note_script_error(&mut self, page_id: u64, error: String) {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.hooks.script_errors.push(error);
@@ -1032,6 +1039,90 @@ impl Engine {
             .get_mut(&page_id)
             .map(|p| std::mem::take(&mut p.hooks.script_errors))
             .unwrap_or_default()
+    }
+
+    /// The page's script world, lent to one interpreter run.
+    pub(crate) fn take_world(&mut self, page_id: u64) -> Option<crate::cdp::WorldBox> {
+        self.pages.get_mut(&page_id)?.world.take()
+    }
+
+    pub(crate) fn put_world(&mut self, page_id: u64, world: crate::cdp::WorldBox) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.world = Some(world);
+        }
+    }
+
+    /// Scripts of the freshly installed document that the interpreter has yet to run.
+    pub(crate) fn take_pending_scripts(&mut self, page_id: u64) -> Vec<String> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.pending_scripts))
+            .unwrap_or_default()
+    }
+
+    /// Whether the last event `dispatch_dom_event` sent was left uncancelled by its listeners.
+    pub(crate) fn last_dispatch_allowed(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_none_or(|p| p.last_dispatch_allowed)
+    }
+
+    /// A dialog raised by interpreted page code.
+    pub(crate) fn push_dialog_request(&mut self, page_id: u64, kind: &str, message: &str, default_prompt: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.hooks.dialogs.push(DialogRequest {
+                kind: kind.to_string(),
+                message: message.to_string(),
+                default_prompt: default_prompt.to_string(),
+            });
+        }
+    }
+
+    /// The names the page's scripts declared in the global scope.
+    pub(crate) fn world_global_names(&self, page_id: u64) -> Vec<String> {
+        self.pages
+            .get(&page_id)
+            .and_then(|p| p.world.as_ref())
+            .map(|w| w.global_names())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn world_has_work(&self, page_id: u64) -> bool {
+        self.pages
+            .get(&page_id)
+            .and_then(|p| p.world.as_ref())
+            .is_some_and(|w| w.has_work())
+    }
+
+    pub(crate) fn has_pending_scripts(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| !p.pending_scripts.is_empty())
+    }
+
+    pub(crate) fn set_loading(&mut self, page_id: u64, loading: bool) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = loading;
+        }
+    }
+
+    /// A document was installed: the CDP server's interpreter will run `scripts`; everything else runs them here.
+    pub(super) fn schedule_scripts(&mut self, page_id: u64, scripts: &[String]) {
+        if self.defer {
+            if let Some(p) = self.pages.get_mut(&page_id) {
+                p.world = None;
+                p.pending_scripts = scripts.to_vec();
+                p.loading = true;
+            }
+            return;
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = true;
+        }
+        for script in scripts {
+            if let Err(e) = self.evaluate_once(page_id, script) {
+                self.note_script_error(page_id, e);
+            }
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = false;
+        }
     }
 
     /// Replace the page's document with `html`, then run init scripts and the document's own
@@ -1059,11 +1150,7 @@ impl Engine {
             .is_some_and(|p| p.hooks.scripts_disabled());
         if !disabled {
             self.run_init_scripts(page_id)?;
-            for script in &scripts {
-                if let Err(e) = self.evaluate_once(page_id, script) {
-                    self.note_script_error(page_id, e);
-                }
-            }
+            self.schedule_scripts(page_id, &scripts);
         }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         pump_runtime_async(page).await
@@ -1236,6 +1323,12 @@ impl Engine {
     /// listeners (`window.addEventListener`) run. It does not bubble. The caller decides the
     /// change (`held::focus_change`); the focused element is dispatched by `focused_element`.
     pub fn dispatch_window_focus(&mut self, page_id: u64, name: &str) -> Result<(), String> {
+        if self.defer {
+            if !self.pages.contains_key(&page_id) {
+                return Err("page not found".to_string());
+            }
+            crate::cdp::dispatch_window_in_world(self, page_id, name);
+        }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.hooks.current_event = Some(vec![
             ("type".to_string(), Value::Str(name.to_string())),
@@ -1407,39 +1500,56 @@ pub fn can_receive_focus(doc: &Document, idx: usize) -> bool {
 /// Move focus to `idx` (page script `el.focus()` and `DOM.focus`): `blur`/`focusout` on the
 /// old element, `focus`/`focusin` on the new one. Returns whether focus is now on `idx`.
 pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
+    let (ok, events) = focus_plan(page, idx);
+    for (el, name, bubbles) in events {
+        dispatch_on_page(page, el, name, bubbles, Vec::new())?;
+    }
+    Ok(ok)
+}
+
+/// Move focus to `idx`: whether it took it, and the events the change fires (`blur`/`focusout` at the old holder, then
+/// `focus`/`focusin` at the new one).
+fn focus_plan(page: &mut Page, idx: usize) -> (bool, Vec<(usize, &'static str, bool)>) {
     let ok = page
         .document
         .as_ref()
         .is_some_and(|d| can_receive_focus(d, idx));
     if !ok {
-        return Ok(false);
+        return (false, Vec::new());
     }
     if page.hooks.focused == Some(idx) {
-        return Ok(true);
+        return (true, Vec::new());
     }
     let old = page.hooks.focused.replace(idx);
     if page.hooks.unfocused {
-        return Ok(true);
+        return (true, Vec::new());
     }
+    let mut events = Vec::new();
     if let Some(old) = old {
-        dispatch_on_page(page, old, "blur", false, Vec::new())?;
-        dispatch_on_page(page, old, "focusout", true, Vec::new())?;
+        events.push((old, "blur", false));
+        events.push((old, "focusout", true));
     }
-    dispatch_on_page(page, idx, "focus", false, Vec::new())?;
-    dispatch_on_page(page, idx, "focusin", true, Vec::new())?;
-    Ok(true)
+    events.push((idx, "focus", false));
+    events.push((idx, "focusin", true));
+    (true, events)
 }
 
 /// Remove focus from `idx` if it holds it (`el.blur()`).
 pub(super) fn blur_node(page: &mut Page, idx: usize) -> Result<(), String> {
+    for (el, name, bubbles) in blur_plan(page, idx) {
+        dispatch_on_page(page, el, name, bubbles, Vec::new())?;
+    }
+    Ok(())
+}
+
+fn blur_plan(page: &mut Page, idx: usize) -> Vec<(usize, &'static str, bool)> {
     if page.hooks.focused == Some(idx) {
         page.hooks.focused = None;
         if !page.hooks.unfocused {
-            dispatch_on_page(page, idx, "blur", false, Vec::new())?;
-            dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+            return vec![(idx, "blur", false), (idx, "focusout", true)];
         }
     }
-    Ok(())
+    Vec::new()
 }
 
 impl Engine {
@@ -1456,6 +1566,17 @@ impl Engine {
         bubbles: bool,
         fields: Vec<(String, Value)>,
     ) -> Result<(), String> {
+        if self.defer {
+            // the CDP server's interpreter runs the listeners the page's scripts registered; those the lifter registered
+            // (init scripts, a script the interpreter could not parse) still run below
+            if !self.pages.contains_key(&page_id) {
+                return Err("page not found".to_string());
+            }
+            let allowed = crate::cdp::dispatch_in_world(self, page_id, element, name, bubbles, &fields);
+            if let Some(p) = self.pages.get_mut(&page_id) {
+                p.last_dispatch_allowed = allowed;
+            }
+        }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         let errors = dispatch_on_page(page, element, name, bubbles, fields)?;
         for e in errors {
@@ -1468,13 +1589,20 @@ impl Engine {
     /// events. Returns whether the element is now focused.
     pub fn focus_element(&mut self, page_id: u64, element: usize) -> Result<bool, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        focus_node(page, element)
+        let (ok, events) = focus_plan(page, element);
+        for (el, name, bubbles) in events {
+            self.dispatch_dom_event(page_id, el, name, bubbles, Vec::new())?;
+        }
+        Ok(ok)
     }
 
     /// Remove focus from `element` if it holds it, firing blur events.
     pub fn blur_element(&mut self, page_id: u64, element: usize) -> Result<(), String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        blur_node(page, element)
+        for (el, name, bubbles) in blur_plan(page, element) {
+            self.dispatch_dom_event(page_id, el, name, bubbles, Vec::new())?;
+        }
+        Ok(())
     }
 }
 
