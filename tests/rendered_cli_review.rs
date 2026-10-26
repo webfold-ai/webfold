@@ -21,7 +21,7 @@ fn refused(output: Output, message: &str) {
 }
 
 #[test]
-fn zero_actions_refuse_before_browser_launch() {
+fn zero_actions_refuse_before_the_browser_is_contacted() {
     refused(
         cli(&[
             "--render",
@@ -29,7 +29,7 @@ fn zero_actions_refuse_before_browser_launch() {
             "--action-budget",
             "0",
             "--browser",
-            "/nonexistent/webfold-browser",
+            "ws://127.0.0.1:1/devtools/browser/none",
         ]),
         "action budget exhausted",
     );

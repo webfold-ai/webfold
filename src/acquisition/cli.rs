@@ -40,7 +40,7 @@ pub fn scrape(url: &str, args: &[String]) -> Result<String, String> {
             match arg.as_str() {
                 "--wait-for" => browser_options.ready_texts.push(value.clone()),
                 "--wait-selector" => browser_options.ready_selector = Some(value.clone()),
-                "--browser" => browser_options.executable = value.into(),
+                "--browser" => browser_options.endpoint = Some(value.clone()),
                 "--expand-disclosures" => browser_options.disclosure_selector = Some(value.clone()),
                 "--document-selector" => browser_options.document_selector = Some(value.clone()),
                 _ => unreachable!(),

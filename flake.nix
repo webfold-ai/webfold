@@ -137,7 +137,7 @@
           # Evaluated by the build shell: Crane's dependency build runs against a dummy source tree without
           # tests/ (so the list is empty there), the test build against the real one.
           # Tests that need something the Nix build sandbox does not have (reasons, 28 tests):
-          #  - a Chromium binary ("Chromium launch: No such file or directory"): the 22 failing tests of
+          #  - a CDP browser endpoint (WEBFOLD_BROWSER_CDP_URL is unset in the sandbox): the 22 failing tests of
           #    tests/browser_acquisition_review.rs (its other 4 run);
           #  - a TLS trust store and the internet (ssl_chain: "no root trust anchors", handshake with example.com);
           #  - IPv6 loopback ("Address family not supported by protocol" in tests/cli_acquisition_review.rs, 4 tests);

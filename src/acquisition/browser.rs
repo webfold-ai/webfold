@@ -1,11 +1,14 @@
-//! Isolated Chromium visual DOM acquisition, with a validating upstream proxy.
+//! Rendered DOM acquisition from a remote Chromium over CDP, with a validating upstream proxy.
+//!
+//! webfold never launches a browser and does not require one: this tier connects to a CDP endpoint
+//! the operator runs (a sidecar, or the `kernel-images` container as a last resort; docs/BROWSER.md).
+//! Without an endpoint the tier is unavailable and says so. Each acquisition makes a fresh isolated
+//! browser context whose only route out is this module's validating proxy.
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,11 +23,27 @@ use crate::acquisition::readiness::{Observation, ReadinessPolicy};
 
 const MAX_NETWORK: usize = 64 * 1024 * 1024;
 const MAX_PROTOCOL: usize = 24 * 1024 * 1024;
-static PROFILE_ID: AtomicUsize = AtomicUsize::new(0);
+/// Environment variable naming the CDP endpoint (`ws://host:port/devtools/browser/<id>`, or
+/// `http://host:port`, resolved through `/json/version`).
+pub const ENDPOINT_ENV: &str = "WEBFOLD_BROWSER_CDP_URL";
+const NO_BROWSER: &str = "browser tier unavailable: no CDP endpoint configured (set \
+    WEBFOLD_BROWSER_CDP_URL or pass --browser <endpoint>; webfold does not launch a browser, see docs/BROWSER.md)";
 
 #[derive(Clone, Debug)]
 pub struct BrowserOptions {
-    pub executable: PathBuf,
+    /// CDP endpoint of a browser someone else runs: `ws://host:port/devtools/browser/<id>`, or
+    /// `http://host:port` (resolved through `/json/version`). `wss://` is not supported.
+    /// Default: `WEBFOLD_BROWSER_CDP_URL`. `None` makes `acquire` fail with an explicit reason.
+    pub endpoint: Option<String>,
+    /// Where the validating proxy listens (`host:port`). Default `127.0.0.1:0`, right when the
+    /// browser shares the host's network; `WEBFOLD_BROWSER_PROXY_BIND`.
+    pub proxy_bind: Option<String>,
+    /// The `host:port` the browser dials to reach the proxy, when that differs from the bound
+    /// address (a container reaching the host); `WEBFOLD_BROWSER_PROXY_ADVERTISE`.
+    pub proxy_advertise: Option<String>,
+    /// Extra clients the proxy serves, as IPs or CIDRs, beyond loopback and the endpoint's own
+    /// address; `WEBFOLD_BROWSER_PROXY_PEERS` (comma-separated).
+    pub proxy_peers: Vec<String>,
     pub deadline: Duration,
     pub max_output_bytes: usize,
     pub max_frames: usize,
@@ -48,10 +67,23 @@ pub struct BrowserOptions {
     /// Explicit integration fixture authority; private non-loopback IPs stay refused.
     pub allow_loopback_for_tests: bool,
 }
+fn env_value(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
 impl Default for BrowserOptions {
     fn default() -> Self {
         Self {
-            executable: PathBuf::from("/opt/google/chrome/chrome"),
+            endpoint: env_value(ENDPOINT_ENV),
+            proxy_bind: env_value("WEBFOLD_BROWSER_PROXY_BIND"),
+            proxy_advertise: env_value("WEBFOLD_BROWSER_PROXY_ADVERTISE"),
+            proxy_peers: env_value("WEBFOLD_BROWSER_PROXY_PEERS")
+                .map(|v| {
+                    v.split(',')
+                        .map(|p| p.trim().to_string())
+                        .filter(|p| !p.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default(),
             deadline: Duration::from_secs(20),
             max_output_bytes: 8 * 1024 * 1024,
             max_frames: 8,
@@ -120,25 +152,6 @@ pub struct BrowserSnapshot {
     pub blockers: Vec<String>,
     /// PNG screenshot as base64, absent unless explicitly requested.
     pub screenshot_png_base64: Option<String>,
-}
-struct Process {
-    child: Child,
-    profile: PathBuf,
-}
-impl Drop for Process {
-    fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            let _ = Command::new("/bin/kill")
-                .args(["-KILL", "--", &format!("-{}", self.child.id())])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.profile);
-    }
 }
 struct Proxy {
     task: tokio::task::JoinHandle<()>,
@@ -352,15 +365,65 @@ async fn proxy_connection(
     tokio::try_join!(relay(cr, uw, total.clone()), relay(ur, cw, total))?;
     Ok(())
 }
+/// A client address range the proxy serves: one IP, or a CIDR.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PeerRange {
+    ip: IpAddr,
+    prefix: u8,
+}
+impl PeerRange {
+    fn parse(raw: &str) -> Result<Self, String> {
+        let (addr, prefix) = match raw.split_once('/') {
+            Some((a, p)) => (a, Some(p)),
+            None => (raw, None),
+        };
+        let ip: IpAddr = addr
+            .parse()
+            .map_err(|_| format!("invalid proxy peer {raw:?}"))?;
+        let max = if ip.is_ipv4() { 32 } else { 128 };
+        let prefix = match prefix {
+            Some(p) => p
+                .parse::<u8>()
+                .ok()
+                .filter(|p| *p <= max)
+                .ok_or_else(|| format!("invalid proxy peer prefix {raw:?}"))?,
+            None => max,
+        };
+        Ok(Self { ip, prefix })
+    }
+    fn contains(&self, peer: IpAddr) -> bool {
+        let peer = match peer {
+            IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+            v4 => v4,
+        };
+        match (self.ip, peer) {
+            (IpAddr::V4(a), IpAddr::V4(b)) => {
+                let mask = u32::MAX
+                    .checked_shl(32 - u32::from(self.prefix))
+                    .unwrap_or(0);
+                u32::from(a) & mask == u32::from(b) & mask
+            }
+            (IpAddr::V6(a), IpAddr::V6(b)) => {
+                let mask = u128::MAX
+                    .checked_shl(128 - u32::from(self.prefix))
+                    .unwrap_or(0);
+                u128::from(a) & mask == u128::from(b) & mask
+            }
+            _ => false,
+        }
+    }
+}
 impl Proxy {
     async fn start(
         local: bool,
         lifetime: Duration,
         progress: Arc<Mutex<String>>,
+        bind: SocketAddr,
+        peers: Vec<PeerRange>,
     ) -> Result<Self, String> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        let listener = TcpListener::bind(bind)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("browser proxy bind {bind}: {e}"))?;
         let address = listener.local_addr().map_err(|e| e.to_string())?;
         let blockers = Arc::new(Mutex::new(Vec::new()));
         let report = blockers.clone();
@@ -370,15 +433,46 @@ impl Proxy {
             let mut count = 0;
             loop {
                 tokio::select! {
-                    socket=listener.accept()=>{
-                        let Ok((s,_))=socket else{break};count+=1;if count>128{report.lock().unwrap().push("connection budget exceeded".into());break;}
-                        let total=total.clone();let report=report.clone();let progress=progress.clone();tasks.spawn(async move{
-                            let result=tokio::time::timeout(lifetime,proxy_connection(s,local,total,progress.clone())).await;
-                            let error=match result{Ok(Err(e))=>Some(e),Err(_)=>Some("proxy connection deadline".into()),_=>None};
-                            if let Some(e)=error{*progress.lock().unwrap()=format!("proxy failure: {e}");let mut r=report.lock().unwrap();if r.len()<64{r.push(e);}}
+                    socket = listener.accept() => {
+                        let Ok((s, peer)) = socket else { break };
+                        // Only the browser may use the proxy: it is open to anything that can
+                        // dial it, and it dials the public internet on the caller's behalf.
+                        if !peers.iter().any(|r| r.contains(peer.ip())) {
+                            let mut r = report.lock().unwrap();
+                            if r.len() < 64 {
+                                r.push(format!("proxy refused client {}", peer.ip()));
+                            }
+                            continue;
+                        }
+                        count += 1;
+                        if count > 128 {
+                            report.lock().unwrap().push("connection budget exceeded".into());
+                            break;
+                        }
+                        let total = total.clone();
+                        let report = report.clone();
+                        let progress = progress.clone();
+                        tasks.spawn(async move {
+                            let result = tokio::time::timeout(
+                                lifetime,
+                                proxy_connection(s, local, total, progress.clone()),
+                            )
+                            .await;
+                            let error = match result {
+                                Ok(Err(e)) => Some(e),
+                                Err(_) => Some("proxy connection deadline".into()),
+                                _ => None,
+                            };
+                            if let Some(e) = error {
+                                *progress.lock().unwrap() = format!("proxy failure: {e}");
+                                let mut r = report.lock().unwrap();
+                                if r.len() < 64 {
+                                    r.push(e);
+                                }
+                            }
                         });
                     }
-                    _=tasks.join_next(),if !tasks.is_empty()=>{}
+                    _ = tasks.join_next(), if !tasks.is_empty() => {}
                 }
             }
         });
@@ -388,6 +482,109 @@ impl Proxy {
             blockers,
         })
     }
+}
+
+/// The JSON object in an HTTP response, sliced from the first `{` to the last `}` so chunked
+/// framing around it does not matter. `None` until a complete object has arrived.
+fn json_object(text: &str) -> Option<Value> {
+    let (open, close) = (text.find('{')?, text.rfind('}')?);
+    if open >= close {
+        return None;
+    }
+    serde_json::from_str(&text[open..=close]).ok()
+}
+/// Resolve the configured endpoint to the browser-level WebSocket URL and the host and port it
+/// names. `http://host:port` is resolved through `/json/version`; the returned URL's authority is
+/// replaced by the one dialled, since the browser reports the address it sees itself at.
+async fn browser_endpoint(raw: &str) -> Result<(String, String, u16), String> {
+    if raw.len() > 2048 || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("invalid browser endpoint".into());
+    }
+    if raw.starts_with("wss://") || raw.starts_with("https://") {
+        return Err(
+            "browser endpoint: TLS endpoints are not supported (use ws:// or http:// on a local or private network)"
+                .into(),
+        );
+    }
+    let (rest, discover) = if let Some(r) = raw.strip_prefix("ws://") {
+        (r, false)
+    } else if let Some(r) = raw.strip_prefix("http://") {
+        (r, true)
+    } else {
+        return Err("browser endpoint must be ws:// or http://".into());
+    };
+    let end = rest.find('/').unwrap_or(rest.len());
+    let (host, port) = authority(&rest[..end], 80)?;
+    if !discover {
+        return Ok((raw.to_string(), host, port));
+    }
+    let wire_host = if host.parse::<IpAddr>().is_ok() || host == "localhost" {
+        host.clone()
+    } else {
+        // Chromium refuses a DevTools HTTP request whose Host is not an IP or localhost.
+        "localhost".to_string()
+    };
+    let dial = if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let fetch = async {
+        let mut stream = TcpStream::connect(&dial).await.map_err(|e| e.to_string())?;
+        let host_header = if wire_host.contains(':') {
+            format!("[{wire_host}]:{port}")
+        } else {
+            format!("{wire_host}:{port}")
+        };
+        stream
+            .write_all(
+                format!(
+                    "GET /json/version HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        // The DevTools HTTP server may keep the connection open after answering, so stop as soon
+        // as the status line and a complete JSON object have arrived rather than waiting for EOF.
+        let mut body = Vec::new();
+        let mut buf = [0u8; 4096];
+        while body.len() < 64 * 1024 {
+            let n = stream.read(&mut buf).await.map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            body.extend_from_slice(&buf[..n]);
+            if let Some(json) = json_object(&String::from_utf8_lossy(&body)) {
+                if json.is_object() {
+                    break;
+                }
+            }
+        }
+        Ok::<_, String>(body)
+    };
+    let response = tokio::time::timeout(Duration::from_secs(5), fetch)
+        .await
+        .map_err(|_| format!("browser endpoint {dial}: discovery deadline"))?
+        .map_err(|e| format!("browser endpoint {dial}: {e}"))?;
+    let text = String::from_utf8_lossy(&response);
+    if !text.starts_with("HTTP/1.1 200") && !text.starts_with("HTTP/1.0 200") {
+        return Err(format!(
+            "browser endpoint {dial}: /json/version answered {}",
+            text.lines().next().unwrap_or("nothing")
+        ));
+    }
+    let json = json_object(&text)
+        .ok_or_else(|| format!("browser endpoint {dial}: no JSON in /json/version"))?;
+    let reported = json["webSocketDebuggerUrl"].as_str().ok_or_else(|| {
+        format!("browser endpoint {dial}: /json/version has no webSocketDebuggerUrl")
+    })?;
+    let path = reported
+        .strip_prefix("ws://")
+        .and_then(|r| r.find('/').map(|i| &r[i..]))
+        .filter(|p| p.starts_with("/devtools/browser/"))
+        .ok_or_else(|| format!("browser endpoint {dial}: unexpected webSocketDebuggerUrl"))?;
+    Ok((format!("ws://{dial}{path}"), host, port))
 }
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
@@ -901,80 +1098,56 @@ async fn acquire_inner(
 ) -> Result<BrowserSnapshot, String> {
     let a = address(url)?;
     resolve(&a.host, a.port, o.allow_loopback_for_tests).await?;
-    let proxy = Proxy::start(o.allow_loopback_for_tests, o.deadline, progress.clone()).await?;
-    let profile = std::env::temp_dir().join(format!(
-        "webfold-acquisition-{}-{}",
-        std::process::id(),
-        PROFILE_ID.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir(&profile).map_err(|e| e.to_string())?;
-    let mut command = Command::new(&o.executable);
-    command
-        .args([
-            "--headless=new",
-            "--disable-gpu",
-            "--password-store=basic",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-extensions",
-            "--disable-background-networking",
-            "--disable-component-update",
-            "--disable-sync",
-            "--disable-quic",
-            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-            "--remote-debugging-port=0",
-            "--remote-debugging-address=127.0.0.1",
-            "--proxy-bypass-list=<-loopback>",
-            "--window-size=1280,720",
-        ])
-        .arg(format!("--user-data-dir={}", profile.display()))
-        .arg(format!("--proxy-server=http://{}", proxy.address))
-        .arg("about:blank")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
+    let endpoint = o.endpoint.as_deref().ok_or(NO_BROWSER)?;
+    *progress.lock().unwrap() = "browser endpoint".into();
+    let (browser_ws, endpoint_host, endpoint_port) = browser_endpoint(endpoint).await?;
+    let bind: SocketAddr = match &o.proxy_bind {
+        Some(b) => b
+            .parse()
+            .map_err(|_| format!("invalid browser proxy bind {b:?}"))?,
+        None => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+    };
+    // Clients the proxy serves: this host, the browser's own address, and what is configured.
+    let mut peers = vec![PeerRange::parse("127.0.0.0/8")?, PeerRange::parse("::1")?];
+    let endpoint_ips = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::net::lookup_host((endpoint_host.as_str(), endpoint_port)),
+    )
+    .await
+    .map_err(|_| "browser endpoint DNS deadline")?
+    .map_err(|e| format!("browser endpoint DNS: {e}"))?;
+    for addr in endpoint_ips.take(8) {
+        peers.push(PeerRange::parse(&addr.ip().to_string())?);
     }
-    let child = match command.spawn() {
-        Ok(c) => c,
-        Err(e) => {
-            let _ = std::fs::remove_dir_all(&profile);
-            return Err(format!("Chromium launch: {e}"));
-        }
-    };
-    let mut process = Process { child, profile };
-    *progress.lock().unwrap() = "Chromium startup".into();
-    let endpoint = loop {
-        if let Some(status) = process.child.try_wait().map_err(|e| e.to_string())? {
-            return Err(format!("Chromium exited before CDP: {status}"));
-        }
-        if let Ok(text) = std::fs::read_to_string(process.profile.join("DevToolsActivePort")) {
-            let mut lines = text.lines();
-            let port = lines.next().and_then(|p| p.parse::<u16>().ok());
-            let route = lines.next();
-            if let (Some(port), Some(route)) = (port, route) {
-                if route.starts_with("/devtools/browser/") {
-                    break format!("ws://127.0.0.1:{port}{route}");
-                }
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    };
+    for raw in &o.proxy_peers {
+        peers.push(PeerRange::parse(raw)?);
+    }
+    if bind.ip().is_unspecified() && o.proxy_advertise.is_none() {
+        return Err("browser proxy bind is unspecified: set the address the browser dials".into());
+    }
+    let proxy = Proxy::start(
+        o.allow_loopback_for_tests,
+        o.deadline,
+        progress.clone(),
+        bind,
+        peers,
+    )
+    .await?;
+    let advertised = o
+        .proxy_advertise
+        .clone()
+        .unwrap_or_else(|| proxy.address.to_string());
+    authority(&advertised, 80).map_err(|e| format!("browser proxy advertise: {e}"))?;
+    *progress.lock().unwrap() = "browser connect".into();
     let config = WebSocketConfig {
         max_message_size: Some(MAX_PROTOCOL),
         max_frame_size: Some(MAX_PROTOCOL),
         ..Default::default()
     };
-    let (socket, _) = tokio_tungstenite::connect_async_with_config(
-        endpoint.as_str(),
-        Some(config.clone()),
-        false,
-    )
-    .await
-    .map_err(|e| e.to_string())?;
+    let (socket, _) =
+        tokio_tungstenite::connect_async_with_config(browser_ws.as_str(), Some(config), false)
+            .await
+            .map_err(|e| format!("browser connect: {e}"))?;
     let mut cdp = Cdp {
         socket,
         next: 0,
@@ -984,22 +1157,32 @@ async fn acquire_inner(
         progress,
         notes: Vec::new(),
     };
-    let target = cdp.call("Target.createTarget", json!({"url":url})).await?;
-    let page_endpoint = format!(
-        "{}/devtools/page/{}",
-        endpoint
-            .split("/devtools/browser/")
-            .next()
-            .ok_or("invalid browser endpoint")?,
-        string(&target, "targetId")?
-    );
-    cdp.socket.close(None).await.map_err(|e| e.to_string())?;
-    let (socket, _) =
-        tokio_tungstenite::connect_async_with_config(page_endpoint, Some(config), false)
-            .await
-            .map_err(|e| e.to_string())?;
-    cdp.socket = socket;
-    cdp.session = None;
+    // A fresh context per acquisition: no saved session, cookies or profile are shared with
+    // anything else the browser does, its only route out is this module's validating proxy,
+    // and it is disposed when this connection closes.
+    let context = cdp
+        .call(
+            "Target.createBrowserContext",
+            json!({
+                "disposeOnDetach": true,
+                "proxyServer": format!("http://{advertised}"),
+                "proxyBypassList": "<-loopback>"
+            }),
+        )
+        .await?;
+    let target = cdp
+        .call(
+            "Target.createTarget",
+            json!({"url":url,"browserContextId":string(&context, "browserContextId")?}),
+        )
+        .await?;
+    let attached = cdp
+        .call(
+            "Target.attachToTarget",
+            json!({"targetId":string(&target, "targetId")?,"flatten":true}),
+        )
+        .await?;
+    cdp.session = Some(string(&attached, "sessionId")?);
     cdp.call("Page.enable", json!({})).await?;
     cdp.call("Runtime.enable", json!({})).await?;
     cdp.call("Runtime.runIfWaitingForDebugger", json!({}))
@@ -1255,4 +1438,144 @@ async fn acquire_inner(
         blockers,
         screenshot_png_base64,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peer_ranges_match_ips_and_cidrs() {
+        let loopback = PeerRange::parse("127.0.0.0/8").unwrap();
+        assert!(loopback.contains("127.0.0.1".parse().unwrap()));
+        assert!(loopback.contains("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(!loopback.contains("128.0.0.1".parse().unwrap()));
+        let one = PeerRange::parse("172.17.0.2").unwrap();
+        assert!(one.contains("172.17.0.2".parse().unwrap()));
+        assert!(!one.contains("172.17.0.3".parse().unwrap()));
+        let bridge = PeerRange::parse("172.17.0.0/16").unwrap();
+        assert!(bridge.contains("172.17.200.9".parse().unwrap()));
+        assert!(!bridge.contains("172.18.0.1".parse().unwrap()));
+        let v6 = PeerRange::parse("fd00::/8").unwrap();
+        assert!(v6.contains("fd12::1".parse().unwrap()));
+        assert!(!v6.contains("fe80::1".parse().unwrap()));
+        let all = PeerRange::parse("0.0.0.0/0").unwrap();
+        assert!(all.contains("8.8.8.8".parse().unwrap()));
+        assert!(
+            !all.contains("::1".parse().unwrap()),
+            "families never cross"
+        );
+        for bad in ["", "nope", "1.2.3.4/33", "::1/129", "1.2.3.4/x"] {
+            assert!(PeerRange::parse(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn websocket_endpoints_pass_through_and_tls_is_refused() {
+        let (ws, host, port) = browser_endpoint("ws://10.0.0.5:9222/devtools/browser/abc")
+            .await
+            .unwrap();
+        assert_eq!(
+            (ws.as_str(), host.as_str(), port),
+            ("ws://10.0.0.5:9222/devtools/browser/abc", "10.0.0.5", 9222)
+        );
+        for bad in [
+            "wss://chrome.example/devtools/browser/abc",
+            "https://chrome.example:9222",
+            "tcp://127.0.0.1:9222",
+            "ws://",
+            "ws://127.0.0.1:9222/ with space",
+        ] {
+            assert!(browser_endpoint(bad).await.is_err(), "{bad:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn http_endpoints_are_discovered_and_the_dialled_authority_wins() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut request = vec![0u8; 4096];
+            let n = s.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..n]).to_string();
+            // The browser reports an address that is only meaningful inside its own container.
+            let body = r#"{"Browser":"Chrome/1","webSocketDebuggerUrl":"ws://localhost:9222/devtools/browser/abc-123"}"#;
+            s.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+            request
+        });
+        let (ws, host, found_port) = browser_endpoint(&format!("http://127.0.0.1:{port}"))
+            .await
+            .unwrap();
+        assert_eq!(
+            ws,
+            format!("ws://127.0.0.1:{port}/devtools/browser/abc-123")
+        );
+        assert_eq!((host.as_str(), found_port), ("127.0.0.1", port));
+        let request = server.await.unwrap();
+        assert!(
+            request.starts_with("GET /json/version HTTP/1.1\r\n"),
+            "{request}"
+        );
+    }
+
+    #[tokio::test]
+    async fn discovery_failures_are_explicit() {
+        // Wrong answer shape: not a DevTools endpoint.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf).await;
+            let _ = s
+                .write_all(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n")
+                .await;
+        });
+        let error = browser_endpoint(&format!("http://127.0.0.1:{port}"))
+            .await
+            .unwrap_err();
+        assert!(error.contains("500"), "{error}");
+        // Nothing listening.
+        let error = browser_endpoint("http://127.0.0.1:1").await.unwrap_err();
+        assert!(error.contains("browser endpoint"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn the_proxy_serves_only_listed_clients() {
+        let progress = Arc::new(Mutex::new(String::new()));
+        let proxy = Proxy::start(
+            false,
+            Duration::from_secs(5),
+            progress,
+            SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            vec![PeerRange::parse("203.0.113.9").unwrap()],
+        )
+        .await
+        .unwrap();
+        // This client is loopback, which is not on the list: it is dropped, not relayed.
+        let mut client = TcpStream::connect(proxy.address).await.unwrap();
+        let _ = client
+            .write_all(b"GET http://93.184.216.34/ HTTP/1.1\r\nHost: x\r\n\r\n")
+            .await;
+        let mut reply = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(2), client.read_to_end(&mut reply))
+            .await
+            .expect("a refused client is closed promptly");
+        assert!(reply.is_empty(), "nothing is relayed to an unlisted client");
+        assert!(proxy
+            .blockers
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|b| b == "proxy refused client 127.0.0.1"));
+    }
 }

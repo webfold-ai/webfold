@@ -66,8 +66,9 @@ also occurs inside `to_blocks`. There is no managed Chromium pool or measured
 80/15/5 percent distribution of pages among tiers.
 
 Native builds additionally expose `scrape_rendered_with_budget` through the
-explicit `scrape --render` CLI. `src/acquisition/browser.rs` launches an installed
-Chromium executable in a fresh disposable profile, executes the actual page,
+explicit `scrape --render` CLI. `src/acquisition/browser.rs` connects to a Chromium that
+someone else runs (CDP endpoint; webfold launches no browser), opens a fresh
+disposable browser context, executes the actual page,
 and observes computed CSS visibility and same-origin frames. A validating
 forward proxy checks resolved upstream addresses before connecting; private
 addresses are refused in production. A deadline and connection, byte, DOM-node,
