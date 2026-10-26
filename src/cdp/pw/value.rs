@@ -468,6 +468,7 @@ pub(super) enum Stmt {
         body: Box<Stmt>,
     },
     ForOf {
+        is_await: bool,
         pat: Pat,
         iter: Expr,
         body: Box<Stmt>,

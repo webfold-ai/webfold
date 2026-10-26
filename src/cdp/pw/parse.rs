@@ -335,6 +335,7 @@ impl Parser {
 
     fn for_statement(&mut self) -> P<Stmt> {
         self.pos += 1;
+        let is_await = self.eat_kw("await");
         self.expect("(")?;
         let mut init: Option<Box<Stmt>> = None;
         if !self.is(";") {
@@ -349,6 +350,7 @@ impl Parser {
                     self.expect(")")?;
                     let body = Box::new(self.statement()?);
                     return Ok(Stmt::ForOf {
+                        is_await,
                         pat,
                         iter,
                         body,
@@ -376,7 +378,7 @@ impl Parser {
                         self.expect(")")?;
                         let body = Box::new(self.statement()?);
                         let pat = expr_to_pat(lhs)?;
-                        return Ok(Stmt::ForOf { pat, iter, body, is_in });
+                        return Ok(Stmt::ForOf { is_await, pat, iter, body, is_in });
                     }
                 }
                 self.pos = save;

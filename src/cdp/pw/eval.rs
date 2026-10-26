@@ -288,6 +288,16 @@ impl<'a> Interp<'a> {
     // ─────────────────────────────── statements ───────────────────────────────
 
     fn hoist(&mut self, stmts: &[Stmt], scope: &ScopeRef) {
+        // `var` names exist (as undefined) from the start of their function
+        if scope.is_fn.get() {
+            let mut names: Vec<Rc<str>> = Vec::new();
+            collect_vars(stmts, &mut names);
+            for n in names {
+                if !scope.has_own(&n) {
+                    scope.declare(&n, V::Undef);
+                }
+            }
+        }
         for s in stmts {
             if let Stmt::FuncDecl(n, def) = s {
                 let f = self.make_closure(def.clone(), scope);
@@ -385,6 +395,7 @@ impl<'a> Interp<'a> {
                 Ok(())
             }
             Stmt::ForOf {
+                is_await,
                 pat,
                 iter,
                 body,
@@ -401,6 +412,7 @@ impl<'a> Interp<'a> {
                     self.iterate(&it)?
                 };
                 for item in items {
+                    let item = if *is_await { self.await_value(item)? } else { item };
                     let inner = Scope::new(Some(scope.clone()));
                     self.bind_pat(pat, item, &inner, true)?;
                     match loop_step(&labels, self.exec(body, &inner)) {
@@ -597,7 +609,7 @@ impl<'a> Interp<'a> {
         let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
         self.fn_stack.pop();
         self.depth -= 1;
-        if def.is_async {
+        if def.is_async && !def.generator {
             // an async function reports its outcome through a promise
             return match r {
                 Ok(v) => Ok(self.promise_resolved(v)),
@@ -1388,5 +1400,63 @@ pub(super) fn describe_expr(e: &Expr) -> String {
         Expr::This => "this".into(),
         Expr::Call { callee, .. } => format!("{}(...)", describe_expr(callee)),
         _ => "expression".into(),
+    }
+}
+
+fn pat_names(p: &Pat, out: &mut Vec<Rc<str>>) {
+    match p {
+        Pat::Ident(n) => out.push(n.clone()),
+        Pat::Object(props, rest) => {
+            for pr in props {
+                pat_names(&pr.pat, out);
+            }
+            if let Some(r) = rest {
+                out.push(r.clone());
+            }
+        }
+        Pat::Array(items, rest) => {
+            for it in items.iter().flatten() {
+                pat_names(&it.0, out);
+            }
+            if let Some(r) = rest {
+                pat_names(r, out);
+            }
+        }
+        Pat::Target(_) => {}
+    }
+}
+
+/// Names `var` declares anywhere in `stmts`, not looking inside nested functions.
+fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
+    for s in stmts {
+        match s {
+            Stmt::Var(decls, true) => decls.iter().for_each(|(p, _)| pat_names(p, out)),
+            Stmt::If(_, a, b) => {
+                collect_vars(std::slice::from_ref(a), out);
+                if let Some(b) = b {
+                    collect_vars(std::slice::from_ref(b), out);
+                }
+            }
+            Stmt::For { init, body, .. } => {
+                if let Some(i) = init {
+                    collect_vars(std::slice::from_ref(i), out);
+                }
+                collect_vars(std::slice::from_ref(body), out);
+            }
+            Stmt::ForOf { body, .. } => collect_vars(std::slice::from_ref(body), out),
+            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => collect_vars(std::slice::from_ref(b), out),
+            Stmt::Try { block, handler, finalizer, .. } => {
+                collect_vars(block, out);
+                if let Some(h) = handler {
+                    collect_vars(h, out);
+                }
+                if let Some(f) = finalizer {
+                    collect_vars(f, out);
+                }
+            }
+            Stmt::Switch(_, cases) => cases.iter().for_each(|(_, b)| collect_vars(b, out)),
+            Stmt::Block(b) => collect_vars(b, out),
+            _ => {}
+        }
     }
 }

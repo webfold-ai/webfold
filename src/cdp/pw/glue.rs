@@ -19,7 +19,7 @@ pub(in crate::cdp) fn bootstrap_handle(expr: &str) -> Option<(&'static str, &'st
         Some((INJECTED_ID, "InjectedScript"))
     } else if expr.contains("new (module.exports.UtilityScript())") {
         Some((UTILITY_ID, "UtilityScript"))
-    } else if expr.contains("sourceURL=pptr:internal") && expr.contains("module.exports.default") {
+    } else if expr.contains("sourceURL=pptr:internal") && expr.contains("module.exports.default") && std::env::var_os("WEBFOLD_PPTR_STUB").is_some() {
         Some((PUPPETEER_ID, "PuppeteerUtil"))
     } else {
         None
