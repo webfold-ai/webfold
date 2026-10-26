@@ -24,10 +24,9 @@ ap.add_argument("--platform", default=None)
 ap.add_argument("--show-in-loop", action="store_true")
 ARGS, QT_ARGV = ap.parse_known_args()
 
-if ARGS.qt == 5:
-    from PyQt5 import QtCore, QtWidgets
-else:
-    from PyQt6 import QtCore, QtWidgets
+# The binding is written into each copy by common::copy_qt_fixture (the @QT@ placeholder), so a copy
+# imports exactly one Qt major and the backend reads it from the file (computer_session::qt).
+from PyQt@QT@ import QtCore, QtWidgets
 
 
 def main() -> int:

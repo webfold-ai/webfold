@@ -297,8 +297,10 @@ impl Stack {
                 WorkloadSpec::new(PYTHON, &argv)
             }
             Toolkit::Qt5 | Toolkit::Qt6 => {
-                let script = copy(&fixtures.join("qt_fixture.py"), "qt_fixture.py");
+                std::fs::create_dir_all(&home).unwrap();
+                let script = home.join("qt_fixture.py");
                 let q = if tk == Toolkit::Qt5 { "5" } else { "6" };
+                copy_qt_fixture(&script, if tk == Toolkit::Qt5 { 5 } else { 6 });
                 let mut a = vec![
                     script.to_str().unwrap().to_string(),
                     "--qt".into(),
@@ -381,37 +383,14 @@ impl Stack {
                 Toolkit::Gtk3 | Toolkit::Gtk4 => {
                     w.env.push(("GDK_BACKEND".into(), "wayland".into()))
                 }
-                Toolkit::Qt5 | Toolkit::Qt6 => {
-                    w.env.push(("QT_QPA_PLATFORM".into(), "wayland".into()))
-                }
+                Toolkit::Qt6 => w.env.push(("QT_QPA_PLATFORM".into(), "wayland".into())),
+                // Qt 5 has no native Wayland case in the matrix (docs/computers/qt5-wayland-rca.md).
+                Toolkit::Qt5 => {}
                 _ => {}
             }
         }
         tk.adjust_workload(&mut w);
-        // The GUI toolkits that register under the --name they were given are started through the
-        // backend's registration check: an application that does not show on the bus is restarted
-        // there (bounded, logged), not here.
-        let id = if matches!(
-            tk,
-            Toolkit::Gtk3 | Toolkit::Gtk4 | Toolkit::Qt5 | Toolkit::Qt6
-        ) {
-            let (id, starts) = computer_session::a11y::exec_until_registered(
-                c,
-                &w,
-                name,
-                computer_session::a11y::RegistrationPolicy::default(),
-            )
-            .unwrap_or_else(|e| panic!("{}: {e}", tk.name()));
-            if starts > 1 {
-                eprintln!(
-                    "{}: registered on start {starts} (the backend restarted it)",
-                    tk.name()
-                );
-            }
-            id
-        } else {
-            c.exec(&w).unwrap()
-        };
+        let id = c.exec(&w).unwrap();
         let app = App {
             name: name.to_string(),
             state,

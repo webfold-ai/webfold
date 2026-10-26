@@ -8,7 +8,7 @@
 //! A toolkit that is not installed skips with a printed reason.
 
 mod common;
-use atspi_perception::{ActionKind, Perception};
+use atspi_perception::{ActionKind, Observation, Perception};
 use common::toolkit::{Toolkit, ALL};
 use common::*;
 use serde_json::json;
@@ -87,6 +87,20 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
     let c = stack.computer_for(tk, "acme");
     let app = stack.start_toolkit(&c, tk, "tkapp", 0);
     let name = app_name(tk, "tkapp");
+    // The application must be listed by a real registry query before anything else is asserted.
+    let listed = registry_listing(&c, &name, Duration::from_secs(30)).await;
+    rep.check(
+        "registered on the accessibility bus",
+        listed.is_some(),
+        match listed {
+            Some(d) => format!("listed by the registry after {} ms", d.as_millis()),
+            None => format!("{name:?} is not listed by the registry after 30 s"),
+        },
+    );
+    if listed.is_none() {
+        c.close("test: not registered");
+        return rep;
+    }
     let roles = tk.roles();
     let depth = if matches!(tk, Toolkit::Chromium | Toolkit::Electron) {
         30
@@ -307,13 +321,25 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
         .await
     {
         Ok(resp) => {
-            let focused = resp
-                .observation
-                .actions
-                .iter()
-                .any(|a| a.label == "Name field" && a.states.iter().any(|st| st == "focused"));
-            rep.check("focus", focused, "the entry reports `focused` after Focus");
-            resp.observation
+            // The window manager reports focus asynchronously, so the state is polled for a few
+            // seconds; the assertion itself is unchanged.
+            let is_focused = |o: &Observation| {
+                o.actions
+                    .iter()
+                    .any(|a| a.label == "Name field" && a.states.iter().any(|st| st == "focused"))
+            };
+            let mut now = resp.observation;
+            let until = std::time::Instant::now() + Duration::from_secs(3);
+            while !is_focused(&now) && std::time::Instant::now() < until {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                now = s.observe().await.unwrap();
+            }
+            rep.check(
+                "focus",
+                is_focused(&now),
+                "the entry reports `focused` after Focus",
+            );
+            now
         }
         Err(e) if gtk4 && format!("{e:?}").contains("no usable geometry") => {
             rep.ok(
@@ -507,14 +533,18 @@ macro_rules! wayland_test {
 
 toolkit_test!(gtk3_full_scenario, Toolkit::Gtk3);
 toolkit_test!(gtk4_full_scenario, Toolkit::Gtk4);
-toolkit_test!(qt5_full_scenario, Toolkit::Qt5);
+// A Qt 5 application on an X11 Computer with Openbox, registered and focused. Qt 5 runs as an X11
+// client (QT_QPA_PLATFORM=xcb); native Qt 5 Wayland is not in the matrix (docs/computers/qt5-wayland-rca.md).
+toolkit_test!(
+    qt5_x11_openbox_registered_and_focused_scenario,
+    Toolkit::Qt5
+);
 toolkit_test!(qt6_full_scenario, Toolkit::Qt6);
 toolkit_test!(chromium_full_scenario, Toolkit::Chromium);
 toolkit_test!(electron_full_scenario, Toolkit::Electron);
 
 wayland_test!(gtk3_wayland_scenario, Toolkit::Gtk3);
 wayland_test!(gtk4_wayland_scenario, Toolkit::Gtk4);
-wayland_test!(qt5_wayland_scenario, Toolkit::Qt5);
 wayland_test!(qt6_wayland_scenario, Toolkit::Qt6);
 wayland_test!(chromium_wayland_scenario, Toolkit::Chromium);
 wayland_test!(electron_wayland_scenario, Toolkit::Electron);

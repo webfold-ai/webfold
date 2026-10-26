@@ -115,11 +115,7 @@ fn qt5_program(
     let sd = stack.session_dir(c);
     let home = sd.join("home");
     let script = home.join("qt_fixture.py");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture/qt_fixture.py"),
-        &script,
-    )
-    .unwrap();
+    common::copy_qt_fixture(&script, 5);
     let state = sd.join("tmp").join("tkapp.json");
     // The application is not traced from inside: the workload's seccomp profile forbids ptrace.
     // The harness attaches strace from outside instead (see `attach_app`).

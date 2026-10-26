@@ -42,6 +42,7 @@ mod local;
 mod manager;
 pub mod oci;
 pub mod pool;
+mod qt;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_baseline;

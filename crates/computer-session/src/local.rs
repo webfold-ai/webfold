@@ -677,6 +677,20 @@ impl Instance for LocalInstance {
         }
         let home = self.dir.join("home");
         let tmp = self.dir.join("tmp");
+        // A Qt 5 application runs as an X11 client on this Computer's display, under the window manager
+        // the Computer was created with (its focus needs one). See crate::qt.
+        let qt_env = match crate::qt::qt_major(&spec.program, &spec.args) {
+            Some(5) => {
+                if self.spec.window_manager != crate::WindowManager::Openbox {
+                    return Err(BackendError::Invalid(
+                        "a Qt 5 application needs a window manager in its Computer: create it with window_manager Openbox"
+                            .into(),
+                    ));
+                }
+                vec![("QT_QPA_PLATFORM".to_string(), "xcb".to_string())]
+            }
+            _ => Vec::new(),
+        };
         let mut cmd = Command::new(&spec.program);
         cmd.args(&spec.args)
             .env_clear()
@@ -688,6 +702,7 @@ impl Instance for LocalInstance {
             .env("XAUTHORITY", self.xvfb.xauthority())
             .env("LANG", "C.UTF-8")
             .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .envs(qt_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .current_dir(&home)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

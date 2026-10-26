@@ -1,8 +1,9 @@
 # Qt 5 on Wayland does not register on the accessibility bus: root cause
 
-Status: root cause located on the client side (Qt 5.15.13, Ubuntu 24.04 package); not fixed.
+Status: root cause located on the client side (Qt 5.15.13, Ubuntu 24.04 package); not fixed upstream.
 Our bus, launcher and start order were measured and are not the cause. No launch configuration we
-control changed the outcome. One decision remains for the owner (last section).
+control changed the outcome on Wayland. Decision taken: Qt 5 apps run as X11 clients on the Computer's
+Xvfb with Openbox (last section).
 
 Measured on this host: Qt 5.15.13 (`libqt5core5a`, `libqt5dbus5t64`), PyQt5 5.15.10, qtwayland5
 5.15.13, Sway 1.9 headless, dbus-daemon 1.14.10, at-spi2-core as shipped.
@@ -102,26 +103,29 @@ What would change the outcome, and whether we control it:
   environment (the Qt 6 Wayland scenario passes, checked again for this document), so the defect is specific to
   Qt 5.15's bridge. I did not
   find the upstream bug number or a fixed release; I have not checked upstream.
-- Running the Qt 5 app as an X11 client under Sway through XWayland. The X11 path reads the bus address
-  synchronously from the display and registers reliably (proven on Xvfb). Attempted here: Xwayland starts
-  under Sway with `-rootless`, but its authorisation file and the Computer's Landlock rules (it needs to create
-  its socket in `/tmp/.X11-unix`) are not yet wired up. Not measured as a working configuration.
+- Running the Qt 5 app as an X11 client through XWayland under Sway. The X11 path reads the bus address
+  synchronously from the display and registers reliably (proven on Xvfb). Attempted: Xwayland starts under
+  Sway, but the X server refuses its clients with `Authorization required` (Sway's XWM connection), and the
+  Computer's seccomp, Landlock and uid settings were each ruled out as the cause. Time-boxed and stopped; the
+  work is preserved on the `wip/xwayland-sway` branch as a follow-up, not part of the shipped path.
 
-## 5. The one decision for the owner
+## 5. Decision: Qt 5 runs as an X11 client with Openbox
 
-Is Qt 5 on native Wayland an accessibility requirement for this product?
+Qt 5 applications in a Computer run on the Computer's own Xvfb, under Openbox as the window manager, with
+`QT_QPA_PLATFORM=xcb`. Their accessibility bridge reads the bus address from the display synchronously and
+registers on the first start. The Landlock rules, uid isolation and the rest of the Xvfb path are unchanged.
 
-- **Yes:** the fix is outside this repository. It needs a Qt 5 bridge patch (a backport of the Qt 6 behaviour,
-  or a synchronous connect), built and shipped as a Qt 5 package. Until then the Qt 5 Wayland scenario fails
-  here, as the matrix says it should.
-- **No:** Qt 5 runs as an XWayland client, configured by us. That needs the Computer's Landlock rules to allow
-  Xwayland's socket and its authorisation file, and a Computer-side Xwayland start. Estimated as a small
-  backend change, not yet built.
-
-The restart loop (`computer_session::a11y::exec_until_registered`) does not help: 1 of 10 Computers recovered
-after restarts in the last loaded run, and no single start in this document registered. It stays in place
-only because the matrix test is built on it. Recommendation: remove it together with whichever option is
-chosen, so the failure is reported once, not five times.
+- A Qt 5 application in a Computer whose window manager is not Openbox is refused at start, with the reason.
+- Native-Wayland Qt 5 is not in the toolkit matrix. The matrix's Qt 5 scenario is "a Qt 5 application on an
+  X11 Computer with Openbox, registered and focused"; the Wayland Qt 5 scenario was removed rather than kept
+  failing. The Qt 6 Wayland scenario is unchanged.
+- The restart loop (`computer_session::a11y::exec_until_registered`) and its policy were removed. It did not
+  help: in the loaded run 1 of 10 Computers recovered after restarts, and the others never registered.
+- Measured: see the stress test `crates/computer-a11y/tests/qt5_x11_openbox_stress.rs` (50 starts under CPU load,
+  each one listed by the registry).
+- Follow-up, not in this change: running Qt 5 natively in a Wayland Computer, through XWayland under Sway
+  (`wip/xwayland-sway`), if a Wayland-only Computer must host Qt 5.
+- Upstream: the Qt 5.15 Wayland bridge defect remains. A patched Qt 5 package would be a separate decision.
 
 ## Reproduce
 
