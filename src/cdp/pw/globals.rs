@@ -326,6 +326,10 @@ impl Interp<'_> {
         }))
     }
 
+    pub(super) fn structured_clone_value(&mut self, v: &V, seen: &mut Vec<(*const Obj, V)>) -> R {
+        self.structured_clone(v, seen, 0)
+    }
+
     fn structured_clone(&mut self, v: &V, seen: &mut Vec<(*const Obj, V)>, depth: usize) -> R {
         let V::Obj(o) = v else { return Ok(v.clone()) };
         if depth > 500 {

@@ -20,6 +20,7 @@ impl Interp<'_> {
         args: &[V],
     ) -> R<Option<V>> {
         match h {
+            Host::Remote(p, inner) => self.remote_call(*p, inner, name, args),
             Host::Element(i) => self.element_method(*i, this, name, args),
             Host::Document => self.document_method(name, args),
             Host::Window | Host::Navigator => self.window_method(name, args),
@@ -221,6 +222,11 @@ impl Interp<'_> {
 
     pub(super) fn window_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         Ok(Some(match name {
+            "postMessage" => {
+                let page = self.env.page;
+                self.post_message_to(page, args)?;
+                V::Undef
+            }
             "getComputedStyle" => match arg(args, 0).element() {
                 Some(i) => V::host(Host::Style(i)),
                 None => {

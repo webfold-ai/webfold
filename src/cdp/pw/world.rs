@@ -226,3 +226,13 @@ impl WorldBox {
         !self.0.timers.is_empty() || !self.0.jobs.is_empty()
     }
 }
+
+/// A `window.postMessage` call on its way to the target window.
+pub(crate) struct PendingMessage {
+    pub(super) data: V,
+    pub(super) origin: String,
+    pub(super) source: u64,
+}
+
+// Only touched under the engine's lock, like the worlds.
+unsafe impl Send for PendingMessage {}

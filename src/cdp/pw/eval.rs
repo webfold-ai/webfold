@@ -1174,6 +1174,7 @@ impl<'a> Interp<'a> {
                     Err,
                     Host(Host),
                     Func(Rc<str>),
+                    Native(String),
                     Sym(Rc<str>),
                     Other,
                 }
@@ -1182,6 +1183,8 @@ impl<'a> Interp<'a> {
                     Kind::Error => K::Err,
                     Kind::Host(h) => K::Host(h.clone()),
                     Kind::Func(c) => K::Func(c.def.source.clone()),
+                    Kind::Bound(_, n) => K::Native(format!("function {n}() {{ [native code] }}")),
+                    Kind::BoundFn(..) => K::Native("function () { [native code] }".into()),
                     Kind::Symbol(_, d) => K::Sym(d.clone()),
                     _ => K::Other,
                 };
@@ -1216,6 +1219,7 @@ impl<'a> Interp<'a> {
                     }
                     K::Host(h) => self.host_to_string(&h),
                     K::Func(src) => src.to_string(),
+                    K::Native(s) => s,
                     K::Sym(d) => format!("Symbol({d})"),
                     K::Other => {
                         let p = self.to_primitive(v, "string")?;

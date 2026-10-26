@@ -678,6 +678,71 @@ pub(in crate::cdp) async fn run_deferred(session: &mut Session, id: u64) {
     }
     let _ = session.engine.lock().await.drain_page_runtime(id);
     run_requested_navigation(session, id).await;
+    process_frames(session, id).await;
+}
+
+/// The documents of the page's `<iframe>`s: load the new ones, run what is due in them, send the `postMessage` calls that
+/// are waiting. Repeats while that keeps producing work (a frame loading can add frames and messages).
+async fn process_frames(session: &mut Session, id: u64) {
+    use crate::engine::NavRequest;
+    for _ in 0..8 {
+        let mut progressed = false;
+        let (reqs, subtree) = {
+            let mut engine = session.engine.lock().await;
+            let subtree = engine.frame_subtree(id);
+            for p in &subtree {
+                engine.sync_frames(*p);
+            }
+            (engine.take_frame_requests(), engine.frame_subtree(id))
+        };
+        for (child, parent, el) in reqs {
+            progressed = true;
+            load_frame(session, child, parent, el).await;
+        }
+        for child in subtree.into_iter().skip(1) {
+            let (worked, nav) = {
+                let mut engine = session.engine.lock().await;
+                (super::pump_frame(&mut engine, child), engine.take_navigation_request(child))
+            };
+            progressed |= worked;
+            if let Some(NavRequest::Url(url, _)) = nav {
+                progressed = true;
+                let parent_url = session.engine.lock().await.page_url(child).unwrap_or("").to_string();
+                let url = super::super::input::resolve_url(&parent_url, &url);
+                let _ = Box::pin(super::super::page::load_document(session, child, &url, None, None)).await;
+            }
+        }
+        progressed |= super::deliver_frame_messages(&mut *session.engine.lock().await);
+        if !progressed {
+            break;
+        }
+    }
+}
+
+/// Load the document of iframe element `el` of `parent` into its child page and tell the iframe.
+async fn load_frame(session: &mut Session, child: u64, parent: u64, el: usize) {
+    let (src, srcdoc, parent_url) = {
+        let engine = session.engine.lock().await;
+        let attrs = engine
+            .with_document(parent, |d| {
+                d.elements.get(el).map(|e| (e.attr("src").map(str::to_string), e.attr("srcdoc").map(str::to_string)))
+            })
+            .flatten()
+            .unwrap_or((None, None));
+        (attrs.0, attrs.1, engine.page_url(parent).unwrap_or("").to_string())
+    };
+    if let Some(html) = srcdoc {
+        {
+            let mut engine = session.engine.lock().await;
+            let _ = engine.commit_document(child, "about:srcdoc", &html, 200, Vec::new()).await;
+        }
+        run_pending_scripts(session, child).await;
+    } else if let Some(s) = src.filter(|s| !s.trim().is_empty() && s.trim() != "about:blank") {
+        let url = super::super::input::resolve_url(&parent_url, s.trim());
+        let _ = Box::pin(super::super::page::load_document(session, child, &url, None, None)).await;
+    }
+    let mut engine = session.engine.lock().await;
+    super::dispatch_frame_load(&mut engine, parent, el);
 }
 
 /// Run the scripts of a freshly loaded document in the page's world; any the interpreter cannot parse go to the

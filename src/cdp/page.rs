@@ -45,7 +45,7 @@ async fn try_same_document_navigation(
 }
 
 /// Fetch (or synthesise, for `about:blank`) the document for `url` on page `id`.
-async fn load_document(
+pub(in crate::cdp) async fn load_document(
     session: &mut Session,
     id: u64,
     url: &str,

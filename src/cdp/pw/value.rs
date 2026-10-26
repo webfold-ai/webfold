@@ -67,6 +67,8 @@ pub(super) enum Host {
     Proto(&'static str),
     /// `localStorage` (true) or `sessionStorage` (false).
     Storage(bool),
+    /// A window, document or element of another page (an `<iframe>`'s document, or the page that holds it).
+    Remote(u64, Rc<Host>),
     /// `el.dataset`: live view of the element's `data-*` attributes.
     Dataset(usize),
     History,

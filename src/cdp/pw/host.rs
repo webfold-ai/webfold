@@ -450,6 +450,9 @@ impl Interp<'_> {
     }
 
     pub(super) fn host_to_string(&mut self, h: &Host) -> String {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_to_string(*p, inner);
+        }
         match h {
             Host::Element(i) => {
                 let tag = self.tag(*i);
@@ -475,6 +478,9 @@ impl Interp<'_> {
     }
 
     pub(super) fn host_iterate(&mut self, h: &Host) -> R<Vec<V>> {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_iterate(*p, inner);
+        }
         match h {
             Host::ClassList(i) => Ok(self
                 .attr(*i, "class")
@@ -490,6 +496,9 @@ impl Interp<'_> {
     // ───────────────────────────── property reads ─────────────────────────────
 
     pub(super) fn host_get(&mut self, h: &Host, this: &V, key: &str) -> R {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_get(*p, inner, key);
+        }
         match h {
             Host::Element(i) => self.element_get(*i, this, key),
             Host::TextNode(t) => self.text_get(*t, this, key),
@@ -555,10 +564,16 @@ impl Interp<'_> {
                     "protocol" => V::str(&format!("{scheme}:")),
                     "host" => V::str(authority),
                     "hostname" => V::str(hostname),
+                    "port" => V::str(match authority.rsplit('@').next().unwrap_or("").split_once(':') {
+                        Some((_, p)) => p,
+                        None => "",
+                    }),
+                    "username" | "password" => V::str(""),
                     "pathname" => V::str(if path.is_empty() { "/" } else { path }),
                     "search" => V::str(&search),
                     "hash" => V::str(&hash),
-                    _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+                    "assign" | "replace" | "reload" | "toString" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+                    _ => V::Undef,
                 })
             }
             Host::Selection => Ok(match key {
@@ -624,6 +639,7 @@ impl Interp<'_> {
                 "timing" | "navigation" => V::object(vec![]),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
+            Host::Remote(p, inner) => self.remote_get(*p, inner, key),
             Host::Console
             | Host::Injected
             | Host::InjectedUtils
@@ -745,7 +761,7 @@ impl Interp<'_> {
             "scrollY" | "pageYOffset" => V::Num(self.env.scroll.1 as f64),
             "document" => V::host(Host::Document),
             "location" => V::host(Host::Location),
-            "window" | "self" | "globalThis" | "top" | "parent" => V::host(Host::Window),
+            "window" | "self" | "globalThis" => V::host(Host::Window),
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
             "language" => V::str("en-US"),
@@ -760,7 +776,17 @@ impl Interp<'_> {
             "width" | "availWidth" => V::Num(vw as f64),
             "height" | "availHeight" => V::Num(vh as f64),
             "colorDepth" | "pixelDepth" => V::Num(24.0),
-            "length" => V::Num(0.0),
+            "length" => V::Num(self.frame_windows().len() as f64),
+            "frames" => V::host(Host::Window),
+            "parent" | "top" | "frameElement" => self.frame_relative(key),
+            "opener" => V::Null,
+            k if k.parse::<usize>().is_ok() => {
+                let i: usize = k.parse().unwrap_or(0);
+                match self.frame_windows().get(i) {
+                    Some((_, child)) => Self::remote(*child, Host::Window),
+                    None => V::Undef,
+                }
+            }
             "name" => V::str(""),
             "origin" => V::str(
                 self.env
@@ -941,6 +967,8 @@ impl Interp<'_> {
             "classList" => V::host(Host::ClassList(i)),
             "style" => V::host(Host::Style(i)),
             "content" if tag == "template" => self.template_content(i),
+            "contentWindow" if tag == "iframe" || tag == "frame" => self.iframe_content(i, false),
+            "contentDocument" if tag == "iframe" || tag == "frame" => self.iframe_content(i, true),
             "shadowRoot" => self.shadow_root_of(i).unwrap_or(V::Null),
             "assignedSlot" | "offsetParent" | "form" | "control" | "files"
             | "labels" => {
@@ -1116,6 +1144,9 @@ impl Interp<'_> {
     // ───────────────────────────── property writes ─────────────────────────────
 
     pub(super) fn host_set(&mut self, h: &Host, key: &str, v: V) -> R<()> {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_set(*p, inner, key, v);
+        }
         match h {
             Host::Element(i) => self.element_set(*i, key, v),
             Host::Window => {

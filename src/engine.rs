@@ -65,6 +65,10 @@ pub struct Engine {
     net: Option<crate::cdp::NetCtx>,
     /// Set on the engine a CDP server owns: pages hand their scripts and callbacks to the server's interpreter.
     defer: bool,
+    /// Child pages created for `<iframe>`s whose documents have not been loaded yet: `(child, parent, iframe element)`.
+    frame_requests: Vec<(u64, u64, usize)>,
+    /// `postMessage` calls waiting for the target window's turn.
+    inbox: Vec<(u64, crate::cdp::PendingMessage)>,
 }
 
 /// `localStorage` of every origin: origin → key → value.
@@ -84,6 +88,8 @@ impl Engine {
             origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
             net: None,
             defer: false,
+            frame_requests: Vec::new(),
+            inbox: Vec::new(),
         }
     }
 
@@ -160,6 +166,8 @@ impl Engine {
             id,
             url: url.to_string(),
             origin,
+            frame_parent: None,
+            frame_slots: Vec::new(),
             loading: false,
             system,
             // A new page shows an empty document, as Chrome's blank page does, so DOM, accessibility and
@@ -420,6 +428,7 @@ impl Engine {
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
+        self.drop_frames(page_id);
         let scripts = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
             page.url = url.to_string();
@@ -955,6 +964,17 @@ impl Engine {
                 map.remove(key);
             }
         }
+        if local {
+            // `localStorage` is one area per origin: every page (tab, frame) of the origin sees the write
+            let origin = p.origin.clone();
+            let area = p.local_storage.clone();
+            if !origin.is_empty() && origin != "null" {
+                for other in self.pages.values_mut().filter(|o| o.id != page_id && o.origin == origin) {
+                    other.local_storage = area.clone();
+                }
+                self.origin_storage.insert(origin, area);
+            }
+        }
     }
 
     /// Forget a page's navigation history except the current entry (`Page.resetNavigationHistory`).
@@ -968,14 +988,129 @@ impl Engine {
 
     /// The ids of the open pages, ascending.
     pub fn page_ids(&self) -> Vec<u64> {
-        let mut ids: Vec<u64> = self.pages.keys().copied().collect();
+        let mut ids: Vec<u64> = self.pages.iter().filter(|(_, p)| p.frame_parent.is_none()).map(|(k, _)| *k).collect();
         ids.sort_unstable();
         ids
     }
 
     /// Close a page and reclaim its substrate.
     pub fn close_page(&mut self, page_id: u64) {
-        self.pages.remove(&page_id);
+        if let Some(p) = self.pages.remove(&page_id) {
+            for (_, child) in p.frame_slots {
+                self.close_page(child);
+            }
+        }
+        self.frame_requests.retain(|(c, ..)| *c != page_id);
+        self.inbox.retain(|(t, _)| *t != page_id);
+    }
+
+    // ───────────── frames ─────────────
+
+    /// The page's document is being replaced: the documents of its iframes go with it.
+    fn drop_frames(&mut self, page_id: u64) {
+        let slots = self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.frame_slots)).unwrap_or_default();
+        for (_, child) in slots {
+            self.close_page(child);
+        }
+        self.frame_requests.retain(|(_, parent, _)| *parent != page_id);
+    }
+
+    /// The `<iframe>`/`<frame>` elements of page `page_id`'s document, in tree order.
+    fn iframe_elements(&self, page_id: u64) -> Vec<usize> {
+        let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else { return Vec::new() };
+        let mut out = Vec::new();
+        fn walk(d: &Document, el: usize, out: &mut Vec<usize>) {
+            let Some(e) = d.elements.get(el) else { return };
+            if e.tag_name.eq_ignore_ascii_case("iframe") || e.tag_name.eq_ignore_ascii_case("frame") {
+                out.push(el);
+            }
+            for c in &e.node.children {
+                if let ChildRef::Element(k) = c {
+                    walk(d, *k, out);
+                }
+            }
+        }
+        if let Some(root) = doc.document_element {
+            walk(doc, root, &mut out);
+        }
+        out
+    }
+
+    /// Bring the child pages of `page_id` in line with its document's `<iframe>`s: a page for each new iframe (queued to
+    /// be loaded), none for iframes that left the document. Returns `(iframe element, child page)` in tree order.
+    pub(crate) fn sync_frames(&mut self, page_id: u64) -> Vec<(usize, u64)> {
+        if !self.pages.contains_key(&page_id) {
+            return Vec::new();
+        }
+        let order = self.iframe_elements(page_id);
+        let old = self.pages.get(&page_id).map(|p| p.frame_slots.clone()).unwrap_or_default();
+        // child frames keep the order they were created in (as `window.frames` does), whatever their place in the tree
+        let mut slots: Vec<(usize, u64)> = Vec::new();
+        for (el, child) in &old {
+            if order.contains(el) {
+                slots.push((*el, *child));
+            } else {
+                self.close_page(*child);
+            }
+        }
+        for el in order {
+            if slots.iter().any(|(e, _)| *e == el) {
+                continue;
+            } else {
+                let child = self.new_page("about:blank");
+                if let Some(c) = self.pages.get_mut(&child) {
+                    c.frame_parent = Some((page_id, el));
+                }
+                self.frame_requests.push((child, page_id, el));
+                slots.push((el, child));
+            }
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.frame_slots = slots.clone();
+        }
+        slots
+    }
+
+    /// The child pages of `page_id` as last synced.
+    pub(crate) fn frame_children(&self, page_id: u64) -> Vec<(usize, u64)> {
+        self.pages.get(&page_id).map(|p| p.frame_slots.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn frame_parent(&self, page_id: u64) -> Option<(u64, usize)> {
+        self.pages.get(&page_id)?.frame_parent
+    }
+
+    /// The page at the top of the chain of frames `page_id` is in.
+    pub(crate) fn frame_root(&self, page_id: u64) -> u64 {
+        let mut cur = page_id;
+        while let Some((p, _)) = self.frame_parent(cur) {
+            cur = p;
+        }
+        cur
+    }
+
+    /// `page_id` and every page below it, parents before children.
+    pub(crate) fn frame_subtree(&self, page_id: u64) -> Vec<u64> {
+        let mut out = vec![page_id];
+        let mut i = 0;
+        while i < out.len() {
+            let kids: Vec<u64> = self.frame_children(out[i]).into_iter().map(|(_, c)| c).collect();
+            out.extend(kids);
+            i += 1;
+        }
+        out
+    }
+
+    pub(crate) fn take_frame_requests(&mut self) -> Vec<(u64, u64, usize)> {
+        std::mem::take(&mut self.frame_requests)
+    }
+
+    pub(crate) fn queue_message(&mut self, target: u64, msg: crate::cdp::PendingMessage) {
+        self.inbox.push((target, msg));
+    }
+
+    pub(crate) fn take_messages(&mut self) -> Vec<(u64, crate::cdp::PendingMessage)> {
+        std::mem::take(&mut self.inbox)
     }
 
     /// Number of active pages.
@@ -1131,6 +1266,7 @@ impl Engine {
     /// `set_page_html` calls sees the full stack. Forward history past the new entry is
     /// truncated (matches a real browser's behaviour on a fresh navigation).
     pub fn set_page_html(&mut self, page_id: u64, html: &str, url: &str) -> Result<(), String> {
+        self.drop_frames(page_id);
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
@@ -3091,6 +3227,10 @@ struct Page {
     id: u64,
     url: String,
     origin: String,
+    /// The page whose `<iframe>` this page is the document of, and that iframe element.
+    frame_parent: Option<(u64, usize)>,
+    /// The `<iframe>`s of this page's document and the child pages that hold their documents.
+    frame_slots: Vec<(usize, u64)>,
     /// Inline scripts of the document being installed are running: `document.readyState` is "loading".
     loading: bool,
     system: System,

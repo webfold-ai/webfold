@@ -17,6 +17,7 @@ pub(in crate::cdp) mod glue;
 mod dom_extra;
 mod globals;
 mod observers;
+mod remote;
 mod webobjs;
 mod host;
 mod host_methods;
@@ -34,7 +35,7 @@ mod value;
 mod webapi;
 mod world;
 
-pub(crate) use world::{PauseInfo, WorldBox};
+pub(crate) use world::{PauseInfo, PendingMessage, WorldBox};
 pub(crate) use fetchapi::PausedDecision;
 
 use crate::engine::Engine;
@@ -1194,4 +1195,24 @@ pub(in crate::cdp) fn settle_paused(engine: &mut Engine, env: Env, token: u64, d
         }
         Err(_) => true,
     }
+}
+
+/// Deliver the queued `postMessage` calls to their windows. `true` if there were any.
+pub(in crate::cdp) fn deliver_frame_messages(engine: &mut Engine) -> bool {
+    remote::deliver_messages(engine, &|e, p| e.page_document(p).map(|_| page_env(e, p)))
+}
+
+/// Run the timers and microtasks of a frame's page that came due.
+pub(in crate::cdp) fn pump_frame(engine: &mut Engine, page: u64) -> bool {
+    if !engine.world_has_work(page) {
+        return false;
+    }
+    let env = page_env(engine, page);
+    let (_fx, _more) = pump(engine, env);
+    true
+}
+
+/// `load` on an iframe element of `page`.
+pub(in crate::cdp) fn dispatch_frame_load(engine: &mut Engine, page: u64, element: usize) {
+    dispatch_in_world(engine, page, element, "load", false, &[]);
 }
