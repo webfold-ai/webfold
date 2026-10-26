@@ -294,8 +294,12 @@ pub(super) async fn page_frame_tree(session: &mut Session) -> Result<Value, (i64
                 "id": id.to_string(),
                 "loaderId": loader,
                 "url": url,
+                "domainAndRegistry": "",
                 "securityOrigin": origin_for_url(&url),
-                "mimeType": "text/html"
+                "mimeType": "text/html",
+                "secureContextType": "InsecureScheme",
+                "crossOriginIsolatedContextType": "NotIsolated",
+                "gatedAPIFeatures": []
             },
             "childFrames": []
         }

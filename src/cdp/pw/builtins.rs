@@ -67,6 +67,10 @@ pub(super) const GLOBALS: &[&str] = &[
     "URLSearchParams",
     "encodeURIComponent",
     "MutationObserver",
+    "DOMRect",
+    "DOMRectReadOnly",
+    "DOMPoint",
+    "DOMPointReadOnly",
     "customElements",
     "NodeFilter",
     "DOMParser",
@@ -504,6 +508,8 @@ impl Interp<'_> {
                 Ok(b)
             }
             "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
+            "DOMRect" | "DOMRectReadOnly" => self.construct_dom_rect(&args),
+            "DOMPoint" | "DOMPointReadOnly" => self.construct_dom_point(&args),
             "MutationObserver" => self.construct_mutation_observer(arg(&args, 0)),
             "DOMParser" => Ok(V::object(vec![("%domparser", V::Bool(true))])),
             "Blob" | "File" => self.construct_blob(name, &args),

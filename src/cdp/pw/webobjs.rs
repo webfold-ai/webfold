@@ -302,6 +302,38 @@ impl Interp<'_> {
         }))
     }
 
+    // ───────────── geometry ─────────────
+
+    pub(super) fn construct_dom_rect(&mut self, args: &[V]) -> R {
+        let mut n = [0.0f64; 4];
+        for (i, slot) in n.iter_mut().enumerate() {
+            if let Some(v) = args.get(i) {
+                *slot = self.to_num(v)?;
+            }
+        }
+        let [x, y, w, h] = n;
+        Ok(V::object(vec![
+            ("x", V::Num(x)),
+            ("y", V::Num(y)),
+            ("width", V::Num(w)),
+            ("height", V::Num(h)),
+            ("top", V::Num(y.min(y + h))),
+            ("left", V::Num(x.min(x + w))),
+            ("right", V::Num(x.max(x + w))),
+            ("bottom", V::Num(y.max(y + h))),
+        ]))
+    }
+
+    pub(super) fn construct_dom_point(&mut self, args: &[V]) -> R {
+        let mut n = [0.0, 0.0, 0.0, 1.0f64];
+        for (i, slot) in n.iter_mut().enumerate() {
+            if let Some(v) = args.get(i).filter(|v| !matches!(v, V::Undef)) {
+                *slot = self.to_num(v)?;
+            }
+        }
+        Ok(V::object(vec![("x", V::Num(n[0])), ("y", V::Num(n[1])), ("z", V::Num(n[2])), ("w", V::Num(n[3]))]))
+    }
+
     // ───────────── Function constructor ─────────────
 
     pub(super) fn construct_function(&mut self, args: &[V]) -> R {

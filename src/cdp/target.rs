@@ -167,20 +167,20 @@ pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R 
         if let (Some(id), true) = (page, params["autoAttach"].as_bool().unwrap_or(true)) {
             let waiting = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
             let tid = id.to_string();
-            if !session.attached.has(&tid) {
-                session.attached.mark(tid.clone());
-                session.detached.remove(&tid);
-                let info = target_info(session, id).await;
-                if waiting {
-                    session.page_state(id).held_start = None;
-                }
-                let msg = json!({
-                    "sessionId": session_id_for(&tid),
-                    "targetInfo": info,
-                    "waitingForDebugger": waiting
-                });
-                session.emit_event_in(Some(&tab_session), "Target.attachedToTarget", msg);
+            // always announced: a tab's own client (chromedriver) waits for its page even when another client of the same
+            // connection already attached it
+            session.attached.mark(tid.clone());
+            session.detached.remove(&tid);
+            let info = target_info(session, id).await;
+            if waiting {
+                session.page_state(id).held_start = None;
             }
+            let msg = json!({
+                "sessionId": session_id_for(&tid),
+                "targetInfo": info,
+                "waitingForDebugger": waiting
+            });
+            session.emit_event_in(Some(&tab_session), "Target.attachedToTarget", msg);
         }
         return Ok(empty());
     }
