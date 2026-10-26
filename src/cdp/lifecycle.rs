@@ -182,6 +182,10 @@ pub(super) fn emit_load_events(
             }),
         );
         session.announce_contexts(id, &frame_id, url);
+        // the old document's node tree is gone: a client that mirrors it (chromedp) asks for the new one
+        if session.enabled_domains.has(&"DOM".to_string()) {
+            session.emit_event("DOM.documentUpdated", json!({}));
+        }
         session.emit_lifecycle(id, &frame_id, loader_id, held::nav::COMMIT);
     }
     session.emit_nav_event(

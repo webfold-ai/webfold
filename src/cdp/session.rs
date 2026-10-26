@@ -114,6 +114,8 @@ pub(super) struct NodeRegistry {
     next: u64,
     by_id: std::collections::HashMap<u64, (u64, NodeRef)>,
     by_ref: std::collections::HashMap<(u64, NodeRef), u64>,
+    /// Nodes whose children the client has been told about (`getDocument`, `requestChildNodes`, `setChildNodes`).
+    pub(super) pushed: std::collections::HashSet<u64>,
 }
 
 impl NodeRegistry {
@@ -135,6 +137,8 @@ impl NodeRegistry {
     pub(super) fn forget_page(&mut self, page: u64) {
         self.by_id.retain(|_, (p, _)| *p != page);
         self.by_ref.retain(|(p, _), _| *p != page);
+        let live = &self.by_id;
+        self.pushed.retain(|id| live.contains_key(id));
     }
 }
 

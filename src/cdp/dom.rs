@@ -194,7 +194,47 @@ pub(super) async fn dom_get_document(session: &mut Session, params: &Value) -> R
     let doc = clone_document(session, id).await?;
     // `pierce` only matters for shadow roots and iframes, neither of which exist here.
     let depth = params["depth"].as_i64().unwrap_or(1);
-    Ok(json!({"root": node_json(session, id, &doc, NodeRef::Document, depth, None)}))
+    let root = node_json(session, id, &doc, NodeRef::Document, depth, None);
+    mark_pushed(session, &root);
+    Ok(json!({"root": root}))
+}
+
+/// The client was sent these nodes with their children.
+fn mark_pushed(session: &mut Session, node: &Value) {
+    if let (Some(id), Some(kids)) = (node["nodeId"].as_u64(), node["children"].as_array()) {
+        session.nodes.pushed.insert(id);
+        for k in kids {
+            mark_pushed(session, k);
+        }
+    }
+}
+
+/// A node a query returns is only usable to a client that mirrors the tree (chromedp, DevTools) once the path to it has been
+/// announced: Chrome sends `DOM.setChildNodes` for each ancestor whose children the client has not seen, before the answer.
+fn push_paths(session: &mut Session, page: u64, doc: &Document, found: &[usize]) {
+    if !session.enabled_domains.has(&"DOM".to_string()) {
+        return;
+    }
+    for &i in found {
+        let mut chain = Vec::new();
+        let mut cur = doc.elements.get(i).and_then(|e| e.node.parent);
+        while let Some(p) = cur {
+            chain.push(p);
+            cur = doc.elements.get(p).and_then(|e| e.node.parent);
+        }
+        chain.reverse();
+        for a in chain {
+            let aid = session.nodes.id_for(page, NodeRef::Element(a));
+            if session.nodes.pushed.insert(aid) {
+                let me = node_json(session, page, doc, NodeRef::Element(a), 1, None);
+                let kids = me["children"].clone();
+                session.emit_event(
+                    "DOM.setChildNodes",
+                    json!({"parentId": aid, "nodes": if kids.is_null() { json!([]) } else { kids }}),
+                );
+            }
+        }
+    }
 }
 
 /// `DOM.requestChildNodes`: announce a node's children with `DOM.setChildNodes`.
@@ -211,6 +251,7 @@ pub(super) async fn dom_request_child_nodes(
     let depth = params["depth"].as_i64().unwrap_or(1);
     let parent = session.nodes.id_for(page, node);
     let me = node_json(session, page, &doc, node, depth.max(1), None);
+    mark_pushed(session, &me);
     let kids = me["children"].clone();
     session.emit_event(
         "DOM.setChildNodes",
@@ -261,6 +302,10 @@ pub(super) async fn dom_query_selector(
     params: &Value,
 ) -> Result<Value, Err> {
     let (page, found) = run_selector(session, params).await?;
+    if let Some(&first) = found.first() {
+        let doc = clone_document(session, page).await?;
+        push_paths(session, page, &doc, &[first]);
+    }
     // Like Chrome, no match is `nodeId: 0`, not an error.
     let node_id = found
         .first()
@@ -273,6 +318,10 @@ pub(super) async fn dom_query_selector_all(
     params: &Value,
 ) -> Result<Value, Err> {
     let (page, found) = run_selector(session, params).await?;
+    if !found.is_empty() {
+        let doc = clone_document(session, page).await?;
+        push_paths(session, page, &doc, &found);
+    }
     let ids: Vec<u64> = found
         .into_iter()
         .map(|i| session.nodes.id_for(page, NodeRef::Element(i)))

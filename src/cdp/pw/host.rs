@@ -778,6 +778,15 @@ impl Interp<'_> {
             "colorDepth" | "pixelDepth" => V::Num(24.0),
             "length" => V::Num(self.frame_windows().len() as f64),
             "frames" => V::host(Host::Window),
+            "visualViewport" => V::object(vec![
+                ("width", V::Num(vw as f64)),
+                ("height", V::Num(vh as f64)),
+                ("scale", V::Num(1.0)),
+                ("offsetLeft", V::Num(0.0)),
+                ("offsetTop", V::Num(0.0)),
+                ("pageLeft", V::Num(self.env.scroll.0 as f64)),
+                ("pageTop", V::Num(self.env.scroll.1 as f64)),
+            ]),
             "parent" | "top" | "frameElement" => self.frame_relative(key),
             "opener" => V::Null,
             k if k.parse::<usize>().is_ok() => {
