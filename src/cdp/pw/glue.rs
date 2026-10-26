@@ -1,7 +1,7 @@
 //! The CDP side of the injected-script interpreter: decoding `Runtime.callFunctionOn`
 //! arguments, the remote-object handle registry, and encoding results.
 
-use super::{describe, parse_wire, run, to_plain, to_wire, Effects, Env, Failure, Handle, Js};
+use super::{describe, parse_wire, run, to_plain, to_wire, Arg, Effects, Env, Failure, Js, RunOpts};
 use crate::cdp::*;
 use serde_json::{json, Value};
 
@@ -37,13 +37,13 @@ fn other_world() -> (i64, String) {
 
 /// Resolve an object id for a call on `page`. Page-bound ids (`node:*`, `wf-obj:*`) only
 /// resolve on the page that minted them.
-fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Js, (i64, String)> {
+fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Arg, (i64, String)> {
     let gone = || (-32000, "Could not find object with given id".to_string());
     match object_id {
-        UTILITY_ID => Ok(Js::Utility),
-        INJECTED_ID => Ok(Js::Injected),
-        PUPPETEER_ID => Ok(Js::PuppeteerUtil),
-        WINDOW_ID => Ok(Js::Window),
+        UTILITY_ID => Ok(Arg::Js(Js::Utility)),
+        INJECTED_ID => Ok(Arg::Js(Js::Injected)),
+        PUPPETEER_ID => Ok(Arg::Js(Js::PuppeteerUtil)),
+        WINDOW_ID => Ok(Arg::Js(Js::Window)),
         other => {
             if let Some(n) = other
                 .strip_prefix("node:")
@@ -51,28 +51,35 @@ fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Js, (
             {
                 return match session.nodes.resolve(n) {
                     Some((owner, _)) if owner != page => Err(other_world()),
-                    Some((_, NodeRef::Element(i))) => Ok(Js::Element(i)),
-                    Some((_, NodeRef::Document)) => Ok(Js::Document),
+                    Some((_, NodeRef::Element(i))) => Ok(Arg::Js(Js::Element(i))),
+                    Some((_, NodeRef::Document)) => Ok(Arg::Js(Js::Document)),
                     _ => Err(gone()),
                 };
             }
-            match session.pw_handles.get(other) {
-                Some(h) if h.page != page => Err(other_world()),
-                Some(h) => Ok(h.value.clone()),
+            match handle_page(other) {
+                Some(owner) if owner != page => Err(other_world()),
+                Some(_) => Ok(Arg::Handle(other.to_string())),
                 None => Err(gone()),
             }
         }
     }
 }
 
-/// Most live objects a connection may hold by handle before the client must release some.
+/// The page that minted a held-object id (`wf-obj:<page>:<n>`).
+fn handle_page(id: &str) -> Option<u64> {
+    id.strip_prefix("wf-obj:")?.split(':').next()?.parse().ok()
+}
+
+/// Most live objects a page may hold by handle before the client must release some.
 const MAX_LIVE_HANDLES: usize = 50_000;
 
+/// The object id a remote object carries: nodes and the fixed stand-ins are named by the session, anything else was
+/// kept by id when the call returned.
 fn object_id_for(
     session: &mut Session,
     page: u64,
     j: &Js,
-    group: Option<&str>,
+    handle: Option<&str>,
 ) -> Result<String, (i64, String)> {
     Ok(match j {
         Js::Element(i) => format!("node:{}", session.nodes.id_for(page, NodeRef::Element(*i))),
@@ -81,54 +88,36 @@ fn object_id_for(
         Js::Injected => INJECTED_ID.to_string(),
         Js::PuppeteerUtil => PUPPETEER_ID.to_string(),
         Js::Utility => UTILITY_ID.to_string(),
-        other => {
-            if session.pw_handles.len() >= MAX_LIVE_HANDLES {
-                return Err((
-                    -32000,
-                    format!(
-                        "Too many live object handles ({MAX_LIVE_HANDLES}): release some with Runtime.releaseObject"
-                    ),
-                ));
-            }
-            session.pw_seq += 1;
-            let key = format!("wf-obj:{}", session.pw_seq);
-            session.pw_handles.insert(
-                key.clone(),
-                Handle {
-                    page,
-                    value: other.clone(),
-                    group: group.map(ToString::to_string),
-                },
-            );
-            key
-        }
+        _ => handle.map(ToString::to_string).unwrap_or_default(),
     })
 }
 
 /// `Runtime.releaseObject`: drop one handle. Ids that name page nodes or fixed helpers are
 /// accepted and ignored (their lifetime is the page's).
-pub(in crate::cdp) fn release_object(session: &mut Session, params: &Value) -> R {
+pub(in crate::cdp) async fn release_object(session: &mut Session, params: &Value) -> R {
     let id = params["objectId"]
         .as_str()
         .ok_or((-32602, "missing objectId".to_string()))?;
-    session.pw_handles.remove(id);
+    if let Some(page) = handle_page(id) {
+        session.engine.lock().await.release_handle(page, id);
+    }
     Ok(json!({}))
 }
 
 /// `Runtime.releaseObjectGroup`: drop every handle created with that `objectGroup`.
-pub(in crate::cdp) fn release_object_group(session: &mut Session, params: &Value) -> R {
+pub(in crate::cdp) async fn release_object_group(session: &mut Session, params: &Value) -> R {
     let group = params["objectGroup"]
         .as_str()
         .ok_or((-32602, "missing objectGroup".to_string()))?;
-    session
-        .pw_handles
-        .retain(|_, h| h.group.as_deref() != Some(group));
+    session.engine.lock().await.release_handle_group(group);
     Ok(json!({}))
 }
 
 /// `webfold.getHandleStats`: how many objects are held by handle (for leak checks).
-pub(in crate::cdp) fn handle_stats(session: &Session) -> R {
-    Ok(json!({"liveObjects": session.pw_handles.len(), "limit": MAX_LIVE_HANDLES}))
+pub(in crate::cdp) async fn handle_stats(session: &Session) -> R {
+    let engine = session.engine.lock().await;
+    let live: usize = engine.page_ids().into_iter().map(|p| engine.handle_count(p)).sum();
+    Ok(json!({"liveObjects": live, "limit": MAX_LIVE_HANDLES}))
 }
 
 async fn build_env(session: &mut Session, id: u64) -> Env {
@@ -155,43 +144,39 @@ async fn build_env(session: &mut Session, id: u64) -> Env {
     }
 }
 
-/// A held object rendered as a remote object (`Runtime.awaitPromise`: every value the runtime holds is already settled).
+/// `Runtime.awaitPromise`: the held object, settled and rendered.
 pub(in crate::cdp) async fn render_handle(session: &mut Session, id: u64, object_id: &str, by_value: bool) -> R {
-    let value = resolve_object(session, object_id, id)?;
-    render(session, id, &value, by_value, false, None)
-}
-
-/// A handle to a new empty array (`Runtime.queryObjects`: no objects of the prototype are tracked).
-pub(in crate::cdp) fn empty_array_handle(session: &mut Session, id: u64) -> R {
-    let value = Js::Array(Vec::new());
-    let tag = object_id_for(session, id, &value, None)?;
-    Ok(json!({"objects": describe(&value, &tag)}))
-}
-
-/// Registry keys (`wf-obj:N`) behind each argument, `this` first.
-fn registry_keys(_params: &Value, this_id: Option<&str>, args: &[Value]) -> Vec<Option<String>> {
-    let key = |o: Option<&str>| {
-        o.filter(|k| k.starts_with("wf-obj:"))
-            .map(ToString::to_string)
+    let held = resolve_object(session, object_id, id)?;
+    let Arg::Handle(hid) = held else {
+        // a node or a fixed stand-in is not a promise: it is its own value
+        let Arg::Js(j) = held else { return Err((-32000, "Could not find object with given id".to_string())) };
+        return render(session, id, &j, by_value, false, None);
     };
-    let mut out = vec![key(this_id)];
-    out.extend(args.iter().map(|a| key(a["objectId"].as_str())));
-    out
-}
-
-/// Store the post-call state of registry objects (`keys[i]` ↔ `states[i]`).
-fn write_back(session: &mut Session, keys: &[Option<String>], states: &[Js]) {
-    for (k, state) in keys.iter().zip(states.iter()) {
-        if let Some(k) = k {
-            if let Some(slot) = session.pw_handles.get_mut(k) {
-                slot.value = state.clone();
-            }
-        }
+    let env = build_env(session, id).await;
+    let url = env.url.clone();
+    let out = {
+        let mut engine = session.engine.lock().await;
+        super::await_held(&mut engine, env, &hid, &RunOpts { want_handle: !by_value, group: None })
+    };
+    apply_effects(session, id, out.effects).await;
+    flush_page_events(session, id).await;
+    match out.result {
+        Ok(v) => render(session, id, &v, by_value, false, out.handle.as_deref()),
+        Err(f) => failure(session, id, f, &url),
     }
 }
 
-async fn apply_effects(session: &mut Session, id: u64, fx: Effects, keys: &[Option<String>]) {
-    write_back(session, keys, &fx.arg_states);
+/// A handle to a new empty array (`Runtime.queryObjects`: no objects of the prototype are tracked).
+pub(in crate::cdp) async fn empty_array_handle(session: &mut Session, id: u64) -> R {
+    let env = build_env(session, id).await;
+    let (value, tag) = {
+        let mut engine = session.engine.lock().await;
+        super::new_array_handle(&mut engine, env, None)
+    };
+    Ok(json!({"objects": describe(&value, &tag)}))
+}
+
+async fn apply_effects(session: &mut Session, id: u64, fx: Effects) {
     if let Some((x, y)) = fx.scroll {
         let st = session.page_state(id);
         st.scroll_x = x.max(0);
@@ -205,6 +190,7 @@ async fn apply_effects(session: &mut Session, id: u64, fx: Effects, keys: &[Opti
 
 fn failure(session: &mut Session, id: u64, f: Failure, url: &str) -> R {
     match f {
+        Failure::Gone => Err((-32000, "Could not find object with given id".to_string())),
         Failure::Unsupported(m) => Err((
             -32000,
             format!("webfold cannot run this in-page function natively: {m}"),
@@ -235,7 +221,7 @@ fn render(
     value: &Js,
     by_value: bool,
     playwright: bool,
-    group: Option<&str>,
+    handle: Option<&str>,
 ) -> R {
     let result = if by_value {
         if playwright {
@@ -267,7 +253,7 @@ fn render(
         match value {
             Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::Str(_) => describe(value, ""),
             other => {
-                let tag = object_id_for(session, page, other, group)?;
+                let tag = object_id_for(session, page, other, handle)?;
                 describe(other, &tag)
             }
         }
@@ -340,48 +326,39 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         .await;
     }
 
-    let handles: Vec<Js> = args
+    let handles: Vec<Arg> = args
         .iter()
         .skip(5 + argc)
         .map(|h| match h["objectId"].as_str() {
             Some(o) => resolve_object(session, o, id),
-            None => Ok(Js::Undef),
+            None => Ok(Arg::Js(Js::Undef)),
         })
         .collect::<Result<_, _>>()?;
-    let jargs: Vec<Js> = args
+    let jargs: Vec<Arg> = args
         .iter()
         .skip(5)
         .take(argc)
-        .map(|a| parse_wire(&a["value"]))
+        .map(|a| Arg::Js(parse_wire(&a["value"])))
         .collect();
     let env = build_env(session, id).await;
     let url = env.url.clone();
-    let (result, fx) = {
+    let group = params["objectGroup"].as_str().map(ToString::to_string);
+    let out = {
         let mut engine = session.engine.lock().await;
-        run(&mut engine, env, &expression, &Js::Undef, &jargs, &handles)
+        run(
+            &mut engine,
+            env,
+            &expression,
+            &Arg::Js(Js::Undef),
+            &jargs,
+            &handles,
+            &RunOpts { want_handle: !by_value, group: group.as_deref() },
+        )
     };
-    let handle_keys: Vec<Option<String>> = args
-        .iter()
-        .skip(5 + argc)
-        .map(|h| {
-            h["objectId"]
-                .as_str()
-                .filter(|o| o.starts_with("wf-obj:"))
-                .map(ToString::to_string)
-        })
-        .collect();
-    write_back(session, &handle_keys, &fx.handle_states);
-    apply_effects(session, id, fx, &[]).await;
+    apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
-    match result {
-        Ok(v) => render(
-            session,
-            id,
-            &v,
-            by_value,
-            true,
-            params["objectGroup"].as_str(),
-        ),
+    match out.result {
+        Ok(v) => render(session, id, &v, by_value, true, out.handle.as_deref()),
         Err(f) => failure(session, id, f, &url),
     }
 }
@@ -455,30 +432,31 @@ pub(in crate::cdp) async fn evaluate_native(
     let group = params["objectGroup"].as_str().map(ToString::to_string);
     let env = build_env(session, id).await;
     let url = env.url.clone();
-    let saved = session.page_state(id).eval_globals.clone();
-    let (result, keep, fx) = {
+    let out = {
         let mut engine = session.engine.lock().await;
-        super::evaluate(&mut engine, env, expression, &saved)
+        super::evaluate(
+            &mut engine,
+            env,
+            expression,
+            &RunOpts { want_handle: !by_value, group: group.as_deref() },
+        )
     };
-    match result {
+    match out.result {
         Err(Failure::Unsupported(m)) => {
             // WEBFOLD_NO_LIFT: report what the interpreter lacks instead of handing the script to the lifter
             if std::env::var_os("WEBFOLD_NO_LIFT").is_some() {
-                session.page_state(id).eval_globals = keep;
                 return Some(failure(session, id, Failure::Thrown("Unsupported".into(), m), &url));
             }
             None
         }
         Err(f) => {
-            session.page_state(id).eval_globals = keep;
             flush_page_events(session, id).await;
             Some(failure(session, id, f, &url))
         }
         Ok(js) => {
-            session.page_state(id).eval_globals = keep;
-            apply_effects(session, id, fx, &[]).await;
+            apply_effects(session, id, out.effects).await;
             flush_page_events(session, id).await;
-            Some(render(session, id, &js, by_value, false, group.as_deref()))
+            Some(render(session, id, &js, by_value, false, out.handle.as_deref()))
         }
     }
 }
@@ -527,9 +505,9 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
     }
     let this = match params["objectId"].as_str() {
         Some(o) => resolve_object(session, o, id)?,
-        None => Js::Undef,
+        None => Arg::Js(Js::Undef),
     };
-    let jargs: Vec<Js> = params["arguments"]
+    let jargs: Vec<Arg> = params["arguments"]
         .as_array()
         .cloned()
         .unwrap_or_default()
@@ -538,69 +516,59 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
             if let Some(o) = a["objectId"].as_str() {
                 resolve_object(session, o, id)
             } else if let Some(u) = a["unserializableValue"].as_str() {
-                Ok(unserializable(u))
+                Ok(Arg::Js(unserializable(u)))
             } else {
-                Ok(a.get("value").map_or(Js::Undef, json_to_js))
+                Ok(Arg::Js(a.get("value").map_or(Js::Undef, json_to_js)))
             }
         })
         .collect::<Result<_, _>>()?;
     let by_value = params["returnByValue"].as_bool().unwrap_or(false);
     let env = build_env(session, id).await;
     let url = env.url.clone();
-    let (result, fx) = {
+    let group = params["objectGroup"].as_str().map(ToString::to_string);
+    let out = {
         let mut engine = session.engine.lock().await;
-        run(&mut engine, env, &decl, &this, &jargs, &[])
+        run(
+            &mut engine,
+            env,
+            &decl,
+            &this,
+            &jargs,
+            &[],
+            &RunOpts { want_handle: !by_value, group: group.as_deref() },
+        )
     };
-    let keys = registry_keys(
-        &params,
-        params["objectId"].as_str(),
-        params["arguments"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice),
-    );
-    apply_effects(session, id, fx, &keys).await;
+    apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
-    match result {
-        Ok(v) => render(
-            session,
-            id,
-            &v,
-            by_value,
-            false,
-            params["objectGroup"].as_str(),
-        ),
+    match out.result {
+        Ok(v) => render(session, id, &v, by_value, false, out.handle.as_deref()),
         Err(f) => failure(session, id, f, &url),
     }
 }
 
-/// `Runtime.getProperties` for an object returned by handle from an interpreted function:
-/// array elements (as `"0"`, `"1"`, ...) and own properties, each as a remote object.
-pub(in crate::cdp) fn get_properties(session: &mut Session, object_id: &str) -> R {
+/// `Runtime.getProperties` for a held object: array elements (as `"0"`, `"1"`, ...), own properties and `length`,
+/// each as a remote object.
+pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &str) -> R {
     let current = target_id(session)?;
-    let Handle { page, value, .. } = session
-        .pw_handles
-        .get(object_id)
-        .cloned()
-        .ok_or((-32000, "Could not find object with given id".to_string()))?;
-    if page != current {
-        return Err(other_world());
+    match handle_page(object_id) {
+        Some(p) if p != current => return Err(other_world()),
+        None => return Err((-32000, "Could not find object with given id".to_string())),
+        _ => {}
     }
-    let entries: Vec<(String, Js)> = match &value {
-        Js::Array(a) | Js::Set(a) => a
-            .iter()
-            .enumerate()
-            .map(|(i, x)| (i.to_string(), x.clone()))
-            .collect(),
-        Js::Object(o) => o.clone(),
-        _ => Vec::new(),
+    let env = build_env(session, current).await;
+    let props = {
+        let mut engine = session.engine.lock().await;
+        super::properties(&mut engine, env, object_id, None)
+    };
+    let url = session_url(session, current).await;
+    let props = match props {
+        Ok(p) => p,
+        Err(f) => return failure(session, current, f, &url),
     };
     let mut out: Vec<Value> = Vec::new();
-    for (name, v) in entries {
-        let remote = render(session, page, &v, false, false, None)?["result"].clone();
-        out.push(json!({"name": name, "value": remote, "enumerable": true, "configurable": true, "writable": true, "isOwn": true}));
-    }
-    if let Js::Array(a) = &value {
-        out.push(json!({"name": "length", "value": {"type": "number", "value": a.len(), "description": a.len().to_string()}, "enumerable": false, "isOwn": true}));
+    for p in props {
+        let remote = render(session, current, &p.value, false, false, p.handle.as_deref())?["result"].clone();
+        out.push(json!({"name": p.name, "value": remote, "enumerable": p.enumerable, "configurable": true, "writable": true, "isOwn": true}));
     }
     Ok(json!({"result": out, "internalProperties": [], "exceptionDetails": Value::Null}))
 }
@@ -615,7 +583,7 @@ pub(in crate::cdp) async fn run_deferred(session: &mut Session, id: u64) {
             let mut engine = session.engine.lock().await;
             super::pump(&mut engine, env)
         };
-        apply_effects(session, id, fx, &[]).await;
+        apply_effects(session, id, fx).await;
     }
     let _ = session.engine.lock().await.drain_page_runtime(id);
     run_requested_navigation(session, id).await;
@@ -643,7 +611,7 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
             }
         }
     }
-    apply_effects(session, id, fx, &[]).await;
+    apply_effects(session, id, fx).await;
 }
 
 /// A page script called `location.assign`, `history.back` or the like: perform the navigation it asked for.

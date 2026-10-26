@@ -54,6 +54,12 @@ pub(super) enum DialogAnswer {
     Prompt(Option<String>),
 }
 
+/// An object the client holds by id (`Runtime.RemoteObjectId`), alive until released.
+pub(super) struct HandleSlot {
+    pub value: V,
+    pub group: Option<String>,
+}
+
 /// An event dispatch that stopped at a `confirm`/`prompt` and runs again, from its start, once the client answers.
 #[derive(Clone)]
 pub(crate) struct Resume {
@@ -75,6 +81,14 @@ pub(crate) struct World {
     pub(super) dialog_log: Vec<DialogAnswer>,
     pub(super) dialog_cursor: usize,
     pub(super) resume: Option<Resume>,
+    pub(super) handles: std::collections::HashMap<String, HandleSlot>,
+    pub(super) handle_seq: u64,
+    /// Well-known symbols by key string, created on first use.
+    pub(super) symbols: Vec<(String, V)>,
+    /// `Symbol.for` registry.
+    pub(super) symbol_registry: Vec<(String, V)>,
+    /// `Array.prototype.x = ...` and the like: `(constructor name, key, value)`.
+    pub(super) proto_ext: Vec<(&'static str, Rc<str>, V)>,
     origin: std::time::Instant,
     /// Virtual time skipped by waiting on a timer that was not yet due.
     pub(super) skew_ms: f64,
@@ -82,8 +96,10 @@ pub(crate) struct World {
 
 impl World {
     pub(super) fn new() -> World {
+        let global = Scope::new(None);
+        global.is_fn.set(true);
         World {
-            global: Scope::new(None),
+            global,
             listeners: Vec::new(),
             next_id: 1,
             timers: Vec::new(),
@@ -92,6 +108,11 @@ impl World {
             dialog_log: Vec::new(),
             dialog_cursor: 0,
             resume: None,
+            handles: std::collections::HashMap::new(),
+            handle_seq: 0,
+            symbols: Vec::new(),
+            symbol_registry: Vec::new(),
+            proto_ext: Vec::new(),
             origin: std::time::Instant::now(),
             skew_ms: 0.0,
         }
@@ -118,6 +139,18 @@ pub(crate) struct WorldBox(pub(in crate::cdp) Box<World>);
 unsafe impl Send for WorldBox {}
 
 impl WorldBox {
+    pub(crate) fn handle_count(&self) -> usize {
+        self.0.handles.len()
+    }
+
+    pub(crate) fn release(&mut self, id: &str) -> bool {
+        self.0.handles.remove(id).is_some()
+    }
+
+    pub(crate) fn release_group(&mut self, group: &str) {
+        self.0.handles.retain(|_, h| h.group.as_deref() != Some(group));
+    }
+
     pub(crate) fn global_names(&self) -> Vec<String> {
         self.0.global.snapshot().iter().map(|(k, _)| k.to_string()).collect()
     }

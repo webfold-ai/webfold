@@ -227,6 +227,7 @@ async fn message_loop(
                         return;
                     }
                 };
+                trace('<', &text);
                 session.pull_shared();
                 let resp = handle_message(&mut session, &text).await;
                 let closing = session.closing;
@@ -257,8 +258,20 @@ async fn message_loop(
     }
 }
 
+/// `WEBFOLD_CDP_TRACE=<file>`: every message in (`<`) and out (`>`), one per line, for debugging a client.
+fn trace(dir: char, text: &str) {
+    use std::io::Write;
+    if let Some(path) = std::env::var_os("WEBFOLD_CDP_TRACE") {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let cut: String = text.chars().take(1500).collect();
+            let _ = writeln!(f, "{dir} {cut}");
+        }
+    }
+}
+
 async fn send_json(tx: &mut SplitSink<WsStream, Message>, val: &Value) {
     if let Ok(text) = serde_json::to_string(val) {
+        trace('>', &text);
         let _ = tx.send(Message::Text(text.into())).await;
     }
 }

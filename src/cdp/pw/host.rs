@@ -460,6 +460,7 @@ impl Interp<'_> {
             Host::TextNode(_) => "[object Text]".into(),
             Host::Location => self.env.url.clone(),
             Host::Storage(_) => "[object Storage]".into(),
+            Host::Proto(g) => format!("[object {g}]"),
             Host::History => "[object History]".into(),
             Host::Performance => "[object Performance]".into(),
             Host::Global(g) => format!("function {g}() {{ [native code] }}"),
@@ -573,7 +574,17 @@ impl Interp<'_> {
                 ("Node", "TEXT_NODE") => V::Num(3.0),
                 ("Node", "DOCUMENT_NODE") => V::Num(9.0),
                 ("Node", "DOCUMENT_FRAGMENT_NODE") => V::Num(11.0),
+                ("Number", "MIN_VALUE") => V::Num(5e-324),
+                (g, "prototype") => V::host(Host::Proto(g)),
+                ("Symbol", k) if matches!(k, "iterator" | "asyncIterator" | "toPrimitive" | "toStringTag" | "hasInstance" | "species" | "isConcatSpreadable" | "unscopables" | "match" | "replace" | "search" | "split") => {
+                    self.symbol_static(k, &[])?.unwrap_or(V::Undef)
+                }
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+            }),
+            Host::Proto(g) => Ok(match key {
+                "constructor" => V::host(Host::Global(g)),
+                k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
+                k => self.w().proto_ext.iter().rev().find(|(c, n, _)| c == g && &**n == k).map_or(V::Undef, |(_, _, f)| f.clone()),
             }),
             Host::Storage(local) => self.storage_get(*local, this, key),
             Host::History => self.history_get(this, key),
@@ -1114,6 +1125,10 @@ impl Interp<'_> {
             }
             Host::Style(i) => self.style_set(*i, key, v),
             Host::Storage(local) => self.storage_put(*local, key, v),
+            Host::Proto(g) => {
+                self.w().proto_ext.push((g, Rc::from(key), v));
+                Ok(())
+            }
             Host::Location => self.location_set(key, v),
             Host::Document if key.starts_with("on") && key.len() > 2 => {
                 self.set_handler_property(super::world::Tgt::Document, &key[2..], v);

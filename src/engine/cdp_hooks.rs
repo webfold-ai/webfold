@@ -1085,6 +1085,27 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    pub(crate) fn release_handle(&mut self, page_id: u64, id: &str) {
+        if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
+            w.release(id);
+        }
+    }
+
+    pub(crate) fn release_handle_group(&mut self, group: &str) {
+        for p in self.pages.values_mut() {
+            if let Some(w) = p.world.as_mut() {
+                w.release_group(group);
+            }
+        }
+    }
+
+    pub(crate) fn handle_count(&self, page_id: u64) -> usize {
+        self.pages
+            .get(&page_id)
+            .and_then(|p| p.world.as_ref())
+            .map_or(0, |w| w.handle_count())
+    }
+
     pub(crate) fn world_has_work(&self, page_id: u64) -> bool {
         self.pages
             .get(&page_id)

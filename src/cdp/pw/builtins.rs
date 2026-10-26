@@ -3,6 +3,7 @@
 
 use super::eval::*;
 use super::host::arg;
+use super::objects::Found;
 use super::stdlib::{parse_float, parse_int};
 use super::value::*;
 use std::rc::Rc;
@@ -73,7 +74,7 @@ pub(super) const GLOBALS: &[&str] = &[
 ];
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
-const METHODS: &[&str] = &[
+pub(super) const METHODS: &[&str] = &[
     "push",
     "pop",
     "shift",
@@ -137,6 +138,9 @@ const METHODS: &[&str] = &[
     "exec",
     "toFixed",
     "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
     "call",
     "apply",
     "bind",
@@ -225,28 +229,6 @@ impl Interp<'_> {
         Ok(())
     }
 
-    pub(super) fn make_regex(&mut self, src: &str, flags: &str) -> R {
-        let mut pat = String::new();
-        let mut inline = String::new();
-        for f in flags.chars() {
-            match f {
-                'i' => inline.push('i'),
-                'm' => inline.push('m'),
-                's' => inline.push('s'),
-                'g' | 'u' | 'd' => {}
-                other => return Err(Ctl::Unsupported(format!("regex flag {other}"))),
-            }
-        }
-        if !inline.is_empty() {
-            pat.push_str(&format!("(?{inline})"));
-        }
-        pat.push_str(src);
-        match regex::Regex::new(&pat) {
-            Ok(re) => Ok(V::Obj(Obj::new(Kind::Regex(Rc::new(re), Rc::from(flags))))),
-            Err(e) => Err(Ctl::Unsupported(format!("regular expression /{src}/: {e}"))),
-        }
-    }
-
     pub(super) fn global_ident(&mut self, n: &str) -> R {
         Ok(match n {
             "undefined" => V::Undef,
@@ -317,9 +299,15 @@ impl Interp<'_> {
     }
 
     pub(super) fn instance_of(&mut self, a: &V, b: &V) -> bool {
+        if matches!(b, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+            return self.instance_of_user(a, b).unwrap_or(false);
+        }
         let Some(Host::Global(name)) = b.host_kind() else {
             return false;
         };
+        if self.chain_has_builtin(a, name) {
+            return true;
+        }
         let V::Obj(o) = a else { return false };
         let k = o.kind.borrow();
         match (&*k, name) {
@@ -380,8 +368,18 @@ impl Interp<'_> {
             }
         }
         let Some(Host::Global(name)) = c.host_kind() else {
-            if c.is_function() {
-                return Err(Ctl::Unsupported("`new` on a user function".into()));
+            if let V::Obj(o) = c {
+                let bound = match &*o.kind.borrow() {
+                    Kind::BoundFn(t, _, a) => Some((t.clone(), a.clone())),
+                    _ => None,
+                };
+                if let Some((t, mut bargs)) = bound {
+                    bargs.extend(args);
+                    return self.construct(&t, bargs);
+                }
+                if matches!(&*o.kind.borrow(), Kind::Func(_)) {
+                    return self.construct_user(c, args);
+                }
             }
             return self.type_error("value is not a constructor");
         };
@@ -420,10 +418,17 @@ impl Interp<'_> {
             },
             "Object" => Ok(V::object(vec![])),
             "RegExp" => {
-                let src = self.to_str(&arg(&args, 0))?;
+                let first = arg(&args, 0);
+                let (src, own_flags) = match first.own("source") {
+                    Some(V::Str(src)) if Self::regex_of(&first).is_some() => (
+                        src.to_string(),
+                        first.own("flags").and_then(|f| if let V::Str(f) = f { Some(f.to_string()) } else { None }),
+                    ),
+                    _ => (if matches!(first, V::Undef) { String::new() } else { self.to_str(&first)? }, None),
+                };
                 let flags = match args.get(1) {
-                    Some(f) => self.to_str(f)?,
-                    None => String::new(),
+                    Some(f) if !matches!(f, V::Undef) => self.to_str(f)?,
+                    _ => own_flags.unwrap_or_default(),
                 };
                 self.make_regex(&src, &flags)
             }
@@ -525,7 +530,13 @@ impl Interp<'_> {
                 Some(i) => Ok(V::host(Host::Style(i))),
                 None => self.type_error("getComputedStyle needs an element"),
             },
-            "Symbol" => Ok(V::str("Symbol()")),
+            "Symbol" => {
+                let desc = match args.first() {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => String::new(),
+                };
+                Ok(self.new_symbol(&desc))
+            }
             "Date" => Ok(self.date_string_now()),
             other => Err(Ctl::Unsupported(format!("call to {other}(...)"))),
         }
@@ -575,18 +586,57 @@ impl Interp<'_> {
                     Kind::Set(a) if key == "size" => Special::Size(a.len()),
                     Kind::Map(a) if key == "size" => Special::Size(a.len()),
                     Kind::Host(h) => Special::Host(h.clone()),
-                    Kind::Func(_) | Kind::Bound(..) if key == "name" => Special::FuncName,
+                    Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) if key == "name" => Special::FuncName,
                     _ => Special::None,
                 };
                 match sp {
                     Special::Arr(Some(v)) => return Ok(v),
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
-                    Special::FuncName => return Ok(V::str("")),
+                    Special::FuncName => {
+                        if let Some(Found::Data(v)) = self.find_prop(obj, "name") {
+                            return Ok(v);
+                        }
+                        let n = match &*o.kind.borrow() {
+                            Kind::Func(c) => c.def.name.as_deref().unwrap_or("").to_string(),
+                            _ => String::new(),
+                        };
+                        return Ok(V::str(&n));
+                    }
                     Special::Arr(None) | Special::None => {}
                 }
-                if let Some(v) = obj.own(key) {
-                    return Ok(v);
+                // `F.prototype` of a function written in the page exists from the start
+                if key == "prototype" && o.props.borrow().iter().all(|(k, _)| &**k != "prototype") {
+                    if let Some(p) = self.function_prototype(obj) {
+                        return Ok(p);
+                    }
+                }
+                match self.find_prop(obj, key) {
+                    Some(Found::Data(v)) => return Ok(v),
+                    Some(Found::Accessor { get: Some(g), .. }) => return self.call(&g, obj.clone(), vec![]),
+                    Some(Found::Accessor { get: None, .. }) => return Ok(V::Undef),
+                    None => {}
+                }
+                if key == "__proto__" {
+                    return Ok(match self.proto_of(obj) {
+                        Some(p) => p,
+                        None => self
+                            .object_static("getPrototypeOf", &[obj.clone()])?
+                            .unwrap_or(V::Null),
+                    });
+                }
+                if key == "constructor" {
+                    if let Some(c) = self.builtin_constructor(obj) {
+                        return Ok(c);
+                    }
+                }
+                if matches!(key, "length") && matches!(&*o.kind.borrow(), Kind::Func(_)) {
+                    if let Kind::Func(c) = &*o.kind.borrow() {
+                        return Ok(V::Num(c.def.params.iter().take_while(|(_, d)| d.is_none()).count() as f64));
+                    }
+                }
+                if let Some(f) = self.proto_ext_lookup(obj, key) {
+                    return Ok(f);
                 }
                 // generators and pollers are plain data (so they survive in the handle
                 // registry); their methods hang off marker properties
@@ -649,8 +699,30 @@ impl Interp<'_> {
                 return Ok(());
             }
         }
-        obj.set_own(key, v);
-        Ok(())
+        self.set_prop(obj, key, v)
+    }
+
+    /// `obj.constructor` for a value with no `constructor` property of its own.
+    pub(super) fn builtin_constructor(&mut self, v: &V) -> Option<V> {
+        let name: &'static str = match v {
+            V::Str(_) => "String",
+            V::Num(_) => "Number",
+            V::Bool(_) => "Boolean",
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Array(_) => "Array",
+                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
+                Kind::Set(_) => "Set",
+                Kind::Map(_) => "Map",
+                Kind::Regex(..) => "RegExp",
+                Kind::Promise(_) => "Promise",
+                Kind::Error => "Error",
+                Kind::Plain if v.own("%date").is_some() => "Date",
+                Kind::Plain => "Object",
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(V::host(Host::Global(name)))
     }
 
     // ─────────────────────────────── method dispatch ───────────────────────────────
@@ -677,7 +749,7 @@ impl Interp<'_> {
                     Arr,
                     Set,
                     Map,
-                    Regex(Rc<regex::Regex>, Rc<str>),
+                    Regex,
                     Host(Host),
                     Promise(V),
                     Plain,
@@ -686,7 +758,7 @@ impl Interp<'_> {
                     Kind::Array(_) => K::Arr,
                     Kind::Set(_) => K::Set,
                     Kind::Map(_) => K::Map,
-                    Kind::Regex(r, f) => K::Regex(r.clone(), f.clone()),
+                    Kind::Regex(..) => K::Regex,
                     Kind::Host(h) => K::Host(h.clone()),
                     Kind::Promise(v) => K::Promise(v.clone()),
                     _ => K::Plain,
@@ -695,7 +767,7 @@ impl Interp<'_> {
                     K::Arr => self.array_method(this, name, args),
                     K::Set => self.set_method(this, name, args),
                     K::Map => self.map_method(this, name, args),
-                    K::Regex(re, flags) => self.regex_method(&re, &flags, name, args),
+                    K::Regex => self.regex_method(this, name, args),
                     K::Host(h) => self.host_method(&h, this, name, args),
                     K::Promise(_) => self.promise_method(this, name, args),
                     K::Plain if this.own("%evt").is_some() && self.event_method(this, name).is_some() => {
@@ -799,7 +871,12 @@ impl Interp<'_> {
                 };
                 self.call(f, arg(args, 0), list)
             }
-            _ => Err(Ctl::Unsupported("Function.prototype.bind".into())),
+            "bind" => {
+                let bound_this = arg(args, 0);
+                let rest: Vec<V> = args.iter().skip(1).cloned().collect();
+                Ok(V::Obj(Obj::new(Kind::BoundFn(f.clone(), bound_this, rest))))
+            }
+            _ => Err(Ctl::Unsupported("Function method".into())),
         }
     }
 }

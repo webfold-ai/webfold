@@ -137,11 +137,11 @@ impl Interp<'_> {
                 let parts: Vec<String> = match &a0 {
                     V::Undef => vec![s.to_string()],
                     V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Regex(..)) => {
-                        let re = match &*o.kind.borrow() {
-                            Kind::Regex(r, _) => r.clone(),
-                            _ => return Ok(None),
+                        let limit = match args.get(1) {
+                            Some(l) if !matches!(l, V::Undef) => Some(self.to_num(l)? as usize),
+                            _ => None,
                         };
-                        re.split(s).map(ToString::to_string).collect()
+                        return self.regex_split(s, &a0, limit).map(Some);
                     }
                     other => {
                         let sep = self.to_str(other)?;
@@ -205,149 +205,6 @@ impl Interp<'_> {
                 return self.string_replace(s, name == "replaceAll", args).map(Some)
             }
             "match" | "matchAll" | "search" => return self.string_match(s, name, &a0),
-            _ => return Ok(None),
-        }))
-    }
-
-    pub(super) fn regex_of(v: &V) -> Option<(Rc<regex::Regex>, Rc<str>)> {
-        match v {
-            V::Obj(o) => match &*o.kind.borrow() {
-                Kind::Regex(r, f) => Some((r.clone(), f.clone())),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    pub(super) fn expand_replacement(tpl: &str, caps: &regex::Captures<'_>) -> String {
-        let mut out = String::new();
-        let cs: Vec<char> = tpl.chars().collect();
-        let mut i = 0;
-        while i < cs.len() {
-            if cs[i] == '$' && i + 1 < cs.len() {
-                let n = cs[i + 1];
-                if n == '$' {
-                    out.push('$');
-                    i += 2;
-                    continue;
-                }
-                if n == '&' {
-                    out.push_str(caps.get(0).map_or("", |m| m.as_str()));
-                    i += 2;
-                    continue;
-                }
-                if let Some(d) = n.to_digit(10) {
-                    out.push_str(caps.get(d as usize).map_or("", |m| m.as_str()));
-                    i += 2;
-                    continue;
-                }
-            }
-            out.push(cs[i]);
-            i += 1;
-        }
-        out
-    }
-
-    pub(super) fn string_replace(&mut self, s: &Rc<str>, all: bool, args: &[V]) -> R {
-        let pat = arg(args, 0);
-        let rep = arg(args, 1);
-        if let Some((re, flags)) = Self::regex_of(&pat) {
-            let global = flags.contains('g') || all;
-            let mut out = String::new();
-            let mut last = 0;
-            for caps in re.captures_iter(s) {
-                let Some(m) = caps.get(0) else { continue };
-                out.push_str(&s[last..m.start()]);
-                if rep.is_function() {
-                    let mut fargs: Vec<V> = (0..caps.len())
-                        .map(|i| caps.get(i).map_or(V::Undef, |c| V::str(c.as_str())))
-                        .collect();
-                    fargs.push(V::Num(s[..m.start()].chars().count() as f64));
-                    fargs.push(V::Str(s.clone()));
-                    let r = self.call(&rep, V::Undef, fargs)?;
-                    out.push_str(&self.to_str(&r)?);
-                } else {
-                    let t = self.to_str(&rep)?;
-                    out.push_str(&Self::expand_replacement(&t, &caps));
-                }
-                last = m.end();
-                if !global {
-                    break;
-                }
-            }
-            out.push_str(&s[last..]);
-            return Ok(V::str(&out));
-        }
-        let needle = self.to_str(&pat)?;
-        let mut out = String::new();
-        let mut rest: &str = s;
-        let mut done = false;
-        while let Some(pos) = rest.find(&needle) {
-            out.push_str(&rest[..pos]);
-            if rep.is_function() {
-                let r = self.call(&rep, V::Undef, vec![V::str(&needle)])?;
-                out.push_str(&self.to_str(&r)?);
-            } else {
-                out.push_str(&self.to_str(&rep)?.replace("$&", &needle));
-            }
-            rest = &rest[pos + needle.len()..];
-            done = true;
-            if !all || needle.is_empty() {
-                break;
-            }
-        }
-        out.push_str(rest);
-        let _ = done;
-        Ok(V::str(&out))
-    }
-
-    pub(super) fn string_match(&mut self, s: &Rc<str>, name: &str, a0: &V) -> R<Option<V>> {
-        let (re, flags) = match Self::regex_of(a0) {
-            Some(x) => x,
-            None => {
-                let src = regex::escape(&self.to_str(a0)?);
-                let v = self.make_regex(&src, "")?;
-                match Self::regex_of(&v) {
-                    Some(x) => x,
-                    None => return Ok(None),
-                }
-            }
-        };
-        Ok(Some(match name {
-            "search" => V::Num(
-                re.find(s)
-                    .map_or(-1.0, |m| s[..m.start()].chars().count() as f64),
-            ),
-            "match" if flags.contains('g') => {
-                let all: Vec<V> = re.find_iter(s).map(|m| V::str(m.as_str())).collect();
-                if all.is_empty() {
-                    V::Null
-                } else {
-                    V::array(all)
-                }
-            }
-            "match" => match re.captures(s) {
-                Some(c) => captures_value(s, &c),
-                None => V::Null,
-            },
-            _ => V::array(re.captures_iter(s).map(|c| captures_value(s, &c)).collect()),
-        }))
-    }
-
-    pub(super) fn regex_method(
-        &mut self,
-        re: &Rc<regex::Regex>,
-        _flags: &str,
-        name: &str,
-        args: &[V],
-    ) -> R<Option<V>> {
-        let s = self.to_str(&arg(args, 0))?;
-        Ok(Some(match name {
-            "test" => V::Bool(re.is_match(&s)),
-            "exec" => match re.captures(&s) {
-                Some(c) => captures_value(&s, &c),
-                None => V::Null,
-            },
             _ => return Ok(None),
         }))
     }
@@ -726,6 +583,14 @@ impl Interp<'_> {
 
     /// Methods of the global namespaces (`Math.max`, `Object.keys`, `JSON.stringify`, ...).
     pub(super) fn global_method(&mut self, g: &str, name: &str, args: &[V]) -> R<Option<V>> {
+        if g == "Object" {
+            if let Some(v) = self.object_static(name, args)? {
+                return Ok(Some(v));
+            }
+        }
+        if g == "Symbol" {
+            return self.symbol_static(name, args);
+        }
         let a0 = arg(args, 0);
         Ok(Some(match (g, name) {
             ("Math", _) => {
@@ -923,16 +788,6 @@ impl Interp<'_> {
     }
 }
 
-fn captures_value(s: &str, c: &regex::Captures<'_>) -> V {
-    let items: Vec<V> = (0..c.len())
-        .map(|i| c.get(i).map_or(V::Undef, |m| V::str(m.as_str())))
-        .collect();
-    let arr = V::array(items);
-    if let Some(m) = c.get(0) {
-        arr.set_own("index", V::Num(s[..m.start()].chars().count() as f64));
-    }
-    arr
-}
 
 pub(super) fn json_to_v(j: &serde_json::Value) -> V {
     match j {

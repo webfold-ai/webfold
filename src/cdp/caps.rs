@@ -191,6 +191,8 @@ pub(super) const NOOP: &[&str] = &[
     "Input.enable",
     "Debugger.enable",
     "Profiler.enable",
+    "Inspector.enable",
+    "Inspector.disable",
     "Tracing.enable",
     "ServiceWorker.enable",
     "Storage.enable",

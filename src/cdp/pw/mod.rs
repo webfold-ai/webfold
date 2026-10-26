@@ -17,9 +17,12 @@ pub(in crate::cdp) mod glue;
 mod host;
 mod host_methods;
 mod injected;
+mod jsre;
 mod lex;
+mod objects;
 mod parse;
 mod puppeteer;
+mod regexp;
 mod stdlib;
 mod runtime;
 mod value;
@@ -67,16 +70,34 @@ pub(super) enum Js {
     Ref(usize),
 }
 
-/// An object returned by handle from an interpreted function, held until released.
-#[derive(Clone, Debug)]
-pub(super) struct Handle {
-    pub page: u64,
-    pub value: Js,
-    /// The `objectGroup` the call named, released together by `Runtime.releaseObjectGroup`.
-    pub group: Option<String>,
+/// A value handed to a call: plain data, or an object the client holds by id.
+pub(super) enum Arg {
+    Js(Js),
+    Handle(String),
+}
+
+pub(super) struct RunOpts<'a> {
+    /// The result may be kept by id (`returnByValue` false).
+    pub want_handle: bool,
+    pub group: Option<&'a str>,
+}
+
+impl RunOpts<'_> {
+    pub(super) fn plain() -> RunOpts<'static> {
+        RunOpts { want_handle: false, group: None }
+    }
+}
+
+pub(super) struct RunOut {
+    pub result: Result<Js, Failure>,
+    /// The id the result object is kept under, when it is one that needs an id.
+    pub handle: Option<String>,
+    pub effects: Effects,
 }
 
 pub(super) enum Failure {
+    /// An object id the call names is not (or no longer) held.
+    Gone,
     /// The function threw: `(name, message)`.
     Thrown(String, String),
     /// Syntax or a host feature outside the supported surface.
@@ -87,11 +108,6 @@ pub(super) enum Failure {
 pub(super) struct Effects {
     pub scroll: Option<(i64, i64)>,
     pub selected_all: Option<Option<usize>>,
-    /// Final state of the call's arguments (index 0 is `this`), so objects held in the
-    /// handle registry see mutations made by the function.
-    pub arg_states: Vec<Js>,
-    /// Final state of the handles passed as `{h: i}` arguments.
-    pub handle_states: Vec<Js>,
 }
 
 /// Longest chain of nested objects the detacher follows (V8 gives up at about this depth).
@@ -154,7 +170,8 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 Kind::Map(a) => K::Map(a.clone()),
                 Kind::Host(h) => K::Host(h.clone()),
                 Kind::Promise(p) => K::Promise(p.clone()),
-                Kind::Func(_) | Kind::Bound(..) => K::Func,
+                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => K::Func,
+                Kind::Symbol(..) => K::Other,
                 Kind::Error => K::Error,
                 Kind::Plain => K::Plain,
                 Kind::Regex(..) => K::Other,
@@ -275,19 +292,104 @@ fn revive(j: &Js, handles: &[V]) -> V {
     from_js(j, handles, &mut Vec::new())
 }
 
+/// Does `v` need an object id to be referred to later? Primitives, DOM nodes and the fixed stand-ins do not.
+fn wants_handle(v: &V) -> bool {
+    match v {
+        V::Obj(o) => !matches!(
+            &*o.kind.borrow(),
+            Kind::Host(Host::Element(_) | Host::Document | Host::Window | Host::Injected | Host::PuppeteerUtil)
+        ),
+        _ => false,
+    }
+}
+
+impl Interp<'_> {
+    /// Keep `v` under a new object id until the client releases it.
+    pub(super) fn store_handle(&mut self, v: &V, group: Option<&str>) -> String {
+        let page = self.env.page;
+        let w = self.w();
+        w.handle_seq += 1;
+        let id = format!("wf-obj:{page}:{}", w.handle_seq);
+        w.handles.insert(
+            id.clone(),
+            world::HandleSlot { value: v.clone(), group: group.map(ToString::to_string) },
+        );
+        id
+    }
+
+    pub(super) fn arg_value(&mut self, a: &Arg, handle_vs: &[V]) -> Result<V, Failure> {
+        match a {
+            Arg::Js(j) => Ok(revive(j, handle_vs)),
+            Arg::Handle(id) => self
+                .w()
+                .handles
+                .get(id)
+                .map(|h| h.value.clone())
+                .ok_or(Failure::Gone),
+        }
+    }
+}
+
+fn outcome_failure(it: &mut Interp<'_>, c: Ctl) -> Failure {
+    match c {
+        Ctl::Throw(e) => {
+            let get = |k: &str| match e.own(k) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => String::new(),
+            };
+            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
+                (get("name"), get("message"))
+            } else {
+                ("Error".to_string(), format!("uncaught {}", it_to_string(it, &e)))
+            };
+            Failure::Thrown(name, message)
+        }
+        Ctl::Unsupported(m) => Failure::Unsupported(m),
+        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => Failure::Unsupported("stray control flow".into()),
+    }
+}
+
+/// Finish a run: the value as plain data, and the object id it is kept under if the client will want one.
+fn finish(it: &mut Interp<'_>, outcome: eval::R, opts: &RunOpts<'_>) -> (Result<Js, Failure>, Option<String>) {
+    match outcome {
+        Ok(v) => {
+            let handle = (opts.want_handle && wants_handle(&v)).then(|| it.store_handle(&v, opts.group));
+            (detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)), handle)
+        }
+        Err(c) => (Err(outcome_failure(it, c)), None),
+    }
+}
+
 /// Run `source` (a function expression) with `this` and `args` against page `env.page`.
 pub(super) fn run(
     engine: &mut Engine,
     env: Env,
     source: &str,
-    this: &Js,
-    args: &[Js],
-    handles: &[Js],
-) -> (Result<Js, Failure>, Effects) {
+    this: &Arg,
+    args: &[Arg],
+    handles: &[Arg],
+    opts: &RunOpts<'_>,
+) -> RunOut {
     let mut it = Interp::new(engine, env);
-    let handle_vs: Vec<V> = handles.iter().map(|h| revive(h, &[])).collect();
-    let this_v = revive(this, &handle_vs);
-    let argv: Vec<V> = args.iter().map(|a| revive(a, &handle_vs)).collect();
+    let resolved: Result<(Vec<V>, V, Vec<V>), Failure> = (|| {
+        let mut handle_vs = Vec::new();
+        for h in handles {
+            handle_vs.push(it.arg_value(h, &[])?);
+        }
+        let this_v = it.arg_value(this, &handle_vs)?;
+        let mut argv = Vec::new();
+        for a in args {
+            argv.push(it.arg_value(a, &handle_vs)?);
+        }
+        Ok((handle_vs, this_v, argv))
+    })();
+    let (_handle_vs, this_v, argv) = match resolved {
+        Ok(x) => x,
+        Err(f) => {
+            let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+            return RunOut { result: Err(f), handle: None, effects };
+        }
+    };
     let outcome = (|| -> eval::R {
         let expr = parse::parse_expression(source)
             .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
@@ -301,51 +403,19 @@ pub(super) fn run(
         it.drain_jobs()?;
         Ok(r)
     })();
-    let mut arg_states = vec![detach_lossy(&this_v)];
-    arg_states.extend(argv.iter().map(detach_lossy));
-    let handle_states: Vec<Js> = handle_vs.iter().map(detach_lossy).collect();
-    let effects = Effects {
-        scroll: it.scroll_request,
-        selected_all: it.selection_request,
-        arg_states,
-        handle_states,
-    };
-    let result = match outcome {
-        Ok(v) => detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)),
-        Err(Ctl::Throw(e)) => {
-            let get = |k: &str| match e.own(k) {
-                Some(V::Str(s)) => s.to_string(),
-                _ => String::new(),
-            };
-            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error))
-            {
-                (get("name"), get("message"))
-            } else {
-                (
-                    "Error".to_string(),
-                    format!("uncaught {}", it_to_string(&mut it, &e)),
-                )
-            };
-            Err(Failure::Thrown(name, message))
-        }
-        Err(Ctl::Unsupported(m)) => Err(Failure::Unsupported(m)),
-        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => {
-            Err(Failure::Unsupported("stray control flow".into()))
-        }
-    };
-    (result, effects)
+    let (result, handle) = finish(&mut it, outcome, opts);
+    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+    RunOut { result, handle, effects }
 }
 
 /// Evaluate `source` as a page script, as `Runtime.evaluate` does: one expression, or a statement list whose last expression
-/// statement is the result. `saved` are the data bindings earlier evaluations left in the page's global scope; the returned
-/// list is what to save for the next one (functions and host handles do not persist).
+/// statement is the result. Globals the script declares live on in the page's world.
 pub(super) fn evaluate(
     engine: &mut Engine,
     env: Env,
     source: &str,
-    saved: &[(String, Js)],
-) -> (Result<Js, Failure>, Vec<(String, Js)>, Effects) {
-    let _ = saved;
+    opts: &RunOpts<'_>,
+) -> RunOut {
     let mut it = Interp::new(engine, env);
     let scope = it.global.clone();
     let outcome = (|| -> eval::R {
@@ -361,32 +431,73 @@ pub(super) fn evaluate(
         it.drain_jobs()?;
         Ok(v)
     })();
-    // the globals live in the page's world now; nothing is saved on the side
-    let keep: Vec<(String, Js)> = Vec::new();
-    let effects = Effects {
-        scroll: it.scroll_request,
-        selected_all: it.selection_request,
-        arg_states: Vec::new(),
-        handle_states: Vec::new(),
-    };
-    let result = match outcome {
-        Ok(v) => detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)),
-        Err(Ctl::Throw(e)) => {
-            let get = |k: &str| match e.own(k) {
-                Some(V::Str(s)) => s.to_string(),
-                _ => String::new(),
-            };
-            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
-                (get("name"), get("message"))
-            } else {
-                ("Error".to_string(), format!("uncaught {}", it_to_string(&mut it, &e)))
-            };
-            Err(Failure::Thrown(name, message))
+    let (result, handle) = finish(&mut it, outcome, opts);
+    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+    RunOut { result, handle, effects }
+}
+
+/// `Runtime.awaitPromise`: the held value, settled (a promise runs the loop until it settles).
+pub(super) fn await_held(engine: &mut Engine, env: Env, id: &str, opts: &RunOpts<'_>) -> RunOut {
+    let mut it = Interp::new(engine, env);
+    let outcome = (|| -> eval::R {
+        let v = it.w().handles.get(id).map(|h| h.value.clone()).ok_or(Ctl::Unsupported("\u{2}gone".into()))?;
+        let v = it.await_value(v)?;
+        it.drain_jobs()?;
+        Ok(v)
+    })();
+    if let Err(Ctl::Unsupported(m)) = &outcome {
+        if m == "\u{2}gone" {
+            let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+            return RunOut { result: Err(Failure::Gone), handle: None, effects };
         }
-        Err(Ctl::Unsupported(m)) => Err(Failure::Unsupported(m)),
-        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => Err(Failure::Unsupported("stray control flow".into())),
+    }
+    let (result, handle) = finish(&mut it, outcome, opts);
+    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+    RunOut { result, handle, effects }
+}
+
+/// One property of a held object, for `Runtime.getProperties`.
+pub(super) struct PropOut {
+    pub name: String,
+    pub value: Js,
+    pub handle: Option<String>,
+    pub enumerable: bool,
+}
+
+/// The own properties of a held object: array elements and `length`, object properties, `Map`/`Set` entries.
+pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<&str>) -> Result<Vec<PropOut>, Failure> {
+    let mut it = Interp::new(engine, env);
+    let Some(v) = it.w().handles.get(id).map(|h| h.value.clone()) else {
+        return Err(Failure::Gone);
     };
-    (result, keep, effects)
+    let mut out = Vec::new();
+    let mut push = |it: &mut Interp<'_>, name: String, x: V, enumerable: bool| {
+        let handle = wants_handle(&x).then(|| it.store_handle(&x, group));
+        out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable });
+    };
+    if let Some(items) = v.array_items() {
+        for (i, x) in items.iter().enumerate() {
+            push(&mut it, i.to_string(), x.clone(), true);
+        }
+        push(&mut it, "length".to_string(), V::Num(items.len() as f64), false);
+    }
+    let entries = it.own_entries(&v);
+    let is_array = v.is_array();
+    for (k, x) in entries {
+        if is_array && k.parse::<usize>().is_ok() {
+            continue;
+        }
+        push(&mut it, k, x, true);
+    }
+    Ok(out)
+}
+
+/// A new empty array, kept by id (`Runtime.queryObjects`).
+pub(super) fn new_array_handle(engine: &mut Engine, env: Env, group: Option<&str>) -> (Js, String) {
+    let mut it = Interp::new(engine, env);
+    let v = V::array(vec![]);
+    let id = it.store_handle(&v, group);
+    (Js::Array(vec![]), id)
 }
 
 /// Call `source` (a JavaScript function expression written in the page) with `args` in the
@@ -399,9 +510,10 @@ pub(crate) fn call_page_function(
     args: &[Value],
 ) -> Result<Value, String> {
     let env = page_env(engine, page);
-    let args: Vec<Js> = args.iter().map(js_from_json).collect();
-    let (outcome, _) = run(engine, env, source, &Js::Undef, &args, &[]);
-    match outcome {
+    let args: Vec<Arg> = args.iter().map(|a| Arg::Js(js_from_json(a))).collect();
+    let out = run(engine, env, source, &Arg::Js(Js::Undef), &args, &[], &RunOpts::plain());
+    match out.result {
+        Err(Failure::Gone) => Err("Could not find object with given id".to_string()),
         Ok(js) => to_plain(&js),
         Err(Failure::Thrown(name, message)) => Err(format!("{name}: {message}")),
         Err(Failure::Unsupported(message)) => Err(message),
@@ -869,7 +981,7 @@ fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
             format!("Uncaught {t}")
         }
         Ctl::Unsupported(m) => format!("Uncaught webfold: {m}"),
-        Ctl::Return(_) | Ctl::Break | Ctl::Continue => "Uncaught SyntaxError: illegal control flow".to_string(),
+        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => "Uncaught SyntaxError: illegal control flow".to_string(),
     }
 }
 
@@ -912,8 +1024,6 @@ pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[Stri
     let fx = Effects {
         scroll: it.scroll_request,
         selected_all: it.selection_request,
-        arg_states: Vec::new(),
-        handle_states: Vec::new(),
     };
     (out, fx)
 }
@@ -933,8 +1043,6 @@ pub(in crate::cdp) fn pump(engine: &mut Engine, env: Env) -> (Effects, bool) {
     let fx = Effects {
         scroll: it.scroll_request,
         selected_all: it.selection_request,
-        arg_states: Vec::new(),
-        handle_states: Vec::new(),
     };
     (fx, more)
 }

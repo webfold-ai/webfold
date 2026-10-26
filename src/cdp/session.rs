@@ -56,9 +56,6 @@ pub(super) struct Session {
     pub(super) closing: bool,
     /// Set by a handler that will answer later: `handle_message` sends no response now.
     pub(super) defer_response: bool,
-    /// Objects returned by handle from interpreted in-page functions: `(page, value)`.
-    pub(super) pw_handles: std::collections::HashMap<String, super::pw::Handle>,
-    pub(super) pw_seq: u64,
 }
 
 /// The default browser context's cookies as one server-wide jar: `(generation, jar)`, plus the profile that persists it.
@@ -319,8 +316,6 @@ impl Session {
             paused: std::collections::HashMap::new(),
             last_paused: None,
             defer_response: false,
-            pw_handles: std::collections::HashMap::new(),
-            pw_seq: 0,
             targets: std::collections::BTreeMap::new(),
             discover: false,
             detached: std::collections::HashSet::new(),

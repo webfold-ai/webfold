@@ -302,7 +302,6 @@ pub(super) async fn retire_target(session: &mut Session, id: u64) {
     }
     session.engine.lock().await.close_page(id);
     session.nodes.forget_page(id);
-    session.pw_handles.retain(|_, h| h.page != id);
     if session.attached.has(&tid) {
         session.attached.remove(&tid);
         session.emit_event(

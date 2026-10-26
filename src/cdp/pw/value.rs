@@ -16,7 +16,26 @@ pub(super) enum V {
 pub(super) struct Obj {
     pub kind: RefCell<Kind>,
     pub props: RefCell<Vec<(Rc<str>, V)>>,
+    /// `[[Prototype]]` when it is an object; `None` is `Object.prototype` (or `null` for `Object.create(null)`).
+    pub proto: RefCell<Option<V>>,
+    /// Properties defined with a getter and/or setter.
+    pub accessors: RefCell<Vec<Accessor>>,
+    /// Own data properties that are not enumerable (`Object.defineProperty`, class members).
+    pub nonenum: RefCell<Vec<Rc<str>>>,
+    /// `FROZEN`, `SEALED`, `NO_EXT`.
+    pub flags: std::cell::Cell<u8>,
 }
+
+pub(super) struct Accessor {
+    pub key: Rc<str>,
+    pub get: Option<V>,
+    pub set: Option<V>,
+    pub enumerable: bool,
+}
+
+pub(super) const FROZEN: u8 = 1;
+pub(super) const SEALED: u8 = 2;
+pub(super) const NO_EXT: u8 = 4;
 
 /// A host object: something backed by the page rather than by script.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +63,8 @@ pub(super) enum Host {
     /// `setupHitTargetInterceptor` result: `stop()` reports the verdict.
     HitInterceptor,
     Selection,
+    /// `X.prototype` of a built-in constructor: where its methods are found.
+    Proto(&'static str),
     /// `localStorage` (true) or `sessionStorage` (false).
     Storage(bool),
     History,
@@ -54,6 +75,21 @@ pub(super) struct Closure {
     pub def: Rc<FuncDef>,
     pub scope: super::eval::ScopeRef,
     pub this: V,
+    /// The object `super.x` looks in the prototype of (a class's prototype, or the class itself for statics).
+    pub home: Option<V>,
+    /// Set on a class's constructor.
+    pub class: Option<Rc<ClassInfo>>,
+}
+
+pub(super) struct ClassInfo {
+    pub parent: Option<V>,
+    pub fields: RefCell<Vec<FieldDef>>,
+    pub scope: super::eval::ScopeRef,
+}
+
+pub(super) struct FieldDef {
+    pub key: Rc<str>,
+    pub init: Option<Expr>,
 }
 
 pub(super) enum Kind {
@@ -65,9 +101,13 @@ pub(super) enum Kind {
     Set(Vec<V>),
     Map(Vec<(V, V)>),
     Error,
-    Regex(Rc<regex::Regex>, Rc<str>),
+    Regex(Rc<super::jsre::JsRegex>, Rc<str>),
     Promise(V),
     Host(Host),
+    /// A symbol: its id and description. Used as a property key it becomes the string `@@<id>`.
+    Symbol(u64, Rc<str>),
+    /// `fn.bind(this, ...args)`.
+    BoundFn(V, V, Vec<V>),
 }
 
 impl Obj {
@@ -75,6 +115,10 @@ impl Obj {
         Rc::new(Obj {
             kind: RefCell::new(kind),
             props: RefCell::new(Vec::new()),
+            proto: RefCell::new(None),
+            accessors: RefCell::new(Vec::new()),
+            nonenum: RefCell::new(Vec::new()),
+            flags: std::cell::Cell::new(0),
         })
     }
 }
@@ -133,7 +177,7 @@ impl V {
         match self {
             V::Obj(o) => matches!(
                 &*o.kind.borrow(),
-                Kind::Func(_) | Kind::Bound(..) | Kind::Host(Host::Global(_))
+                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) | Kind::Host(Host::Global(_))
             ),
             _ => false,
         }
@@ -188,6 +232,7 @@ impl V {
             V::Num(_) => "number",
             V::Str(_) => "string",
             V::Obj(_) if self.is_function() => "function",
+            V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => "symbol",
             V::Obj(_) => "object",
         }
     }
@@ -305,6 +350,38 @@ pub(super) enum Expr {
     Await(Box<Expr>),
     /// `yield expr` / `yield* expr` (generators run eagerly).
     Yield(Option<Box<Expr>>, bool),
+    Class(Rc<ClassDef>),
+    /// `super(...)` in a derived constructor.
+    SuperCall(Vec<ArrayItem>),
+    /// `super.x` / `super[x]`.
+    SuperMember { prop: Box<Expr>, computed: bool },
+    NewTarget,
+    /// ``tag`a${b}c` ``: the tag is called with the cooked strings (and their `raw`) and the values.
+    TaggedTemplate { tag: Box<Expr>, cooked: Vec<Rc<str>>, raw: Vec<Rc<str>>, exprs: Vec<Expr> },
+}
+
+#[derive(Debug)]
+pub(super) struct ClassDef {
+    pub name: Option<Rc<str>>,
+    pub parent: Option<Expr>,
+    pub ctor: Option<Rc<FuncDef>>,
+    pub members: Vec<ClassMember>,
+}
+
+#[derive(Debug)]
+pub(super) struct ClassMember {
+    pub key: PropKey,
+    pub is_static: bool,
+    pub kind: MemberKind,
+}
+
+#[derive(Debug)]
+pub(super) enum MemberKind {
+    Method(Rc<FuncDef>),
+    Getter(Rc<FuncDef>),
+    Setter(Rc<FuncDef>),
+    Field(Option<Expr>),
+    StaticBlock(Vec<Stmt>),
 }
 
 #[derive(Debug, Clone)]
@@ -324,6 +401,7 @@ pub(super) enum PropKey {
 pub(super) enum PropDef {
     KeyValue(PropKey, Expr),
     Spread(Expr),
+    Accessor { key: PropKey, get: Option<Rc<FuncDef>>, set: Option<Rc<FuncDef>> },
 }
 
 #[derive(Debug)]
@@ -335,6 +413,8 @@ pub(super) struct FuncDef {
     pub arrow: bool,
     pub generator: bool,
     pub is_async: bool,
+    /// A method, getter or arrow: not a constructor, and it has no `prototype`.
+    pub no_ctor: bool,
     /// The function's source text as a standalone expression (`function (…) {…}` or an arrow),
     /// so it can be parsed and called again after the call that created it has ended.
     pub source: Rc<str>,
@@ -364,7 +444,8 @@ pub(super) struct ObjPatProp {
 
 #[derive(Debug, Clone)]
 pub(super) enum Stmt {
-    Var(Vec<(Pat, Option<Expr>)>),
+    /// `var` (true) is function-scoped; `let`/`const` (false) are block-scoped.
+    Var(Vec<(Pat, Option<Expr>)>, bool),
     Expr(Expr),
     If(Expr, Box<Stmt>, Option<Box<Stmt>>),
     For {
@@ -382,8 +463,9 @@ pub(super) enum Stmt {
     While(Expr, Box<Stmt>),
     DoWhile(Box<Stmt>, Expr),
     Return(Option<Expr>),
-    Break,
-    Continue,
+    Break(Option<Rc<str>>),
+    Continue(Option<Rc<str>>),
+    Labeled(Rc<str>, Box<Stmt>),
     Throw(Expr),
     Try {
         block: Vec<Stmt>,
@@ -394,5 +476,6 @@ pub(super) enum Stmt {
     Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
     Block(Vec<Stmt>),
     FuncDecl(Rc<str>, Rc<FuncDef>),
+    ClassDecl(Rc<str>, Rc<ClassDef>),
     Empty,
 }

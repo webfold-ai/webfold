@@ -140,7 +140,7 @@ impl Interp<'_> {
         V::str(&Self::date_to_string(ms))
     }
 
-    fn date_to_string(ms: f64) -> String {
+    pub(super) fn date_to_string(ms: f64) -> String {
         if ms.is_nan() {
             return "Invalid Date".into();
         }

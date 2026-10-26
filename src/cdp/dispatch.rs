@@ -44,9 +44,9 @@ async fn dispatch_inner(
         "webfold.getEmulation" => emulation_state(session),
         #[cfg(feature = "secrets")]
         "webfold.login" => login::webfold_login(session, &params).await,
-        "webfold.getHandleStats" => pw::glue::handle_stats(session),
-        "Runtime.releaseObject" => pw::glue::release_object(session, &params),
-        "Runtime.releaseObjectGroup" => pw::glue::release_object_group(session, &params),
+        "webfold.getHandleStats" => pw::glue::handle_stats(session).await,
+        "Runtime.releaseObject" => pw::glue::release_object(session, &params).await,
+        "Runtime.releaseObjectGroup" => pw::glue::release_object_group(session, &params).await,
         "webfold.auditAccessibility" => webfold_audit_accessibility(session, &params).await,
 
         // Accessibility, CSS, DOMSnapshot (inspect.rs)

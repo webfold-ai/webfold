@@ -236,7 +236,7 @@ pub(super) async fn runtime_global_lexical_scope_names(session: &mut Session) ->
 pub(super) async fn runtime_query_objects(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
     params["prototypeObjectId"].as_str().ok_or_else(|| missing("prototypeObjectId"))?;
-    pw::glue::empty_array_handle(session, id)
+    pw::glue::empty_array_handle(session, id).await
 }
 
 // ───────────────────────────── Page / Browser / Target ─────────────────────────────

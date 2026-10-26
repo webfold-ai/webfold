@@ -141,7 +141,6 @@ pub(super) fn emit_load_events(
     let frame_id = id.to_string();
     // The document was replaced: node ids, search results and scroll position are stale.
     session.nodes.forget_page(id);
-    session.pw_handles.retain(|_, h| h.page != id);
     {
         let st = session.page_state(id);
         st.forced_pseudo.clear();
