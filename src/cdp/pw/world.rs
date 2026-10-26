@@ -76,6 +76,13 @@ pub(super) struct Snap {
     pub texts: std::collections::HashMap<usize, String>,
 }
 
+/// One DOM edit, recorded as it happens while a `MutationObserver` exists so each edit gets its own record.
+pub(super) enum Logged {
+    Char(usize, String),
+    Attr(usize, String, Option<String>),
+    Child(usize, Option<crate::dom::ChildRef>, Option<crate::dom::ChildRef>),
+}
+
 pub(super) struct ObsTarget {
     pub el: usize,
     pub child_list: bool,
@@ -84,6 +91,9 @@ pub(super) struct ObsTarget {
     pub subtree: bool,
     pub filter: Option<Vec<String>>,
     pub old_value: bool,
+    pub cd_old: bool,
+    /// Observing a text node directly (its id), rather than an element.
+    pub text: Option<usize>,
     pub snap: Snap,
 }
 
@@ -135,6 +145,8 @@ pub(crate) struct World {
     /// `Array.prototype.x = ...` and the like: `(constructor name, key, value)`.
     pub(super) proto_ext: Vec<(&'static str, Rc<str>, V)>,
     pub(super) observers: Vec<Observer>,
+    /// `(text node, previous data)` for each character-data edit since the last checkpoint.
+    pub(super) mut_log: Vec<Logged>,
     pub(super) idb: super::idb::IdbWorld,
     pub(super) paused_reqs: Vec<PausedReq>,
     origin: std::time::Instant,
@@ -162,6 +174,7 @@ impl World {
             symbol_registry: Vec::new(),
             proto_ext: Vec::new(),
             observers: Vec::new(),
+            mut_log: Vec::new(),
             idb: Default::default(),
             paused_reqs: Vec::new(),
             origin: std::time::Instant::now(),

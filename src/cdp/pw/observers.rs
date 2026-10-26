@@ -4,7 +4,7 @@
 use super::eval::*;
 use super::host::arg;
 use super::value::*;
-use super::world::{ObsTarget, Observer, Snap};
+use super::world::{Logged, ObsTarget, Observer, Snap};
 use crate::dom::{ChildRef, Document};
 
 fn walk(d: &Document, el: usize, subtree: bool, snap: &mut Snap) {
@@ -46,8 +46,13 @@ impl Interp<'_> {
         Ok(Some(match name {
             "observe" => {
                 let target = arg(args, 0);
+                let mut text = None;
                 let el = match target.host_kind() {
                     Some(Host::Element(i)) => i,
+                    Some(Host::TextNode(t)) => {
+                        text = Some(t);
+                        usize::MAX - t
+                    }
                     Some(Host::Document) => match self.with_doc(|d| d.document_element).flatten() {
                         Some(e) => e,
                         None => return Ok(Some(V::Undef)),
@@ -66,8 +71,17 @@ impl Interp<'_> {
                     return self.type_error("Failed to execute 'observe' on 'MutationObserver': The options object must set at least one of 'attributes', 'characterData', or 'childList' to true.").map(Some);
                 }
                 let subtree = flag("subtree");
-                let snap = self.snapshot(el, subtree);
-                let t = ObsTarget { el, child_list: flag("childList"), attributes, char_data, subtree, filter, old_value: flag("attributeOldValue"), snap };
+                let snap = match text {
+                    Some(t) => {
+                        let mut s = Snap::default();
+                        if let Some(v) = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten() {
+                            s.texts.insert(t, v);
+                        }
+                        s
+                    }
+                    None => self.snapshot(el, subtree),
+                };
+                let t = ObsTarget { el, child_list: flag("childList"), attributes, char_data, subtree, filter, old_value: flag("attributeOldValue"), cd_old: flag("characterDataOldValue"), text, snap };
                 if let Some(o) = self.w().observers.iter_mut().find(|o| o.id == id) {
                     o.targets.retain(|x| x.el != el);
                     o.targets.push(t);
@@ -86,26 +100,63 @@ impl Interp<'_> {
     /// Compare each observed subtree with its snapshot and call the observers that have records. `true` if any ran.
     pub(super) fn scan_mutations(&mut self) -> R<bool> {
         if self.w().observers.is_empty() {
+            self.w().mut_log.clear();
             return Ok(false);
         }
+        let log = std::mem::take(&mut self.w().mut_log);
         let mut deliveries: Vec<(V, V, Vec<V>)> = Vec::new();
         let n = self.w().observers.len();
         for oi in 0..n {
             let mut records: Vec<V> = Vec::new();
             let tcount = self.w().observers[oi].targets.len();
             for ti in 0..tcount {
-                let (el, subtree, child_list, attributes, char_data, filter, old_value) = {
+                let (el, subtree, child_list, attributes, char_data, filter, old_value, cd_old, text) = {
                     let t = &self.w().observers[oi].targets[ti];
-                    (t.el, t.subtree, t.child_list, t.attributes, t.char_data, t.filter.clone(), t.old_value)
+                    (t.el, t.subtree, t.child_list, t.attributes, t.char_data, t.filter.clone(), t.old_value, t.cd_old, t.text)
                 };
-                let new = self.snapshot(el, subtree);
+                let new = match text {
+                    Some(t) => {
+                        let mut s = Snap::default();
+                        if let Some(v) = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten() {
+                            s.texts.insert(t, v);
+                        }
+                        s
+                    }
+                    None => self.snapshot(el, subtree),
+                };
                 let old = std::mem::take(&mut self.w().observers[oi].targets[ti].snap);
+                let in_el = |k: usize| text.is_none() && (k == el || (subtree && (new.elems.contains_key(&k) || old.elems.contains_key(&k))));
+                let (mut attr_done, mut kid_done) = (Vec::new(), Vec::new());
+                for e in &log {
+                    match e {
+                        Logged::Attr(k, name, ov) if attributes && in_el(*k) && filter.as_ref().is_none_or(|f| f.contains(name)) => {
+                            let r = Self::mutation_record("attributes", V::host(Host::Element(*k)), vec![], vec![]);
+                            r.set_own("attributeName", V::str(name));
+                            if old_value {
+                                r.set_own("oldValue", ov.as_ref().map_or(V::Null, |s| V::str(s)));
+                            }
+                            records.push(r);
+                            attr_done.push(*k);
+                        }
+                        Logged::Child(p, add, rem) if child_list && in_el(*p) => {
+                            let r = Self::mutation_record(
+                                "childList",
+                                V::host(Host::Element(*p)),
+                                add.iter().map(Self::node_ref).collect(),
+                                rem.iter().map(Self::node_ref).collect(),
+                            );
+                            records.push(r);
+                            kid_done.push(*p);
+                        }
+                        _ => {}
+                    }
+                }
                 let mut keys: Vec<usize> = new.elems.keys().copied().collect();
                 keys.sort_unstable();
                 for k in keys {
                     let (nattrs, nkids) = &new.elems[&k];
                     let Some((oattrs, okids)) = old.elems.get(&k) else { continue };
-                    if attributes {
+                    if attributes && !attr_done.contains(&k) {
                         let mut names: Vec<&String> = nattrs.iter().map(|(a, _)| a).chain(oattrs.iter().map(|(a, _)| a)).collect();
                         names.sort();
                         names.dedup();
@@ -125,7 +176,7 @@ impl Interp<'_> {
                             }
                         }
                     }
-                    if child_list && okids != nkids {
+                    if child_list && !kid_done.contains(&k) && okids != nkids {
                         let added: Vec<V> = nkids.iter().filter(|c| !okids.contains(c)).map(Self::node_ref).collect();
                         let removed: Vec<V> = okids.iter().filter(|c| !nkids.contains(c)).map(Self::node_ref).collect();
                         if !added.is_empty() || !removed.is_empty() {
@@ -134,12 +185,30 @@ impl Interp<'_> {
                     }
                 }
                 if char_data {
+                    let in_scope = |t: usize| new.texts.contains_key(&t) || old.texts.contains_key(&t);
+                    let mut logged: Vec<usize> = Vec::new();
+                    for (t, ov) in log.iter().filter_map(|e| if let Logged::Char(t, ov) = e { Some((t, ov)) } else { None }) {
+                        if in_scope(*t) {
+                            let r = Self::mutation_record("characterData", V::host(Host::TextNode(*t)), vec![], vec![]);
+                            if cd_old {
+                                r.set_own("oldValue", V::str(ov));
+                            }
+                            records.push(r);
+                            logged.push(*t);
+                        }
+                    }
                     let mut tk: Vec<usize> = new.texts.keys().copied().collect();
                     tk.sort_unstable();
                     for t in tk {
+                        if logged.contains(&t) {
+                            continue;
+                        }
                         if let Some(ov) = old.texts.get(&t) {
                             if *ov != new.texts[&t] {
                                 let r = Self::mutation_record("characterData", V::host(Host::TextNode(t)), vec![], vec![]);
+                                if cd_old {
+                                    r.set_own("oldValue", V::str(ov));
+                                }
                                 records.push(r);
                             }
                         }

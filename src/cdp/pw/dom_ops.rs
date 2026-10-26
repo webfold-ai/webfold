@@ -175,6 +175,21 @@ impl Interp<'_> {
         V::host(Host::TextNode(t))
     }
 
+    /// Replace the text of text node `t`.
+    pub(super) fn set_text_data(&mut self, t: usize, s: String) {
+        if !self.w().observers.is_empty() {
+            let old = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
+            if old != s {
+                self.w().mut_log.push(super::world::Logged::Char(t, old));
+            }
+        }
+        self.mutate(|d| {
+            if let Some(n) = d.nodes.get_mut(t) {
+                n.node_value = s;
+            }
+        });
+    }
+
     pub(super) fn create_fragment(&mut self) -> V {
         let v = self.create_element_node(FRAGMENT);
         v
@@ -229,12 +244,23 @@ impl Interp<'_> {
     }
 
     fn insert_one(&mut self, parent: usize, child: ChildRef, anchor: Option<ChildRef>) {
+        self.detach_logged(child);
         self.mutate(|d| {
-            // an anchor must be computed after the child leaves its old position
-            detach(d, child);
             let at = anchor.and_then(|a| index_in(d, parent, a));
             insert_at(d, parent, at, child);
         });
+        if !self.w().observers.is_empty() {
+            self.w().mut_log.push(super::world::Logged::Child(parent, Some(child), None));
+        }
+    }
+
+    /// Detach `child` from its parent, noting the removal for any `MutationObserver`.
+    fn detach_logged(&mut self, child: ChildRef) {
+        let from = if self.w().observers.is_empty() { None } else { self.with_doc(|d| parent_of_node(d, child)).flatten() };
+        self.mutate(|d| detach(d, child));
+        if let Some(p) = from {
+            self.w().mut_log.push(super::world::Logged::Child(p, None, Some(child)));
+        }
     }
 
     pub(super) fn dom_remove_child(&mut self, parent: usize, node: &V) -> R<V> {
@@ -247,13 +273,13 @@ impl Interp<'_> {
         if !is_child {
             return throw(self, "NotFoundError", "The node to be removed is not a child of this node.");
         }
-        self.mutate(|d| detach(d, child));
+        self.detach_logged(child);
         Ok(node.clone())
     }
 
     pub(super) fn dom_remove_self(&mut self, node: &V) {
         if let Some(c) = Self::child_ref_of(node) {
-            self.mutate(|d| detach(d, c));
+            self.detach_logged(c);
         }
     }
 

@@ -85,12 +85,61 @@ impl Interp<'_> {
                 "toString" => Some(V::str("")),
                 _ => None,
             }),
-            Host::TextNode(t) => Ok(match name {
-                "contains" => Some(V::Bool(
-                    matches!(arg(args, 0).host_kind(), Some(Host::TextNode(x)) if x == *t),
-                )),
-                _ => None,
-            }),
+            Host::TextNode(t) => {
+                let t = *t;
+                let a0 = arg(args, 0);
+                let value = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
+                let chars: Vec<char> = value.chars().collect();
+                let int = |me: &mut Self, v: &V| -> R<usize> { Ok(me.to_num(v)?.max(0.0) as usize) };
+                Ok(match name {
+                    "contains" => Some(V::Bool(matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t))),
+                    "substringData" => {
+                        let (off, n) = (int(self, &a0)?, int(self, &arg(args, 1))?);
+                        Some(V::str(&chars.iter().skip(off).take(n).collect::<String>()))
+                    }
+                    "appendData" => {
+                        let s = self.to_str(&a0)?;
+                        self.set_text_data(t, format!("{value}{s}"));
+                        Some(V::Undef)
+                    }
+                    "insertData" => {
+                        let (off, s) = (int(self, &a0)?.min(chars.len()), self.to_str(&arg(args, 1))?);
+                        let new: String = chars[..off].iter().collect::<String>() + &s + &chars[off..].iter().collect::<String>();
+                        self.set_text_data(t, new);
+                        Some(V::Undef)
+                    }
+                    "deleteData" | "replaceData" => {
+                        let (off, n) = (int(self, &a0)?.min(chars.len()), int(self, &arg(args, 1))?);
+                        let end = (off + n).min(chars.len());
+                        let ins = if name == "replaceData" { self.to_str(&arg(args, 2))? } else { String::new() };
+                        let new: String = chars[..off].iter().collect::<String>() + &ins + &chars[end..].iter().collect::<String>();
+                        self.set_text_data(t, new);
+                        Some(V::Undef)
+                    }
+                    "splitText" => {
+                        let off = int(self, &a0)?;
+                        if off > chars.len() {
+                            return throw(self, "IndexSizeError", "The offset is larger than the Text node's length.").map(Some);
+                        }
+                        let (head, tail): (String, String) = (chars[..off].iter().collect(), chars[off..].iter().collect());
+                        let node = self.create_text_node_v(&tail);
+                        self.set_text_data(t, head);
+                        if let Some(p) = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() {
+                            let next = self.text_sibling(t, 1);
+                            self.dom_insert(p, &node, if matches!(next, V::Null) { None } else { Some(&next) })?;
+                        }
+                        Some(node)
+                    }
+                    "remove" => {
+                        self.dom_remove_self(&V::host(Host::TextNode(t)));
+                        Some(V::Undef)
+                    }
+                    "cloneNode" => Some(self.create_text_node_v(&value)),
+                    "normalize" | "isEqualNode" | "isSameNode" => Some(V::Bool(matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t))),
+                    "addEventListener" | "removeEventListener" => Some(V::Undef),
+                    _ => None,
+                })
+            }
             Host::Location => self.location_method(name, args),
             Host::Storage(local) => self.storage_method(*local, name, args),
             Host::History => self.history_method(name, args),

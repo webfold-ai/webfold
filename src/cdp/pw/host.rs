@@ -86,7 +86,7 @@ const DOCUMENT_METHODS: &[&str] = &[
     "importNode",
     "adoptNode",
 ];
-const TEXT_METHODS: &[&str] = &["contains"];
+const TEXT_METHODS: &[&str] = &["contains", "substringData", "appendData", "insertData", "deleteData", "replaceData", "splitText", "remove", "cloneNode", "normalize", "isEqualNode", "isSameNode", "addEventListener", "removeEventListener"];
 
 /// A property read that is not a data property: the bound method if `key` names one, otherwise
 /// `undefined` (as in JavaScript), never a function that was not asked for.
@@ -650,6 +650,17 @@ impl Interp<'_> {
         }
     }
 
+    pub(super) fn text_sibling(&self, t: usize, delta: i64) -> V {
+        let Some(p) = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() else { return V::Null };
+        self.with_doc(|d| {
+            let kids = &d.elements.get(p)?.node.children;
+            let pos = kids.iter().position(|c| *c == ChildRef::Text(t))? as i64;
+            kids.get((pos + delta).max(-1) as usize).filter(|_| pos + delta >= 0).map(Self::node_ref)
+        })
+        .flatten()
+        .unwrap_or(V::Null)
+    }
+
     pub(super) fn text_get(&mut self, t: usize, this: &V, key: &str) -> R {
         let (value, parent) = self
             .with_doc(|d| d.nodes.get(t).map(|n| (n.node_value.clone(), n.parent)))
@@ -662,14 +673,15 @@ impl Interp<'_> {
             "parentElement" | "parentNode" => parent.map_or(V::Null, |p| self.elem(p)),
             "isConnected" => V::Bool(parent.is_some_and(|p| self.is_connected(p))),
             "ownerDocument" => V::host(Host::Document),
-            "nextSibling" | "previousSibling" | "firstChild" | "lastChild" | "childNodes" => {
-                if key == "childNodes" {
-                    V::array(vec![])
-                } else {
-                    V::Null
-                }
-            }
-            _ => method_or_undefined(this, key, TEXT_METHODS),
+            "nextSibling" | "previousSibling" => self.text_sibling(t, if key == "nextSibling" { 1 } else { -1 }),
+            "firstChild" | "lastChild" => V::Null,
+            "childNodes" => V::array(vec![]),
+            "length" => V::Num(value.encode_utf16().count() as f64),
+            "nodeValue" | "textContent" | "data" => V::str(&value),
+            _ => match self.get_expando(&super::world::Tgt::Element(usize::MAX - t), key) {
+                Some(v) => v,
+                None => method_or_undefined(this, key, TEXT_METHODS),
+            },
         })
     }
 
@@ -1182,6 +1194,15 @@ impl Interp<'_> {
                 Ok(())
             }
             Host::Style(i) => self.style_set(*i, key, v),
+            Host::TextNode(t) if matches!(key, "data" | "nodeValue" | "textContent") => {
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                self.set_text_data(*t, s);
+                Ok(())
+            }
+            Host::TextNode(t) => {
+                self.set_expando(super::world::Tgt::Element(usize::MAX - *t), key, v);
+                Ok(())
+            }
             Host::Storage(local) => self.storage_put(*local, key, v),
             Host::Dataset(i) => {
                 let s = self.to_str(&v)?;
@@ -1215,6 +1236,12 @@ impl Interp<'_> {
     }
 
     pub(super) fn set_attr(&mut self, i: usize, name: &str, value: Option<String>) {
+        if !self.w().observers.is_empty() {
+            let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
+            if old != value {
+                self.w().mut_log.push(super::world::Logged::Attr(i, name.to_string(), old));
+            }
+        }
         self.mutate(|d| d.set_attribute(i, name, value.as_deref()));
     }
 

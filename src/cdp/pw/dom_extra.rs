@@ -422,11 +422,226 @@ impl Interp<'_> {
                 return Ok(V::object(vec![("x", V::Num(0.0)), ("y", V::Num(0.0)), ("width", V::Num(0.0)), ("height", V::Num(0.0)), ("top", V::Num(0.0)), ("left", V::Num(0.0)), ("right", V::Num(0.0)), ("bottom", V::Num(0.0))]));
             }
             "getClientRects" => return Ok(V::array(vec![])),
-            "detach" | "deleteContents" | "insertNode" | "surroundContents" => {}
+            "cloneContents" | "extractContents" | "deleteContents" => {
+                let b = self.range_bounds(r);
+                let frag = self.range_collect(b.clone(), name == "cloneContents")?;
+                if name != "cloneContents" {
+                    self.range_collapse_after(r, b);
+                }
+                self.range_refresh(r);
+                return Ok(if name == "deleteContents" { V::Undef } else { frag });
+            }
+            "insertNode" => {
+                self.range_insert(r, &a0)?;
+            }
+            "surroundContents" => {
+                let b = self.range_bounds(r);
+                let frag = self.range_collect(b.clone(), false)?;
+                self.range_collapse_after(r, b);
+                if let Some(Host::Element(np)) = a0.host_kind() {
+                    for c in kids(self, &a0) {
+                        self.dom_remove_self(&c);
+                    }
+                    let _ = np;
+                    self.range_insert(r, &a0)?;
+                    if let Some(Host::Element(np)) = a0.host_kind() {
+                        self.dom_insert(np, &frag, None)?;
+                    }
+                }
+                return self.range_method(r, "selectNode", &[a0]);
+            }
+            "createContextualFragment" => {
+                let html = self.to_str(&a0)?;
+                let div = self.create_element_node("div");
+                let frag = self.create_fragment();
+                if let (Some(Host::Element(d)), Some(Host::Element(f))) = (div.host_kind(), frag.host_kind()) {
+                    self.set_inner_html_v(d, &html);
+                    for c in kids(self, &div) {
+                        self.dom_insert(f, &c, None)?;
+                    }
+                }
+                return Ok(frag);
+            }
+            "detach" => {}
             _ => return Ok(V::Undef),
         }
         self.range_refresh(r);
         Ok(V::Undef)
+    }
+
+    fn range_bounds(&self, r: &V) -> (V, usize, V, usize) {
+        let num = |k: &str| if let Some(V::Num(n)) = r.own(k) { n as usize } else { 0 };
+        (r.own("startContainer").unwrap_or(V::Null), num("startOffset"), r.own("endContainer").unwrap_or(V::Null), num("endOffset"))
+    }
+
+    fn is_incl_ancestor(&self, a: &V, b: &V) -> bool {
+        let mut cur = Some(b.clone());
+        while let Some(c) = cur {
+            if same(a, &c) {
+                return true;
+            }
+            cur = parent(self, &c);
+        }
+        false
+    }
+
+    fn text_data(&self, n: &V) -> Option<String> {
+        match n.host_kind() {
+            Some(Host::TextNode(t)) => Some(self.with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone())).flatten().unwrap_or_default()),
+            _ => None,
+        }
+    }
+
+    fn put_text(&mut self, n: &V, s: String) {
+        if let Some(Host::TextNode(t)) = n.host_kind() {
+            self.set_text_data(t, s);
+        }
+    }
+
+    /// DOM "clone/extract the contents" of the range `(sc,so)..(ec,eo)` into a new fragment.
+    fn range_collect(&mut self, b: (V, usize, V, usize), clone_only: bool) -> R<V> {
+        let (sc, so, ec, eo) = b;
+        let frag = self.create_fragment();
+        let Some(Host::Element(fi)) = frag.host_kind() else { return Ok(frag) };
+        if same(&sc, &ec) && so == eo {
+            return Ok(frag);
+        }
+        let sub = |s: &str, from: usize, to: usize| -> String { s.chars().skip(from).take(to.saturating_sub(from)).collect() };
+        if same(&sc, &ec) {
+            if let Some(data) = self.text_data(&sc) {
+                let piece = self.create_text_node_v(&sub(&data, so, eo));
+                self.dom_insert(fi, &piece, None)?;
+                if !clone_only {
+                    let new: String = data.chars().take(so).chain(data.chars().skip(eo)).collect();
+                    self.put_text(&sc, new);
+                }
+                return Ok(frag);
+            }
+        }
+        let mut common = sc.clone();
+        while !self.is_incl_ancestor(&common, &ec) {
+            let Some(p) = parent(self, &common) else { break };
+            common = p;
+        }
+        let ckids = kids(self, &common);
+        let idx = |n: &V| ckids.iter().position(|k| same(k, n));
+        let child_under = |me: &Self, n: &V| -> Option<V> {
+            let mut cur = n.clone();
+            loop {
+                let p = parent(me, &cur)?;
+                if same(&p, &common) {
+                    return Some(cur);
+                }
+                cur = p;
+            }
+        };
+        let first_partial = if self.is_incl_ancestor(&sc, &ec) { None } else { child_under(self, &sc) };
+        let last_partial = if self.is_incl_ancestor(&ec, &sc) { None } else { child_under(self, &ec) };
+        let start = first_partial.as_ref().and_then(|f| idx(f)).map_or(so, |i| i + 1);
+        let end = last_partial.as_ref().and_then(|l| idx(l)).unwrap_or(eo);
+        let contained: Vec<V> = ckids.iter().skip(start).take(end.saturating_sub(start)).cloned().collect();
+        if let Some(fp) = &first_partial {
+            if let Some(data) = self.text_data(&sc) {
+                let len = data.chars().count();
+                let piece = self.create_text_node_v(&sub(&data, so, len));
+                self.dom_insert(fi, &piece, None)?;
+                if !clone_only {
+                    self.put_text(&sc, data.chars().take(so).collect());
+                }
+            } else {
+                let c = self.dom_clone(fp, false);
+                self.dom_insert_v(&frag, &c)?;
+                let inner = self.range_collect((sc.clone(), so, fp.clone(), self.node_len(fp) as usize), clone_only)?;
+                self.dom_insert_v(&c, &inner)?;
+            }
+        }
+        for c in contained {
+            let n = if clone_only { self.dom_clone(&c, true) } else { c };
+            self.dom_insert_v(&frag, &n)?;
+        }
+        if let Some(lp) = &last_partial {
+            if let Some(data) = self.text_data(&ec) {
+                let piece = self.create_text_node_v(&sub(&data, 0, eo));
+                self.dom_insert(fi, &piece, None)?;
+                if !clone_only {
+                    self.put_text(&ec, data.chars().skip(eo).collect());
+                }
+            } else {
+                let c = self.dom_clone(lp, false);
+                self.dom_insert_v(&frag, &c)?;
+                let inner = self.range_collect((lp.clone(), 0, ec.clone(), eo), clone_only)?;
+                self.dom_insert_v(&c, &inner)?;
+            }
+        }
+        Ok(frag)
+    }
+
+    fn dom_insert_v(&mut self, parent: &V, node: &V) -> R<()> {
+        if let Some(Host::Element(p)) = parent.host_kind() {
+            self.dom_insert(p, node, None)?;
+        }
+        Ok(())
+    }
+
+    /// After extraction, collapse the range per the spec's "new node/offset" rule.
+    fn range_collapse_after(&mut self, r: &V, b: (V, usize, V, usize)) {
+        let (sc, so, ec, _) = b;
+        let (node, off) = if self.is_incl_ancestor(&sc, &ec) {
+            (sc, so)
+        } else {
+            let mut reference = sc.clone();
+            while let Some(p) = parent(self, &reference) {
+                if self.is_incl_ancestor(&p, &ec) {
+                    break;
+                }
+                reference = p;
+            }
+            match parent(self, &reference) {
+                Some(p) => {
+                    let i = self.node_index(&reference) as usize + 1;
+                    (p, i)
+                }
+                None => (sc, so),
+            }
+        };
+        r.set_own("startContainer", node.clone());
+        r.set_own("endContainer", node);
+        r.set_own("startOffset", V::Num(off as f64));
+        r.set_own("endOffset", V::Num(off as f64));
+    }
+
+    fn range_insert(&mut self, r: &V, node: &V) -> R<()> {
+        let (sc, so, _, _) = self.range_bounds(r);
+        let was_collapsed = matches!(r.own("collapsed"), Some(V::Bool(true)));
+        let (par, before) = if let Some(data) = self.text_data(&sc) {
+            let len = data.chars().count();
+            let Some(p) = parent(self, &sc) else { return Ok(()) };
+            let tail = if so < len {
+                let t: String = data.chars().skip(so).collect();
+                self.put_text(&sc, data.chars().take(so).collect());
+                let nt = self.create_text_node_v(&t);
+                let after = kids(self, &p).into_iter().skip_while(|k| !same(k, &sc)).nth(1);
+                if let Some(Host::Element(pi)) = p.host_kind() {
+                    self.dom_insert(pi, &nt, after.as_ref())?;
+                }
+                Some(nt)
+            } else {
+                kids(self, &p).into_iter().skip_while(|k| !same(k, &sc)).nth(1)
+            };
+            (p, tail)
+        } else {
+            let ks = kids(self, &sc);
+            (sc.clone(), ks.get(so).cloned())
+        };
+        if let Some(Host::Element(pi)) = par.host_kind() {
+            self.dom_insert(pi, node, before.as_ref())?;
+            if was_collapsed {
+                let i = self.node_index(node) + 1.0;
+                r.set_own("endContainer", par);
+                r.set_own("endOffset", V::Num(i));
+            }
+        }
+        Ok(())
     }
 
     fn node_text(&self, n: &V) -> String {

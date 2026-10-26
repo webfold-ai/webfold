@@ -114,6 +114,24 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "nextNode",
+    "previousNode",
+    "setStart",
+    "setEnd",
+    "setStartBefore",
+    "setStartAfter",
+    "setEndBefore",
+    "setEndAfter",
+    "selectNode",
+    "selectNodeContents",
+    "collapse",
+    "cloneRange",
+    "deleteContents",
+    "insertNode",
+    "surroundContents",
+    "extractContents",
+    "cloneContents",
+    "encodeInto",
     "getPropertyValue",
     "initEvent",
     "initUIEvent",
@@ -1028,6 +1046,12 @@ impl Interp<'_> {
                     K::Plain if this.own("%textenc").is_some() || this.own("%textdec").is_some() => self.text_codec_method(this, name, args),
                     K::Plain if name.starts_with("%tw_") => self.walker_method(this, &name[4..]).map(Some),
                     K::Plain if name.starts_with("%range_") => self.range_method(this, &name[7..], args).map(Some),
+                    K::Plain if this.own("%tw").is_some() && matches!(name, "nextNode" | "previousNode" | "parentNode" | "firstChild" | "lastChild" | "nextSibling" | "previousSibling" | "detach") => {
+                        self.walker_method(this, name).map(Some)
+                    }
+                    K::Plain if this.own("%range").is_some() && matches!(name, "setStart" | "setEnd" | "setStartBefore" | "setStartAfter" | "setEndBefore" | "setEndAfter" | "selectNode" | "selectNodeContents" | "collapse" | "cloneRange" | "toString" | "getBoundingClientRect" | "getClientRects" | "detach" | "deleteContents" | "insertNode" | "surroundContents" | "extractContents" | "cloneContents" | "compareBoundaryPoints" | "isPointInRange" | "comparePoint" | "intersectsNode") => {
+                        self.range_method(this, name, args).map(Some)
+                    }
                     K::Plain if this.own("%pseudostyle").is_some() => self.pseudo_style_method(this, name, args),
                     K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
                     K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
