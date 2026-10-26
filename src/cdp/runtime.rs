@@ -23,6 +23,11 @@ pub(super) async fn runtime_evaluate(
             "exceptionDetails": Value::Null
         }));
     }
+    // The interpreter first: it evaluates ordinary page JavaScript (operators, closures, builtins, DOM property chains) and
+    // returns proper RemoteObjects. The engine's lifter below is the fallback for the forms the interpreter lacks.
+    if let Some(r) = pw::glue::evaluate_native(session, id, expr, &params).await {
+        return r;
+    }
     let outcome = {
         let mut engine = session.engine.lock().await;
         engine.evaluate_async(id, expr).await

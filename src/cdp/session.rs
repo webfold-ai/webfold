@@ -164,6 +164,8 @@ pub(super) struct PageState {
     /// Documents loaded so far (a new document or replaced content), and the one whose
     /// subresources were audited for mixed content.
     pub(super) document_seq: u64,
+    /// Data bindings `Runtime.evaluate` left in the page's global scope, for the next evaluation in the same document.
+    pub(super) eval_globals: Vec<(String, pw::Js)>,
     pub(super) audited_document: u64,
     pub(super) loader_seq: u64,
     /// The loader of the latest navigation, which may still be pending (paused at

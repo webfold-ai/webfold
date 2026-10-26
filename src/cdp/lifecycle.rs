@@ -149,6 +149,7 @@ pub(super) fn emit_load_events(
         // mixed-content audit follow it.
         st.committed_loader = loader_id.to_string();
         st.document_seq += 1;
+        st.eval_globals.clear();
     }
     if kind == LoadKind::NewDocument {
         let st = session.page_state(id);

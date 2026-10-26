@@ -435,7 +435,7 @@ impl Engine {
             page.hooks.set_response_body(&html);
 
             // Build DOM tree.
-            let doc = build_dom_tree(&html, url);
+            let doc = crate::headless::build_document(&html, url);
             page.document = Some(doc);
 
             // `page`'s borrow ends here (NLL) — its last use is building the scripts list below,
@@ -631,7 +631,7 @@ impl Engine {
         eval_arrow_value(page, &mut scope, &mut next, &body)
     }
 
-    fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
+    pub(crate) fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         if let Some(outcome) = cdp_hooks::playwright_controller_call(page, js) {
             return outcome;
@@ -977,7 +977,7 @@ impl Engine {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
-        let doc = build_dom_tree(html, url);
+        let doc = crate::headless::build_document(html, url);
         page.document = Some(doc);
         page_push_history(page, url);
         Ok(())

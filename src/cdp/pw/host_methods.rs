@@ -61,7 +61,7 @@ impl Interp<'_> {
                     "warn" | "error" | "info" | "debug" => name,
                     _ => "log",
                 };
-                let _ = self.engine.evaluate(
+                let _ = self.engine.evaluate_once(
                     self.env.page,
                     &format!("console.{level}({})", parts.join(",")),
                 );
@@ -220,7 +220,7 @@ impl Interp<'_> {
             "getSelection" => V::host(Host::Selection),
             "eval" => {
                 let src = self.to_str(&arg(args, 0))?;
-                match self.engine.evaluate(self.env.page, &src) {
+                match self.engine.evaluate_once(self.env.page, &src) {
                     Ok(crate::substrate::Value::Str(s)) => V::str(&s),
                     Ok(crate::substrate::Value::Num(n)) => V::Num(n as f64),
                     Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
@@ -249,6 +249,34 @@ impl Interp<'_> {
             | "addEventListener"
             | "removeEventListener" => {
                 return Err(Ctl::Unsupported(format!("window.{name}: timers and listeners are not available to interpreted functions")));
+            }
+            // A function the page's engine holds on `window` (an `exposeFunction` binding): call it there, with
+            // primitive arguments, and bring back a primitive.
+            n if n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') => {
+                let mut lits = Vec::new();
+                for a in args {
+                    lits.push(match a {
+                        V::Undef | V::Null => "null".to_string(),
+                        V::Bool(b) => b.to_string(),
+                        V::Num(x) => num_to_string(*x),
+                        V::Str(t) => serde_json::to_string(&**t).unwrap_or_default(),
+                        _ => return Ok(None),
+                    });
+                }
+                let is_fn = matches!(
+                    self.engine.evaluate_once(self.env.page, &format!("typeof window.{n}")),
+                    Ok(crate::substrate::Value::Str(t)) if t == "function"
+                );
+                if !is_fn {
+                    return Ok(None);
+                }
+                match self.engine.evaluate_once(self.env.page, &format!("window.{n}({})", lits.join(","))) {
+                    Ok(crate::substrate::Value::Str(t)) => V::str(&t),
+                    Ok(crate::substrate::Value::Num(x)) => V::Num(x as f64),
+                    Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
+                    Ok(_) => V::Undef,
+                    Err(e) => return throw(self, "Error", &e).map(Some),
+                }
             }
             _ => return Ok(None),
         }))

@@ -327,6 +327,65 @@ pub(super) fn run(
     (result, effects)
 }
 
+/// Evaluate `source` as a page script, as `Runtime.evaluate` does: one expression, or a statement list whose last expression
+/// statement is the result. `saved` are the data bindings earlier evaluations left in the page's global scope; the returned
+/// list is what to save for the next one (functions and host handles do not persist).
+pub(super) fn evaluate(
+    engine: &mut Engine,
+    env: Env,
+    source: &str,
+    saved: &[(String, Js)],
+) -> (Result<Js, Failure>, Vec<(String, Js)>, Effects) {
+    let mut it = Interp::new(engine, env);
+    let scope = it.global.clone();
+    for (name, value) in saved {
+        scope.declare(name, revive(value, &[]));
+    }
+    let outcome = (|| -> eval::R {
+        let v = match parse::parse_expression(source) {
+            Ok(expr) => it.eval(&expr, &scope)?,
+            Err(_) => {
+                let program = parse::parse_program(source)
+                    .map_err(|e| Ctl::Unsupported(format!("cannot parse script: {e}")))?;
+                it.run_script(&program, &scope)?
+            }
+        };
+        it.settle_r(v)
+    })();
+    let keep: Vec<(String, Js)> = scope
+        .snapshot()
+        .iter()
+        .filter_map(|(k, v)| match detach_lossy(v) {
+            Js::Func | Js::Opaque | Js::Undef => None,
+            j => Some((k.to_string(), j)),
+        })
+        .collect();
+    let effects = Effects {
+        scroll: it.scroll_request,
+        selected_all: it.selection_request,
+        arg_states: Vec::new(),
+        handle_states: Vec::new(),
+    };
+    let result = match outcome {
+        Ok(v) => detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)),
+        Err(Ctl::Throw(e)) => {
+            let get = |k: &str| match e.own(k) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => String::new(),
+            };
+            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
+                (get("name"), get("message"))
+            } else {
+                ("Error".to_string(), format!("uncaught {}", it_to_string(&mut it, &e)))
+            };
+            Err(Failure::Thrown(name, message))
+        }
+        Err(Ctl::Unsupported(m)) => Err(Failure::Unsupported(m)),
+        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => Err(Failure::Unsupported("stray control flow".into())),
+    };
+    (result, keep, effects)
+}
+
 /// Call `source` (a JavaScript function expression written in the page) with `args` in the
 /// page's interpreter, and return its settled result as JSON. A thrown error comes back as
 /// `Name: message`. This is how WebMCP invokes an imperative tool's `execute`.

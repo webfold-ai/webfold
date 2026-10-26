@@ -1230,6 +1230,124 @@ fn is_doc_ws(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r')
 }
 
+/// Tags that belong in `<head>`: seeing anything else (or text) starts the body.
+const HEAD_TAGS: &[&str] = &["html", "head", "base", "link", "meta", "title", "style", "script", "noscript", "template", "body"];
+
+/// The document HTML parsing would make of `html`: the `<html>`, `<head>` and `<body>` elements the author left out are
+/// implied (a page of `<title>x</title><div>…</div>` has all three). Only a source with no `<body` tag is touched, so a
+/// document that spells out its structure is returned as written.
+pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+    let b = html.as_bytes();
+    let has = |needle: &str, from: usize| find_byte_range_ci(b, from, needle.as_bytes());
+    if has("<body", 0).is_some() {
+        return Cow::Borrowed(html);
+    }
+    // Skip the doctype, comments and white space the document starts with.
+    let mut i = 0;
+    let n = b.len();
+    let mut first_body: Option<usize> = None;
+    while i < n {
+        if b[i].is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b[i] != b'<' {
+            first_body = Some(i);
+            break;
+        }
+        if b[i..].starts_with(b"<!--") {
+            i = find_byte_range(b, i + 4, b"-->").map_or(n, |e| e + 3);
+            continue;
+        }
+        if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
+            i = memchr_byte(b, i, b'>').map_or(n, |e| e + 1);
+            continue;
+        }
+        let close = i + 1 < n && b[i + 1] == b'/';
+        let start = i + if close { 2 } else { 1 };
+        let mut j = start;
+        while j < n && !matches!(b[j], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
+            j += 1;
+        }
+        let name = String::from_utf8_lossy(&b[start..j]).to_ascii_lowercase();
+        if !HEAD_TAGS.contains(&name.as_str()) {
+            first_body = Some(i);
+            break;
+        }
+        let end = memchr_byte(b, i, b'>').map_or(n, |e| e + 1);
+        // Raw-text and text-like elements: their content is not body text.
+        i = end;
+        if !close && matches!(name.as_str(), "script" | "style" | "title") {
+            let pat = format!("</{name}");
+            i = has(&pat, i).and_then(|e| memchr_byte(b, e, b'>')).map_or(n, |e| e + 1);
+        }
+    }
+    let Some(first_body) = first_body else {
+        return Cow::Borrowed(html);
+    };
+    // Where the doctype and leading comments end: the head and html start after them.
+    let mut k = 0;
+    while k < first_body {
+        if b[k].is_ascii_whitespace() {
+            k += 1;
+        } else if b[k..].starts_with(b"<!--") {
+            k = find_byte_range(b, k + 4, b"-->").map_or(first_body, |e| e + 3);
+        } else if k + 1 < n && b[k] == b'<' && (b[k + 1] == b'!' || b[k + 1] == b'?') {
+            k = memchr_byte(b, k, b'>').map_or(first_body, |e| e + 1);
+        } else {
+            break;
+        }
+    }
+    let pre_end = k.min(first_body);
+    let has_html = has("<html", 0).is_some();
+    let has_head = has("<head", 0).is_some();
+    let prefix = &html[..pre_end];
+    let mid = &html[pre_end..first_body];
+    let rest = &html[first_body..];
+    let mut out = String::with_capacity(html.len() + 40);
+    out.push_str(prefix);
+    if !has_html {
+        out.push_str("<html>");
+    }
+    if has_head {
+        out.push_str(mid);
+        if find_byte_range_ci(mid.as_bytes(), 0, b"</head").is_none() {
+            out.push_str("</head>");
+        }
+    } else if has_html {
+        // keep `<html …>` ahead of the implied head
+        match find_byte_range_ci(mid.as_bytes(), 0, b"<html").and_then(|e| memchr_byte(mid.as_bytes(), e, b'>')) {
+            Some(e) => {
+                out.push_str(&mid[..=e]);
+                out.push_str("<head>");
+                out.push_str(&mid[e + 1..]);
+            }
+            None => {
+                out.push_str("<head>");
+                out.push_str(mid);
+            }
+        }
+        out.push_str("</head>");
+    } else {
+        out.push_str("<head>");
+        out.push_str(mid);
+        out.push_str("</head>");
+    }
+    out.push_str("<body>");
+    out.push_str(rest);
+    out.push_str("</body>");
+    if !has_html {
+        out.push_str("</html>");
+    }
+    Cow::Owned(out)
+}
+
+/// [`build_dom_tree`] for a whole document: its implied `<html>`, `<head>` and `<body>` are created first.
+pub fn build_document(html: &str, base_uri: &str) -> Document {
+    build_dom_tree(&normalize_document(html), base_uri)
+}
+
 /// dup in Node/Element/Document into a generic tag-stack walk.
 ///
 /// HashTrinity faces:
@@ -2297,5 +2415,58 @@ mod hop_cookie_tests {
         assert_eq!(host_of("https://u:p@Ex.com:8443/x"), "ex.com");
         let dump = "HTTP/1.1 303 See Other\r\nSet-Cookie: sid=1\r\nLocation: /next\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n";
         assert_eq!(earlier_set_cookies(dump), vec![("Set-Cookie".to_string(), "sid=1".to_string())]);
+    }
+}
+
+#[cfg(test)]
+mod implicit_structure_tests {
+    use super::{normalize_document, build_dom_tree};
+
+    #[test]
+    fn explicit_structure_is_left_alone_and_fragments_without_content_are_not_wrapped() {
+        let full = "<!doctype html><html><head><title>t</title></head><body><p>x</p></body></html>";
+        assert_eq!(normalize_document(full), full);
+        let head_only = "<html><head><title>t</title></head></html>";
+        assert_eq!(normalize_document(head_only), head_only);
+    }
+
+    #[test]
+    fn partial_structure_is_completed() {
+        let d = super::build_document("<html lang=en><title>t</title><p id=p>hi</p></html>", "http://x.test/");
+        assert_eq!(d.get_elements_by_tag_name("head").len(), 1);
+        assert!(d.get_element_by_id("p").is_some());
+        let d = super::build_document("<html><head><title>t</title></head><p id=p>hi</p></html>", "http://x.test/");
+        assert_eq!(d.get_elements_by_tag_name("body").len(), 1);
+        assert!(d.get_element_by_id("p").is_some());
+        let d = super::build_document("hello <b id=b>world</b>", "http://x.test/");
+        assert!(d.get_element_by_id("b").is_some());
+        let _ = build_dom_tree("<p>x</p>", "http://x.test/");
+    }
+
+    #[test]
+    fn a_document_without_html_head_or_body_still_has_them() {
+        let d = super::build_document(
+            "<!doctype html><title>Probe</title><div id=a class=\"x\">Hello</div><ul><li>one</li><li>two</li></ul>",
+            "http://x.test/",
+        );
+        assert_eq!(d.title, "Probe");
+        assert!(d.get_element_by_id("a").is_some(), "element after <title> must be in the document");
+        assert_eq!(d.get_elements_by_tag_name("li").len(), 2);
+        let body = d.get_elements_by_tag_name("body");
+        assert_eq!(body.len(), 1, "an implicit <body> exists");
+        let root = d.document_element.expect("a root element");
+        assert_eq!(d.elements[root].tag_name.to_ascii_lowercase(), "html");
+        assert_eq!(d.get_elements_by_tag_name("head").len(), 1);
+        let a = d.get_element_by_id("a").unwrap();
+        let mut cur = Some(a);
+        let mut inside = false;
+        while let Some(i) = cur {
+            if i == body[0] {
+                inside = true;
+                break;
+            }
+            cur = d.elements.get(i).and_then(|e| e.node.parent);
+        }
+        assert!(inside, "the div is inside the implicit body");
     }
 }

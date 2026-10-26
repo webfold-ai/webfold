@@ -67,6 +67,11 @@ impl Scope {
         self.vars.borrow_mut().insert(Rc::from(name), v);
     }
 
+    /// The bindings declared directly in this scope.
+    pub(super) fn snapshot(&self) -> Vec<(Rc<str>, V)> {
+        self.vars.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
     fn lookup(&self, name: &str) -> Option<V> {
         if let Some(v) = self.vars.borrow().get(name) {
             return Some(v.clone());
@@ -231,6 +236,25 @@ impl<'a> Interp<'a> {
             if let Stmt::FuncDecl(n, def) = s {
                 let f = self.make_closure(def.clone(), scope);
                 scope.declare(n, f);
+            }
+        }
+    }
+
+    /// Run a script's statements and return its completion value: the value of the last statement when that is an
+    /// expression, `undefined` otherwise (what `Runtime.evaluate` reports).
+    pub(super) fn run_script(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R {
+        self.hoist(stmts, scope);
+        let Some((last, init)) = stmts.split_last() else {
+            return Ok(V::Undef);
+        };
+        for s in init {
+            self.exec(s, scope)?;
+        }
+        match last {
+            Stmt::Expr(e) => self.eval(e, scope),
+            other => {
+                self.exec(other, scope)?;
+                Ok(V::Undef)
             }
         }
     }

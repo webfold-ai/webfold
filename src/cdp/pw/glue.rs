@@ -312,6 +312,9 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
     }
     if is_function != Some(true) {
+        if let Some(r) = evaluate_native(session, id, &expression, &json!({"returnByValue": by_value})).await {
+            return r;
+        }
         return evaluate_expression(session, id, &expression, by_value).await;
     }
     // `arg => globalThis[controller].deliverBindingResult(arg)`: the reply to an exposed call.
@@ -419,6 +422,45 @@ async fn deliver_binding(session: &mut Session, id: u64, arg: &Value) -> R {
         ),
         &url,
     )
+}
+
+/// `Runtime.evaluate` through the interpreter. `None` means the script uses something the interpreter does not implement
+/// (a timer, `fetch`, a syntax form it lacks): the caller falls back to the engine's own evaluator, which is the only path
+/// that handles those few forms.
+pub(in crate::cdp) async fn evaluate_native(
+    session: &mut Session,
+    id: u64,
+    expression: &str,
+    params: &Value,
+) -> Option<R> {
+    // Playwright's own plumbing (binding controller, screenshot hooks) is served by the engine's evaluator, which owns
+    // that state; the interpreter would read `undefined` for it and throw.
+    if expression.contains("__playwright") || expression.contains("__pw") {
+        return None;
+    }
+    let by_value = params["returnByValue"].as_bool().unwrap_or(false);
+    let group = params["objectGroup"].as_str().map(ToString::to_string);
+    let env = build_env(session, id).await;
+    let url = env.url.clone();
+    let saved = session.page_state(id).eval_globals.clone();
+    let (result, keep, fx) = {
+        let mut engine = session.engine.lock().await;
+        super::evaluate(&mut engine, env, expression, &saved)
+    };
+    match result {
+        Err(Failure::Unsupported(_)) => None,
+        Err(f) => {
+            session.page_state(id).eval_globals = keep;
+            flush_page_events(session, id).await;
+            Some(failure(session, id, f, &url))
+        }
+        Ok(js) => {
+            session.page_state(id).eval_globals = keep;
+            apply_effects(session, id, fx, &[]).await;
+            flush_page_events(session, id).await;
+            Some(render(session, id, &js, by_value, false, group.as_deref()))
+        }
+    }
 }
 
 /// A raw expression string (`isFunction` false): the page's own engine evaluates it.

@@ -709,10 +709,18 @@ impl Interp<'_> {
                     .chars()
                     .all(|c| c.is_alphanumeric() || c == '_' || c == '$') =>
             {
-                // a page global: ask the page's own engine
+                // a page global: ask the page's own engine. A function it holds (an `exposeFunction` binding) is
+                // handed back as a callable that forwards the call to it.
+                let is_fn = matches!(
+                    self.engine.evaluate_once(self.env.page, &format!("typeof window.{name}")),
+                    Ok(crate::substrate::Value::Str(t)) if t == "function"
+                );
+                if is_fn {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(name)))));
+                }
                 match self
                     .engine
-                    .evaluate(self.env.page, &format!("window.{name}"))
+                    .evaluate_once(self.env.page, &format!("window.{name}"))
                 {
                     Ok(crate::substrate::Value::Str(s)) => V::str(&s),
                     Ok(crate::substrate::Value::Num(n)) => V::Num(n as f64),
@@ -1052,7 +1060,7 @@ impl Interp<'_> {
                     }
                 };
                 self.engine
-                    .evaluate(self.env.page, &format!("window.{key} = {lit}"))
+                    .evaluate_once(self.env.page, &format!("window.{key} = {lit}"))
                     .map(|_| ())
                     .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))
             }
