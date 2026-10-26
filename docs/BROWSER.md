@@ -62,9 +62,13 @@ WEBFOLD_BROWSER_IMAGE=<that image> \
 address (`10.89.0.2:8899`) and the browser is reached at `http://browser:9222`. The browser's own
 address is allowed as a proxy client automatically, so no peer list is needed.
 
-kernel-images' own `run-docker.sh` runs the container `--privileged` (2g `/dev/shm`, 8g memory),
-and the compose file keeps that. The network is what contains it, which is why the browser is never
-run with published ports or on a network with a route out.
+The container is **not privileged**: all capabilities are dropped, `no-new-privileges` is set, and it
+has pid and memory limits. kernel-images' own `run-docker.sh` passes `--privileged`, but the
+headless image also bundles Docker-in-Docker tooling, which is the likely reason; Chromium
+serving CDP does not need it. If Chromium then reports "No usable sandbox" under Docker's
+default seccomp profile, give the container a seccomp profile that allows unprivileged user
+namespaces rather than adding privilege. The network, not the browser's own sandbox alone, is
+what contains it: there is no route out, and nothing is published.
 
 **Same host, shared network** (a browser you already run, on loopback; the defaults work):
 
@@ -86,7 +90,8 @@ refusal.
 
 Not run: a kernel-images container, and `deploy/browser/compose.yaml` itself (the sandbox this was
 written in has no Docker daemon). The compose file parses (`docker compose config`) and uses
-documented Docker behaviour (`internal: true` networks have no external route), and kernel-images
-documents CDP on port 9222, but whether that port listens on all interfaces inside the container is
-not confirmed. Try `docker compose run` once and check that `browser` cannot reach the internet
-(`docker compose exec browser curl -m 3 https://example.com` must fail).
+documented Docker behaviour (`internal: true` networks have no external route). Not confirmed:
+that the kernel-images headless image starts without `--privileged` and with all capabilities
+dropped (its entrypoint script could not be read), and that CDP on port 9222 listens on all
+interfaces inside it. Try `docker compose run` once, and check that `browser` cannot reach the
+internet (`docker compose exec browser curl -m 3 https://example.com` must fail).

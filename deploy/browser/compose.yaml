@@ -16,11 +16,20 @@ name: webfold-browser
 services:
   browser:
     image: ${WEBFOLD_BROWSER_IMAGE:?build the image from kernel-images (images/chromium-headful/build-docker.sh) and set WEBFOLD_BROWSER_IMAGE}
-    # kernel-images' own run-docker.sh runs the container privileged with these limits. The
-    # network below, not these flags, is what contains it.
-    privileged: true
+    # NOT privileged. kernel-images' run-docker.sh passes --privileged, but its headless image also
+    # bundles Docker-in-Docker tooling (dockerd, containerd, runc), which is the likely reason;
+    # Chromium serving CDP needs none of it. Everything is dropped instead, and the container has
+    # no route out (below).
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 1024
     shm_size: 2g
     mem_limit: 8g
+    # If Chromium reports "No usable sandbox" under Docker's default seccomp profile, supply a
+    # profile that allows unprivileged user namespaces (security_opt: ["seccomp=<file>"]); do not
+    # reach for `privileged`.
     networks:
       - browser-net
     # No `ports:` on purpose: CDP (9222) is reachable only from webfold, over browser-net.
