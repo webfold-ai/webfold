@@ -154,6 +154,7 @@ impl Engine {
             id,
             url: url.to_string(),
             origin,
+            loading: false,
             system,
             // A new page shows an empty document, as Chrome's blank page does, so DOM, accessibility and
             // emulation calls made before the first navigation answer for it instead of failing with "no document".
@@ -467,10 +468,16 @@ impl Engine {
             self.run_init_scripts(page_id)?;
             scripts
         };
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = true;
+        }
         for script in &scripts {
             if let Err(e) = self.evaluate_once(page_id, script) {
                 self.note_script_error(page_id, e);
             }
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = false;
         }
 
         // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
@@ -1234,6 +1241,35 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
             ))
         }
         "document.cookie" => return Ok(Value::Str(cookie_string(&page.cookies))),
+        // What clients poll to know a page is ready, and the other document state a script reads.
+        "document.readyState" => {
+            return Ok(Value::Str(
+                if page.loading {
+                    "loading"
+                } else if page.document.is_some() {
+                    "complete"
+                } else {
+                    "uninitialized"
+                }
+                .to_string(),
+            ))
+        }
+        "document.visibilityState" => return Ok(Value::Str("visible".to_string())),
+        "document.hidden" => return Ok(Value::Bool(false)),
+        "document.URL" | "document.documentURI" | "document.baseURI" => {
+            return Ok(Value::Str(page.url.clone()))
+        }
+        "document.referrer" => return Ok(Value::Str(String::new())),
+        "document.contentType" => return Ok(Value::Str("text/html".to_string())),
+        "document.compatMode" => return Ok(Value::Str("CSS1Compat".to_string())),
+        "document.domain" => {
+            return Ok(Value::Str(
+                page.url
+                    .split_once("://")
+                    .map(|(_, r)| r.split(['/', '?', '#', ':']).next().unwrap_or("").to_string())
+                    .unwrap_or_default(),
+            ))
+        }
         "document.characterSet" | "document.charset" => {
             return Ok(Value::Str(
                 page.document
@@ -2835,6 +2871,8 @@ struct Page {
     id: u64,
     url: String,
     origin: String,
+    /// Inline scripts of the document being installed are running: `document.readyState` is "loading".
+    loading: bool,
     system: System,
     document: Option<Document>,
     /// Cache of lifted JS → Term (B Map: script hash → Term)

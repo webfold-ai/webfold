@@ -463,3 +463,12 @@ fn wasm_sandbox_hook_registers_through_syscall() {
         |e| matches!(e, crate::syscall::SyscallEffect::Wasm { module, .. } if module == &module_hex)
     ));
 }
+
+#[test]
+fn document_state_that_clients_poll_is_defined() {
+    let mut engine = Engine::new();
+    let id = engine.new_page("about:blank");
+    assert_eq!(engine.evaluate(id, "document.readyState").unwrap(), Value::Str("complete".into()));
+    assert_eq!(engine.evaluate(id, "document.visibilityState").unwrap(), Value::Str("visible".into()));
+    assert_eq!(engine.evaluate(id, "document.contentType").unwrap(), Value::Str("text/html".into()));
+}
