@@ -67,6 +67,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "URLSearchParams",
     "encodeURIComponent",
     "MutationObserver",
+    "indexedDB",
+    "IDBKeyRange",
     "DOMRect",
     "DOMRectReadOnly",
     "DOMPoint",
@@ -112,6 +114,46 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "initEvent",
+    "initUIEvent",
+    "initMouseEvent",
+    "initKeyboardEvent",
+    "initCustomEvent",
+    "deleteDatabase",
+    "databases",
+    "cmp",
+    "createObjectStore",
+    "deleteObjectStore",
+    "transaction",
+    "objectStore",
+    "commit",
+    "put",
+    "getKey",
+    "getAllKeys",
+    "count",
+    "openCursor",
+    "openKeyCursor",
+    "createIndex",
+    "deleteIndex",
+    "index",
+    "continue",
+    "advance",
+    "continuePrimaryKey",
+    "update",
+    "contains",
+    "item",
+    "dispatchEvent",
+    "close",
+    "digest",
+    "importKey",
+    "generateKey",
+    "exportKey",
+    "sign",
+    "verify",
+    "encrypt",
+    "decrypt",
+    "deriveBits",
+    "deriveKey",
     "observe",
     "disconnect",
     "takeRecords",
@@ -942,6 +984,37 @@ impl Interp<'_> {
                     K::Regex => self.regex_method(this, name, args),
                     K::Host(h) => self.host_method(&h, this, name, args),
                     K::Promise(_) => self.promise_method(this, name, args),
+                    K::Plain if this.own("%evt").is_some() && matches!(name, "initEvent" | "initUIEvent" | "initMouseEvent" | "initKeyboardEvent" | "initCustomEvent") => {
+                        // (type, bubbles, cancelable, ...): the legacy way to fill in an event made by `createEvent`
+                        if let Some(t) = args.first() {
+                            this.set_own("type", t.clone());
+                        }
+                        if let Some(b) = args.get(1) {
+                            this.set_own("bubbles", V::Bool(b.truthy()));
+                        }
+                        if let Some(c) = args.get(2) {
+                            this.set_own("cancelable", V::Bool(c.truthy()));
+                        }
+                        if name == "initCustomEvent" {
+                            this.set_own("detail", arg(args, 3));
+                        }
+                        if name == "initMouseEvent" {
+                            for (i, k) in ["detail", "screenX", "screenY", "clientX", "clientY"].iter().enumerate() {
+                                if let Some(v) = args.get(4 + i) {
+                                    this.set_own(k, v.clone());
+                                }
+                            }
+                            for (i, k) in ["ctrlKey", "altKey", "shiftKey", "metaKey"].iter().enumerate() {
+                                if let Some(v) = args.get(9 + i) {
+                                    this.set_own(k, V::Bool(v.truthy()));
+                                }
+                            }
+                            if let Some(v) = args.get(12) {
+                                this.set_own("button", v.clone());
+                            }
+                        }
+                        Ok(Some(V::Undef))
+                    }
                     K::Plain if this.own("%evt").is_some() && self.event_method(this, name).is_some() => {
                         Ok(Some(V::Undef))
                     }
@@ -950,6 +1023,8 @@ impl Interp<'_> {
                     K::Plain if this.own("%textenc").is_some() || this.own("%textdec").is_some() => self.text_codec_method(this, name, args),
                     K::Plain if name.starts_with("%tw_") => self.walker_method(this, &name[4..]).map(Some),
                     K::Plain if name.starts_with("%range_") => self.range_method(this, &name[7..], args).map(Some),
+                    K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
+                    K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
                     K::Plain if this.own("%mo").is_some() => self.mutation_observer_method(this, name, args),
                     K::Plain if this.own("%domparser").is_some() && name == "parseFromString" => self.parse_from_string(args),
                     K::Plain if this.own("%domdoc").is_some() => {

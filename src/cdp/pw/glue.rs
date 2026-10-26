@@ -749,6 +749,11 @@ async fn load_frame(session: &mut Session, child: u64, parent: u64, el: usize) {
 /// page's other evaluator.
 pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) {
     if !session.engine.lock().await.has_pending_scripts(id) {
+        // a document without scripts is complete once it is installed
+        let mut engine = session.engine.lock().await;
+        if engine.page_loading(id) {
+            engine.set_loading(id, false);
+        }
         return;
     }
     let scripts = session.engine.lock().await.take_pending_scripts(id);

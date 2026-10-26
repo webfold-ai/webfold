@@ -399,6 +399,12 @@ impl Interp<'_> {
         if name == "attachShadow" {
             return self.dom_extra_element_method(i, name, args);
         }
+        if name == "getElementById" && self.tag(i) == FRAGMENT {
+            let id = self.to_str(&arg(args, 0))?;
+            let esc = id.replace('\\', "\\\\").replace('"', "\\\"");
+            let found = self.query(Some(i), &format!("[id=\"{esc}\"]"), false)?;
+            return Ok(Some(found.first().map_or(V::Null, |&e| self.elem(e))));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "appendChild" => self.dom_insert(i, &a0, None)?,

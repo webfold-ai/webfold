@@ -472,6 +472,21 @@ impl Interp<'_> {
         }
         let a0 = arg(args, 0);
         Ok(Some(match name {
+            "getAttributeNode" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                match self.attr(i, &n) {
+                    Some(v) => V::object(vec![
+                        ("name", V::str(&n)),
+                        ("localName", V::str(&n)),
+                        ("value", V::str(&v)),
+                        ("nodeValue", V::str(&v)),
+                        ("nodeType", V::Num(2.0)),
+                        ("specified", V::Bool(true)),
+                        ("ownerElement", self.elem(i)),
+                    ]),
+                    None => V::Null,
+                }
+            }
             "getAttribute" => {
                 let n = self.to_str(&a0)?.to_ascii_lowercase();
                 self.attr(i, &n).map_or(V::Null, |v| V::str(&v))

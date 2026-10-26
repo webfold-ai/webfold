@@ -281,7 +281,9 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
         .to_string();
     let id = target_id(session)?;
     let key = params["key"].as_str().unwrap_or("").to_string();
-    let text = params["text"].as_str().unwrap_or("").to_string();
+    // a `rawKeyDown` carries `text` for the benefit of the `char` event that follows it; only `keyDown` types by itself
+    let text = if kind == "rawKeyDown" { String::new() } else { params["text"].as_str().unwrap_or("").to_string() };
+    let char_text = params["text"].as_str().unwrap_or("").to_string();
     let mods = params["modifiers"].as_i64().unwrap_or(0);
     let shift = mods & 8 != 0;
     let ctrl_or_meta = mods & 6 != 0;
@@ -396,10 +398,15 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
                 Ok(())
             }
             "char" => {
+                if let Some(t) = target {
+                    if !char_text.is_empty() && !ctrl_or_meta && key != "Enter" && key != "Tab" {
+                        fire(session, id, t, "keypress", true, fields.clone()).await?;
+                    }
+                }
                 if let Some(f) = focused {
-                    if read_doc(session, id, |d| is_text_editable(d, f)).await? && !text.is_empty()
+                    if read_doc(session, id, |d| is_text_editable(d, f)).await? && !char_text.is_empty()
                     {
-                        insert_into(session, id, f, &text, "insertText").await?;
+                        insert_into(session, id, f, &char_text, "insertText").await?;
                     }
                 }
                 Ok(())

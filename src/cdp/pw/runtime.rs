@@ -633,6 +633,7 @@ impl Interp<'_> {
                 Some(V::Undef)
             }
             "composedPath" => Some(V::array(vec![])),
+            "initEvent" | "initUIEvent" | "initMouseEvent" | "initKeyboardEvent" | "initCustomEvent" | "initMessageEvent" => None,
             _ => None,
         }
     }

@@ -610,6 +610,12 @@ impl Interp<'_> {
         if super::webobjs::TYPED.contains(&g) {
             return self.typed_static(g, name, args);
         }
+        if g == "indexedDB" {
+            return self.idb_factory(name, args);
+        }
+        if g == "IDBKeyRange" {
+            return self.idb_range_static(name, args);
+        }
         if g == "customElements" {
             return self.custom_elements_static(name, args);
         }

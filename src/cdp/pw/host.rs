@@ -9,6 +9,7 @@ use crate::layout::ElementRect;
 use std::rc::Rc;
 
 const ELEMENT_METHODS: &[&str] = &[
+    "getAttributeNode",
     "getAttribute",
     "hasAttribute",
     "getAttributeNames",
@@ -45,6 +46,7 @@ const ELEMENT_METHODS: &[&str] = &[
     "setPointerCapture",
     "releasePointerCapture",
     "attachShadow",
+    "getElementById",
     "removeChild",
     "replaceChild",
     "append",
@@ -601,7 +603,7 @@ impl Interp<'_> {
                     "SHOW_COMMENT" => V::Num(128.0),
                     _ => V::Undef,
                 },
-                ("crypto", "subtle") => V::object(vec![]),
+                ("crypto", "subtle") => self.make_subtle(),
                 (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => V::Num(match t {
                     "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
                     "Int16Array" | "Uint16Array" => 2.0,

@@ -109,7 +109,7 @@ impl Interp<'_> {
         }
     }
 
-    fn date_object(ms: f64) -> V {
+    pub(super) fn date_object(ms: f64) -> V {
         let d = V::object(vec![("%date", V::Num(ms))]);
         d
     }

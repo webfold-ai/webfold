@@ -467,6 +467,7 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     let ctx = session.page_state(id).main_context.unwrap_or(0);
     session.page_state(id).console_seen += console.len();
     for line in console {
+        // one call frame, as in Chrome: chromedriver reads the first and crashes on an empty trace
         session.emit_event(
             "Runtime.consoleAPICalled",
             json!({
@@ -474,7 +475,7 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
                 "args": [{"type": "string", "value": line}],
                 "executionContextId": ctx,
                 "timestamp": epoch_millis(),
-                "stackTrace": {"callFrames": []}
+                "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": url, "lineNumber": 0, "columnNumber": 0}]}
             }),
         );
     }

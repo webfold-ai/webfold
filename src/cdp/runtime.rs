@@ -90,7 +90,7 @@ pub(super) async fn serve_set_content(
                 "args": [{"type": "string", "value": tag}],
                 "executionContextId": ctx,
                 "timestamp": epoch_millis(),
-                "stackTrace": {"callFrames": []}
+                "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": "", "lineNumber": 0, "columnNumber": 0}]}
             }),
         );
     }

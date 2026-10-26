@@ -69,6 +69,8 @@ pub struct Engine {
     frame_requests: Vec<(u64, u64, usize)>,
     /// `postMessage` calls waiting for the target window's turn.
     inbox: Vec<(u64, crate::cdp::PendingMessage)>,
+    /// `indexedDB` of every origin.
+    idb: crate::cdp::IdbData,
 }
 
 /// `localStorage` of every origin: origin → key → value.
@@ -90,6 +92,7 @@ impl Engine {
             defer: false,
             frame_requests: Vec::new(),
             inbox: Vec::new(),
+            idb: Default::default(),
         }
     }
 
@@ -1103,6 +1106,10 @@ impl Engine {
 
     pub(crate) fn take_frame_requests(&mut self) -> Vec<(u64, u64, usize)> {
         std::mem::take(&mut self.frame_requests)
+    }
+
+    pub(crate) fn idb_data(&mut self) -> &mut crate::cdp::IdbData {
+        &mut self.idb
     }
 
     pub(crate) fn queue_message(&mut self, target: u64, msg: crate::cdp::PendingMessage) {

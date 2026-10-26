@@ -135,6 +135,7 @@ pub(crate) struct World {
     /// `Array.prototype.x = ...` and the like: `(constructor name, key, value)`.
     pub(super) proto_ext: Vec<(&'static str, Rc<str>, V)>,
     pub(super) observers: Vec<Observer>,
+    pub(super) idb: super::idb::IdbWorld,
     pub(super) paused_reqs: Vec<PausedReq>,
     origin: std::time::Instant,
     /// Virtual time skipped by waiting on a timer that was not yet due.
@@ -161,6 +162,7 @@ impl World {
             symbol_registry: Vec::new(),
             proto_ext: Vec::new(),
             observers: Vec::new(),
+            idb: Default::default(),
             paused_reqs: Vec::new(),
             origin: std::time::Instant::now(),
             skew_ms: 0.0,

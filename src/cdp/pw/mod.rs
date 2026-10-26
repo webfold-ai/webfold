@@ -16,6 +16,7 @@ mod fetchapi;
 pub(in crate::cdp) mod glue;
 mod dom_extra;
 mod globals;
+mod idb;
 mod observers;
 mod remote;
 mod webobjs;
@@ -30,6 +31,7 @@ mod parse;
 mod puppeteer;
 mod regexp;
 mod stdlib;
+mod subtle;
 mod runtime;
 mod value;
 mod webapi;
@@ -37,6 +39,7 @@ mod world;
 
 pub(crate) use world::{PauseInfo, PendingMessage, WorldBox};
 pub(crate) use fetchapi::PausedDecision;
+pub(crate) use idb::IdbData;
 
 use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};

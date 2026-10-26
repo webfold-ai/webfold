@@ -184,7 +184,7 @@ impl V {
             V::Obj(o) => matches!(
                 &*o.kind.borrow(),
                 Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..)
-            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
+            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
             _ => false,
         }
     }
@@ -212,6 +212,12 @@ impl V {
                 _ => None,
             },
             _ => None,
+        }
+    }
+
+    pub(super) fn remove_own(&self, name: &str) {
+        if let V::Obj(o) = self {
+            o.props.borrow_mut().retain(|(k, _)| &**k != name);
         }
     }
 
