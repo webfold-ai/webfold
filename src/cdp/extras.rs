@@ -1,0 +1,422 @@
+//! CDP methods beyond the core set that DevTools-style clients and the Lexbench/Kernel suites call: DOM editing, the
+//! `Runtime` extras, `Page` search/history/close, `DOMStorage`, scroll gestures, and the shapes debugging/profiling
+//! clients expect back from domains webfold does not implement (an empty profile, an empty coverage list).
+
+use super::input::write_doc;
+use super::*;
+
+type R = Result<Value, (i64, String)>;
+
+fn bad(m: &str) -> (i64, String) {
+    (-32000, m.to_string())
+}
+
+fn missing(what: &str) -> (i64, String) {
+    (-32602, format!("missing {what}"))
+}
+
+fn dom_enabled(session: &Session) -> bool {
+    session.enabled_domains.has(&"DOM".to_string())
+}
+
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+// ───────────────────────────── DOM editing ─────────────────────────────
+
+pub(super) async fn dom_set_attribute_value(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let name = params["name"].as_str().ok_or_else(|| missing("name"))?.to_string();
+    let value = params["value"].as_str().unwrap_or("").to_string();
+    write_doc(session, page, |d| d.set_attribute(idx, &name, Some(&value))).await?;
+    if dom_enabled(session) {
+        session.emit_event(
+            "DOM.attributeModified",
+            json!({"nodeId": params["nodeId"], "name": name, "value": value}),
+        );
+    }
+    Ok(empty())
+}
+
+pub(super) async fn dom_remove_attribute(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let name = params["name"].as_str().ok_or_else(|| missing("name"))?.to_string();
+    write_doc(session, page, |d| d.set_attribute(idx, &name, None)).await?;
+    if dom_enabled(session) {
+        session.emit_event("DOM.attributeRemoved", json!({"nodeId": params["nodeId"], "name": name}));
+    }
+    Ok(empty())
+}
+
+/// `name`, `name=value`, `name="value"`, `name='value'`, separated by white space.
+fn parse_attribute_text(text: &str) -> Vec<(String, String)> {
+    let c: Vec<char> = text.chars().collect();
+    let (mut i, mut out) = (0, Vec::new());
+    while i < c.len() {
+        while i < c.len() && c[i].is_whitespace() {
+            i += 1;
+        }
+        let start = i;
+        while i < c.len() && !c[i].is_whitespace() && c[i] != '=' {
+            i += 1;
+        }
+        let name: String = c[start..i].iter().collect();
+        if name.is_empty() {
+            i += 1;
+            continue;
+        }
+        let mut value = String::new();
+        if i < c.len() && c[i] == '=' {
+            i += 1;
+            if i < c.len() && (c[i] == '"' || c[i] == '\'') {
+                let q = c[i];
+                i += 1;
+                while i < c.len() && c[i] != q {
+                    value.push(c[i]);
+                    i += 1;
+                }
+                i += 1;
+            } else {
+                while i < c.len() && !c[i].is_whitespace() {
+                    value.push(c[i]);
+                    i += 1;
+                }
+            }
+        }
+        out.push((name, value));
+    }
+    out
+}
+
+pub(super) async fn dom_set_attributes_as_text(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let text = params["text"].as_str().ok_or_else(|| missing("text"))?.to_string();
+    let replace = params["name"].as_str().map(ToString::to_string);
+    let attrs = parse_attribute_text(&text);
+    let applied = attrs.clone();
+    write_doc(session, page, move |d| {
+        if let Some(old) = replace {
+            d.set_attribute(idx, &old, None);
+        }
+        for (k, v) in &applied {
+            d.set_attribute(idx, k, Some(v));
+        }
+    })
+    .await?;
+    if dom_enabled(session) {
+        for (k, v) in attrs {
+            session.emit_event("DOM.attributeModified", json!({"nodeId": params["nodeId"], "name": k, "value": v}));
+        }
+    }
+    Ok(empty())
+}
+
+pub(super) async fn dom_remove_node(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let parent = write_doc(session, page, |d| {
+        let parent = d.elements.get(idx).and_then(|e| e.node.parent);
+        parent.map(|p| (p, d.remove_child(p, idx)))
+    })
+    .await?
+    .ok_or_else(|| bad("Cannot remove a node without a parent"))?;
+    if dom_enabled(session) && parent.1 {
+        let pid = session.nodes.id_for(page, NodeRef::Element(parent.0));
+        session.emit_event("DOM.childNodeRemoved", json!({"parentNodeId": pid, "nodeId": params["nodeId"]}));
+    }
+    Ok(empty())
+}
+
+pub(super) async fn dom_move_to(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let target = {
+        let t = json!({"nodeId": params["targetNodeId"]});
+        super::dom::element_param(session, &t)?.1
+    };
+    if target == idx {
+        return Err(bad("Cannot move a node into itself"));
+    }
+    write_doc(session, page, |d| {
+        if let Some(p) = d.elements.get(idx).and_then(|e| e.node.parent) {
+            d.remove_child(p, idx);
+        }
+        d.append_child(target, idx);
+    })
+    .await?;
+    let id = session.nodes.id_for(page, NodeRef::Element(idx));
+    Ok(json!({"nodeId": id}))
+}
+
+pub(super) async fn dom_set_node_name(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let name = params["name"].as_str().ok_or_else(|| missing("name"))?.to_string();
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err(bad("Invalid node name"));
+    }
+    write_doc(session, page, |d| {
+        if let Some(e) = d.elements.get_mut(idx) {
+            e.tag_name = name.to_ascii_lowercase();
+        }
+    })
+    .await?;
+    let id = session.nodes.id_for(page, NodeRef::Element(idx));
+    Ok(json!({"nodeId": id}))
+}
+
+pub(super) async fn dom_set_outer_html(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = super::dom::element_param(session, params)?;
+    let html = params["outerHTML"].as_str().ok_or_else(|| missing("outerHTML"))?.to_string();
+    let url = session_url(session, page).await;
+    let done = write_doc(session, page, |d| crate::engine::replace_with_html(d, idx, &html, &url)).await?;
+    if done {
+        Ok(empty())
+    } else {
+        Err(bad("Cannot set outerHTML on a node without a parent"))
+    }
+}
+
+/// `DOM.requestNode`: the node id for a remote object that is a node.
+pub(super) async fn dom_request_node(session: &mut Session, params: &Value) -> R {
+    let object_id = params["objectId"].as_str().ok_or_else(|| missing("objectId"))?;
+    let n = object_id
+        .strip_prefix("node:")
+        .and_then(|n| n.parse::<u64>().ok())
+        .filter(|n| session.nodes.resolve(*n).is_some())
+        .ok_or_else(|| bad("Could not find node with given id"))?;
+    Ok(json!({"nodeId": n}))
+}
+
+// ───────────────────────────── Runtime ─────────────────────────────
+
+/// `Runtime.awaitPromise`: every value the runtime holds is already settled, so the promise's value is the handle's.
+pub(super) async fn runtime_await_promise(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let object_id = params["promiseObjectId"].as_str().ok_or_else(|| missing("promiseObjectId"))?;
+    let by_value = params["returnByValue"].as_bool().unwrap_or(false);
+    pw::glue::render_handle(session, id, object_id, by_value).await
+}
+
+pub(super) async fn runtime_compile_script(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let expr = params["expression"].as_str().ok_or_else(|| missing("expression"))?.to_string();
+    let st = session.page_state(id);
+    st.compiled_scripts.push(expr);
+    Ok(json!({"scriptId": format!("wf-script-{}", st.compiled_scripts.len())}))
+}
+
+pub(super) async fn runtime_run_script(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let sid = params["scriptId"].as_str().ok_or_else(|| missing("scriptId"))?;
+    let n = sid
+        .strip_prefix("wf-script-")
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|n| *n >= 1)
+        .ok_or_else(|| bad("Script not found"))?;
+    let expr = session
+        .page_state(id)
+        .compiled_scripts
+        .get(n - 1)
+        .cloned()
+        .ok_or_else(|| bad("Script not found"))?;
+    let mut p = params.clone();
+    p["expression"] = json!(expr);
+    super::runtime::runtime_evaluate(session, p).await
+}
+
+pub(super) async fn runtime_global_lexical_scope_names(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    let mut names: Vec<String> = session.page_state(id).eval_globals.iter().map(|(k, _)| k.clone()).collect();
+    names.sort();
+    Ok(json!({"names": names}))
+}
+
+pub(super) async fn runtime_query_objects(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    params["prototypeObjectId"].as_str().ok_or_else(|| missing("prototypeObjectId"))?;
+    pw::glue::empty_array_handle(session, id)
+}
+
+// ───────────────────────────── Page / Browser / Target ─────────────────────────────
+
+pub(super) async fn page_search_in_resource(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let query = params["query"].as_str().ok_or_else(|| missing("query"))?.to_string();
+    let case_sensitive = params["caseSensitive"].as_bool().unwrap_or(false);
+    let is_regex = params["isRegex"].as_bool().unwrap_or(false);
+    let html = session
+        .engine
+        .lock()
+        .await
+        .with_document(id, |d| d.serialize_html())
+        .ok_or_else(|| bad("no document"))?;
+    let matcher: Box<dyn Fn(&str) -> bool> = if is_regex {
+        let re = hashtrinity::tregex::Regex::new(&query).map_err(|e| bad(&format!("Invalid regular expression: {e}")))?;
+        Box::new(move |l: &str| re.is_match(l.as_bytes()))
+    } else if case_sensitive {
+        Box::new(move |l: &str| l.contains(&query))
+    } else {
+        let q = query.to_lowercase();
+        Box::new(move |l: &str| l.to_lowercase().contains(&q))
+    };
+    let result: Vec<Value> = html
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| matcher(l))
+        .map(|(n, l)| json!({"lineNumber": n, "lineContent": l}))
+        .collect();
+    Ok(json!({"result": result}))
+}
+
+pub(super) async fn page_reset_navigation_history(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    session.engine.lock().await.reset_history(id);
+    Ok(empty())
+}
+
+pub(super) async fn page_close(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    super::target::retire_target(session, id).await;
+    Ok(empty())
+}
+
+pub(super) fn browser_get_command_line() -> R {
+    Ok(json!({"arguments": ["webfold", "headless", "serve"]}))
+}
+
+pub(super) async fn browser_set_permission(session: &mut Session, params: &Value) -> R {
+    let name = params["permission"]["name"].as_str().ok_or_else(|| missing("permission"))?.to_string();
+    let setting = params["setting"].as_str().ok_or_else(|| missing("setting"))?;
+    let origin = params["origin"].as_str().filter(|o| !o.is_empty()).unwrap_or("*").to_string();
+    let ctx = params["browserContextId"].as_str().unwrap_or("default").to_string();
+    if !session.contexts.contains_key(&ctx) {
+        return Err(bad("Failed to find browser context with given id"));
+    }
+    if let Some(c) = session.contexts.get_mut(&ctx) {
+        let entry = c.permissions.entry(origin).or_default();
+        match setting {
+            "granted" => {
+                if !entry.contains(&name) {
+                    entry.push(name);
+                }
+            }
+            "denied" | "prompt" => entry.retain(|p| p != &name),
+            other => return Err(bad(&format!("Unknown permission setting: {other}"))),
+        }
+    }
+    super::target::refresh_context_pages(session, &ctx).await;
+    Ok(empty())
+}
+
+/// `Schema.getDomains`: the domains this server answers methods for.
+pub(super) fn schema_get_domains() -> R {
+    let mut names: Vec<&str> = caps::IMPLEMENTED
+        .iter()
+        .chain(caps::NOOP.iter())
+        .filter_map(|m| m.split_once('.').map(|(d, _)| d))
+        .filter(|d| *d != "webfold")
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    let domains: Vec<Value> = names.into_iter().map(|n| json!({"name": n, "version": "1.3"})).collect();
+    Ok(json!({"domains": domains}))
+}
+
+pub(super) fn target_attach_to_browser_target() -> R {
+    Ok(json!({"sessionId": BROWSER_SESSION}))
+}
+
+/// The one session `Target.attachToBrowserTarget` hands out: commands on it run at browser level.
+pub(super) const BROWSER_SESSION: &str = "WFS-browser";
+
+// ───────────────────────────── Input / DOMStorage ─────────────────────────────
+
+pub(super) async fn input_synthesize_scroll_gesture(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    // CDP distances are positive for up/left; the page scrolls the other way.
+    let dx = params["xDistance"].as_f64().unwrap_or(0.0);
+    let dy = params["yDistance"].as_f64().unwrap_or(0.0);
+    let st = session.page_state(id);
+    st.scroll_x = (st.scroll_x - dx as i64).max(0);
+    st.scroll_y = (st.scroll_y - dy as i64).max(0);
+    super::emulation::push_env(session, id).await;
+    Ok(empty())
+}
+
+fn storage_area(params: &Value) -> Result<bool, (i64, String)> {
+    params["storageId"]["isLocalStorage"].as_bool().ok_or_else(|| missing("storageId"))
+}
+
+pub(super) async fn dom_storage_get_items(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let local = storage_area(params)?;
+    let items = session.engine.lock().await.storage_items(id, local);
+    let entries: Vec<Value> = items.into_iter().map(|(k, v)| json!([k, v])).collect();
+    Ok(json!({"entries": entries}))
+}
+
+pub(super) async fn dom_storage_set_item(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let local = storage_area(params)?;
+    let key = params["key"].as_str().ok_or_else(|| missing("key"))?;
+    let value = params["value"].as_str().unwrap_or("");
+    session.engine.lock().await.storage_set(id, local, key, Some(value));
+    Ok(empty())
+}
+
+pub(super) async fn dom_storage_remove_item(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let local = storage_area(params)?;
+    let key = params["key"].as_str().ok_or_else(|| missing("key"))?;
+    session.engine.lock().await.storage_set(id, local, key, None);
+    Ok(empty())
+}
+
+pub(super) async fn dom_storage_clear(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let local = storage_area(params)?;
+    session.engine.lock().await.storage_set(id, local, "", None);
+    Ok(empty())
+}
+
+// ───────────────── shapes for domains webfold acknowledges but does not implement ─────────────────
+
+pub(super) fn profiler_start_precise_coverage() -> R {
+    Ok(json!({"timestamp": now_ms() / 1000.0}))
+}
+
+pub(super) fn profiler_take_precise_coverage() -> R {
+    Ok(json!({"result": [], "timestamp": now_ms() / 1000.0}))
+}
+
+pub(super) fn profiler_best_effort_coverage() -> R {
+    Ok(json!({"result": []}))
+}
+
+pub(super) fn profiler_stop() -> R {
+    let t = now_ms() * 1000.0;
+    Ok(json!({"profile": {
+        "nodes": [{"id": 1, "callFrame": {"functionName": "(root)", "scriptId": "0", "url": "", "lineNumber": 0, "columnNumber": 0}, "hitCount": 0}],
+        "startTime": t, "endTime": t, "samples": [], "timeDeltas": []
+    }}))
+}
+
+pub(super) fn debugger_set_breakpoint_by_url(params: &Value) -> R {
+    let line = params["lineNumber"].as_i64().unwrap_or(0);
+    let url = params["url"].as_str().unwrap_or("");
+    Ok(json!({"breakpointId": format!("1:{line}:0:{url}"), "locations": []}))
+}
+
+pub(super) fn debugger_set_instrumentation_breakpoint(params: &Value) -> R {
+    Ok(json!({"breakpointId": format!("wf-instr:{}", params["instrumentation"].as_str().unwrap_or(""))}))
+}
+
+pub(super) fn dom_debugger_get_event_listeners() -> R {
+    Ok(json!({"listeners": []}))
+}
+
+pub(super) fn page_get_app_manifest() -> R {
+    Ok(json!({"url": "", "errors": []}))
+}

@@ -250,7 +250,7 @@ pub(super) async fn announce_info_change(session: &mut Session, id: u64) {
     }
 }
 
-async fn retire_target(session: &mut Session, id: u64) {
+pub(super) async fn retire_target(session: &mut Session, id: u64) {
     let tid = id.to_string();
     // the page's execution contexts die with it
     let contexts = session
@@ -352,6 +352,9 @@ pub(super) fn target_detach(session: &mut Session, params: &Value) -> R {
     let sid = params["sessionId"]
         .as_str()
         .ok_or_else(|| bad("missing sessionId"))?;
+    if sid == super::extras::BROWSER_SESSION {
+        return Ok(empty());
+    }
     let tid = target_of_session_id(sid)
         .filter(|t| session.attached.has(t))
         .ok_or_else(|| (-32602, "Session with given id not found.".to_string()))?;
@@ -516,7 +519,7 @@ fn context_param(session: &Session, params: &Value) -> Result<String, (i64, Stri
         .ok_or_else(|| bad("Failed to find browser context with id"))
 }
 
-async fn refresh_context_pages(session: &mut Session, ctx: &str) {
+pub(super) async fn refresh_context_pages(session: &mut Session, ctx: &str) {
     let ids: Vec<u64> = session
         .targets
         .iter()

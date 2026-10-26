@@ -809,6 +809,39 @@ impl Engine {
         self.syscalls.block_origin(origin);
     }
 
+    /// The items of page `page_id`'s `localStorage` (or `sessionStorage`), sorted by key.
+    pub fn storage_items(&self, page_id: u64, local: bool) -> Vec<(String, String)> {
+        let Some(p) = self.pages.get(&page_id) else { return Vec::new() };
+        let map = if local { &p.local_storage } else { &p.session_storage };
+        let mut items: Vec<(String, String)> = map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        items.sort();
+        items
+    }
+
+    /// Set (`Some`) or remove (`None`) one storage key; `None` with an empty key clears the area.
+    pub fn storage_set(&mut self, page_id: u64, local: bool, key: &str, value: Option<&str>) {
+        let Some(p) = self.pages.get_mut(&page_id) else { return };
+        let map = if local { &mut p.local_storage } else { &mut p.session_storage };
+        match value {
+            Some(v) => {
+                map.insert(key.to_string(), v.to_string());
+            }
+            None if key.is_empty() => map.clear(),
+            None => {
+                map.remove(key);
+            }
+        }
+    }
+
+    /// Forget a page's navigation history except the current entry (`Page.resetNavigationHistory`).
+    pub fn reset_history(&mut self, page_id: u64) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            let cur = p.history.get(p.history_index).cloned().unwrap_or_else(|| p.url.clone());
+            p.history = vec![cur];
+            p.history_index = 0;
+        }
+    }
+
     /// The ids of the open pages, ascending.
     pub fn page_ids(&self) -> Vec<u64> {
         let mut ids: Vec<u64> = self.pages.keys().copied().collect();
@@ -1532,6 +1565,40 @@ fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str)
     for root in roots {
         clone_fragment_element(doc, &parsed, root, parent);
     }
+}
+
+/// Replace element `idx` with the elements `html` parses to, in place (`DOM.setOuterHTML`). `false` when `idx` has no parent.
+pub(crate) fn replace_with_html(doc: &mut Document, idx: usize, html: &str, base_url: &str) -> bool {
+    let Some(parent) = doc.elements.get(idx).and_then(|e| e.node.parent) else {
+        return false;
+    };
+    let parsed = build_dom_tree(html, base_url);
+    let roots: Vec<usize> = parsed
+        .elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| e.node.parent.is_none().then_some(i))
+        .collect();
+    let before = doc.elements[parent].node.children.len();
+    for root in roots {
+        clone_fragment_element(doc, &parsed, root, parent);
+    }
+    let kids = &mut doc.elements[parent].node.children;
+    let fresh = kids.split_off(before);
+    match kids.iter().position(|c| *c == crate::dom::ChildRef::Element(idx)) {
+        Some(pos) => {
+            kids.remove(pos);
+            for (n, c) in fresh.into_iter().enumerate() {
+                kids.insert(pos + n, c);
+            }
+        }
+        None => kids.extend(fresh),
+    }
+    if let Some(e) = doc.elements.get_mut(idx) {
+        e.node.parent = None;
+        e.node.connected = false;
+    }
+    true
 }
 
 fn clone_fragment_element(

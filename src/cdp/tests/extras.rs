@@ -1,0 +1,148 @@
+//! The methods in `cdp/extras.rs`, driven through `dispatch` like a client would.
+
+use super::*;
+
+async fn page_with(html: &str) -> Session {
+    let (event_tx, _rx) = mpsc::unbounded_channel();
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(id, html, "http://t.test/").unwrap();
+    let mut s = Session::new(Arc::new(Mutex::new(eng)), event_tx);
+    s.target_id = Some(id.to_string());
+    s
+}
+
+async fn call(s: &mut Session, m: &str, p: Value) -> Value {
+    dispatch(s, m, p).await.unwrap_or_else(|e| panic!("{m}: {e:?}"))
+}
+
+async fn html(s: &mut Session, n: Value) -> String {
+    call(s, "DOM.getOuterHTML", json!({"nodeId": n})).await["outerHTML"].as_str().unwrap().to_string()
+}
+
+async fn node(s: &mut Session, selector: &str) -> Value {
+    let d = call(s, "DOM.getDocument", json!({"depth": 0})).await;
+    let q = call(s, "DOM.querySelector", json!({"nodeId": d["root"]["nodeId"], "selector": selector})).await;
+    q["nodeId"].clone()
+}
+
+#[tokio::test]
+async fn dom_attributes_can_be_set_removed_and_set_from_text() {
+    let mut s = page_with("<html><body><p id=t>x</p></body></html>").await;
+    let n = node(&mut s, "#t").await;
+    call(&mut s, "DOM.setAttributeValue", json!({"nodeId": n, "name": "data-m", "value": "1"})).await;
+    call(&mut s, "DOM.setAttributesAsText", json!({"nodeId": n, "text": "data-y=\"7\" hidden k='v w'"})).await;
+    let a = call(&mut s, "DOM.getAttributes", json!({"nodeId": n})).await["attributes"].clone();
+    let flat: Vec<&str> = a.as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    for want in ["data-m", "1", "data-y", "7", "hidden", "k", "v w"] {
+        assert!(flat.contains(&want), "{want} in {flat:?}");
+    }
+    call(&mut s, "DOM.removeAttribute", json!({"nodeId": n, "name": "data-m"})).await;
+    let a = call(&mut s, "DOM.getAttributes", json!({"nodeId": n})).await["attributes"].clone();
+    assert!(!a.to_string().contains("data-m"));
+}
+
+#[tokio::test]
+async fn dom_nodes_can_be_removed_moved_renamed_and_replaced() {
+    let mut s = page_with("<html><body><div id=a><span id=s>one</span></div><div id=b></div><p id=p>hi</p></body></html>").await;
+    let (a, b, sp, p) = (node(&mut s, "#a").await, node(&mut s, "#b").await, node(&mut s, "#s").await, node(&mut s, "#p").await);
+    call(&mut s, "DOM.moveTo", json!({"nodeId": sp, "targetNodeId": b})).await;
+    assert!(!html(&mut s, a.clone()).await.contains("<span"));
+    assert!(html(&mut s, b.clone()).await.contains("<span"));
+    call(&mut s, "DOM.setNodeName", json!({"nodeId": p, "name": "section"})).await;
+    assert!(html(&mut s, p.clone()).await.starts_with("<section"));
+    call(&mut s, "DOM.setOuterHTML", json!({"nodeId": b, "outerHTML": "<div id=\"b\">edited</div>"})).await;
+    let b2 = node(&mut s, "#b").await;
+    assert!(html(&mut s, b2).await.contains("edited"));
+    call(&mut s, "DOM.removeNode", json!({"nodeId": a})).await;
+    let d = call(&mut s, "DOM.getDocument", json!({"depth": 0})).await;
+    let gone = dispatch(&mut s, "DOM.querySelector", json!({"nodeId": d["root"]["nodeId"], "selector": "#a"})).await.unwrap();
+    assert!(gone["nodeId"] == 0 || gone["nodeId"].is_null(), "removed node is not found: {gone}");
+}
+
+#[tokio::test]
+async fn dom_attribute_events_follow_dom_enable() {
+    let (event_tx, mut rx) = mpsc::unbounded_channel();
+    let mut eng = Engine::new();
+    let id = eng.new_page("about:blank");
+    eng.set_page_html(id, "<html><body><p id=t>x</p></body></html>", "http://t.test/").unwrap();
+    let mut s = Session::new(Arc::new(Mutex::new(eng)), event_tx);
+    s.target_id = Some(id.to_string());
+    call(&mut s, "DOM.enable", json!({})).await;
+    let n = node(&mut s, "#t").await;
+    call(&mut s, "DOM.setAttributeValue", json!({"nodeId": n, "name": "data-m", "value": "1"})).await;
+    let mut seen = Vec::new();
+    while let Ok(ev) = rx.try_recv() {
+        seen.push(ev["method"].as_str().unwrap_or("").to_string());
+    }
+    assert!(seen.contains(&"DOM.attributeModified".to_string()), "{seen:?}");
+}
+
+#[tokio::test]
+async fn runtime_script_promise_and_scope_methods() {
+    let mut s = page_with("<html><body></body></html>").await;
+    let c = call(&mut s, "Runtime.compileScript", json!({"expression": "21 + 21", "persistScript": true})).await;
+    let r = call(&mut s, "Runtime.runScript", json!({"scriptId": c["scriptId"], "returnByValue": true})).await;
+    assert_eq!(r["result"]["value"], 42);
+    let p = call(&mut s, "Runtime.evaluate", json!({"expression": "({a: 7})"})).await;
+    let w = call(&mut s, "Runtime.awaitPromise", json!({"promiseObjectId": p["result"]["objectId"], "returnByValue": true})).await;
+    assert_eq!(w["result"]["value"]["a"], 7);
+    call(&mut s, "Runtime.evaluate", json!({"expression": "var kept = 3"})).await;
+    let names = call(&mut s, "Runtime.globalLexicalScopeNames", json!({})).await;
+    assert!(names["names"].to_string().contains("kept"));
+    assert!(dispatch(&mut s, "Runtime.runScript", json!({"scriptId": "nope"})).await.is_err());
+}
+
+#[tokio::test]
+async fn dom_storage_search_history_and_browser_methods() {
+    let mut s = page_with("<html><head><title>T</title></head><body>\n<p>CDP Core Fixture</p>\n</body></html>").await;
+    let id = json!({"isLocalStorage": true, "securityOrigin": "http://t.test"});
+    call(&mut s, "DOMStorage.setDOMStorageItem", json!({"storageId": id, "key": "k", "value": "v"})).await;
+    let items = call(&mut s, "DOMStorage.getDOMStorageItems", json!({"storageId": id})).await;
+    assert_eq!(items["entries"], json!([["k", "v"]]));
+    call(&mut s, "DOMStorage.removeDOMStorageItem", json!({"storageId": id, "key": "k"})).await;
+    assert_eq!(call(&mut s, "DOMStorage.getDOMStorageItems", json!({"storageId": id})).await["entries"], json!([]));
+
+    let hits = call(&mut s, "Page.searchInResource", json!({"query": "core fixture", "url": "x", "frameId": "1"})).await;
+    assert_eq!(hits["result"].as_array().unwrap().len(), 1);
+    assert!(call(&mut s, "Page.searchInResource", json!({"query": "Core", "caseSensitive": true, "isRegex": true, "url": "x", "frameId": "1"}))
+        .await["result"].as_array().unwrap().len() == 1);
+
+    call(&mut s, "Page.resetNavigationHistory", json!({})).await;
+    let h = call(&mut s, "Page.getNavigationHistory", json!({})).await;
+    assert_eq!(h["currentIndex"], 0);
+    assert_eq!(h["entries"].as_array().unwrap().len(), 1);
+
+    let d = call(&mut s, "Schema.getDomains", json!({})).await;
+    assert!(d["domains"].to_string().contains("\"DOM\""));
+    assert!(call(&mut s, "Browser.getBrowserCommandLine", json!({})).await["arguments"].is_array());
+    call(&mut s, "Browser.setPermission", json!({"permission": {"name": "geolocation"}, "setting": "granted", "origin": "http://t.test"})).await;
+    assert!(dispatch(&mut s, "Browser.setPermission", json!({"permission": {"name": "geolocation"}, "setting": "maybe"})).await.is_err());
+}
+
+#[tokio::test]
+async fn browser_target_sessions_and_page_close() {
+    let (event_tx, _rx) = mpsc::unbounded_channel();
+    let mut s = Session::new(Arc::new(Mutex::new(Engine::new())), event_tx);
+    let a = call(&mut s, "Target.attachToBrowserTarget", json!({})).await;
+    let sid = a["sessionId"].as_str().unwrap().to_string();
+    call(&mut s, "Target.detachFromTarget", json!({"sessionId": sid})).await;
+    let t = call(&mut s, "Target.createTarget", json!({"url": "about:blank"})).await;
+    s.target_id = Some(t["targetId"].as_str().unwrap().to_string());
+    call(&mut s, "Page.close", json!({})).await;
+    let targets = call(&mut s, "Target.getTargets", json!({})).await;
+    assert_eq!(targets["targetInfos"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn debugging_and_profiling_domains_answer_with_valid_empty_shapes() {
+    let mut s = page_with("<html><body></body></html>").await;
+    for m in ["Debugger.disable", "Profiler.disable", "DOM.disable", "Security.disable", "Log.clear", "Emulation.setCPUThrottlingRate", "DOMDebugger.setXHRBreakpoint", "Input.cancelDragging"] {
+        call(&mut s, m, json!({})).await;
+    }
+    assert!(call(&mut s, "Profiler.stop", json!({})).await["profile"]["nodes"].is_array());
+    assert_eq!(call(&mut s, "Profiler.takePreciseCoverage", json!({})).await["result"], json!([]));
+    assert!(call(&mut s, "Profiler.startPreciseCoverage", json!({})).await["timestamp"].is_number());
+    assert!(call(&mut s, "Debugger.setBreakpointByUrl", json!({"lineNumber": 3, "url": "u"})).await["breakpointId"].is_string());
+    assert_eq!(call(&mut s, "DOMDebugger.getEventListeners", json!({"objectId": "x"})).await["listeners"], json!([]));
+}

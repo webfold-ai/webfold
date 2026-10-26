@@ -166,6 +166,8 @@ pub(super) struct PageState {
     pub(super) document_seq: u64,
     /// Data bindings `Runtime.evaluate` left in the page's global scope, for the next evaluation in the same document.
     pub(super) eval_globals: Vec<(String, pw::Js)>,
+    /// Sources `Runtime.compileScript` kept, by position (`wf-script-N`).
+    pub(super) compiled_scripts: Vec<String>,
     pub(super) audited_document: u64,
     pub(super) loader_seq: u64,
     /// The loader of the latest navigation, which may still be pending (paused at

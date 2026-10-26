@@ -213,6 +213,45 @@ pub(super) async fn dispatch(
         "Input.insertText" => input_insert_text(session, &params).await,
         "Input.dispatchTouchEvent" => input_dispatch_touch_event(session, &params).await,
 
+        // Methods completing the surface DevTools-style clients and the Lexbench/Kernel suites call (`extras.rs`).
+        "DOM.setAttributeValue" => extras::dom_set_attribute_value(session, &params).await,
+        "DOM.removeAttribute" => extras::dom_remove_attribute(session, &params).await,
+        "DOM.setAttributesAsText" => extras::dom_set_attributes_as_text(session, &params).await,
+        "DOM.removeNode" => extras::dom_remove_node(session, &params).await,
+        "DOM.moveTo" => extras::dom_move_to(session, &params).await,
+        "DOM.setNodeName" => extras::dom_set_node_name(session, &params).await,
+        "DOM.setOuterHTML" => extras::dom_set_outer_html(session, &params).await,
+        "DOM.requestNode" => extras::dom_request_node(session, &params).await,
+        "Runtime.awaitPromise" => extras::runtime_await_promise(session, &params).await,
+        "Runtime.compileScript" => extras::runtime_compile_script(session, &params).await,
+        "Runtime.runScript" => extras::runtime_run_script(session, &params).await,
+        "Runtime.globalLexicalScopeNames" => extras::runtime_global_lexical_scope_names(session).await,
+        "Runtime.queryObjects" => extras::runtime_query_objects(session, &params).await,
+        "Runtime.disable" => {
+            domains::set_page_domain(session, "Runtime", false);
+            Ok(empty())
+        }
+        "Page.searchInResource" => extras::page_search_in_resource(session, &params).await,
+        "Page.resetNavigationHistory" => extras::page_reset_navigation_history(session).await,
+        "Page.close" => extras::page_close(session).await,
+        "Page.getAppManifest" => extras::page_get_app_manifest(),
+        "Browser.getBrowserCommandLine" => extras::browser_get_command_line(),
+        "Browser.setPermission" => extras::browser_set_permission(session, &params).await,
+        "Schema.getDomains" => extras::schema_get_domains(),
+        "Target.attachToBrowserTarget" => extras::target_attach_to_browser_target(),
+        "Input.synthesizeScrollGesture" => extras::input_synthesize_scroll_gesture(session, &params).await,
+        "DOMStorage.getDOMStorageItems" => extras::dom_storage_get_items(session, &params).await,
+        "DOMStorage.setDOMStorageItem" => extras::dom_storage_set_item(session, &params).await,
+        "DOMStorage.removeDOMStorageItem" => extras::dom_storage_remove_item(session, &params).await,
+        "DOMStorage.clear" => extras::dom_storage_clear(session, &params).await,
+        "Profiler.startPreciseCoverage" => extras::profiler_start_precise_coverage(),
+        "Profiler.takePreciseCoverage" => extras::profiler_take_precise_coverage(),
+        "Profiler.getBestEffortCoverage" => extras::profiler_best_effort_coverage(),
+        "Profiler.stop" => extras::profiler_stop(),
+        "Debugger.setBreakpointByUrl" => extras::debugger_set_breakpoint_by_url(&params),
+        "Debugger.setInstrumentationBreakpoint" => extras::debugger_set_instrumentation_breakpoint(&params),
+        "DOMDebugger.getEventListeners" => extras::dom_debugger_get_event_listeners(),
+
         // Named, acknowledged no-ops (see `caps::NOOP`): the request is accepted and nothing
         // happens. Anything not listed anywhere answers -32601 instead of silently succeeding.
         m if caps::is_noop(m) => Ok(empty()),

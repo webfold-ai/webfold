@@ -155,6 +155,19 @@ async fn build_env(session: &mut Session, id: u64) -> Env {
     }
 }
 
+/// A held object rendered as a remote object (`Runtime.awaitPromise`: every value the runtime holds is already settled).
+pub(in crate::cdp) async fn render_handle(session: &mut Session, id: u64, object_id: &str, by_value: bool) -> R {
+    let value = resolve_object(session, object_id, id)?;
+    render(session, id, &value, by_value, false, None)
+}
+
+/// A handle to a new empty array (`Runtime.queryObjects`: no objects of the prototype are tracked).
+pub(in crate::cdp) fn empty_array_handle(session: &mut Session, id: u64) -> R {
+    let value = Js::Array(Vec::new());
+    let tag = object_id_for(session, id, &value, None)?;
+    Ok(json!({"objects": describe(&value, &tag)}))
+}
+
 /// Registry keys (`wf-obj:N`) behind each argument, `this` first.
 fn registry_keys(_params: &Value, this_id: Option<&str>, args: &[Value]) -> Vec<Option<String>> {
     let key = |o: Option<&str>| {
