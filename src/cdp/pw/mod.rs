@@ -34,7 +34,8 @@ mod value;
 mod webapi;
 mod world;
 
-pub(crate) use world::WorldBox;
+pub(crate) use world::{PauseInfo, WorldBox};
+pub(crate) use fetchapi::PausedDecision;
 
 use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};
@@ -1179,5 +1180,18 @@ pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &st
     if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
         let m = failure_text(&mut it, c);
         it.engine.report_script_error(page, m);
+    }
+}
+
+/// Apply the client's decision to a request page script has paused at `Fetch.requestPaused`.
+pub(in crate::cdp) fn settle_paused(engine: &mut Engine, env: Env, token: u64, decision: PausedDecision) -> bool {
+    let mut it = Interp::new(engine, env);
+    match it.settle_paused_request(token, decision) {
+        Ok(found) => found,
+        Err(Ctl::Throw(e)) => {
+            it.report_uncaught(&e);
+            true
+        }
+        Err(_) => true,
     }
 }

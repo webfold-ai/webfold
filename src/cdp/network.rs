@@ -766,6 +766,19 @@ async fn resume(
         .as_str()
         .ok_or((-32602, "missing requestId".to_string()))?
         .to_string();
+    if let Some(rest) = fetch_id.strip_prefix("fetch-sub-") {
+        let (page, token) = rest.split_once('-').and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?))).ok_or((-32602, "Invalid InterceptionId.".to_string()))?;
+        let d = match decision {
+            Decision::Continue { url, method, post, headers } => super::PausedDecision::Continue { url, method, post, headers },
+            Decision::Fulfill { status, headers, body } => super::PausedDecision::Fulfill { status, headers, body },
+            Decision::Fail(r) => super::PausedDecision::Fail(r),
+        };
+        return if pw::glue::settle_paused_request(session, page, token, d).await {
+            Ok(empty())
+        } else {
+            Err((-32602, "Invalid InterceptionId.".to_string()))
+        };
+    }
     let paused = session
         .paused
         .remove(&fetch_id)

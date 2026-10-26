@@ -894,11 +894,13 @@ impl<'a> Interp<'a> {
             return Ok(v);
         }
         self.drain_jobs()?;
-        match Self::promise_state(&v) {
-            Some("pending") => Err(Ctl::Unsupported(
+        match self.await_value(v.clone()) {
+            // waiting on the client (a request held at `Fetch.requestPaused`): the promise is the result
+            Err(Ctl::Unsupported(_)) if !self.w().paused_reqs.is_empty() => Ok(v),
+            Err(Ctl::Unsupported(_)) => Err(Ctl::Unsupported(
                 "a promise that is still pending when the call returns".into(),
             )),
-            _ => self.await_value(v),
+            r => r,
         }
     }
 
@@ -1114,6 +1116,13 @@ impl<'a> Interp<'a> {
             None => {
                 if let Some(f) = self.proto_ext_lookup(this, name) {
                     return self.call(&f, this.clone(), args);
+                }
+                // `window.go()` for a global the page defined, `el.handler()` for an expando
+                if this.host_kind().is_some() {
+                    let f = self.get_member(this, name)?;
+                    if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+                        return self.call(&f, this.clone(), args);
+                    }
                 }
                 self.type_error(&format!("{name} is not a function"))
             }

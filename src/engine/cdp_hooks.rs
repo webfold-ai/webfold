@@ -1046,6 +1046,11 @@ impl Engine {
         self.pages.get_mut(&page_id)?.world.take()
     }
 
+    /// Page requests newly held for `Fetch.requestPaused`.
+    pub(crate) fn new_pauses(&mut self, page_id: u64) -> Vec<crate::cdp::PauseInfo> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.new_pauses()).unwrap_or_default()
+    }
+
     pub(crate) fn put_world(&mut self, page_id: u64, world: crate::cdp::WorldBox) {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.world = Some(world);

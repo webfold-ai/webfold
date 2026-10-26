@@ -652,6 +652,11 @@ impl Engine {
     }
 
     /// Perform a request for page script; `Err` when the connection lent no network context.
+    /// The client's `Fetch` patterns ask to see this page request before it is made.
+    pub(crate) fn net_intercepts(&self, req: &crate::cdp::SubReq) -> bool {
+        self.net.as_ref().is_some_and(|c| c.intercepts(req))
+    }
+
     pub(crate) fn net_fetch(&mut self, req: &crate::cdp::SubReq) -> Result<crate::cdp::Fetched, String> {
         match self.net.as_mut() {
             Some(ctx) => ctx.fetch(req),

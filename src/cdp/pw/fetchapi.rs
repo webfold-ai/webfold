@@ -336,6 +336,12 @@ impl Interp<'_> {
             let e = self.make_error("TypeError", "Failed to fetch");
             return Ok(self.promise_rejected(e));
         }
+        if self.engine.net_intercepts(&req) {
+            let promise = self.new_promise();
+            let token = self.w().id();
+            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise.clone(), is_xhr: false, req, announced: false });
+            return Ok(promise);
+        }
         match self.engine.net_fetch(&req) {
             Ok(f) => {
                 let resp = self.make_response(&f);
@@ -346,6 +352,49 @@ impl Interp<'_> {
                 Ok(self.promise_rejected(e))
             }
         }
+    }
+
+    /// The client's answer to a paused `fetch()`/`XMLHttpRequest`: run, fulfil or fail it.
+    pub(super) fn settle_paused_request(&mut self, token: u64, decision: PausedDecision) -> R<bool> {
+        let Some(pos) = self.w().paused_reqs.iter().position(|p| p.token == token) else { return Ok(false) };
+        let p = self.w().paused_reqs.remove(pos);
+        let outcome: Result<crate::cdp::Fetched, String> = match decision {
+            PausedDecision::Fail(reason) => Err(format!("net::ERR_{}", reason.to_ascii_uppercase())),
+            PausedDecision::Fulfill { status, headers, body } => Ok(crate::cdp::Fetched { url: p.req.url.clone(), status, headers, body, redirected: false }),
+            PausedDecision::Continue { url, method, post, headers } => {
+                let mut req = p.req.clone();
+                if let Some(u) = url {
+                    req.url = u;
+                }
+                if let Some(m) = method {
+                    req.method = m;
+                }
+                if let Some(b) = post {
+                    req.body = Some(b.into_bytes());
+                }
+                if let Some(h) = headers {
+                    req.headers = h;
+                }
+                self.engine.net_fetch(&req)
+            }
+        };
+        if p.is_xhr {
+            self.xhr_apply(&p.subject, outcome);
+            self.xhr_finish(&p.subject)?;
+        } else {
+            match outcome {
+                Ok(f) => {
+                    let resp = self.make_response(&f);
+                    self.resolve_promise(&p.subject, resp);
+                }
+                Err(_) => {
+                    let e = self.make_error("TypeError", "Failed to fetch");
+                    self.settle_promise(&p.subject, e, true);
+                }
+            }
+        }
+        self.drain_jobs()?;
+        Ok(true)
     }
 
     pub(super) fn construct_request(&mut self, args: &[V]) -> R {
@@ -562,18 +611,13 @@ impl Interp<'_> {
                     referrer: self.env.url.clone(),
                     resource_type: "XHR",
                 };
-                match self.engine.net_fetch(&req) {
-                    Ok(f) => {
-                        let hdrs: Vec<(String, String)> =
-                            f.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
-                        let hv = self.make_headers(&hdrs);
-                        this.set_own("%resp_headers", hv);
-                        this.set_own("%status", V::Num(f.status as f64));
-                        this.set_own("%text", V::str(&String::from_utf8_lossy(&f.body)));
-                        this.set_own("%final_url", V::str(&f.url));
-                    }
-                    Err(_) => this.set_own("%failed", V::Bool(true)),
+                if self.engine.net_intercepts(&req) && !this.own("%sync").is_some_and(|v| v.truthy()) {
+                    let token = self.w().id();
+                    self.w().paused_reqs.push(super::world::PausedReq { token, subject: this.clone(), is_xhr: true, req, announced: false });
+                    return Ok(Some(V::Undef));
                 }
+                let outcome = self.engine.net_fetch(&req);
+                self.xhr_apply(this, outcome);
                 if this.own("%sync").is_some_and(|v| v.truthy()) {
                     self.xhr_finish(this)?;
                 } else {
@@ -588,6 +632,20 @@ impl Interp<'_> {
             }
             _ => return Ok(None),
         }))
+    }
+
+    fn xhr_apply(&mut self, this: &V, outcome: Result<crate::cdp::Fetched, String>) {
+        match outcome {
+            Ok(f) => {
+                let hdrs: Vec<(String, String)> = f.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
+                let hv = self.make_headers(&hdrs);
+                this.set_own("%resp_headers", hv);
+                this.set_own("%status", V::Num(f.status as f64));
+                this.set_own("%text", V::str(&String::from_utf8_lossy(&f.body)));
+                this.set_own("%final_url", V::str(&f.url));
+            }
+            Err(_) => this.set_own("%failed", V::Bool(true)),
+        }
     }
 
     fn xhr_finish(&mut self, xhr: &V) -> R<()> {
@@ -627,4 +685,11 @@ impl Interp<'_> {
         self.xhr_fire(xhr, "loadend")?;
         Ok(())
     }
+}
+
+/// The client's decision for a paused page request.
+pub(crate) enum PausedDecision {
+    Continue { url: Option<String>, method: Option<String>, post: Option<String>, headers: Option<Vec<(String, String)>> },
+    Fulfill { status: u16, headers: Vec<(String, String)>, body: Vec<u8> },
+    Fail(String),
 }

@@ -408,6 +408,31 @@ pub(super) async fn page_handle_dialog(
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     pw::glue::run_deferred(session, id).await;
     push_env(session, id).await;
+    let pauses = session.engine.lock().await.new_pauses(id);
+    for p in pauses {
+        let mut headers = serde_json::Map::new();
+        for (k, v) in &p.headers {
+            headers.insert(k.clone(), json!(v));
+        }
+        session.emit_event(
+            "Fetch.requestPaused",
+            json!({
+                "requestId": format!("fetch-sub-{id}-{}", p.token),
+                "request": {
+                    "url": p.url,
+                    "method": p.method,
+                    "headers": headers,
+                    "initialPriority": "High",
+                    "referrerPolicy": "strict-origin-when-cross-origin",
+                    "hasPostData": p.post.is_some(),
+                    "postData": p.post,
+                },
+                "frameId": id.to_string(),
+                "resourceType": p.resource_type,
+                "networkId": format!("wfr-{id}-{}", p.token),
+            }),
+        );
+    }
     // Once per document load (a new document or replaced content): the mixed-content audit of
     // the loaded document.
     let document = session.page_state(id).document_seq;

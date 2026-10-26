@@ -94,6 +94,26 @@ pub(super) struct Observer {
     pub targets: Vec<ObsTarget>,
 }
 
+/// A page `fetch()`/`XMLHttpRequest` held at `Fetch.requestPaused`, waiting for the client.
+pub(super) struct PausedReq {
+    pub token: u64,
+    /// The promise `fetch()` returned, or the `XMLHttpRequest` object.
+    pub subject: V,
+    pub is_xhr: bool,
+    pub req: crate::cdp::SubReq,
+    pub announced: bool,
+}
+
+/// What the client sees of a paused request.
+pub(crate) struct PauseInfo {
+    pub token: u64,
+    pub url: String,
+    pub method: String,
+    pub headers: Vec<(String, String)>,
+    pub post: Option<String>,
+    pub resource_type: &'static str,
+}
+
 pub(crate) struct World {
     pub(super) global: ScopeRef,
     pub(super) listeners: Vec<Listener>,
@@ -115,6 +135,7 @@ pub(crate) struct World {
     /// `Array.prototype.x = ...` and the like: `(constructor name, key, value)`.
     pub(super) proto_ext: Vec<(&'static str, Rc<str>, V)>,
     pub(super) observers: Vec<Observer>,
+    pub(super) paused_reqs: Vec<PausedReq>,
     origin: std::time::Instant,
     /// Virtual time skipped by waiting on a timer that was not yet due.
     pub(super) skew_ms: f64,
@@ -140,6 +161,7 @@ impl World {
             symbol_registry: Vec::new(),
             proto_ext: Vec::new(),
             observers: Vec::new(),
+            paused_reqs: Vec::new(),
             origin: std::time::Instant::now(),
             skew_ms: 0.0,
         }
@@ -180,6 +202,23 @@ impl WorldBox {
 
     pub(crate) fn global_names(&self) -> Vec<String> {
         self.0.global.snapshot().iter().map(|(k, _)| k.to_string()).collect()
+    }
+
+    /// Requests newly held at `Fetch.requestPaused`, to be announced to the client.
+    pub(crate) fn new_pauses(&mut self) -> Vec<PauseInfo> {
+        let mut out = Vec::new();
+        for p in self.0.paused_reqs.iter_mut().filter(|p| !p.announced) {
+            p.announced = true;
+            out.push(PauseInfo {
+                token: p.token,
+                url: p.req.url.clone(),
+                method: p.req.method.clone(),
+                headers: p.req.headers.clone(),
+                post: p.req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                resource_type: p.req.resource_type,
+            });
+        }
+        out
     }
 
     /// Timers or microtasks are waiting.

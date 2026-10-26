@@ -19,6 +19,8 @@ pub(crate) struct NetCtx {
     /// Requests made since the connection last looked, for `Network.*` events.
     pub(super) log: Vec<Logged>,
     pub(super) cookies_changed: bool,
+    /// `Fetch.enable` patterns of the page: `(url glob, resource type)`; `None` when the client has not enabled `Fetch`.
+    pub(super) intercept: Option<Vec<(String, Option<String>)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -31,6 +33,7 @@ pub(crate) struct Logged {
     pub size: usize,
     pub failed: Option<String>,
     pub resource_type: &'static str,
+    pub body: Vec<u8>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,6 +50,7 @@ pub(crate) enum RedirectMode {
     Error,
 }
 
+#[derive(Clone)]
 pub(crate) struct SubReq {
     pub url: String,
     pub method: String,
@@ -59,6 +63,7 @@ pub(crate) struct SubReq {
     pub resource_type: &'static str,
 }
 
+#[derive(Clone)]
 pub(crate) struct Fetched {
     pub url: String,
     pub status: u16,
@@ -92,6 +97,20 @@ fn glob(pattern: &str, text: &str) -> bool {
 }
 
 impl NetCtx {
+    /// The client's `Fetch.enable` patterns ask to see this request before it goes out.
+    pub(crate) fn intercepts(&self, req: &SubReq) -> bool {
+        match &self.intercept {
+            None => false,
+            Some(pats) => {
+                pats.is_empty()
+                    || pats.iter().any(|(g, t)| {
+                        super::network::glob_matches(if g.is_empty() { "*" } else { g }, &req.url)
+                            && t.as_deref().map_or(true, |t| t == req.resource_type)
+                    })
+            }
+        }
+    }
+
     /// Perform `req`, following redirects as its mode says.
     pub(crate) fn fetch(&mut self, req: &SubReq) -> Result<Fetched, String> {
         if self.offline {
@@ -130,6 +149,7 @@ impl NetCtx {
                     size: fetched.body.len(),
                     failed: None,
                     resource_type: req.resource_type,
+                    body: fetched.body.iter().take(8 << 20).copied().collect(),
                 });
                 Ok(fetched)
             }
@@ -143,6 +163,7 @@ impl NetCtx {
                     size: 0,
                     failed: Some(e.clone()),
                     resource_type: req.resource_type,
+                    body: Vec::new(),
                 });
                 Err(e)
             }

@@ -746,6 +746,11 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
         blocked: net.blocked.clone(),
         log: Vec::new(),
         cookies_changed: false,
+        intercept: if net.fetch_enabled {
+            Some(net.fetch_patterns.iter().map(|p| (p.url.clone(), p.resource_type.clone())).collect())
+        } else {
+            None
+        },
     };
     session.engine.lock().await.set_net_ctx(Some(ctx));
 }
@@ -830,6 +835,11 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
             "Network.loadingFinished",
             json!({"requestId": request_id, "timestamp": 0.0, "encodedDataLength": l.size}),
         );
+        let entry = match std::str::from_utf8(&l.body) {
+            Ok(t) => (t.to_string(), false),
+            Err(_) => (super::globals::base64_encode(&l.body), true),
+        };
+        session.page_state(id).net.bodies.insert(request_id, entry);
     }
 }
 
@@ -843,4 +853,22 @@ pub(in crate::cdp) async fn cookies_to_page(session: &mut Session, id: u64) {
         .map(|c| c.cookies.document_visible(&url))
         .unwrap_or_default();
     session.engine.lock().await.set_page_cookies(id, visible);
+}
+
+/// The client answered `Fetch.requestPaused` for a request page script made: let that request run, answer or fail.
+pub(in crate::cdp) async fn settle_paused_request(
+    session: &mut Session,
+    id: u64,
+    token: u64,
+    decision: super::PausedDecision,
+) -> bool {
+    net_begin(session, id).await;
+    let env = build_env(session, id).await;
+    let found = {
+        let mut engine = session.engine.lock().await;
+        super::settle_paused(&mut engine, env, token, decision)
+    };
+    net_end(session, id).await;
+    super::super::lifecycle::flush_page_events(session, id).await;
+    found
 }
