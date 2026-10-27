@@ -123,7 +123,5 @@ credential helper (`.github/workflows/ci.yml`); no token is written to a URL or 
 
 ## License
 
-No `LICENSE` file exists and `Cargo.toml` declares no `license`. That is an open
-decision for the repository owner (`Cargo.toml` notes it; the fixtures vendored
-from `webfold-bench` carry their own FSL-1.1-ALv2 notice). Until it is decided,
-nothing here grants anyone a licence.
+Apache-2.0, the workspace `LICENSE`. The fixtures vendored from `webfold-bench`
+carry their own FSL-1.1-ALv2 notice.

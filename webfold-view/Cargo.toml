@@ -3,8 +3,7 @@ name = "webfold-view"
 version = "0.1.0"
 edition = "2021"
 description = "Embedded, in-application browser-like render/interaction engine. Host-embedding API over webfold acquisition and superdocuments conversion. Not a standalone browser."
-# This crate had no LICENSE of its own in its former repository (a scope question flagged in the M0 PR, never
-# decided). It now sits in this workspace, whose LICENSE is FSL-1.1-ALv2; nothing here sets a licence for it.
+# This crate takes the workspace LICENSE, which is Apache-2.0. It has no licence file of its own.
 # Not published (`publish = false`), so cargo-deny's `[licenses.private]` ignore applies.
 publish = false
 
