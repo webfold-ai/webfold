@@ -14,7 +14,7 @@ license-file = "LICENSE"
 # and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
-members = [".", "webfold-exad", "webfold-ee", "webfold-view"]
+members = [".", "webfold-exad", "webfold-view"]
 
 [features]
 default = ["native", "bundled-fonts"]
