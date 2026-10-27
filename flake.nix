@@ -95,7 +95,7 @@
           inherit (inputs.superdocuments) rev;
         };
 
-      licence = "FSL-1.1-ALv2";
+      licence = "Apache-2.0";
     in
     let
       system = "x86_64-linux";
@@ -127,7 +127,7 @@
           "https://github.com/Ptyktos/transcode" = inputs.transcode;
           "https://github.com/Ptyktos/transport" = inputs.transport;
         };
-        # The lib's default licence label is the platform's AGPL; webfold's LICENSE is FSL-1.1-ALv2.
+        # The lib's default licence label is the platform's AGPL; webfold's LICENSE is Apache-2.0.
         # The images carry curl (src/headless.rs and the proxy path shell out to it) and the system CA
         # bundle (the native TLS client reads it).
         oci.webfold-mcp = {

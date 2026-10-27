@@ -39,7 +39,7 @@ and general challenge-solving success are not established.
   model is not a proof of runtime SSRF prevention. See [Security](../SECURITY.md).
 - The crate has dependencies. Browser-free HTML conversion does not mean a
   dependency-free build or fixed process memory.
-- Licensing is [FSL 1.1 with an Apache 2.0 Future License](../LICENSE), as stated
+- Licensing is [Apache 2.0](../LICENSE), as stated
   in the repository license. Earlier MIT/dual-license descriptions were wrong.
 - Hosting cost, energy use, gross margin and production capacity need deployment
   measurements. Conversion microbenchmarks do not supply those figures.

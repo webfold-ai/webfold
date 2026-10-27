@@ -46,7 +46,7 @@ A Linux/GNOME MCP server (stdio, JSON-RPC 2.0) that gives LLM agents a structura
 - **Read scope**: the accessibility bus exposes UI text from running apps to session-bus processes. `allowlist_from` in `tools.rs` is the only scoping I saw; its adequacy is unreviewed.
 - **Surface drift**: README tool list does not match the code.
 - **Test gap**: the live suite needs a GNOME session and a lock file, so CI cannot run it as-is.
-- **Licensing**: AT-SPI2-cua is MIT (`Cargo.toml` workspace package). webfold is FSL-1.1-ALv2 (`Cargo.toml`). Incorporating MIT code is possible but needs attribution and a decision on vendoring.
+- **Licensing**: AT-SPI2-cua is MIT (`Cargo.toml` workspace package). webfold is Apache-2.0 (`Cargo.toml`). Incorporating MIT code is possible but needs attribution and a decision on vendoring.
 
 ## Open questions for a human
 
@@ -57,4 +57,4 @@ A Linux/GNOME MCP server (stdio, JSON-RPC 2.0) that gives LLM agents a structura
 5. Must webfold-view's executor be read before the integration shape is decided?
 6. Vendor the crates, depend on them, or reimplement only the contract?
 7. Where does the live suite run in CI (a container with a desktop session)?
-8. Is MIT-licensed code acceptable alongside webfold's FSL-1.1 license?
+8. Is MIT-licensed code acceptable alongside webfold's Apache-2.0 license?

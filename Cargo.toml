@@ -3,9 +3,7 @@ name = "webfold"
 version = "0.1.0"
 edition = "2021"
 description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
-# Functional Source License 1.1 with Apache 2.0 Change License (FSL-1.1-ALv2).
-# Free for internal, educational, and research use; prohibits competing commercial services.
-# Automatically converts to Apache-2.0 two years after publication (2028-09-15).
+license = "Apache-2.0"
 license-file = "LICENSE"
 
 # Workspace: webfold is the root package, and `webfold-exad/` is a sibling crate

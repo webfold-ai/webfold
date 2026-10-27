@@ -124,7 +124,7 @@ assert_eq!(markdown, "Hello world");</code></pre>
                 Edit this page on GitHub
             </a>
         </div>
-        <p>&copy; 2026 WebFold Documentation Project. Licensed under FSL-1.1-ALv2.</p>
+        <p>&copy; 2026 WebFold Documentation Project. Licensed under Apache-2.0.</p>
     </footer>
 </body>
 </html>"##
