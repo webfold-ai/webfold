@@ -180,6 +180,7 @@ pub(super) const METHODS: &[&str] = &[
     "unobserve",
     "subarray",
     "encode",
+    "encodeInto",
     "decode",
     "bytes",
     "format",
@@ -392,6 +393,14 @@ impl Interp<'_> {
                             | "confirm"
                             | "prompt"
                             | "fetch"
+                            | "addEventListener"
+                            | "removeEventListener"
+                            | "dispatchEvent"
+                            | "getComputedStyle"
+                            | "matchMedia"
+                            | "scrollTo"
+                            | "scrollBy"
+                            | "getSelection"
                     ) {
                         return Ok(V::Obj(Obj::new(Kind::Bound(w, Rc::from(n)))));
                     }
@@ -435,6 +444,8 @@ impl Interp<'_> {
             (Kind::Func(_) | Kind::Bound(..), "Function" | "Object") => true,
             (Kind::Plain, "Object") => true,
             (Kind::Host(h), n) => match (h, n) {
+                (Host::Element(i), "DocumentFragment") => self.is_fragment(*i),
+                (Host::Element(i), "Element" | "HTMLElement") if self.is_fragment(*i) => false,
                 (Host::Element(_), "Element" | "HTMLElement" | "Node" | "Object") => true,
                 (Host::Element(i), "HTMLInputElement") => self.tag_is(*i, "input"),
                 (Host::Element(i), "HTMLSelectElement") => self.tag_is(*i, "select"),
@@ -1154,6 +1165,29 @@ impl Interp<'_> {
     }
 
     fn function_method(&mut self, f: &V, name: &str, args: &[V]) -> R {
+        // `[].map.call(list, fn)`: a method taken off an array/string literal runs on the new receiver
+        if matches!(name, "call" | "apply") {
+            let rebind = match f {
+                V::Obj(o) => match &*o.kind.borrow() {
+                    Kind::Bound(recv, m) if recv.is_array() || matches!(recv, V::Str(_)) => Some(m.to_string()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(m) = rebind {
+                let new_this = arg(args, 0);
+                let rest = if name == "call" {
+                    args.iter().skip(1).cloned().collect()
+                } else {
+                    match args.get(1) {
+                        Some(a) if !a.is_nullish() => self.iterate(a)?,
+                        _ => Vec::new(),
+                    }
+                };
+                let recv = if new_this.is_array() || matches!(new_this, V::Str(_)) { new_this } else { V::array(self.iterate(&new_this)?) };
+                return self.call_method(&recv, &m, rest);
+            }
+        }
         match name {
             "call" => self.call(f, arg(args, 0), args.iter().skip(1).cloned().collect()),
             "apply" => {

@@ -704,8 +704,15 @@ impl Interp<'_> {
                 V::Undef
             }
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
-            "click"
-            | "remove"
+            "click" => {
+                let ev = self.make_event("click", true, true, vec![("detail".into(), V::Num(1.0))]);
+                let not_prevented = self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
+                if not_prevented {
+                    self.click_default_action(i)?;
+                }
+                V::Undef
+            }
+            "remove"
             | "appendChild"
             | "insertBefore"
             | "cloneNode"
@@ -732,5 +739,65 @@ fn function_source(v: &V) -> Option<String> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+impl Interp<'_> {
+    /// What activating `i` does besides running listeners: follow a link, toggle a checkbox or radio.
+    fn click_default_action(&mut self, i: usize) -> R<()> {
+        enum Plan {
+            Link(String),
+            Toggle(usize, bool),
+            None,
+        }
+        let plan = self
+            .with_doc(|d| {
+                let mut cur = Some(i);
+                while let Some(e) = cur {
+                    let Some(el) = d.elements.get(e) else { break };
+                    let tag = el.tag_name.to_ascii_lowercase();
+                    if matches!(tag.as_str(), "a" | "area") {
+                        if let Some(h) = el.attr("href") {
+                            return Plan::Link(h.to_string());
+                        }
+                    }
+                    if tag == "input" && el.attr("disabled").is_none() {
+                        match el.attr("type").unwrap_or("text").to_ascii_lowercase().as_str() {
+                            "checkbox" => return Plan::Toggle(e, false),
+                            "radio" => return Plan::Toggle(e, true),
+                            _ => return Plan::None,
+                        }
+                    }
+                    cur = el.node.parent;
+                }
+                Plan::None
+            })
+            .unwrap_or(Plan::None);
+        match plan {
+            Plan::Link(h) => {
+                let url = crate::cdp::input::resolve_url(&self.env.url, &h);
+                self.navigate_or_hash(&url, false)?;
+            }
+            Plan::Toggle(e, radio) => {
+                let checked = self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.attr("checked").is_some())).unwrap_or(false);
+                if !radio || !checked {
+                    self.mutate(|d| {
+                        if let Some(x) = d.elements.get_mut(e) {
+                            if checked && !radio {
+                                x.attributes.remove(&"checked".to_string());
+                            } else {
+                                x.set_attr("checked", "");
+                            }
+                        }
+                    });
+                    for ty in ["input", "change"] {
+                        let ev = self.make_event(ty, true, false, vec![]);
+                        self.dispatch_event_world(super::world::Tgt::Element(e), &ev)?;
+                    }
+                }
+            }
+            Plan::None => {}
+        }
+        Ok(())
     }
 }

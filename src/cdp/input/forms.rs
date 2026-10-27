@@ -488,6 +488,12 @@ pub(in crate::cdp) async fn click_default_action(
         Plan::Navigate(href, download) => {
             let base = session_url(session, id).await;
             let url = resolve_url(&base, &href);
+            let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
+            if download.is_none() && url.contains('#') && strip(&url) == strip(&base) && url != base {
+                let mut engine = session.engine.lock().await;
+                crate::cdp::pw::fragment_navigation(&mut engine, id, &base, &url);
+                return Ok(());
+            }
             let download = download.map(|name| DownloadAttr {
                 honoured: download_attr_honoured(&base, &url),
                 name,

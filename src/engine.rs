@@ -3380,8 +3380,16 @@ fn extract_scripts(html: &str) -> Vec<String> {
             let tag = &b[i + 1..j];
             i = j + 1;
 
-            // Check for <script> tags
             let lower = tag.to_ascii_lowercase();
+            // a template's content is inert: its scripts never run
+            if lower.starts_with(b"template") && lower.get(8).is_none_or(|c| c.is_ascii_whitespace() || *c == b'/') {
+                let rest = html[i..].to_ascii_lowercase();
+                if let Some(end) = rest.find("</template") {
+                    i += end;
+                }
+                continue;
+            }
+            // Check for <script> tags
             if lower.starts_with(b"script") && !lower.starts_with(b"/script") {
                 // Find closing </script>
                 if let Some(end) = find_close_tag(html, i, "script") {

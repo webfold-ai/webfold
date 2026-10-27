@@ -170,10 +170,19 @@ impl Interp<'_> {
         } else {
             o.set_own("%textdec", V::Bool(true));
             let label = match args.first() {
-                Some(v) if !matches!(v, V::Undef) => self.to_str(v)?.to_ascii_lowercase(),
+                Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
                 _ => "utf-8".into(),
             };
-            o.set_own("encoding", V::str(if label == "utf8" { "utf-8" } else { &label }));
+            let Some(enc) = encoding_for_label(label.trim()) else {
+                return throw(self, "RangeError", &format!("Failed to construct 'TextDecoder': The encoding label provided ('{label}') is invalid.")).map(|v| v);
+            };
+            let opts = arg(args, 1);
+            let flag = |k: &str| opts.own(k).is_some_and(|v| v.truthy());
+            o.set_own("encoding", V::str(enc));
+            o.set_own("fatal", V::Bool(flag("fatal")));
+            o.set_own("ignoreBOM", V::Bool(flag("ignoreBOM")));
+            o.set_own("%pending", V::array(vec![]));
+            o.set_own("%bomdone", V::Bool(false));
         }
         Ok(o)
     }
@@ -187,10 +196,63 @@ impl Interp<'_> {
                 };
                 Some(self.bytes_array(s.as_bytes()))
             }
+            "encodeInto" if this.own("%textenc").is_some() => {
+                let s = self.to_str(&arg(args, 0))?;
+                let target = arg(args, 1);
+                let (mut read, mut written) = (0usize, 0usize);
+                if let V::Obj(o) = &target {
+                    if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                        for ch in s.chars() {
+                            let mut buf = [0u8; 4];
+                            let enc = ch.encode_utf8(&mut buf).as_bytes();
+                            if written + enc.len() > a.len() {
+                                break;
+                            }
+                            for (i, b) in enc.iter().enumerate() {
+                                a[written + i] = V::Num(*b as f64);
+                            }
+                            written += enc.len();
+                            read += ch.len_utf16();
+                        }
+                    }
+                }
+                Some(V::object(vec![("read", V::Num(read as f64)), ("written", V::Num(written as f64))]))
+            }
             "decode" if this.own("%textdec").is_some() => {
                 let a0 = arg(args, 0);
                 let src = if a0.own("%abuf").is_some() { a0.own("%bytes").unwrap_or(V::Undef) } else { a0 };
-                Some(V::str(&String::from_utf8_lossy(&bytes_of(&src))))
+                let stream = arg(args, 1).own("stream").is_some_and(|v| v.truthy());
+                let fatal = this.own("fatal").is_some_and(|v| v.truthy());
+                let ignore_bom = this.own("ignoreBOM").is_some_and(|v| v.truthy());
+                let enc = match this.own("encoding") {
+                    Some(V::Str(e)) => e.to_string(),
+                    _ => "utf-8".into(),
+                };
+                let mut bytes = this.own("%pending").map(|p| bytes_of(&p)).unwrap_or_default();
+                bytes.extend(bytes_of(&src));
+                let mut pending = Vec::new();
+                let text = match decode_bytes(&enc, &bytes, stream, fatal, &mut pending) {
+                    Ok(t) => t,
+                    Err(()) if fatal => {
+                        this.set_own("%pending", V::array(vec![]));
+                        return self.type_error("The encoded data was not valid for encoding utf-8").map(Some);
+                    }
+                    Err(()) => String::from_utf8_lossy(&bytes).into_owned(),
+                };
+                this.set_own("%pending", self.bytes_array(&pending));
+                let first = !matches!(this.own("%bomdone"), Some(V::Bool(true)));
+                let mut out = text;
+                if first && !out.is_empty() {
+                    if !ignore_bom && enc.starts_with("utf") {
+                        if let Some(rest) = out.strip_prefix('\u{feff}') {
+                            out = rest.to_string();
+                        }
+                    }
+                    this.set_own("%bomdone", V::Bool(stream));
+                } else if !stream {
+                    this.set_own("%bomdone", V::Bool(false));
+                }
+                Some(V::str(&out))
             }
             _ => None,
         })
@@ -848,6 +910,96 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 }
                 ai.next();
                 bi.next();
+            }
+        }
+    }
+}
+
+/// WHATWG Encoding label → canonical encoding name.
+fn encoding_for_label(l: &str) -> Option<&'static str> {
+    let l = l.to_ascii_lowercase();
+    Some(match l.as_str() {
+        "utf-8" | "utf8" | "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8" | "x-unicode20utf8" => "utf-8",
+        "utf-16le" | "utf-16" | "ucs-2" | "unicode" | "csunicode" | "iso-10646-ucs-2" | "unicodefeff" => "utf-16le",
+        "utf-16be" | "unicodefffe" => "utf-16be",
+        "ascii" | "us-ascii" | "iso-8859-1" | "iso8859-1" | "iso_8859-1" | "iso-ir-100" | "l1" | "latin1" | "cp1252" | "windows-1252" | "x-cp1252" | "ansi_x3.4-1968" | "cp819" | "csisolatin1" | "ibm819" | "iso88591" | "iso_8859-1:1987" | "isoir100" => "windows-1252",
+        "gbk" | "gb2312" | "chinese" | "csgb2312" | "csiso58gb231280" | "gb_2312" | "gb_2312-80" | "iso-ir-58" | "x-gbk" => "gbk",
+        "gb18030" => "gb18030",
+        "big5" | "big5-hkscs" | "cn-big5" | "csbig5" | "x-x-big5" => "big5",
+        "shift_jis" | "shift-jis" | "sjis" | "ms_kanji" | "csshiftjis" | "windows-31j" | "x-sjis" => "shift_jis",
+        "euc-jp" | "cseucpkdfmtjapanese" | "x-euc-jp" => "euc-jp",
+        "euc-kr" | "korean" | "ks_c_5601-1987" | "windows-949" | "csksc56011987" => "euc-kr",
+        "iso-8859-2" | "latin2" | "l2" => "iso-8859-2",
+        "iso-8859-15" | "latin9" | "l9" => "iso-8859-15",
+        "windows-1251" | "cp1251" | "x-cp1251" => "windows-1251",
+        "koi8-r" | "koi8" | "koi" => "koi8-r",
+        _ => return None,
+    })
+}
+
+const CP1252_HIGH: [u32; 32] = [
+    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+];
+
+/// Decode `bytes` as `enc`. Bytes of an incomplete trailing sequence go to `pending` when `stream`. `Err` is a fatal error.
+fn decode_bytes(enc: &str, bytes: &[u8], stream: bool, fatal: bool, pending: &mut Vec<u8>) -> Result<String, ()> {
+    match enc {
+        "windows-1252" => Ok(bytes.iter().map(|&b| if (0x80..0xA0).contains(&b) { char::from_u32(CP1252_HIGH[(b - 0x80) as usize]).unwrap_or('\u{fffd}') } else { b as char }).collect()),
+        "utf-16le" | "utf-16be" => {
+            let le = enc == "utf-16le";
+            let even = bytes.len() & !1;
+            if bytes.len() > even {
+                if stream {
+                    pending.extend_from_slice(&bytes[even..]);
+                }
+            }
+            let units: Vec<u16> = bytes[..even].chunks(2).map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).collect();
+            let mut out = String::new();
+            for r in char::decode_utf16(units) {
+                out.push(r.unwrap_or('\u{fffd}'));
+            }
+            if bytes.len() > even && !stream {
+                if fatal {
+                    return Err(());
+                }
+                out.push('\u{fffd}');
+            }
+            Ok(out)
+        }
+        _ => {
+            let mut out = String::new();
+            let mut rest = bytes;
+            loop {
+                match std::str::from_utf8(rest) {
+                    Ok(s) => {
+                        out.push_str(s);
+                        return Ok(out);
+                    }
+                    Err(e) => {
+                        let (good, bad) = rest.split_at(e.valid_up_to());
+                        out.push_str(std::str::from_utf8(good).unwrap_or(""));
+                        match e.error_len() {
+                            Some(n) => {
+                                if fatal {
+                                    return Err(());
+                                }
+                                out.push('\u{fffd}');
+                                rest = &bad[n..];
+                            }
+                            None if stream => {
+                                pending.extend_from_slice(bad);
+                                return Ok(out);
+                            }
+                            None => {
+                                if fatal {
+                                    return Err(());
+                                }
+                                out.push('\u{fffd}');
+                                return Ok(out);
+                            }
+                        }
+                    }
+                }
             }
         }
     }

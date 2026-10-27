@@ -1175,6 +1175,18 @@ pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usi
     }
 }
 
+/// A link click or script landed on another fragment of the current document: add the history entry and raise `hashchange`.
+pub(crate) fn fragment_navigation(engine: &mut Engine, page: u64, old: &str, new: &str) {
+    engine.push_same_document_entry(page, new);
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let hc = it.make_event("hashchange", false, false, vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))]);
+    if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &hc).and_then(|_| it.drain_jobs()) {
+        let m = failure_text(&mut it, c);
+        it.engine.report_script_error(page, m);
+    }
+}
+
 /// A window event raised by the engine (`focus`, `blur`): the page's script listeners run now.
 pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &str) {
     let env = page_env(engine, page);

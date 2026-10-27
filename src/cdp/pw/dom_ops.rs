@@ -195,7 +195,7 @@ impl Interp<'_> {
         v
     }
 
-    fn is_fragment(&self, e: usize) -> bool {
+    pub(super) fn is_fragment(&self, e: usize) -> bool {
         self.tag(e) == FRAGMENT
     }
 
