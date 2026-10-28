@@ -226,7 +226,7 @@ async fn dispatch_inner(
         "DOM.getAttributes" => dom_get_attributes(session, &params).await,
         "DOM.focus" => dom_focus(session, &params).await,
         "DOM.setFileInputFiles" => dom_set_file_input_files(session, &params).await,
-        "DOM.getFrameOwner" => dom_get_frame_owner(session, &params),
+        "DOM.getFrameOwner" => dom_get_frame_owner(session, &params).await,
         "DOM.getNodeForLocation" => dom_get_node_for_location(session, &params).await,
         "DOM.performSearch" => dom_perform_search(session, &params).await,
         "DOM.getSearchResults" => dom_get_search_results(session, &params),

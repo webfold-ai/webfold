@@ -212,6 +212,7 @@ pub(super) async fn target_create(session: &mut Session, params: Value) -> R {
         return Err(bad("Failed to find browser context with id"));
     }
     let id = session.engine.lock().await.new_page("about:blank");
+    session.engine.lock().await.set_partition(id, &context);
     let target_id = id.to_string();
     session.target_context.insert(id, context.clone());
     session.targets.insert(
@@ -370,7 +371,11 @@ pub(super) async fn target_get_targets(session: &mut Session, params: &Value) ->
 }
 
 pub(super) async fn target_get_info(session: &mut Session, params: &Value) -> R {
+    let own = session.caller_session.as_deref().and_then(target_of_session_id).and_then(|t| t.parse::<u64>().ok());
     let Some(tid) = params["targetId"].as_str() else {
+        if let Some(id) = own {
+            return Ok(json!({"targetInfo": if session.via_tab.is_some() { tab_info(session, id).await } else { target_info(session, id).await }}));
+        }
         return Ok(json!({"targetInfo": {
             "targetId": "browser", "type": "browser", "title": "", "url": "",
             "attached": true, "canAccessOpener": false
@@ -535,7 +540,7 @@ pub(super) async fn browser_close(session: &mut Session) -> R {
 fn window_id_for(session: &Session, params: &Value) -> Result<u64, (i64, String)> {
     match params["targetId"].as_str() {
         Some(t) => {
-            let id = page_of_target(t).filter(|i| session.targets.contains_key(i));
+            let id = page_of_target(t).filter(|i| session.targets.contains_key(i) || session.target_id.as_deref() == Some(&i.to_string()));
             id.ok_or_else(|| bad("No target with given id found"))
         }
         None => target_id(session),

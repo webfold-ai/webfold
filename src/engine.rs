@@ -183,6 +183,7 @@ impl Engine {
             defer: self.defer,
             nav_request: None,
             notes: Vec::new(),
+            partition: String::new(),
             last_dispatch_allowed: true,
             world: None,
             pending_scripts: Vec::new(),
@@ -443,9 +444,9 @@ impl Engine {
             // entering has (including what other pages of that origin stored since).
             if !page.origin.is_empty() {
                 let leaving = std::mem::take(&mut page.local_storage);
-                self.origin_storage.insert(page.origin.clone(), leaving);
+                self.origin_storage.insert(ctx_storage_key(&page.partition, &page.origin), leaving);
             }
-            page.local_storage = self.origin_storage.get(&new_origin).cloned().unwrap_or_default();
+            page.local_storage = self.origin_storage.get(&ctx_storage_key(&page.partition, &new_origin)).cloned().unwrap_or_default();
             page.origin = new_origin;
             page_push_history(page, url);
 
@@ -992,12 +993,13 @@ impl Engine {
         if local {
             // `localStorage` is one area per origin: every page (tab, frame) of the origin sees the write
             let origin = p.origin.clone();
+            let partition = p.partition.clone();
             let area = p.local_storage.clone();
             if !origin.is_empty() && origin != "null" {
-                for other in self.pages.values_mut().filter(|o| o.id != page_id && o.origin == origin) {
+                for other in self.pages.values_mut().filter(|o| o.id != page_id && o.origin == origin && o.partition == partition) {
                     other.local_storage = area.clone();
                 }
-                self.origin_storage.insert(origin, area);
+                self.origin_storage.insert(ctx_storage_key(&partition, &origin), area);
             }
         }
     }
@@ -1013,16 +1015,25 @@ impl Engine {
 
     /// An `about:srcdoc` frame takes its embedder's origin, and with it the origin's `localStorage`.
     pub fn inherit_origin(&mut self, child: u64, parent: u64) {
-        let Some((origin, storage)) = self.pages.get(&parent).map(|p| (p.origin.clone(), p.local_storage.clone())) else { return };
+        let Some((origin, storage, part)) = self.pages.get(&parent).map(|p| (p.origin.clone(), p.local_storage.clone(), p.partition.clone())) else { return };
         if let Some(c) = self.pages.get_mut(&child) {
+            c.partition = part;
             c.origin = origin;
             c.local_storage = storage;
         }
     }
 
+    /// Put page `page_id` in browser context `partition` (before it loads anything).
+    pub fn set_partition(&mut self, page_id: u64, partition: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.partition = if partition == "default" { String::new() } else { partition.to_string() };
+        }
+    }
+
     /// The ids of every page of `origin` (frames included) other than `except`, ascending.
     pub fn pages_of_origin(&self, origin: &str, except: u64) -> Vec<u64> {
-        let mut ids: Vec<u64> = self.pages.iter().filter(|(k, p)| **k != except && p.origin == origin).map(|(k, _)| *k).collect();
+        let part = self.pages.get(&except).map(|p| p.partition.clone()).unwrap_or_default();
+        let mut ids: Vec<u64> = self.pages.iter().filter(|(k, p)| **k != except && p.origin == origin && p.partition == part).map(|(k, _)| *k).collect();
         ids.sort_unstable();
         ids
     }
@@ -3301,6 +3312,8 @@ struct Page {
     history_same: Vec<bool>,
     nav_request: Option<NavRequest>,
     notes: Vec<PageNote>,
+    /// The browser context the page lives in: `localStorage` is shared by origin only within one.
+    partition: String,
     /// The CDP server's interpreter runs this page's inline `on<event>` attributes.
     defer: bool,
     last_dispatch_allowed: bool,
@@ -3368,6 +3381,11 @@ struct PropertyDescriptor {
     value: Option<String>,
     /// `writable: false` flag — if false, writes via `dom_set` are rejected.
     writable: bool,
+}
+
+/// The key of one origin's `localStorage` in one browser context (the default context's keys are the bare origins).
+fn ctx_storage_key(partition: &str, origin: &str) -> String {
+    if partition.is_empty() { origin.to_string() } else { format!("{partition}\u{1}{origin}") }
 }
 
 /// A navigation a page script asked for.

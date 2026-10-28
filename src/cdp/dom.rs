@@ -117,9 +117,10 @@ fn node_json(
     }
     let children: Vec<NodeRef> = match node {
         NodeRef::Document => doc
-            .document_element
-            .map(NodeRef::Element)
+            .has_doctype
+            .then_some(NodeRef::Text(usize::MAX))
             .into_iter()
+            .chain(doc.document_element.map(NodeRef::Element))
             .collect(),
         NodeRef::Element(i) => doc.elements.get(i).map_or_else(Vec::new, |e| {
             e.node
@@ -142,7 +143,7 @@ fn node_json(
             obj.insert("documentURL".into(), json!(doc.base_uri));
             obj.insert("baseURL".into(), json!(doc.base_uri));
             obj.insert("xmlVersion".into(), json!(""));
-            obj.insert("compatibilityMode".into(), json!("NoQuirksMode"));
+            obj.insert("compatibilityMode".into(), json!(if doc.has_doctype { "NoQuirksMode" } else { "QuirksMode" }));
         }
         NodeRef::Element(i) => {
             if let Some(el) = doc.elements.get(i) {
@@ -163,6 +164,14 @@ fn node_json(
                 }
                 obj.insert("attributes".into(), Value::Array(attrs));
             }
+        }
+        NodeRef::Text(usize::MAX) => {
+            obj.insert("nodeType".into(), json!(10));
+            obj.insert("nodeName".into(), json!("html"));
+            obj.insert("localName".into(), json!(""));
+            obj.insert("nodeValue".into(), json!(""));
+            obj.insert("publicId".into(), json!(""));
+            obj.insert("systemId".into(), json!(""));
         }
         NodeRef::Text(t) => {
             obj.insert("nodeType".into(), json!(3));
@@ -193,7 +202,11 @@ pub(super) async fn dom_get_document(session: &mut Session, params: &Value) -> R
     let id = target_id(session)?;
     let doc = clone_document(session, id).await?;
     // `pierce` only matters for shadow roots and iframes, neither of which exist here.
-    let depth = params["depth"].as_i64().unwrap_or(1);
+    // -1 asks for the whole subtree
+    let depth = match params["depth"].as_i64().unwrap_or(1) {
+        d if d < 0 => 100_000,
+        d => d,
+    };
     let root = node_json(session, id, &doc, NodeRef::Document, depth, None);
     mark_pushed(session, &root);
     Ok(json!({"root": root}))
@@ -455,11 +468,19 @@ pub(super) async fn dom_set_file_input_files(
     Ok(empty())
 }
 
-pub(super) fn dom_get_frame_owner(session: &mut Session, params: &Value) -> Result<Value, Err> {
+pub(super) async fn dom_get_frame_owner(session: &mut Session, params: &Value) -> Result<Value, Err> {
     let frame = params["frameId"]
         .as_str()
         .ok_or((-32602, "missing frameId".to_string()))?;
     let id = target_id(session)?;
+    // an iframe's page: its owner is the iframe element in the parent document
+    if let Ok(child) = frame.parse::<u64>() {
+        let parent = session.engine.lock().await.frame_parent(child);
+        if let Some((p, el)) = parent {
+            let node = session.nodes.id_for(p, NodeRef::Element(el));
+            return Ok(json!({"backendNodeId": node, "nodeId": node}));
+        }
+    }
     if frame == id.to_string() {
         // The main frame has no owner element.
         Err((

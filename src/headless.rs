@@ -1345,7 +1345,9 @@ pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
 
 /// [`build_dom_tree`] for a whole document: its implied `<html>`, `<head>` and `<body>` are created first.
 pub fn build_document(html: &str, base_uri: &str) -> Document {
-    build_dom_tree(&normalize_document(html), base_uri)
+    let mut doc = build_dom_tree(&normalize_document(html), base_uri);
+    doc.has_doctype = html.trim_start().get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"));
+    doc
 }
 
 /// dup in Node/Element/Document into a generic tag-stack walk.

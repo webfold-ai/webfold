@@ -219,8 +219,6 @@ pub(super) const NOOP: &[&str] = &[
     "Console.clearMessages",
     "Overlay.setShowFPSCounter",
     "Overlay.setShowPaintRects",
-    "IO.read",
-    "IO.close",
     "Debugger.removeBreakpoint",
     "Debugger.resume",
     "Debugger.stepOver",
