@@ -1128,6 +1128,11 @@ impl Engine {
             .map_or(0, |w| w.handle_count())
     }
 
+    /// Does any page of the engine have timers or jobs that should run without the client asking?
+    pub(crate) fn any_ticking(&self, pages: &[u64]) -> bool {
+        pages.iter().any(|id| self.pages.get(id).and_then(|p| p.world.as_ref()).is_some_and(|w| w.ticking()))
+    }
+
     pub(crate) fn world_has_work(&self, page_id: u64) -> bool {
         self.pages
             .get(&page_id)

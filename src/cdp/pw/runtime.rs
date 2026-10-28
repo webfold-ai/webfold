@@ -404,8 +404,26 @@ impl Interp<'_> {
                 every: t.every,
             });
         }
-        if let Err(Ctl::Throw(e)) = self.call(&t.f, V::host(Host::Window), t.args) {
-            self.report_uncaught(&e);
+        // a `confirm`/`prompt` nobody has answered stops the callback: it runs again from its start once the client answers
+        let suspendable = t.every.is_none();
+        let (was, cursor) = (self.can_suspend, self.w().dialog_cursor);
+        self.can_suspend = suspendable;
+        self.w().dialog_cursor = 0;
+        let r = self.call(&t.f, V::host(Host::Window), t.args.clone());
+        self.can_suspend = was;
+        self.w().dialog_cursor = cursor;
+        match r {
+            Err(Ctl::Unsupported(m)) if m == DIALOG_SUSPEND => {
+                self.w().timers.push(t);
+                self.w().dialog_blocked = true;
+                return Ok(());
+            }
+            Err(Ctl::Throw(e)) => self.report_uncaught(&e),
+            _ => {
+                if suspendable {
+                    self.w().dialog_log.clear();
+                }
+            }
         }
         self.drain_jobs()
     }
@@ -413,6 +431,9 @@ impl Interp<'_> {
     /// Run the timers that are due, with their microtasks. Returns when the next one is due, if any is left.
     pub(super) fn run_due_timers(&mut self) -> R<Option<f64>> {
         self.drain_jobs()?;
+        if self.w().dialog_blocked {
+            return Ok(None);
+        }
         for _ in 0..MAX_TIMER_FIRINGS {
             let Some(i) = self.next_timer() else { return Ok(None) };
             let due = self.w().timers[i].due;
@@ -431,6 +452,9 @@ impl Interp<'_> {
         if !self.w().jobs.is_empty() {
             self.drain_jobs()?;
             return Ok(true);
+        }
+        if self.w().dialog_blocked {
+            return Ok(false);
         }
         let Some(i) = self.next_timer() else { return Ok(false) };
         let due = self.w().timers[i].due;

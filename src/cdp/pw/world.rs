@@ -134,6 +134,8 @@ pub(crate) struct World {
     pub(super) expandos: Vec<(Tgt, Rc<str>, V)>,
     /// Dialog answers in the order the dispatch being run opens them; a replay reads them back.
     pub(super) dialog_log: Vec<DialogAnswer>,
+    /// A timer callback stopped at a dialog nobody has answered: timers wait until the client answers.
+    pub(super) dialog_blocked: bool,
     /// `console.*` calls not yet announced to the client: `(CDP type, arguments)`.
     pub(super) console_calls: Vec<(String, Vec<super::Js>)>,
     pub(super) dialog_cursor: usize,
@@ -168,6 +170,7 @@ impl World {
             jobs: VecDeque::new(),
             expandos: Vec::new(),
             dialog_log: Vec::new(),
+            dialog_blocked: false,
             console_calls: Vec::new(),
             dialog_cursor: 0,
             resume: None,
@@ -223,6 +226,7 @@ impl WorldBox {
     }
 
     pub(crate) fn push_dialog_answer(&mut self, kind: &str, accept: bool, text: Option<String>) {
+        self.0.dialog_blocked = false;
         self.0.dialog_log.push(if kind == "prompt" {
             DialogAnswer::Prompt(if accept { text } else { None })
         } else {
@@ -256,6 +260,11 @@ impl WorldBox {
     }
 
     /// Timers or microtasks are waiting.
+    /// Timers or jobs are waiting and nothing holds them back (a dialog the client has yet to answer does).
+    pub(crate) fn ticking(&self) -> bool {
+        !self.0.dialog_blocked && (!self.0.timers.is_empty() || !self.0.jobs.is_empty())
+    }
+
     pub(crate) fn has_work(&self) -> bool {
         !self.0.timers.is_empty() || !self.0.jobs.is_empty()
     }

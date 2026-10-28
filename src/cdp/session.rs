@@ -64,6 +64,8 @@ pub(super) struct Session {
     pub(super) current_call: Option<(String, Value)>,
     /// `Target.attachToBrowserTarget` was used: browser-scoped events are repeated on its session.
     pub(super) browser_attached: bool,
+    /// Some page has timers or jobs that should run while the client is idle.
+    pub(super) tick_wanted: bool,
     /// URLs `window.open` asked for: new pages opened once the command that asked has finished.
     pub(super) pending_opens: Vec<String>,
     /// The `sessionId` of the command being handled (events about its effects go back on it).
@@ -354,6 +356,7 @@ impl Session {
             awaits: Vec::new(),
             current_call: None,
             browser_attached: false,
+            tick_wanted: false,
             pending_opens: Vec::new(),
             caller_session: None,
             extra_sessions: std::collections::HashSet::new(),

@@ -243,10 +243,30 @@ async fn message_loop(
                     send_json(&mut tx, &resp).await;
                 }
                 session.push_shared().await;
+                let ids: Vec<u64> = session.pages.keys().copied().collect();
+                session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
                 if closing {
                     let _ = tx.send(Message::Close(None)).await;
                     return;
                 }
+            }
+            _ = tokio::time::sleep(Duration::from_millis(20)), if session.tick_wanted => {
+                // timers and events that come due while the client is idle (a `setTimeout` that raises a dialog)
+                let ids: Vec<u64> = session.pages.keys().copied().collect();
+                let saved = session.target_id.clone();
+                for id in ids {
+                    if session.engine.lock().await.any_ticking(&[id]) {
+                        session.target_id = Some(id.to_string());
+                        lifecycle::flush_page_events(&mut session, id).await;
+                    }
+                }
+                session.target_id = saved;
+                while let Ok(ev) = event_rx.try_recv() {
+                    send_json(&mut tx, &ev).await;
+                }
+                let ids: Vec<u64> = session.pages.keys().copied().collect();
+                session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
+                session.push_shared().await;
             }
             _ = tokio::time::sleep(Duration::from_millis(10)), if !session.awaits.is_empty() => {
                 for resp in pw::glue::poll_awaits(&mut session).await {
