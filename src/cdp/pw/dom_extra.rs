@@ -79,12 +79,42 @@ impl Interp<'_> {
         frag
     }
 
+    /// `document.implementation.createHTMLDocument(title)`: a detached `<html>` with head, title and body.
+    pub(super) fn create_html_document(&mut self, title: &str) -> R {
+        let html = self.create_element_node("html");
+        let head = self.create_element_node("head");
+        let body = self.create_element_node("body");
+        let (Some(Host::Element(h)), Some(Host::Element(hd)), Some(Host::Element(b))) = (html.host_kind(), head.host_kind(), body.host_kind()) else {
+            return Ok(V::Null);
+        };
+        self.dom_insert(h, &head, None)?;
+        self.dom_insert(h, &body, None)?;
+        let t = self.create_element_node("title");
+        if let Some(Host::Element(ti)) = t.host_kind() {
+            self.element_set(ti, "textContent", V::str(title))?;
+        }
+        self.dom_insert(hd, &t, None)?;
+        let _ = b;
+        let d = V::object(vec![("%domdoc", html.clone())]);
+        d.set_own("documentElement", html);
+        d.set_own("head", head);
+        d.set_own("body", body);
+        d.set_own("nodeType", V::Num(9.0));
+        d.set_own("contentType", V::str("text/html"));
+        d.set_own("title", V::str(title));
+        Ok(d)
+    }
+
     pub(super) fn parse_from_string(&mut self, args: &[V]) -> R<Option<V>> {
         let html = self.to_str(&arg(args, 0))?;
         let ty = self.to_str(&arg(args, 1))?;
         let frag = self.create_fragment();
         if let Some(fi) = frag.element() {
-            self.set_inner_html_v(fi, &html);
+            if ty.contains("xml") && !xml_well_formed(&html) {
+                self.set_inner_html_v(fi, "<parsererror>error on line 1: XML parsing error</parsererror>");
+            } else {
+                self.set_inner_html_v(fi, &html);
+            }
         }
         let d = V::object(vec![("%domdoc", frag.clone())]);
         d.set_own("body", frag.clone());
@@ -109,7 +139,12 @@ impl Interp<'_> {
                 if self.get_expando(&Tgt::Window, &key(&n)).is_some() {
                     return throw(self, "NotSupportedError", &format!("Failed to execute 'define' on 'CustomElementRegistry': the name \"{n}\" has already been used with this registry")).map(Some);
                 }
-                self.set_expando(Tgt::Window, &key(&n), arg(args, 1));
+                let class = arg(args, 1);
+                self.set_expando(Tgt::Window, &key(&n), class.clone());
+                let existing = self.with_doc(|d| d.get_elements_by_tag_name(&n)).unwrap_or_default();
+                for i in existing {
+                    self.ce_upgrade(i, &class)?;
+                }
                 V::Undef
             }
             "get" => {
@@ -121,9 +156,97 @@ impl Interp<'_> {
                 let c = self.get_expando(&Tgt::Window, &key(&n)).unwrap_or(V::Undef);
                 self.promise_resolved(c)
             }
-            "upgrade" => V::Undef,
+            "upgrade" => {
+                if let Some(Host::Element(i)) = arg(args, 0).host_kind() {
+                    self.ce_upgrade_if_defined(i)?;
+                }
+                V::Undef
+            }
             _ => return Ok(None),
         }))
+    }
+
+    /// A method or accessor `key` found on the prototype chain of a custom element's class.
+    pub(super) fn ce_member(&mut self, i: usize, this: &V, key: &str) -> R<Option<V>> {
+        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else { return Ok(None) };
+        let proto = self.get_member(&class, "prototype")?;
+        let v = self.get_member(&proto, key)?;
+        Ok(if v.is_function() { Some(V::Obj(Obj::new(Kind::BoundFn(v, this.clone(), vec![])))) } else { None })
+    }
+
+    /// The registered class for custom element `i`'s tag, if defined.
+    fn ce_class_for(&mut self, i: usize) -> Option<V> {
+        let tag = self.with_doc(|d| d.elements.get(i).map(|e| e.tag_name.to_ascii_lowercase())).flatten()?;
+        if !tag.contains('-') {
+            return None;
+        }
+        self.get_expando(&Tgt::Window, &format!("%ce:{tag}"))
+    }
+
+    pub(super) fn ce_upgrade_if_defined(&mut self, i: usize) -> R<()> {
+        if self.get_expando(&Tgt::Element(i), "%ce_class").is_some() {
+            return Ok(());
+        }
+        match self.ce_class_for(i) {
+            Some(c) => self.ce_upgrade(i, &c),
+            None => Ok(()),
+        }
+    }
+
+    /// Run `class`'s constructor on the existing element, then its attribute and connected reactions.
+    pub(super) fn ce_upgrade(&mut self, i: usize, class: &V) -> R<()> {
+        if self.get_expando(&Tgt::Element(i), "%ce_class").is_some() {
+            return Ok(());
+        }
+        self.set_expando(Tgt::Element(i), "%ce_class", class.clone());
+        let el = V::host(Host::Element(i));
+        self.run_ctor(class, &el, vec![])?;
+        let attrs: Vec<(String, String)> = self
+            .with_doc(|d| d.elements.get(i).map(|e| e.attributes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
+            .flatten()
+            .unwrap_or_default();
+        for (k, v) in attrs {
+            self.ce_attribute_changed(i, &k, None, Some(&v));
+        }
+        let connected = self.with_doc(|d| d.elements.get(i).is_some_and(|e| e.node.connected)).unwrap_or(false);
+        if connected {
+            self.ce_reaction(i, "connectedCallback", vec![]);
+        }
+        Ok(())
+    }
+
+    /// Call a lifecycle method of the element's custom class, reporting (not propagating) what it throws.
+    pub(super) fn ce_reaction(&mut self, i: usize, name: &str, args: Vec<V>) {
+        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else { return };
+        let Ok(proto) = self.get_member(&class, "prototype") else { return };
+        let Ok(f) = self.get_member(&proto, name) else { return };
+        if f.is_function() {
+            if let Err(Ctl::Throw(e)) = self.call(&f, V::host(Host::Element(i)), args) {
+                self.report_uncaught(&e);
+            }
+        }
+    }
+
+    pub(super) fn ce_attribute_changed(&mut self, i: usize, name: &str, old: Option<&str>, new: Option<&str>) {
+        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else { return };
+        let Ok(observed) = self.get_member(&class, "observedAttributes") else { return };
+        let list = self.iterate(&observed).unwrap_or_default();
+        if list.iter().any(|v| matches!(v, V::Str(s) if &**s == name)) {
+            let o = |x: Option<&str>| x.map_or(V::Null, V::str);
+            self.ce_reaction(i, "attributeChangedCallback", vec![V::str(name), o(old), o(new)]);
+        }
+    }
+
+    /// Connected/disconnected reactions for `root` and the custom elements below it.
+    pub(super) fn ce_connection_change(&mut self, root: usize, connected: bool) {
+        let mut all = vec![root];
+        self.with_doc(|d| d.walk_children(root, &mut |idx, _| all.push(idx)));
+        for i in all {
+            if connected {
+                let _ = self.ce_upgrade_if_defined(i);
+            }
+            self.ce_reaction(i, if connected { "connectedCallback" } else { "disconnectedCallback" }, vec![]);
+        }
     }
 
     // ───────────── TreeWalker / NodeIterator ─────────────
@@ -651,4 +774,52 @@ impl Interp<'_> {
             _ => String::new(),
         }
     }
+}
+
+/// A tag-balance check, enough to tell a malformed XML document from a well-formed one.
+fn xml_well_formed(src: &str) -> bool {
+    let mut stack: Vec<String> = Vec::new();
+    let mut rest = src;
+    let mut roots = 0;
+    while let Some(p) = rest.find('<') {
+        rest = &rest[p..];
+        if let Some(r) = rest.strip_prefix("<!--") {
+            match r.find("-->") {
+                Some(e) => rest = &r[e + 3..],
+                None => return false,
+            }
+            continue;
+        }
+        if let Some(r) = rest.strip_prefix("<![CDATA[") {
+            match r.find("]]>") {
+                Some(e) => rest = &r[e + 3..],
+                None => return false,
+            }
+            continue;
+        }
+        let Some(end) = rest.find('>') else { return false };
+        let tag = &rest[1..end];
+        rest = &rest[end + 1..];
+        if tag.starts_with('?') || tag.starts_with('!') {
+            continue;
+        }
+        if let Some(name) = tag.strip_prefix('/') {
+            if stack.pop().as_deref() != Some(name.trim()) {
+                return false;
+            }
+        } else {
+            let selfclose = tag.ends_with('/');
+            let name = tag.trim_end_matches('/').split_whitespace().next().unwrap_or("").to_string();
+            if name.is_empty() {
+                return false;
+            }
+            if stack.is_empty() {
+                roots += 1;
+            }
+            if !selfclose {
+                stack.push(name);
+            }
+        }
+    }
+    stack.is_empty() && roots <= 1
 }

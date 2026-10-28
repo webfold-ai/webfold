@@ -622,6 +622,9 @@ impl Interp<'_> {
         if g == "crypto" {
             return self.crypto_static(name, args);
         }
+        if g == "AbortSignal" {
+            return self.abort_signal_static(name, args);
+        }
         if g == "CSS" {
             return self.css_static(name, args);
         }

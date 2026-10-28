@@ -429,10 +429,34 @@ impl Interp<'_> {
             .map_or(V::Undef, |(_, v)| V::str(&v)))
     }
 
+    /// Change one key (`None` removes it; an empty key with `None` clears the area) and raise `storage` in the origin's other pages.
+    fn storage_change(&mut self, local: bool, key: &str, value: Option<&str>) {
+        let page = self.env.page;
+        let old = self.engine.storage_items(page, local).into_iter().find(|(k, _)| k == key).map(|(_, v)| v);
+        self.engine.storage_set(page, local, key, value);
+        if !local || old.as_deref() == value && !key.is_empty() {
+            return;
+        }
+        let origin = crate::syscall::url_to_origin(&self.env.url);
+        let url = self.env.url.clone();
+        let key = key.to_string();
+        let new = value.map(str::to_string);
+        for other in self.engine.pages_of_origin(&origin, page) {
+            let (key, old, new, url) = (key.clone(), old.clone(), new.clone(), url.clone());
+            self.with_page(other, move |it| {
+                let opt = |s: Option<String>| s.map_or(V::Null, |s| V::str(&s));
+                let k = if key.is_empty() { V::Null } else { V::str(&key) };
+                let ev = it.make_event("storage", false, false, vec![("key".into(), k), ("oldValue".into(), opt(old)), ("newValue".into(), opt(new)), ("url".into(), V::str(&url))]);
+                if let Err(Ctl::Throw(e)) = it.dispatch_event_world(super::world::Tgt::Window, &ev) {
+                    it.report_uncaught(&e);
+                }
+            });
+        }
+    }
+
     pub(super) fn storage_put(&mut self, local: bool, key: &str, v: V) -> R<()> {
         let s = self.to_str(&v)?;
-        let page = self.env.page;
-        self.engine.storage_set(page, local, key, Some(&s));
+        self.storage_change(local, key, Some(&s));
         Ok(())
     }
 
@@ -450,18 +474,18 @@ impl Interp<'_> {
             "setItem" => {
                 let k = self.to_str(&arg(args, 0))?;
                 let v = self.to_str(&arg(args, 1))?;
-                self.engine.storage_set(page, local, &k, Some(&v));
+                self.storage_change(local, &k, Some(&v));
                 V::Undef
             }
             "removeItem" => {
                 let k = self.to_str(&arg(args, 0))?;
                 if !k.is_empty() {
-                    self.engine.storage_set(page, local, &k, None);
+                    self.storage_change(local, &k, None);
                 }
                 V::Undef
             }
             "clear" => {
-                self.engine.storage_set(page, local, "", None);
+                self.storage_change(local, "", None);
                 V::Undef
             }
             "key" => {

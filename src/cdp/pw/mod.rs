@@ -27,6 +27,7 @@ mod json;
 mod jsre;
 mod lex;
 mod objects;
+mod platform;
 mod parse;
 mod puppeteer;
 mod regexp;

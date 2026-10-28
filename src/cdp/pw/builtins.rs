@@ -93,6 +93,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "File",
     "Intl",
     "CSS",
+    "CSSStyleSheet",
+    "AbortSignal",
     "encodeURI",
     "decodeURIComponent",
     "decodeURI",
@@ -114,6 +116,9 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "createHTMLDocument", "hasFeature",
+    "timeout", "any", "throwIfAborted",
+    "match", "matchAll", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
     "nextNode",
     "previousNode",
     "setStart",
@@ -404,6 +409,9 @@ impl Interp<'_> {
                     ) {
                         return Ok(V::Obj(Obj::new(Kind::Bound(w, Rc::from(n)))));
                     }
+                    if n == "caches" {
+                        return Ok(self.caches_object());
+                    }
                     if matches!(
                         n,
                         "ResizeObserver"
@@ -438,6 +446,7 @@ impl Interp<'_> {
                 .own("name")
                 .is_some_and(|v| matches!(&v, V::Str(s) if &**s == n)),
             (Kind::Array(_), "Array" | "Object") => true,
+            (Kind::Array(_), n) if matches!(a.own("%typed"), Some(V::Str(t)) if &*t == n) => true,
             (Kind::Set(_), "Set" | "Object") => true,
             (Kind::Map(_), "Map" | "Object") => true,
             (Kind::Regex(..), "RegExp" | "Object") => true,
@@ -592,6 +601,7 @@ impl Interp<'_> {
             "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
             "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
             "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
+            "CSSStyleSheet" => self.construct_stylesheet(&args),
             "Headers" => {
                 let pairs = self.headers_from_init(&arg(&args, 0))?;
                 Ok(self.make_headers(&pairs))
@@ -1066,8 +1076,31 @@ impl Interp<'_> {
                     K::Plain if this.own("%pseudostyle").is_some() => self.pseudo_style_method(this, name, args),
                     K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
                     K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
+                    K::Plain if this.own("%caches").is_some() || this.own("%cache").is_some() => self.cache_method(this, name, args),
+                    K::Plain if this.own("%clip").is_some() => self.clipboard_method(this, name, args),
+                    K::Plain if this.own("%sheet").is_some() => self.sheet_method(this, name, args),
+                    K::Plain if this.own("%csm").is_some() => self.csm_method(this, name, args),
+                    K::Plain if this.own("%anim").is_some() => self.anim_method(this, name, args),
                     K::Plain if this.own("%mo").is_some() => self.mutation_observer_method(this, name, args),
                     K::Plain if this.own("%domparser").is_some() && name == "parseFromString" => self.parse_from_string(args),
+                    K::Plain if this.own("%impl").is_some() => match name {
+                        "createHTMLDocument" => {
+                            let title = match args.first() {
+                                Some(t) if !matches!(t, V::Undef) => self.to_str(t)?,
+                                _ => String::new(),
+                            };
+                            self.create_html_document(&title).map(Some)
+                        }
+                        "hasFeature" => Ok(Some(V::Bool(true))),
+                        _ => Ok(None),
+                    },
+                    K::Plain if this.own("%domdoc").is_some() && matches!(name, "createElement" | "createElementNS" | "createTextNode" | "createDocumentFragment" | "createComment") => {
+                        let made = self.document_dom_method(name, args)?;
+                        if let Some(Host::Element(i)) = made.as_ref().and_then(|m| m.host_kind()) {
+                            self.set_expando(super::world::Tgt::Element(i), "%owner", this.clone());
+                        }
+                        Ok(made)
+                    }
                     K::Plain if this.own("%domdoc").is_some() => {
                         let frag = this.own("%domdoc").unwrap_or(V::Undef);
                         if name == "getElementById" {
@@ -1082,7 +1115,13 @@ impl Interp<'_> {
                     K::Plain if this.own("%fd").is_some() => self.formdata_method(this, name, args),
                     K::Plain if this.own("%resp").is_some() => self.response_method(this, name),
                     K::Plain if this.own("%xhr").is_some() => self.xhr_method(this, name, args),
-                    K::Plain if this.own("%abort_ctl").is_some() => self.abort_method(this, name),
+                    K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
+                    K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {
+                        let s = this.own("%abort_timer").unwrap_or(V::Undef);
+                        let r = this.own("%reason");
+                        self.abort_signal(&s, r)?;
+                        Ok(Some(V::Undef))
+                    }
                     K::Plain if this.own("%usp").is_some() => self.usp_method(this, name, args),
                     K::Plain if this.own("%url").is_some() && matches!(name, "toString" | "toJSON") => {
                         self.url_method(this, name)

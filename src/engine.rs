@@ -992,6 +992,22 @@ impl Engine {
         }
     }
 
+    /// An `about:srcdoc` frame takes its embedder's origin, and with it the origin's `localStorage`.
+    pub fn inherit_origin(&mut self, child: u64, parent: u64) {
+        let Some((origin, storage)) = self.pages.get(&parent).map(|p| (p.origin.clone(), p.local_storage.clone())) else { return };
+        if let Some(c) = self.pages.get_mut(&child) {
+            c.origin = origin;
+            c.local_storage = storage;
+        }
+    }
+
+    /// The ids of every page of `origin` (frames included) other than `except`, ascending.
+    pub fn pages_of_origin(&self, origin: &str, except: u64) -> Vec<u64> {
+        let mut ids: Vec<u64> = self.pages.iter().filter(|(k, p)| **k != except && p.origin == origin).map(|(k, _)| *k).collect();
+        ids.sort_unstable();
+        ids
+    }
+
     /// The ids of the open pages, ascending.
     pub fn page_ids(&self) -> Vec<u64> {
         let mut ids: Vec<u64> = self.pages.iter().filter(|(_, p)| p.frame_parent.is_none()).map(|(k, _)| *k).collect();

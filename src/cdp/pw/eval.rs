@@ -1222,6 +1222,18 @@ impl<'a> Interp<'a> {
                     K::Native(s) => s,
                     K::Sym(d) => format!("Symbol({d})"),
                     K::Other => {
+                        if let Some(V::Str(s)) = v.own("%cssval") {
+                            return Ok(s.to_string());
+                        }
+                        if v.own("%usp").is_some() {
+                            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+                            for p in v.own("%usp").and_then(|a| a.array_items()).unwrap_or_default() {
+                                let it = p.array_items().unwrap_or_default();
+                                let s = |x: Option<&V>| if let Some(V::Str(s)) = x { s.to_string() } else { String::new() };
+                                ser.append_pair(&s(it.first()), &s(it.get(1)));
+                            }
+                            return Ok(ser.finish());
+                        }
                         let p = self.to_primitive(v, "string")?;
                         if matches!(p, V::Obj(_)) {
                             "[object Object]".into()

@@ -470,19 +470,120 @@ impl Interp<'_> {
     }
 
     pub(super) fn construct_abort_controller(&mut self) -> V {
-        let signal = V::object(vec![("aborted", V::Bool(false)), ("reason", V::Undef), ("%signal", V::Bool(true))]);
+        let signal = self.new_signal();
         V::object(vec![("signal", signal), ("%abort_ctl", V::Bool(true))])
     }
 
-    pub(super) fn abort_method(&mut self, this: &V, name: &str) -> R<Option<V>> {
+    pub(super) fn new_signal(&mut self) -> V {
+        V::object(vec![("aborted", V::Bool(false)), ("reason", V::Undef), ("%signal", V::Bool(true)), ("onabort", V::Null)])
+    }
+
+    /// Abort `sig` with `reason`: drop listeners tied to it, then run its own `abort` listeners.
+    pub(super) fn abort_signal(&mut self, sig: &V, reason: Option<V>) -> R<()> {
+        if matches!(sig.own("aborted"), Some(V::Bool(true))) {
+            return Ok(());
+        }
+        let reason = match reason {
+            Some(r) if !matches!(r, V::Undef) => r,
+            _ => self.make_error("AbortError", "signal is aborted without reason"),
+        };
+        sig.set_own("aborted", V::Bool(true));
+        sig.set_own("reason", reason);
+        if let Some(h) = sig.own("%hooks") {
+            let ids: Vec<u64> = h.array_items().unwrap_or_default().iter().filter_map(|v| if let V::Num(n) = v { Some(*n as u64) } else { None }).collect();
+            self.w().listeners.retain(|l| !ids.contains(&l.id));
+        }
+        let ev = V::object(vec![("type", V::str("abort")), ("target", sig.clone()), ("bubbles", V::Bool(false))]);
+        let mut fs: Vec<V> = Vec::new();
+        if let Some(h) = sig.own("onabort").filter(|h| h.is_function()) {
+            fs.push(h);
+        }
+        for l in sig.own("%ls").and_then(|a| a.array_items()).unwrap_or_default() {
+            if let Some(f) = l.array_items().and_then(|v| v.get(1).cloned()) {
+                fs.push(f);
+            }
+        }
+        for f in fs {
+            if let Err(Ctl::Throw(e)) = self.call(&f, sig.clone(), vec![ev.clone()]) {
+                self.report_uncaught(&e);
+            }
+        }
+        if let Some(deps) = sig.own("%dependents") {
+            for d in deps.array_items().unwrap_or_default() {
+                let r = sig.own("reason");
+                self.abort_signal(&d, r)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn abort_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if this.own("%signal").is_some() {
+            return Ok(Some(match name {
+                "addEventListener" => {
+                    let ty = self.to_str(&arg(args, 0))?;
+                    if ty == "abort" {
+                        let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                        ls.push(V::array(vec![V::str("abort"), arg(args, 1)]));
+                        this.set_own("%ls", V::array(ls));
+                    }
+                    V::Undef
+                }
+                "removeEventListener" => {
+                    let f = arg(args, 1);
+                    let ls: Vec<V> = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default().into_iter().filter(|l| !l.array_items().and_then(|v| v.get(1).cloned()).is_some_and(|g| strict_eq(&g, &f))).collect();
+                    this.set_own("%ls", V::array(ls));
+                    V::Undef
+                }
+                "throwIfAborted" => {
+                    if matches!(this.own("aborted"), Some(V::Bool(true))) {
+                        return Err(Ctl::Throw(this.own("reason").unwrap_or(V::Undef)));
+                    }
+                    V::Undef
+                }
+                _ => return Ok(None),
+            }));
+        }
         if name != "abort" {
             return Ok(None);
         }
         if let Some(sig) = this.own("signal") {
-            sig.set_own("aborted", V::Bool(true));
-            sig.set_own("reason", self.make_error("AbortError", "signal is aborted without reason"));
+            self.abort_signal(&sig, args.first().cloned())?;
         }
         Ok(Some(V::Undef))
+    }
+
+    pub(super) fn abort_signal_static(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        Ok(Some(match name {
+            "abort" => {
+                let s = self.new_signal();
+                self.abort_signal(&s, args.first().cloned())?;
+                s
+            }
+            "timeout" => {
+                let s = self.new_signal();
+                let ms = self.to_num(&arg(args, 0))?;
+                let err = self.make_error("TimeoutError", "signal timed out");
+                let cb = V::Obj(Obj::new(Kind::Bound(V::object(vec![("%abort_timer", s.clone()), ("%reason", err)]), std::rc::Rc::from("fire"))));
+                self.add_timer(cb, ms, vec![], false);
+                s
+            }
+            "any" => {
+                let s = self.new_signal();
+                for src in self.iterate(&arg(args, 0))? {
+                    if matches!(src.own("aborted"), Some(V::Bool(true))) {
+                        let r = src.own("reason");
+                        self.abort_signal(&s, r)?;
+                        break;
+                    }
+                    let mut deps = src.own("%dependents").and_then(|a| a.array_items()).unwrap_or_default();
+                    deps.push(s.clone());
+                    src.set_own("%dependents", V::array(deps));
+                }
+                s
+            }
+            _ => return Ok(None),
+        }))
     }
 
     // ───────────────────────────── XMLHttpRequest ─────────────────────────────

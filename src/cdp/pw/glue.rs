@@ -735,6 +735,7 @@ async fn load_frame(session: &mut Session, child: u64, parent: u64, el: usize) {
         {
             let mut engine = session.engine.lock().await;
             let _ = engine.commit_document(child, "about:srcdoc", &html, 200, Vec::new()).await;
+            engine.inherit_origin(child, parent);
         }
         run_pending_scripts(session, child).await;
     } else if let Some(s) = src.filter(|s| !s.trim().is_empty() && s.trim() != "about:blank") {

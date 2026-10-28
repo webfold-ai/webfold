@@ -496,6 +496,9 @@ impl Interp<'_> {
             Some(p) if matches!(self.closure_kind(&p), ClosureKind::User) => {
                 self.run_ctor(&p, &this, args)?;
             }
+            Some(p) if p.is_function() && matches!(this.host_kind(), Some(Host::Element(_))) => {
+                // a custom element being upgraded: the element already exists
+            }
             Some(p) if p.is_function() => {
                 // a built-in parent (Error, Map, Array, ...): build it, then make `this` that object
                 let built = self.construct(&p, args)?;
@@ -663,6 +666,19 @@ impl Interp<'_> {
             return self.instance_of_user(a, &t);
         }
         let proto = self.get_member(b, "prototype")?;
+        if let Some(Host::Element(i)) = a.host_kind() {
+            if let Some(class) = self.get_expando(&super::world::Tgt::Element(i), "%ce_class") {
+                let mut cur = Some(self.get_member(&class, "prototype")?);
+                for _ in 0..MAX_CHAIN {
+                    let Some(c) = cur else { return Ok(false) };
+                    if strict_eq(&c, &proto) {
+                        return Ok(true);
+                    }
+                    cur = self.proto_of(&c);
+                }
+                return Ok(false);
+            }
+        }
         let mut cur = self.proto_of(a);
         for _ in 0..MAX_CHAIN {
             let Some(c) = cur else { return Ok(false) };

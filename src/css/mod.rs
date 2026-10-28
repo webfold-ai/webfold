@@ -44,7 +44,7 @@ pub mod selector;
 
 pub use color::{parse_css_color, parse_length_px, Rgba};
 pub use computed::{
-    computed_style, computed_style_with_state, ComputedStyle, StyleResolver, VISUAL_PROPERTIES,
+    computed_style, computed_style_matching, computed_style_with_state, ComputedStyle, StyleResolver, VISUAL_PROPERTIES,
 };
 pub use media::{ColorScheme, MediaFeatures, MediaQueryList};
 pub use selector::{
@@ -83,6 +83,8 @@ pub struct Rule {
 #[derive(Debug, Clone, Default)]
 pub struct Stylesheet {
     pub rules: Vec<Rule>,
+    /// `@property` registrations (and, after `collect_stylesheet`, `CSS.registerProperty` ones).
+    pub properties: Vec<PropertyDef>,
     /// The medium `@media` conditions are evaluated against. Set this to thread an emulated
     /// medium (`Emulation.setEmulatedMedia`, viewport size) through the cascade.
     pub media: MediaFeatures,
@@ -238,7 +240,17 @@ fn parse_one_declaration(seg: &str) -> Option<(String, String, bool)> {
     Some((prop, val.to_string(), important))
 }
 
+/// A registered custom property: its syntax, whether it inherits and its initial value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropertyDef {
+    pub name: String,
+    pub syntax: String,
+    pub inherits: bool,
+    pub initial: Option<String>,
+}
+
 struct ParseCtx {
+    properties: Vec<PropertyDef>,
     origin: Origin,
     source_order: usize,
     layers: Vec<String>,
@@ -325,6 +337,21 @@ fn parse_block(
                     stack.push(MediaQueryList::parse(rest));
                     parse_block(body, ctx, &stack, layer, rules);
                 }
+                ("@property", Some(body)) => {
+                    let mut def = PropertyDef { name: rest.trim().to_string(), syntax: "*".into(), inherits: false, initial: None };
+                    for (p, v, _) in parse_declaration_block(body) {
+                        let v = v.trim().trim_matches(|c| c == '"' || c == '\'').to_string();
+                        match p.as_str() {
+                            "syntax" => def.syntax = v,
+                            "inherits" => def.inherits = v.eq_ignore_ascii_case("true"),
+                            "initial-value" => def.initial = Some(v),
+                            _ => {}
+                        }
+                    }
+                    if def.name.starts_with("--") {
+                        ctx.properties.push(def);
+                    }
+                }
                 ("@layer", None) => {
                     for nm in rest.split(',').map(str::trim).filter(|s| !s.is_empty()) {
                         ctx.layer_index(nm, layer);
@@ -386,6 +413,7 @@ pub fn parse_stylesheet(css: &str) -> Stylesheet {
 pub fn parse_stylesheet_with_origin(css: &str, origin: Origin) -> Stylesheet {
     let css = strip_css_comments(css);
     let mut ctx = ParseCtx {
+        properties: Vec::new(),
         origin,
         source_order: 0,
         layers: Vec::new(),
@@ -395,6 +423,7 @@ pub fn parse_stylesheet_with_origin(css: &str, origin: Origin) -> Stylesheet {
     parse_block(&css, &mut ctx, &[], None, &mut rules);
     Stylesheet {
         rules,
+        properties: ctx.properties,
         media: MediaFeatures::default(),
         origin: ctx.origin,
         dropped_selectors: ctx.dropped,
@@ -425,7 +454,41 @@ pub fn collect_stylesheet(doc: &Document) -> Stylesheet {
             }
         });
     }
-    parse_stylesheet(&css)
+    let mut sheet = parse_stylesheet(&css);
+    sheet.properties.extend(doc.registered_props.iter().cloned());
+    sheet
+}
+
+/// Does `value` match the registered `syntax` (a `*`, or `|`-separated `<type>` and keyword alternatives)?
+pub fn matches_syntax(syntax: &str, value: &str) -> bool {
+    let v = value.trim();
+    let syn = syntax.trim();
+    if syn == "*" || syn.is_empty() {
+        return true;
+    }
+    syn.split('|').any(|alt| {
+        let alt = alt.trim();
+        let (alt, multi) = alt.strip_suffix('+').map_or((alt, false), |a| (a, true));
+        let one = |s: &str| -> bool {
+            let s = s.trim();
+            match alt {
+                "<length>" => color::parse_length_px(s, 16.0).is_some() && !s.ends_with('%'),
+                "<number>" => s.parse::<f64>().is_ok(),
+                "<integer>" => s.parse::<i64>().is_ok(),
+                "<percentage>" => s.strip_suffix('%').is_some_and(|n| n.trim().parse::<f64>().is_ok()),
+                "<length-percentage>" => (color::parse_length_px(s, 16.0).is_some()) || s.strip_suffix('%').is_some_and(|n| n.trim().parse::<f64>().is_ok()),
+                "<color>" => color::parse_css_color(s).is_some(),
+                "<angle>" => ["deg", "rad", "grad", "turn"].iter().any(|u| s.strip_suffix(u).is_some_and(|n| n.parse::<f64>().is_ok())),
+                "<time>" => ["ms", "s"].iter().any(|u| s.strip_suffix(u).is_some_and(|n| n.parse::<f64>().is_ok())),
+                "<url>" => s.starts_with("url("),
+                "<image>" => s.starts_with("url(") || s.contains("gradient("),
+                "<string>" => (s.starts_with('"') && s.ends_with('"') && s.len() >= 2) || (s.starts_with('\'') && s.ends_with('\'') && s.len() >= 2),
+                "<custom-ident>" => !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'),
+                kw => kw.eq_ignore_ascii_case(s),
+            }
+        };
+        if multi { v.split_whitespace().all(one) && !v.is_empty() } else { one(v) }
+    })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

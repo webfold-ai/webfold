@@ -9,6 +9,13 @@ use crate::layout::ElementRect;
 use std::rc::Rc;
 
 const ELEMENT_METHODS: &[&str] = &[
+    "show",
+    "showModal",
+    "close",
+    "requestClose",
+    "animate",
+    "getAnimations",
+    "computedStyleMap",
     "getAttributeNode",
     "getAttribute",
     "hasAttribute",
@@ -60,6 +67,7 @@ const ELEMENT_METHODS: &[&str] = &[
     "toggleAttribute",
 ];
 const DOCUMENT_METHODS: &[&str] = &[
+    "startViewTransition",
     "getElementById",
     "querySelector",
     "querySelectorAll",
@@ -254,8 +262,15 @@ impl Interp<'_> {
     }
 
     pub(super) fn computed(&self, idx: usize) -> crate::css::ComputedStyle {
-        self.with_doc(|doc| crate::css::computed_style(doc, &self.sheet_for(doc), idx))
-            .unwrap_or_default()
+        let focused = self.engine.focused_element(self.env.page);
+        self.with_doc(|doc| match focused {
+            Some(f) => {
+                let ms = crate::css::MatchState::forced(f, crate::css::StateSet::keyboard_focus());
+                crate::css::computed_style_matching(doc, &self.sheet_for(doc), idx, &ms)
+            }
+            None => crate::css::computed_style(doc, &self.sheet_for(doc), idx),
+        })
+        .unwrap_or_default()
     }
 
     /// Chrome's notion of "visible" as Playwright uses it: a box with area, not hidden by style.
@@ -591,6 +606,7 @@ impl Interp<'_> {
                 ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
                 ("Intl", "PluralRules") => V::host(Host::Global("Intl.PluralRules")),
                 ("Intl", "RelativeTimeFormat") => V::host(Host::Global("Intl.RelativeTimeFormat")),
+                ("Intl", "DurationFormat") => V::host(Host::Global("Intl.DurationFormat")),
                 ("Intl", "ListFormat") => V::host(Host::Global("Intl.ListFormat")),
                 ("Intl", "Segmenter") => V::host(Host::Global("Intl.Segmenter")),
                 ("NodeFilter", k) => match k {
@@ -695,6 +711,9 @@ impl Interp<'_> {
         Ok(match key {
             "nodeType" => V::Num(9.0),
             "nodeName" => V::str("#document"),
+            "styleSheets" => self.document_style_sheets(),
+            "implementation" => V::object(vec![("%impl", V::Bool(true))]),
+            "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Document, key).unwrap_or_else(|| V::array(vec![])),
             "documentElement" => root.map_or(V::Null, |i| self.elem(i)),
             "body" => first_tag(self, "body"),
             "head" => first_tag(self, "head"),
@@ -778,6 +797,7 @@ impl Interp<'_> {
             "window" | "self" | "globalThis" => V::host(Host::Window),
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
+            "clipboard" => self.clipboard_object(),
             "language" => V::str("en-US"),
             "languages" => V::array(vec![V::str("en-US"), V::str("en")]),
             "platform" => V::str("Linux x86_64"),
@@ -904,6 +924,7 @@ impl Interp<'_> {
                     t
                 })
             }
+            "srcdoc" | "sandbox" | "allow" => attr_str(self, key),
             "href" | "src" => {
                 let raw = self.attr(i, key).unwrap_or_default();
                 V::str(&if raw.is_empty() {
@@ -971,11 +992,16 @@ impl Interp<'_> {
                         },
                     ),
             ),
-            "ownerDocument" => V::host(Host::Document),
+            "ownerDocument" => match self.get_expando(&super::world::Tgt::Element(i), "%owner") {
+                Some(o) if !matches!(o, V::Undef) => o,
+                _ => V::host(Host::Document),
+            },
             "parentElement" => self.parent_of(i).map_or(V::Null, |p| self.elem(p)),
-            "parentNode" => self
-                .parent_of(i)
-                .map_or_else(|| V::host(Host::Document), |p| self.elem(p)),
+            "parentNode" => match self.parent_of(i) {
+                Some(p) => self.elem(p),
+                None if self.with_doc(|d| d.document_element == Some(i)).unwrap_or(false) => V::host(Host::Document),
+                None => V::Null,
+            },
             "children" => V::array(self.child_elements(i)),
             "childNodes" => V::array(self.child_nodes(i)),
             "childElementCount" => V::Num(self.child_elements(i).len() as f64),
@@ -993,6 +1019,7 @@ impl Interp<'_> {
             "contentWindow" if tag == "iframe" || tag == "frame" => self.iframe_content(i, false),
             "contentDocument" if tag == "iframe" || tag == "frame" => self.iframe_content(i, true),
             "shadowRoot" => self.shadow_root_of(i).unwrap_or(V::Null),
+            "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Element(i), key).unwrap_or_else(|| V::array(vec![])),
             "assignedSlot" | "offsetParent" | "form" | "control" | "files"
             | "labels" => {
                 if key == "control" {
@@ -1069,7 +1096,23 @@ impl Interp<'_> {
             "offsetWidth" | "clientWidth" | "scrollWidth" | "offsetHeight" | "clientHeight"
             | "scrollHeight" => {
                 let r = self.rect_of(i);
-                let v = r.map_or(0, |r| if key.ends_with("Width") { r.w } else { r.h });
+                let mut v = r.map_or(0, |r| if key.ends_with("Width") { r.w } else { r.h });
+                if key.starts_with("scroll") {
+                    // the extent of the content, which exceeds the box when it overflows
+                    if let Some(me) = r {
+                        let kids = self.with_doc(|d| {
+                            let mut out = Vec::new();
+                            d.walk_children(i, &mut |idx, _| out.push(idx));
+                            out
+                        });
+                        for k in kids.unwrap_or_default() {
+                            if let Some(c) = self.rect_of(k) {
+                                let extent = if key.ends_with("Width") { c.x + c.w - me.x } else { c.y + c.h - me.y };
+                                v = v.max(extent);
+                            }
+                        }
+                    }
+                }
                 V::Num(v as f64)
             }
             "offsetLeft" | "offsetTop" => {
@@ -1085,7 +1128,10 @@ impl Interp<'_> {
             }
             _ => match self.get_expando(&super::world::Tgt::Element(i), key) {
                 Some(v) => v,
-                None => method_or_undefined(this, key, ELEMENT_METHODS),
+                None => match self.ce_member(i, this, key)? {
+                    Some(v) => v,
+                    None => method_or_undefined(this, key, ELEMENT_METHODS),
+                },
             },
         })
     }
@@ -1170,6 +1216,13 @@ impl Interp<'_> {
         if let Host::Remote(p, inner) = h {
             return self.remote_set(*p, inner, key, v);
         }
+        if key == "adoptedStyleSheets" {
+            match h {
+                Host::Document => return self.set_adopted_sheets(&super::world::Tgt::Document, v),
+                Host::Element(i) => return self.set_adopted_sheets(&super::world::Tgt::Element(*i), v),
+                _ => {}
+            }
+        }
         match h {
             Host::Element(i) => self.element_set(*i, key, v),
             Host::Window => {
@@ -1236,6 +1289,11 @@ impl Interp<'_> {
     }
 
     pub(super) fn set_attr(&mut self, i: usize, name: &str, value: Option<String>) {
+        let ce_old = if self.get_expando(&super::world::Tgt::Element(i), "%ce_class").is_some() {
+            Some(self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten())
+        } else {
+            None
+        };
         if !self.w().observers.is_empty() {
             let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
             if old != value {
@@ -1243,6 +1301,11 @@ impl Interp<'_> {
             }
         }
         self.mutate(|d| d.set_attribute(i, name, value.as_deref()));
+        if let Some(old) = ce_old {
+            if old != value {
+                self.ce_attribute_changed(i, name, old.as_deref(), value.as_deref());
+            }
+        }
     }
 
     pub(super) fn element_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
@@ -1319,7 +1382,7 @@ impl Interp<'_> {
             }
             "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min" | "max" | "step"
             | "pattern" | "autocomplete" | "role" | "accept" | "enctype" | "wrap" | "dir" | "slot" | "alt"
-            | "srcset" | "media" | "content" | "charset" | "colspan" | "rowspan" | "accesskey" => {
+            | "srcset" | "media" | "content" | "charset" | "colspan" | "rowspan" | "accesskey" | "srcdoc" | "sandbox" | "allow" => {
                 let s = self.to_str(&v)?;
                 let attr = if key == "htmlFor" { "for" } else { key };
                 self.set_attr(i, attr, Some(s));

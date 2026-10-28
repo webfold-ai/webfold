@@ -458,7 +458,13 @@ impl Interp<'_> {
         for (k, v) in &props {
             let val = if k == "content" {
                 let t = v.trim();
-                if (t.starts_with('\'') && t.ends_with('\'') || t.starts_with('"') && t.ends_with('"')) && t.len() >= 2 {
+                let attr_val = t.strip_prefix("attr(").and_then(|r| r.strip_suffix(')')).map(|n| {
+                    let n = n.trim().to_ascii_lowercase();
+                    self.attr(el, &n).unwrap_or_default()
+                });
+                if let Some(a) = attr_val {
+                    format!("\"{a}\"")
+                } else if (t.starts_with('\'') && t.ends_with('\'') || t.starts_with('"') && t.ends_with('"')) && t.len() >= 2 {
                     format!("\"{}\"", &t[1..t.len() - 1])
                 } else {
                     t.to_string()
@@ -571,6 +577,31 @@ impl Interp<'_> {
 
     pub(super) fn css_static(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         Ok(Some(match name {
+            "registerProperty" => {
+                let spec = arg(args, 0);
+                if !matches!(spec.own("name"), Some(V::Str(n)) if n.starts_with("--")) {
+                    return throw(self, "TypeError", "Failed to execute 'registerProperty' on 'CSS': The name provided is not a custom property name.").map(Some);
+                }
+                let name = self.to_str(&spec.own("name").unwrap_or(V::Undef))?;
+                let syntax = match spec.own("syntax") {
+                    Some(s) => self.to_str(&s)?,
+                    None => "*".into(),
+                };
+                let inherits = spec.own("inherits").is_some_and(|v| v.truthy());
+                let initial = match spec.own("initialValue") {
+                    Some(v) if !matches!(v, V::Undef) => Some(self.to_str(&v)?),
+                    _ => None,
+                };
+                if syntax != "*" && initial.is_none() {
+                    return throw(self, "SyntaxError", "Failed to execute 'registerProperty' on 'CSS': An initial value must be provided if the syntax is not '*'").map(Some);
+                }
+                let exists = self.with_doc(|d| d.registered_props.iter().any(|p| p.name == name)).unwrap_or(false);
+                if exists {
+                    return throw(self, "InvalidModificationError", "Failed to execute 'registerProperty' on 'CSS': The name provided has already been registered.").map(Some);
+                }
+                self.mutate(|d| d.registered_props.push(crate::css::PropertyDef { name, syntax, inherits, initial }));
+                V::Undef
+            }
             "supports" => {
                 let (prop, val) = if args.len() >= 2 {
                     (self.to_str(&args[0])?, self.to_str(&args[1])?)
@@ -705,6 +736,7 @@ impl Interp<'_> {
                     V::str(&if n < 0.0 || (n == 0.0 && n.is_sign_negative()) { format!("{num} {u} ago") } else { format!("in {num} {u}") })
                 }
             }
+            ("DurationFormat", "format") => V::str(&self.duration_format(&opts, args)?),
             ("ListFormat", "format") => {
                 let items: Vec<String> = {
                     let mut v = Vec::new();

@@ -555,6 +555,15 @@ impl Interp<'_> {
         }
         let id = w.id();
         w.listeners.push(Listener { id, tgt, ty: Rc::from(ty), f, capture, once, prop: false });
+        if let Some(sig) = opts.own("signal").filter(|s| s.own("%signal").is_some()) {
+            if matches!(sig.own("aborted"), Some(V::Bool(true))) {
+                self.w().listeners.retain(|l| l.id != id);
+            } else {
+                let mut hooks = sig.own("%hooks").and_then(|a| a.array_items()).unwrap_or_default();
+                hooks.push(V::Num(id as f64));
+                sig.set_own("%hooks", V::array(hooks));
+            }
+        }
     }
 
     pub(super) fn remove_listener(&mut self, tgt: &Tgt, ty: &str, f: &V, opts: &V) {

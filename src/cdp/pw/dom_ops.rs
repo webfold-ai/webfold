@@ -252,12 +252,20 @@ impl Interp<'_> {
         if !self.w().observers.is_empty() {
             self.w().mut_log.push(super::world::Logged::Child(parent, Some(child), None));
         }
+        if let ChildRef::Element(e) = child {
+            if self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.node.connected)).unwrap_or(false) {
+                self.ce_connection_change(e, true);
+            }
+        }
     }
 
     /// Detach `child` from its parent, noting the removal for any `MutationObserver`.
     fn detach_logged(&mut self, child: ChildRef) {
         let from = if self.w().observers.is_empty() { None } else { self.with_doc(|d| parent_of_node(d, child)).flatten() };
         self.mutate(|d| detach(d, child));
+        if let ChildRef::Element(e) = child {
+            self.ce_connection_change(e, false);
+        }
         if let Some(p) = from {
             self.w().mut_log.push(super::world::Logged::Child(p, None, Some(child)));
         }
@@ -470,6 +478,13 @@ impl Interp<'_> {
                 self.with_doc(|d| d.elements.get(i).is_some_and(|e| !e.node.children.is_empty()))
                     .unwrap_or(false),
             ),
+            "show" | "showModal" | "close" | "requestClose" => match self.dialog_method(i, name, args)? {
+                Some(v) => v,
+                None => return Ok(None),
+            },
+            "animate" => self.element_animate(i, args),
+            "getAnimations" => self.element_animations(i),
+            "computedStyleMap" => self.computed_style_map(i),
             "toggleAttribute" => {
                 let n = self.to_str(&a0)?.to_ascii_lowercase();
                 let has = self.attr(i, &n).is_some();
@@ -487,13 +502,18 @@ impl Interp<'_> {
         Ok(Some(match name {
             "createElement" | "createElementNS" => {
                 let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0 })?;
-                self.create_element_node(&tag)
+                let el = self.create_element_node(&tag);
+                if let Some(Host::Element(i)) = el.host_kind() {
+                    self.ce_upgrade_if_defined(i)?;
+                }
+                el
             }
             "createTextNode" => {
                 let s = self.to_str(&a0)?;
                 self.create_text_node_v(&s)
             }
             "createDocumentFragment" => self.create_fragment(),
+            "startViewTransition" => self.start_view_transition(args)?,
             "createComment" => {
                 let s = self.to_str(&a0)?;
                 self.create_text_node_v(&s)
@@ -506,7 +526,13 @@ impl Interp<'_> {
                 let deep = args.get(1).is_some_and(V::truthy);
                 self.dom_clone(&a0, deep)
             }
-            "adoptNode" => a0,
+            "adoptNode" => {
+                self.dom_remove_self(&a0);
+                if let Some(Host::Element(i)) = a0.host_kind() {
+                    self.set_expando(super::world::Tgt::Element(i), "%owner", V::Undef);
+                }
+                a0
+            }
             _ => return Ok(None),
         }))
     }
