@@ -3,6 +3,7 @@
 
 use super::{describe, parse_wire, run, to_plain, to_wire, Arg, Effects, Env, Failure, Js, RunOpts};
 use crate::cdp::*;
+use crate::cdp::session::PendingAwait;
 use serde_json::{json, Value};
 
 type R = Result<Value, (i64, String)>;
@@ -53,6 +54,7 @@ fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Arg, 
                     Some((owner, _)) if owner != page => Err(other_world()),
                     Some((_, NodeRef::Element(i))) => Ok(Arg::Js(Js::Element(i))),
                     Some((_, NodeRef::Document)) => Ok(Arg::Js(Js::Document)),
+                    Some((_, NodeRef::Text(t))) => Ok(Arg::Js(Js::Text(t))),
                     _ => Err(gone()),
                 };
             }
@@ -84,6 +86,7 @@ fn object_id_for(
     Ok(match j {
         Js::Element(i) => format!("node:{}", session.nodes.id_for(page, NodeRef::Element(*i))),
         Js::Document => format!("node:{}", session.nodes.id_for(page, NodeRef::Document)),
+        Js::Text(t) => format!("node:{}", session.nodes.id_for(page, NodeRef::Text(*t))),
         Js::Window => WINDOW_ID.to_string(),
         Js::Injected => INJECTED_ID.to_string(),
         Js::PuppeteerUtil => PUPPETEER_ID.to_string(),
@@ -133,6 +136,7 @@ fn deep_value(j: &Js, nodes: &std::collections::HashMap<usize, Value>, depth: us
         Js::Object(o) => json!({"type": "object", "value": o.iter().map(|(k, v)| json!([k, deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()}),
         Js::Element(i) => nodes.get(i).cloned().unwrap_or_else(|| json!({"type": "node"})),
         Js::Document => json!({"type": "node", "value": {"nodeType": 9, "childNodeCount": 1}}),
+        Js::Text(_) => json!({"type": "node", "value": {"nodeType": 3}}),
         Js::Window => json!({"type": "window", "value": {"context": "", "isTopLevel": true}}),
         Js::Error { .. } => json!({"type": "error"}),
         Js::Func => json!({"type": "function"}),
@@ -444,10 +448,50 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
     };
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
+    if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
+        return park_await(session, id, h, by_value);
+    }
     match out.result {
         Ok(v) => render(session, id, &v, by_value, true, out.handle.as_deref()),
         Err(f) => failure(session, id, f, &url),
     }
+}
+
+/// The reply waits for the promise: the connection loop sends it once the client has let the page settle.
+fn park_await(session: &mut Session, page: u64, object_id: String, by_value: bool) -> R {
+    session.defer_await = Some(PendingAwait { page, object_id, by_value, reply: None });
+    Ok(json!({}))
+}
+
+/// Replies that were parked on pending promises and can go out now. Runs what is due on each page first.
+pub(in crate::cdp) async fn poll_awaits(session: &mut Session) -> Vec<Value> {
+    let mut ready = Vec::new();
+    let parked = std::mem::take(&mut session.awaits);
+    for p in parked {
+        run_deferred(session, p.page).await;
+        let env = build_env(session, p.page).await;
+        let still = {
+            let mut engine = session.engine.lock().await;
+            super::handle_pending(&mut engine, env, &p.object_id)
+        };
+        let paused = session.engine.lock().await.has_paused_requests(p.page);
+        if still && paused {
+            session.awaits.push(p);
+            continue;
+        }
+        session.target_id = Some(p.page.to_string());
+        let r = render_handle(session, p.page, &p.object_id, p.by_value).await;
+        let (id, sid) = p.reply.clone().unwrap_or((Value::Null, None));
+        let mut resp = match r {
+            Ok(v) => json!({"id": id, "result": v}),
+            Err((code, msg)) => json!({"id": id, "error": {"code": code, "message": msg}}),
+        };
+        if let Some(s) = sid {
+            resp["sessionId"] = json!(s);
+        }
+        ready.push(resp);
+    }
+    ready
 }
 
 /// A field of Playwright's `serializeAsCallArgument` object (`{o: [{k, v}]}`), or of a plain JSON
@@ -528,6 +572,9 @@ pub(in crate::cdp) async fn evaluate_native(
             &RunOpts { want_handle: !by_value, group: group.as_deref() },
         )
     };
+    if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
+        return Some(park_await(session, id, h, by_value));
+    }
     match out.result {
         Err(Failure::Unsupported(m)) => {
             // WEBFOLD_NO_LIFT: report what the interpreter lacks instead of handing the script to the lifter
@@ -627,6 +674,9 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
     };
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
+    if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
+        return park_await(session, id, h, by_value);
+    }
     match out.result {
         Ok(v) => {
             let mut r = render(session, id, &v, by_value, false, out.handle.as_deref());

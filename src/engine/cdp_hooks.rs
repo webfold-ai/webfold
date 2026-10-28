@@ -1046,6 +1046,11 @@ impl Engine {
         self.pages.get_mut(&page_id)?.world.take()
     }
 
+    /// Does the page still hold a request for the client?
+    pub(crate) fn has_paused_requests(&mut self, page_id: u64) -> bool {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).is_some_and(|w| w.has_paused())
+    }
+
     /// Page requests newly held for `Fetch.requestPaused`.
     pub(crate) fn new_pauses(&mut self, page_id: u64) -> Vec<crate::cdp::PauseInfo> {
         self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.new_pauses()).unwrap_or_default()

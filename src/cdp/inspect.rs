@@ -150,6 +150,13 @@ fn ax_json(session: &mut Session, page: u64, n: &AxNode) -> Value {
     if let Some(el) = n.el_idx {
         let backend = session.nodes.id_for(page, NodeRef::Element(el));
         o.insert("backendDOMNodeId".into(), json!(backend));
+    } else if let Some(t) = n.id.strip_prefix("ax:t").and_then(|t| t.parse::<usize>().ok()) {
+        let backend = session.nodes.id_for(page, NodeRef::Text(t));
+        o.insert("backendDOMNodeId".into(), json!(backend));
+    } else if n.id == ROOT_ID {
+        // the RootWebArea stands for the document node
+        let backend = session.nodes.id_for(page, NodeRef::Document);
+        o.insert("backendDOMNodeId".into(), json!(backend));
     }
     o.insert("frameId".into(), json!(page.to_string()));
     Value::Object(o)

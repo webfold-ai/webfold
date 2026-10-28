@@ -418,6 +418,28 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
         for (k, v) in &p.headers {
             headers.insert(k.clone(), json!(v));
         }
+        if session.page_state(id).net.enabled {
+            // the request is a network request too: clients pair the two events by `networkId`
+            session.emit_event(
+                "Network.requestWillBeSent",
+                json!({
+                    "requestId": format!("wfr-{id}-{}", p.token),
+                    "loaderId": "",
+                    "documentURL": "",
+                    "request": {
+                        "url": p.url, "method": p.method, "headers": headers.clone(),
+                        "initialPriority": "High", "referrerPolicy": "strict-origin-when-cross-origin",
+                        "hasPostData": p.post.is_some(), "postData": p.post,
+                    },
+                    "timestamp": 0.0,
+                    "wallTime": 0.0,
+                    "initiator": {"type": "script"},
+                    "type": p.resource_type,
+                    "frameId": id.to_string(),
+                    "hasUserGesture": false,
+                }),
+            );
+        }
         session.emit_event(
             "Fetch.requestPaused",
             json!({

@@ -219,6 +219,10 @@ impl WorldBox {
         self.0.global.snapshot().iter().map(|(k, _)| k.to_string()).collect()
     }
 
+    pub(crate) fn has_paused(&self) -> bool {
+        !self.0.paused_reqs.is_empty()
+    }
+
     /// Requests newly held at `Fetch.requestPaused`, to be announced to the client.
     pub(crate) fn new_pauses(&mut self) -> Vec<PauseInfo> {
         let mut out = Vec::new();

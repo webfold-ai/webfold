@@ -489,7 +489,7 @@ impl Interp<'_> {
                     this.clone()
                 })
             }
-            _ => return Ok(None),
+            _ => return self.array_extra(this, &items, name, args),
         }))
     }
 
@@ -536,7 +536,7 @@ impl Interp<'_> {
                 }
                 V::Undef
             }
-            _ => return Ok(None),
+            _ => return self.set_extra(this, &snapshot, name, &a0),
         }))
     }
 
@@ -784,6 +784,14 @@ impl Interp<'_> {
                 None => return Ok(None),
             },
             ("Promise", "resolve") => self.promise_resolved(a0),
+            ("Promise", "withResolvers") => self.promise_with_resolvers(),
+            ("Promise", "try") => match self.call(&a0, V::Undef, args.iter().skip(1).cloned().collect()) {
+                Ok(v) => self.promise_resolved(v),
+                Err(Ctl::Throw(e)) => self.promise_rejected(e),
+                Err(c) => return Err(c),
+            },
+            ("Object", "groupBy") => self.group_by(false, &a0, &arg(args, 1))?,
+            ("Map", "groupBy") => self.group_by(true, &a0, &arg(args, 1))?,
             ("Promise", "reject") => self.promise_rejected(a0),
             ("Promise", "all" | "allSettled" | "race" | "any") => self.promise_combinator(name, &a0)?,
             _ => return Ok(None),

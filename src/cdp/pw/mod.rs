@@ -28,6 +28,7 @@ mod jsre;
 mod lex;
 mod objects;
 mod platform;
+mod es_extra;
 mod parse;
 mod puppeteer;
 mod regexp;
@@ -60,6 +61,8 @@ pub(super) enum Js {
     Array(Vec<Js>),
     Object(Vec<(String, Js)>),
     Element(usize),
+    /// A text node, by index in the document's node arena.
+    Text(usize),
     Document,
     Window,
     Injected,
@@ -104,6 +107,8 @@ pub(super) struct RunOut {
     /// The id the result object is kept under, when it is one that needs an id.
     pub handle: Option<String>,
     pub effects: Effects,
+    /// The call's result is a promise still waiting on the client (a request held at `Fetch.requestPaused`): its id.
+    pub pending: Option<String>,
 }
 
 pub(super) enum Failure {
@@ -227,6 +232,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 }
                 K::Host(h) => match h {
                     Host::Element(i) => Js::Element(i),
+                    Host::TextNode(t) => Js::Text(t),
                     Host::Document => Js::Document,
                     Host::Window => Js::Window,
                     Host::Injected => Js::Injected,
@@ -269,6 +275,7 @@ fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
             V::Obj(o)
         }
         Js::Element(i) => V::host(Host::Element(*i)),
+        Js::Text(t) => V::host(Host::TextNode(*t)),
         Js::Document => V::host(Host::Document),
         Js::Window => V::host(Host::Window),
         Js::Injected => V::host(Host::Injected),
@@ -398,7 +405,7 @@ pub(super) fn run(
         Ok(x) => x,
         Err(f) => {
             let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-            return RunOut { result: Err(f), handle: None, effects };
+            return RunOut { result: Err(f), handle: None, effects, pending: None };
         }
     };
     let outcome = (|| -> eval::R {
@@ -414,9 +421,13 @@ pub(super) fn run(
         it.drain_jobs()?;
         Ok(r)
     })();
+    let pending = match &outcome {
+        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        _ => None,
+    };
     let (result, handle) = finish(&mut it, outcome, opts);
     let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-    RunOut { result, handle, effects }
+    RunOut { result, handle, effects, pending }
 }
 
 /// Evaluate `source` as a page script, as `Runtime.evaluate` does: one expression, or a statement list whose last expression
@@ -442,9 +453,13 @@ pub(super) fn evaluate(
         it.drain_jobs()?;
         Ok(v)
     })();
+    let pending = match &outcome {
+        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        _ => None,
+    };
     let (result, handle) = finish(&mut it, outcome, opts);
     let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-    RunOut { result, handle, effects }
+    RunOut { result, handle, effects, pending }
 }
 
 /// `Runtime.awaitPromise`: the held value, settled (a promise runs the loop until it settles).
@@ -459,12 +474,23 @@ pub(super) fn await_held(engine: &mut Engine, env: Env, id: &str, opts: &RunOpts
     if let Err(Ctl::Unsupported(m)) = &outcome {
         if m == "\u{2}gone" {
             let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-            return RunOut { result: Err(Failure::Gone), handle: None, effects };
+            return RunOut { result: Err(Failure::Gone), handle: None, effects, pending: None };
         }
     }
+    let pending = match &outcome {
+        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        _ => None,
+    };
     let (result, handle) = finish(&mut it, outcome, opts);
     let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-    RunOut { result, handle, effects }
+    RunOut { result, handle, effects, pending }
+}
+
+/// Is the held promise `id` still pending?
+pub(super) fn handle_pending(engine: &mut Engine, env: Env, id: &str) -> bool {
+    let mut it = Interp::new(engine, env);
+    let v = it.w().handles.get(id).map(|h| h.value.clone());
+    v.is_some_and(|v| Interp::promise_state(&v) == Some("pending"))
 }
 
 /// One property of a held object, for `Runtime.getProperties`.
@@ -653,7 +679,7 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
             }
         }
         Js::Str(s) => json!(s),
-        Js::Element(_) => json!("ref: <Node>"),
+        Js::Element(_) | Js::Text(_) => json!("ref: <Node>"),
         Js::Document => json!("ref: <Document>"),
         Js::Window => json!("ref: <Window>"),
         Js::Injected | Js::PuppeteerUtil => json!({"o": [], "id": 0}),
@@ -766,6 +792,7 @@ fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
         | Js::Injected
         | Js::PuppeteerUtil
         | Js::Element(_)
+        | Js::Text(_)
         | Js::Document
         | Js::Window
         | Js::Null => Ok(Value::Null),
@@ -855,6 +882,9 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         }
         Js::Element(_) => {
             json!({"type": "object", "subtype": "node", "className": "HTMLElement", "description": "element", "objectId": tag})
+        }
+        Js::Text(_) => {
+            json!({"type": "object", "subtype": "node", "className": "Text", "description": "#text", "objectId": tag})
         }
         Js::Document => {
             json!({"type": "object", "subtype": "node", "className": "HTMLDocument", "description": "#document", "objectId": tag})

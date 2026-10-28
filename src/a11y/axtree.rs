@@ -178,7 +178,8 @@ impl<'a> Builder<'a> {
         let tag = self.tag(el);
         let mut p: Vec<AxProperty> = Vec::new();
         let mut push = |name: &'static str, value: AxValue| p.push(AxProperty { name, value });
-        if is_focusable(self.doc, el) {
+        // Chromium exposes a `<select>`'s options as focusable items of its popup
+        if is_focusable(self.doc, el) || (tag == "option" && role == "option") {
             push("focusable", AxValue::Bool(true));
         }
         let aria_true = |k: &str| {

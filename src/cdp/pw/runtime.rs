@@ -452,7 +452,8 @@ impl Interp<'_> {
                 Some("rejected") => return Err(Ctl::Throw(Self::promise_value(&v))),
                 Some(_) => {
                     guard -= 1;
-                    if guard == 0 || !self.spin_once()? {
+                    // a request held for the client cannot finish by spinning timers: hand the pending promise back
+                    if !self.w().paused_reqs.is_empty() || guard == 0 || !self.spin_once()? {
                         return Err(Ctl::Unsupported(
                             "await on a promise that nothing will settle".into(),
                         ));

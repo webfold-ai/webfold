@@ -56,6 +56,18 @@ pub(super) struct Session {
     pub(super) closing: bool,
     /// Set by a handler that will answer later: `handle_message` sends no response now.
     pub(super) defer_response: bool,
+    /// Set by a handler whose awaited promise waits on the client: `handle_message` parks the reply here.
+    pub(super) defer_await: Option<PendingAwait>,
+    /// Replies parked until their promise settles.
+    pub(super) awaits: Vec<PendingAwait>,
+}
+
+/// A `Runtime.callFunctionOn` / `evaluate` with `awaitPromise` whose promise is held up by a paused request.
+pub(super) struct PendingAwait {
+    pub page: u64,
+    pub object_id: String,
+    pub by_value: bool,
+    pub reply: Option<(Value, Option<String>)>,
 }
 
 /// The default browser context's cookies as one server-wide jar: `(generation, jar)`, plus the profile that persists it.
@@ -320,6 +332,8 @@ impl Session {
             paused: std::collections::HashMap::new(),
             last_paused: None,
             defer_response: false,
+            defer_await: None,
+            awaits: Vec::new(),
             targets: std::collections::BTreeMap::new(),
             discover: false,
             detached: std::collections::HashSet::new(),

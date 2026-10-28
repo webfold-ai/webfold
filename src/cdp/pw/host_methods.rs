@@ -294,19 +294,7 @@ impl Interp<'_> {
                 V::object(vec![("matches", V::Bool(m)), ("media", V::str(&q))])
             }
             "getSelection" => V::host(Host::Selection),
-            "eval" => {
-                let src = self.to_str(&arg(args, 0))?;
-                match self.engine.evaluate_once(self.env.page, &src) {
-                    Ok(crate::substrate::Value::Str(s)) => V::str(&s),
-                    Ok(crate::substrate::Value::Num(n)) => V::Num(n as f64),
-                    Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
-                    Ok(crate::substrate::Value::Null) => V::Null,
-                    Ok(_) => {
-                        return Err(Ctl::Unsupported("window.eval returning an object".into()))
-                    }
-                    Err(e) => return throw(self, "Error", &e).map(Some),
-                }
-            }
+            "eval" => self.indirect_eval(&arg(args, 0))?,
             "now" => V::Num(0.0),
             "focus" | "blur" | "scrollTo" | "scrollBy" | "scroll" => {
                 if matches!(name, "scrollTo" | "scroll") {

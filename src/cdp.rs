@@ -247,6 +247,15 @@ async fn message_loop(
                     return;
                 }
             }
+            _ = tokio::time::sleep(Duration::from_millis(10)), if !session.awaits.is_empty() => {
+                for resp in pw::glue::poll_awaits(&mut session).await {
+                    while let Ok(ev) = event_rx.try_recv() {
+                        send_json(&mut tx, &ev).await;
+                    }
+                    send_json(&mut tx, &resp).await;
+                }
+                session.push_shared().await;
+            }
             event = event_rx.recv() => {
                 if let Some(ev) = event {
                     send_json(&mut tx, &ev).await;
@@ -321,6 +330,12 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
                 p.reply = Some((req.id.clone().unwrap_or(Value::Null), sid.clone()));
             }
         }
+        return None;
+    }
+    if let Some(mut parked) = session.defer_await.take() {
+        // the awaited promise waits on the client: answer when it settles
+        parked.reply = Some((req.id.clone().unwrap_or(Value::Null), sid.clone()));
+        session.awaits.push(parked);
         return None;
     }
     if !has_id {

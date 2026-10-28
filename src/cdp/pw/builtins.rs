@@ -116,6 +116,7 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
     "match", "matchAll", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
@@ -428,6 +429,20 @@ impl Interp<'_> {
         })
     }
 
+    /// Indirect eval: a non-string argument is returned as is; a string runs in the global scope.
+    pub(super) fn indirect_eval(&mut self, a: &V) -> R {
+        let V::Str(_) = a else { return Ok(a.clone()) };
+        let src = self.to_str(a)?;
+        let scope = self.global.clone();
+        match super::parse::parse_expression(&src) {
+            Ok(expr) => self.eval(&expr, &scope),
+            Err(_) => match super::parse::parse_program(&src) {
+                Ok(program) => self.run_script(&program, &scope),
+                Err(e) => super::eval::throw(self, "SyntaxError", &e.to_string()),
+            },
+        }
+    }
+
     pub(super) fn instance_of(&mut self, a: &V, b: &V) -> bool {
         if matches!(b, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
             return self.instance_of_user(a, b).unwrap_or(false);
@@ -667,18 +682,7 @@ impl Interp<'_> {
             "isNaN" => Ok(V::Bool(self.to_num(&a)?.is_nan())),
             "isFinite" => Ok(V::Bool(self.to_num(&a)?.is_finite())),
             // Indirect eval: a non-string argument is returned as is; a string runs in the global scope.
-            "eval" => {
-                let V::Str(_) = &a else { return Ok(a) };
-                let src = self.to_str(&a)?;
-                let scope = self.global.clone();
-                match super::parse::parse_expression(&src) {
-                    Ok(expr) => self.eval(&expr, &scope),
-                    Err(_) => match super::parse::parse_program(&src) {
-                        Ok(program) => self.run_script(&program, &scope),
-                        Err(e) => super::eval::throw(self, "SyntaxError", &e.to_string()),
-                    },
-                }
-            }
+            "eval" => self.indirect_eval(&a),
             "Array" | "Set" | "Map" | "Promise" | "RegExp" | "Headers" | "Request" | "Response" | "URL" | "URLSearchParams" | "Blob"
                 if name == "Array" || name == "RegExp" =>
             {
@@ -1116,6 +1120,7 @@ impl Interp<'_> {
                     K::Plain if this.own("%resp").is_some() => self.response_method(this, name),
                     K::Plain if this.own("%xhr").is_some() => self.xhr_method(this, name, args),
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
+                    K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {
                         let s = this.own("%abort_timer").unwrap_or(V::Undef);
                         let r = this.own("%reason");
