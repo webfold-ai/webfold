@@ -31,6 +31,11 @@ pub(in crate::cdp) async fn dispatch(
     if let Some(saved) = routed {
         session.target_id = saved;
     }
+    for url in std::mem::take(&mut session.pending_opens) {
+        let current = session.target_id.clone();
+        let _ = target::target_create(session, json!({"url": url})).await;
+        session.target_id = current;
+    }
     if let Some(id) = page {
         pw::glue::net_end(session, id).await;
     }

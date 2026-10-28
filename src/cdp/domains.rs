@@ -477,6 +477,15 @@ pub(super) async fn finish_download(
     let suggested = download.suggested_name.clone();
     let total = download.expected_bytes.unwrap_or(0);
     let received = download.body.len() as u64;
+    // the page-scoped (deprecated) events go out whatever the browser-level behavior asks for
+    session.emit_event(
+        "Page.downloadWillBegin",
+        json!({"frameId": frame_id, "guid": guid, "url": download.url, "suggestedFilename": suggested}),
+    );
+    session.emit_event(
+        "Page.downloadProgress",
+        json!({"guid": guid, "totalBytes": total, "receivedBytes": 0, "state": "inProgress"}),
+    );
     if behavior.events {
         session.emit_browser_event(
             "Browser.downloadWillBegin",
@@ -511,6 +520,15 @@ pub(super) async fn finish_download(
         }
         _ => false,
     };
+    let page_state = match held::download_state(if written { received } else { 0 }, total, true, !written) {
+        1 => "completed",
+        2 => "canceled",
+        _ => "inProgress",
+    };
+    session.emit_event(
+        "Page.downloadProgress",
+        json!({"guid": guid, "totalBytes": total, "receivedBytes": if written { received } else { 0 }, "state": page_state}),
+    );
     if behavior.events {
         let state =
             match held::download_state(if written { received } else { 0 }, total, true, !written) {

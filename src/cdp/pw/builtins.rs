@@ -405,6 +405,7 @@ impl Interp<'_> {
                             | "confirm"
                             | "prompt"
                             | "fetch"
+                            | "open"
                             | "addEventListener"
                             | "removeEventListener"
                             | "dispatchEvent"

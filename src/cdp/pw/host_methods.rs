@@ -283,6 +283,20 @@ impl Interp<'_> {
                 V::object(vec![("matches", V::Bool(m)), ("media", V::str(&q))])
             }
             "getSelection" => V::host(Host::Selection),
+            "open" => {
+                let target = match args.first() {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => "about:blank".to_string(),
+                };
+                let name = match args.get(1) {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => "_blank".to_string(),
+                };
+                let url = if target == "about:blank" { target } else { crate::cdp::input::resolve_url(&self.env.url, &target) };
+                let page = self.env.page;
+                self.engine.note(page, crate::engine::PageNote::WindowOpen(url, name));
+                V::Null
+            }
             "eval" => self.indirect_eval(&arg(args, 0))?,
             "now" => V::Num(0.0),
             "focus" | "blur" | "scrollTo" | "scrollBy" | "scroll" => {
@@ -720,9 +734,22 @@ fn function_source(v: &V) -> Option<String> {
 }
 
 impl Interp<'_> {
+    fn link_ancestor_download(&self, i: usize) -> Option<String> {
+        let mut cur = Some(i);
+        while let Some(e) = cur {
+            let el = self.with_doc(|d| d.elements.get(e).map(|x| (x.tag_name.to_ascii_lowercase(), x.attr("download").map(str::to_string), x.node.parent)))??;
+            if el.0 == "a" || el.0 == "area" {
+                return el.1;
+            }
+            cur = el.2;
+        }
+        None
+    }
+
     /// What activating `i` does besides running listeners: follow a link, toggle a checkbox or radio.
     fn click_default_action(&mut self, i: usize) -> R<()> {
         enum Plan {
+            FileInput(usize),
             Link(String),
             Toggle(usize, bool),
             None,
@@ -742,6 +769,7 @@ impl Interp<'_> {
                         match el.attr("type").unwrap_or("text").to_ascii_lowercase().as_str() {
                             "checkbox" => return Plan::Toggle(e, false),
                             "radio" => return Plan::Toggle(e, true),
+                            "file" => return Plan::FileInput(e),
                             _ => return Plan::None,
                         }
                     }
@@ -753,7 +781,19 @@ impl Interp<'_> {
         match plan {
             Plan::Link(h) => {
                 let url = crate::cdp::input::resolve_url(&self.env.url, &h);
-                self.navigate_or_hash(&url, false)?;
+                let download = self.attr(i, "download").or_else(|| self.link_ancestor_download(i));
+                match download {
+                    Some(name) => {
+                        let page = self.env.page;
+                        self.engine.request_download(page, &url, &name);
+                    }
+                    None => self.navigate_or_hash(&url, false)?,
+                }
+            }
+            Plan::FileInput(e) => {
+                let multiple = self.attr(e, "multiple").is_some();
+                let page = self.env.page;
+                self.engine.note(page, crate::engine::PageNote::FileChooser(e, multiple));
             }
             Plan::Toggle(e, radio) => {
                 let checked = self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.attr("checked").is_some())).unwrap_or(false);

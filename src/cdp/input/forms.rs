@@ -280,7 +280,7 @@ async fn navigate_from_page(
 /// download"), whose bytes are in the URL itself (`run_navigation` decodes it). A `blob:` URL is
 /// not honoured: webfold keeps no blob store to read its bytes from. A page with no origin of
 /// its own (no URL, `about:blank`) honours none that is not `data:`.
-pub(super) fn download_attr_honoured(page_url: &str, url: &str) -> bool {
+pub(in crate::cdp) fn download_attr_honoured(page_url: &str, url: &str) -> bool {
     if url
         .get(..5)
         .is_some_and(|p| p.eq_ignore_ascii_case("data:"))

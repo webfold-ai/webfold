@@ -182,6 +182,7 @@ impl Engine {
             history_same: Vec::new(),
             defer: self.defer,
             nav_request: None,
+            notes: Vec::new(),
             last_dispatch_allowed: true,
             world: None,
             pending_scripts: Vec::new(),
@@ -747,7 +748,25 @@ impl Engine {
     pub(crate) fn request_navigation(&mut self, page_id: u64, url: &str, replace: bool) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::Url(url.to_string(), replace));
+            p.notes.push(PageNote::RequestedNavigation(url.to_string(), "scriptInitiated"));
         }
+    }
+
+    pub(crate) fn request_download(&mut self, page_id: u64, url: &str, name: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::Download(url.to_string(), name.to_string()));
+        }
+    }
+
+    /// Record something for the CDP server to announce.
+    pub(crate) fn note(&mut self, page_id: u64, n: PageNote) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.notes.push(n);
+        }
+    }
+
+    pub(crate) fn take_notes(&mut self, page_id: u64) -> Vec<PageNote> {
+        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.notes)).unwrap_or_default()
     }
 
     pub(crate) fn request_history_navigation(&mut self, page_id: u64, delta: i64) {
@@ -3281,6 +3300,7 @@ struct Page {
     /// Per history entry: created by `history.pushState` / a fragment change, so the same document as the entry before.
     history_same: Vec<bool>,
     nav_request: Option<NavRequest>,
+    notes: Vec<PageNote>,
     /// The CDP server's interpreter runs this page's inline `on<event>` attributes.
     defer: bool,
     last_dispatch_allowed: bool,
@@ -3355,6 +3375,21 @@ struct PropertyDescriptor {
 pub(crate) enum NavRequest {
     Url(String, bool),
     History(i64),
+    /// A link with a `download` attribute was activated: the URL and the suggested name.
+    Download(String, String),
+}
+
+/// Something a page did that the CDP server announces as a `Page.*` event.
+#[derive(Clone, Debug)]
+pub(crate) enum PageNote {
+    /// `Page.navigatedWithinDocument`: the URL and `fragment`/`historyApi`.
+    WithinDocument(String, &'static str),
+    /// `Page.frameRequestedNavigation`: the URL and the reason.
+    RequestedNavigation(String, &'static str),
+    /// `Page.windowOpen`: the URL and the window name.
+    WindowOpen(String, String),
+    /// `Page.fileChooserOpened`: the input element and whether it takes several files.
+    FileChooser(usize, bool),
 }
 
 struct PageEvent {

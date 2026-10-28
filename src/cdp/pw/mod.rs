@@ -1244,6 +1244,7 @@ pub(crate) fn set_input_files_from_paths(engine: &mut Engine, page: u64, el: usi
 /// A link click or script landed on another fragment of the current document: add the history entry and raise `hashchange`.
 pub(crate) fn fragment_navigation(engine: &mut Engine, page: u64, old: &str, new: &str) {
     engine.push_same_document_entry(page, new);
+    engine.note(page, crate::engine::PageNote::WithinDocument(new.to_string(), "fragment"));
     let env = page_env(engine, page);
     let mut it = Interp::new(engine, env);
     let hc = it.make_event("hashchange", false, false, vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))]);

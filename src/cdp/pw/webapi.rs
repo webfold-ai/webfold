@@ -532,6 +532,7 @@ impl Interp<'_> {
                 } else {
                     self.engine.replace_history_entry(page, &url);
                 }
+                self.engine.note(page, crate::engine::PageNote::WithinDocument(url.clone(), "historyApi"));
                 self.env.url = url;
                 let (idx, _) = self.engine.history_position(page);
                 self.set_expando(super::world::Tgt::Window, &format!("__hs:{idx}"), state.clone());
@@ -598,6 +599,7 @@ impl Interp<'_> {
                 self.engine.push_same_document_entry(page, url);
             }
             self.env.url = url.to_string();
+            self.engine.note(page, crate::engine::PageNote::WithinDocument(url.to_string(), "fragment"));
             let ev = self.make_event(
                 "hashchange",
                 false,

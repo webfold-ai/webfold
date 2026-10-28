@@ -894,6 +894,11 @@ async fn run_requested_navigation(session: &mut Session, id: u64) {
         Some(NavRequest::Url(url, _replace)) => {
             let _ = Box::pin(super::super::page::run_navigation(session, &url, None, None)).await;
         }
+        Some(NavRequest::Download(url, name)) => {
+            let base = session_url(session, id).await;
+            let honoured = crate::cdp::input::download_attr_honoured(&base, &url);
+            let _ = Box::pin(super::super::page::run_navigation(session, &url, None, Some(crate::engine::DownloadAttr { honoured, name }))).await;
+        }
         Some(NavRequest::History(delta)) => {
             let (idx, len) = session.engine.lock().await.history_position(id);
             let target = idx as i64 + delta;

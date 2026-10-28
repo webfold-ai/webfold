@@ -504,6 +504,36 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             }),
         );
     }
+    let notes = session.engine.lock().await.take_notes(id);
+    for note in notes {
+        use crate::engine::PageNote;
+        match note {
+            PageNote::WithinDocument(u, kind) => session.emit_event(
+                "Page.navigatedWithinDocument",
+                json!({"frameId": id.to_string(), "url": u, "navigationType": kind}),
+            ),
+            PageNote::RequestedNavigation(u, reason) => session.emit_event(
+                "Page.frameRequestedNavigation",
+                json!({"frameId": id.to_string(), "reason": reason, "url": u, "disposition": "currentTab"}),
+            ),
+            PageNote::WindowOpen(u, name) => {
+                session.emit_event(
+                    "Page.windowOpen",
+                    json!({"url": u, "windowName": name, "windowFeatures": [], "userGesture": false}),
+                );
+                session.pending_opens.push(u);
+            }
+            PageNote::FileChooser(el, multiple) => {
+                if session.page_state(id).intercept_file_chooser {
+                    let node = session.nodes.id_for(id, NodeRef::Element(el));
+                    session.emit_event(
+                        "Page.fileChooserOpened",
+                        json!({"frameId": id.to_string(), "mode": if multiple { "selectMultiple" } else { "selectSingle" }, "backendNodeId": node}),
+                    );
+                }
+            }
+        }
+    }
     for (ty, args) in session.engine.lock().await.take_console_calls(id) {
         let args: Vec<Value> = args
             .iter()

@@ -12,7 +12,7 @@ use crate::dom::Document;
 mod forms;
 mod keyboard;
 
-pub(super) use forms::{ancestors_or_self, click_default_action, implicit_submit, resolve_url};
+pub(super) use forms::{ancestors_or_self, click_default_action, download_attr_honoured, implicit_submit, resolve_url};
 pub(super) use keyboard::{
     input_dispatch_key_event, input_insert_text, insert_into, set_control_value,
 };
