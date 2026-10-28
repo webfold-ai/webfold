@@ -328,6 +328,9 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         session.target_id = Some(t);
     }
     session.caller_session = sid.clone();
+    if let Some(s) = sid.as_ref().filter(|s| !s.contains("-x") && !s.starts_with("WFS-tab-")) {
+        session.used_sessions.insert(s.clone());
+    }
     session.via_tab = sid.as_deref().filter(|s| s.starts_with("WFS-tab-")).map(str::to_string);
     // The page the command addresses, for its `Performance` accounting: only a command sent on
     // a page session has one (`session.target_id` is whichever page was addressed last).

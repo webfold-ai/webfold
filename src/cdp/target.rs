@@ -433,6 +433,10 @@ pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
         return Ok(json!({ "sessionId": session_id_for(&tab) }));
     }
     let tid = id.to_string();
+    if session.attached.has(&tid) && !session.used_sessions.contains(&session_id_for(&tid)) {
+        // announced by auto-attach but never addressed: the client adopts that session
+        return Ok(json!({ "sessionId": session_id_for(&tid) }));
+    }
     if session.attached.has(&tid) {
         // another client session on a page that has one (Playwright's `newCDPSession`): a session of its own, which
         // can be detached without detaching the page's

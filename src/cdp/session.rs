@@ -74,6 +74,8 @@ pub(super) struct Session {
     pub(super) caller_session: Option<String>,
     /// Further sessions the client attached to a page that already had one (`Target.attachToTarget` again).
     pub(super) extra_sessions: std::collections::HashSet<String>,
+    /// Page sessions a command has arrived on: an attach announced to a client that never used it is not a second client.
+    pub(super) used_sessions: std::collections::HashSet<String>,
     /// Frame page id → the top-level page whose session announces the frame.
     pub(super) frame_roots: std::collections::HashMap<String, String>,
     /// The command now running is the replay of one that stopped at a dialog.
@@ -363,6 +365,7 @@ impl Session {
             pending_opens: Vec::new(),
             caller_session: None,
             extra_sessions: std::collections::HashSet::new(),
+            used_sessions: std::collections::HashSet::new(),
             frame_roots: std::collections::HashMap::new(),
             replaying: false,
             targets: std::collections::BTreeMap::new(),
