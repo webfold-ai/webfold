@@ -354,6 +354,50 @@ impl Interp<'_> {
         }
     }
 
+    /// An `<img>` got a `src`: request the image as a subresource (so request interception sees it), then raise `load` or
+    /// `error` on the element.
+    pub(super) fn start_image_load(&mut self, el: usize) -> R<()> {
+        let src = self.attr(el, "src").unwrap_or_default();
+        if src.trim().is_empty() || src.starts_with("data:") {
+            return Ok(());
+        }
+        let Ok(req) = self.build_request(&V::str(&src), &V::Undef, "Image") else { return Ok(()) };
+        if !req.url.starts_with("http://") && !req.url.starts_with("https://") {
+            return Ok(());
+        }
+        let promise = self.new_promise();
+        let holder = V::object(vec![("%imgload", V::Num(el as f64))]);
+        let ok = V::Obj(Obj::new(Kind::Bound(holder.clone(), std::rc::Rc::from("ok"))));
+        let err = V::Obj(Obj::new(Kind::Bound(holder, std::rc::Rc::from("err"))));
+        self.promise_then(&promise, ok, err, false);
+        if self.engine.net_intercepts(&req) {
+            let token = self.w().id();
+            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise, is_xhr: false, req, announced: false });
+            return Ok(());
+        }
+        match self.engine.net_fetch(&req) {
+            Ok(f) if f.status < 400 => {
+                let resp = self.make_response(&f);
+                self.resolve_promise(&promise, resp);
+            }
+            _ => {
+                let e = self.make_error("TypeError", "Failed to fetch");
+                self.settle_promise(&promise, e, true);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn image_settled(&mut self, holder: &V, name: &str) -> R<Option<V>> {
+        let Some(V::Num(el)) = holder.own("%imgload") else { return Ok(None) };
+        let el = el as usize;
+        let ev = self.make_event(if name == "ok" { "load" } else { "error" }, false, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        self.set_expando(super::world::Tgt::Element(el), "%img_complete", V::Bool(true));
+        self.dispatch_event_world(super::world::Tgt::Element(el), &ev)?;
+        Ok(Some(V::Undef))
+    }
+
     /// The client's answer to a paused `fetch()`/`XMLHttpRequest`: run, fulfil or fail it.
     pub(super) fn settle_paused_request(&mut self, token: u64, decision: PausedDecision) -> R<bool> {
         let Some(pos) = self.w().paused_reqs.iter().position(|p| p.token == token) else { return Ok(false) };

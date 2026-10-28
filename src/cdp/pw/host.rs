@@ -1426,6 +1426,9 @@ impl Interp<'_> {
                 let s = self.to_str(&v)?;
                 let attr = if key == "htmlFor" { "for" } else { key };
                 self.set_attr(i, attr, Some(s));
+                if key == "src" && tag == "img" {
+                    self.start_image_load(i)?;
+                }
                 Ok(())
             }
             "tabIndex" => {

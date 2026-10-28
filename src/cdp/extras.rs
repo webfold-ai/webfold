@@ -324,7 +324,8 @@ pub(super) fn schema_get_domains() -> R {
     Ok(json!({"domains": domains}))
 }
 
-pub(super) fn target_attach_to_browser_target() -> R {
+pub(super) fn target_attach_to_browser_target(session: &mut Session) -> R {
+    session.browser_attached = true;
     Ok(json!({"sessionId": BROWSER_SESSION}))
 }
 

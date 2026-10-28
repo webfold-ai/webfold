@@ -62,6 +62,8 @@ pub(super) struct Session {
     pub(super) awaits: Vec<PendingAwait>,
     /// The command being handled (method, params), kept so a call that stops at a dialog can run again.
     pub(super) current_call: Option<(String, Value)>,
+    /// `Target.attachToBrowserTarget` was used: browser-scoped events are repeated on its session.
+    pub(super) browser_attached: bool,
     /// Frame page id → the top-level page whose session announces the frame.
     pub(super) frame_roots: std::collections::HashMap<String, String>,
     /// The command now running is the replay of one that stopped at a dialog.
@@ -345,6 +347,7 @@ impl Session {
             defer_await: None,
             awaits: Vec::new(),
             current_call: None,
+            browser_attached: false,
             frame_roots: std::collections::HashMap::new(),
             replaying: false,
             targets: std::collections::BTreeMap::new(),
@@ -399,6 +402,15 @@ impl Session {
             msg.insert("sessionId".to_string(), Value::String(p.to_string()));
         }
         let _ = self.event_tx.send(Value::Object(msg));
+    }
+
+    /// A browser-scoped event: sent on the root connection and, when the client attached to the browser target, on that
+    /// session too.
+    pub(super) fn emit_browser_event(&self, method: &str, params: Value) {
+        self.emit_event_for(None, method, params.clone());
+        if self.browser_attached {
+            self.emit_event_in(Some(super::extras::BROWSER_SESSION), method, params);
+        }
     }
 
     pub(super) fn emit_event(&self, method: &str, params: Value) {

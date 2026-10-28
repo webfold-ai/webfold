@@ -478,8 +478,7 @@ pub(super) async fn finish_download(
     let total = download.expected_bytes.unwrap_or(0);
     let received = download.body.len() as u64;
     if behavior.events {
-        session.emit_event_for(
-            None,
+        session.emit_browser_event(
             "Browser.downloadWillBegin",
             json!({
                 "frameId": frame_id,
@@ -488,8 +487,7 @@ pub(super) async fn finish_download(
                 "suggestedFilename": suggested,
             }),
         );
-        session.emit_event_for(
-            None,
+        session.emit_browser_event(
             "Browser.downloadProgress",
             json!({
                 "guid": guid,
@@ -520,8 +518,7 @@ pub(super) async fn finish_download(
                 2 => "canceled",
                 _ => "inProgress",
             };
-        session.emit_event_for(
-            None,
+        session.emit_browser_event(
             "Browser.downloadProgress",
             json!({
                 "guid": guid,

@@ -293,7 +293,7 @@ async fn dispatch_inner(
         "Browser.getBrowserCommandLine" => extras::browser_get_command_line(),
         "Browser.setPermission" => extras::browser_set_permission(session, &params).await,
         "Schema.getDomains" => extras::schema_get_domains(),
-        "Target.attachToBrowserTarget" => extras::target_attach_to_browser_target(),
+        "Target.attachToBrowserTarget" => extras::target_attach_to_browser_target(session),
         "Input.synthesizeScrollGesture" => extras::input_synthesize_scroll_gesture(session, &params).await,
         "DOMStorage.getDOMStorageItems" => extras::dom_storage_get_items(session, &params).await,
         "DOMStorage.setDOMStorageItem" => extras::dom_storage_set_item(session, &params).await,

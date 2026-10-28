@@ -95,6 +95,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "CSS",
     "CSSStyleSheet",
     "DataTransfer",
+    "Image",
+    "Option",
     "FileReader",
     "AbortSignal",
     "encodeURI",
@@ -118,6 +120,7 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "ok", "err",
     "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
     "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
@@ -621,6 +624,31 @@ impl Interp<'_> {
             "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
             "CSSStyleSheet" => self.construct_stylesheet(&args),
             "DataTransfer" => Ok(self.construct_data_transfer()),
+            "Image" => {
+                let el = self.create_element_node("img");
+                if let Some(Host::Element(i)) = el.host_kind() {
+                    for (k, a) in ["width", "height"].iter().zip(args.iter()) {
+                        let n = self.to_num(a)?;
+                        self.set_attr(i, k, Some(num_to_string(n)));
+                    }
+                }
+                Ok(el)
+            }
+            "Option" => {
+                let el = self.create_element_node("option");
+                if let Some(Host::Element(i)) = el.host_kind() {
+                    let text = match args.first() { Some(t) if !matches!(t, V::Undef) => self.to_str(t)?, _ => String::new() };
+                    self.element_set(i, "textContent", V::str(&text))?;
+                    if let Some(v) = args.get(1).filter(|v| !matches!(v, V::Undef)) {
+                        let v = self.to_str(v)?;
+                        self.set_attr(i, "value", Some(v));
+                    }
+                    if args.get(2).is_some_and(V::truthy) {
+                        self.set_attr(i, "selected", Some(String::new()));
+                    }
+                }
+                Ok(el)
+            }
             "FileReader" => Ok(self.construct_file_reader()),
             "Headers" => {
                 let pairs = self.headers_from_init(&arg(&args, 0))?;
@@ -1086,6 +1114,7 @@ impl Interp<'_> {
                     K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
                     K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
                     K::Plain if this.own("%dtitems").is_some() || this.own("%dt").is_some() => self.data_transfer_method(this, name, args),
+                    K::Plain if this.own("%imgload").is_some() => self.image_settled(this, name),
                     K::Plain if this.own("%fr").is_some() => self.file_reader_method(this, name, args),
                     K::Plain if this.own("%caches").is_some() || this.own("%cache").is_some() => self.cache_method(this, name, args),
                     K::Plain if this.own("%clip").is_some() => self.clipboard_method(this, name, args),
