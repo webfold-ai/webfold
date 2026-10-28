@@ -10,7 +10,7 @@ rust-version.workspace = true
 
 [dependencies]
 computer-rfb = { path = "../computer-rfb" }
-x11rb = { version = "0.13", features = ["xtest", "damage", "shm"] }
+x11rb = { version = "0.13", features = ["xtest", "damage", "shm", "randr"] }
 getrandom = "0.3"
 rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "event"] }
 

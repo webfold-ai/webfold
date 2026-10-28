@@ -5,10 +5,13 @@ use crate::enforcement::{EnforcementReport, HardeningRefusal};
 use crate::ids::ComputerId;
 use crate::seccomp::SeccompPolicy;
 use crate::usage::{InstanceFault, ResourceUsage};
+use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
+use input_gate::TouchSink;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Most arguments a workload may be given.
@@ -194,6 +197,16 @@ pub struct ComputerSpec {
     /// Give the Computer a private accessibility (AT-SPI2) bus. Honoured by the `a11y` wrapper
     /// backend (`a11y::A11yBackend`); other backends ignore it.
     pub a11y: bool,
+    /// What kind of device this is. Only the backend registered for the kind can create it.
+    pub kind: DeviceKind,
+    /// The device preset (`pixel-6`, ...) for a mobile kind; `None` for a desktop. The preset
+    /// fixes the screen; a caller never supplies a program or arguments for a mobile Computer.
+    pub profile: Option<String>,
+    /// Settings beyond the fields above, applied on top of the defaults and of this spec's own
+    /// size, timeouts and cgroup limits (see [`crate::ComputerSettings::for_spec`]). Create-only
+    /// fields (the screen's allocation, which hardening fields are `adjustable`) can only be set
+    /// here.
+    pub settings: crate::settings::SettingsPatch,
     /// The window manager (default none). Honoured by `wm::WmBackend`.
     pub window_manager: WindowManager,
 }
@@ -209,6 +222,9 @@ impl Default for ComputerSpec {
             max_takeover: Duration::from_secs(30 * 60),
             hardening: Hardening::default(),
             a11y: false,
+            kind: DeviceKind::Desktop,
+            profile: None,
+            settings: crate::settings::SettingsPatch::default(),
             window_manager: WindowManager::None,
         }
     }
@@ -218,8 +234,8 @@ impl ComputerSpec {
     /// Bounds-checks a request.
     pub fn validate(&self) -> Result<(), BackendError> {
         let bad = |m: &str| Err(BackendError::Invalid(m.to_string()));
-        if !(320..=4096).contains(&self.width) || !(200..=4096).contains(&self.height) {
-            return bad("screen size must be between 320x200 and 4096x4096");
+        if !(160..=4096).contains(&self.width) || !(160..=4096).contains(&self.height) {
+            return bad("screen size must be between 160x160 and 4096x4096");
         }
         if self.max_lifetime.is_zero() || self.max_lifetime > Duration::from_secs(24 * 3600) {
             return bad("max_lifetime must be between 1 ms and 24 h");
@@ -230,6 +246,16 @@ impl ComputerSpec {
         {
             return bad("timeouts must be positive");
         }
+        match (self.kind.is_mobile(), &self.profile) {
+            (false, Some(_)) => return bad("a desktop has no device profile"),
+            (true, None) => return bad("a mobile Computer needs a device profile"),
+            (true, Some(p)) if computer_mobile_core::profile(p).is_none() => {
+                return bad("unknown device profile")
+            }
+            _ => {}
+        }
+        crate::settings::ComputerSettings::for_spec(self)
+            .map_err(|e| BackendError::Invalid(format!("settings: {e}")))?;
         Ok(())
     }
 }
@@ -363,6 +389,30 @@ pub enum LandlockStatus {
     },
 }
 
+/// What the screen of a Computer is set to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Geometry {
+    /// Width in pixels.
+    pub width: u16,
+    /// Height in pixels.
+    pub height: u16,
+    /// Refresh rate in hertz.
+    pub refresh_hz: u16,
+    /// Resolution in dots per inch (physical size, `Xft.dpi`, the scale of workloads started later).
+    pub dpi: u16,
+}
+
+/// Changes the screen of a running Computer. Obtained from [`Instance::display_control`] and
+/// usable without access to the instance, so a resize never waits for (or holds) the Computer's
+/// lock.
+pub trait DisplayControl: Send + Sync {
+    /// Sets the screen. Either all of it is applied or the old geometry is still in force.
+    fn set_geometry(&self, g: Geometry) -> Result<(), BackendError>;
+
+    /// The screen as the display reports it now.
+    fn geometry(&self) -> Result<Geometry, BackendError>;
+}
+
 /// See [`Instance::terminator`].
 pub type Terminator = std::sync::Arc<dyn Fn() + Send + Sync>;
 
@@ -378,6 +428,7 @@ pub trait Instance: Send {
     fn input_sink(&self) -> Result<Box<dyn InputSink>, BackendError>;
 
     /// X11 address and cookie, when the backend is X11-based (for in-process agent actuators).
+    /// `None` for a mobile device.
     fn x11_addr(&self) -> Option<DisplayAddr>;
 
     /// The uid and gid the Computer's processes run as, when it has a private one.
@@ -385,9 +436,53 @@ pub trait Instance: Send {
         None
     }
 
+    /// A handle that changes the screen at run time, when the backend can (the local backend can;
+    /// a backend that cannot says so with `None` and every display setting is refused as
+    /// unsupported).
+    fn display_control(&self) -> Option<std::sync::Arc<dyn DisplayControl>> {
+        None
+    }
+
+    /// Changes the cgroup limits of the Computer while it runs. The default refuses: a backend
+    /// without cgroup limits in force cannot honour a new limit and must not pretend to.
+    fn apply_cgroup_limits(
+        &mut self,
+        _limits: &crate::cgroup::CgroupLimits,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::Failed(
+            "no cgroup limits are in force for this Computer".into(),
+        ))
+    }
+
+    /// The resolution workloads started from now on should assume (their scale environment).
+    fn set_workload_dpi(&mut self, _dpi: u16) {}
+
     /// Address of the Computer's private accessibility bus (`unix:path=…`), when it has one.
     fn a11y_address(&self) -> Option<String> {
         None
+    }
+
+    /// A new touch injector for a touch device, or `None` for a desktop. A Computer that has one
+    /// routes every human and agent touch through it under the takeover fence, and never calls
+    /// [`Instance::input_sink`].
+    fn touch_sink(&self) -> Result<Option<Box<dyn TouchSink>>, BackendError> {
+        Ok(None)
+    }
+
+    /// The control plane of a mobile device (rotate, install, open URL, clear state, network).
+    fn device_ctl(&self) -> Option<Arc<dyn DeviceCtl>> {
+        None
+    }
+
+    /// The UI-tree reader of a mobile device.
+    fn perception(&self) -> Option<Arc<dyn UiTreeSource>> {
+        None
+    }
+
+    /// True when the device is itself a VM guest (an Android emulator under KVM inside a container
+    /// reports `tier: "container"` with `vm_guest: true`).
+    fn vm_guest(&self) -> bool {
+        false
     }
 
     /// Starts a workload inside the Computer.
@@ -472,6 +567,18 @@ pub trait ComputerBackend: Send + Sync + 'static {
         id: &ComputerId,
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError>;
+
+    /// Creates a desktop for the warm pool. Same contract as [`ComputerBackend::create`]; the
+    /// separate entry lets a backend refuse to build a pool member the expensive way. The micro-VM
+    /// backend, for one, only ever restores a pool member from a snapshot: a booted guest left
+    /// idle is exactly what its pool does not do. The default is `create`.
+    fn create_pooled(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        self.create(id, spec)
+    }
 }
 
 #[cfg(test)]

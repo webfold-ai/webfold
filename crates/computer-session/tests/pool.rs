@@ -125,6 +125,7 @@ struct World {
     all: Mutex<Vec<Arc<St>>>,
     fail: AtomicBool,
     exec_fails: Arc<AtomicBool>,
+    pooled: AtomicUsize,
     delay: Mutex<Duration>,
     pool_ok: bool,
 }
@@ -139,6 +140,7 @@ impl World {
             all: Mutex::new(Vec::new()),
             fail: AtomicBool::new(false),
             exec_fails: Arc::new(AtomicBool::new(false)),
+            pooled: AtomicUsize::new(0),
             delay: Mutex::new(Duration::ZERO),
             pool_ok,
         })
@@ -164,6 +166,14 @@ impl ComputerBackend for World {
     }
     fn supports_pool(&self) -> bool {
         self.pool_ok
+    }
+    fn create_pooled(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, BackendError> {
+        self.pooled.fetch_add(1, Ordering::SeqCst);
+        self.create(id, spec)
     }
     fn create(
         &self,
@@ -907,4 +917,69 @@ fn the_origin_record_is_dropped_when_a_computer_times_out() {
         r.mgr.pool_origin(c.id()).is_none(),
         "swept with the Computer"
     );
+}
+
+// ---- the cold path: audit open and desktop start overlap ---------------------------------------
+
+struct SlowAudit(Duration);
+impl AuditFactory for SlowAudit {
+    fn open(&self, _: &ComputerId, _: &TenantId) -> Result<Box<dyn AuditHook>, String> {
+        std::thread::sleep(self.0);
+        Ok(Box::new(Hook { events: Vec::new() }))
+    }
+}
+
+#[test]
+fn a_cold_create_costs_the_longer_of_audit_and_desktop_not_their_sum() {
+    let world = World::new();
+    *world.delay.lock().unwrap() = Duration::from_millis(150);
+    let mgr = ComputerManager::new(world.clone(), big())
+        .with_audit(Arc::new(SlowAudit(Duration::from_millis(150))));
+    let t = Instant::now();
+    let c = mgr.create(&tenant("acme"), &class_spec(), None).unwrap();
+    let took = t.elapsed();
+    assert!(
+        took >= Duration::from_millis(150) && took < Duration::from_millis(280),
+        "overlapped, not sequential: {took:?}"
+    );
+    assert!(!c.is_closed());
+}
+
+#[test]
+fn a_cold_create_whose_audit_cannot_open_destroys_the_desktop_it_started() {
+    let world = World::new();
+    let audit = Arc::new(Factory::default());
+    audit.fail_next.store(true, Ordering::SeqCst);
+    let mgr = ComputerManager::new(world.clone(), big()).with_audit(audit.clone());
+    let e = mgr.create(&tenant("acme"), &class_spec(), None);
+    assert!(matches!(
+        e,
+        Err(ManagerError::Computer(ComputerError::Audit(_)))
+    ));
+    assert_eq!(world.made().len(), 1, "the desktop was started meanwhile");
+    assert_eq!(
+        world.existing(),
+        0,
+        "and destroyed again: no Computer, no desktop"
+    );
+    assert_eq!(mgr.live(), 0);
+    // And the slot came back.
+    assert!(mgr.create(&tenant("acme"), &class_spec(), None).is_ok());
+}
+
+#[test]
+fn pool_members_are_made_through_the_pooled_entry_and_requests_are_not() {
+    let r = rig(2);
+    assert_eq!(r.world.pooled.load(Ordering::SeqCst), 2);
+    let mut other = class_spec();
+    other.width = 801;
+    let _ = r.mgr.create(&tenant("acme"), &other, None).unwrap();
+    assert_eq!(
+        r.world.pooled.load(Ordering::SeqCst),
+        2,
+        "a cold create is not a pool member"
+    );
+    let _ = r.mgr.create(&tenant("acme"), &class_spec(), None).unwrap();
+    r.mgr.pool_maintain();
+    assert_eq!(r.world.pooled.load(Ordering::SeqCst), 3, "the refill is");
 }

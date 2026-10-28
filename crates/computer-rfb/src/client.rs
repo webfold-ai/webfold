@@ -25,6 +25,10 @@ pub struct RfbClient<S> {
     z: Decompress,
     /// Rectangles of the most recent update.
     pub last_rects: Vec<(Rect, i32)>,
+    /// Every ExtendedDesktopSize received so far: `(reason, status, width, height)`.
+    pub size_events: Vec<(u16, u16, u16, u16)>,
+    /// How many EndOfContinuousUpdates messages have arrived.
+    pub end_of_continuous: u32,
 }
 
 async fn rd<S: AsyncRead + Unpin>(s: &mut S, n: usize) -> Result<Vec<u8>, RfbError> {
@@ -87,6 +91,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RfbClient<S> {
             fb: vec![0; usize::from(width) * usize::from(height) * 4],
             z: Decompress::new(true),
             last_rects: Vec::new(),
+            size_events: Vec::new(),
+            end_of_continuous: 0,
         })
     }
 
@@ -152,6 +158,58 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RfbClient<S> {
         Ok(())
     }
 
+    /// Sends SetDesktopSize with one screen of the given size.
+    pub async fn set_desktop_size(&mut self, w: u16, h: u16) -> Result<(), RfbError> {
+        self.set_desktop_size_layout(w, h, &[(1, 0, 0, w, h)]).await
+    }
+
+    /// Sends SetDesktopSize with an arbitrary layout of `(id, x, y, w, h)` screens.
+    pub async fn set_desktop_size_layout(
+        &mut self,
+        w: u16,
+        h: u16,
+        screens: &[(u32, u16, u16, u16, u16)],
+    ) -> Result<(), RfbError> {
+        let mut m = vec![251, 0];
+        m.extend(w.to_be_bytes());
+        m.extend(h.to_be_bytes());
+        m.push(screens.len() as u8);
+        m.push(0);
+        for (id, x, y, sw, sh) in screens {
+            m.extend(id.to_be_bytes());
+            for v in [x, y, sw, sh] {
+                m.extend(v.to_be_bytes());
+            }
+            m.extend(0u32.to_be_bytes());
+        }
+        self.s.write_all(&m).await?;
+        Ok(())
+    }
+
+    /// Sends EnableContinuousUpdates.
+    pub async fn enable_continuous(&mut self, enable: bool, r: Rect) -> Result<(), RfbError> {
+        let mut m = vec![150, u8::from(enable)];
+        for v in [r.x, r.y, r.w, r.h] {
+            m.extend(v.to_be_bytes());
+        }
+        self.s.write_all(&m).await?;
+        Ok(())
+    }
+
+    /// Sends the extension's ViewRequest.
+    pub async fn view_request(&mut self, v: &crate::ViewSpec) -> Result<(), RfbError> {
+        self.s
+            .write_all(&crate::ext::encode_view_request(v))
+            .await?;
+        Ok(())
+    }
+
+    /// Sends the extension's Pointer message.
+    pub async fn touch(&mut self, ev: &crate::TouchEvent) -> Result<(), RfbError> {
+        self.s.write_all(&crate::ext::encode_pointer(ev)).await?;
+        Ok(())
+    }
+
     /// Writes raw bytes (for hostile-input tests).
     pub async fn send_raw(&mut self, bytes: &[u8]) -> Result<(), RfbError> {
         self.s.write_all(bytes).await?;
@@ -165,7 +223,14 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RfbClient<S> {
 
     /// Reads one server message, which must be a FramebufferUpdate, and applies it to `fb`.
     pub async fn read_update(&mut self) -> Result<Vec<Rect>, RfbError> {
-        let head = rd(&mut self.s, 4).await?;
+        let mut first = rd(&mut self.s, 1).await?;
+        while first[0] == 150 {
+            // EndOfContinuousUpdates: a standalone message.
+            self.end_of_continuous += 1;
+            first = rd(&mut self.s, 1).await?;
+        }
+        let mut head = first;
+        head.extend(rd(&mut self.s, 3).await?);
         if head[0] != 0 {
             return Err(RfbError::Protocol(format!(
                 "unexpected server message {}",
@@ -185,6 +250,27 @@ impl<S: AsyncRead + AsyncWrite + Unpin> RfbClient<S> {
             };
             let enc = i32::from_be_bytes([h[8], h[9], h[10], h[11]]);
             self.last_rects.push((r, enc));
+            if enc == -308 {
+                // ExtendedDesktopSize: x is the reason, y the status.
+                let n = rd(&mut self.s, 4).await?[0] as usize;
+                if n > 16 {
+                    return Err(RfbError::Protocol("too many screens".into()));
+                }
+                let _screens = rd(&mut self.s, 16 * n).await?;
+                self.size_events.push((r.x, r.y, r.w, r.h));
+                if r.w != self.width || r.h != self.height {
+                    self.width = r.w;
+                    self.height = r.h;
+                    self.fb = vec![0; usize::from(r.w) * usize::from(r.h) * 4];
+                }
+                rects.push(Rect {
+                    x: 0,
+                    y: 0,
+                    w: r.w,
+                    h: r.h,
+                });
+                continue;
+            }
             if enc == -223 {
                 self.width = r.w;
                 self.height = r.h;

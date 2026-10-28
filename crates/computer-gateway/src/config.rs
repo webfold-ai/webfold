@@ -266,6 +266,12 @@ pub struct GatewayConfig {
     pub workloads: HashMap<String, WorkloadPreset>,
     /// Frames per second ceiling for each stream.
     pub max_fps: u32,
+    /// Settings every new Computer starts with, beneath what its creator asks for: the JSON form of
+    /// `PATCH …/settings` plus the create-only `display.max_width`, `display.max_height` and
+    /// `adjustable` (see `docs/computers/settings.md`). Checked when the configuration loads.
+    pub computer_defaults: Option<serde_json::Value>,
+    /// Headless exec (the WASM tier): off unless `[exec] enabled` is set.
+    pub exec: Option<crate::exec::ExecSection>,
 }
 
 impl Default for Bucket {
@@ -322,6 +328,8 @@ impl Default for GatewayConfig {
             landlock: "best_effort".into(),
             workloads: HashMap::new(),
             max_fps: 30,
+            computer_defaults: None,
+            exec: None,
             audit: None,
             warm_pool: None,
             backend: crate::backends::BackendKind::default(),
@@ -519,6 +527,10 @@ impl GatewayConfig {
             }
         }
         crate::backends::validate(self)?;
+        if let Some(d) = &self.computer_defaults {
+            crate::settings::spec_settings(self, Some(d))
+                .map_err(|e| format!("config: computer_defaults: {e}"))?;
+        }
         Ok(())
     }
 

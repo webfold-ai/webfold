@@ -25,7 +25,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::response::Response;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::Router;
 use computer_session::{
     Computer, ComputerError, ComputerId, ComputerManager, ComputerSpec, Hardening, LandlockMode,
@@ -58,6 +58,10 @@ pub struct AppState {
     pub metrics: GatewayMetrics,
     /// Push notification of revocations to open streams.
     pub revocations: Revocations,
+    /// Live settings, tuning and viewers of the Computers that have streams.
+    pub live: crate::settings::Live,
+    /// The headless exec service, when `[exec]` is enabled (set once at start).
+    pub exec: std::sync::OnceLock<Arc<crate::exec::ExecService>>,
 }
 
 impl AppState {
@@ -74,6 +78,8 @@ impl AppState {
             streams,
             metrics: GatewayMetrics::default(),
             revocations: Revocations::default(),
+            live: crate::settings::Live::default(),
+            exec: std::sync::OnceLock::new(),
             cfg,
             mgr,
         })
@@ -101,7 +107,25 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/computers/{id}/suspend", post(suspend))
         .route("/v1/computers/{id}/unsuspend", post(unsuspend))
         .route("/v1/computers/{id}/audit", get(audit))
+        .route("/v1/computers/{id}/tree", get(crate::mobile::tree))
+        .route("/v1/computers/{id}/display", patch(crate::mobile::display))
         .route("/v1/computers/{id}/stream", get(stream::handler))
+        .route(
+            "/v1/computers/{id}/settings",
+            get(crate::settings::get_settings).patch(crate::settings::patch_settings),
+        )
+        .route("/v1/settings/schema", get(crate::settings::schema))
+        .route(
+            "/v1/computers/{id}/viewers",
+            get(crate::viewport::list_viewers),
+        )
+        .route(
+            "/v1/computers/{id}/viewers/{viewer}",
+            axum::routing::patch(crate::viewport::patch_viewer),
+        )
+        .route("/v1/exec", post(crate::exec::submit))
+        .route("/v1/exec/{id}/events", get(crate::exec::events))
+        .route("/v1/exec/{id}/cancel", post(crate::exec::cancel))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
         .layer(axum::middleware::map_response(harden_headers))
         .with_state(state)
@@ -127,7 +151,7 @@ async fn harden_headers(mut r: Response) -> Response {
 
 // ---- responses -------------------------------------------------------------------------------
 
-fn respond(status: StatusCode, body: &Value) -> Response {
+pub(crate) fn respond(status: StatusCode, body: &Value) -> Response {
     let bytes = serde_json::to_vec(body).unwrap_or_else(|_| b"{}".to_vec());
     let mut r = Response::new(Body::from(bytes));
     *r.status_mut() = status;
@@ -220,7 +244,7 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
     state.mgr.get(&ctx.tenant, &id).map_err(|_| not_found())
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     // Exactly one credential: two Authorization headers are an ambiguity attack, not a request.
     let mut all = headers.get_all(header::AUTHORIZATION).iter();
     let (Some(first), None) = (all.next(), all.next()) else {
@@ -236,7 +260,7 @@ pub(crate) fn unauthorized(state: &AppState) -> Response {
     err(StatusCode::UNAUTHORIZED, "unauthorized")
 }
 
-fn authn(
+pub(crate) fn authn(
     state: &AppState,
     c: &Computer,
     headers: &HeaderMap,
@@ -247,7 +271,7 @@ fn authn(
         .map_err(|_| unauthorized(state))
 }
 
-async fn read_json<T: for<'de> Deserialize<'de> + Default>(
+pub(crate) async fn read_json<T: for<'de> Deserialize<'de> + Default>(
     state: &AppState,
     body: Body,
 ) -> Result<T, Response> {
@@ -281,6 +305,8 @@ fn status_json(c: &Computer) -> Value {
         "holder": s.holder,
         "closed": s.closed,
         "size": { "width": s.size.0, "height": s.size.1 },
+        "kind": s.kind.as_str(),
+        "profile": s.profile,
         "remaining_ms": s.remaining_ms,
         "workloads": s.workloads.iter().map(|w| json!({
             "id": w.id.0, "running": w.running, "exit_code": w.exit_code
@@ -291,6 +317,7 @@ fn status_json(c: &Computer) -> Value {
             "network_isolated": s.hardening.network_isolated,
             "pid_isolated": s.hardening.pid_isolated,
         },
+        "vm_guest": s.vm_guest,
         "enforcement": s.enforcement.to_json(),
         "hardening": {
             "no_new_privs": s.hardening.no_new_privs,
@@ -412,19 +439,30 @@ struct CreateBody {
     workload: Option<String>,
     max_lifetime_secs: Option<u64>,
     idle_timeout_secs: Option<u64>,
+    /// `desktop` (default), `android`. `ios` is not built.
+    kind: Option<String>,
+    /// The device preset of a mobile Computer (`pixel-6`, ...). Fixes the screen.
+    profile: Option<String>,
+    /// Settings beyond the above: the JSON form of `PATCH …/settings` plus the create-only fields.
+    settings: Option<Value>,
+    /// Create-time hardening request: `landlock`, `seccomp`, `seccomp_profile`, `cgroup`.
+    hardening: Option<Value>,
 }
 
-/// The spec a create request starts from; also the warm pool's class.
-pub fn default_spec(cfg: &GatewayConfig) -> ComputerSpec {
-    ComputerSpec {
+/// The spec a create request starts from; also the warm pool's class. It carries the gateway's own
+/// settings (the same patch a create with no `settings` gets), so such a create has exactly the
+/// pool's class and can be served from the pool.
+pub fn default_spec(cfg: &GatewayConfig) -> Result<ComputerSpec, computer_session::SettingsError> {
+    Ok(ComputerSpec {
         hardening: Hardening {
             landlock: landlock_mode(&cfg.landlock),
             seccomp: cfg.hardening.seccomp_policy(),
             cgroup: cfg.hardening.cgroup_policy(),
             ..Hardening::default()
         },
+        settings: crate::settings::spec_settings(cfg, None)?,
         ..ComputerSpec::default()
-    }
+    })
 }
 
 fn landlock_mode(s: &str) -> LandlockMode {
@@ -456,7 +494,29 @@ async fn create(
         Ok(b) => b,
         Err(r) => return r,
     };
-    let mut spec = default_spec(&state.cfg);
+    let mut spec = match default_spec(&state.cfg) {
+        Ok(s) => s,
+        Err(e) => return crate::settings::settings_error(&e),
+    };
+    match crate::mobile::apply_kind(&mut spec, body.kind.as_deref(), body.profile.as_deref()) {
+        Ok(()) => {}
+        Err(code) => return err(StatusCode::BAD_REQUEST, code),
+    }
+    match crate::settings::spec_settings(&state.cfg, body.settings.as_ref()) {
+        Ok(p) => spec.settings = p,
+        Err(e) => return crate::settings::settings_error(&e),
+    }
+    if let Err(e) =
+        crate::settings::hardening_request(&state.cfg, body.hardening.as_ref(), &mut spec.hardening)
+    {
+        return crate::settings::settings_error(&e);
+    }
+    if spec.kind.is_mobile()
+        && (body.width.is_some() || body.height.is_some() || body.workload.is_some())
+    {
+        // The preset fixes the screen, and a mobile Computer runs APKs by digest, not programs.
+        return err(StatusCode::BAD_REQUEST, "invalid_spec");
+    }
     if let Some(w) = body.width {
         spec.width = w;
     }
@@ -468,6 +528,9 @@ async fn create(
     }
     if let Some(s) = body.idle_timeout_secs {
         spec.idle_timeout = Duration::from_secs(s);
+    }
+    if let Err(e) = computer_session::ComputerSettings::for_spec(&spec) {
+        return crate::settings::settings_error(&e);
     }
     let preset = match body.workload.as_deref() {
         None => None,
@@ -551,6 +614,7 @@ async fn destroy(
         Ok(Ok(())) => {
             // The Computer is closed (and its audit sealed): end its streams now.
             state.revocations.notify(&cid_text);
+            state.live.forget(&cid_text);
             state
                 .metrics
                 .computers_destroyed

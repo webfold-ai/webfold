@@ -56,9 +56,14 @@ Status labels used below, for every control:
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
 | `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
+| `computer-rfb`, `computer-x11` (settings and viewports) | RandR resize, per-viewer views (crop, scale, fit, turn), ExtendedDesktopSize/SetDesktopSize, touch via a private extension; see [settings.md](settings.md) | none (`forbid`) |
 | `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
 | `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
+| `input-gate` | the `InputGate` seam (moved from `x11-action`, re-exported), multi-touch `TouchFrame`/`TouchSink`, and `TouchFence`, which cancels a gesture when its grant ends; no dependencies | none (`forbid`) |
+| `computer-mobile-core`, `mobile-perception`, `mobile-action`, `mobile-tools` | mobile Computers: kinds and device profiles, typed device operations and key table, a bounded uiautomator parser, gestures, and the agent's tools. See [mobile.md](mobile.md) | none (`forbid`) |
+| `computer-adb`, `computer-scrcpy` | a typed adb command vocabulary with a strict fake server, and scrcpy 3.3 control and video pieces with a fake server; no shell string from callers | none (`forbid`) |
+| `computer-android` | `AndroidBackend` over a device driver: a simulated phone for tests, an adb driver for real devices (tested against fake servers only) | none (`forbid`) |
 
 ## Wire protocol
 
@@ -110,6 +115,13 @@ moment up to `burst` = 3 updates go out back to back), woken by XDamage when the
 See [latency-pixels.md](latency-pixels.md). `ClientCutText` is read and dropped (at most 64 KiB, otherwise the stream ends); the server
 never sends clipboard data. Unknown message types, more than 128 encodings, extended-clipboard
 lengths and oversized fields end the stream.
+
+## Settings and viewports
+
+Every setting of a Computer (display, viewport, stream, input, limits) is named, ranged and scoped in
+[settings.md](settings.md). It can be given at creation or changed at runtime with
+`PATCH /v1/computers/{id}/settings`; a change never loosens a hardening setting unless the Computer was
+created with that key `adjustable`, and every change and refusal is audited.
 
 ## Scopes and who may do what
 
@@ -219,7 +231,7 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
 | 22b | `best_effort` quietly runs unconfined, or a `required` Computer half-starts | `required` refuses **before** any process, directory or socket exists (typed `HardeningRefusal`, `BackendError::HardeningRefused`, `ManagerError::HardeningRefused`); `best_effort` lists every gap in `enforcement.not_enforced` with a stable code, logs one `warn` line (`enforcement=landlock=unavailable ...`) and counts it in `computer_hardening_*` metrics; nothing is claimed that was not applied | enforced+tested (no leaked process, session directory or cgroup after a refusal; an unconfined workload really sees the host while the report says so). **The HTTP status JSON, the `/metrics` text and the HTTP status code for a refusal are not wired in `computer-gateway` yet** (library surface done: `Status.enforcement.to_json()`, `render_hardening_metrics()`; see `OPERATIONS.md`) |
 | 23 | workload gains privilege | `no_new_privs` | enforced+tested |
 | 24 | workload exhausts CPU/memory/files/processes | rlimits CPU, AS, NOFILE, NPROC, FSIZE, CORE; **cgroup per Computer** (`memory.max`, `pids.max`, `cpu.max`; v1 memory/pids/cpu on hybrid hosts) when the host delegates cgroups, read back from the kernel and reported; no disk quota | CPU kill and the values: enforced+tested. cgroup v1 (this host): enforced+tested with real fork bomb (peak 46-47 of 48 against 400 children without the cgroup), memory hog (OOM-killed at 128 MiB, completes without), cpu 25% (measured 25%), placement of every process. NPROC is per uid and root ignores it, so under a root gateway **the pids cgroup is the only per-Computer process bound**. **cgroup v2: tested only against a scripted kernel** (this host binds memory/pids/cpu to v1; its v2 hierarchy offers only `hugetlb`). No disk quota: documented-only |
-| 24a | workload uses kernel attack surface or pivots (ptrace, mount, bpf, perf_event_open, userfaultfd, io_uring, keyrings, open_by_handle_at, unshare/setns, namespace `clone`, packet/vsock/alg sockets, module loading, kexec, clock changes, personality, pidfd_getfd) | seccomp-bpf, default-allow with `EPERM`, from the `hosting-core` baseline (a verbatim copy, digest-pinned and byte-compared to upstream when present) plus `pidfd_getfd`, `process_madvise`, `personality` (non-default); `clone3` answers `ENOSYS` so libc falls back to filterable `clone`; x32 numbers refused, 32-bit entry killed; installed after Landlock on Xvfb and every workload; compared on 32 bits so register garbage cannot dodge a rule | enforced+tested against the **real kernel**: 64 denied syscalls answered by the filter (66 strict), threads, fork+exec and TCP/unix sockets still work, a root workload cannot `mount` or `unshare`, a real `int 0x80` ends with SIGSYS, Xvfb runs under both profiles. **Denylist, not allowlist** (recorded decision, see `seccomp.rs`): every syscall not listed is available. The `desktop` profile (default) allows write+execute mappings and `memfd_create`, so **fileless execution works** (pinned by a test); `strict` does not |
+| 24a | workload uses kernel attack surface or pivots (ptrace, mount, bpf, perf_event_open, userfaultfd, io_uring, keyrings, open_by_handle_at, unshare/setns, namespace `clone`, packet/vsock/alg sockets, module loading, kexec, clock changes, personality, pidfd_getfd) | seccomp-bpf, default-allow with `EPERM`, from `seccomp_policy.rs` (this repository's own list, written from the syscall names and the threat model) plus `pidfd_getfd`, `process_madvise`, `personality` (non-default); `clone3` answers `ENOSYS` so libc falls back to filterable `clone`; x32 numbers refused, 32-bit entry killed; installed after Landlock on Xvfb and every workload; compared on 32 bits so register garbage cannot dodge a rule | enforced+tested against the **real kernel**: 64 denied syscalls answered by the filter (66 strict), threads, fork+exec and TCP/unix sockets still work, a root workload cannot `mount` or `unshare`, a real `int 0x80` ends with SIGSYS, Xvfb runs under both profiles. **Denylist, not allowlist** (recorded decision, see `seccomp.rs`): every syscall not listed is available. The `desktop` profile (default) allows write+execute mappings and `memfd_create`, so **fileless execution works** (pinned by a test); `strict` does not |
 | 25 | workload network access / reaching other local services | none at the process tier | **documented-only**: needs a network namespace (OCI/micro-VM tier) |
 | 26 | workload signals or stops other processes of the same uid (including Xvfb) | Landlock signal scope (ABI 6): signals only inside the workload's own domain; seccomp denies `ptrace`, `process_vm_*`, `pidfd_getfd`; the gateway can still close a wedged Computer (`terminator` kills without the lock) | **enforced+tested** with Landlock ABI 6+ (the host's ABI 7; a workload's `kill(xvfb, SIGURG)` is `EPERM`, and `ALLOWED` below ABI 6, which `landlock.scope_signal` reports). On kernels below ABI 6 the isolation is documented-only. Wedge recovery: enforced+tested (mock and a real stopped Xvfb) |
 | 27 | workload escapes the process group with `setsid` and survives close | with a cgroup the Computer's `destroy`, `terminator` and `reap_stale` kill every member (`cgroup.kill` on v2, repeated `SIGKILL` of `cgroup.procs` on v1) | enforced+tested on cgroup v1 (a real `setsid` escapee dies with the Computer and with a crashed gateway's successor; survives without the cgroup). Without a delegated cgroup: not prevented (reported as `cgroup` not enforced). v2: scripted kernel only |
@@ -253,6 +265,23 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
 | 39 | hostile guest floods or stalls the host (huge frames, wrong pixels, silence) | bounded frames, replies checked against the request, deadlines, clamped damage, heartbeat that closes a hung guest | enforced+tested |
 | 40 | a micro-VM or its jail survives `close` | kill by pid file, cgroup and verified child pid; cgroup removal; state directory removal; `reap_stale` after a gateway crash | enforced+tested (fake VMM, real jailer path) |
 
+Mobile Computers (see [mobile.md](mobile.md)); the same arbiter, fence and audit apply:
+
+| # | abuse case | control | status |
+|---|---|---|---|
+| MOB-1 | a caller runs a shell command on the device | no shell string from callers: every device command is a variant of a closed enum, arguments are validated types, a URL and an APK travel as bytes | enforced+tested (`computer-adb/tests/injection.rs`: construction, a real `/bin/sh` with stub programs, mutation of every valid service, the strict fake server refuses the rest) |
+| MOB-2 | a finger stays down after the holder loses control | `Cancel` for every pointer down and `release_all` on every transition away from the holder, under the same lock | enforced+tested (six ways of losing control; 300 random sequences over a whole Computer) |
+| MOB-3 | a stale agent gesture continues after a takeover | the gesture is bound to the epoch it began under; a frame under another epoch cancels it and is dropped | enforced+tested (`input-gate/tests/fence_model.rs`, `computer-android/tests/model.rs`) |
+| MOB-4 | a view token taps the device | refused before the device; audited as `view_only` | enforced+tested (view-token test; gateway `touch.v1` ack 2) |
+| MOB-5 | a device operation (install, URL, clear, network) runs without the takeover, or its audit leaks a secret | gated by the arbiter; audit detail is typed (digest, scheme and host, package, offline flag); the URL query is never recorded | enforced+tested (`install_url_clear_and_network…`); the device-side effect of a network toggle is confirmed by read-back |
+| MOB-6 | a hostile app's screen makes the tree lie or hang the reader | the parser bounds nodes, bytes and text, refuses rather than truncates, never returns an empty tree in place of an error, serialises dumps per device | enforced+tested (`hostile_dumps_are_bounded`, `source.rs` tests) |
+| MOB-7 | a password field's text leaves the device layer | not read into the node | enforced+tested (`a_password_fields_text_is_never_returned`) |
+| MOB-8 | a mobile Computer runs a program or exposes an X display | `exec` refused, `x11_addr` is `None`, no unfenced input sink exists | enforced+tested (`a_mobile_computer_reports_what_it_is`) |
+| MOB-9 | a hostile or confused device answers a frame with an oversize or lying header | size and format checked before any allocation; the length must match the header | enforced+tested (`screencap_refuses_lies`, `hostile_packet_headers…`) |
+| MOB-10 | the device runs Android in a privileged container (redroid) and breaks the OCI hardening | not built: refused in the tiers document; only a trusted single-tenant host could use it | documented-only (decision) |
+| MOB-11 | a physical device keeps a tenant's data after release | the adb driver resets screen size, density and networks on destroy; a wipe of the whole device is not built | documented-only for the wipe (P2, host agent) |
+| MOB-12 | the real device accepts our control messages differently from the fake | none yet | NOT RUN (`computer-android/tests/real_device.rs`, gated) |
+
 ## Verified against real software
 
 * **noVNC 1.7.0 in Chromium 141** (`/opt/pw-browsers`), driven by Playwright, through a tiny Node reverse proxy that
@@ -273,6 +302,7 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
 
 ## What is NOT done
 
+* **Mobile Computers on real hardware**: the Android path is tested against a simulated phone and strict fake adb and scrcpy servers only. A real device or emulator, the scrcpy H.264 path, the KVM emulator and Cuttlefish tiers, iOS, and the MCP server's mobile tools are not done: see [mobile.md](mobile.md) for what each needs.
 * **Micro-VM backend**: built as `computer-microvm` ([microvm.md](microvm.md)) and tested without a booted
   guest (this build host has no `/dev/kvm`); booting one is a gated test that has not been run. The container tier
   now exists (`computer-oci`, [oci.md](oci.md)); pulling and verifying the digest-pinned image is `hosting-runtime`'s

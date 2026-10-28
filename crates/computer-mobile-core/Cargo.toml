@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "computer-mobile-core"
+description = "Shared vocabulary for mobile Computers: device kind and profiles, key tables, typed device operations, the UI-tree node schema, and the gesture builder."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+input-gate.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

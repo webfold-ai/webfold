@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/input-gate",
+    "crates/computer-mobile-core",
+    "crates/mobile-perception",
+    "crates/mobile-action",
+    "crates/computer-android",
+    "crates/computer-adb",
+    "crates/mobile-tools",
+    "crates/computer-scrcpy",
     "crates/atspi-perception",
     "crates/atspi-controls",
     "crates/uinput-action",
@@ -16,6 +24,8 @@ members = [
     "crates/computer-a11y",
     "crates/computer-oci",
     "crates/computer-microvm",
+    "crates/computer-exec",
+    "crates/computer-wasm",
 ]
 
 [workspace.package]
@@ -51,6 +61,11 @@ atspi-perception = { path = "crates/atspi-perception" }
 uinput-action = { path = "crates/uinput-action" }
 wayland-action = { path = "crates/wayland-action" }
 x11-action = { path = "crates/x11-action" }
+input-gate = { path = "crates/input-gate" }
+computer-mobile-core = { path = "crates/computer-mobile-core" }
+mobile-perception = { path = "crates/mobile-perception" }
+mobile-action = { path = "crates/mobile-action" }
+mobile-tools = { path = "crates/mobile-tools" }
 
 [profile.release]
 lto = "thin"

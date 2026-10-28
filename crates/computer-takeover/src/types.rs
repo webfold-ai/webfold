@@ -142,11 +142,36 @@ pub enum Op {
     /// A capability token was minted. A note, like [`Op::TokenRevoked`]: it never changes the state
     /// or the epoch. The detail names the token id, scope and lifetime, never the token itself.
     TokenMinted,
+    /// A mobile device's display was rotated. A note, like [`Op::TokenMinted`]: it never changes
+    /// the state or the epoch. The detail names the rotation.
+    DeviceRotated,
+    /// An app was installed on a mobile device. A note; the detail is the APK digest.
+    AppInstalled,
+    /// A URL was opened on a mobile device. A note; the detail is the scheme and host, never the
+    /// query.
+    UrlOpened,
+    /// An app's data was cleared on a mobile device. A note; the detail is the package.
+    StateCleared,
+    /// A mobile device's network was switched on or off. A note; the detail says which and whether
+    /// the device confirmed it.
+    NetworkSet,
+    /// A setting of the Computer (display, viewport, stream, input, limits) was changed, or a
+    /// change was refused. A note: it never changes the state or the epoch.
+    SettingsChanged,
 }
 
 impl Op {
+    /// The notes that record a change to a mobile device (see [`Takeover::record_device_event`]).
+    pub const DEVICE_NOTES: [Op; 5] = [
+        Op::DeviceRotated,
+        Op::AppInstalled,
+        Op::UrlOpened,
+        Op::StateCleared,
+        Op::NetworkSet,
+    ];
+
     /// All operations, for exhaustive tests.
-    pub const ALL: [Op; 13] = [
+    pub const ALL: [Op; 19] = [
         Op::Create,
         Op::RequestTakeover,
         Op::Release,
@@ -160,6 +185,12 @@ impl Op {
         Op::InputRefused,
         Op::TokenRevoked,
         Op::TokenMinted,
+        Op::DeviceRotated,
+        Op::AppInstalled,
+        Op::UrlOpened,
+        Op::StateCleared,
+        Op::NetworkSet,
+        Op::SettingsChanged,
     ];
 
     pub(crate) fn tag(self) -> u8 {
@@ -177,6 +208,12 @@ impl Op {
             Op::InputRefused => 11,
             Op::TokenRevoked => 12,
             Op::TokenMinted => 13,
+            Op::DeviceRotated => 15,
+            Op::AppInstalled => 16,
+            Op::UrlOpened => 17,
+            Op::StateCleared => 18,
+            Op::NetworkSet => 19,
+            Op::SettingsChanged => 14,
         }
     }
 }

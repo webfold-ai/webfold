@@ -1,0 +1,16 @@
+[package]
+publish = false
+name = "input-gate"
+description = "Zero-dependency input seam: the InputGate trait x11-action uses, the multi-touch TouchSink, and the fence that cancels a gesture when its grant ends."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

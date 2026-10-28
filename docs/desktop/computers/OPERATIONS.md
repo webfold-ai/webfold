@@ -58,6 +58,7 @@ Computer.
 | `microvm` | absent | required when `backend` is `microvm` |
 | `max_fps` | 30 | update ceiling per stream |
 | `audit` | absent | durable, anchored audit (below). Absent: the audit is in memory and a restart loses it |
+| `warm_pool` | absent | ready, unclaimed desktops: `{"size": N, "max_idle_secs": 600}` (size 1 to `max_computers`, idle 1 to 86400). Served only to creates that use the default size and spec. See [latency-create.md](latency-create.md#pool-operator-knobs-and-sizing) |
 | `workloads` | `{}` | named presets: `{"name": {"program": "/abs/path", "args": [], "env": {}}}`; the only programs an API caller can start |
 
 ### Backends
@@ -156,7 +157,7 @@ Notes:
 * Newer ABIs (7, 8, 9) are capped at ABI 6: rights the policy was not written for are never requested (ABI 9's
   `resolve_unix` would stop the workload from connecting to the X socket).
 * seccomp profile `desktop` allows write+execute mappings and `memfd_create` (JIT, Mesa, GTK and Chromium need
-  them); `strict` is the `hosting-core` baseline unchanged. Both are default-allow: see "Denylist".
+  them); `strict` is the same policy with neither relaxation. Both are default-allow: see "Denylist".
 * The gateway's JSON config exposes `landlock` and the `hardening` section (seccomp, seccomp profile, cgroup mode,
   root and limits).
 * `LocalConfig.probe` takes a `KernelProbe`. The default reads the real kernel; `FixedProbe` scripts a kernel
@@ -233,16 +234,11 @@ The module creates `computer-<id>` and writes `memory.max`, `pids.max`, `cpu.max
 
 ### Denylist
 
-The seccomp filter is default-allow with `EPERM` for the listed syscalls. This is the `hosting-core` decision
-for arbitrary workloads (an allowlist not captured against the real binary becomes an outage or an "unconfined"
-override), kept here because a Computer runs whatever its user or agent installs. The deny list is **one
-source of truth**: `crates/computer-session/src/seccomp_baseline.rs` is a verbatim copy of
-`hosting-runtime/crates/hosting-core/src/hardening/seccomp.rs` (commit `e883f824…`, SHA-256 pinned in
-`seccomp.rs`); the tests fail if the copy is edited or, when `HOSTING_CORE_SECCOMP_RS` (default
-`/home/user/hosting-runtime/…`) exists, differs from it. To take an upstream change: copy the file, run
-`cargo test -p computer-session`, update `BASELINE_SHA256` and the commit in the module doc. The local additions
-(`pidfd_getfd`, `process_madvise`, `personality` with a non-default persona) are in `LOCAL_EXTRA` and are
-candidates to move upstream. Syscall numbers are cross-checked against `seccompiler`'s own table in a test.
+The seccomp filter is default-allow with `EPERM` for the listed syscalls. A denylist is the decision for
+arbitrary workloads: an allowlist not captured against the real binary becomes an outage or an "unconfined"
+override. The deny list lives in `crates/computer-session/src/seccomp_policy.rs`, and this repository is its only
+source. The local additions (`pidfd_getfd`, `process_madvise`, `personality` with a non-default persona) are in
+`LOCAL_EXTRA` in `seccomp.rs`. Syscall numbers are cross-checked against `seccompiler`'s own table in a test.
 
 A workload can still use any syscall not listed, create files with `memfd_create` and execute them in the
 `desktop` profile, and, as root, keep its capabilities. 32-bit x86 binaries do not run (their entry is killed).
@@ -348,6 +344,30 @@ idle machine is faster), loopback WebSocket, 640x480, 200 samples, ZRLE.
 | token revoked → open stream closed | pushed on revoke (HTTP); timer path 0.94 s at the default 1 s interval | unchanged |
 | token expiry → stream closed | 55 ms after expiry | unchanged |
 | 5000 pointer events flooded at one stream | 54 injected, 4946 dropped, stream stayed up | unchanged |
+
+### Create latency and the warm pool (measured; method and caveats in [latency-create.md](latency-create.md))
+
+Release, 4 vCPU shared VM at load 7 to 10, n = 50, median ms:
+
+| measurement | median | p90 | note |
+|---|---|---|---|
+| cold create → first frame, container (runc) | 182 | 244 | was 164 before the work (median of three rounds); the container tier improved about a fifth |
+| cold create → first frame, process (Xvfb) | 115 | 140 | was 141 before; Xvfb without GLX is the largest cut (106 → 53 ms to first answer) |
+| warm claim, process, audit off / on | 1.1 / 46.6 | 4.0 / 62.5 | audit on is the durable first record, fsync-bound |
+| warm claim, container, audit off / on | 1.3 / 56.0 | 4.8 / 90.8 | a claim builds nothing |
+| gateway POST → first frame, cold / warm (release) | 102 / 39 | 120 / 45 | warm POST 10 ms, cold 75 ms |
+
+Sizing:
+
+| question | answer |
+|---|---|
+| refill rate per class | one member at a time: about 6 to 9 per second (process), 4 to 6 (container), at the cold rates above |
+| `size` | cover the burst between refills (a few seconds of peak creates); a pool of 2 kept up with 50 sequential claims here |
+| memory per ready member | 12 to 14 MiB for a fresh Xvfb; the container's init and runtime shim were not measured |
+| `cold_fallbacks` rising | the pool is empty when asked: raise `size` |
+| `poisoned` above zero | members failed their claim check (touched or dead); investigate, it should stay 0 |
+| `refill_failures` and `last_error` | the backend cannot make members; creation backs off one second between attempts |
+| `max_idle_secs` | an unused member is destroyed and replaced once per interval; the default of ten minutes costs one create per member per ten minutes |
 
 The old pipeline polled the X connection every 33 ms (the frame interval) while a viewer waited, so a change
 was shown after a delay that was uniform between 0 and 33 ms. Frame rates above 30 per second need

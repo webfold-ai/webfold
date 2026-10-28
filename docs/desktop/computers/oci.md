@@ -44,7 +44,7 @@ Labels, as in the README: **enforced+tested** (a test fails if it stops), **enfo
 audits any bundle. `computer-oci::spec` only **adds** to that baseline (the id range, cgroup resources, the
 mounts a desktop needs, seccomp argument filters) and then runs `weaknesses` plus the container rules. A
 bundle that fails is never started (`OciError::Spec`). The syscall deny list is one constant,
-`computer_session::oci::DENIED_SYSCALLS`, the `hosting-core` seccomp baseline's `DENIED_ALWAYS` set: the
+`computer_session::oci::DENIED_SYSCALLS`, the seccomp policy's `DENIED_ALWAYS` set: the
 auditor and the tests read the same list.
 
 Where this differs from `hosting-core`'s baseline, deliberately: hosting-core's filter is a deny-list over

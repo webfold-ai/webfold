@@ -250,22 +250,51 @@ impl GuestLink {
                 Err(e @ (LinkError::Untrusted(_) | LinkError::MissingCaps(_))) => {
                     return Err(e.into())
                 }
+                // Final too: a guest that says the role is not allowed in its state (a restore of
+                // something that was never parked, a parked guest asked for a normal role) will
+                // not change its mind.
                 Err(LinkError::Guest {
-                    code: ErrorCode::Auth,
+                    code: code @ (ErrorCode::Auth | ErrorCode::NotAllowed),
                     message,
-                }) => {
-                    return Err(LinkError::Guest {
-                        code: ErrorCode::Auth,
-                        message,
-                    }
-                    .into())
-                }
+                }) => return Err(LinkError::Guest { code, message }.into()),
                 Err(_) => {}
             }
             if Instant::now() >= deadline {
                 return Err(LinkError::NotReady.into());
             }
             std::thread::sleep(Duration::from_millis(40));
+        }
+    }
+
+    /// The session key this link authenticates with (the template's key is stored with its
+    /// snapshot; nothing else reads it).
+    pub fn key(&self) -> [u8; KEY_LEN] {
+        self.key
+    }
+
+    /// Finishes a restore: over `session` (a connection in [`Role::Restore`]), moves the parked
+    /// guest from this link's key to `new_key`, checks it proves it holds the new key, and returns
+    /// a link that authenticates with the new key. The old key is refused by the guest from here
+    /// on; this link must not be used again.
+    pub fn complete_rekey(
+        &self,
+        mut session: Session,
+        new_key: [u8; KEY_LEN],
+    ) -> Result<GuestLink, LinkError> {
+        let mut nonce = [0u8; NONCE_LEN];
+        getrandom::fill(&mut nonce).map_err(|_| LinkError::Untrusted("no randomness"))?;
+        let msg = proto::seal_rekey(&self.key, &new_key, nonce);
+        match session.request(&msg)? {
+            Msg::RekeyOk { mac }
+                if proto::macs_equal(&mac, &proto::rekey_ok_mac(&new_key, &nonce)) =>
+            {
+                Ok(GuestLink {
+                    key: new_key,
+                    ..self.clone()
+                })
+            }
+            Msg::RekeyOk { .. } => Err(LinkError::Untrusted("guest failed the rekey proof")),
+            _ => Err(LinkError::Untrusted("unexpected reply to Rekey")),
         }
     }
 
@@ -434,6 +463,14 @@ impl GuestControl {
         match self.call(&Msg::Status, true)? {
             Msg::StatusReply(s) => Ok(s),
             _ => Err(LinkError::Untrusted("unexpected reply to Status")),
+        }
+    }
+
+    /// Asks the guest to get ready for a snapshot (see [`Msg::Park`]). Not retried.
+    pub fn park(&self) -> Result<(), LinkError> {
+        match self.call(&Msg::Park, false)? {
+            Msg::ParkOk => Ok(()),
+            _ => Err(LinkError::Untrusted("unexpected reply to Park")),
         }
     }
 

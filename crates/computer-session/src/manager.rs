@@ -3,7 +3,7 @@
 //! resolver, not by the URL.
 
 use crate::audit_factory::AuditFactory;
-use crate::backend::{ComputerBackend, ComputerSpec, WorkloadSpec};
+use crate::backend::{ComputerBackend, ComputerSpec, Instance, WorkloadSpec};
 use crate::clock::{Clock, SystemClock};
 use crate::computer::{Computer, ComputerError};
 use crate::ids::{ComputerId, TenantId};
@@ -259,11 +259,32 @@ impl ComputerManager {
         self.reserve_cold()?;
         let made = (|| {
             let id = ComputerId::random().map_err(|e| ManagerError::Backend(e.to_string()))?;
-            let hook = self.hook(&id, tenant)?;
-            let instance = self.core.backend.create(&id, spec).map_err(|e| match e {
-                crate::BackendError::HardeningRefused(r) => ManagerError::HardeningRefused(r),
-                e => ManagerError::Backend(e.to_string()),
-            })?;
+            // The audit trail's first record is made durable (an fsync) while the desktop starts:
+            // neither needs the other, and both must be done before the Computer is started, so
+            // the create costs the longer of the two, not their sum. If the audit cannot be
+            // opened the desktop that was started meanwhile is destroyed and no Computer exists.
+            let (hook, instance) = if self.audit.is_some() {
+                std::thread::scope(|sc| {
+                    let h = sc.spawn(|| self.hook(&id, tenant));
+                    let i = self.build(&id, spec);
+                    let h = h.join().unwrap_or_else(|_| {
+                        Err(ManagerError::Backend("audit open panicked".into()))
+                    });
+                    (h, i)
+                })
+            } else {
+                (Ok(None), self.build(&id, spec))
+            };
+            let hook = match hook {
+                Ok(h) => h,
+                Err(e) => {
+                    if let Ok(mut i) = instance {
+                        i.destroy();
+                    }
+                    return Err(e);
+                }
+            };
+            let instance = instance?;
             let computer = Computer::start(
                 id.clone(),
                 tenant.clone(),
@@ -282,6 +303,17 @@ impl ComputerManager {
                 Err(e)
             }
         }
+    }
+
+    fn build(
+        &self,
+        id: &ComputerId,
+        spec: &ComputerSpec,
+    ) -> Result<Box<dyn Instance>, ManagerError> {
+        self.core.backend.create(id, spec).map_err(|e| match e {
+            crate::BackendError::HardeningRefused(r) => ManagerError::HardeningRefused(r),
+            e => ManagerError::Backend(e.to_string()),
+        })
     }
 
     /// Takes a slot for a cold create, evicting an idle pool member if that is what it takes.

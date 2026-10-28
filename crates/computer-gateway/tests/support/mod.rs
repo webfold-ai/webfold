@@ -149,10 +149,11 @@ impl Fixture {
             manager = manager.with_audit(a.factory());
         }
         if let Some(w) = &cfg.warm_pool {
+            let class = computer_gateway::app::default_spec(&cfg).unwrap();
             manager = manager
                 .with_pool(
                     computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
-                        .class(computer_gateway::app::default_spec(&cfg), w.size),
+                        .class(class, w.size),
                 )
                 .unwrap();
         }

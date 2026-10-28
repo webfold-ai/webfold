@@ -10,7 +10,7 @@
 //! untrusted code that needs those; this backend is the development and single-tenant-host option.
 
 use crate::backend::*;
-use crate::cgroup::{self, CgFs, Cgroup, CgroupHost, RealFs};
+use crate::cgroup::{self, CgFs, Cgroup, CgroupHost, CgroupLimits, RealFs};
 use crate::enforcement::{
     hardening_metrics, ControlReport, EnforceMode, EnforcementReport, EnforcementState, GapCode,
     HardeningRefusal, KernelFacts, NotEnforced,
@@ -20,8 +20,9 @@ use crate::ids::ComputerId;
 use crate::kernel_caps::{KernelCaps, KernelProbe, SystemProbe};
 use crate::landlock_plan::{self, LandlockDecision, PathPolicy};
 use crate::seccomp::{self, Compiled};
+use crate::settings::ComputerSettings;
 use computer_rfb::{FrameSource, InputSink};
-use computer_x11::{DisplayAddr, X11Frames, X11Input, XvfbOptions, XvfbServer};
+use computer_x11::{DisplayAddr, X11Display, X11Frames, X11Input, XvfbOptions, XvfbServer};
 use landlock::RulesetCreated;
 use std::fs;
 use std::io::Write;
@@ -416,6 +417,8 @@ impl ComputerBackend for LocalXvfbBackend {
     ) -> Result<Box<dyn Instance>, BackendError> {
         spec.validate()?;
         let mut ph = crate::Stopwatch::new();
+        let settings = ComputerSettings::for_spec(spec)
+            .map_err(|e| BackendError::Invalid(format!("settings: {e}")))?;
         let confinement = self.preflight(&spec.hardening)?;
         let (lease, uid_report) = self.decide_uid(&spec.hardening)?;
         ph.mark("preflight");
@@ -466,8 +469,11 @@ impl ComputerBackend for LocalXvfbBackend {
             }
             ph.mark("dirs");
             let mut o = XvfbOptions::new(dir.clone());
-            o.width = spec.width;
-            o.height = spec.height;
+            o.width = settings.display.width;
+            o.height = settings.display.height;
+            o.max_size = Some((settings.display.max_width, settings.display.max_height));
+            o.refresh_hz = u32::from(settings.display.refresh_hz);
+            o.dpi = u32::from(settings.display.dpi);
             o.xvfb = self.cfg.xvfb.clone();
             o.extra_args = self.cfg.xvfb_extra_args.clone();
             o.socket_dir = self.cfg.socket_dir.clone();
@@ -494,7 +500,18 @@ impl ComputerBackend for LocalXvfbBackend {
             if let Some(p) = xvfb.pid() {
                 lock_leaders(&leaders).push((p, process_start_time(p)));
             }
+            // The display controller: best effort, a display that cannot be controlled just says so.
+            let display = xvfb.display_control().ok().map(|mut x| {
+                // Applications read Xft.dpi when they start.
+                let _ = x.set_xft_dpi(u32::from(settings.display.dpi));
+                Arc::new(LocalDisplay {
+                    x: std::sync::Mutex::new(x),
+                })
+            });
             let inst = LocalInstance {
+                display,
+                dpi: settings.display.dpi,
+                cg_limits: spec.hardening.cgroup.limits,
                 leaders,
                 dir: dir.clone(),
                 xvfb,
@@ -556,7 +573,67 @@ struct Running {
 /// (pid, start time) of every process group leader we started, for [`Instance::terminator`].
 type Leaders = std::sync::Arc<std::sync::Mutex<Vec<(u32, Option<u64>)>>>;
 
+/// The RandR controller of a local Xvfb.
+struct LocalDisplay {
+    x: std::sync::Mutex<X11Display>,
+}
+
+impl DisplayControl for LocalDisplay {
+    fn set_geometry(&self, g: Geometry) -> Result<(), BackendError> {
+        let mut x = self.x.lock().unwrap_or_else(|p| p.into_inner());
+        let before = x.state().map_err(|e| BackendError::Failed(e.to_string()))?;
+        x.set_geometry(g.width, g.height, u32::from(g.refresh_hz), u32::from(g.dpi))
+            .map_err(|e| match e {
+                computer_x11::DisplayError::OutOfRange(m) => BackendError::Invalid(m),
+                other => BackendError::Failed(other.to_string()),
+            })?;
+        if let Err(e) = x.set_xft_dpi(u32::from(g.dpi)) {
+            // Leave the display as it was found rather than half changed.
+            let hz = (before.refresh_mhz + 500) / 1000;
+            let dpi = computer_x11::dpi_for(u32::from(before.width), before.width_mm).max(48);
+            let _ = x.set_geometry(before.width, before.height, hz.clamp(10, 240), dpi);
+            return Err(BackendError::Failed(e.to_string()));
+        }
+        Ok(())
+    }
+
+    fn geometry(&self) -> Result<Geometry, BackendError> {
+        let x = self.x.lock().unwrap_or_else(|p| p.into_inner());
+        let s = x.state().map_err(|e| BackendError::Failed(e.to_string()))?;
+        let dpi = x.xft_dpi().ok().flatten().unwrap_or(0);
+        Ok(Geometry {
+            width: s.width,
+            height: s.height,
+            refresh_hz: u16::try_from((s.refresh_mhz + 500) / 1000).unwrap_or(0),
+            dpi: u16::try_from(dpi).unwrap_or(0),
+        })
+    }
+}
+
+/// The scale environment for workloads at `dpi`: nothing at the standard 96, so existing
+/// workloads are unchanged. GTK wants an integer scale plus a fractional text scale, Qt a factor.
+fn scale_env(dpi: u16) -> Vec<(&'static str, String)> {
+    if dpi == 96 {
+        return Vec::new();
+    }
+    let factor = f64::from(dpi) / 96.0;
+    let gdk = factor.round().max(1.0);
+    vec![
+        ("GDK_SCALE", format!("{gdk:.0}")),
+        ("GDK_DPI_SCALE", format!("{:.3}", factor / gdk)),
+        ("QT_SCALE_FACTOR", format!("{factor:.3}")),
+        ("QT_AUTO_SCREEN_SCALE_FACTOR", "0".to_string()),
+        ("QT_FONT_DPI", dpi.to_string()),
+        ("XCURSOR_SIZE", format!("{:.0}", 24.0 * factor)),
+    ]
+}
+
 struct LocalInstance {
+    display: Option<Arc<LocalDisplay>>,
+    /// The resolution new workloads assume.
+    dpi: u16,
+    /// The cgroup limits in force.
+    cg_limits: CgroupLimits,
     leaders: Leaders,
     dir: PathBuf,
     xvfb: XvfbServer,
@@ -667,6 +744,26 @@ impl Instance for LocalInstance {
         self.identity
     }
 
+    fn display_control(&self) -> Option<Arc<dyn DisplayControl>> {
+        self.display.clone().map(|d| d as Arc<dyn DisplayControl>)
+    }
+
+    fn apply_cgroup_limits(&mut self, limits: &CgroupLimits) -> Result<(), BackendError> {
+        let Some(cg) = &self.cgroup else {
+            return Err(BackendError::Failed(
+                "no cgroup limits are in force for this Computer".into(),
+            ));
+        };
+        cg.update_limits(&self.cg_limits, limits)
+            .map_err(BackendError::Failed)?;
+        self.cg_limits = *limits;
+        Ok(())
+    }
+
+    fn set_workload_dpi(&mut self, dpi: u16) {
+        self.dpi = dpi;
+    }
+
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError> {
         spec.validate()?;
         if self.destroyed {
@@ -701,6 +798,7 @@ impl Instance for LocalInstance {
             .env("DISPLAY", self.xvfb.display_string())
             .env("XAUTHORITY", self.xvfb.xauthority())
             .env("LANG", "C.UTF-8")
+            .envs(scale_env(self.dpi))
             .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .envs(qt_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .current_dir(&home)

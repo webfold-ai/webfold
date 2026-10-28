@@ -38,6 +38,7 @@ mod harden;
 mod ids;
 pub mod kernel_caps;
 pub mod landlock_plan;
+mod lane;
 mod local;
 mod manager;
 pub mod oci;
@@ -45,7 +46,8 @@ pub mod pool;
 mod qt;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
-mod seccomp_baseline;
+mod seccomp_policy;
+pub mod settings;
 mod timings;
 mod usage;
 pub mod wm;
@@ -58,9 +60,9 @@ pub mod a11y;
 
 pub use audit_factory::AuditFactory;
 pub use backend::{
-    BackendError, ComputerBackend, ComputerSpec, Hardening, HardeningReport, Instance,
-    LandlockMode, LandlockStatus, Limits, PrivateUid, Terminator, WindowManager, WorkloadId,
-    WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    BackendError, ComputerBackend, ComputerSpec, DisplayControl, Geometry, Hardening,
+    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, PrivateUid, Terminator,
+    WindowManager, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,
@@ -68,8 +70,9 @@ pub use capability::{
 pub use cgroup::{CgroupHost, CgroupLimits, CgroupPolicy};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use computer::{
-    AgentHandle, AuditExport, AuditStatus, Computer, ComputerError, GuardReport, InputError,
-    Metrics, RevokedAll, Status,
+    AgentHandle, AgentTouch, ApplyError, AuditExport, AuditStatus, Computer, ComputerError,
+    DeviceOpError, GuardReport, InputError, Metrics, RevokedAll, SettingsOutcome, Status,
+    TouchError,
 };
 pub use enforcement::{
     hardening_metrics, render_hardening_metrics, ControlReport, EnforceMode, EnforcementReport,
@@ -84,5 +87,9 @@ pub use local::{LocalConfig, LocalXvfbBackend};
 pub use manager::{ComputerManager, ManagerError, ManagerLimits};
 pub use pool::{class_key, PoolClass, PoolConfig, PoolStats};
 pub use seccomp::{SeccompPolicy, SeccompProfile};
+pub use settings::{
+    AdjKey, Change, Code as SettingsCode, ComputerSettings, DefaultView, Effect, Field, FieldInfo,
+    Plan as SettingsPlan, Preset, ResizePolicy, SettingsError, SettingsPatch, Val, Who, PRESETS,
+};
 pub use timings::{CreateTimings, Stopwatch};
 pub use usage::{InstanceFault, ResourceUsage};

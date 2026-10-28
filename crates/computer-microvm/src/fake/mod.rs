@@ -58,11 +58,15 @@ pub fn run(o: FakeVmmOptions) -> i32 {
     }
     let stop = Arc::new(AtomicBool::new(false));
     let guest: SharedGuest = Arc::new(Mutex::new(None));
+    let fc = Arc::new(FakeFirecracker::new(FakeFcOptions {
+        id: o.id.clone(),
+        kvm: !o.no_kvm,
+    }));
     // A watchdog: when the guest agent exits (a guest-initiated shutdown) the VMM exits too, which
     // is what Firecracker does on a keyboard-controller reset; and a `die` fault file crashes it.
     {
         let (stop, guest, fault) = (stop.clone(), guest.clone(), o.guest.fault_dir.clone());
-        let kind = o.kind;
+        let (kind, fc_exit) = (o.kind, fc.clone());
         let _ = std::thread::Builder::new()
             .name("fake-vmm-watchdog".into())
             .spawn(move || loop {
@@ -75,7 +79,8 @@ pub fn run(o: FakeVmmOptions) -> i32 {
                     .unwrap_or_else(|p| p.into_inner())
                     .as_mut()
                     .is_some_and(|g| !g.is_on());
-                if off && kind == Kind::Firecracker {
+                // A failed snapshot load ends the real process; so does the guest powering off.
+                if kind == Kind::Firecracker && (off || fc_exit.exit.load(Ordering::SeqCst)) {
                     stop.store(true, Ordering::SeqCst);
                     return;
                 }
@@ -83,10 +88,6 @@ pub fn run(o: FakeVmmOptions) -> i32 {
     }
     match o.kind {
         Kind::Firecracker => {
-            let fc = Arc::new(FakeFirecracker::new(FakeFcOptions {
-                id: o.id.clone(),
-                kvm: !o.no_kvm,
-            }));
             let (g, opts) = (guest.clone(), o.guest.clone());
             *fc.on_start.lock().unwrap_or_else(|p| p.into_inner()) =
                 Some(Box::new(move |snap, vsock| {
@@ -101,6 +102,49 @@ pub fn run(o: FakeVmmOptions) -> i32 {
                     *g.lock().unwrap_or_else(|p| p.into_inner()) = Some(booted);
                     Ok(())
                 }));
+            // A snapshot of the "machine": the guest's configuration as the agent read it (its
+            // memory holds the session key), and whether the agent had parked itself.
+            let (g, opts) = (guest.clone(), o.guest.clone());
+            *fc.on_snapshot.lock().unwrap_or_else(|p| p.into_inner()) =
+                Some(Box::new(move |mem_path| {
+                    let guard = g.lock().unwrap_or_else(|p| p.into_inner());
+                    let guest = guard.as_ref().ok_or("no running guest")?;
+                    // `unparked` in the fault directory makes the fake save a guest as if it had
+                    // never parked (the snapshot of a guest that still holds a live session).
+                    let parked = opts.workdir.join("run").join("parked").exists()
+                        && !opts
+                            .fault_dir
+                            .as_ref()
+                            .is_some_and(|d| d.join("unparked").exists());
+                    let blob = serde_json::json!({
+                        "fake_memory": 1,
+                        "parked": parked,
+                        "config": guest.config,
+                    });
+                    std::fs::write(mem_path, blob.to_string()).map_err(|e| e.to_string())
+                }));
+            // Restoring: the "memory" file brings a guest up in the state it was saved in.
+            let (g, opts) = (guest.clone(), o.guest.clone());
+            *fc.on_load.lock().unwrap_or_else(|p| p.into_inner()) = Some(Box::new(move |load| {
+                let text = std::fs::read(&load.mem).map_err(|e| e.to_string())?;
+                let blob: serde_json::Value =
+                    serde_json::from_slice(&text).map_err(|_| "not a fake memory file")?;
+                if blob["fake_memory"] != 1 {
+                    return Err("not a fake memory file".to_string());
+                }
+                let config: crate::guest::GuestConfig =
+                    serde_json::from_value(blob["config"].clone()).map_err(|e| e.to_string())?;
+                let parked = blob["parked"].as_bool().unwrap_or(false);
+                std::fs::create_dir_all(&opts.workdir).map_err(|e| e.to_string())?;
+                let cfg_file = opts.workdir.join("restored-config.img");
+                std::fs::write(&cfg_file, config.to_block().map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())?;
+                let listener = UnixListener::bind(&load.vsock_uds)
+                    .map_err(|e| format!("cannot bind the vsock socket {}: {e}", load.vsock_uds))?;
+                let booted = guest::FakeGuest::boot_with(&cfg_file, listener, &opts, parked)?;
+                *g.lock().unwrap_or_else(|p| p.into_inner()) = Some(booted);
+                Ok(())
+            }));
             let f2 = fc.clone();
             http::serve(&listener, &stop, &move |r| f2.handle(&r));
         }

@@ -324,11 +324,19 @@ fn a_memory_hog_is_killed_inside_its_cgroup_and_completes_without_one() {
         "the kernel counted hitting the limit"
     );
     let _ = leader;
-    // The gateway's own memory is untouched: the Computer is still manageable.
-    assert!(
-        c.frame_source().is_ok(),
-        "Xvfb survived (it is in the cgroup but small)"
-    );
+    // The gateway's own memory is untouched. What happens to Xvfb depends on the layout: on v1 only
+    // the hog dies; on v2 the module sets `memory.oom.group=1`, so the OOM killer takes the whole
+    // cgroup and the Computer dies as a unit (found by running this file on a real v2 kernel in the
+    // kernel lab).
+    if st.enforcement.kernel.cgroup_layout == "v2" {
+        eprintln!("REAL v2: the OOM kill takes the whole Computer (memory.oom.group=1)");
+        assert!(c.frame_source().is_err(), "Xvfb died with the hog on v2");
+    } else {
+        assert!(
+            c.frame_source().is_ok(),
+            "Xvfb survived (it is in the cgroup but small)"
+        );
+    }
     r.mgr.destroy(&tenant(), c.id(), "test").unwrap();
 
     // Control: no cgroup, same script, completes.

@@ -1,27 +1,18 @@
-//! seccomp-bpf for the process tier: one syscall deny list shared with the platform baseline.
+//! seccomp-bpf for the process tier: one syscall deny policy, shared with the Computer's profile.
 //!
 //! ## One source of truth
 //!
-//! The deny list is the `hosting-core` seccomp baseline. `seccomp_baseline.rs` is a
-//! **verbatim copy** of `crates/hosting-core/src/hardening/seccomp.rs` from the `hosting-runtime`
-//! repository (commit `e883f824210363e7cb88d61b784f0ee6bc498855`, file SHA-256
-//! [`BASELINE_SHA256`]); `hosting-core` cannot be a dependency of this repository (another
-//! repository, with an HTTP client and secret-handling stack that a desktop gateway must not
-//! link). Parity is asserted two ways: a pinned digest of the copy (so the copy cannot drift
-//! unnoticed), and, whenever the upstream file is on disk (`HOSTING_CORE_SECCOMP_RS`, default
-//! `/home/user/hosting-runtime/...`), a byte comparison. To take a baseline update: copy the file,
-//! run the tests, update [`BASELINE_SHA256`] and the commit above.
-//!
-//! The Computer adds a short local list ([`LOCAL_EXTRA`]) for syscalls that matter to a same-uid
-//! desktop and that the platform baseline does not name (`pidfd_getfd`, `process_madvise`,
-//! `personality` with a non-default value). Those are candidates to move upstream.
+//! The deny list is [`crate::seccomp_policy`]: the syscall names, argument conditions and the
+//! two desktop relaxations (`allow_wx`, `allow_memfd`). This crate owns that list and nothing
+//! outside this repository defines it. The local list ([`LOCAL_EXTRA`]) adds syscalls that matter
+//! to a same-uid desktop and that the policy does not name (`pidfd_getfd`, `process_madvise`,
+//! `personality` with a non-default value).
 //!
 //! ## Denylist, not allowlist (recorded decision)
 //!
 //! The workload of a Computer is whatever a user or agent installs: browsers, JIT runtimes, GTK
 //! and Qt applications. An allowlist that has not been captured against each of them is an outage
-//! or an "unconfined" override. `hosting-core` reached the same conclusion for tenant workloads
-//! and records it in the module comment of the copy. This is therefore a default-allow filter
+//! or an "unconfined" override. The policy is therefore a default-allow filter
 //! that returns `EPERM` for the post-exploitation syscalls (ptrace, mount, module loading, bpf,
 //! perf_event_open, userfaultfd, io_uring, keyrings, handle-based opens, unshare/setns,
 //! namespace-creating `clone`, raw/packet/vsock/alg sockets, kexec, clock changes ...), and
@@ -50,7 +41,7 @@ use crate::enforcement::{
     ControlReport, EnforceMode, EnforcementState, GapCode, HardeningRefusal, NotEnforced,
 };
 use crate::kernel_caps::{KernelCaps, SeccompSupport};
-use crate::seccomp_baseline::{Action, ArgOp, Seccomp};
+use crate::seccomp_policy::{Action, ArgOp, Seccomp};
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
     SeccompRule, TargetArch,
@@ -58,11 +49,6 @@ use seccompiler::{
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
-
-/// SHA-256 of `src/seccomp_baseline.rs`, which must equal the upstream file at the commit named
-/// in the module documentation.
-pub const BASELINE_SHA256: &str =
-    "2fc7df1242eb8632032400b6a0f1395b159201d2439b9c6273e06d6b6a1f5bb0";
 
 /// Which baseline variant to install.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -652,7 +638,6 @@ pub(crate) fn decide(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
 
     // ---- a classic-BPF interpreter, enough for what seccompiler emits -------------------------
 
@@ -739,42 +724,6 @@ mod tests {
     }
     fn strict() -> Compiled {
         compile(SeccompProfile::Strict).unwrap()
-    }
-
-    // ---- one source of truth ------------------------------------------------------------------
-
-    #[test]
-    fn the_vendored_baseline_is_byte_identical_to_what_was_pinned() {
-        let digest = Sha256::digest(include_bytes!("seccomp_baseline.rs"));
-        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(
-            hex, BASELINE_SHA256,
-            "src/seccomp_baseline.rs changed: it is a verbatim copy of hosting-core's \
-             seccomp.rs. Re-copy it from upstream (do not edit it here) and update \
-             BASELINE_SHA256 and the commit in the module documentation"
-        );
-    }
-
-    #[test]
-    fn the_vendored_baseline_matches_hosting_core_when_that_repository_is_here() {
-        let path = std::env::var("HOSTING_CORE_SECCOMP_RS").unwrap_or_else(|_| {
-            "/home/user/hosting-runtime/crates/hosting-core/src/hardening/seccomp.rs".into()
-        });
-        match std::fs::read(&path) {
-            Ok(upstream) => assert_eq!(
-                upstream,
-                include_bytes!("seccomp_baseline.rs"),
-                "hosting-core's seccomp.rs ({path}) has changed since it was vendored; \
-                 re-copy it, run the tests and update BASELINE_SHA256"
-            ),
-            Err(e) => {
-                assert!(
-                    std::env::var_os("REQUIRE_HOSTING_CORE_PARITY").is_none(),
-                    "REQUIRE_HOSTING_CORE_PARITY is set but {path} cannot be read: {e}"
-                );
-                eprintln!("SKIPPED upstream byte comparison ({path}: {e}); the pinned digest still applies");
-            }
-        }
     }
 
     #[test]
@@ -983,7 +932,7 @@ mod tests {
     #[test]
     fn clone_with_a_namespace_flag_is_refused_and_thread_creation_is_not() {
         let c = desktop();
-        for flag in crate::seccomp_baseline::CLONE_NS_FLAGS {
+        for flag in crate::seccomp_policy::CLONE_NS_FLAGS {
             let mut args = [0u64; 6];
             args[0] = flag;
             assert_eq!(
@@ -1008,7 +957,7 @@ mod tests {
     fn socket_families_are_decided_on_the_low_32_bits_so_upper_garbage_cannot_dodge() {
         let c = desktop();
         let sock = |domain: u64, ty: u64| [domain, ty, 0, 0, 0, 0];
-        for (fam, _) in crate::seccomp_baseline::DENIED_SOCKET_FAMILIES {
+        for (fam, _) in crate::seccomp_policy::DENIED_SOCKET_FAMILIES {
             assert_eq!(
                 verdict(&c, nr("socket"), sock(fam, 1)),
                 errno(libc::EPERM),

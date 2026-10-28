@@ -21,11 +21,15 @@ pub mod app;
 pub mod audit;
 pub mod backends;
 pub mod config;
+pub mod exec;
 pub mod limits;
 pub mod metrics;
+pub mod mobile;
 pub mod revocations;
 pub mod server;
+pub mod settings;
 pub mod stream;
+pub mod viewport;
 
 pub use app::{router, AppState, Peer};
 pub use config::{GatewayConfig, WorkloadPreset};

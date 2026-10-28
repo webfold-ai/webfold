@@ -99,8 +99,19 @@ pub fn session_dirs(r: &Rig) -> Vec<String> {
     v
 }
 
+/// Multiplier for every wait in these tests: `COMPUTERS_TEST_TIME_FACTOR=5` on a machine that is
+/// five times slower than the one the limits were chosen on (the kernel lab runs them under software
+/// emulation). Default 1.
+pub fn time_factor() -> f64 {
+    std::env::var("COMPUTERS_TEST_TIME_FACTOR")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f >= 1.0)
+        .unwrap_or(1.0)
+}
+
 pub fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_secs_f64(20.0 * time_factor());
     while Instant::now() < end {
         if f() {
             return;
