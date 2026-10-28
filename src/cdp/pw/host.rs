@@ -1034,7 +1034,7 @@ impl Interp<'_> {
                     ));
                 }
                 if key == "files" {
-                    return Ok(V::array(vec![]));
+                    return Ok(self.get_expando(&super::world::Tgt::Element(i), "%files").unwrap_or_else(|| V::array(vec![])));
                 }
                 V::Null
             }
@@ -1345,6 +1345,12 @@ impl Interp<'_> {
                 } else {
                     self.set_attr(i, "value", Some(s));
                 }
+                Ok(())
+            }
+            "files" if tag == "input" => {
+                // `input.files = dataTransfer.files` (or another input's list)
+                let list = V::array(self.iterate(&v)?);
+                self.set_expando(super::world::Tgt::Element(i), "%files", list);
                 Ok(())
             }
             "selectedIndex" if tag == "select" => {

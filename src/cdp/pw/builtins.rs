@@ -94,6 +94,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "Intl",
     "CSS",
     "CSSStyleSheet",
+    "DataTransfer",
+    "FileReader",
     "AbortSignal",
     "encodeURI",
     "decodeURIComponent",
@@ -116,6 +118,7 @@ pub(super) const GLOBALS: &[&str] = &[
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
 pub(super) const METHODS: &[&str] = &[
+    "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
     "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
@@ -617,6 +620,8 @@ impl Interp<'_> {
             "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
             "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
             "CSSStyleSheet" => self.construct_stylesheet(&args),
+            "DataTransfer" => Ok(self.construct_data_transfer()),
+            "FileReader" => Ok(self.construct_file_reader()),
             "Headers" => {
                 let pairs = self.headers_from_init(&arg(&args, 0))?;
                 Ok(self.make_headers(&pairs))
@@ -1080,6 +1085,8 @@ impl Interp<'_> {
                     K::Plain if this.own("%pseudostyle").is_some() => self.pseudo_style_method(this, name, args),
                     K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
                     K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
+                    K::Plain if this.own("%dtitems").is_some() || this.own("%dt").is_some() => self.data_transfer_method(this, name, args),
+                    K::Plain if this.own("%fr").is_some() => self.file_reader_method(this, name, args),
                     K::Plain if this.own("%caches").is_some() || this.own("%cache").is_some() => self.cache_method(this, name, args),
                     K::Plain if this.own("%clip").is_some() => self.clipboard_method(this, name, args),
                     K::Plain if this.own("%sheet").is_some() => self.sheet_method(this, name, args),

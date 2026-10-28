@@ -667,3 +667,144 @@ fn scope_host(css: &str, h: usize) -> String {
     out.push_str(rest);
     out
 }
+
+impl Interp<'_> {
+    // ───────────── files: DataTransfer, FileReader, input.files ─────────────
+
+    pub(super) fn construct_data_transfer(&mut self) -> V {
+        let files = V::array(vec![]);
+        let items = V::object(vec![("%dtitems", files.clone())]);
+        V::object(vec![("%dt", V::Bool(true)), ("files", files), ("items", items), ("dropEffect", V::str("none")), ("effectAllowed", V::str("all")), ("types", V::array(vec![]))])
+    }
+
+    pub(super) fn data_transfer_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if let Some(files) = this.own("%dtitems") {
+            return Ok(Some(match name {
+                "add" => {
+                    let f = arg(args, 0);
+                    if f.own("%blob").is_some() {
+                        if let V::Obj(o) = &files {
+                            if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                                a.push(f.clone());
+                            }
+                        }
+                    }
+                    f
+                }
+                "clear" => {
+                    if let V::Obj(o) = &files {
+                        if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                            a.clear();
+                        }
+                    }
+                    V::Undef
+                }
+                _ => return Ok(None),
+            }));
+        }
+        Ok(Some(match name {
+            "setData" | "clearData" | "setDragImage" => V::Undef,
+            "getData" => V::str(""),
+            _ => return Ok(None),
+        }))
+    }
+
+    pub(super) fn construct_file_reader(&mut self) -> V {
+        V::object(vec![("%fr", V::Bool(true)), ("readyState", V::Num(0.0)), ("result", V::Null), ("error", V::Null), ("onload", V::Null), ("onloadend", V::Null), ("onerror", V::Null), ("onprogress", V::Null)])
+    }
+
+    pub(super) fn file_reader_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        match name {
+            "readAsText" | "readAsDataURL" | "readAsArrayBuffer" | "readAsBinaryString" => {
+                let blob = arg(args, 0);
+                let bytes = super::webobjs::blob_bytes(&blob);
+                let result = match name {
+                    "readAsText" => V::str(&String::from_utf8_lossy(&bytes)),
+                    "readAsBinaryString" => V::str(&bytes.iter().map(|b| *b as char).collect::<String>()),
+                    "readAsDataURL" => {
+                        let ty = match blob.own("type") {
+                            Some(V::Str(t)) if !t.is_empty() => t.to_string(),
+                            _ => "application/octet-stream".into(),
+                        };
+                        let b64 = super::globals::base64_encode(&bytes);
+                        V::str(&format!("data:{ty};base64,{b64}"))
+                    }
+                    _ => {
+                        let b = V::object(vec![("%abuf", V::Num(bytes.len() as f64))]);
+                        let data = self.bytes_array(&bytes);
+                        b.set_own("%bytes", data);
+                        b.set_own("byteLength", V::Num(bytes.len() as f64));
+                        b
+                    }
+                };
+                this.set_own("readyState", V::Num(2.0));
+                this.set_own("result", result);
+                let cb = V::Obj(Obj::new(Kind::Bound(this.clone(), std::rc::Rc::from("%finish"))));
+                self.add_timer(cb, 0.0, vec![], false);
+                Ok(Some(V::Undef))
+            }
+            "%finish" => {
+                for ty in ["load", "loadend"] {
+                    let ev = V::object(vec![("type", V::str(ty)), ("target", this.clone())]);
+                    let mut fs: Vec<V> = Vec::new();
+                    if let Some(h) = this.own(&format!("on{ty}")).filter(V::is_function) {
+                        fs.push(h);
+                    }
+                    for l in this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default() {
+                        let it = l.array_items().unwrap_or_default();
+                        if matches!(it.first(), Some(V::Str(t)) if &**t == ty) {
+                            if let Some(f) = it.get(1) {
+                                fs.push(f.clone());
+                            }
+                        }
+                    }
+                    for f in fs {
+                        if let Err(Ctl::Throw(e)) = self.call(&f, this.clone(), vec![ev.clone()]) {
+                            self.report_uncaught(&e);
+                        }
+                    }
+                }
+                Ok(Some(V::Undef))
+            }
+            "addEventListener" => {
+                let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                ls.push(V::array(vec![arg(args, 0), arg(args, 1)]));
+                this.set_own("%ls", V::array(ls));
+                Ok(Some(V::Undef))
+            }
+            "abort" | "removeEventListener" => Ok(Some(V::Undef)),
+            _ => Ok(None),
+        }
+    }
+
+    /// `injected.setInputFiles(node, payloads)`: each payload is `{name, mimeType, buffer (base64)}` or a path.
+    pub(super) fn set_input_files_from_payloads(&mut self, el: usize, payloads: &V) -> R<()> {
+        let mut files = Vec::new();
+        for p in self.iterate(payloads)? {
+            let (name, mime, bytes, modified) = match &p {
+                V::Str(path) => {
+                    let data = std::fs::read(&**path).map_err(|e| Ctl::Throw(self.make_error("Error", &format!("cannot read {path}: {e}"))))?;
+                    let name = std::path::Path::new(&**path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    (name, String::new(), data, self.wall_ms())
+                }
+                _ => {
+                    let name = match p.own("name") { Some(n) => self.to_str(&n)?, None => String::new() };
+                    let mime = match p.own("mimeType") { Some(n) => self.to_str(&n)?, None => String::new() };
+                    let b64 = match p.own("buffer") { Some(n) => self.to_str(&n)?, None => String::new() };
+                    let modified = match p.own("lastModifiedMs") { Some(V::Num(n)) => n, _ => self.wall_ms() };
+                    (name, mime, super::globals::base64_decode(&b64).unwrap_or_default(), modified)
+                }
+            };
+            let part = self.bytes_array(&bytes);
+            let opts = V::object(vec![("type", V::str(&mime)), ("lastModified", V::Num(modified))]);
+            files.push(self.construct_blob("File", &[V::array(vec![part]), V::str(&name), opts])?);
+        }
+        self.set_expando(Tgt::Element(el), "%files", V::array(files));
+        for ty in ["input", "change"] {
+            let ev = self.make_event(ty, true, false, vec![]);
+            ev.set_own("isTrusted", V::Bool(true));
+            self.dispatch_event_world(Tgt::Element(el), &ev)?;
+        }
+        Ok(())
+    }
+}

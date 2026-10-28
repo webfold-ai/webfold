@@ -291,6 +291,16 @@ impl Interp<'_> {
                 None => return Err(self.stackless_error("Node is not an element")),
             },
             "selectOptions" => self.pw_select_options(&a0, &a1)?,
+            "setInputFiles" => {
+                let Some(el) = self.retarget(&a0, "follow-label")? else {
+                    return Ok(Some(V::str("error:notconnected")));
+                };
+                if !self.tag_is_input_file(el) {
+                    return Ok(Some(V::str("error:notfileinput")));
+                }
+                self.set_input_files_from_payloads(el, &a1)?;
+                V::Undef
+            }
             "expectHitTarget" => {
                 let (x, y) = (
                     self.to_num(&a0.own("x").unwrap_or(V::Undef))?,
@@ -807,6 +817,10 @@ impl Interp<'_> {
         ev.set_own("isTrusted", V::Bool(true));
         self.dispatch_event_world(super::world::Tgt::Element(el), &ev)?;
         Ok(())
+    }
+
+    fn tag_is_input_file(&self, el: usize) -> bool {
+        self.tag(el) == "input" && self.attr(el, "type").is_some_and(|t| t.eq_ignore_ascii_case("file"))
     }
 
     fn pw_select_options(&mut self, node: &V, wanted: &V) -> R {

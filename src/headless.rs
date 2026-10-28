@@ -757,7 +757,7 @@ async fn fetch_via_transport(
         }
         let request = match &post {
             Some(body) => {
-                hop_headers.insert("Content-Type", "application/x-www-form-urlencoded");
+                hop_headers.insert("Content-Type", post_content_type(body).as_str());
                 client.post(&current).headers(&hop_headers).body(body.clone())
             }
             None => client.get(&current).headers(&hop_headers),
@@ -967,7 +967,7 @@ fn fetch_with_curl_traced(
     if let Some(body) = post_body {
         cmd.args([
             "-H",
-            "Content-Type: application/x-www-form-urlencoded",
+            &format!("Content-Type: {}", post_content_type(body)),
             "--data-binary",
             body,
         ]);
@@ -2469,4 +2469,16 @@ mod implicit_structure_tests {
         }
         assert!(inside, "the div is inside the implicit body");
     }
+}
+
+
+/// The `Content-Type` of a form body: a `multipart/form-data` body (as the CDP server's form submission builds it) names
+/// its boundary on its first line; anything else is urlencoded.
+fn post_content_type(body: &str) -> String {
+    if let Some(first) = body.strip_prefix("--").and_then(|r| r.lines().next()) {
+        if body.contains("\r\nContent-Disposition: form-data") {
+            return format!("multipart/form-data; boundary={first}");
+        }
+    }
+    "application/x-www-form-urlencoded".to_string()
 }

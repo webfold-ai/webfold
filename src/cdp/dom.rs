@@ -447,13 +447,9 @@ pub(super) async fn dom_set_file_input_files(
     }
     session.page_state(page).input_files.insert(idx, files);
     {
+        let paths = session.page_state(page).input_files.get(&idx).cloned().unwrap_or_default();
         let mut engine = session.engine.lock().await;
-        engine
-            .dispatch_dom_event(page, idx, "input", true, Vec::new())
-            .map_err(|e| (-32000, e))?;
-        engine
-            .dispatch_dom_event(page, idx, "change", true, Vec::new())
-            .map_err(|e| (-32000, e))?;
+        pw::set_input_files_from_paths(&mut engine, page, idx, &paths).map_err(|e| (-32000, e))?;
     }
     flush_page_events(session, page).await;
     Ok(empty())

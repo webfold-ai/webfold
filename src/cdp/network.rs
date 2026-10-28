@@ -35,6 +35,8 @@ pub(super) struct NetState {
     pub bodies: HashMap<String, (String, bool)>,
     pub fetch_enabled: bool,
     pub fetch_patterns: Vec<FetchPattern>,
+    /// The `Content-Type` of the next form POST when it is not urlencoded (`multipart/form-data; boundary=...`).
+    pub next_post_type: Option<String>,
 }
 
 /// A document request (navigation or form submission) in progress.
@@ -184,10 +186,8 @@ async fn request_headers(
         h.push(("Accept-Language".to_string(), l));
     }
     if post {
-        h.push((
-            "Content-Type".to_string(),
-            "application/x-www-form-urlencoded".to_string(),
-        ));
+        let ty = session.page_state(id).net.next_post_type.take().unwrap_or_else(|| "application/x-www-form-urlencoded".to_string());
+        h.push(("Content-Type".to_string(), ty));
     }
     for (k, v) in session.page_state(id).net.extra_headers.clone() {
         h.retain(|(hk, _)| !hk.eq_ignore_ascii_case(&k));

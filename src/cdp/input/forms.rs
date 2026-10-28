@@ -322,7 +322,44 @@ pub(super) async fn submit_form(
         (action, method, pairs, base)
     };
     let target = resolve_url(&base, &action);
-    let body = encode_pairs(&pairs);
+    let multipart = read_doc(session, id, |doc| {
+        attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data"))
+    })
+    .await?;
+    let mut body = encode_pairs(&pairs);
+    if method == "post" && multipart {
+        let file_inputs: Vec<(String, usize)> = read_doc(session, id, |doc| {
+            form_controls(doc, form)
+                .into_iter()
+                .filter(|&c| tag_of(doc, c) == "input" && input_type(doc, c) == "file" && !is_disabled(doc, c))
+                .filter_map(|c| attr_of(doc, c, "name").filter(|n| !n.is_empty()).map(|n| (n, c)))
+                .collect()
+        })
+        .await?;
+        let boundary = format!("----WebFoldFormBoundary{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
+        let mut out: Vec<u8> = Vec::new();
+        for (k, v) in &pairs {
+            out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());
+        }
+        for (name, el) in file_inputs {
+            let files = {
+                let mut engine = session.engine.lock().await;
+                crate::cdp::pw::input_file_payloads(&mut engine, id, el)
+            };
+            if files.is_empty() {
+                out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n").as_bytes());
+            }
+            for (fname, mime, bytes) in files {
+                let mime = if mime.is_empty() { "application/octet-stream".to_string() } else { mime };
+                out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{fname}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
+                out.extend_from_slice(&bytes);
+                out.extend_from_slice(b"\r\n");
+            }
+        }
+        out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        body = String::from_utf8_lossy(&out).into_owned();
+        session.page_state(id).net.next_post_type = Some(format!("multipart/form-data; boundary={boundary}"));
+    }
     if method == "post" {
         navigate_from_page(session, id, &target, Some(&body), None).await
     } else {

@@ -1212,6 +1212,33 @@ pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usi
     }
 }
 
+/// The files chosen on file input `el`: `(name, type, bytes)`.
+pub(crate) fn input_file_payloads(engine: &mut Engine, page: u64, el: usize) -> Vec<(String, String, Vec<u8>)> {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let list = it.get_expando(&world::Tgt::Element(el), "%files").unwrap_or(V::Undef);
+    list.array_items()
+        .unwrap_or_default()
+        .iter()
+        .map(|f| {
+            let s = |k: &str| match f.own(k) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => String::new(),
+            };
+            (s("name"), s("type"), webobjs::blob_bytes(f))
+        })
+        .collect()
+}
+
+/// `DOM.setFileInputFiles`: choose `paths` on file input `el` and raise `input` and `change` in the page's world.
+pub(crate) fn set_input_files_from_paths(engine: &mut Engine, page: u64, el: usize, paths: &[String]) -> Result<(), String> {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let list = V::array(paths.iter().map(|p| V::str(p)).collect());
+    let r = it.set_input_files_from_payloads(el, &list).and_then(|()| it.drain_jobs());
+    r.map_err(|c| failure_text(&mut it, c))
+}
+
 /// A link click or script landed on another fragment of the current document: add the history entry and raise `hashchange`.
 pub(crate) fn fragment_navigation(engine: &mut Engine, page: u64, old: &str, new: &str) {
     engine.push_same_document_entry(page, new);

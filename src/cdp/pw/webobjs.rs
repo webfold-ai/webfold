@@ -35,6 +35,11 @@ fn coerce(kind: &str, n: f64) -> f64 {
     }
 }
 
+/// The bytes of a `Blob`/`File`.
+pub(super) fn blob_bytes(v: &V) -> Vec<u8> {
+    bytes_of(&v.own("%blob").unwrap_or(V::Undef))
+}
+
 fn bytes_of(v: &V) -> Vec<u8> {
     v.array_items()
         .unwrap_or_default()
