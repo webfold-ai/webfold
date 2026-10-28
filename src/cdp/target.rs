@@ -151,6 +151,8 @@ pub(super) async fn set_discover_targets(session: &mut Session, params: &Value) 
     if discover {
         session.enabled_domains.mark("Target".into());
         adopt_open_pages(session).await;
+        // the browser target comes first, as in Chromium (Puppeteer's `browser.target()` is built from it)
+        session.emit_event("Target.targetCreated", json!({"targetInfo": browser_target_info()}));
         let ids: Vec<u64> = session.targets.keys().copied().collect();
         for id in ids {
             let info = target_info(session, id).await;
@@ -388,7 +390,29 @@ pub(super) async fn target_activate(session: &mut Session, params: &Value) -> R 
     Ok(empty())
 }
 
+/// The browser itself as a target.
+fn browser_target_info() -> Value {
+    json!({
+        "targetId": "browser",
+        "type": "browser",
+        "title": "",
+        "url": "",
+        "attached": true,
+        "canAccessOpener": false
+    })
+}
+
 pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
+    if params["targetId"].as_str() == Some("browser") {
+        session.browser_attached = true;
+        let caller = session.caller_session.clone();
+        session.emit_event_in(
+            caller.as_deref(),
+            "Target.attachedToTarget",
+            json!({"sessionId": super::extras::BROWSER_SESSION, "targetInfo": browser_target_info(), "waitingForDebugger": false}),
+        );
+        return Ok(json!({"sessionId": super::extras::BROWSER_SESSION}));
+    }
     let id = known_target(session, params)?;
     if params["targetId"].as_str().is_some_and(|t| t.starts_with("tab-")) {
         // a tab target: its own session, whose auto-attach hands out the page it wraps
@@ -410,6 +434,13 @@ pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
         let n = session.extra_sessions.iter().filter(|s| target_of_session_id(s).as_deref() == Some(&tid)).count() + 1;
         let sid = format!("{}-x{n}", session_id_for(&tid));
         session.extra_sessions.insert(sid.clone());
+        let info = target_info(session, id).await;
+        let caller = session.caller_session.clone();
+        session.emit_event_in(
+            caller.as_deref(),
+            "Target.attachedToTarget",
+            json!({"sessionId": sid, "targetInfo": info, "waitingForDebugger": false}),
+        );
         return Ok(json!({ "sessionId": sid }));
     }
     emit_attached(session, &tid, false).await;
@@ -425,7 +456,8 @@ pub(super) fn target_detach(session: &mut Session, params: &Value) -> R {
     }
     if session.extra_sessions.remove(sid) {
         let tid = target_of_session_id(sid).unwrap_or_default();
-        session.emit_event_for(None, "Target.detachedFromTarget", json!({"sessionId": sid, "targetId": tid}));
+        let caller = session.caller_session.clone();
+        session.emit_event_in(caller.as_deref(), "Target.detachedFromTarget", json!({"sessionId": sid, "targetId": tid}));
         return Ok(empty());
     }
     let tid = target_of_session_id(sid)

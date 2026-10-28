@@ -64,6 +64,8 @@ pub(super) struct Session {
     pub(super) current_call: Option<(String, Value)>,
     /// `Target.attachToBrowserTarget` was used: browser-scoped events are repeated on its session.
     pub(super) browser_attached: bool,
+    /// The `sessionId` of the command being handled (events about its effects go back on it).
+    pub(super) caller_session: Option<String>,
     /// Further sessions the client attached to a page that already had one (`Target.attachToTarget` again).
     pub(super) extra_sessions: std::collections::HashSet<String>,
     /// Frame page id → the top-level page whose session announces the frame.
@@ -350,6 +352,7 @@ impl Session {
             awaits: Vec::new(),
             current_call: None,
             browser_attached: false,
+            caller_session: None,
             extra_sessions: std::collections::HashSet::new(),
             frame_roots: std::collections::HashMap::new(),
             replaying: false,
