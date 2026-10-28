@@ -404,6 +404,14 @@ pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
         return Ok(json!({ "sessionId": session_id_for(&tab) }));
     }
     let tid = id.to_string();
+    if session.attached.has(&tid) {
+        // another client session on a page that has one (Playwright's `newCDPSession`): a session of its own, which
+        // can be detached without detaching the page's
+        let n = session.extra_sessions.iter().filter(|s| target_of_session_id(s).as_deref() == Some(&tid)).count() + 1;
+        let sid = format!("{}-x{n}", session_id_for(&tid));
+        session.extra_sessions.insert(sid.clone());
+        return Ok(json!({ "sessionId": sid }));
+    }
     emit_attached(session, &tid, false).await;
     Ok(json!({ "sessionId": session_id_for(&tid) }))
 }
@@ -413,6 +421,11 @@ pub(super) fn target_detach(session: &mut Session, params: &Value) -> R {
         .as_str()
         .ok_or_else(|| bad("missing sessionId"))?;
     if sid == super::extras::BROWSER_SESSION {
+        return Ok(empty());
+    }
+    if session.extra_sessions.remove(sid) {
+        let tid = target_of_session_id(sid).unwrap_or_default();
+        session.emit_event_for(None, "Target.detachedFromTarget", json!({"sessionId": sid, "targetId": tid}));
         return Ok(empty());
     }
     let tid = target_of_session_id(sid)

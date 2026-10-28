@@ -291,6 +291,10 @@ impl Interp<'_> {
                 None => return Err(self.stackless_error("Node is not an element")),
             },
             "selectOptions" => self.pw_select_options(&a0, &a1)?,
+            "ariaSnapshot" => {
+                let Some(el) = a0.element() else { return Ok(Some(V::str("error:notconnected"))) };
+                V::str(&self.aria_snapshot(el))
+            }
             "setInputFiles" => {
                 let Some(el) = self.retarget(&a0, "follow-label")? else {
                     return Ok(Some(V::str("error:notconnected")));
@@ -817,6 +821,76 @@ impl Interp<'_> {
         ev.set_own("isTrusted", V::Bool(true));
         self.dispatch_event_world(super::world::Tgt::Element(el), &ev)?;
         Ok(())
+    }
+
+    /// Playwright's YAML-like aria snapshot of the subtree at `el`, from the accessibility tree.
+    fn aria_snapshot(&mut self, el: usize) -> String {
+        use crate::a11y::{AxNode, AxValue};
+        let nodes: Vec<AxNode> = self
+            .with_doc(|d| crate::a11y::ax_tree(d, &self.sheet_for(d)))
+            .unwrap_or_default();
+        let by_id: std::collections::HashMap<&str, &AxNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        fn quote(s: &str) -> String {
+            format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+        }
+        fn render(n: &AxNode, by_id: &std::collections::HashMap<&str, &AxNode>, depth: usize, out: &mut Vec<String>) {
+            let pad = "  ".repeat(depth);
+            let kids: Vec<&AxNode> = n.children.iter().filter_map(|c| by_id.get(c.as_str()).copied()).collect();
+            let transparent = n.ignored || matches!(n.role.as_str(), "generic" | "none" | "presentation" | "RootWebArea");
+            if transparent {
+                for k in kids {
+                    render(k, by_id, depth, out);
+                }
+                return;
+            }
+            if matches!(n.role.as_str(), "StaticText" | "text") {
+                if !n.name.trim().is_empty() {
+                    out.push(format!("{pad}- text: {}", n.name.trim()));
+                }
+                return;
+            }
+            let mut line = format!("{pad}- {}", n.role);
+            if !n.name.is_empty() {
+                line.push(' ');
+                line.push_str(&quote(&n.name));
+            }
+            for p in &n.properties {
+                match (p.name, &p.value) {
+                    ("level", AxValue::Int(l)) => line.push_str(&format!(" [level={l}]")),
+                    ("checked", AxValue::Token(t)) if t == "true" => line.push_str(" [checked]"),
+                    ("checked", AxValue::Token(t)) if t == "mixed" => line.push_str(" [checked=mixed]"),
+                    ("disabled", AxValue::Bool(true)) => line.push_str(" [disabled]"),
+                    ("expanded", AxValue::Bool(true)) => line.push_str(" [expanded]"),
+                    ("pressed", AxValue::Token(t)) if t == "true" => line.push_str(" [pressed]"),
+                    ("selected", AxValue::Bool(true)) => line.push_str(" [selected]"),
+                    _ => {}
+                }
+            }
+            // a lone text child that only repeats the name adds nothing
+            let shown: Vec<&AxNode> = kids
+                .iter()
+                .copied()
+                .filter(|k| !(matches!(k.role.as_str(), "StaticText" | "text") && (k.name == n.name || kids.len() == 1 && !n.name.is_empty() && n.name.contains(k.name.trim()))))
+                .collect();
+            if shown.is_empty() {
+                out.push(line);
+            } else {
+                out.push(format!("{line}:"));
+                for k in shown {
+                    render(k, by_id, depth + 1, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        match nodes.iter().find(|n| n.el_idx == Some(el)) {
+            Some(n) => render(n, &by_id, 0, &mut out),
+            None => {
+                if let Some(root) = nodes.first() {
+                    render(root, &by_id, 0, &mut out)
+                }
+            }
+        }
+        out.join("\n")
     }
 
     fn tag_is_input_file(&self, el: usize) -> bool {

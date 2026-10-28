@@ -64,6 +64,8 @@ pub(super) struct Session {
     pub(super) current_call: Option<(String, Value)>,
     /// `Target.attachToBrowserTarget` was used: browser-scoped events are repeated on its session.
     pub(super) browser_attached: bool,
+    /// Further sessions the client attached to a page that already had one (`Target.attachToTarget` again).
+    pub(super) extra_sessions: std::collections::HashSet<String>,
     /// Frame page id → the top-level page whose session announces the frame.
     pub(super) frame_roots: std::collections::HashMap<String, String>,
     /// The command now running is the replay of one that stopped at a dialog.
@@ -348,6 +350,7 @@ impl Session {
             awaits: Vec::new(),
             current_call: None,
             browser_attached: false,
+            extra_sessions: std::collections::HashSet::new(),
             frame_roots: std::collections::HashMap::new(),
             replaying: false,
             targets: std::collections::BTreeMap::new(),
@@ -439,6 +442,8 @@ impl Session {
 pub(super) fn target_of_session_id(session_id: &str) -> Option<String> {
     let raw = session_id.strip_prefix("WFS-").unwrap_or(session_id);
     let raw = raw.strip_prefix("tab-").unwrap_or(raw);
+    // an extra session on the same page (`WFS-<page>-x<n>`) addresses that page
+    let raw = raw.split_once("-x").map_or(raw, |(page, _)| page);
     (!raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit())).then(|| raw.to_string())
 }
 

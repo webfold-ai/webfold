@@ -909,6 +909,8 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
 /// `InjectedScript` methods with a native implementation (kept equal to the match arms of
 /// `injected_method` by a unit test).
 pub(in crate::cdp) const INJECTED_METHODS: &[&str] = &[
+    "ariaSnapshot",
+    "setInputFiles",
     "eval",
     "querySelectorAll",
     "querySelector",
