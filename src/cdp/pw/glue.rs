@@ -960,6 +960,21 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
     if url.starts_with("http") {
         super::super::network::absorb_cookies(session, id, &url, &[]).await;
     }
+    // failed and error-status requests are console-like `Log` entries whether or not `Network` is enabled
+    for l in &ctx.log {
+        if let Some(err) = &l.failed {
+            super::super::domains::log_entry(session, id, 2, "error", &format!("Failed to load resource: {err}"), &l.url);
+        } else if l.status >= 400 {
+            super::super::domains::log_entry(
+                session,
+                id,
+                2,
+                "error",
+                &format!("Failed to load resource: the server responded with a status of {} ()", l.status),
+                &l.url,
+            );
+        }
+    }
     if !session.page_state(id).net.enabled {
         return;
     }
@@ -983,6 +998,7 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
                 "request": {
                     "url": l.url, "method": l.method, "headers": hdrs(&l.request_headers),
                     "initialPriority": "High", "referrerPolicy": "strict-origin-when-cross-origin",
+                    "hasPostData": l.post.is_some(), "postData": l.post,
                 },
                 "timestamp": 0.0,
                 "wallTime": 0.0,
@@ -992,6 +1008,13 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
                 "hasUserGesture": false,
             }),
         );
+        if let Some(p) = &l.post {
+            session.page_state(id).net.post_bodies.insert(request_id.clone(), p.clone());
+        }
+        session.emit_event(
+            "Network.requestWillBeSentExtraInfo",
+            json!({"requestId": request_id, "associatedCookies": [], "headers": hdrs(&l.request_headers), "connectTiming": {"requestTime": 0.0}}),
+        );
         if let Some(err) = &l.failed {
             session.emit_event(
                 "Network.loadingFailed",
@@ -999,6 +1022,10 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
             );
             continue;
         }
+        session.emit_event(
+            "Network.responseReceivedExtraInfo",
+            json!({"requestId": request_id, "blockedCookies": [], "headers": hdrs(&l.response_headers), "statusCode": l.status, "resourceIPAddressSpace": "Local"}),
+        );
         let mime = l
             .response_headers
             .iter()

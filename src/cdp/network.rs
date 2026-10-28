@@ -33,6 +33,8 @@ pub(super) struct NetState {
     pub request_seq: u64,
     /// `requestId -> (body, base64Encoded)` for `Network.getResponseBody`.
     pub bodies: HashMap<String, (String, bool)>,
+    /// `requestId -> request body` for `Network.getRequestPostData`.
+    pub post_bodies: HashMap<String, String>,
     pub fetch_enabled: bool,
     pub fetch_patterns: Vec<FetchPattern>,
     /// The `Content-Type` of the next form POST when it is not urlencoded (`multipart/form-data; boundary=...`).
@@ -714,6 +716,22 @@ pub(super) fn network_emulate_conditions(
     let id = target_id(session)?;
     session.page_state(id).net.offline = params["offline"].as_bool().unwrap_or(false);
     Ok(empty())
+}
+
+pub(super) fn network_get_request_post_data(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    let rid = params["requestId"].as_str().ok_or((-32602, "missing requestId".to_string()))?;
+    let post = session
+        .page_state(id)
+        .net
+        .post_bodies
+        .get(rid)
+        .cloned()
+        .ok_or((-32000, "No post data available for the request".to_string()))?;
+    Ok(json!({"postData": post, "base64Encoded": false}))
 }
 
 pub(super) fn network_get_response_body(

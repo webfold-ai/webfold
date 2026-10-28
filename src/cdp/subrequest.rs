@@ -34,6 +34,8 @@ pub(crate) struct Logged {
     pub failed: Option<String>,
     pub resource_type: &'static str,
     pub body: Vec<u8>,
+    /// What the request sent as its body.
+    pub post: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -113,11 +115,27 @@ impl NetCtx {
 
     /// Perform `req`, following redirects as its mode says.
     pub(crate) fn fetch(&mut self, req: &SubReq) -> Result<Fetched, String> {
-        if self.offline {
-            return Err("net::ERR_INTERNET_DISCONNECTED".into());
-        }
-        if self.blocked.iter().any(|p| glob(p, &req.url)) {
-            return Err("net::ERR_BLOCKED_BY_CLIENT".into());
+        let early = if self.offline {
+            Some("net::ERR_INTERNET_DISCONNECTED")
+        } else if self.blocked.iter().any(|p| glob(p, &req.url)) {
+            Some("net::ERR_BLOCKED_BY_CLIENT")
+        } else {
+            None
+        };
+        if let Some(e) = early {
+            self.log.push(Logged {
+                url: req.url.clone(),
+                method: req.method.clone(),
+                request_headers: req.headers.clone(),
+                status: 0,
+                response_headers: Vec::new(),
+                size: 0,
+                failed: Some(e.to_string()),
+                resource_type: req.resource_type,
+                body: Vec::new(),
+                post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+            });
+            return Err(e.into());
         }
         let jar = self.jar.clone();
         let ua = self.user_agent.clone();
@@ -150,6 +168,7 @@ impl NetCtx {
                     failed: None,
                     resource_type: req.resource_type,
                     body: fetched.body.iter().take(8 << 20).copied().collect(),
+                    post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
                 });
                 Ok(fetched)
             }
@@ -164,6 +183,7 @@ impl NetCtx {
                     failed: Some(e.clone()),
                     resource_type: req.resource_type,
                     body: Vec::new(),
+                    post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
                 });
                 Err(e)
             }

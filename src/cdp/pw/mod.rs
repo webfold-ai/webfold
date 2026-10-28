@@ -43,6 +43,11 @@ pub(crate) use world::{PauseInfo, PendingMessage, WorldBox};
 pub(crate) use fetchapi::PausedDecision;
 pub(crate) use idb::IdbData;
 
+/// Standard base64 of `bytes`.
+pub(in crate::cdp) fn base64(bytes: &[u8]) -> String {
+    globals::base64_encode(bytes)
+}
+
 use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};
 use serde_json::{json, Value};

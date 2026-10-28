@@ -64,6 +64,8 @@ pub(super) struct Session {
     pub(super) current_call: Option<(String, Value)>,
     /// `Target.attachToBrowserTarget` was used: browser-scoped events are repeated on its session.
     pub(super) browser_attached: bool,
+    /// `IO` streams: handle -> (bytes, read position).
+    pub(super) streams: std::collections::HashMap<String, (Vec<u8>, usize)>,
     /// Some page has timers or jobs that should run while the client is idle.
     pub(super) tick_wanted: bool,
     /// URLs `window.open` asked for: new pages opened once the command that asked has finished.
@@ -356,6 +358,7 @@ impl Session {
             awaits: Vec::new(),
             current_call: None,
             browser_attached: false,
+            streams: std::collections::HashMap::new(),
             tick_wanted: false,
             pending_opens: Vec::new(),
             caller_session: None,

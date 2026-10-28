@@ -421,3 +421,67 @@ pub(super) fn dom_debugger_get_event_listeners() -> R {
 pub(super) fn page_get_app_manifest() -> R {
     Ok(json!({"url": "", "errors": []}))
 }
+
+// ───────────────────────────── IO and Network.loadNetworkResource ─────────────────────────────
+
+fn new_stream(session: &mut Session, bytes: Vec<u8>) -> String {
+    let handle = format!("io-{}", session.next_node_id());
+    session.streams.insert(handle.clone(), (bytes, 0));
+    handle
+}
+
+pub(super) async fn network_load_network_resource(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let url = params["url"].as_str().ok_or_else(|| missing("url"))?.to_string();
+    let include_credentials = params["options"]["includeCredentials"].as_bool().unwrap_or(false);
+    pw::glue::net_begin(session, id).await;
+    let req = SubReq {
+        url: url.clone(),
+        method: "GET".into(),
+        headers: Vec::new(),
+        body: None,
+        credentials: if include_credentials { Credentials::Include } else { Credentials::Omit },
+        redirect: RedirectMode::Follow,
+        referrer: session_url(session, id).await,
+        resource_type: "Other",
+    };
+    let fetched = session.engine.lock().await.net_fetch(&req);
+    // this load is not one of the page's requests: nothing is announced for it
+    let _ = session.engine.lock().await.take_net_ctx();
+    Ok(match fetched {
+        Ok(f) => {
+            let stream = new_stream(session, f.body.clone());
+            let headers: serde_json::Map<String, Value> = f.headers.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+            json!({"resource": {"success": true, "stream": stream, "httpStatusCode": f.status, "headers": headers}})
+        }
+        Err(e) => json!({"resource": {"success": false, "netError": -2, "netErrorName": e}}),
+    })
+}
+
+pub(super) fn io_read(session: &mut Session, params: &Value) -> R {
+    let handle = params["handle"].as_str().ok_or_else(|| missing("handle"))?;
+    let (bytes, pos) = session.streams.get_mut(handle).ok_or((-32602, "Invalid stream handle".to_string()))?;
+    if let Some(off) = params["offset"].as_u64() {
+        *pos = (off as usize).min(bytes.len());
+    }
+    let size = params["size"].as_u64().map_or(usize::MAX, |s| s as usize);
+    let end = pos.saturating_add(size).min(bytes.len());
+    let chunk = bytes[*pos..end].to_vec();
+    *pos = end;
+    let eof = *pos >= bytes.len();
+    Ok(match String::from_utf8(chunk.clone()) {
+        Ok(text) => json!({"data": text, "eof": eof, "base64Encoded": false}),
+        Err(_) => json!({"data": crate::cdp::pw::base64(&chunk), "eof": eof, "base64Encoded": true}),
+    })
+}
+
+pub(super) fn io_close(session: &mut Session, params: &Value) -> R {
+    let handle = params["handle"].as_str().ok_or_else(|| missing("handle"))?;
+    session.streams.remove(handle);
+    Ok(empty())
+}
+
+pub(super) async fn io_resolve_blob(session: &mut Session, params: &Value) -> R {
+    let _object = params["objectId"].as_str().ok_or_else(|| missing("objectId"))?;
+    Ok(json!({"uuid": format!("{:032x}", u128::from(session.next_node_id()) ^ 0xB10B_B10B_B10B_B10B)}))
+}

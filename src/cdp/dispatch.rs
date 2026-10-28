@@ -244,6 +244,12 @@ async fn dispatch_inner(
         "Network.setBlockedURLs" => network_set_blocked_urls(session, &params),
         "Network.emulateNetworkConditions" => network_emulate_conditions(session, &params),
         "Network.getResponseBody" => network_get_response_body(session, &params),
+        "Network.getRequestPostData" => network_get_request_post_data(session, &params),
+        "Network.loadNetworkResource" => extras::network_load_network_resource(session, &params).await,
+        "IO.read" => extras::io_read(session, &params),
+        "IO.close" => extras::io_close(session, &params),
+        "IO.resolveBlob" => extras::io_resolve_blob(session, &params).await,
+        "Autofill.trigger" | "Autofill.setAddresses" | "Autofill.enable" | "Autofill.disable" => Ok(empty()),
         "Network.getCookies" => network_get_cookies(session, &params).await,
         "Network.getAllCookies" | "Storage.getCookies" => network_get_all_cookies(session, &params),
         "Network.setCookie" | "Network.setCookies" | "Storage.setCookies" | "Network.deleteCookies" | "Network.clearBrowserCookies" | "Storage.clearCookies" => {
