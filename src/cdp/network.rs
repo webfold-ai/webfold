@@ -259,7 +259,9 @@ pub(super) async fn start_document_request(
         net.request_seq += 1;
         net.request_seq
     };
-    let request_id = format!("wfr-{id}-{seq}");
+    // a navigation's request id is its loader id, as in Chromium: clients tie the document response to the load by it
+    let _ = seq;
+    let request_id = loader_id.clone();
     let headers = request_headers(session, id, url, post.is_some()).await;
     let nav = NavRequest {
         id,

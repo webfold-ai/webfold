@@ -402,7 +402,7 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
     }
     if is_function != Some(true) {
-        if let Some(r) = evaluate_native(session, id, &expression, &json!({"returnByValue": by_value})).await {
+        if let Some(r) = evaluate_native(session, id, &expression, &json!({"returnByValue": by_value, "awaitPromise": params["awaitPromise"].clone()})).await {
             return r;
         }
         return evaluate_expression(session, id, &expression, by_value).await;
@@ -573,6 +573,8 @@ pub(in crate::cdp) async fn evaluate_native(
         )
     };
     if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
+        // announce the held request before the reply is parked, or the client never learns of it
+        flush_page_events(session, id).await;
         return Some(park_await(session, id, h, by_value));
     }
     match out.result {
