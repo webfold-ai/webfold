@@ -52,7 +52,7 @@ use value::{Host, Kind, Obj, V};
 /// A script value detached from the interpreter, so it can cross `await` points and live in
 /// the session's handle registry.
 #[derive(Clone, Debug)]
-pub(super) enum Js {
+pub(crate) enum Js {
     Undef,
     Null,
     Bool(bool),
@@ -94,11 +94,15 @@ pub(super) struct RunOpts<'a> {
     /// The result may be kept by id (`returnByValue` false).
     pub want_handle: bool,
     pub group: Option<&'a str>,
+    /// A `confirm`/`prompt` nobody has answered stops the call (it runs again once the dialog is answered).
+    pub suspend: bool,
+    /// This run is the replay of a call that stopped at a dialog: the answers already given are kept.
+    pub replay: bool,
 }
 
 impl RunOpts<'_> {
     pub(super) fn plain() -> RunOpts<'static> {
-        RunOpts { want_handle: false, group: None }
+        RunOpts { want_handle: false, group: None, suspend: false, replay: false }
     }
 }
 
@@ -153,7 +157,7 @@ fn detach(v: &V) -> Result<Js, String> {
 }
 
 /// Like [`detach`] for state write-back, where a too-deep value is simply dropped.
-fn detach_lossy(v: &V) -> Js {
+pub(super) fn detach_lossy(v: &V) -> Js {
     detach(v).unwrap_or(Js::Undef)
 }
 
@@ -389,6 +393,7 @@ pub(super) fn run(
     opts: &RunOpts<'_>,
 ) -> RunOut {
     let mut it = Interp::new(engine, env);
+    it.begin_call(opts);
     let resolved: Result<(Vec<V>, V, Vec<V>), Failure> = (|| {
         let mut handle_vs = Vec::new();
         for h in handles {
@@ -439,6 +444,7 @@ pub(super) fn evaluate(
     opts: &RunOpts<'_>,
 ) -> RunOut {
     let mut it = Interp::new(engine, env);
+    it.begin_call(opts);
     let scope = it.global.clone();
     let outcome = (|| -> eval::R {
         let v = match parse::parse_expression(source) {

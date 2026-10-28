@@ -247,7 +247,7 @@ pub(in crate::cdp) async fn render_handle(session: &mut Session, id: u64, object
     let url = env.url.clone();
     let out = {
         let mut engine = session.engine.lock().await;
-        super::await_held(&mut engine, env, &hid, &RunOpts { want_handle: !by_value, group: None })
+        super::await_held(&mut engine, env, &hid, &RunOpts { want_handle: !by_value, group: None, suspend: false, replay: false })
     };
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
@@ -434,6 +434,7 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
     let env = build_env(session, id).await;
     let url = env.url.clone();
     let group = params["objectGroup"].as_str().map(ToString::to_string);
+    let replay = session.replaying;
     let out = {
         let mut engine = session.engine.lock().await;
         run(
@@ -443,7 +444,7 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
             &Arg::Js(Js::Undef),
             &jargs,
             &handles,
-            &RunOpts { want_handle: !by_value, group: group.as_deref() },
+            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay },
         )
     };
     apply_effects(session, id, out.effects).await;
@@ -451,15 +452,29 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
     if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
         return park_await(session, id, h, by_value);
     }
+    if let Some(r) = park_dialog(session, id, &out.result) {
+        return r;
+    }
     match out.result {
         Ok(v) => render(session, id, &v, by_value, true, out.handle.as_deref()),
         Err(f) => failure(session, id, f, &url),
     }
 }
 
+/// The call stopped at a `confirm`/`prompt` nobody has answered: its reply waits, and the command runs again with the
+/// answer once the client gives it.
+fn park_dialog(session: &mut Session, page: u64, result: &Result<Js, Failure>) -> Option<R> {
+    if !matches!(result, Err(Failure::Unsupported(m)) if m == "\u{1}dialog-suspend") {
+        return None;
+    }
+    let replay = session.current_call.clone();
+    session.defer_await = Some(PendingAwait { page, object_id: String::new(), by_value: false, reply: None, replay });
+    Some(Ok(json!({})))
+}
+
 /// The reply waits for the promise: the connection loop sends it once the client has let the page settle.
 fn park_await(session: &mut Session, page: u64, object_id: String, by_value: bool) -> R {
-    session.defer_await = Some(PendingAwait { page, object_id, by_value, reply: None });
+    session.defer_await = Some(PendingAwait { page, object_id, by_value, reply: None, replay: None });
     Ok(json!({}))
 }
 
@@ -468,6 +483,32 @@ pub(in crate::cdp) async fn poll_awaits(session: &mut Session) -> Vec<Value> {
     let mut ready = Vec::new();
     let parked = std::mem::take(&mut session.awaits);
     for p in parked {
+        if let Some((method, params)) = p.replay.clone() {
+            // a call that stopped at a dialog runs again once the dialog has been answered
+            if session.page_state(p.page).open_dialog.is_some() {
+                session.awaits.push(p);
+                continue;
+            }
+            session.target_id = Some(p.page.to_string());
+            session.replaying = true;
+            let r = crate::cdp::dispatch::dispatch(session, &method, params).await;
+            session.replaying = false;
+            let (id, sid) = p.reply.clone().unwrap_or((Value::Null, None));
+            if let Some(mut again) = session.defer_await.take() {
+                again.reply = Some((id, sid));
+                session.awaits.push(again);
+                continue;
+            }
+            let mut resp = match r {
+                Ok(v) => json!({"id": id, "result": v}),
+                Err((code, msg)) => json!({"id": id, "error": {"code": code, "message": msg}}),
+            };
+            if let Some(s) = sid {
+                resp["sessionId"] = json!(s);
+            }
+            ready.push(resp);
+            continue;
+        }
         run_deferred(session, p.page).await;
         let env = build_env(session, p.page).await;
         let still = {
@@ -561,6 +602,7 @@ pub(in crate::cdp) async fn evaluate_native(
     }
     let by_value = params["returnByValue"].as_bool().unwrap_or(false);
     let group = params["objectGroup"].as_str().map(ToString::to_string);
+    let replay = session.replaying;
     let env = build_env(session, id).await;
     let url = env.url.clone();
     let out = {
@@ -569,13 +611,17 @@ pub(in crate::cdp) async fn evaluate_native(
             &mut engine,
             env,
             expression,
-            &RunOpts { want_handle: !by_value, group: group.as_deref() },
+            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay },
         )
     };
     if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
         // announce the held request before the reply is parked, or the client never learns of it
         flush_page_events(session, id).await;
         return Some(park_await(session, id, h, by_value));
+    }
+    if matches!(&out.result, Err(Failure::Unsupported(m)) if m == "\u{1}dialog-suspend") {
+        flush_page_events(session, id).await;
+        return park_dialog(session, id, &out.result);
     }
     match out.result {
         Err(Failure::Unsupported(m)) => {
@@ -662,6 +708,7 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
     let env = build_env(session, id).await;
     let url = env.url.clone();
     let group = params["objectGroup"].as_str().map(ToString::to_string);
+    let replay = session.replaying;
     let out = {
         let mut engine = session.engine.lock().await;
         run(
@@ -671,13 +718,16 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
             &this,
             &jargs,
             &[],
-            &RunOpts { want_handle: !by_value, group: group.as_deref() },
+            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay },
         )
     };
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
     if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
         return park_await(session, id, h, by_value);
+    }
+    if let Some(r) = park_dialog(session, id, &out.result) {
+        return r;
     }
     match out.result {
         Ok(v) => {

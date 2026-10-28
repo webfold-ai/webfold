@@ -4,7 +4,7 @@
 use super::*;
 use crate::html_extract::algebra;
 
-pub(super) async fn dispatch(
+pub(in crate::cdp) async fn dispatch(
     session: &mut Session,
     method: &str,
     params: Value,
@@ -12,6 +12,9 @@ pub(super) async fn dispatch(
     let page = target_id(session).ok();
     if let Some(id) = page {
         pw::glue::net_begin(session, id).await;
+    }
+    if matches!(method, "Runtime.callFunctionOn" | "Runtime.evaluate") {
+        session.current_call = Some((method.to_string(), params.clone()));
     }
     let mut out = dispatch_inner(session, method, params).await;
     if let Some(id) = page {
@@ -224,11 +227,19 @@ async fn dispatch_inner(
         "Network.getResponseBody" => network_get_response_body(session, &params),
         "Network.getCookies" => network_get_cookies(session, &params).await,
         "Network.getAllCookies" | "Storage.getCookies" => network_get_all_cookies(session, &params),
-        "Network.setCookie" => network_set_cookie(session, &params),
-        "Network.setCookies" | "Storage.setCookies" => network_set_cookies(session, &params),
-        "Network.deleteCookies" => network_delete_cookies(session, &params),
-        "Network.clearBrowserCookies" | "Storage.clearCookies" => {
-            network_clear_cookies(session, &params)
+        "Network.setCookie" | "Network.setCookies" | "Storage.setCookies" | "Network.deleteCookies" | "Network.clearBrowserCookies" | "Storage.clearCookies" => {
+            let r = match method {
+                "Network.setCookie" => network_set_cookie(session, &params),
+                "Network.setCookies" | "Storage.setCookies" => network_set_cookies(session, &params),
+                "Network.deleteCookies" => network_delete_cookies(session, &params),
+                _ => network_clear_cookies(session, &params),
+            };
+            // `document.cookie` of every open page reads the jar as it is now
+            let ids: Vec<u64> = session.pages.keys().copied().collect();
+            for id in ids {
+                pw::glue::cookies_to_page(session, id).await;
+            }
+            r
         }
         "Fetch.enable" => fetch_enable(session, &params),
         "Fetch.disable" => fetch_disable(session),

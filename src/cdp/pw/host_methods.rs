@@ -66,18 +66,7 @@ impl Interp<'_> {
                 Ok(Some(V::str(&crate::css::initial::value_of(&cs, &n).unwrap_or_default())))
             }
             Host::Console => {
-                let mut parts = Vec::new();
-                for a in args {
-                    parts.push(serde_json::to_string(&self.to_str(a)?).unwrap_or_default());
-                }
-                let level = match name {
-                    "warn" | "error" | "info" | "debug" => name,
-                    _ => "log",
-                };
-                let _ = self.engine.evaluate_once(
-                    self.env.page,
-                    &format!("console.{level}({})", parts.join(",")),
-                );
+                self.console_call(name, args)?;
                 Ok(Some(V::Undef))
             }
             Host::Selection => Ok(match name {

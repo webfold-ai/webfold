@@ -770,10 +770,8 @@ impl Interp<'_> {
                     .focus_element(page, el)
                     .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
                 self.host_set(&Host::Element(el), "value", V::str(&value))?;
-                for ev in [("input", true), ("change", true)] {
-                    self.engine
-                        .dispatch_dom_event(page, el, ev.0, ev.1, Vec::new())
-                        .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                for ev in ["input", "change"] {
+                    self.fire_trusted(el, ev, true)?;
                 }
                 return Ok("done".into());
             }
@@ -801,6 +799,14 @@ impl Interp<'_> {
             .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
         self.selection_request = Some(Some(el));
         Ok("done".into())
+    }
+
+    /// Raise a trusted event on `el` in this interpreter's world (the page's listeners run now).
+    fn fire_trusted(&mut self, el: usize, name: &str, bubbles: bool) -> R<()> {
+        let ev = self.make_event(name, bubbles, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        self.dispatch_event_world(super::world::Tgt::Element(el), &ev)?;
+        Ok(())
     }
 
     fn pw_select_options(&mut self, node: &V, wanted: &V) -> R {
@@ -869,11 +875,8 @@ impl Interp<'_> {
             let on = chosen.contains(&o);
             self.host_set(&Host::Element(o), "selected", V::Bool(on))?;
         }
-        let page = self.env.page;
         for ev in ["input", "change"] {
-            self.engine
-                .dispatch_dom_event(page, el, ev, true, Vec::new())
-                .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+            self.fire_trusted(el, ev, true)?;
         }
         self.layout = None;
         Ok(V::array(

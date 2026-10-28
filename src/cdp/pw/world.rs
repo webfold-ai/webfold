@@ -134,6 +134,8 @@ pub(crate) struct World {
     pub(super) expandos: Vec<(Tgt, Rc<str>, V)>,
     /// Dialog answers in the order the dispatch being run opens them; a replay reads them back.
     pub(super) dialog_log: Vec<DialogAnswer>,
+    /// `console.*` calls not yet announced to the client: `(CDP type, arguments)`.
+    pub(super) console_calls: Vec<(String, Vec<super::Js>)>,
     pub(super) dialog_cursor: usize,
     pub(super) resume: Option<Resume>,
     pub(super) handles: std::collections::HashMap<String, HandleSlot>,
@@ -166,6 +168,7 @@ impl World {
             jobs: VecDeque::new(),
             expandos: Vec::new(),
             dialog_log: Vec::new(),
+            console_calls: Vec::new(),
             dialog_cursor: 0,
             resume: None,
             handles: std::collections::HashMap::new(),
@@ -217,6 +220,18 @@ impl WorldBox {
 
     pub(crate) fn global_names(&self) -> Vec<String> {
         self.0.global.snapshot().iter().map(|(k, _)| k.to_string()).collect()
+    }
+
+    pub(crate) fn push_dialog_answer(&mut self, kind: &str, accept: bool, text: Option<String>) {
+        self.0.dialog_log.push(if kind == "prompt" {
+            DialogAnswer::Prompt(if accept { text } else { None })
+        } else {
+            DialogAnswer::Confirm(accept)
+        });
+    }
+
+    pub(crate) fn take_console_calls(&mut self) -> Vec<(String, Vec<super::Js>)> {
+        std::mem::take(&mut self.0.console_calls)
     }
 
     pub(crate) fn has_paused(&self) -> bool {

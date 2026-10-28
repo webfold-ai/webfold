@@ -60,6 +60,10 @@ pub(super) struct Session {
     pub(super) defer_await: Option<PendingAwait>,
     /// Replies parked until their promise settles.
     pub(super) awaits: Vec<PendingAwait>,
+    /// The command being handled (method, params), kept so a call that stops at a dialog can run again.
+    pub(super) current_call: Option<(String, Value)>,
+    /// The command now running is the replay of one that stopped at a dialog.
+    pub(super) replaying: bool,
 }
 
 /// A `Runtime.callFunctionOn` / `evaluate` with `awaitPromise` whose promise is held up by a paused request.
@@ -68,6 +72,8 @@ pub(super) struct PendingAwait {
     pub object_id: String,
     pub by_value: bool,
     pub reply: Option<(Value, Option<String>)>,
+    /// Set when the call stopped at a dialog: the command to run again once it is answered.
+    pub replay: Option<(String, Value)>,
 }
 
 /// The default browser context's cookies as one server-wide jar: `(generation, jar)`, plus the profile that persists it.
@@ -334,6 +340,8 @@ impl Session {
             defer_response: false,
             defer_await: None,
             awaits: Vec::new(),
+            current_call: None,
+            replaying: false,
             targets: std::collections::BTreeMap::new(),
             discover: false,
             detached: std::collections::HashSet::new(),

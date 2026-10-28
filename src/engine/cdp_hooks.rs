@@ -1046,6 +1046,18 @@ impl Engine {
         self.pages.get_mut(&page_id)?.world.take()
     }
 
+    /// A dialog was answered while no event dispatch waited on it: keep the answer for the call that raised it.
+    pub(crate) fn record_dialog_answer(&mut self, page_id: u64, kind: &str, accept: bool, text: Option<String>) {
+        if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
+            w.push_dialog_answer(kind, accept, text);
+        }
+    }
+
+    /// The `console.*` calls the page's interpreter made since the last call.
+    pub(crate) fn take_console_calls(&mut self, page_id: u64) -> Vec<(String, Vec<crate::cdp::Js>)> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_console_calls()).unwrap_or_default()
+    }
+
     /// Does the page still hold a request for the client?
     pub(crate) fn has_paused_requests(&mut self, page_id: u64) -> bool {
         self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).is_some_and(|w| w.has_paused())

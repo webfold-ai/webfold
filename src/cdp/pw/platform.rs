@@ -316,6 +316,73 @@ impl Interp<'_> {
         Ok(())
     }
 
+    // ───────────── console ─────────────
+
+    /// `console.<name>(...args)`: queued for `Runtime.consoleAPICalled` with the type Chromium reports.
+    pub(super) fn console_call(&mut self, name: &str, args: &[V]) -> R<()> {
+        let text = |me: &mut Self, v: Option<&V>| -> R<String> { Ok(match v { Some(v) => me.to_str(v)?, None => "default".into() }) };
+        let (ty, out): (&str, Vec<V>) = match name {
+            "log" => ("log", args.to_vec()),
+            "debug" => ("debug", args.to_vec()),
+            "info" => ("info", args.to_vec()),
+            "error" => ("error", args.to_vec()),
+            "warn" => ("warning", args.to_vec()),
+            "dir" => ("dir", args.to_vec()),
+            "dirxml" => ("dirxml", args.to_vec()),
+            "table" => ("table", args.to_vec()),
+            "trace" => ("trace", args.to_vec()),
+            "clear" => ("clear", vec![V::str("console.clear()")]),
+            "group" => ("startGroup", if args.is_empty() { vec![V::str("console.group")] } else { args.to_vec() }),
+            "groupCollapsed" => ("startGroupCollapsed", if args.is_empty() { vec![V::str("console.groupCollapsed")] } else { args.to_vec() }),
+            "groupEnd" => ("endGroup", vec![]),
+            "assert" => {
+                if args.first().is_some_and(V::truthy) {
+                    return Ok(());
+                }
+                let mut v = vec![V::str("Assertion failed")];
+                if args.len() > 1 {
+                    v[0] = V::str("Assertion failed:");
+                    v.extend_from_slice(&args[1..]);
+                }
+                ("assert", v)
+            }
+            "count" | "countReset" => {
+                let label = text(self, args.first())?;
+                let key = format!("%count:{label}");
+                let n = match self.get_expando(&Tgt::Window, &key) {
+                    Some(V::Num(n)) if name == "count" => n + 1.0,
+                    _ if name == "count" => 1.0,
+                    _ => 0.0,
+                };
+                self.set_expando(Tgt::Window, &key, V::Num(n));
+                if name == "countReset" {
+                    return Ok(());
+                }
+                ("count", vec![V::str(&format!("{label}: {n}"))])
+            }
+            "time" => {
+                let label = text(self, args.first())?;
+                let now = self.wall_ms();
+                self.set_expando(Tgt::Window, &format!("%time:{label}"), V::Num(now));
+                return Ok(());
+            }
+            "timeEnd" | "timeLog" => {
+                let label = text(self, args.first())?;
+                let key = format!("%time:{label}");
+                let Some(V::Num(start)) = self.get_expando(&Tgt::Window, &key) else { return Ok(()) };
+                let ms = self.wall_ms() - start;
+                if name == "timeEnd" {
+                    self.set_expando(Tgt::Window, &key, V::Undef);
+                }
+                ("timeEnd", vec![V::str(&format!("{label}: {ms:.3} ms"))])
+            }
+            _ => return Ok(()),
+        };
+        let js: Vec<super::Js> = out.iter().map(super::detach_lossy).collect();
+        self.w().console_calls.push((ty.to_string(), js));
+        Ok(())
+    }
+
     // ───────────── dialog ─────────────
 
     pub(super) fn dialog_method(&mut self, i: usize, name: &str, args: &[V]) -> R<Option<V>> {

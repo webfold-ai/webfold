@@ -403,6 +403,9 @@ pub(super) async fn page_handle_dialog(
     };
     if resumed {
         flush_page_events(session, id).await;
+    } else {
+        let text = if dialog.kind == "prompt" && accept { Some(user_input.clone()) } else { None };
+        session.engine.lock().await.record_dialog_answer(id, &dialog.kind, accept, text);
     }
     Ok(empty())
 }
@@ -495,6 +498,28 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             json!({
                 "type": "log",
                 "args": [{"type": "string", "value": line}],
+                "executionContextId": ctx,
+                "timestamp": epoch_millis(),
+                "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": url, "lineNumber": 0, "columnNumber": 0}]}
+            }),
+        );
+    }
+    for (ty, args) in session.engine.lock().await.take_console_calls(id) {
+        let args: Vec<Value> = args
+            .iter()
+            .map(|a| {
+                let mut o = pw::describe(a, "");
+                if o["objectId"] == "" {
+                    o.as_object_mut().map(|m| m.remove("objectId"));
+                }
+                o
+            })
+            .collect();
+        session.emit_event(
+            "Runtime.consoleAPICalled",
+            json!({
+                "type": ty,
+                "args": args,
                 "executionContextId": ctx,
                 "timestamp": epoch_millis(),
                 "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": url, "lineNumber": 0, "columnNumber": 0}]}

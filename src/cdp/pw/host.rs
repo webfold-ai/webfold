@@ -1047,6 +1047,11 @@ impl Interp<'_> {
                 })
                 .unwrap_or_default(),
             ),
+            "selectedOptions" if tag == "select" => {
+                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
+                let v = self.element_value(i);
+                V::array(opts.into_iter().filter(|&o| self.attr(o, "selected").is_some() || self.element_value(o) == v).take(1).map(|o| V::host(Host::Element(o))).collect())
+            }
             "selectedIndex" if tag == "select" => {
                 let v = self.element_value(i);
                 let opts = self
@@ -1340,6 +1345,35 @@ impl Interp<'_> {
                 } else {
                     self.set_attr(i, "value", Some(s));
                 }
+                Ok(())
+            }
+            "selectedIndex" if tag == "select" => {
+                let n = self.to_num(&v)?;
+                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
+                for (k, o) in opts.into_iter().enumerate() {
+                    self.set_attr(o, "selected", if n >= 0.0 && k == n as usize { Some(String::new()) } else { None });
+                }
+                Ok(())
+            }
+            "selected" if tag == "option" && v.truthy() => {
+                // choosing an option of a single-select unchooses the others
+                let siblings = self
+                    .with_doc(|d| {
+                        let mut cur = d.elements.get(i).and_then(|e| e.node.parent);
+                        while let Some(p) = cur {
+                            if d.elements.get(p).is_some_and(|e| e.tag_name.eq_ignore_ascii_case("select")) {
+                                let multiple = d.elements[p].attr("multiple").is_some();
+                                return if multiple { Vec::new() } else { crate::engine::select_options(d, p) };
+                            }
+                            cur = d.elements.get(p).and_then(|e| e.node.parent);
+                        }
+                        Vec::new()
+                    })
+                    .unwrap_or_default();
+                for o in siblings.into_iter().filter(|&o| o != i) {
+                    self.set_attr(o, "selected", None);
+                }
+                self.set_attr(i, "selected", Some(String::new()));
                 Ok(())
             }
             "checked" | "disabled" | "selected" | "hidden" | "required" | "multiple" | "open" => {

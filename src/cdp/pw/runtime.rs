@@ -482,6 +482,19 @@ impl Interp<'_> {
 
     // ───────────────────────────── dialogs ─────────────────────────────
 
+    /// A client call (not an event dispatch) begins: the dialogs it raises are numbered from the first, and a replay
+    /// keeps the answers its earlier run was given.
+    pub(super) fn begin_call(&mut self, opts: &super::RunOpts<'_>) {
+        self.can_suspend = opts.suspend;
+        if opts.suspend {
+            let w = self.w();
+            w.dialog_cursor = 0;
+            if !opts.replay {
+                w.dialog_log.clear();
+            }
+        }
+    }
+
     /// `alert`, `confirm` and `prompt`. The page cannot wait for the client inside a synchronous run, so a
     /// `confirm` or `prompt` that nobody has answered yet stops the event dispatch; the dispatch runs again from its
     /// start when the answer arrives and the same call finds it in the log.
