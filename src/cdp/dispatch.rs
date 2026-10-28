@@ -16,7 +16,21 @@ pub(in crate::cdp) async fn dispatch(
     if matches!(method, "Runtime.callFunctionOn" | "Runtime.evaluate") {
         session.current_call = Some((method.to_string(), params.clone()));
     }
+    // a command that names a frame's context or object runs in the frame's page
+    let routed = match method {
+        "Runtime.evaluate" | "Runtime.callFunctionOn" | "Runtime.getProperties" | "Runtime.releaseObject" | "Runtime.awaitPromise" | "DOM.resolveNode" => {
+            match frames::page_for_params(session, &params).await {
+                Some(p) if Some(p.to_string()) != session.target_id => session.target_id.replace(p.to_string()).map(Some),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let page = if routed.is_some() { target_id(session).ok() } else { page };
     let mut out = dispatch_inner(session, method, params).await;
+    if let Some(saved) = routed {
+        session.target_id = saved;
+    }
     if let Some(id) = page {
         pw::glue::net_end(session, id).await;
     }

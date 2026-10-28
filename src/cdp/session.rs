@@ -62,6 +62,8 @@ pub(super) struct Session {
     pub(super) awaits: Vec<PendingAwait>,
     /// The command being handled (method, params), kept so a call that stops at a dialog can run again.
     pub(super) current_call: Option<(String, Value)>,
+    /// Frame page id → the top-level page whose session announces the frame.
+    pub(super) frame_roots: std::collections::HashMap<String, String>,
     /// The command now running is the replay of one that stopped at a dialog.
     pub(super) replaying: bool,
 }
@@ -209,6 +211,8 @@ pub(super) struct PageState {
     /// named `""`.
     pub(super) contexts: Vec<(u64, String, String)>,
     pub(super) main_context: Option<u64>,
+    /// A child frame whose attachment has been announced.
+    pub(super) frame_attached: bool,
     pub(super) exception_seq: u64,
     /// Scroll offset of the viewport in page (CSS pixel) coordinates.
     pub(super) scroll_x: i64,
@@ -341,6 +345,7 @@ impl Session {
             defer_await: None,
             awaits: Vec::new(),
             current_call: None,
+            frame_roots: std::collections::HashMap::new(),
             replaying: false,
             targets: std::collections::BTreeMap::new(),
             discover: false,
@@ -410,6 +415,7 @@ impl Session {
         // client routes them to the CRPage.
         if !method.starts_with("Target.") && !method.starts_with("Browser.") {
             if let Some(tid) = target {
+                let tid = self.frame_roots.get(tid).map_or(tid, String::as_str);
                 msg.insert("sessionId".to_string(), Value::String(session_id_for(tid)));
             }
         }

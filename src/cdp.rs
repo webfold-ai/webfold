@@ -45,6 +45,7 @@ mod dom;
 mod domains;
 mod emulation;
 mod extras;
+mod frames;
 mod held;
 mod http;
 mod input;

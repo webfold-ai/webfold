@@ -18,6 +18,9 @@ pub(super) async fn runtime_evaluate(
     // module; recognise it and hand back the handle. THIS is the wall that made every
     // evaluate/locator op fail with "context destroyed".
     if let Some((object_id, class)) = pw::glue::bootstrap_handle(expr) {
+        // a frame's bootstrap objects are named for its page, so a later call on them reaches the frame
+        let is_frame = session.engine.lock().await.frame_parent(id).is_some();
+        let object_id = if is_frame { format!("{object_id}@{id}") } else { object_id.to_string() };
         return Ok(json!({
             "result": { "type": "object", "className": class, "objectId": object_id },
             "exceptionDetails": Value::Null

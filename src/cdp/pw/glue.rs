@@ -40,6 +40,8 @@ fn other_world() -> (i64, String) {
 /// resolve on the page that minted them.
 fn resolve_object(session: &Session, object_id: &str, page: u64) -> Result<Arg, (i64, String)> {
     let gone = || (-32000, "Could not find object with given id".to_string());
+    // a frame's bootstrap objects carry `@<page>`
+    let object_id = object_id.split('@').next().unwrap_or(object_id);
     match object_id {
         UTILITY_ID => Ok(Arg::Js(Js::Utility)),
         INJECTED_ID => Ok(Arg::Js(Js::Injected)),
@@ -789,14 +791,19 @@ async fn process_frames(session: &mut Session, id: u64) {
     use crate::engine::NavRequest;
     for _ in 0..8 {
         let mut progressed = false;
-        let (reqs, subtree) = {
+        let (reqs, subtree, gone) = {
             let mut engine = session.engine.lock().await;
             let subtree = engine.frame_subtree(id);
             for p in &subtree {
                 engine.sync_frames(*p);
             }
-            (engine.take_frame_requests(), engine.frame_subtree(id))
+            let after = engine.frame_subtree(id);
+            let gone: Vec<u64> = subtree.into_iter().filter(|p| !after.contains(p)).collect();
+            (engine.take_frame_requests(), after, gone)
         };
+        for child in gone {
+            super::super::frames::announce_detached(session, child);
+        }
         for (child, parent, el) in reqs {
             progressed = true;
             load_frame(session, child, parent, el).await;
@@ -844,6 +851,7 @@ async fn load_frame(session: &mut Session, child: u64, parent: u64, el: usize) {
         let url = super::super::input::resolve_url(&parent_url, s.trim());
         let _ = Box::pin(super::super::page::load_document(session, child, &url, None, None)).await;
     }
+    super::super::frames::announce_frame(session, child).await;
     let mut engine = session.engine.lock().await;
     super::dispatch_frame_load(&mut engine, parent, el);
 }

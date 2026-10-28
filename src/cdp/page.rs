@@ -285,25 +285,8 @@ pub(super) async fn page_reload(
 
 pub(super) async fn page_frame_tree(session: &mut Session) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
-    let loader = session.loader_id(id);
-    let engine = session.engine.lock().await;
-    let url = engine.page_url(id).unwrap_or("").to_string();
-    Ok(json!({
-        "frameTree": {
-            "frame": {
-                "id": id.to_string(),
-                "loaderId": loader,
-                "url": url,
-                "domainAndRegistry": "",
-                "securityOrigin": origin_for_url(&url),
-                "mimeType": "text/html",
-                "secureContextType": "InsecureScheme",
-                "crossOriginIsolatedContextType": "NotIsolated",
-                "gatedAPIFeatures": []
-            },
-            "childFrames": []
-        }
-    }))
+    let tree = frames::frame_tree(session, id).await;
+    Ok(json!({ "frameTree": tree }))
 }
 
 // Page.getNavigationHistory — the back/forward stack. Each entry is `{id, url, title,
