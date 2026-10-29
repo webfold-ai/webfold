@@ -25,8 +25,6 @@
 use crate::engine::Engine;
 use crate::substrate::Value as SgValue;
 use crate::syscall::url_to_origin as origin_for_url;
-use futures_util::stream::{SplitSink, SplitStream};
-use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +34,7 @@ use tokio::sync::mpsc;
 use tokio::sync::Mutex;
 use tokio::sync::Semaphore;
 use tokio::time::{timeout, Duration};
-use tokio_tungstenite::{accept_async, tungstenite::Message, WebSocketStream};
+use tokio_tungstenite::tungstenite::Message;
 
 mod caps;
 mod cookies;
@@ -45,6 +43,8 @@ mod dispatch;
 mod dom;
 mod domains;
 mod emulation;
+mod hub;
+pub(crate) use hub::{Heard, Hub};
 mod extras;
 mod frames;
 mod held;
@@ -59,7 +59,7 @@ mod network;
 mod page;
 mod pw;
 pub(crate) use pw::{LiveNote, DomEv, input_file_payloads, set_input_files_from_paths, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
-pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq};
+pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq, SubresourceCache};
 pub(crate) use pw::{call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch, same_document_traversal, run_page_script, WorldBox};
 mod runtime;
 mod session;
@@ -99,7 +99,6 @@ struct CdpRequest {
 // SERVER
 // ─────────────────────────────────────────────────────────────────────────────
 
-type WsStream = WebSocketStream<tokio::net::TcpStream>;
 
 /// Bind `addr` and serve CDP connections forever.
 pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
@@ -176,9 +175,8 @@ async fn accept_loop(
                         http::Route::WebSocket { page } => page,
                         http::Route::Answered | http::Route::Drop => return,
                     };
-                    match accept_async(stream).await {
-                        Ok(ws) => {
-                            let (tx, rx) = ws.split();
+                    match hub::start(stream).await {
+                        Some(hub) => {
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
                             let mut session = Session::with_gate(engine, event_tx, navigation_gate);
                             session.attach_shared(shared);
@@ -191,9 +189,9 @@ async fn accept_loop(
                                 session.target_context.insert(id, "default".into());
                                 session.target_id = Some(id.to_string());
                             }
-                            message_loop(tx, rx, session, event_rx).await;
+                            message_loop(hub, session, event_rx).await;
                         }
-                        Err(e) => eprintln!("cdp ws accept: {e}"),
+                        None => {}
                     }
                 });
             }
@@ -209,27 +207,24 @@ async fn accept_loop(
 /// `message_loop(..).await` nests one future per message and overflows the worker stack after a
 /// few dozen messages (measured on a82bef8, see docs/CDP-CONFORMANCE.md).
 async fn message_loop(
-    mut tx: SplitSink<WsStream, Message>,
-    mut rx: SplitStream<WsStream>,
+    hub: Arc<hub::Hub>,
     mut session: Session,
     mut event_rx: mpsc::UnboundedReceiver<Value>,
 ) {
     loop {
+        // the interpreter may stop at a breakpoint while handling a message: it listens on the hub itself then
+        session.engine.lock().await.set_pause_hub(Some(hub.clone()));
         tokio::select! {
             biased;
-            msg = rx.next() => {
+            msg = hub.recv() => {
                 let text = match msg {
-                    Some(Ok(Message::Text(t))) => t.to_string(),
-                    Some(Ok(Message::Binary(b))) => match String::from_utf8(b.to_vec()) {
+                    Some(Message::Text(t)) => t.to_string(),
+                    Some(Message::Binary(b)) => match String::from_utf8(b.to_vec()) {
                         Ok(s) => s,
                         Err(_) => continue,
                     },
-                    Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => continue,
-                    Some(Ok(Message::Close(_))) | None => return,
-                    Some(Err(e)) => {
-                        eprintln!("cdp recv: {e}");
-                        return;
-                    }
+                    Some(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => continue,
+                    Some(Message::Close(_)) | None => return,
                 };
                 trace('<', &text);
                 session.pull_shared();
@@ -239,16 +234,16 @@ async fn message_loop(
                 // triggering command's response. Drain them first so a flatten-mode
                 // client (Playwright) registers the page before createTarget resolves.
                 while let Ok(ev) = event_rx.try_recv() {
-                    send_json(&mut tx, &ev).await;
+                    send_json(&hub, &ev);
                 }
                 if let Some(resp) = resp {
-                    send_json(&mut tx, &resp).await;
+                    send_json(&hub, &resp);
                 }
                 session.push_shared().await;
                 let ids: Vec<u64> = session.pages.keys().copied().collect();
                 session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
                 if closing {
-                    let _ = tx.send(Message::Close(None)).await;
+                    hub.send_message(Message::Close(None));
                     return;
                 }
             }
@@ -264,7 +259,7 @@ async fn message_loop(
                 }
                 session.target_id = saved;
                 while let Ok(ev) = event_rx.try_recv() {
-                    send_json(&mut tx, &ev).await;
+                    send_json(&hub, &ev);
                 }
                 let ids: Vec<u64> = session.pages.keys().copied().collect();
                 session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
@@ -273,15 +268,15 @@ async fn message_loop(
             _ = tokio::time::sleep(Duration::from_millis(10)), if !session.awaits.is_empty() => {
                 for resp in pw::glue::poll_awaits(&mut session).await {
                     while let Ok(ev) = event_rx.try_recv() {
-                        send_json(&mut tx, &ev).await;
+                        send_json(&hub, &ev);
                     }
-                    send_json(&mut tx, &resp).await;
+                    send_json(&hub, &resp);
                 }
                 session.push_shared().await;
             }
             event = event_rx.recv() => {
                 if let Some(ev) = event {
-                    send_json(&mut tx, &ev).await;
+                    send_json(&hub, &ev);
                 }
                 // A deferred navigation finishes between messages; its Set-Cookie lands here.
                 session.pull_shared();
@@ -303,11 +298,8 @@ fn trace(dir: char, text: &str) {
     }
 }
 
-async fn send_json(tx: &mut SplitSink<WsStream, Message>, val: &Value) {
-    if let Ok(text) = serde_json::to_string(val) {
-        trace('>', &text);
-        let _ = tx.send(Message::Text(text.into())).await;
-    }
+fn send_json(hub: &hub::Hub, val: &Value) {
+    hub.send(val);
 }
 
 async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {

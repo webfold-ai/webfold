@@ -500,4 +500,6 @@ pub(super) enum Stmt {
     FuncDecl(Rc<str>, Rc<FuncDef>),
     ClassDecl(Rc<str>, Rc<ClassDef>),
     Empty,
+    /// `debugger;`: a pause for an attached debugger, otherwise nothing.
+    Debugger,
 }

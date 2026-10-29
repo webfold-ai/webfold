@@ -5,7 +5,67 @@
 //! taken back afterwards (`NetCtx`).
 
 use super::cookies::{parse_set_cookie, CookieJar};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Largest response body the cache keeps; a bigger one is fetched every time.
+const CACHE_MAX_BODY: usize = 8 << 20;
+
+/// Responses to page requests kept for reuse, one per browser context. Only a 200 GET with no `Set-Cookie` or `Vary`
+/// header, whose `Cache-Control` makes it fresh (`max-age` > 0, or `immutable`), is kept; a request that carries
+/// cookies is never answered from it, and `Network.setCacheDisabled` bypasses it.
+#[derive(Default)]
+pub(crate) struct SubresourceCache {
+    entries: HashMap<String, (Fetched, Instant)>,
+}
+
+impl SubresourceCache {
+    fn fresh(&mut self, url: &str) -> Option<Fetched> {
+        let now = Instant::now();
+        match self.entries.get(url) {
+            Some((f, until)) if now < *until => Some(f.clone()),
+            Some(_) => {
+                self.entries.remove(url);
+                None
+            }
+            None => None,
+        }
+    }
+}
+
+/// How long a response may be reused without the network, from its headers; `None` when it must not be kept.
+fn fresh_lifetime(status: u16, headers: &[(String, String)]) -> Option<Duration> {
+    if status != 200 {
+        return None;
+    }
+    let mut max_age: Option<u64> = None;
+    let mut immutable = false;
+    for (name, value) in headers {
+        match name.to_ascii_lowercase().as_str() {
+            "set-cookie" | "vary" => return None,
+            "pragma" if value.trim().eq_ignore_ascii_case("no-cache") => return None,
+            "cache-control" => {
+                for directive in value.split(',') {
+                    let d = directive.trim().to_ascii_lowercase();
+                    if d == "no-store" || d == "no-cache" {
+                        return None;
+                    } else if let Some(n) = d.strip_prefix("max-age=") {
+                        max_age = n.trim_matches('"').parse().ok();
+                    } else if d == "immutable" {
+                        immutable = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    match (max_age, immutable) {
+        (Some(s), _) if s > 0 => Some(Duration::from_secs(s)),
+        (None, true) => Some(Duration::from_secs(31_536_000)),
+        _ => None,
+    }
+}
 
 /// What a sub-request needs from the connection, copied in when a CDP call starts.
 #[derive(Default)]
@@ -23,6 +83,10 @@ pub(crate) struct NetCtx {
     pub(super) intercept: Option<Vec<(String, Option<String>, bool)>>,
     /// `Fetch.enable` `handleAuthRequests`.
     pub(crate) handle_auth: bool,
+    /// The browser context's response cache; `None` when the context has none.
+    pub(crate) cache: Option<Arc<Mutex<SubresourceCache>>>,
+    /// `Network.setCacheDisabled` of the page: no reads from, and no writes to, the cache.
+    pub(crate) cache_disabled: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -38,6 +102,8 @@ pub(crate) struct Logged {
     pub body: Vec<u8>,
     /// What the request sent as its body.
     pub post: Option<String>,
+    /// Answered from the cache, without a request on the network.
+    pub from_cache: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -150,8 +216,36 @@ impl NetCtx {
                 resource_type: req.resource_type,
                 body: Vec::new(),
                 post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                from_cache: false,
             });
             return Err(e.into());
+        }
+        // A cached response stands for the request when it is a GET with no body, the context has a cache, the page has
+        // not disabled it, and no cookie would have been sent with it (a credentialed answer is not shared).
+        let sends_cookie = match req.credentials {
+            Credentials::Omit => false,
+            Credentials::SameOrigin => origin_of(&req.url) == origin_of(&req.referrer),
+            Credentials::Include => true,
+        } && self.jar.header_for(&req.url).is_some();
+        let cache = self
+            .cache
+            .clone()
+            .filter(|_| !self.cache_disabled && !sends_cookie && req.method.eq_ignore_ascii_case("GET") && req.body.is_none());
+        if let Some(hit) = cache.as_ref().and_then(|c| c.lock().ok()?.fresh(&req.url)) {
+            self.log.push(Logged {
+                url: hit.url.clone(),
+                method: req.method.clone(),
+                request_headers: req.headers.clone(),
+                status: hit.status,
+                response_headers: hit.headers.clone(),
+                size: hit.body.len(),
+                failed: None,
+                resource_type: req.resource_type,
+                body: hit.body.iter().take(8 << 20).copied().collect(),
+                post: None,
+                from_cache: true,
+            });
+            return Ok(hit);
         }
         let jar = self.jar.clone();
         let ua = self.user_agent.clone();
@@ -170,6 +264,13 @@ impl NetCtx {
         });
         match outcome {
             Ok((fetched, jar, request_headers)) => {
+                if let (Some(cache), Some(lifetime)) = (&cache, fresh_lifetime(fetched.status, &fetched.headers)) {
+                    if !fetched.redirected && fetched.body.len() <= CACHE_MAX_BODY {
+                        if let Ok(mut c) = cache.lock() {
+                            c.entries.insert(req.url.clone(), (fetched.clone(), Instant::now() + lifetime));
+                        }
+                    }
+                }
                 if jar != self.jar {
                     self.cookies_changed = true;
                     self.jar = jar;
@@ -185,6 +286,7 @@ impl NetCtx {
                     resource_type: req.resource_type,
                     body: fetched.body.iter().take(8 << 20).copied().collect(),
                     post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                    from_cache: false,
                 });
                 Ok(fetched)
             }
@@ -200,6 +302,7 @@ impl NetCtx {
                     resource_type: req.resource_type,
                     body: Vec::new(),
                     post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                    from_cache: false,
                 });
                 Err(e)
             }

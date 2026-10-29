@@ -106,8 +106,11 @@ pub(super) fn script_seen(session: &mut Session, page: u64, source: &str, page_u
     }
 }
 
-pub(super) fn enable(session: &mut Session) -> R {
+pub(super) async fn enable(session: &mut Session) -> R {
     session.enabled_domains.mark("Debugger".into());
+    if let Ok(id) = target_id(session) {
+        pw::glue::debug_control(session, id, "enable", true).await;
+    }
     let events: Vec<Value> = session.debugger.scripts.iter().map(|s| script_event(session, s)).collect();
     for e in events {
         session.emit_event("Debugger.scriptParsed", e);
@@ -180,8 +183,11 @@ pub(super) fn set_breakpoints_active(session: &mut Session, params: &Value) -> R
     Ok(empty())
 }
 
-pub(super) fn set_skip_all_pauses(session: &mut Session, params: &Value) -> R {
+pub(super) async fn set_skip_all_pauses(session: &mut Session, params: &Value) -> R {
     session.debugger.skip_all = params["skip"].as_bool().ok_or_else(|| missing("skip"))?;
+    if let Ok(id) = target_id(session) {
+        pw::glue::debug_control(session, id, "skip", session.debugger.skip_all).await;
+    }
     Ok(empty())
 }
 
@@ -209,4 +215,24 @@ mod tests {
         assert_eq!(hash_of("a"), hash_of("a"));
         assert_ne!(hash_of("a"), hash_of("b"));
     }
+}
+
+pub(super) async fn disable(session: &mut Session) -> R {
+    session.enabled_domains.remove(&"Debugger".to_string());
+    if let Ok(id) = target_id(session) {
+        pw::glue::debug_control(session, id, "enable", false).await;
+    }
+    Ok(empty())
+}
+
+/// `Debugger.pause`: the page stops at its next statement.
+pub(super) async fn pause(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    pw::glue::debug_control(session, id, "pause", true).await;
+    Ok(empty())
+}
+
+/// `Debugger.resume` and the steps, when nothing is paused.
+pub(super) fn not_paused() -> R {
+    Err((-32000, "Can only perform operation while paused.".to_string()))
 }

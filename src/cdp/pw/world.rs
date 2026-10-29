@@ -199,6 +199,8 @@ pub(crate) struct World {
     pub(super) live_notes: Vec<super::live::LiveNote>,
     /// The running CPU profile (`Profiler.start`, `console.profile`).
     pub(super) profile: Option<super::profile::ProfileState>,
+    /// The `Debugger` domain: attached, skipping pauses, a pause asked for, a step in progress.
+    pub(super) dbg: super::debug::DbgCfg,
     /// Source the page compiled at run time (`new Function`, `eval`) and whether it parsed, for the `Debugger` domain.
     pub(super) script_log: Vec<(String, bool)>,
     /// `console.profile`/`profileEnd` calls to announce: `(started, title, profile when finished)`.
@@ -239,6 +241,7 @@ impl World {
             lives: Vec::new(),
             live_notes: Vec::new(),
             profile: None,
+            dbg: Default::default(),
             script_log: Vec::new(),
             profile_events: Vec::new(),
             doc_buf: None,

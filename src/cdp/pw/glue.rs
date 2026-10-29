@@ -974,8 +974,12 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
         .get(&ctx_name)
         .map(|c| c.cookies.clone())
         .unwrap_or_default();
+    let cache = session.contexts.get(&ctx_name).map(|c| c.subresource_cache.clone());
+    let cache_disabled = session.page_state(id).cache_disabled;
     let net = &session.page_state(id).net;
     let ctx = crate::cdp::NetCtx {
+        cache,
+        cache_disabled,
         jar,
         user_agent: net.user_agent.clone().unwrap_or_default(),
         extra_headers: net.extra_headers.clone(),
@@ -1068,6 +1072,9 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
             "Network.requestWillBeSentExtraInfo",
             json!({"requestId": request_id, "associatedCookies": [], "headers": hdrs(&l.request_headers), "connectTiming": {"requestTime": 0.0}}),
         );
+        if l.from_cache {
+            session.emit_event("Network.requestServedFromCache", json!({"requestId": request_id}));
+        }
         if let Some(err) = &l.failed {
             session.emit_event(
                 "Network.loadingFailed",
@@ -1092,10 +1099,14 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
                 "response": {
                     "url": l.url, "status": l.status, "statusText": "", "headers": hdrs(&l.response_headers),
                     "mimeType": mime, "connectionReused": false, "connectionId": 0,
-                    "encodedDataLength": l.size, "securityState": "unknown",
+                    "encodedDataLength": l.size, "securityState": "unknown", "fromDiskCache": l.from_cache,
                 },
                 "frameId": id.to_string(),
             }),
+        );
+        session.emit_event(
+            "Network.dataReceived",
+            json!({"requestId": request_id, "timestamp": 0.0, "dataLength": l.size, "encodedDataLength": l.size}),
         );
         session.emit_event(
             "Network.loadingFinished",
@@ -1119,6 +1130,13 @@ pub(in crate::cdp) async fn cookies_to_page(session: &mut Session, id: u64) {
         .map(|c| c.cookies.document_visible(&url))
         .unwrap_or_default();
     session.engine.lock().await.set_page_cookies(id, visible);
+}
+
+/// A change to the `Debugger` domain's state for page `id`.
+pub(in crate::cdp) async fn debug_control(session: &mut Session, id: u64, op: &str, flag: bool) {
+    let env = build_env(session, id).await;
+    let mut engine = session.engine.lock().await;
+    super::debug_control(&mut engine, env, op, flag);
 }
 
 /// `Profiler.start` (`true`) / `Profiler.stop` (`false`) on page `id`.

@@ -698,16 +698,9 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
                     let engine = engine_for_loop.clone();
                     let navigation_gate = nav_for_loop.clone();
                     tokio::spawn(async move {
-                        if let Ok(ws) = accept_async(stream).await {
-                            let (tx, rx) = ws.split();
+                        if let Some(hub) = hub::start(stream).await {
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
-                            message_loop(
-                                tx,
-                                rx,
-                                Session::with_gate(engine, event_tx, navigation_gate),
-                                event_rx,
-                            )
-                            .await;
+                            message_loop(hub, Session::with_gate(engine, event_tx, navigation_gate), event_rx).await;
                         }
                     });
                 }

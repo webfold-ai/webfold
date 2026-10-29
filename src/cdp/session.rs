@@ -16,6 +16,9 @@ pub(super) struct Session {
     pub(super) searches: std::collections::HashMap<String, Vec<(u64, NodeRef)>>,
     pub(super) event_tx: mpsc::UnboundedSender<Value>,
     pub(super) auto_attach: bool,
+    /// Browser-level auto-attach whose filter excludes `page` targets: each new target is announced
+    /// as its `tab` (`tab-<id>`, session `WFS-tab-<id>`) and its page is attached under that tab.
+    pub(super) auto_attach_tabs: bool,
     /// `Target.setAutoAttach` `waitForDebuggerOnStart`: new targets start paused.
     pub(super) wait_for_debugger: bool,
     pub(super) attached: hashtrinity::Table<String, bool>,
@@ -125,6 +128,8 @@ pub(super) struct BrowserContext {
     pub(super) permissions: std::collections::HashMap<String, Vec<String>>,
     /// `Browser.setDownloadBehavior` of this context; `None` until it is set.
     pub(super) download: Option<DownloadBehavior>,
+    /// Responses page requests of this context may reuse from the cache (`subrequest::SubresourceCache`).
+    pub(super) subresource_cache: std::sync::Arc<std::sync::Mutex<crate::cdp::SubresourceCache>>,
 }
 
 /// The download behavior of a context: `name` is the behavior as the client sent it, `path` the
@@ -353,6 +358,7 @@ impl Session {
             searches: std::collections::HashMap::new(),
             event_tx,
             auto_attach: false,
+            auto_attach_tabs: false,
             wait_for_debugger: false,
             attached: hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),

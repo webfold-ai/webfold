@@ -321,6 +321,11 @@ impl Parser {
                 self.semicolon()?;
                 Ok(Stmt::Throw(e))
             }
+            "debugger" => {
+                self.pos += 1;
+                self.semicolon()?;
+                Ok(Stmt::Debugger)
+            }
             "try" => self.try_statement(),
             "switch" => self.switch_statement(),
             _ => self.expr_statement(),

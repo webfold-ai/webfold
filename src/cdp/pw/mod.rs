@@ -10,6 +10,7 @@
 //! `-32000` error from the caller, never a silent success.
 
 pub(crate) use world::DomEv;
+mod debug;
 mod live;
 pub(crate) use live::LiveNote;
 mod profile;
@@ -1327,6 +1328,24 @@ pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &st
     if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
         let m = failure_text(&mut it, c);
         it.engine.report_script_error(page, m);
+    }
+}
+
+/// `Debugger.enable` / `disable` / `pause` / `setSkipAllPauses` on a page's interpreter.
+pub(in crate::cdp) fn debug_control(engine: &mut Engine, env: Env, op: &str, flag: bool) {
+    let mut it = Interp::new(engine, env);
+    let cfg = &mut it.w().dbg;
+    match op {
+        "enable" => {
+            cfg.enabled = flag;
+            if !flag {
+                cfg.pause_requested = false;
+                cfg.step = None;
+            }
+        }
+        "skip" => cfg.skip_all = flag,
+        "pause" => cfg.pause_requested = flag,
+        _ => {}
     }
 }
 

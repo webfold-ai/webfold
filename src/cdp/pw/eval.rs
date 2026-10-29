@@ -67,7 +67,7 @@ pub(super) struct Interp<'a> {
     /// A `confirm`/`prompt` may stop this run to be replayed once the client answers (event dispatches only).
     pub can_suspend: bool,
     pub(super) steps: u64,
-    depth: usize,
+    pub(super) depth: usize,
     /// Rich layout, computed on first use and dropped when the document changes.
     pub layout: Option<(Vec<crate::layout::ElementRect>, (i64, i64))>,
     /// Scroll offset the script asked for (written back to the page state by the caller).
@@ -77,6 +77,10 @@ pub(super) struct Interp<'a> {
     yield_stack: Vec<Vec<V>>,
     /// Functions being run, innermost last (`fn.caller`).
     pub fn_stack: Vec<V>,
+    /// The scope each of those functions runs in (for the debugger's call frames).
+    pub scope_stack: Vec<ScopeRef>,
+    /// A debugger client is attached: statements are checked for pauses.
+    pub dbg_active: bool,
     /// Labels written on the loop statement about to run (`outer: for (...)`).
     pending_labels: Vec<Rc<str>>,
     /// A CPU profile is running: the call stack is sampled as steps go by.
@@ -129,7 +133,11 @@ impl Scope {
         self.parent.as_ref().and_then(|p| p.lookup(name))
     }
 
-    fn assign(&self, name: &str, v: V) -> bool {
+    pub(super) fn parent_scope(&self) -> Option<ScopeRef> {
+        self.parent.clone()
+    }
+
+    pub(super) fn assign(&self, name: &str, v: V) -> bool {
         if let Some(slot) = self.vars.borrow_mut().get_mut(name) {
             *slot = v;
             return true;
@@ -153,6 +161,7 @@ impl<'a> Interp<'a> {
             .unwrap_or_else(super::world::World::new);
         let global = world.global.clone();
         let profiling = world.profile.is_some();
+        let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
         Interp {
             engine,
             env,
@@ -162,6 +171,8 @@ impl<'a> Interp<'a> {
             steps: 0,
             depth: 0,
             fn_stack: Vec::new(),
+            scope_stack: Vec::new(),
+            dbg_active,
             layout: None,
             scroll_request: None,
             selection_request: None,
@@ -342,6 +353,9 @@ impl<'a> Interp<'a> {
 
     fn exec(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
         self.tick()?;
+        if self.dbg_active {
+            self.dbg_stmt(s, scope)?;
+        }
         match s {
             Stmt::Var(decls, is_var) => {
                 let target = if *is_var { scope.var_scope() } else { scope.clone() };
@@ -526,7 +540,7 @@ impl<'a> Interp<'a> {
                 scope.declare(name, c);
                 Ok(())
             }
-            Stmt::FuncDecl(..) | Stmt::Empty => Ok(()),
+            Stmt::FuncDecl(..) | Stmt::Empty | Stmt::Debugger => Ok(()),
         }
     }
 
@@ -613,9 +627,14 @@ impl<'a> Interp<'a> {
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
         self.fn_stack.push(callee_this.0.clone());
+        let scope_mark = self.scope_stack.len();
         let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
+        self.scope_stack.truncate(scope_mark);
         self.fn_stack.pop();
         self.depth -= 1;
+        if self.dbg_active {
+            self.dbg_return()?;
+        }
         if def.is_async && !def.generator {
             // an async function reports its outcome through a promise
             return match r {
@@ -637,6 +656,7 @@ impl<'a> Interp<'a> {
     ) -> R {
         let scope = Scope::new(Some(cscope.clone()));
         scope.is_fn.set(true);
+        self.scope_stack.push(scope.clone());
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
             let arguments = V::array(args.clone());

@@ -182,3 +182,35 @@ async fn document_write_replaces_the_document_on_close() {
     let r = call(&mut s, "Runtime.evaluate", json!({"expression": "[!!document.getElementById('new'), !!document.getElementById('old')]", "returnByValue": true})).await;
     assert_eq!(r["result"]["value"], json!([true, false]));
 }
+
+#[tokio::test]
+async fn a_debugger_statement_pauses_the_script_until_the_client_resumes_it() {
+    let mut s = page_with("<html><body></body></html>").await;
+    let (in_tx, in_rx) = mpsc::unbounded_channel();
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel();
+    let hub = Arc::new(Hub::new(in_rx, out_tx));
+    s.engine.lock().await.set_pause_hub(Some(hub));
+    call(&mut s, "Debugger.enable", json!({})).await;
+    // what the client says while the script is stopped: inspect a variable, then resume
+    in_tx
+        .send(tokio_tungstenite::tungstenite::Message::Text(
+            json!({"id": 7, "method": "Debugger.evaluateOnCallFrame", "params": {"callFrameId": "cf-1-0", "expression": "x * 10", "returnByValue": true}}).to_string().into(),
+        ))
+        .unwrap();
+    in_tx
+        .send(tokio_tungstenite::tungstenite::Message::Text(json!({"id": 8, "method": "Debugger.resume"}).to_string().into()))
+        .unwrap();
+    let r = call(&mut s, "Runtime.evaluate", json!({"expression": "var x = 4; debugger; x + 1", "returnByValue": true})).await;
+    assert_eq!(r["result"]["value"], 5, "the script ran to the end after the resume");
+    let mut seen = Vec::new();
+    while let Ok(m) = out_rx.try_recv() {
+        if let tokio_tungstenite::tungstenite::Message::Text(t) = m {
+            seen.push(serde_json::from_str::<Value>(&t).unwrap());
+        }
+    }
+    let paused = seen.iter().find(|m| m["method"] == "Debugger.paused").expect("a paused event");
+    assert_eq!(paused["params"]["reason"], "debugCommand");
+    let evaluated = seen.iter().find(|m| m["id"] == 7).expect("the evaluation was answered while paused");
+    assert_eq!(evaluated["result"]["result"]["value"], 40);
+    assert!(seen.iter().any(|m| m["method"] == "Debugger.resumed"));
+}

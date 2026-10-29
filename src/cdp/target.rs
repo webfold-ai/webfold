@@ -162,6 +162,35 @@ pub(super) async fn set_discover_targets(session: &mut Session, params: &Value) 
     Ok(empty())
 }
 
+/// Whether an auto-attach `filter` excludes `page` targets (`{"exclude": true, "type": "page"}`).
+fn excludes_page(filter: &Value) -> bool {
+    filter.as_array().is_some_and(|rules| {
+        rules
+            .iter()
+            .any(|r| r["exclude"].as_bool() == Some(true) && r["type"].as_str() == Some("page"))
+    })
+}
+
+/// Announce page `id` as its `tab` target on a browser-level auto-attach that excludes pages:
+/// `targetId` `tab-<id>`, session `WFS-tab-<id>`. The page itself is attached later, under the tab.
+pub(super) async fn emit_tab_attached(session: &mut Session, id: u64, waiting: bool) {
+    let key = format!("tab-{id}");
+    if session.attached.has(&key) {
+        return;
+    }
+    session.attached.mark(key.clone());
+    session.detached.remove(&key);
+    let info = tab_info(session, id).await;
+    session.emit_event(
+        "Target.attachedToTarget",
+        json!({
+            "sessionId": session_id_for(&key),
+            "targetInfo": info,
+            "waitingForDebugger": waiting
+        }),
+    );
+}
+
 pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R {
     if let Some(tab_session) = session.via_tab.clone() {
         // on a tab's session: attach the page the tab wraps, as a child of that session
@@ -188,8 +217,15 @@ pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R 
     }
     session.auto_attach = params["autoAttach"].as_bool().unwrap_or(true);
     session.wait_for_debugger = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
+    session.auto_attach_tabs = session.auto_attach && excludes_page(&params["filter"]);
     session.enabled_domains.mark("Target".into());
-    if session.auto_attach {
+    if session.auto_attach_tabs {
+        adopt_open_pages(session).await;
+        let ids: Vec<u64> = session.targets.keys().copied().collect();
+        for id in ids {
+            emit_tab_attached(session, id, false).await;
+        }
+    } else if session.auto_attach {
         adopt_open_pages(session).await;
         let ids: Vec<u64> = session.targets.keys().copied().collect();
         for id in ids {
@@ -241,7 +277,9 @@ pub(super) async fn target_create(session: &mut Session, params: Value) -> R {
     if paused {
         session.page_state(id).held_start = Some(url.clone());
     }
-    if session.auto_attach {
+    if session.auto_attach_tabs {
+        emit_tab_attached(session, id, paused).await;
+    } else if session.auto_attach {
         emit_attached(session, &target_id, paused).await;
     }
     if paused {
@@ -305,6 +343,14 @@ pub(super) async fn retire_target(session: &mut Session, id: u64) {
     }
     session.engine.lock().await.close_page(id);
     session.nodes.forget_page(id);
+    let tab = format!("tab-{id}");
+    if session.attached.has(&tab) {
+        session.attached.remove(&tab);
+        session.emit_event(
+            "Target.detachedFromTarget",
+            json!({"sessionId": session_id_for(&tab), "targetId": tab}),
+        );
+    }
     if session.attached.has(&tid) {
         session.attached.remove(&tid);
         session.emit_event(
