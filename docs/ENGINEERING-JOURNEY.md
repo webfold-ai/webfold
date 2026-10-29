@@ -146,7 +146,7 @@ returns "unsupported" and there is "no live JS execution", so the keyboard-trap 
 all", and SC 3.1.2 matches glossa fragments to the page by literal text. All three premises are now false. caretaker's gate counts only `deterministic`
 findings by default (`include_advisory = false`), so everything the static audit has to call advisory never blocks a merge.
 
-`bench/../tests/a11y-live` (webfold-bench) is the first use of the live engine for this: Tab traversal with real key events, a screenshot pixel check for
+`tests/a11y-live` (webfold-bench) is the first use of the live engine for this: Tab traversal with real key events, a screenshot pixel check for
 visible focus, click-listener discovery, the AX tree. Six fixtures with eight seeded defects: the live checks find 8 of 8 on both Chrome and webfold and
 agree on every fixture; webfold's static audit finds 4 of 8 and misses the trap, the unreachable control and the mouse-only control. Its output validates as a
 `caretaker.qa-report` envelope against caretaker's own domain types.
