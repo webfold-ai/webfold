@@ -24,6 +24,8 @@ pub(super) struct Session {
     pub(super) attached: hashtrinity::Table<String, bool>,
     pub(super) isolated_worlds: Vec<String>,
     pub(super) navigation_gate: Arc<Semaphore>,
+    /// Held from `net_begin` to `net_end`: the engine lends one connection's network context at a time.
+    pub(super) net_slot: Option<tokio::sync::OwnedMutexGuard<()>>,
     /// The default browser context's cookies, shared by every connection to the server (Chrome has one default
     /// context per browser, whoever is connected) and, when the server has a profile, kept in it.
     pub(super) shared: Option<Arc<SharedDefault>>,
@@ -369,6 +371,7 @@ impl Session {
             attached: hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),
             navigation_gate,
+            net_slot: None,
             shared: None,
             shared_base: CookieJar::default(),
             shared_gen: 0,

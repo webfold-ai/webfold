@@ -979,6 +979,7 @@ async fn run_requested_navigation(session: &mut Session, id: u64) {
 
 /// Lend the connection's cookies and request settings to page script for the duration of one call.
 pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
+    net_slot_acquire(session).await;
     let ctx_name = session.context_of(id);
     let jar = session
         .contexts
@@ -1009,8 +1010,24 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
     session.engine.lock().await.set_net_ctx(Some(ctx));
 }
 
+/// The engine holds one network context, lent by whichever connection is running a command. Two connections whose commands
+/// overlap would swap each other's out from under a page request, which then failed as offline. A command takes the slot
+/// for the length of its lend; one that holds it for long (a paused debugger, a long wait) is not waited on for more than a
+/// moment, and its neighbour runs as it did before the slot existed.
+async fn net_slot_acquire(session: &mut Session) {
+    static SLOT: std::sync::OnceLock<std::sync::Arc<tokio::sync::Mutex<()>>> = std::sync::OnceLock::new();
+    if session.net_slot.is_some() {
+        return;
+    }
+    let slot = SLOT.get_or_init(|| std::sync::Arc::new(tokio::sync::Mutex::new(()))).clone();
+    if let Ok(guard) = tokio::time::timeout(std::time::Duration::from_millis(1_500), slot.lock_owned()).await {
+        session.net_slot = Some(guard);
+    }
+}
+
 /// Take back what page script's requests changed: cookies, and the requests themselves as `Network.*` events.
 pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
+    let _slot = session.net_slot.take();
     let Some(ctx) = session.engine.lock().await.take_net_ctx() else { return };
     // the call may have closed the page; its state is not to be recreated
     if !session.pages.contains_key(&id) {

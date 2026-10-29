@@ -253,11 +253,7 @@ impl NetCtx {
         let lang = self.accept_language.clone();
         let outcome = std::thread::scope(|s| {
             s.spawn(|| {
-                let rt = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .map_err(|e| format!("runtime: {e}"))?;
-                rt.block_on(run(jar, &ua, &extra, lang.as_deref(), req))
+                crate::headless::net_runtime().block_on(run(jar, &ua, &extra, lang.as_deref(), req))
             })
             .join()
             .unwrap_or_else(|_| Err("request thread panicked".into()))
@@ -340,6 +336,9 @@ async fn run(
         if !req.referrer.is_empty() {
             put(&mut hm, "Referer", req.referrer.split('#').next().unwrap_or(""));
         }
+        // a kept-alive connection left over from the document fetch is not reused by the transport reliably: the
+        // response never arrives on it (an HTTP/1.1 server that keeps connections open stalls every same-origin request)
+        put(&mut hm, "Connection", "close");
         let cross = origin_of(&url) != page_origin;
         if cross || !matches!(method.as_str(), "GET" | "HEAD") {
             put(&mut hm, "Origin", &page_origin);

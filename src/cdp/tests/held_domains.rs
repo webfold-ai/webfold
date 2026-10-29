@@ -1595,3 +1595,63 @@ async fn a_queued_document_cookie_write_stays_on_the_page_that_made_it() {
         "the write is the source page's cookie"
     );
 }
+
+/// An HTTP/1.1 server that keeps connections open and ignores `Connection: close` in the request, as some do. It runs on
+/// threads: a page request blocks the test's runtime thread while it waits, so a server task there could never answer.
+fn keep_alive_fixture() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("addr"));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            std::thread::spawn(move || {
+                let mut pending = Vec::new();
+                let mut buf = [0u8; 1024];
+                loop {
+                    while let Some(end) = pending.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&pending[..end]).into_owned();
+                        pending.drain(..end + 4);
+                        let (ctype, body) = if head.starts_with("GET /api ") {
+                            ("application/json", r#"{"answer":42}"#)
+                        } else {
+                            (
+                                "text/html",
+                                "<!doctype html><title>loading</title><script>fetch('/api').then(function(r){return r.json()}).then(function(d){document.title='got'+d.answer}).catch(function(e){document.title='failed:'+e})</script>",
+                            )
+                        };
+                        let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                        if stream.write_all(reply.as_bytes()).is_err() {
+                            return;
+                        }
+                    }
+                    match stream.read(&mut buf) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => pending.extend_from_slice(&buf[..n]),
+                    }
+                }
+            });
+        }
+    });
+    base
+}
+
+#[tokio::test]
+async fn page_requests_complete_against_a_server_that_keeps_connections_alive() {
+    let base = keep_alive_fixture();
+    let (mut s, _rx, id) = page_session();
+    s.target_id = Some(id.to_string());
+    for round in 0..3 {
+        dispatch(&mut s, "Page.navigate", json!({"url": format!("{base}/app{round}")})).await.unwrap();
+        let mut title = String::new();
+        for _ in 0..200 {
+            let r = dispatch(&mut s, "Runtime.evaluate", json!({"expression": "document.title", "returnByValue": true})).await.unwrap();
+            title = r["result"]["value"].as_str().unwrap_or("").to_string();
+            if title != "loading" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(title, "got42", "round {round}");
+    }
+}

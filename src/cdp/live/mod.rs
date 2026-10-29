@@ -234,11 +234,7 @@ pub(crate) fn spawn_eventsource(url: String, headers: Vec<(String, String)>) -> 
     let (tx, events) = channel::<Event>();
     let (commands, rx) = tokio::sync::mpsc::unbounded_channel::<Cmd>();
     std::thread::spawn(move || {
-        let Some(rt) = runtime() else {
-            let _ = tx.send(Event::Error("no runtime".into()));
-            return;
-        };
-        rt.block_on(eventsource_task(url, headers, tx, rx));
+        crate::headless::net_runtime().block_on(eventsource_task(url, headers, tx, rx));
     });
     Live { events, commands }
 }
@@ -255,6 +251,7 @@ async fn eventsource_task(
         let mut hm = HeaderMap::new();
         hm.insert("Accept", "text/event-stream");
         hm.insert("Cache-Control", "no-cache");
+        hm.insert("Connection", "close");
         if !parser.last_event_id().is_empty() {
             hm.insert("Last-Event-ID", parser.last_event_id());
         }

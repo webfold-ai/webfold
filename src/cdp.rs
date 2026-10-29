@@ -168,6 +168,8 @@ async fn accept_loop(
     loop {
         match listener.accept().await {
             Ok((mut stream, _)) => {
+                // CDP replies are small frames; with Nagle on, each waits for the client's delayed ACK (about 40 ms)
+                let _ = stream.set_nodelay(true);
                 let engine = engine.clone();
                 let navigation_gate = navigation_gate.clone();
                 let shared = shared.clone();

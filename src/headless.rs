@@ -671,7 +671,31 @@ pub(crate) async fn fetch_bytes_traced(
         .map_err(|e| format!("fetch task join: {e}"))?;
     }
 
-    fetch_via_transport(url, cookie_header, post_body, extra_headers, bot_identity).await
+    // On the shared network runtime, so a connection pooled here is usable by the next request wherever it is made.
+    let (url, cookie_header, post_body) = (url.to_string(), cookie_header.map(str::to_string), post_body.map(str::to_string));
+    let (extra_headers, bot_identity) = (extra_headers.to_vec(), bot_identity.cloned());
+    net_runtime()
+        .spawn(async move {
+            fetch_via_transport(&url, cookie_header.as_deref(), post_body.as_deref(), &extra_headers, bot_identity.as_ref()).await
+        })
+        .await
+        .map_err(|e| format!("fetch task join: {e}"))?
+}
+
+/// The one runtime every pooled HTTP request runs on. The transport keeps a process-wide pool of kept-alive connections,
+/// and a socket belongs to the I/O driver of the runtime that opened it: a connection pooled by a request on one runtime and
+/// reused from another is never woken, so the reuse waits out its timeout. Page `fetch`, `XMLHttpRequest`, `EventSource` and
+/// navigation therefore share this runtime.
+pub(crate) fn net_runtime() -> &'static tokio::runtime::Runtime {
+    static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("net-io")
+            .enable_all()
+            .build()
+            .expect("network runtime")
+    })
 }
 
 async fn fetch_via_transport(
@@ -703,6 +727,10 @@ async fn fetch_via_transport(
     headers.insert("Cache-Control", "no-cache");
     headers.insert("Pragma", "no-cache");
     headers.insert("Upgrade-Insecure-Requests", "1");
+    // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where its
+    // readiness is never delivered: a same-origin subrequest on it waits out its timeout. A server that honours this
+    // answers `Connection: close`, which keeps the connection out of the transport's pool.
+    headers.insert("Connection", "close");
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
         // the transport owns framing and identity headers
@@ -2065,8 +2093,14 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             let server = tokio::spawn(async move {
                 let (mut socket, _) = listener.accept().await.unwrap();
+                // the request arrives in several writes: read to the end of its head
+                let mut head = Vec::new();
                 let mut buf = [0u8; 1024];
-                let _ = socket.read(&mut buf).await.unwrap();
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = socket.read(&mut buf).await.unwrap();
+                    assert!(n > 0, "the client closed before finishing its request");
+                    head.extend_from_slice(&buf[..n]);
+                }
                 socket.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\n<html><body><h1>Tokio</h1></body></html>"
                 ).await.unwrap();
