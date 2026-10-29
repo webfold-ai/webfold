@@ -190,6 +190,7 @@ impl Engine {
             last_dispatch_allowed: true,
             world: None,
             pending_scripts: Vec::new(),
+            held_scripts: Vec::new(),
             csp: Vec::new(),
             csp_violations: Vec::new(),
             bypass_csp: false,
@@ -434,7 +435,7 @@ impl Engine {
     /// The script texts a document runs, in document order. An external script is fetched through the connection's
     /// network context (and its cache) when the connection lent one; without one, or under an enforced Content-Security-
     /// Policy (which this engine cannot yet check against a URL), external scripts are not run.
-    fn document_script_texts(&mut self, url: &str, items: Vec<ScriptItem>, enforce: bool) -> Vec<String> {
+    fn document_script_texts(&mut self, page_id: u64, url: &str, items: Vec<ScriptItem>, enforce: bool) -> Vec<String> {
         let mut texts = Vec::new();
         for item in items {
             match item {
@@ -457,6 +458,14 @@ impl Engine {
                         referrer: url.to_string(),
                         resource_type: "Script",
                     };
+                    // the client's `Fetch` patterns want to see this request: it is held for them, and the script runs
+                    // (as an async script) once they let it through
+                    if self.net_intercepts(&req) {
+                        if let Some(p) = self.pages.get_mut(&page_id) {
+                            p.held_scripts.push(req.url.clone());
+                        }
+                        continue;
+                    }
                     if let Ok(fetched) = self.net_fetch(&req) {
                         if fetched.status < 400 {
                             texts.push(String::from_utf8_lossy(&fetched.body).into_owned());
@@ -510,6 +519,7 @@ impl Engine {
             page.hooks.reset_document();
             page.world = None;
             page.pending_scripts.clear();
+            page.held_scripts.clear();
             page.hooks.set_response_body(&html);
 
             // Build DOM tree.
@@ -560,7 +570,7 @@ impl Engine {
             Vec::new()
         } else {
             self.run_init_scripts(page_id)?;
-            self.document_script_texts(url, items, enforce)
+            self.document_script_texts(page_id, url, items, enforce)
         };
         self.schedule_scripts(page_id, &scripts);
 
@@ -867,6 +877,10 @@ impl Engine {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::History(delta));
         }
+    }
+
+    pub(crate) fn has_navigation_request(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| p.nav_request.is_some())
     }
 
     pub(crate) fn take_navigation_request(&mut self, page_id: u64) -> Option<NavRequest> {
@@ -3414,6 +3428,8 @@ struct Page {
     world: Option<crate::cdp::WorldBox>,
     /// Scripts of the loaded document the CDP server will run in its interpreter.
     pending_scripts: Vec<String>,
+    /// External scripts whose requests the client's `Fetch` patterns hold: announced once the document is installed.
+    held_scripts: Vec<String>,
     /// The `Content-Security-Policy` of the loaded document, and what it refused.
     csp: Vec<crate::csp::Policy>,
     csp_violations: Vec<crate::csp::Violation>,

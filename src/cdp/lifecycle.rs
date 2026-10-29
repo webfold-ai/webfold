@@ -412,6 +412,41 @@ pub(super) async fn page_handle_dialog(
 
 /// Announce what page code did since the last flush: console lines, uncaught exceptions,
 /// binding calls and dialogs. Call after anything that may have run page script.
+/// The page's notes — navigations it asked for, windows it opened, file choosers — as events. A requested navigation is
+/// announced before it is carried out: a client that sees the commit first never finishes waiting for it.
+pub(super) async fn emit_notes(session: &mut Session, id: u64) {
+    let notes = session.engine.lock().await.take_notes(id);
+    for note in notes {
+        use crate::engine::PageNote;
+        match note {
+            PageNote::WithinDocument(u, kind) => session.emit_event(
+                "Page.navigatedWithinDocument",
+                json!({"frameId": id.to_string(), "url": u, "navigationType": kind}),
+            ),
+            PageNote::RequestedNavigation(u, reason) => session.emit_event(
+                "Page.frameRequestedNavigation",
+                json!({"frameId": id.to_string(), "reason": reason, "url": u, "disposition": "currentTab"}),
+            ),
+            PageNote::WindowOpen(u, name) => {
+                session.emit_event(
+                    "Page.windowOpen",
+                    json!({"url": u, "windowName": name, "windowFeatures": [], "userGesture": false}),
+                );
+                session.pending_opens.push(u);
+            }
+            PageNote::FileChooser(el, multiple) => {
+                if session.page_state(id).intercept_file_chooser {
+                    let node = session.nodes.id_for(id, NodeRef::Element(el));
+                    session.emit_event(
+                        "Page.fileChooserOpened",
+                        json!({"frameId": id.to_string(), "mode": if multiple { "selectMultiple" } else { "selectSingle" }, "backendNodeId": node}),
+                    );
+                }
+            }
+        }
+    }
+}
+
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     pw::glue::run_deferred(session, id).await;
     push_env(session, id).await;
@@ -532,36 +567,7 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             }),
         );
     }
-    let notes = session.engine.lock().await.take_notes(id);
-    for note in notes {
-        use crate::engine::PageNote;
-        match note {
-            PageNote::WithinDocument(u, kind) => session.emit_event(
-                "Page.navigatedWithinDocument",
-                json!({"frameId": id.to_string(), "url": u, "navigationType": kind}),
-            ),
-            PageNote::RequestedNavigation(u, reason) => session.emit_event(
-                "Page.frameRequestedNavigation",
-                json!({"frameId": id.to_string(), "reason": reason, "url": u, "disposition": "currentTab"}),
-            ),
-            PageNote::WindowOpen(u, name) => {
-                session.emit_event(
-                    "Page.windowOpen",
-                    json!({"url": u, "windowName": name, "windowFeatures": [], "userGesture": false}),
-                );
-                session.pending_opens.push(u);
-            }
-            PageNote::FileChooser(el, multiple) => {
-                if session.page_state(id).intercept_file_chooser {
-                    let node = session.nodes.id_for(id, NodeRef::Element(el));
-                    session.emit_event(
-                        "Page.fileChooserOpened",
-                        json!({"frameId": id.to_string(), "mode": if multiple { "selectMultiple" } else { "selectSingle" }, "backendNodeId": node}),
-                    );
-                }
-            }
-        }
-    }
+    emit_notes(session, id).await;
     let refused = session.engine.lock().await.take_csp_violations(id);
     for v in refused {
         let url = session.engine.lock().await.page_url(id).unwrap_or("").to_string();

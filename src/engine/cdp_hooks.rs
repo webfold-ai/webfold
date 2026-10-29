@@ -1199,6 +1199,10 @@ impl Engine {
             .is_some_and(|w| w.has_work())
     }
 
+    pub(crate) fn take_held_scripts(&mut self, page_id: u64) -> Vec<String> {
+        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.held_scripts)).unwrap_or_default()
+    }
+
     pub(crate) fn has_pending_scripts(&self, page_id: u64) -> bool {
         self.pages.get(&page_id).is_some_and(|p| !p.pending_scripts.is_empty())
     }

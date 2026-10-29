@@ -136,6 +136,8 @@ pub(super) struct PausedReq {
     pub response: Option<crate::cdp::Fetched>,
     /// `response` is a `401` challenge the client is to answer.
     pub auth: bool,
+    /// A document's `<script src>`: once let through, the script runs.
+    pub script: bool,
 }
 
 /// What the client sees of a paused request.

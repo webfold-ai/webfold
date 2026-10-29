@@ -905,6 +905,11 @@ async fn load_frame(session: &mut Session, child: u64, parent: u64, el: usize) {
 /// Run the scripts of a freshly loaded document in the page's world; any the interpreter cannot parse go to the
 /// page's other evaluator.
 pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) {
+    let held = session.engine.lock().await.take_held_scripts(id);
+    if !held.is_empty() {
+        let env = build_env(session, id).await;
+        super::hold_scripts(&mut *session.engine.lock().await, env, &held);
+    }
     if !session.engine.lock().await.has_pending_scripts(id) {
         // a document without scripts is complete once it is installed
         let mut engine = session.engine.lock().await;
@@ -941,6 +946,9 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
 /// A page script called `location.assign`, `history.back` or the like: perform the navigation it asked for.
 async fn run_requested_navigation(session: &mut Session, id: u64) {
     use crate::engine::NavRequest;
+    if session.engine.lock().await.has_navigation_request(id) {
+        super::super::lifecycle::emit_notes(session, id).await;
+    }
     let req = session.engine.lock().await.take_navigation_request(id);
     match req {
         Some(NavRequest::Url(url, _replace)) => {

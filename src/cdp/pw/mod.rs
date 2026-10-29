@@ -1366,6 +1366,26 @@ pub(in crate::cdp) fn profile_control(engine: &mut Engine, env: Env, start: bool
     }
 }
 
+/// Hold the external scripts of a freshly installed document for the client's `Fetch` patterns.
+pub(in crate::cdp) fn hold_scripts(engine: &mut Engine, env: Env, urls: &[String]) {
+    let referrer = env.url.clone();
+    let mut it = Interp::new(engine, env);
+    for url in urls {
+        let req = crate::cdp::SubReq {
+            url: url.clone(),
+            method: "GET".to_string(),
+            headers: Vec::new(),
+            body: None,
+            credentials: crate::cdp::Credentials::Include,
+            redirect: crate::cdp::RedirectMode::Follow,
+            referrer: referrer.clone(),
+            resource_type: "Script",
+        };
+        let token = it.w().id();
+        it.w().paused_reqs.push(world::PausedReq { token, subject: V::Undef, is_xhr: false, req, announced: false, response: None, auth: false, script: true });
+    }
+}
+
 /// The response body of the held request `token`, if it is held at the response stage.
 pub(in crate::cdp) fn paused_body(engine: &mut Engine, env: Env, token: u64) -> Option<Vec<u8>> {
     let mut it = Interp::new(engine, env);

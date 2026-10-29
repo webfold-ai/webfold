@@ -304,6 +304,10 @@ pub(super) async fn submit_form(
     submitter: Option<usize>,
 ) -> Result<(), (i64, String)> {
     fire(session, id, form, "submit", true, Vec::new()).await?;
+    // a listener called `preventDefault`: the form is not sent
+    if !session.engine.lock().await.last_dispatch_allowed(id) {
+        return Ok(());
+    }
     let (action, method, pairs, base) = {
         let base = session_url(session, id).await;
         let (action, method, pairs) = read_doc(session, id, |doc| {

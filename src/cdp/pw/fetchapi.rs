@@ -356,7 +356,7 @@ impl Interp<'_> {
     pub(super) fn net_run(&mut self, req: crate::cdp::SubReq, subject: &V, is_xhr: bool, skip_request_stage: bool) -> Option<Result<crate::cdp::Fetched, String>> {
         if !skip_request_stage && self.engine.net_intercepts(&req) {
             let token = self.w().id();
-            self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: None, auth: false });
+            self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: None, auth: false, script: false });
             return None;
         }
         let outcome = self.engine.net_fetch(&req);
@@ -364,7 +364,7 @@ impl Interp<'_> {
             let challenged = f.status == 401 && f.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("www-authenticate")) && self.engine.net_handles_auth();
             if challenged || self.engine.net_intercepts_response(&req) {
                 let token = self.w().id();
-                self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: Some(f.clone()), auth: challenged });
+                self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: Some(f.clone()), auth: challenged, script: false });
                 return None;
             }
         }
@@ -389,7 +389,7 @@ impl Interp<'_> {
         self.promise_then(&promise, ok, err, false);
         if self.engine.net_intercepts(&req) {
             let token = self.w().id();
-            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise, is_xhr: false, req, announced: false, response: None, auth: false });
+            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise, is_xhr: false, req, announced: false, response: None, auth: false, script: false });
             return Ok(());
         }
         match self.engine.net_fetch(&req) {
@@ -452,6 +452,22 @@ impl Interp<'_> {
         };
         // held again (its response is wanted too): the client is asked once more
         let Some(outcome) = outcome else { return Ok(true) };
+        if p.script {
+            if let Ok(f) = outcome {
+                if f.status < 400 {
+                    let code = String::from_utf8_lossy(&f.body).into_owned();
+                    if let Ok(program) = super::parse::parse_program(&code) {
+                        let scope = self.global.clone();
+                        let r = self.run_script(&program, &scope).map(|_| ()).and_then(|()| self.drain_jobs());
+                        if let Err(c) = r {
+                            let m = super::failure_text(self, c);
+                            self.engine.report_script_error(self.env.page, m);
+                        }
+                    }
+                }
+            }
+            return Ok(true);
+        }
         if p.is_xhr {
             self.xhr_apply(&p.subject, outcome);
             self.xhr_finish(&p.subject)?;
