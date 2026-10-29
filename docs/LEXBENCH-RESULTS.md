@@ -1,18 +1,14 @@
 # Lexbench results and the engine behind them
 
 Yardstick: Lexbench (1,928 tasks; `webfold-ai/webfold-bench`, `tests/lexbench`), webfold against the same tasks Chrome, Moli and
-Lightpanda are scored on (Chrome 100%, Moli 80.2%, Lightpanda 61.4% in the recorded runs).
+Lightpanda are scored on (Chrome 100%, Moli 80.2%, Lightpanda 61.4% in the recorded runs). `full_webfold16` is every task in one run on one binary.
 
 | Run | Passed | Notes |
 |---|---|---|
 | `full_webfold8` | 86.8% | |
 | `full_webfold10` | 91.6% (1766/1928) | last run before the work below |
-| `full_webfold15` | **99.9% (1926/1928)** | one full run, the final binary |
-
-The two tasks that do not pass, and why:
-
-- `v2_t2_net_bypass_service_worker` passes: webfold runs service workers (see below).
-- Nothing known fails except the time-boxed items listed under *Limits*.
+| `full_webfold15` | 99.9% (1926/1928) | `restartFrame` and service workers still missing |
+| `full_webfold16` | **100% (1928/1928)** | one full run, the final binary |
 
 This is a compatibility result on one suite. It says nothing about security or performance against Chrome; no head-to-head
 measurement of either has been made.
