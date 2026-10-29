@@ -268,6 +268,8 @@ pub(super) struct PageState {
     pub(super) press_target: Option<usize>,
     /// Element whose whole value is selected (Ctrl+A, `selectText`): typing replaces it.
     pub(super) selected_all: Option<usize>,
+    /// The last `keydown` had its default action cancelled, so the `char` that follows does nothing.
+    pub(super) keydown_prevented: bool,
     /// `(element, value before the first edit)`: a `change` event fires on commit if it differs.
     pub(super) change_baseline: Option<(usize, String)>,
     pub(super) touch_start: Option<(f64, f64)>,
