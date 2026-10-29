@@ -53,11 +53,12 @@ mod input;
 mod inspect;
 mod lifecycle;
 #[cfg(feature = "secrets")]
+mod live;
 mod login;
 mod network;
 mod page;
 mod pw;
-pub(crate) use pw::{DomEv, input_file_payloads, set_input_files_from_paths, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
+pub(crate) use pw::{LiveNote, DomEv, input_file_payloads, set_input_files_from_paths, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
 pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq};
 pub(crate) use pw::{call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch, same_document_traversal, run_page_script, WorldBox};
 mod runtime;

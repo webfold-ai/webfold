@@ -707,6 +707,11 @@ impl Engine {
         self.net.as_ref().is_some_and(|c| c.handle_auth)
     }
 
+    /// The `Cookie` header a request to `url` would carry.
+    pub(crate) fn net_cookie_header(&self, url: &str) -> Option<String> {
+        self.net.as_ref().and_then(|c| c.cookie_header(url))
+    }
+
     pub(crate) fn net_fetch(&mut self, req: &crate::cdp::SubReq) -> Result<crate::cdp::Fetched, String> {
         match self.net.as_mut() {
             Some(ctx) => ctx.fetch(req),

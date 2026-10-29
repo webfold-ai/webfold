@@ -299,14 +299,32 @@ impl Interp<'_> {
             }
             "eval" => self.indirect_eval(&arg(args, 0))?,
             "now" => V::Num(0.0),
-            "focus" | "blur" | "scrollTo" | "scrollBy" | "scroll" => {
-                if matches!(name, "scrollTo" | "scroll") {
-                    let (x, y) = (self.to_num(&arg(args, 0))?, self.to_num(&arg(args, 1))?);
-                    if x.is_finite() && y.is_finite() {
-                        self.scroll_request = Some((x as i64, y as i64));
-                        self.env.scroll = (x as i64, y as i64);
-                    }
-                }
+            "focus" | "blur" => V::Undef,
+            "scrollTo" | "scrollBy" | "scroll" => {
+                // `(x, y)` or `{left, top}`
+                let a0 = arg(args, 0);
+                let (dx, dy) = if matches!(a0, V::Obj(_)) {
+                    let get = |me: &mut Self, k: &str| -> R<Option<f64>> {
+                        match a0.own(k) {
+                            Some(V::Undef) | None => Ok(None),
+                            Some(v) => me.to_num(&v).map(Some),
+                        }
+                    };
+                    (get(self, "left")?, get(self, "top")?)
+                } else {
+                    (Some(self.to_num(&a0)?), Some(self.to_num(&arg(args, 1))?))
+                };
+                let (cx, cy) = self.env.scroll;
+                let relative = name == "scrollBy";
+                let want = |cur: i64, d: Option<f64>| -> Option<i64> {
+                    d.filter(|v| v.is_finite()).map(|v| if relative { cur + v as i64 } else { v as i64 }).or(Some(cur))
+                };
+                let (vw, vh) = self.env.viewport;
+                let (content_w, content_h) = self.layout().1;
+                let x = want(cx, dx).unwrap_or(cx).clamp(0, (content_w - vw).max(0));
+                let y = want(cy, dy).unwrap_or(cy).clamp(0, (content_h - vh).max(0));
+                self.scroll_request = Some((x, y));
+                self.env.scroll = (x, y);
                 V::Undef
             }
             "alert" | "confirm" | "prompt" => self.dialog_call(name, args)?,

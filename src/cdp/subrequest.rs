@@ -101,6 +101,11 @@ fn glob(pattern: &str, text: &str) -> bool {
 }
 
 impl NetCtx {
+    /// The `Cookie` header a request to `url` carries.
+    pub(crate) fn cookie_header(&self, url: &str) -> Option<String> {
+        self.jar.header_for(url)
+    }
+
     /// The client's `Fetch.enable` patterns ask to see this request before it goes out.
     pub(crate) fn intercepts(&self, req: &SubReq) -> bool {
         self.matches_stage(req, false)

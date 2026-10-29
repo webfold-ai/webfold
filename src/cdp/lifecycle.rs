@@ -609,6 +609,37 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             }
         }
     }
+    let live_notes = session.engine.lock().await.take_live_notes(id);
+    if session.page_state(id).net.enabled {
+        use crate::cdp::LiveNote;
+        let ts = epoch_millis() / 1000.0;
+        for note in live_notes {
+            match note {
+                LiveNote::Created { id: rid, url } => session.emit_event("Network.webSocketCreated", json!({"requestId": rid, "url": url, "initiator": {"type": "script"}})),
+                LiveNote::HandshakeRequest { id: rid, headers } => {
+                    let h: serde_json::Map<String, Value> = headers.into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    session.emit_event("Network.webSocketWillSendHandshakeRequest", json!({"requestId": rid, "timestamp": ts, "wallTime": ts, "request": {"headers": h}}));
+                }
+                LiveNote::HandshakeResponse { id: rid, status, headers, request_headers } => {
+                    let h: serde_json::Map<String, Value> = headers.into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    let rh: serde_json::Map<String, Value> = request_headers.into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    session.emit_event(
+                        "Network.webSocketHandshakeResponseReceived",
+                        json!({"requestId": rid, "timestamp": ts, "response": {"status": status, "statusText": "Switching Protocols", "headers": h, "requestHeaders": rh}}),
+                    );
+                }
+                LiveNote::Frame { id: rid, sent, text, payload } => session.emit_event(
+                    if sent { "Network.webSocketFrameSent" } else { "Network.webSocketFrameReceived" },
+                    json!({"requestId": rid, "timestamp": ts, "response": {"opcode": if text { 1 } else { 2 }, "mask": sent, "payloadData": payload}}),
+                ),
+                LiveNote::FrameError { id: rid, message } => session.emit_event("Network.webSocketFrameError", json!({"requestId": rid, "timestamp": ts, "errorMessage": message})),
+                LiveNote::Closed { id: rid } => session.emit_event("Network.webSocketClosed", json!({"requestId": rid, "timestamp": ts})),
+                LiveNote::Sse { id: rid, event, event_id, data } => {
+                    session.emit_event("Network.eventSourceMessageReceived", json!({"requestId": rid, "timestamp": ts, "eventName": event, "eventId": event_id, "data": data}))
+                }
+            }
+        }
+    }
     let dom_events = session.engine.lock().await.take_dom_log(id);
     super::dom::emit_dom_events(session, id, dom_events).await;
     for (ty, args) in session.engine.lock().await.take_console_calls(id) {

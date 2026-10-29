@@ -543,7 +543,7 @@ pub(super) async fn css_get_computed_style(session: &mut Session, params: &Value
         .iter()
         .map(|(k, v)| json!({"name": k, "value": v}))
         .collect();
-    Ok(json!({"computedStyle": list}))
+    Ok(json!({"computedStyle": list, "extraFields": {"isAppearanceBase": false}}))
 }
 
 pub(super) async fn css_get_matched_styles(session: &mut Session, params: &Value) -> R {

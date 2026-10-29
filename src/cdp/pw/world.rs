@@ -25,6 +25,17 @@ pub(super) struct Listener {
     pub prop: bool,
 }
 
+/// A `WebSocket` or `EventSource` the page holds open.
+pub(super) struct LiveConn {
+    pub id: u64,
+    /// The `requestId` the CDP `Network` events name it by.
+    pub rid: String,
+    pub obj: V,
+    pub live: crate::cdp::live::Live,
+    pub eventsource: bool,
+    pub url: String,
+}
+
 pub(super) struct Timer {
     pub id: u64,
     /// Due time on the world clock, in milliseconds.
@@ -182,6 +193,10 @@ pub(crate) struct World {
     pub(super) mut_log: Vec<Logged>,
     /// Edits since the DOM domain last looked (bounded).
     pub(super) dom_log: Vec<DomEv>,
+    /// The page's open `WebSocket`s and `EventSource`s.
+    pub(super) lives: Vec<LiveConn>,
+    /// What the `Network` domain is to be told about them.
+    pub(super) live_notes: Vec<super::live::LiveNote>,
     /// The running CPU profile (`Profiler.start`, `console.profile`).
     pub(super) profile: Option<super::profile::ProfileState>,
     /// Source the page compiled at run time (`new Function`, `eval`) and whether it parsed, for the `Debugger` domain.
@@ -221,6 +236,8 @@ impl World {
             observers: Vec::new(),
             mut_log: Vec::new(),
             dom_log: Vec::new(),
+            lives: Vec::new(),
+            live_notes: Vec::new(),
             profile: None,
             script_log: Vec::new(),
             profile_events: Vec::new(),
@@ -278,6 +295,10 @@ impl WorldBox {
         });
     }
 
+    pub(crate) fn take_live_notes(&mut self) -> Vec<super::live::LiveNote> {
+        std::mem::take(&mut self.0.live_notes)
+    }
+
     pub(crate) fn take_script_log(&mut self) -> Vec<(String, bool)> {
         std::mem::take(&mut self.0.script_log)
     }
@@ -320,11 +341,11 @@ impl WorldBox {
     /// Timers or microtasks are waiting.
     /// Timers or jobs are waiting and nothing holds them back (a dialog the client has yet to answer does).
     pub(crate) fn ticking(&self) -> bool {
-        !self.0.dialog_blocked && (!self.0.timers.is_empty() || !self.0.jobs.is_empty())
+        !self.0.dialog_blocked && (!self.0.timers.is_empty() || !self.0.jobs.is_empty() || !self.0.lives.is_empty())
     }
 
     pub(crate) fn has_work(&self) -> bool {
-        !self.0.timers.is_empty() || !self.0.jobs.is_empty()
+        !self.0.timers.is_empty() || !self.0.jobs.is_empty() || !self.0.lives.is_empty()
     }
 }
 

@@ -274,7 +274,26 @@ fn key_fields(params: &Value, repeat: bool) -> Vec<(String, SgValue)> {
     f
 }
 
+/// Clients that type a control character send it as the `key` (`"\r"` for Enter, as rod does); the page sees the key's name.
+fn normalized_key_params(params: &Value) -> Value {
+    let mut p = params.clone();
+    let named = match (params["key"].as_str().unwrap_or(""), params["windowsVirtualKeyCode"].as_i64().unwrap_or(0)) {
+        ("\r" | "\n", _) | ("", 13) => Some("Enter"),
+        ("\t", _) | ("", 9) => Some("Tab"),
+        ("\u{8}", _) | ("", 8) => Some("Backspace"),
+        ("\u{1b}", _) | ("", 27) => Some("Escape"),
+        ("\u{7f}", _) => Some("Delete"),
+        _ => None,
+    };
+    if let Some(n) = named {
+        p["key"] = json!(n);
+    }
+    p
+}
+
 pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, params: &Value) -> R {
+    let normalized = normalized_key_params(params);
+    let params = &normalized;
     let kind = params["type"]
         .as_str()
         .ok_or((-32602, "missing type".to_string()))?

@@ -10,6 +10,8 @@
 //! `-32000` error from the caller, never a silent success.
 
 pub(crate) use world::DomEv;
+mod live;
+pub(crate) use live::LiveNote;
 mod profile;
 mod builtins;
 mod dom_ops;

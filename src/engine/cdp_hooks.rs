@@ -1065,6 +1065,11 @@ impl Engine {
         }
     }
 
+    /// What the page's open `WebSocket`s and `EventSource`s did since the last call.
+    pub(crate) fn take_live_notes(&mut self, page_id: u64) -> Vec<crate::cdp::LiveNote> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_live_notes()).unwrap_or_default()
+    }
+
     /// Source the page compiled at run time since the last call, and whether it parsed.
     pub(crate) fn take_script_log(&mut self, page_id: u64) -> Vec<(String, bool)> {
         self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_script_log()).unwrap_or_default()

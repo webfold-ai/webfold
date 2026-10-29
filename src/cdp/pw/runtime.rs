@@ -430,6 +430,7 @@ impl Interp<'_> {
 
     /// Run the timers that are due, with their microtasks. Returns when the next one is due, if any is left.
     pub(super) fn run_due_timers(&mut self) -> R<Option<f64>> {
+        self.poll_live()?;
         self.drain_jobs()?;
         if self.w().dialog_blocked {
             return Ok(None);
@@ -456,7 +457,17 @@ impl Interp<'_> {
         if self.w().dialog_blocked {
             return Ok(false);
         }
-        let Some(i) = self.next_timer() else { return Ok(false) };
+        if self.poll_live()? {
+            return Ok(true);
+        }
+        let Some(i) = self.next_timer() else {
+            // only open connections can still settle the promise: give them a moment
+            if self.w().lives.is_empty() {
+                return Ok(false);
+            }
+            self.wait_live(20);
+            return Ok(true);
+        };
         let due = self.w().timers[i].due;
         let now = self.w().now();
         if due > now {
