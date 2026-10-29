@@ -125,7 +125,7 @@ pub(super) const METHODS: &[&str] = &[
     "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
-    "match", "matchAll", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
+    "match", "matchAll", "query", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
     "nextNode",
     "previousNode",
     "setStart",
@@ -445,7 +445,10 @@ impl Interp<'_> {
             Ok(expr) => self.eval(&expr, &scope),
             Err(_) => match super::parse::parse_program(&src) {
                 Ok(program) => self.run_script(&program, &scope),
-                Err(e) => super::eval::throw(self, "SyntaxError", &e.to_string()),
+                Err(e) => {
+                    self.w().script_log.push((src.clone(), false));
+                    super::eval::throw(self, "SyntaxError", &e.to_string())
+                }
             },
         }
     }
@@ -1119,6 +1122,7 @@ impl Interp<'_> {
                     K::Plain if this.own("%fr").is_some() => self.file_reader_method(this, name, args),
                     K::Plain if this.own("%caches").is_some() || this.own("%cache").is_some() => self.cache_method(this, name, args),
                     K::Plain if this.own("%clip").is_some() => self.clipboard_method(this, name, args),
+                    K::Plain if this.own("%perm").is_some() => self.permissions_method(name, args),
                     K::Plain if this.own("%sheet").is_some() => self.sheet_method(this, name, args),
                     K::Plain if this.own("%csm").is_some() => self.csm_method(this, name, args),
                     K::Plain if this.own("%anim").is_some() => self.anim_method(this, name, args),

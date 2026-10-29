@@ -177,6 +177,7 @@ impl Interp<'_> {
 
     /// Replace the text of text node `t`.
     pub(super) fn set_text_data(&mut self, t: usize, s: String) {
+        self.dom_note(super::world::DomEv::Char(t));
         if !self.w().observers.is_empty() {
             let old = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
             if old != s {
@@ -243,31 +244,106 @@ impl Interp<'_> {
         Ok(node.clone())
     }
 
+    /// Keep an edit for the DOM domain (the log is bounded: nobody may be listening).
+    pub(super) fn dom_note(&mut self, e: super::world::DomEv) {
+        let log = &mut self.w().dom_log;
+        if log.len() < 4096 {
+            log.push(e);
+        }
+    }
+
     fn insert_one(&mut self, parent: usize, child: ChildRef, anchor: Option<ChildRef>) {
         self.detach_logged(child);
         self.mutate(|d| {
             let at = anchor.and_then(|a| index_in(d, parent, a));
             insert_at(d, parent, at, child);
         });
+        self.dom_note(super::world::DomEv::Child(parent, Some(child), None));
         if !self.w().observers.is_empty() {
             self.w().mut_log.push(super::world::Logged::Child(parent, Some(child), None));
         }
         if let ChildRef::Element(e) = child {
             if self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.node.connected)).unwrap_or(false) {
                 self.ce_connection_change(e, true);
+                self.maybe_run_script(e);
             }
+        }
+    }
+
+    /// A `<script>` element that has just become part of the document runs once: its text, or the body of its `src`
+    /// (`load` or `error` follows on the element). Scripts parsed from `innerHTML` never get here.
+    fn maybe_run_script(&mut self, e: usize) {
+        let info = self.with_doc(|d| {
+            let el = d.elements.get(e)?;
+            if !el.tag_name.eq_ignore_ascii_case("script") {
+                return None;
+            }
+            let attr = |n: &str| el.attributes.iter().find(|(k, _)| k.as_ref() as &str == n).map(|(_, v)| v.to_string());
+            Some((attr("type"), attr("src"), attr("nonce"), super::host::text_content(d, e)))
+        });
+        let Some((ty, src, nonce, text)) = info.flatten() else { return };
+        if self.get_expando(&super::world::Tgt::Element(e), "%started").is_some() {
+            return;
+        }
+        let js = match ty.as_deref().map(|t| t.trim().to_ascii_lowercase()) {
+            None => true,
+            Some(t) => t.is_empty() || matches!(t.as_str(), "text/javascript" | "application/javascript" | "text/ecmascript" | "application/ecmascript" | "text/jscript" | "text/livescript"),
+        };
+        if !js || (src.is_none() && text.trim().is_empty()) {
+            return;
+        }
+        self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
+        let (code, failed) = match src.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(s) => match self.fetch_script_text(s) {
+                Some(code) => (code, false),
+                None => (String::new(), true),
+            },
+            None => {
+                if !self.engine.csp_allows_inline_script(self.env.page, nonce.as_deref()) {
+                    return;
+                }
+                (text, false)
+            }
+        };
+        if !failed {
+            if let Ok(program) = super::parse::parse_program(&code) {
+                let scope = self.global.clone();
+                let r = self.run_script(&program, &scope).map(|_| ()).and_then(|()| self.drain_jobs());
+                if let Err(c) = r {
+                    let m = super::failure_text(self, c);
+                    self.engine.report_script_error(self.env.page, m);
+                }
+            }
+        }
+        let ev = self.make_event(if failed { "error" } else { "load" }, false, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
+    }
+
+    /// The text of a script file, fetched now.
+    fn fetch_script_text(&mut self, src: &str) -> Option<String> {
+        let req = self.build_request(&V::str(src), &V::Undef, "Script").ok()?;
+        if !req.url.starts_with("http://") && !req.url.starts_with("https://") {
+            return None;
+        }
+        match self.engine.net_fetch(&req) {
+            Ok(f) if f.status < 400 => Some(String::from_utf8_lossy(&f.body).into_owned()),
+            _ => None,
         }
     }
 
     /// Detach `child` from its parent, noting the removal for any `MutationObserver`.
     fn detach_logged(&mut self, child: ChildRef) {
-        let from = if self.w().observers.is_empty() { None } else { self.with_doc(|d| parent_of_node(d, child)).flatten() };
+        let from = self.with_doc(|d| parent_of_node(d, child)).flatten();
         self.mutate(|d| detach(d, child));
         if let ChildRef::Element(e) = child {
             self.ce_connection_change(e, false);
         }
         if let Some(p) = from {
-            self.w().mut_log.push(super::world::Logged::Child(p, None, Some(child)));
+            self.dom_note(super::world::DomEv::Child(p, None, Some(child)));
+            if !self.w().observers.is_empty() {
+                self.w().mut_log.push(super::world::Logged::Child(p, None, Some(child)));
+            }
         }
     }
 

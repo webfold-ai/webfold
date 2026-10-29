@@ -67,6 +67,10 @@ const ELEMENT_METHODS: &[&str] = &[
     "toggleAttribute",
 ];
 const DOCUMENT_METHODS: &[&str] = &[
+    "open",
+    "write",
+    "writeln",
+    "close",
     "startViewTransition",
     "getElementById",
     "querySelector",
@@ -798,6 +802,7 @@ impl Interp<'_> {
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
             "clipboard" => self.clipboard_object(),
+            "permissions" => self.window_singleton("%permissions", || V::object(vec![("%perm", V::Bool(true))])),
             "language" => V::str("en-US"),
             "languages" => V::array(vec![V::str("en-US"), V::str("en")]),
             "platform" => V::str("Linux x86_64"),
@@ -934,6 +939,7 @@ impl Interp<'_> {
                 })
             }
             "textContent" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
+            "text" if matches!(tag.as_str(), "script" | "title" | "a") => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
             "innerText" | "outerText" => {
                 let t = self
                     .with_doc(|d| {
@@ -1286,7 +1292,13 @@ impl Interp<'_> {
             }
             Host::Document if key == "title" => {
                 let t = self.to_str(&v)?;
-                self.mutate(|d| d.title = t);
+                self.mutate(|d| {
+                    match d.get_elements_by_tag_name("title").first() {
+                        Some(&i) => d.set_text_content(i, &t),
+                        None => {}
+                    }
+                    d.title = t;
+                });
                 Ok(())
             }
             other => Err(Ctl::Unsupported(format!("setting `{key}` on {other:?}"))),
@@ -1299,6 +1311,7 @@ impl Interp<'_> {
         } else {
             None
         };
+        self.dom_note(super::world::DomEv::Attr(i, name.to_string()));
         if !self.w().observers.is_empty() {
             let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
             if old != value {
@@ -1400,6 +1413,12 @@ impl Interp<'_> {
                 Ok(())
             }
             "textContent" | "innerText" => {
+                let s = self.to_str(&v)?;
+                self.mutate(|d| d.set_text_content(i, &s));
+                Ok(())
+            }
+            // `HTMLScriptElement.text`, `HTMLTitleElement.text`, `HTMLAnchorElement.text`: the element's text
+            "text" if matches!(tag.as_str(), "script" | "title" | "a") => {
                 let s = self.to_str(&v)?;
                 self.mutate(|d| d.set_text_content(i, &s));
                 Ok(())

@@ -140,9 +140,45 @@ async fn debugging_and_profiling_domains_answer_with_valid_empty_shapes() {
     for m in ["Debugger.disable", "Profiler.disable", "DOM.disable", "Security.disable", "Log.clear", "Emulation.setCPUThrottlingRate", "DOMDebugger.setXHRBreakpoint", "Input.cancelDragging"] {
         call(&mut s, m, json!({})).await;
     }
-    assert!(call(&mut s, "Profiler.stop", json!({})).await["profile"]["nodes"].is_array());
+    assert!(dispatch(&mut s, "Profiler.stop", json!({})).await.is_err(), "stopping a profile that was not started is an error");
+    call(&mut s, "Profiler.start", json!({})).await;
+    call(&mut s, "Runtime.evaluate", json!({"expression": "(function hot(){var n=0;for(var i=0;i<5000;i++){n+=i;}return n;})()"})).await;
+    let profile = call(&mut s, "Profiler.stop", json!({})).await["profile"].clone();
+    assert!(profile["nodes"].as_array().unwrap().iter().any(|n| n["callFrame"]["functionName"] == "hot"), "the profile names the function that ran");
+    assert_eq!(profile["samples"].as_array().unwrap().len(), profile["timeDeltas"].as_array().unwrap().len());
     assert_eq!(call(&mut s, "Profiler.takePreciseCoverage", json!({})).await["result"], json!([]));
     assert!(call(&mut s, "Profiler.startPreciseCoverage", json!({})).await["timestamp"].is_number());
     assert!(call(&mut s, "Debugger.setBreakpointByUrl", json!({"lineNumber": 3, "url": "u"})).await["breakpointId"].is_string());
-    assert_eq!(call(&mut s, "DOMDebugger.getEventListeners", json!({"objectId": "x"})).await["listeners"], json!([]));
+    // an object that is not held is an error, as in Chrome
+    assert!(dispatch(&mut s, "DOMDebugger.getEventListeners", json!({"objectId": "x"})).await.is_err());
+}
+
+#[tokio::test]
+async fn a_script_element_runs_when_it_is_inserted() {
+    let mut s = page_with("<html><body></body></html>").await;
+    s.engine.lock().await.set_bypass_csp(s.target_id.as_deref().unwrap().parse().unwrap(), false);
+    // an element script runs when it is inserted
+    call(&mut s, "Runtime.evaluate", json!({"expression": "var e=document.createElement('script'); e.text='window.__ran=1'; document.body.appendChild(e);"})).await;
+    let r = call(&mut s, "Runtime.evaluate", json!({"expression": "window.__ran", "returnByValue": true})).await;
+    assert_eq!(r["result"]["value"], 1);
+}
+
+#[tokio::test]
+async fn a_promise_is_returned_as_a_promise_object_unless_awaited() {
+    let mut s = page_with("<html><body></body></html>").await;
+    let p = call(&mut s, "Runtime.evaluate", json!({"expression": "Promise.resolve(7)"})).await;
+    assert_eq!(p["result"]["subtype"], "promise");
+    let id = p["result"]["objectId"].as_str().unwrap().to_string();
+    let v = call(&mut s, "Runtime.awaitPromise", json!({"promiseObjectId": id, "returnByValue": true})).await;
+    assert_eq!(v["result"]["value"], 7);
+    let awaited = call(&mut s, "Runtime.evaluate", json!({"expression": "Promise.resolve(8)", "awaitPromise": true, "returnByValue": true})).await;
+    assert_eq!(awaited["result"]["value"], 8);
+}
+
+#[tokio::test]
+async fn document_write_replaces_the_document_on_close() {
+    let mut s = page_with("<html><body><p id=old>x</p></body></html>").await;
+    call(&mut s, "Runtime.evaluate", json!({"expression": "document.open();document.write('<p id=new>fresh</p>');document.close();"})).await;
+    let r = call(&mut s, "Runtime.evaluate", json!({"expression": "[!!document.getElementById('new'), !!document.getElementById('old')]", "returnByValue": true})).await;
+    assert_eq!(r["result"]["value"], json!([true, false]));
 }

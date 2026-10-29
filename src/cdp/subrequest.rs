@@ -20,7 +20,9 @@ pub(crate) struct NetCtx {
     pub(super) log: Vec<Logged>,
     pub(super) cookies_changed: bool,
     /// `Fetch.enable` patterns of the page: `(url glob, resource type)`; `None` when the client has not enabled `Fetch`.
-    pub(super) intercept: Option<Vec<(String, Option<String>)>>,
+    pub(super) intercept: Option<Vec<(String, Option<String>, bool)>>,
+    /// `Fetch.enable` `handleAuthRequests`.
+    pub(crate) handle_auth: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -101,15 +103,24 @@ fn glob(pattern: &str, text: &str) -> bool {
 impl NetCtx {
     /// The client's `Fetch.enable` patterns ask to see this request before it goes out.
     pub(crate) fn intercepts(&self, req: &SubReq) -> bool {
+        self.matches_stage(req, false)
+    }
+
+    /// The patterns ask to see this request's response before the page does.
+    pub(crate) fn intercepts_response(&self, req: &SubReq) -> bool {
+        self.matches_stage(req, true)
+    }
+
+    fn matches_stage(&self, req: &SubReq, response: bool) -> bool {
         match &self.intercept {
             None => false,
-            Some(pats) => {
-                pats.is_empty()
-                    || pats.iter().any(|(g, t)| {
-                        super::network::glob_matches(if g.is_empty() { "*" } else { g }, &req.url)
-                            && t.as_deref().map_or(true, |t| t == req.resource_type)
-                    })
-            }
+            // no patterns at all: every request, at the request stage
+            Some(pats) if pats.is_empty() => !response,
+            Some(pats) => pats.iter().any(|(g, t, resp)| {
+                *resp == response
+                    && super::network::glob_matches(if g.is_empty() { "*" } else { g }, &req.url)
+                    && t.as_deref().map_or(true, |t| t == req.resource_type)
+            }),
         }
     }
 

@@ -115,6 +115,27 @@ pub(super) async fn dom_set_attributes_as_text(session: &mut Session, params: &V
     Ok(empty())
 }
 
+/// `Page.setBypassCSP`: the page's Content-Security-Policy is not enforced (for the documents loaded from now on).
+pub(super) async fn page_set_bypass_csp(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let on = params["enabled"].as_bool().ok_or_else(|| missing("enabled"))?;
+    session.engine.lock().await.set_bypass_csp(id, on);
+    Ok(empty())
+}
+
+pub(super) async fn dom_set_node_value(session: &mut Session, params: &Value) -> R {
+    let (page, node) = super::dom::node_param(session, params)?;
+    let value = params["value"].as_str().ok_or_else(|| missing("value"))?.to_string();
+    let NodeRef::Text(t) = node else { return Err(bad("Can only set value of text nodes.")) };
+    write_doc(session, page, move |d| {
+        if let Some(n) = d.nodes.get_mut(t) {
+            n.node_value = value;
+        }
+    })
+    .await?;
+    Ok(empty())
+}
+
 pub(super) async fn dom_remove_node(session: &mut Session, params: &Value) -> R {
     let (page, idx) = super::dom::element_param(session, params)?;
     let parent = write_doc(session, page, |d| {
@@ -298,11 +319,18 @@ pub(super) async fn browser_set_permission(session: &mut Session, params: &Value
         let entry = c.permissions.entry(origin).or_default();
         match setting {
             "granted" => {
+                entry.retain(|p| *p != format!("!{name}"));
                 if !entry.contains(&name) {
                     entry.push(name);
                 }
             }
-            "denied" | "prompt" => entry.retain(|p| p != &name),
+            "denied" => {
+                entry.retain(|p| p != &name);
+                if !entry.contains(&format!("!{name}")) {
+                    entry.push(format!("!{name}"));
+                }
+            }
+            "prompt" => entry.retain(|p| p != &name && *p != format!("!{name}")),
             other => return Err(bad(&format!("Unknown permission setting: {other}"))),
         }
     }
@@ -396,12 +424,64 @@ pub(super) fn profiler_best_effort_coverage() -> R {
     Ok(json!({"result": []}))
 }
 
-pub(super) fn profiler_stop() -> R {
-    let t = now_ms() * 1000.0;
-    Ok(json!({"profile": {
-        "nodes": [{"id": 1, "callFrame": {"functionName": "(root)", "scriptId": "0", "url": "", "lineNumber": 0, "columnNumber": 0}, "hitCount": 0}],
-        "startTime": t, "endTime": t, "samples": [], "timeDeltas": []
-    }}))
+pub(super) async fn profiler_start(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    pw::glue::profile_control(session, id, true).await;
+    Ok(empty())
+}
+
+pub(super) async fn profiler_stop(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    let profile = pw::glue::profile_control(session, id, false).await.ok_or((-32000, "Profiler is not started".to_string()))?;
+    Ok(json!({"profile": profile}))
+}
+
+// ───────────────────────────── Tracing ─────────────────────────────
+
+/// `Tracing.start`: from now on the commands the client sends are recorded as trace events.
+pub(super) fn tracing_start(session: &mut Session, params: &Value) -> R {
+    if session.trace.is_some() {
+        return Err((-32000, "Tracing is already started".to_string()));
+    }
+    let stream = params["transferMode"].as_str() == Some("ReturnAsStream");
+    session.trace = Some(crate::cdp::session::Trace { events: Vec::new(), started: std::time::Instant::now(), stream });
+    Ok(empty())
+}
+
+/// A command ran for `us` microseconds: a trace event while tracing.
+pub(super) fn trace_command(session: &mut Session, method: &str, us: u64) {
+    let Some(t) = session.trace.as_mut() else { return };
+    if t.events.len() >= 20_000 {
+        return;
+    }
+    let end = t.started.elapsed().as_micros() as u64;
+    let name = match method {
+        "Runtime.evaluate" | "Runtime.callFunctionOn" => "EvaluateScript",
+        "Page.navigate" | "Page.reload" => "Navigation",
+        m => m,
+    };
+    t.events.push(json!({"ph": "X", "cat": "devtools.timeline", "name": name, "pid": 1, "tid": 1, "ts": end.saturating_sub(us), "dur": us, "args": {"method": method}}));
+}
+
+/// `Tracing.end`: the trace goes to the client as `Tracing.dataCollected` (or a stream), then `Tracing.tracingComplete`.
+pub(super) fn tracing_end(session: &mut Session) -> R {
+    let t = session.trace.take().ok_or((-32000, "Tracing is not started".to_string()))?;
+    let mut events = vec![
+        json!({"ph": "M", "cat": "__metadata", "name": "process_name", "pid": 1, "tid": 0, "ts": 0, "args": {"name": "Browser"}}),
+        json!({"ph": "M", "cat": "__metadata", "name": "thread_name", "pid": 1, "tid": 1, "ts": 0, "args": {"name": "CrRendererMain"}}),
+    ];
+    events.extend(t.events);
+    let mut complete = json!({"dataLossOccurred": false});
+    if t.stream {
+        let text = serde_json::to_string(&events).unwrap_or_default();
+        complete["stream"] = json!(new_stream(session, text.into_bytes()));
+        complete["traceFormat"] = json!("json");
+        complete["streamCompression"] = json!("none");
+    } else {
+        session.emit_event("Tracing.dataCollected", json!({"value": events}));
+    }
+    session.emit_event("Tracing.tracingComplete", complete);
+    Ok(empty())
 }
 
 pub(super) fn debugger_set_breakpoint_by_url(params: &Value) -> R {
@@ -414,17 +494,75 @@ pub(super) fn debugger_set_instrumentation_breakpoint(params: &Value) -> R {
     Ok(json!({"breakpointId": format!("wf-instr:{}", params["instrumentation"].as_str().unwrap_or(""))}))
 }
 
-pub(super) fn dom_debugger_get_event_listeners() -> R {
-    Ok(json!({"listeners": []}))
+pub(super) async fn dom_debugger_get_event_listeners(session: &mut Session, params: &Value) -> R {
+    let object_id = params["objectId"].as_str().ok_or_else(|| missing("objectId"))?.to_string();
+    pw::glue::event_listeners(session, &object_id).await
 }
 
-pub(super) fn page_get_app_manifest() -> R {
-    Ok(json!({"url": "", "errors": []}))
+/// `Page.getAppManifest`: the page's `<link rel="manifest">`, fetched and parsed; without one Chrome answers with the
+/// manifest every page implicitly has (scope = the page's directory).
+pub(super) async fn page_get_app_manifest(session: &mut Session) -> R {
+    let id = target_id(session)?;
+    let page_url = session_url(session, id).await;
+    let doc_href = session.engine.lock().await.with_document(id, |d| {
+        d.elements
+            .iter()
+            .find(|e| e.tag_name.eq_ignore_ascii_case("link") && e.attributes.iter().any(|(k, v)| k.as_ref() as &str == "rel" && v.split_whitespace().any(|t| t.eq_ignore_ascii_case("manifest"))))
+            .and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == "href").map(|(_, v)| v.to_string()))
+    });
+    let dir = |u: &str| {
+        let no_query = u.split(['?', '#']).next().unwrap_or(u);
+        match no_query.rfind('/') {
+            Some(i) if no_query[..i].contains("://") && i > no_query.find("://").unwrap_or(0) + 2 => no_query[..=i].to_string(),
+            _ => format!("{no_query}/"),
+        }
+    };
+    let default = |url: String, data: String, errors: Vec<Value>| {
+        let scope = dir(&page_url);
+        json!({
+            "url": url, "data": data, "errors": errors,
+            "manifest": {"display": "kUndefined", "id": page_url, "orientation": "DEFAULT", "preferRelatedApplications": false, "scope": scope, "startUrl": page_url},
+            "parsed": {"scope": scope},
+        })
+    };
+    let Some(href) = doc_href.flatten() else { return Ok(default(String::new(), String::new(), vec![])) };
+    let manifest_url = super::input::resolve_url(&page_url, &href);
+    pw::glue::net_begin(session, id).await;
+    let req = SubReq {
+        url: manifest_url.clone(),
+        method: "GET".into(),
+        headers: Vec::new(),
+        body: None,
+        credentials: Credentials::SameOrigin,
+        redirect: RedirectMode::Follow,
+        referrer: page_url.clone(),
+        resource_type: "Manifest",
+    };
+    let fetched = session.engine.lock().await.net_fetch(&req);
+    let _ = session.engine.lock().await.take_net_ctx();
+    let Ok(f) = fetched else {
+        return Ok(default(manifest_url, String::new(), vec![json!({"message": "Manifest could not be fetched.", "critical": true, "line": 0, "column": 0})]));
+    };
+    let text = String::from_utf8_lossy(&f.body).into_owned();
+    let Ok(m) = serde_json::from_str::<Value>(&text) else {
+        return Ok(default(manifest_url, text, vec![json!({"message": "Manifest is not valid JSON.", "critical": true, "line": 1, "column": 1})]));
+    };
+    let start_url = m["start_url"].as_str().map_or_else(|| page_url.clone(), |s| super::input::resolve_url(&manifest_url, s));
+    let scope = m["scope"].as_str().map_or_else(|| dir(&start_url), |s| super::input::resolve_url(&manifest_url, s));
+    let mut parsed = serde_json::Map::new();
+    parsed.insert("scope".into(), json!(scope));
+    for k in ["name", "short_name"] {
+        if let Some(s) = m[k].as_str() {
+            parsed.insert(if k == "name" { "name".into() } else { "shortName".into() }, json!(s));
+        }
+    }
+    parsed.insert("startUrl".into(), json!(start_url));
+    Ok(json!({"url": manifest_url, "data": text, "errors": [], "manifest": m, "parsed": parsed}))
 }
 
 // ───────────────────────────── IO and Network.loadNetworkResource ─────────────────────────────
 
-fn new_stream(session: &mut Session, bytes: Vec<u8>) -> String {
+pub(super) fn new_stream(session: &mut Session, bytes: Vec<u8>) -> String {
     let handle = format!("io-{}", session.next_node_id());
     session.streams.insert(handle.clone(), (bytes, 0));
     handle

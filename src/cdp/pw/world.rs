@@ -83,6 +83,15 @@ pub(super) enum Logged {
     Child(usize, Option<crate::dom::ChildRef>, Option<crate::dom::ChildRef>),
 }
 
+/// A page edit the DOM domain reports to a client that mirrors the tree.
+pub(crate) enum DomEv {
+    Char(usize),
+    Attr(usize, String),
+    Child(usize, Option<crate::dom::ChildRef>, Option<crate::dom::ChildRef>),
+    /// The document was replaced (`document.open`/`close`).
+    Doc,
+}
+
 pub(super) struct ObsTarget {
     pub el: usize,
     pub child_list: bool,
@@ -112,6 +121,10 @@ pub(super) struct PausedReq {
     pub is_xhr: bool,
     pub req: crate::cdp::SubReq,
     pub announced: bool,
+    /// Held at the response stage (or at an authentication challenge): the response that came back.
+    pub response: Option<crate::cdp::Fetched>,
+    /// `response` is a `401` challenge the client is to answer.
+    pub auth: bool,
 }
 
 /// What the client sees of a paused request.
@@ -122,6 +135,22 @@ pub(crate) struct PauseInfo {
     pub headers: Vec<(String, String)>,
     pub post: Option<String>,
     pub resource_type: &'static str,
+    /// Response stage: the status and headers that came back.
+    pub response: Option<(u16, Vec<(String, String)>)>,
+    /// An authentication challenge: `(scheme, realm)`.
+    pub auth: Option<(String, String)>,
+}
+
+/// `(scheme, realm)` of a `WWW-Authenticate` challenge.
+pub(super) fn challenge_of(headers: &[(String, String)]) -> (String, String) {
+    let Some((_, v)) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("www-authenticate")) else { return Default::default() };
+    let scheme = v.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+    let realm = v
+        .split("realm=")
+        .nth(1)
+        .map(|r| r.trim_start_matches('"').split(['"', ',']).next().unwrap_or("").to_string())
+        .unwrap_or_default();
+    (scheme, realm)
 }
 
 pub(crate) struct World {
@@ -151,6 +180,16 @@ pub(crate) struct World {
     pub(super) observers: Vec<Observer>,
     /// `(text node, previous data)` for each character-data edit since the last checkpoint.
     pub(super) mut_log: Vec<Logged>,
+    /// Edits since the DOM domain last looked (bounded).
+    pub(super) dom_log: Vec<DomEv>,
+    /// The running CPU profile (`Profiler.start`, `console.profile`).
+    pub(super) profile: Option<super::profile::ProfileState>,
+    /// Source the page compiled at run time (`new Function`, `eval`) and whether it parsed, for the `Debugger` domain.
+    pub(super) script_log: Vec<(String, bool)>,
+    /// `console.profile`/`profileEnd` calls to announce: `(started, title, profile when finished)`.
+    pub(super) profile_events: Vec<(bool, String, Option<serde_json::Value>)>,
+    /// `document.open()` text collected for `document.close()`.
+    pub(super) doc_buf: Option<String>,
     pub(super) idb: super::idb::IdbWorld,
     pub(super) paused_reqs: Vec<PausedReq>,
     origin: std::time::Instant,
@@ -181,6 +220,11 @@ impl World {
             proto_ext: Vec::new(),
             observers: Vec::new(),
             mut_log: Vec::new(),
+            dom_log: Vec::new(),
+            profile: None,
+            script_log: Vec::new(),
+            profile_events: Vec::new(),
+            doc_buf: None,
             idb: Default::default(),
             paused_reqs: Vec::new(),
             origin: std::time::Instant::now(),
@@ -234,6 +278,18 @@ impl WorldBox {
         });
     }
 
+    pub(crate) fn take_script_log(&mut self) -> Vec<(String, bool)> {
+        std::mem::take(&mut self.0.script_log)
+    }
+
+    pub(crate) fn take_profile_events(&mut self) -> Vec<(bool, String, Option<serde_json::Value>)> {
+        std::mem::take(&mut self.0.profile_events)
+    }
+
+    pub(crate) fn take_dom_log(&mut self) -> Vec<DomEv> {
+        std::mem::take(&mut self.0.dom_log)
+    }
+
     pub(crate) fn take_console_calls(&mut self) -> Vec<(String, Vec<super::Js>)> {
         std::mem::take(&mut self.0.console_calls)
     }
@@ -254,6 +310,8 @@ impl WorldBox {
                 headers: p.req.headers.clone(),
                 post: p.req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
                 resource_type: p.req.resource_type,
+                response: p.response.as_ref().map(|r| (r.status, r.headers.clone())),
+                auth: p.auth.then(|| p.response.as_ref().map(|r| challenge_of(&r.headers)).unwrap_or_default()),
             });
         }
         out

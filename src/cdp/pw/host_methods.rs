@@ -385,6 +385,31 @@ impl Interp<'_> {
         }
         let a0 = arg(args, 0);
         Ok(Some(match name {
+            "open" => {
+                self.w().doc_buf = Some(String::new());
+                V::host(Host::Document)
+            }
+            "write" | "writeln" => {
+                let mut text = String::new();
+                for a in args {
+                    text.push_str(&self.to_str(a)?);
+                }
+                if name == "writeln" {
+                    text.push('\n');
+                }
+                self.w().doc_buf.get_or_insert_with(String::new).push_str(&text);
+                V::Undef
+            }
+            "close" => {
+                if let Some(html) = self.w().doc_buf.take() {
+                    self.mutate(|d| {
+                        let base = d.base_uri.clone();
+                        *d = crate::headless::build_document(&html, &base);
+                    });
+                    self.dom_note(super::world::DomEv::Doc);
+                }
+                V::Undef
+            }
             "getElementById" => {
                 let id = self.to_str(&a0)?;
                 self.with_doc(|d| d.get_element_by_id(&id))

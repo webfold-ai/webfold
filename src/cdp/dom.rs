@@ -212,6 +212,71 @@ pub(super) async fn dom_get_document(session: &mut Session, params: &Value) -> R
     Ok(json!({"root": root}))
 }
 
+/// Report a page's own edits to a client that mirrors the tree: only for nodes it has been given ids for, and
+/// children are sent or merely counted depending on whether the client has them (as Chrome does).
+pub(super) async fn emit_dom_events(session: &mut Session, page: u64, events: Vec<crate::cdp::DomEv>) {
+    use crate::cdp::DomEv;
+    if events.is_empty() || !session.enabled_domains.has(&"DOM".to_string()) {
+        return;
+    }
+    let Ok(doc) = clone_document(session, page).await else { return };
+    let node_of = |c: ChildRef| match c {
+        ChildRef::Element(i) => NodeRef::Element(i),
+        ChildRef::Text(t) => NodeRef::Text(t),
+    };
+    let mut recount: Vec<u64> = Vec::new();
+    for ev in events {
+        match ev {
+            DomEv::Doc => {
+                session.nodes.pushed.clear();
+                session.emit_event("DOM.documentUpdated", json!({}));
+                return;
+            }
+            DomEv::Char(t) => {
+                if let (Some(id), Some(n)) = (session.nodes.known(page, NodeRef::Text(t)), doc.nodes.get(t)) {
+                    session.emit_event("DOM.characterDataModified", json!({"nodeId": id, "characterData": n.node_value}));
+                }
+            }
+            DomEv::Attr(el, name) => {
+                let Some(id) = session.nodes.known(page, NodeRef::Element(el)) else { continue };
+                let value = doc.elements.get(el).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()));
+                match value {
+                    Some(v) => session.emit_event("DOM.attributeModified", json!({"nodeId": id, "name": name, "value": v})),
+                    None => session.emit_event("DOM.attributeRemoved", json!({"nodeId": id, "name": name})),
+                }
+            }
+            DomEv::Child(parent, added, removed) => {
+                let Some(pid) = session.nodes.known(page, NodeRef::Element(parent)) else { continue };
+                if !session.nodes.pushed.contains(&pid) {
+                    if !recount.contains(&pid) {
+                        recount.push(pid);
+                    }
+                    continue;
+                }
+                if let Some(c) = added {
+                    let kids = doc.elements.get(parent).map(|e| e.node.children.clone()).unwrap_or_default();
+                    let at = kids.iter().position(|k| *k == c);
+                    let prev = at.and_then(|i| i.checked_sub(1)).and_then(|i| session.nodes.known(page, node_of(kids[i]))).unwrap_or(0);
+                    let node = node_json(session, page, &doc, node_of(c), 100_000, Some(pid));
+                    mark_pushed(session, &node);
+                    session.emit_event("DOM.childNodeInserted", json!({"parentNodeId": pid, "previousNodeId": prev, "node": node}));
+                }
+                if let Some(c) = removed {
+                    if let Some(id) = session.nodes.known(page, node_of(c)) {
+                        session.emit_event("DOM.childNodeRemoved", json!({"parentNodeId": pid, "nodeId": id}));
+                    }
+                }
+            }
+        }
+    }
+    for pid in recount {
+        if let Some((_, NodeRef::Element(el))) = session.nodes.resolve(pid) {
+            let n = doc.elements.get(el).map_or(0, |e| e.node.children.len());
+            session.emit_event("DOM.childNodeCountUpdated", json!({"nodeId": pid, "childNodeCount": n}));
+        }
+    }
+}
+
 /// The client was sent these nodes with their children.
 fn mark_pushed(session: &mut Session, node: &Value) {
     if let (Some(id), Some(kids)) = (node["nodeId"].as_u64(), node["children"].as_array()) {

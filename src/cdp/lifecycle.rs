@@ -421,6 +421,12 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
         for (k, v) in &p.headers {
             headers.insert(k.clone(), json!(v));
         }
+        // `Network.setExtraHTTPHeaders` goes out with every request (the request's own win)
+        for (k, v) in session.page_state(id).net.extra_headers.clone() {
+            if !headers.keys().any(|h| h.eq_ignore_ascii_case(&k)) {
+                headers.insert(k, json!(v));
+            }
+        }
         if session.page_state(id).net.enabled {
             // the request is a network request too: clients pair the two events by `networkId`
             session.emit_event(
@@ -443,24 +449,46 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
                 }),
             );
         }
-        session.emit_event(
-            "Fetch.requestPaused",
-            json!({
-                "requestId": format!("fetch-sub-{id}-{}", p.token),
-                "request": {
-                    "url": p.url,
-                    "method": p.method,
-                    "headers": headers,
-                    "initialPriority": "High",
-                    "referrerPolicy": "strict-origin-when-cross-origin",
-                    "hasPostData": p.post.is_some(),
-                    "postData": p.post,
-                },
-                "frameId": id.to_string(),
-                "resourceType": p.resource_type,
-                "networkId": format!("wfr-{id}-{}", p.token),
-            }),
-        );
+        let request = json!({
+            "url": p.url,
+            "method": p.method,
+            "headers": headers,
+            "initialPriority": "High",
+            "referrerPolicy": "strict-origin-when-cross-origin",
+            "hasPostData": p.post.is_some(),
+            "postData": p.post,
+        });
+        let request_id = format!("fetch-sub-{id}-{}", p.token);
+        if let Some((scheme, realm)) = &p.auth {
+            let origin = {
+                let (s, rest) = p.url.split_once("://").unwrap_or(("", &p.url));
+                format!("{s}://{}", rest.split(['/', '?', '#']).next().unwrap_or(""))
+            };
+            session.emit_event(
+                "Fetch.authRequired",
+                json!({
+                    "requestId": request_id,
+                    "request": request,
+                    "frameId": id.to_string(),
+                    "resourceType": p.resource_type,
+                    "authChallenge": {"source": "Server", "origin": origin, "scheme": scheme, "realm": realm},
+                }),
+            );
+            continue;
+        }
+        let mut paused = json!({
+            "requestId": request_id,
+            "request": request,
+            "frameId": id.to_string(),
+            "resourceType": p.resource_type,
+            "networkId": format!("wfr-{id}-{}", p.token),
+        });
+        if let Some((status, response_headers)) = &p.response {
+            paused["responseStatusCode"] = json!(status);
+            paused["responseStatusText"] = json!("");
+            paused["responseHeaders"] = json!(response_headers.iter().map(|(k, v)| json!({"name": k, "value": v})).collect::<Vec<_>>());
+        }
+        session.emit_event("Fetch.requestPaused", paused);
     }
     // Once per document load (a new document or replaced content): the mixed-content audit of
     // the loaded document.
@@ -534,6 +562,55 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             }
         }
     }
+    let refused = session.engine.lock().await.take_csp_violations(id);
+    for v in refused {
+        let url = session.engine.lock().await.page_url(id).unwrap_or("").to_string();
+        domains::audit_issue(
+            session,
+            id,
+            json!({
+                "code": "ContentSecurityPolicyIssue",
+                "details": {"contentSecurityPolicyIssueDetails": {
+                    "isReportOnly": false,
+                    "contentSecurityPolicyViolationType": "kInlineViolation",
+                    "violatedDirective": v.directive,
+                    "violatingNodeId": Value::Null,
+                }}
+            }),
+        );
+        let what = if v.directive.ends_with("attr") { "inline event handler" } else { "inline script" };
+        domains::log_entry(
+            session,
+            id,
+            6,
+            "error",
+            &format!(
+                "Refused to execute {what} because it violates the following Content Security Policy directive: \"{}\". Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution.",
+                v.policy
+            ),
+            &url,
+        );
+    }
+    let compiled = session.engine.lock().await.take_script_log(id);
+    if session.enabled_domains.has(&"Debugger".to_string()) {
+        for (source, parsed) in compiled {
+            debugger::script_seen(session, id, &source, None, parsed);
+        }
+    }
+    let profile_events = session.engine.lock().await.take_profile_events(id);
+    if session.enabled_domains.has(&"Profiler".to_string()) {
+        for (n, (started, title, profile)) in profile_events.into_iter().enumerate() {
+            let location = json!({"scriptId": "0", "lineNumber": 0, "columnNumber": 0});
+            let pid = format!("{}", n + 1);
+            if started {
+                session.emit_event("Profiler.consoleProfileStarted", json!({"id": pid, "location": location, "title": title}));
+            } else {
+                session.emit_event("Profiler.consoleProfileFinished", json!({"id": pid, "location": location, "profile": profile, "title": title}));
+            }
+        }
+    }
+    let dom_events = session.engine.lock().await.take_dom_log(id);
+    super::dom::emit_dom_events(session, id, dom_events).await;
     for (ty, args) in session.engine.lock().await.take_console_calls(id) {
         let args: Vec<Value> = args
             .iter()

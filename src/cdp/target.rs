@@ -662,6 +662,7 @@ pub(super) async fn grant_permissions(session: &mut Session, params: &Value) -> 
     if let Some(c) = session.contexts.get_mut(&ctx) {
         let entry = c.permissions.entry(origin).or_default();
         for p in perms {
+            entry.retain(|e| *e != format!("!{p}"));
             if !entry.contains(&p) {
                 entry.push(p);
             }

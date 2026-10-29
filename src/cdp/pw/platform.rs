@@ -7,7 +7,7 @@ use super::value::*;
 use super::world::Tgt;
 
 impl Interp<'_> {
-    fn window_singleton(&mut self, key: &str, mk: impl FnOnce() -> V) -> V {
+    pub(super) fn window_singleton(&mut self, key: &str, mk: impl FnOnce() -> V) -> V {
         if let Some(v) = self.get_expando(&Tgt::Window, key) {
             return v;
         }
@@ -160,6 +160,20 @@ impl Interp<'_> {
             }
         }
         Ok(None)
+    }
+
+    /// `navigator.permissions.query({name})`: the state the browser context gives the page's origin.
+    pub(super) fn permissions_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        if name != "query" {
+            return Ok(None);
+        }
+        let d = arg(args, 0);
+        let Some(V::Str(permission)) = d.own("name") else {
+            return self.type_error("Failed to execute 'query' on 'Permissions': Required member is undefined.").map(Some);
+        };
+        let state = self.engine.page_permission(self.env.page, &permission);
+        let status = V::object(vec![("name", V::Str(permission)), ("state", V::str(state)), ("onchange", V::Null)]);
+        Ok(Some(self.promise_resolved(status)))
     }
 
     pub(super) fn clipboard_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
@@ -359,6 +373,14 @@ impl Interp<'_> {
                     return Ok(());
                 }
                 ("count", vec![V::str(&format!("{label}: {n}"))])
+            }
+            "profile" | "profileEnd" => {
+                let title = match args.first() {
+                    Some(v) => text(self, Some(v))?,
+                    None => String::new(),
+                };
+                self.console_profile(name == "profile", &title);
+                return Ok(());
             }
             "time" => {
                 let label = text(self, args.first())?;

@@ -38,6 +38,7 @@ pub mod acquisition {
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
+pub mod csp; // Content-Security-Policy: what a page's inline scripts are held to
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
 pub mod corpus; // sources in, answers with citations out; a citation resolves to an archived snapshot
 pub mod crawl_index;

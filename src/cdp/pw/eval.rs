@@ -66,7 +66,7 @@ pub(super) struct Interp<'a> {
     pub world: Option<super::world::World>,
     /// A `confirm`/`prompt` may stop this run to be replayed once the client answers (event dispatches only).
     pub can_suspend: bool,
-    steps: u64,
+    pub(super) steps: u64,
     depth: usize,
     /// Rich layout, computed on first use and dropped when the document changes.
     pub layout: Option<(Vec<crate::layout::ElementRect>, (i64, i64))>,
@@ -79,6 +79,8 @@ pub(super) struct Interp<'a> {
     pub fn_stack: Vec<V>,
     /// Labels written on the loop statement about to run (`outer: for (...)`).
     pending_labels: Vec<Rc<str>>,
+    /// A CPU profile is running: the call stack is sampled as steps go by.
+    pub profiling: bool,
 }
 
 const MAX_STEPS: u64 = 3_000_000;
@@ -150,6 +152,7 @@ impl<'a> Interp<'a> {
             .map(|b| *b.0)
             .unwrap_or_else(super::world::World::new);
         let global = world.global.clone();
+        let profiling = world.profile.is_some();
         Interp {
             engine,
             env,
@@ -164,6 +167,7 @@ impl<'a> Interp<'a> {
             selection_request: None,
             yield_stack: Vec::new(),
             pending_labels: Vec::new(),
+            profiling,
         }
     }
 
@@ -182,6 +186,9 @@ impl<'a> Interp<'a> {
 
     fn tick(&mut self) -> R<()> {
         self.steps += 1;
+        if self.profiling {
+            self.profile_tick();
+        }
         if self.steps > MAX_STEPS {
             return throw(self, "Error", "script exceeded the interpreter step budget");
         }

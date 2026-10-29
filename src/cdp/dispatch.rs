@@ -159,6 +159,7 @@ async fn dispatch_inner(
         "Performance.enable" => domains::performance_domain(session, true),
         "Performance.disable" => domains::performance_domain(session, false),
         "Performance.getMetrics" => domains::performance_get_metrics(session).await,
+        "Page.setBypassCSP" => extras::page_set_bypass_csp(session, &params).await,
         "Audits.enable" => domains::audits_domain(session, true),
         "Audits.disable" => domains::audits_domain(session, false),
         "Emulation.setFocusEmulationEnabled" => {
@@ -175,7 +176,6 @@ async fn dispatch_inner(
         | "Overlay.enable"
         | "IO.enable"
         | "Input.enable"
-        | "Debugger.enable"
         | "Profiler.enable"
         | "Tracing.enable"
         | "ServiceWorker.enable"
@@ -270,6 +270,10 @@ async fn dispatch_inner(
         "Fetch.disable" => fetch_disable(session),
         "Fetch.continueRequest" => fetch_continue_request(session, &params).await,
         "Fetch.fulfillRequest" => fetch_fulfill_request(session, &params).await,
+        "Fetch.continueResponse" => fetch_continue_response(session, &params).await,
+        "Fetch.continueWithAuth" => fetch_continue_with_auth(session, &params).await,
+        "Fetch.getResponseBody" => fetch_get_response_body(session, &params).await,
+        "Fetch.takeResponseBodyAsStream" => fetch_take_response_body_as_stream(session, &params).await,
         "Fetch.failRequest" => fetch_fail_request(session, &params).await,
 
         // `Input.dispatchMouseEvent` — translates Playwright's mouse-event stream into webfold's
@@ -283,6 +287,7 @@ async fn dispatch_inner(
         "DOM.setAttributeValue" => extras::dom_set_attribute_value(session, &params).await,
         "DOM.removeAttribute" => extras::dom_remove_attribute(session, &params).await,
         "DOM.setAttributesAsText" => extras::dom_set_attributes_as_text(session, &params).await,
+        "DOM.setNodeValue" => extras::dom_set_node_value(session, &params).await,
         "DOM.removeNode" => extras::dom_remove_node(session, &params).await,
         "DOM.moveTo" => extras::dom_move_to(session, &params).await,
         "DOM.setNodeName" => extras::dom_set_node_name(session, &params).await,
@@ -300,7 +305,7 @@ async fn dispatch_inner(
         "Page.searchInResource" => extras::page_search_in_resource(session, &params).await,
         "Page.resetNavigationHistory" => extras::page_reset_navigation_history(session).await,
         "Page.close" => extras::page_close(session).await,
-        "Page.getAppManifest" => extras::page_get_app_manifest(),
+        "Page.getAppManifest" => extras::page_get_app_manifest(session).await,
         "Browser.getBrowserCommandLine" => extras::browser_get_command_line(),
         "Browser.setPermission" => extras::browser_set_permission(session, &params).await,
         "Schema.getDomains" => extras::schema_get_domains(),
@@ -313,10 +318,22 @@ async fn dispatch_inner(
         "Profiler.startPreciseCoverage" => extras::profiler_start_precise_coverage(),
         "Profiler.takePreciseCoverage" => extras::profiler_take_precise_coverage(),
         "Profiler.getBestEffortCoverage" => extras::profiler_best_effort_coverage(),
-        "Profiler.stop" => extras::profiler_stop(),
+        "Profiler.start" => extras::profiler_start(session).await,
+        "Profiler.stop" => extras::profiler_stop(session).await,
+        "Tracing.start" => extras::tracing_start(session, &params),
+        "Tracing.end" => extras::tracing_end(session),
+        "Debugger.enable" => debugger::enable(session),
+        "Debugger.getScriptSource" => debugger::get_script_source(session, &params),
+        "Debugger.searchInContent" => debugger::search_in_content(session, &params),
+        "Debugger.getPossibleBreakpoints" => debugger::get_possible_breakpoints(session, &params),
+        "Debugger.setBreakpoint" => debugger::set_breakpoint(session, &params),
+        "Debugger.removeBreakpoint" => debugger::remove_breakpoint(session, &params),
+        "Debugger.setBreakpointsActive" => debugger::set_breakpoints_active(session, &params),
+        "Debugger.setSkipAllPauses" => debugger::set_skip_all_pauses(session, &params),
+        "Debugger.setPauseOnExceptions" => debugger::set_pause_on_exceptions(session, &params),
         "Debugger.setBreakpointByUrl" => extras::debugger_set_breakpoint_by_url(&params),
         "Debugger.setInstrumentationBreakpoint" => extras::debugger_set_instrumentation_breakpoint(&params),
-        "DOMDebugger.getEventListeners" => extras::dom_debugger_get_event_listeners(),
+        "DOMDebugger.getEventListeners" => extras::dom_debugger_get_event_listeners(session, &params).await,
 
         // Named, acknowledged no-ops (see `caps::NOOP`): the request is accepted and nothing
         // happens. Anything not listed anywhere answers -32601 instead of silently succeeding.

@@ -954,7 +954,7 @@ async fn mixed_content_is_audited_for_an_https_document() {
     domains::audit_document(&mut s, id, "https://a.test/").await;
     let issues: Vec<Value> = drain(&mut rx)
         .into_iter()
-        .filter(|e| e["method"] == "Audits.issueAdded")
+        .filter(|e| e["method"] == "Audits.issueAdded" && e["params"]["issue"]["code"] == "MixedContentIssue")
         .collect();
     assert_eq!(
         issues.len(),
@@ -1561,7 +1561,7 @@ async fn replaced_content_is_audited_for_mixed_content() {
     .unwrap();
     let issues = drain(&mut rx)
         .into_iter()
-        .filter(|e| e["method"] == "Audits.issueAdded")
+        .filter(|e| e["method"] == "Audits.issueAdded" && e["params"]["issue"]["code"] == "MixedContentIssue")
         .count();
     assert_eq!(issues, 1, "the replaced content is audited");
 }

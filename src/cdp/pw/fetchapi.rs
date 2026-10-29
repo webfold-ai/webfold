@@ -243,7 +243,7 @@ impl Interp<'_> {
         Ok(crate::cdp::input::resolve_url(&self.env.url, &raw))
     }
 
-    fn build_request(&mut self, input: &V, init: &V, kind: &'static str) -> R<SubReq> {
+    pub(super) fn build_request(&mut self, input: &V, init: &V, kind: &'static str) -> R<SubReq> {
         let url = self.resolve_request_url(input)?;
         let mut method = "GET".to_string();
         let mut headers: Vec<(String, String)> = Vec::new();
@@ -336,22 +336,39 @@ impl Interp<'_> {
             let e = self.make_error("TypeError", "Failed to fetch");
             return Ok(self.promise_rejected(e));
         }
-        if self.engine.net_intercepts(&req) {
-            let promise = self.new_promise();
-            let token = self.w().id();
-            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise.clone(), is_xhr: false, req, announced: false });
-            return Ok(promise);
-        }
-        match self.engine.net_fetch(&req) {
-            Ok(f) => {
+        let promise = self.new_promise();
+        match self.net_run(req, &promise, false, false) {
+            None => {}
+            Some(Ok(f)) => {
                 let resp = self.make_response(&f);
-                Ok(self.promise_resolved(resp))
+                self.resolve_promise(&promise, resp);
             }
-            Err(_) => {
+            Some(Err(_)) => {
                 let e = self.make_error("TypeError", "Failed to fetch");
-                Ok(self.promise_rejected(e))
+                self.settle_promise(&promise, e, true);
             }
         }
+        Ok(promise)
+    }
+
+    /// Perform `req` for `subject`, holding it for the client where its `Fetch` patterns ask: before it goes out, once its
+    /// response is in, or at an authentication challenge. `None` when it is held; the client's answer settles `subject`.
+    pub(super) fn net_run(&mut self, req: crate::cdp::SubReq, subject: &V, is_xhr: bool, skip_request_stage: bool) -> Option<Result<crate::cdp::Fetched, String>> {
+        if !skip_request_stage && self.engine.net_intercepts(&req) {
+            let token = self.w().id();
+            self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: None, auth: false });
+            return None;
+        }
+        let outcome = self.engine.net_fetch(&req);
+        if let Ok(f) = &outcome {
+            let challenged = f.status == 401 && f.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("www-authenticate")) && self.engine.net_handles_auth();
+            if challenged || self.engine.net_intercepts_response(&req) {
+                let token = self.w().id();
+                self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: Some(f.clone()), auth: challenged });
+                return None;
+            }
+        }
+        Some(outcome)
     }
 
     /// An `<img>` got a `src`: request the image as a subresource (so request interception sees it), then raise `load` or
@@ -372,7 +389,7 @@ impl Interp<'_> {
         self.promise_then(&promise, ok, err, false);
         if self.engine.net_intercepts(&req) {
             let token = self.w().id();
-            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise, is_xhr: false, req, announced: false });
+            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise, is_xhr: false, req, announced: false, response: None, auth: false });
             return Ok(());
         }
         match self.engine.net_fetch(&req) {
@@ -402,9 +419,20 @@ impl Interp<'_> {
     pub(super) fn settle_paused_request(&mut self, token: u64, decision: PausedDecision) -> R<bool> {
         let Some(pos) = self.w().paused_reqs.iter().position(|p| p.token == token) else { return Ok(false) };
         let p = self.w().paused_reqs.remove(pos);
-        let outcome: Result<crate::cdp::Fetched, String> = match decision {
-            PausedDecision::Fail(reason) => Err(format!("net::ERR_{}", reason.to_ascii_uppercase())),
-            PausedDecision::Fulfill { status, headers, body } => Ok(crate::cdp::Fetched { url: p.req.url.clone(), status, headers, body, redirected: false }),
+        let held = p.response.clone();
+        let outcome: Option<Result<crate::cdp::Fetched, String>> = match decision {
+            PausedDecision::Fail(reason) => Some(Err(format!("net::ERR_{}", reason.to_ascii_uppercase()))),
+            PausedDecision::Fulfill { status, headers, body } => Some(Ok(crate::cdp::Fetched { url: p.req.url.clone(), status, headers, body, redirected: false })),
+            // the response (or the challenge) goes to the page as it came
+            PausedDecision::Continue { .. } if held.is_some() => held.map(Ok),
+            PausedDecision::Auth(None) => held.map(Ok),
+            PausedDecision::Auth(Some((user, password))) => {
+                let mut req = p.req.clone();
+                let token = super::globals::base64_encode(format!("{user}:{password}").as_bytes());
+                req.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("authorization"));
+                req.headers.push(("Authorization".to_string(), format!("Basic {token}")));
+                Some(self.engine.net_fetch(&req))
+            }
             PausedDecision::Continue { url, method, post, headers } => {
                 let mut req = p.req.clone();
                 if let Some(u) = url {
@@ -419,9 +447,11 @@ impl Interp<'_> {
                 if let Some(h) = headers {
                     req.headers = h;
                 }
-                self.engine.net_fetch(&req)
+                self.net_run(req, &p.subject, p.is_xhr, true)
             }
         };
+        // held again (its response is wanted too): the client is asked once more
+        let Some(outcome) = outcome else { return Ok(true) };
         if p.is_xhr {
             self.xhr_apply(&p.subject, outcome);
             self.xhr_finish(&p.subject)?;
@@ -756,12 +786,14 @@ impl Interp<'_> {
                     referrer: self.env.url.clone(),
                     resource_type: "XHR",
                 };
-                if self.engine.net_intercepts(&req) && !this.own("%sync").is_some_and(|v| v.truthy()) {
-                    let token = self.w().id();
-                    self.w().paused_reqs.push(super::world::PausedReq { token, subject: this.clone(), is_xhr: true, req, announced: false });
-                    return Ok(Some(V::Undef));
-                }
-                let outcome = self.engine.net_fetch(&req);
+                let outcome = if this.own("%sync").is_some_and(|v| v.truthy()) {
+                    self.engine.net_fetch(&req)
+                } else {
+                    match self.net_run(req, this, true, false) {
+                        Some(o) => o,
+                        None => return Ok(Some(V::Undef)),
+                    }
+                };
                 self.xhr_apply(this, outcome);
                 if this.own("%sync").is_some_and(|v| v.truthy()) {
                     self.xhr_finish(this)?;
@@ -837,4 +869,6 @@ pub(crate) enum PausedDecision {
     Continue { url: Option<String>, method: Option<String>, post: Option<String>, headers: Option<Vec<(String, String)>> },
     Fulfill { status: u16, headers: Vec<(String, String)>, body: Vec<u8> },
     Fail(String),
+    /// The answer to an authentication challenge: credentials to retry with, or `None` to give up.
+    Auth(Option<(String, String)>),
 }

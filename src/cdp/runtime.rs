@@ -28,6 +28,9 @@ pub(super) async fn runtime_evaluate(
     }
     // The interpreter first: it evaluates ordinary page JavaScript (operators, closures, builtins, DOM property chains) and
     // returns proper RemoteObjects. The engine's lifter below is the fallback for the forms the interpreter lacks.
+    if session.enabled_domains.has(&"Debugger".to_string()) {
+        debugger::script_seen(session, id, expr, None, pw::script_parses(expr));
+    }
     if let Some(r) = pw::glue::evaluate_native(session, id, expr, &params).await {
         return r;
     }
@@ -149,7 +152,7 @@ pub(super) async fn runtime_get_properties(
         .ok_or((-32602, "missing objectId".to_string()))?
         .to_string();
     if object_id.starts_with("wf-obj:") {
-        return pw::glue::get_properties(session, &object_id).await;
+        return pw::glue::get_properties(session, &object_id, params["accessorPropertiesOnly"].as_bool().unwrap_or(false)).await;
     }
     // The injected UtilityScript handle holds the harness's own context; expose just enough
     // that a property chain on it doesn't blow up.

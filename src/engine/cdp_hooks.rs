@@ -83,6 +83,8 @@ pub struct PageEnv {
     pub geolocation: Option<(f64, f64, f64)>,
     /// Whether the `geolocation` permission is granted to this page's origin.
     pub geolocation_allowed: bool,
+    /// `(permission name, state)` for this page's origin: `granted` or `denied` (anything else is `prompt`).
+    pub permissions: Vec<(String, String)>,
 }
 
 impl PageEnv {
@@ -1051,6 +1053,58 @@ impl Engine {
         if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
             w.push_dialog_answer(kind, accept, text);
         }
+    }
+
+    /// What `navigator.permissions.query` answers for `name` on the page.
+    pub(crate) fn page_permission(&self, page_id: u64, name: &str) -> &'static str {
+        let state = self.pages.get(&page_id).and_then(|p| p.hooks.env.permissions.iter().find(|(n, _)| n == name).map(|(_, s)| s.as_str()));
+        match state {
+            Some("granted") => "granted",
+            Some("denied") => "denied",
+            _ => "prompt",
+        }
+    }
+
+    /// Source the page compiled at run time since the last call, and whether it parsed.
+    pub(crate) fn take_script_log(&mut self, page_id: u64) -> Vec<(String, bool)> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_script_log()).unwrap_or_default()
+    }
+
+    /// The `console.profile` calls the page made since the last call.
+    pub(crate) fn take_profile_events(&mut self, page_id: u64) -> Vec<(bool, String, Option<serde_json::Value>)> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_profile_events()).unwrap_or_default()
+    }
+
+    /// `Page.setBypassCSP`.
+    pub(crate) fn set_bypass_csp(&mut self, page_id: u64, on: bool) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.bypass_csp = on;
+        }
+    }
+
+    /// Whether the page's policy lets an inline script with `nonce` run (a refusal is kept for the client to see).
+    pub(crate) fn csp_allows_inline_script(&mut self, page_id: u64, nonce: Option<&str>) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else { return true };
+        if p.bypass_csp || p.csp.is_empty() {
+            return true;
+        }
+        match crate::csp::check_inline(&p.csp, crate::csp::Kind::Element, nonce) {
+            Some(v) => {
+                p.csp_violations.push(v);
+                false
+            }
+            None => true,
+        }
+    }
+
+    /// What the page's policy refused since the last call.
+    pub(crate) fn take_csp_violations(&mut self, page_id: u64) -> Vec<crate::csp::Violation> {
+        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.csp_violations)).unwrap_or_default()
+    }
+
+    /// The DOM edits the page's interpreter made since the last call.
+    pub(crate) fn take_dom_log(&mut self, page_id: u64) -> Vec<crate::cdp::DomEv> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_dom_log()).unwrap_or_default()
     }
 
     /// The `console.*` calls the page's interpreter made since the last call.

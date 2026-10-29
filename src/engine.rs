@@ -187,6 +187,9 @@ impl Engine {
             last_dispatch_allowed: true,
             world: None,
             pending_scripts: Vec::new(),
+            csp: Vec::new(),
+            csp_violations: Vec::new(),
+            bypass_csp: false,
             js_cache: hashtrinity::Table::new(),
             cone_stats: None,
             stealth: self.stealth.clone(),
@@ -439,6 +442,13 @@ impl Engine {
             page.url = url.to_string();
             page.last_status = status;
             page.last_headers = headers;
+            page.csp = page
+                .last_headers
+                .iter()
+                .filter(|(k, _)| k.eq_ignore_ascii_case("content-security-policy"))
+                .flat_map(|(_, v)| crate::csp::Policy::parse_header(v))
+                .collect();
+            page.csp_violations.clear();
             let new_origin = crate::syscall::url_to_origin(url);
             // Storage follows the origin: keep what the document we are leaving stored, load what the one we are
             // entering has (including what other pages of that origin stored since).
@@ -469,7 +479,23 @@ impl Engine {
             // `page`'s borrow ends here (NLL) — its last use is building the scripts list below,
             // which doesn't touch `page` — so `evaluate_once` can re-borrow `self.pages` per
             // script in the loop that follows.
-            extract_scripts(&html)
+            let enforce = !page.bypass_csp && !page.csp.is_empty();
+            let policies = page.csp.clone();
+            let mut refused = Vec::new();
+            let scripts = extract_scripts_gated(&html, &mut |kind, nonce| {
+                if !enforce {
+                    return true;
+                }
+                match crate::csp::check_inline(&policies, kind, nonce) {
+                    Some(v) => {
+                        refused.push(v);
+                        false
+                    }
+                    None => true,
+                }
+            });
+            page.csp_violations.extend(refused);
+            scripts
         };
 
         // Run each script through `evaluate_once` — the SAME per-statement lift→(DOM-syscall or
@@ -669,6 +695,16 @@ impl Engine {
     /// The client's `Fetch` patterns ask to see this page request before it is made.
     pub(crate) fn net_intercepts(&self, req: &crate::cdp::SubReq) -> bool {
         self.net.as_ref().is_some_and(|c| c.intercepts(req))
+    }
+
+    /// The client's `Fetch` patterns ask to see this request's response before the page does.
+    pub(crate) fn net_intercepts_response(&self, req: &crate::cdp::SubReq) -> bool {
+        self.net.as_ref().is_some_and(|c| c.intercepts_response(req))
+    }
+
+    /// An HTTP authentication challenge is the client's to answer (`Fetch.enable` `handleAuthRequests`).
+    pub(crate) fn net_handles_auth(&self) -> bool {
+        self.net.as_ref().is_some_and(|c| c.handle_auth)
     }
 
     pub(crate) fn net_fetch(&mut self, req: &crate::cdp::SubReq) -> Result<crate::cdp::Fetched, String> {
@@ -3321,6 +3357,11 @@ struct Page {
     world: Option<crate::cdp::WorldBox>,
     /// Scripts of the loaded document the CDP server will run in its interpreter.
     pending_scripts: Vec<String>,
+    /// The `Content-Security-Policy` of the loaded document, and what it refused.
+    csp: Vec<crate::csp::Policy>,
+    csp_violations: Vec<crate::csp::Violation>,
+    /// `Page.setBypassCSP`: policies are not enforced.
+    bypass_csp: bool,
     js_cache: hashtrinity::Table<u64, Term>,
     /// Last spectral fold stats
     cone_stats: Option<crate::fold::ConeSpectrum>,
@@ -3431,6 +3472,32 @@ pub fn document_scripts(html: &str) -> Vec<String> {
 }
 
 fn extract_scripts(html: &str) -> Vec<String> {
+    extract_scripts_gated(html, &mut |_, _| true)
+}
+
+/// The value of attribute `name` in the text of a start tag (`script nonce="x"`).
+fn tag_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(p) = lower[from..].find(name) {
+        let at = from + p;
+        let before_ok = at == 0 || lower.as_bytes()[at - 1].is_ascii_whitespace();
+        let rest = tag[at + name.len()..].trim_start();
+        if before_ok && rest.starts_with('=') {
+            let v = rest[1..].trim_start();
+            return Some(match v.chars().next() {
+                Some(q @ ('"' | '\'')) => v[1..].split(q).next().unwrap_or("").to_string(),
+                _ => v.split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or("").to_string(),
+            });
+        }
+        from = at + name.len();
+    }
+    None
+}
+
+/// [`extract_scripts`] where `allow(kind, nonce)` decides, for each inline `<script>` body and event handler attribute,
+/// whether it is kept (a Content-Security-Policy may refuse it).
+fn extract_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>) -> bool) -> Vec<String> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();
     let n = b.len();
@@ -3463,7 +3530,8 @@ fn extract_scripts(html: &str) -> Vec<String> {
                 // Find closing </script>
                 if let Some(end) = find_close_tag(html, i, "script") {
                     let content = &html[i..end].trim();
-                    if !content.is_empty() {
+                    let nonce = tag_attr(&String::from_utf8_lossy(tag), "nonce");
+                    if !content.is_empty() && allow(crate::csp::Kind::Element, nonce.as_deref()) {
                         scripts.push(content.to_string());
                     }
                     i = end;
@@ -3482,7 +3550,7 @@ fn extract_scripts(html: &str) -> Vec<String> {
                                 let handler =
                                     std::str::from_utf8(&after_eq[val_start..val_start + val_end])
                                         .unwrap_or("");
-                                if !handler.is_empty() {
+                                if !handler.is_empty() && allow(crate::csp::Kind::Attribute, None) {
                                     scripts.push(handler.to_string());
                                 }
                             }

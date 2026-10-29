@@ -157,6 +157,7 @@ pub(super) fn perf_bump(
 /// charged to any page): its task time always, and its script, style, or layout time by method.
 /// A page the command closed is not charged (its state is not recreated).
 pub(super) fn account_command(session: &mut Session, page: Option<u64>, method: &str, us: u64) {
+    super::extras::trace_command(session, method, us);
     let Some(id) = page.filter(|id| session.pages.contains_key(id)) else {
         return;
     };
@@ -186,6 +187,25 @@ pub(super) fn account_command(session: &mut Session, page: Option<u64>, method: 
 /// `https` page is an `Audits` MixedContentIssue (upgraded or blocked, `held::mixed_content_status`)
 /// and a `Log` entry from the `security` source.
 pub(super) async fn audit_document(session: &mut Session, id: u64, url: &str) {
+    // a document without a doctype is laid out in quirks mode
+    let quirks = session.engine.lock().await.with_document(id, |d| !d.has_doctype).unwrap_or(false);
+    if quirks && url.starts_with("http") {
+        let node = session.nodes.id_for(id, NodeRef::Document);
+        audit_issue(
+            session,
+            id,
+            json!({
+                "code": "QuirksModeIssue",
+                "details": {"quirksModeIssueDetails": {
+                    "isLimitedQuirksMode": false,
+                    "documentNodeId": node,
+                    "url": url,
+                    "frameId": id.to_string(),
+                    "loaderId": format!("wfl-{id}-1"),
+                }}
+            }),
+        );
+    }
     if !url.starts_with("https://") {
         return;
     }

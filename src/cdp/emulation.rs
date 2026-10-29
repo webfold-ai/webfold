@@ -153,6 +153,20 @@ pub(super) async fn push_env_for(session: &mut Session, id: u64, url: &str) {
                 .is_some_and(|p| p.iter().any(|x| x == "geolocation"))
         })
     });
+    // the origin's own entries win over the context-wide ones; `!name` marks a denial
+    let mut permissions: Vec<(String, String)> = Vec::new();
+    if let Some(c) = session.contexts.get(&ctx) {
+        for key in ["*", origin.as_str()] {
+            for entry in c.permissions.get(key).into_iter().flatten() {
+                let (name, state) = match entry.strip_prefix('!') {
+                    Some(n) => (n.to_string(), "denied"),
+                    None => (entry.clone(), "granted"),
+                };
+                permissions.retain(|(n, _)| *n != name);
+                permissions.push((name, state.to_string()));
+            }
+        }
+    }
     let st = session.page_state(id);
     let emu = st.emu.clone();
     let env = crate::engine::PageEnv {
@@ -173,6 +187,7 @@ pub(super) async fn push_env_for(session: &mut Session, id: u64, url: &str) {
         scripts_disabled: emu.scripts_disabled,
         geolocation: emu.geolocation,
         geolocation_allowed,
+        permissions,
     };
     session.engine.lock().await.set_environment(id, env);
 }

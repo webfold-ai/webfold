@@ -249,7 +249,7 @@ pub(in crate::cdp) async fn render_handle(session: &mut Session, id: u64, object
     let url = env.url.clone();
     let out = {
         let mut engine = session.engine.lock().await;
-        super::await_held(&mut engine, env, &hid, &RunOpts { want_handle: !by_value, group: None, suspend: false, replay: false })
+        super::await_held(&mut engine, env, &hid, &RunOpts { want_handle: !by_value, group: None, suspend: false, replay: false, await_promise: true })
     };
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
@@ -446,7 +446,7 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
             &Arg::Js(Js::Undef),
             &jargs,
             &handles,
-            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay },
+            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay, await_promise: params["awaitPromise"].as_bool().unwrap_or(false) },
         )
     };
     apply_effects(session, id, out.effects).await;
@@ -613,7 +613,7 @@ pub(in crate::cdp) async fn evaluate_native(
             &mut engine,
             env,
             expression,
-            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay },
+            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay, await_promise: params["awaitPromise"].as_bool().unwrap_or(false) },
         )
     };
     if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
@@ -720,7 +720,7 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
             &this,
             &jargs,
             &[],
-            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay },
+            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay, await_promise: params["awaitPromise"].as_bool().unwrap_or(false) },
         )
     };
     apply_effects(session, id, out.effects).await;
@@ -743,7 +743,42 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
 
 /// `Runtime.getProperties` for a held object: array elements (as `"0"`, `"1"`, ...), own properties and `length`,
 /// each as a remote object.
-pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &str) -> R {
+/// `DOMDebugger.getEventListeners` for an element, the document or the window.
+pub(in crate::cdp) async fn event_listeners(session: &mut Session, object_id: &str) -> R {
+    let id = target_id(session)?;
+    let held = resolve_object(session, object_id, id)?;
+    let backend = match &held {
+        Arg::Js(Js::Element(i)) => Some(session.nodes.id_for(id, NodeRef::Element(*i))),
+        _ => None,
+    };
+    let env = build_env(session, id).await;
+    let found = {
+        let mut engine = session.engine.lock().await;
+        super::listeners_of(&mut engine, env, &held, None)
+    };
+    let url = session_url(session, id).await;
+    let found = match found {
+        Ok(f) => f,
+        Err(f) => return failure(session, id, f, &url),
+    };
+    let listeners: Vec<Value> = found
+        .into_iter()
+        .map(|l| {
+            let mut o = json!({
+                "type": l.ty, "useCapture": l.capture, "passive": false, "once": l.once,
+                "scriptId": "0", "lineNumber": 0, "columnNumber": 0,
+                "handler": {"type": "function", "className": "Function", "description": "function", "objectId": l.handler},
+            });
+            if let Some(b) = backend {
+                o["backendNodeId"] = json!(b);
+            }
+            o
+        })
+        .collect();
+    Ok(json!({"listeners": listeners}))
+}
+
+pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &str, accessors_only: bool) -> R {
     let current = target_id(session)?;
     match handle_page(object_id) {
         Some(p) if p != current => return Err(other_world()),
@@ -762,6 +797,17 @@ pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &st
     };
     let mut out: Vec<Value> = Vec::new();
     for p in props {
+        if let Some((get, set)) = &p.accessor {
+            let func = |h: &Option<String>| match h {
+                Some(id) => json!({"type": "function", "className": "Function", "description": "function", "objectId": id}),
+                None => json!({"type": "undefined"}),
+            };
+            out.push(json!({"name": p.name, "get": func(get), "set": func(set), "enumerable": p.enumerable, "configurable": true, "isOwn": true}));
+            continue;
+        }
+        if accessors_only {
+            continue;
+        }
         let remote = render(session, current, &p.value, false, false, p.handle.as_deref())?["result"].clone();
         out.push(json!({"name": p.name, "value": remote, "enumerable": p.enumerable, "configurable": true, "writable": true, "isOwn": true}));
     }
@@ -868,6 +914,12 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
         return;
     }
     let scripts = session.engine.lock().await.take_pending_scripts(id);
+    if session.enabled_domains.has(&"Debugger".to_string()) {
+        let url = session_url(session, id).await;
+        for s in &scripts {
+            super::super::debugger::script_seen(session, id, s, Some(&url), super::script_parses(s));
+        }
+    }
     let env = build_env(session, id).await;
     let (outcomes, fx) = {
         let mut engine = session.engine.lock().await;
@@ -932,8 +984,9 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
         blocked: net.blocked.clone(),
         log: Vec::new(),
         cookies_changed: false,
+        handle_auth: net.fetch_enabled && net.fetch_handle_auth,
         intercept: if net.fetch_enabled {
-            Some(net.fetch_patterns.iter().map(|p| (p.url.clone(), p.resource_type.clone())).collect())
+            Some(net.fetch_patterns.iter().map(|p| (p.url.clone(), p.resource_type.clone(), p.response_stage)).collect())
         } else {
             None
         },
@@ -1066,6 +1119,20 @@ pub(in crate::cdp) async fn cookies_to_page(session: &mut Session, id: u64) {
         .map(|c| c.cookies.document_visible(&url))
         .unwrap_or_default();
     session.engine.lock().await.set_page_cookies(id, visible);
+}
+
+/// `Profiler.start` (`true`) / `Profiler.stop` (`false`) on page `id`.
+pub(in crate::cdp) async fn profile_control(session: &mut Session, id: u64, start: bool) -> Option<Value> {
+    let env = build_env(session, id).await;
+    let mut engine = session.engine.lock().await;
+    super::profile_control(&mut engine, env, start)
+}
+
+/// The body of the response a request is held at (response stage).
+pub(in crate::cdp) async fn paused_response_body(session: &mut Session, id: u64, token: u64) -> Option<Vec<u8>> {
+    let env = build_env(session, id).await;
+    let mut engine = session.engine.lock().await;
+    super::paused_body(&mut engine, env, token)
 }
 
 /// The client answered `Fetch.requestPaused` for a request page script made: let that request run, answer or fail.

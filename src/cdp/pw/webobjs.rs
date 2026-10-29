@@ -572,7 +572,9 @@ impl Interp<'_> {
         };
         let src = format!("(function anonymous({}\n) {{\n{}\n}})", params.join(","), body);
         let scope = self.global.clone();
-        match super::parse::parse_expression(&src) {
+        let parsed = super::parse::parse_expression(&src);
+        self.w().script_log.push((body, parsed.is_ok()));
+        match parsed {
             Ok(expr) => self.eval(&expr, &scope),
             Err(e) => throw(self, "SyntaxError", &e.to_string()),
         }

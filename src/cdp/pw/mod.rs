@@ -9,6 +9,8 @@
 //! `injected.elementState`, `injected.fill`, ...). Anything outside that surface is an explicit
 //! `-32000` error from the caller, never a silent success.
 
+pub(crate) use world::DomEv;
+mod profile;
 mod builtins;
 mod dom_ops;
 mod eval;
@@ -69,6 +71,8 @@ pub(crate) enum Js {
     /// A text node, by index in the document's node arena.
     Text(usize),
     Document,
+    /// A promise returned without `awaitPromise`.
+    Promise,
     Window,
     Injected,
     Utility,
@@ -103,11 +107,13 @@ pub(super) struct RunOpts<'a> {
     pub suspend: bool,
     /// This run is the replay of a call that stopped at a dialog: the answers already given are kept.
     pub replay: bool,
+    /// `awaitPromise`: a promise result is waited for; otherwise it is returned as a promise object.
+    pub await_promise: bool,
 }
 
 impl RunOpts<'_> {
     pub(super) fn plain() -> RunOpts<'static> {
-        RunOpts { want_handle: false, group: None, suspend: false, replay: false }
+        RunOpts { want_handle: false, group: None, suspend: false, replay: false, await_promise: true }
     }
 }
 
@@ -259,7 +265,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
 /// (shared and cyclic structure survive the round trip).
 fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
     match j {
-        Js::Undef | Js::Opaque | Js::Func | Js::Utility => V::Undef,
+        Js::Undef | Js::Opaque | Js::Func | Js::Utility | Js::Promise => V::Undef,
         Js::HandleRef(i) => handles.get(*i).cloned().unwrap_or(V::Undef),
         Js::Ref(i) => table.get(i.wrapping_sub(1)).cloned().unwrap_or(V::Undef),
         Js::Null => V::Null,
@@ -381,6 +387,9 @@ fn finish(it: &mut Interp<'_>, outcome: eval::R, opts: &RunOpts<'_>) -> (Result<
     match outcome {
         Ok(v) => {
             let handle = (opts.want_handle && wants_handle(&v)).then(|| it.store_handle(&v, opts.group));
+            if !opts.await_promise && Interp::promise_state(&v).is_some() {
+                return (Ok(Js::Promise), handle);
+            }
             (detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)), handle)
         }
         Err(c) => (Err(outcome_failure(it, c)), None),
@@ -427,7 +436,7 @@ pub(super) fn run(
             return Err(Ctl::Unsupported("the expression is not a function".into()));
         }
         let r = it.call(&f, this_v.clone(), argv.clone())?;
-        let r = it.settle_r(r)?;
+        let r = if opts.await_promise { it.settle_r(r)? } else { r };
         it.drain_jobs()?;
         Ok(r)
     })();
@@ -460,12 +469,12 @@ pub(super) fn evaluate(
                 it.run_script(&program, &scope)?
             }
         };
-        let v = it.settle_r(v)?;
+        let v = if opts.await_promise { it.settle_r(v)? } else { v };
         it.drain_jobs()?;
         Ok(v)
     })();
     let pending = match &outcome {
-        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        Ok(v) if opts.await_promise && Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
         _ => None,
     };
     let (result, handle) = finish(&mut it, outcome, opts);
@@ -510,6 +519,8 @@ pub(super) struct PropOut {
     pub value: Js,
     pub handle: Option<String>,
     pub enumerable: bool,
+    /// For an accessor property: the handles of its getter and setter.
+    pub accessor: Option<(Option<String>, Option<String>)>,
 }
 
 /// The own properties of a held object: array elements and `length`, object properties, `Map`/`Set` entries.
@@ -521,7 +532,7 @@ pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<
     let mut out = Vec::new();
     let mut push = |it: &mut Interp<'_>, name: String, x: V, enumerable: bool| {
         let handle = wants_handle(&x).then(|| it.store_handle(&x, group));
-        out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable });
+        out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable, accessor: None });
     };
     if let Some(items) = v.array_items() {
         for (i, x) in items.iter().enumerate() {
@@ -537,7 +548,49 @@ pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<
         }
         push(&mut it, k, x, true);
     }
+    drop(push);
+    if let V::Obj(o) = &v {
+        let accessors: Vec<(String, Option<V>, Option<V>, bool)> =
+            o.accessors.borrow().iter().map(|a| (a.key.to_string(), a.get.clone(), a.set.clone(), a.enumerable)).collect();
+        for (name, get, set, enumerable) in accessors {
+            let get = get.map(|f| it.store_handle(&f, group));
+            let set = set.map(|f| it.store_handle(&f, group));
+            out.push(PropOut { name, value: Js::Undef, handle: None, enumerable, accessor: Some((get, set)) });
+        }
+    }
     Ok(out)
+}
+
+/// One registered event listener of a held target, for `DOMDebugger.getEventListeners`.
+pub(super) struct ListenerOut {
+    pub ty: String,
+    pub capture: bool,
+    pub once: bool,
+    pub handler: String,
+}
+
+/// The listeners registered on the window, document or element `target` is (an element index, or a held host object).
+pub(super) fn listeners_of(engine: &mut Engine, env: Env, target: &Arg, group: Option<&str>) -> Result<Vec<ListenerOut>, Failure> {
+    use world::Tgt;
+    let mut it = Interp::new(engine, env);
+    let tgt = match target {
+        Arg::Js(Js::Element(i)) => Tgt::Element(*i),
+        Arg::Js(Js::Document) => Tgt::Document,
+        Arg::Js(Js::Window) => Tgt::Window,
+        Arg::Handle(id) => match it.w().handles.get(id).and_then(|h| h.value.host_kind()) {
+            Some(Host::Element(i)) => Tgt::Element(i),
+            Some(Host::Document) => Tgt::Document,
+            Some(Host::Window) => Tgt::Window,
+            _ => return Err(Failure::Gone),
+        },
+        _ => return Err(Failure::Gone),
+    };
+    let found: Vec<(String, bool, bool, V)> =
+        it.w().listeners.iter().filter(|l| l.tgt == tgt).map(|l| (l.ty.to_string(), l.capture, l.once, l.f.clone())).collect();
+    Ok(found
+        .into_iter()
+        .map(|(ty, capture, once, f)| ListenerOut { ty, capture, once, handler: it.store_handle(&f, group) })
+        .collect())
 }
 
 /// A new empty array, kept by id (`Runtime.queryObjects`).
@@ -667,7 +720,7 @@ pub(super) fn parse_wire(v: &Value) -> Js {
 /// top level (the caller answers with a CDP `undefined`).
 pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
     Some(match j {
-        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::HandleRef(_) => {
+        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::Promise | Js::HandleRef(_) => {
             if top {
                 return None;
             }
@@ -797,6 +850,7 @@ fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
     let out = match j {
         Js::Undef
         | Js::Func
+        | Js::Promise
         | Js::Opaque
         | Js::HandleRef(_)
         | Js::Utility
@@ -899,6 +953,9 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         }
         Js::Document => {
             json!({"type": "object", "subtype": "node", "className": "HTMLDocument", "description": "#document", "objectId": tag})
+        }
+        Js::Promise => {
+            json!({"type": "object", "subtype": "promise", "className": "Promise", "description": "Promise", "objectId": tag})
         }
         Js::Error { name, message } => {
             json!({"type": "object", "subtype": "error", "className": name, "description": format!("{name}: {message}"), "objectId": tag})
@@ -1269,6 +1326,29 @@ pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &st
         let m = failure_text(&mut it, c);
         it.engine.report_script_error(page, m);
     }
+}
+
+/// Whether `src` is a script the interpreter can parse (an expression or a statement list).
+pub(in crate::cdp) fn script_parses(src: &str) -> bool {
+    parse::parse_expression(src).is_ok() || parse::parse_program(src).is_ok()
+}
+
+/// `Profiler.start` / `Profiler.stop` for a page: start sampling its interpreter, or end the profile and return it.
+pub(in crate::cdp) fn profile_control(engine: &mut Engine, env: Env, start: bool) -> Option<Value> {
+    let mut it = Interp::new(engine, env);
+    let now = it.now_us();
+    if start {
+        it.w().profile = Some(profile::ProfileState::new(now));
+        None
+    } else {
+        it.w().profile.take().map(|p| p.finish(now))
+    }
+}
+
+/// The response body of the held request `token`, if it is held at the response stage.
+pub(in crate::cdp) fn paused_body(engine: &mut Engine, env: Env, token: u64) -> Option<Vec<u8>> {
+    let mut it = Interp::new(engine, env);
+    it.w().paused_reqs.iter().find(|p| p.token == token).and_then(|p| p.response.as_ref().map(|r| r.body.clone()))
 }
 
 /// Apply the client's decision to a request page script has paused at `Fetch.requestPaused`.

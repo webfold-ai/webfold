@@ -75,6 +75,10 @@ pub(super) struct Session {
     /// Further sessions the client attached to a page that already had one (`Target.attachToTarget` again).
     pub(super) extra_sessions: std::collections::HashSet<String>,
     /// Page sessions a command has arrived on: an attach announced to a client that never used it is not a second client.
+    /// `Tracing.start`: what has been recorded.
+    pub(super) trace: Option<Trace>,
+    /// The `Debugger` domain: scripts seen, breakpoints set.
+    pub(super) debugger: super::debugger::DebuggerState,
     pub(super) used_sessions: std::collections::HashSet<String>,
     /// Frame page id → the top-level page whose session announces the frame.
     pub(super) frame_roots: std::collections::HashMap<String, String>,
@@ -141,6 +145,14 @@ pub(super) enum NodeRef {
     Text(usize),
 }
 
+/// A trace in progress.
+pub(crate) struct Trace {
+    pub events: Vec<Value>,
+    pub started: std::time::Instant,
+    /// `transferMode: ReturnAsStream`.
+    pub stream: bool,
+}
+
 /// Stable ids for DOM nodes: asking twice for the same node of the same page yields the same id,
 /// which is both its `nodeId` and its `backendNodeId`.
 #[derive(Default)]
@@ -153,6 +165,11 @@ pub(super) struct NodeRegistry {
 }
 
 impl NodeRegistry {
+    /// The id of `node` if a client has been given one.
+    pub(super) fn known(&self, page: u64, node: NodeRef) -> Option<u64> {
+        self.by_ref.get(&(page, node)).copied()
+    }
+
     pub(super) fn id_for(&mut self, page: u64, node: NodeRef) -> u64 {
         if let Some(id) = self.by_ref.get(&(page, node)) {
             return *id;
@@ -365,6 +382,8 @@ impl Session {
             pending_opens: Vec::new(),
             caller_session: None,
             extra_sessions: std::collections::HashSet::new(),
+            trace: None,
+            debugger: Default::default(),
             used_sessions: std::collections::HashSet::new(),
             frame_roots: std::collections::HashMap::new(),
             replaying: false,
