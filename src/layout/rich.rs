@@ -172,6 +172,15 @@ pub struct ShadowSpec {
     pub inset: bool,
 }
 
+/// `outline` as specified: painted outside the border edge, never takes space. `width == 0` or a `none` style draws nothing
+/// (and suppresses the user-agent focus ring).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutlineSpec {
+    pub width: i64,
+    pub color: Option<(Color, u8)>,
+    pub offset: i64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct SideBorder {
     pub width: Option<i64>,
@@ -223,6 +232,8 @@ pub struct RichStyle {
     pub shadows: Vec<ShadowSpec>,
     /// `[top, right, bottom, left]`.
     pub borders: [SideBorder; 4],
+    /// `outline-*` as specified, `None` when no declaration set any of them.
+    pub outline: Option<OutlineSpec>,
     /// `border-radius: 50%` style percentages (resolved against the border box at layout).
     pub radius_pct: Option<f32>,
     pub font_px: Option<f32>,
@@ -1006,6 +1017,37 @@ pub(super) fn apply_rich(
                 .collect();
         }
         "box-shadow" => r.shadows = parse_shadows(val, ctx),
+        "outline" => {
+            let b = parse_side_shorthand(val, ctx);
+            let drawn = !(lower == "none" || lower == "0") && b.style != Some(BorderStyle::None);
+            let offset = r.outline.map_or(0, |o| o.offset);
+            r.outline = Some(OutlineSpec {
+                // `auto` and the other styles this renderer has no strokes for draw solid
+                width: if drawn { b.width.unwrap_or(3).max(0) } else { 0 },
+                color: b.color,
+                offset,
+            });
+        }
+        "outline-width" => {
+            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            o.width = border_width_of(val, ctx).unwrap_or(o.width).max(0);
+        }
+        "outline-color" => {
+            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            o.color = parse_color_rgba(val).or(o.color);
+        }
+        "outline-style" => {
+            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            if lower == "none" || lower == "hidden" {
+                o.width = 0;
+            }
+        }
+        "outline-offset" => {
+            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            if let Some(v) = len(val) {
+                o.offset = v;
+            }
+        }
         "border" => {
             let b = parse_side_shorthand(val, ctx);
             let b = if lower == "none" || lower == "0" {

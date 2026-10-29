@@ -319,6 +319,12 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
                 if let Some(t) = target {
                     fire(session, id, t, "keydown", true, fields.clone()).await?;
                 }
+                // `preventDefault()` on keydown cancels what the key would do: moving focus, activating, typing
+                let allowed = session.engine.lock().await.last_dispatch_allowed(id);
+                session.page_state(id).keydown_prevented = target.is_some() && !allowed;
+                if session.page_state(id).keydown_prevented {
+                    return Ok(());
+                }
                 if key == "Tab" && !ctrl_or_meta {
                     return tab(session, id, shift).await;
                 }
@@ -417,6 +423,9 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
                 Ok(())
             }
             "char" => {
+                if session.page_state(id).keydown_prevented {
+                    return Ok(());
+                }
                 if let Some(t) = target {
                     if !char_text.is_empty() && !ctrl_or_meta && key != "Enter" && key != "Tab" {
                         fire(session, id, t, "keypress", true, fields.clone()).await?;
