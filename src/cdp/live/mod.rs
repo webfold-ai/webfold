@@ -62,7 +62,7 @@ async fn websocket_task(
     protocols: Vec<String>,
     headers: Vec<(String, String)>,
     tx: Sender<Event>,
-    rx: tokio::sync::mpsc::UnboundedReceiver<Cmd>,
+    mut rx: tokio::sync::mpsc::UnboundedReceiver<Cmd>,
 ) {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     let fail = |tx: &Sender<Event>, message: String| {
@@ -85,24 +85,46 @@ async fn websocket_task(
     }
     let request_headers: Vec<(String, String)> =
         request.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
-    match tokio_tungstenite::connect_async(request.clone()).await {
-        Ok((ws, response)) => {
-            let response_headers: Vec<(String, String)> =
-                response.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
-            let protocol = response.headers().get("sec-websocket-protocol").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-            let _ = tx.send(Event::Open { protocol, status: response.status().as_u16(), request_headers, response_headers });
-            drive(ws, tx, rx).await;
+    // `close()` while CONNECTING fails the connection (error, then an unclean 1006 close) instead of waiting for the handshake
+    let connecting = async {
+        match tokio_tungstenite::connect_async(request.clone()).await {
+            Ok((ws, response)) => {
+                let response_headers: Vec<(String, String)> =
+                    response.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
+                let protocol = response.headers().get("sec-websocket-protocol").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+                Ok((Conn::Tls(ws), protocol, response.status().as_u16(), response_headers))
+            }
+            // a server that answers `HTTP/1.0 101` (small test servers do; browsers accept it): the handshake again by hand
+            Err(e) if e.to_string().contains("HTTP version") && url.starts_with("ws://") => lenient_handshake(&request).await.map(|(ws, p, st, h)| (Conn::Plain(ws), p, st, h)),
+            Err(e) => Err(e.to_string()),
         }
-        // a server that answers `HTTP/1.0 101` (small test servers do; browsers accept it): the handshake again by hand
-        Err(e) if e.to_string().contains("HTTP version") && url.starts_with("ws://") => match lenient_handshake(&request).await {
+    };
+    let closed_early = async {
+        loop {
+            match rx.recv().await {
+                Some(Cmd::Close(_)) | None => return,
+                Some(_) => {}
+            }
+        }
+    };
+    tokio::select! {
+        connected = connecting => match connected {
             Ok((ws, protocol, status, response_headers)) => {
                 let _ = tx.send(Event::Open { protocol, status, request_headers, response_headers });
-                drive(ws, tx, rx).await;
+                match ws {
+                    Conn::Tls(ws) => drive(ws, tx, rx).await,
+                    Conn::Plain(ws) => drive(ws, tx, rx).await,
+                }
             }
             Err(e) => fail(&tx, format!("WebSocket connection to '{url}' failed: {e}")),
         },
-        Err(e) => fail(&tx, format!("WebSocket connection to '{url}' failed: {e}")),
+        () = closed_early => fail(&tx, format!("WebSocket connection to '{url}' failed: WebSocket is closed before the connection is established.")),
     }
+}
+
+enum Conn {
+    Tls(tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>),
+    Plain(tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>),
 }
 
 type Handshaken = (tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>, String, u16, Vec<(String, String)>);
@@ -341,6 +363,22 @@ mod tests {
         assert!(matches!(wait(&live), Event::Text(t) if t == "HELLO"));
         live.commands.send(Cmd::Close(Some((1000, "bye".into())))).unwrap();
         assert!(matches!(wait(&live), Event::Close { .. }));
+    }
+
+    #[test]
+    fn closing_a_websocket_that_is_still_connecting_ends_it() {
+        // a server that accepts and never answers the upgrade
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let _held = listener.accept();
+            std::thread::sleep(Duration::from_secs(10));
+        });
+        let live = spawn_websocket(format!("ws://{addr}/"), vec![], vec![]);
+        std::thread::sleep(Duration::from_millis(200));
+        live.commands.send(Cmd::Close(None)).unwrap();
+        assert!(matches!(wait(&live), Event::Error(_)));
+        assert!(matches!(wait(&live), Event::Close { code: 1006, clean: false, .. }));
     }
 
     #[test]
