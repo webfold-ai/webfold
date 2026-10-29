@@ -2,7 +2,7 @@
 //! Shared test support: skip logic, a real Computer stack (Xvfb + private accessibility bus) and the
 //! GTK fixture application.
 
-use atspi_perception::DesktopSession;
+use atspi_perception::{DesktopSession, Perception};
 use computer_a11y::A11yConfig;
 use computer_session::a11y::A11yBackend;
 use computer_session::{
@@ -206,6 +206,36 @@ impl App {
 }
 
 pub const METHOD_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Copies the Qt fixture to `dst`, importing only the PyQt binding for `qt` (5 or 6). The binding is
+/// written into the copy, so a copy names exactly one Qt major.
+pub fn copy_qt_fixture(dst: &Path, qt: u8) {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture/qt_fixture.py");
+    let text = std::fs::read_to_string(src)
+        .unwrap()
+        .replace("@QT@", &qt.to_string());
+    std::fs::write(dst, text).unwrap();
+}
+
+/// Polls the Computer's accessibility bus with a fresh connection until an application called `name` is
+/// listed by the registry. `None` when it never is within `within`.
+pub async fn registry_listing(c: &Computer, name: &str, within: Duration) -> Option<Duration> {
+    let addr = c.a11y_address()?;
+    let t = Instant::now();
+    loop {
+        if let Ok(p) = Perception::connect_address(&addr, Duration::from_secs(2)).await {
+            if let Ok(apps) = p.applications().await {
+                if apps.iter().any(|a| a.name == name) {
+                    return Some(t.elapsed());
+                }
+            }
+        }
+        if t.elapsed() >= within {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
 
 /// A perception session on `c`'s accessibility bus, scoped to applications named like `app`.
 pub async fn session_for(c: &Computer, app: &str) -> DesktopSession {

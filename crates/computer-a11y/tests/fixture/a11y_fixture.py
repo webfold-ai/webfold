@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 import gi
 
@@ -28,6 +29,7 @@ _ap.add_argument("--state", required=True)
 _ap.add_argument("--rows", type=int, default=0)
 _ap.add_argument("--title", default=None)
 _ap.add_argument("--no-a11y", action="store_true", help="never register with the accessibility bus")
+_ap.add_argument("--hang-on-click", action="store_true", help="a hostile application: a click never returns")
 ARGS = _ap.parse_args()
 if ARGS.no_a11y:
     os.environ["NO_AT_BRIDGE"] = "1"
@@ -79,6 +81,9 @@ def main() -> int:
     status = Gtk.Label(label="clicks: 0")
 
     def on_click(_b):
+        if ARGS.hang_on_click:
+            # The main loop is blocked: no accessibility call is answered from now on.
+            time.sleep(3600)
         state["clicks"] += 1
         status.set_text("clicks: %d" % state["clicks"])
         save()

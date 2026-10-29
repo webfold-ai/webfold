@@ -85,6 +85,29 @@ pub struct A11yConfig {
     pub start_timeout: Duration,
     /// Last chance to adjust each helper command (for example `setrlimit` in `pre_exec`).
     pub configure: Option<ConfigureFn>,
+    /// The uid and gid the helpers run as (the caller's `configure` switches to it). The bus
+    /// directory and what is written into it are handed to that user, and the shared `.a11y`
+    /// directory is made passable (`--x`) so it can reach its own.
+    pub owner: Option<(u32, u32)>,
+    /// `libnss_wrapper.so`. The D-Bus daemon refuses to start under a uid that has no passwd entry
+    /// ("Could not get password database information for UID of current process"), and a Computer's
+    /// private uid has none. The helpers (not the workloads) are started with this library and a
+    /// two-line passwd and group file of the Computer's own, so the lookup succeeds without touching
+    /// the host's `/etc/passwd`. Needed only when `owner` is set.
+    pub nss_wrapper: Option<PathBuf>,
+}
+
+/// Where the distribution puts `libnss_wrapper.so` (package `libnss-wrapper`), if installed.
+pub fn find_nss_wrapper() -> Option<PathBuf> {
+    [
+        "/usr/lib/x86_64-linux-gnu/libnss_wrapper.so",
+        "/usr/lib/aarch64-linux-gnu/libnss_wrapper.so",
+        "/usr/lib64/libnss_wrapper.so",
+        "/usr/lib/libnss_wrapper.so",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .find(|p| p.is_file())
 }
 
 impl fmt::Debug for A11yConfig {
@@ -106,6 +129,8 @@ impl A11yConfig {
             dbus_send: PathBuf::from("/usr/bin/dbus-send"),
             start_timeout: Duration::from_secs(15),
             configure: None,
+            owner: None,
+            nss_wrapper: find_nss_wrapper(),
         }
     }
 
@@ -197,6 +222,19 @@ fn valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// Hands `path` to the bus's owner, when the Computer has its own uid.
+fn give(cfg: &A11yConfig, path: &Path) -> Result<(), A11yError> {
+    if let Some((uid, gid)) = cfg.owner {
+        rustix::fs::chown(
+            path,
+            Some(rustix::fs::Uid::from_raw(uid)),
+            Some(rustix::fs::Gid::from_raw(gid)),
+        )
+        .map_err(|e| A11yError::Io(format!("chown {}: {e}", path.display())))?;
+    }
+    Ok(())
+}
+
 fn mkdir_private(path: &Path, recursive: bool) -> Result<(), A11yError> {
     fs::DirBuilder::new()
         .recursive(recursive)
@@ -227,6 +265,7 @@ fn session_conf(socket: &Path) -> String {
   <auth>EXTERNAL</auth>
   <listen>unix:path={}</listen>
   <policy context="default">
+    <allow user="root"/>
     <allow send_destination="*" eavesdrop="true"/>
     <allow eavesdrop="true"/>
     <allow own="*"/>
@@ -270,7 +309,14 @@ impl A11yBus {
             }
         }
         mkdir_private(&cfg.root.join(SUBDIR), true)?;
+        if cfg.owner.is_some() {
+            // Names are unguessable and nothing in here can be listed, but the Computer's own uid
+            // must be able to walk through to its directory.
+            fs::set_permissions(cfg.root.join(SUBDIR), fs::Permissions::from_mode(0o711))
+                .map_err(|e| io("chmod .a11y", e))?;
+        }
         mkdir_private(&dir, false)?;
+        give(cfg, &dir)?;
         let marker = format!("XDG_RUNTIME_DIR={}", dir.join("run").display());
         let mut bus = A11yBus {
             dir: dir.clone(),
@@ -296,8 +342,28 @@ impl A11yBus {
         let deadline = Instant::now() + cfg.start_timeout;
         mkdir_private(&dir.join("run"), false)?;
         mkdir_private(&dir.join("home"), false)?;
+        give(cfg, &dir.join("run"))?;
+        give(cfg, &dir.join("home"))?;
         let conf = dir.join("session.conf");
         write_private(&conf, &session_conf(session_sock))?;
+        give(cfg, &conf)?;
+        // Under the Computer's own uid the helpers need a passwd entry for it (see `nss_wrapper`).
+        let nss: Option<(PathBuf, PathBuf, PathBuf)> = match (cfg.owner, &cfg.nss_wrapper) {
+            (Some((uid, gid)), Some(lib)) => {
+                let (pw, gr) = (dir.join("passwd"), dir.join("group"));
+                write_private(&pw, &format!("root:x:0:0:root:/nonexistent:/usr/sbin/nologin\ncomputer:x:{uid}:{gid}:Computer:{}:/usr/sbin/nologin\n", dir.join("home").display()))?;
+                write_private(&gr, &format!("root:x:0:\ncomputer:x:{gid}:\n"))?;
+                give(cfg, &pw)?;
+                give(cfg, &gr)?;
+                Some((lib.clone(), pw, gr))
+            }
+            (Some(_), None) => {
+                return Err(A11yError::Missing(
+                    "libnss_wrapper.so (package libnss-wrapper), needed to run the accessibility bus under the Computer's own uid".into(),
+                ))
+            }
+            _ => None,
+        };
         let log_path = dir.join("log");
 
         let helper_env = |cmd: &mut Command, session_address: Option<&str>| {
@@ -313,15 +379,21 @@ impl A11yBus {
             if let Some(a) = session_address {
                 cmd.env("DBUS_SESSION_BUS_ADDRESS", a);
             }
+            if let Some((lib, pw, gr)) = &nss {
+                cmd.env("LD_PRELOAD", lib)
+                    .env("NSS_WRAPPER_PASSWD", pw)
+                    .env("NSS_WRAPPER_GROUP", gr);
+            }
         };
         let log_stdio = || -> Result<Stdio, A11yError> {
-            fs::OpenOptions::new()
+            let f = fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .mode(0o600)
                 .open(&log_path)
-                .map(Stdio::from)
-                .map_err(|e| io("open log", e))
+                .map_err(|e| io("open log", e))?;
+            give(cfg, &log_path)?;
+            Ok(Stdio::from(f))
         };
 
         // 1. The session bus.

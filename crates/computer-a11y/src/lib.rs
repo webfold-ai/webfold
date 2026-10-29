@@ -22,4 +22,6 @@
 mod bus;
 mod proc;
 
-pub use bus::{reap_stale, A11yBus, A11yConfig, A11yError, ConfigureFn, Teardown};
+pub use bus::{
+    find_nss_wrapper, reap_stale, A11yBus, A11yConfig, A11yError, ConfigureFn, Teardown,
+};

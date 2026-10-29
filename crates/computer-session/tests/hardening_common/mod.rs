@@ -38,10 +38,12 @@ pub fn tenant() -> TenantId {
     TenantId::new("acme").unwrap()
 }
 
-/// Only Landlock on (the other controls off), so a test isolates one control.
+/// Only Landlock on (the other controls off), so a test isolates one control. The private uid is
+/// off too: these tests ask what Landlock refuses, and a different uid would refuse by DAC first.
 pub fn only_landlock(mode: LandlockMode) -> Hardening {
     Hardening {
         landlock: mode,
+        private_uid: computer_session::PrivateUid::Off,
         seccomp: SeccompPolicy {
             mode: EnforceMode::Off,
             ..SeccompPolicy::default()

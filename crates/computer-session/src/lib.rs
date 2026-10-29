@@ -43,6 +43,7 @@ mod local;
 mod manager;
 pub mod oci;
 pub mod pool;
+mod qt;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_policy;
@@ -60,8 +61,8 @@ pub mod a11y;
 pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, DisplayControl, Geometry, Hardening,
-    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, Terminator, WindowManager,
-    WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, PrivateUid, Terminator,
+    WindowManager, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,

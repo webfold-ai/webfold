@@ -13,7 +13,7 @@
 //! Landlock, seccomp or a cgroup placement before the first instruction runs.
 //!
 //! Order matters: cgroup placement first (so nothing is charged outside the limits), then rlimits
-//! and `no_new_privs`, then Landlock, then seccomp last (the filter must not forbid the calls
+//! and `no_new_privs` (after the optional switch to the Computer's own uid and gid), then Landlock, then seccomp last (the filter must not forbid the calls
 //! the earlier steps make, and `close_range` and `execve` stay allowed), then descriptors.
 //!
 //! The hook fails closed: any error aborts the spawn, so a child is never exec'd half-confined.
@@ -61,6 +61,9 @@ pub(crate) struct ChildPolicy {
     pub seccomp: Option<Arc<Compiled>>,
     /// `cgroup.procs` descriptors the child writes `0` to (itself) before anything else.
     pub cgroup_procs: Option<Arc<Vec<File>>>,
+    /// The uid and gid to run as (supplementary groups are dropped). Applied after cgroup
+    /// placement and before the resource limits, so `RLIMIT_NPROC` counts that uid's processes.
+    pub identity: Option<(u32, u32)>,
 }
 
 /// Installs the policy on `cmd`. Always sets `no_new_privs` and marks descriptors above 2
@@ -75,6 +78,7 @@ pub(crate) fn install(cmd: &mut Command, policy: ChildPolicy) {
         landlock,
         seccomp,
         cgroup_procs,
+        identity,
     } = policy;
     let mut landlock = landlock;
     // SAFETY: the closure only performs system calls and consumes a ruleset built before the fork;
@@ -98,6 +102,16 @@ pub(crate) fn install(cmd: &mut Command, policy: ChildPolicy) {
                     if libc::write(f.as_raw_fd(), b"0".as_ptr().cast(), 1) != 1 {
                         return Err(io::Error::last_os_error());
                     }
+                }
+            }
+            if let Some((uid, gid)) = identity {
+                // Groups first, then the gid, then the uid: after setuid the process may no
+                // longer be allowed to change the others.
+                if libc::setgroups(0, std::ptr::null()) != 0
+                    || libc::setgid(gid) != 0
+                    || libc::setuid(uid) != 0
+                {
+                    return Err(io::Error::last_os_error());
                 }
             }
             for r in &rlimits {

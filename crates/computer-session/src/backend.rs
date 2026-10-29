@@ -123,6 +123,24 @@ pub struct Hardening {
     /// is shared by every Computer on the host, so a file is only as private as its random name:
     /// grant this to Computers that run a compositor, not by default.
     pub extra_shm_dirs: Vec<PathBuf>,
+    /// Run the Computer's processes (display, accessibility bus, workloads) under a uid and gid of
+    /// their own, taken from a private range. This is what makes the kernel refuse a `connect` to
+    /// another Computer's unix sockets (Landlock does not mediate unix-socket connects) and gives
+    /// `RLIMIT_NPROC` a per-Computer meaning. Needs a gateway that is root (or holds `CAP_SETUID`,
+    /// `CAP_SETGID`, `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_FOWNER`). `BestEffort` falls back to
+    /// the gateway's uid and reports `uid_isolation` as unavailable; `Required` refuses.
+    pub private_uid: PrivateUid,
+}
+
+/// See [`Hardening::private_uid`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrivateUid {
+    /// Share the gateway's uid.
+    Off,
+    /// Use a private uid when the host allows it, otherwise report why not.
+    BestEffort,
+    /// Refuse to create the Computer without one.
+    Required,
 }
 
 impl Default for Hardening {
@@ -134,6 +152,7 @@ impl Default for Hardening {
             extra_read_paths: Vec::new(),
             extra_exec_paths: Vec::new(),
             extra_shm_dirs: Vec::new(),
+            private_uid: PrivateUid::BestEffort,
         }
     }
 }
@@ -412,6 +431,11 @@ pub trait Instance: Send {
     /// `None` for a mobile device.
     fn x11_addr(&self) -> Option<DisplayAddr>;
 
+    /// The uid and gid the Computer's processes run as, when it has a private one.
+    fn identity(&self) -> Option<(u32, u32)> {
+        None
+    }
+
     /// A handle that changes the screen at run time, when the backend can (the local backend can;
     /// a backend that cannot says so with `None` and every display setting is refused as
     /// unsupported).
@@ -463,6 +487,12 @@ pub trait Instance: Send {
 
     /// Starts a workload inside the Computer.
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError>;
+
+    /// Kills one workload (its whole process group) and reaps it. `false` when there is no such
+    /// workload or the backend cannot kill one by itself.
+    fn kill_workload(&mut self, _id: WorkloadId) -> bool {
+        false
+    }
 
     /// Status of every workload started so far.
     fn workloads(&mut self) -> Vec<WorkloadStatus>;

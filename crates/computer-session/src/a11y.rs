@@ -18,6 +18,9 @@ use crate::backend::{
 };
 use crate::capability::Scope;
 use crate::computer::{AgentHandle, Computer, ComputerError};
+use crate::enforcement::{
+    ControlReport, EnforceMode, EnforcementState, GapCode, HardeningRefusal, NotEnforced,
+};
 use crate::harden::{install, ChildPolicy, Rlimit};
 use crate::ids::ComputerId;
 use atspi_perception::agent::ActResult;
@@ -31,10 +34,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a gated accessibility action may hold the Computer's lock. A takeover, a handback and
-/// every status request wait behind it, so an application that never answers must not be able to
-/// hold them for long. When the budget runs out the action is abandoned and reported as having
-/// possibly taken effect.
-pub const DEFAULT_LOCK_BUDGET: Duration = Duration::from_millis(1500);
+/// every status request wait behind it, so an application that never answers delays them by at
+/// most this long. When the budget runs out the call is cancelled (dropping the future abandons the
+/// D-Bus call) and the action is reported as having possibly taken effect.
+///
+/// The lock is kept on purpose: an action in flight must finish, or be abandoned, before a takeover
+/// is acknowledged, so that no agent action is issued after the acknowledgement. The price is the
+/// takeover latency bounded here. Measured on a normal application an action takes a few
+/// milliseconds; 500 ms is about a hundred times that.
+pub const DEFAULT_LOCK_BUDGET: Duration = Duration::from_millis(500);
 
 /// A backend that adds a private accessibility bus to Computers whose spec asks for one.
 pub struct A11yBackend<B> {
@@ -48,25 +56,7 @@ impl<B: ComputerBackend> A11yBackend<B> {
     /// `no_new_privs` and resource limits.
     pub fn new(inner: B, root: PathBuf) -> Self {
         let mut cfg = A11yConfig::new(root);
-        cfg.configure = Some(Arc::new(|cmd| {
-            install(
-                cmd,
-                ChildPolicy {
-                    rlimits: vec![
-                        Rlimit::Core(0),
-                        Rlimit::OpenFiles(1024),
-                        Rlimit::AddressSpace(1 << 30),
-                        Rlimit::FileSize(16 << 20),
-                    ],
-                    landlock: None,
-                    // The bus helpers are trusted system daemons, not the workload: they keep rlimits and
-                    // no_new_privs but are not placed in the Computer's cgroup and take no seccomp filter.
-                    // Their teardown is the bus directory's own process-group kill (computer-a11y).
-                    seccomp: None,
-                    cgroup_procs: None,
-                },
-            );
-        }));
+        cfg.configure = Some(helper_policy(None));
         Self { inner, cfg }
     }
 
@@ -91,12 +81,40 @@ impl<B: ComputerBackend> ComputerBackend for A11yBackend<B> {
         id: &ComputerId,
         spec: &ComputerSpec,
     ) -> Result<Box<dyn Instance>, BackendError> {
-        let inner = self.inner.create(id, spec)?;
+        // The bus helpers can run under a private uid only with libnss_wrapper (see
+        // `A11yConfig::nss_wrapper`). Without it a Computer that would get a private uid does not.
+        let wrapper_missing = spec.a11y
+            && self.cfg.nss_wrapper.is_none()
+            && spec.hardening.private_uid != crate::PrivateUid::Off;
+        let mut effective = spec.clone();
+        let mut uid_note = None;
+        if wrapper_missing {
+            let gap = NotEnforced::new(
+                "uid_isolation",
+                GapCode::UidSwitchUnavailable,
+                "libnss_wrapper.so (package libnss-wrapper) is not installed; the accessibility bus cannot run under a private uid",
+            );
+            if spec.hardening.private_uid == crate::PrivateUid::Required {
+                return Err(BackendError::HardeningRefused(HardeningRefusal {
+                    gaps: vec![gap],
+                }));
+            }
+            effective.hardening.private_uid = crate::PrivateUid::Off;
+            uid_note = Some(gap);
+        }
+        let inner = self.inner.create(id, &effective)?;
         if !spec.a11y {
             return Ok(inner);
         }
+        // The bus helpers run as the Computer's own user when it has one: the daemon admits only
+        // its own uid, so the workloads (same uid) can connect and another Computer's cannot.
+        let mut cfg = self.cfg.clone();
+        if let Some(identity) = inner.identity() {
+            cfg.owner = Some(identity);
+            cfg.configure = Some(helper_policy(Some(identity)));
+        }
         // On failure `inner` is dropped, which destroys the desktop it just started.
-        let bus = A11yBus::start(&self.cfg, id.as_str())
+        let bus = A11yBus::start(&cfg, id.as_str())
             .map_err(|e| BackendError::Failed(format!("accessibility bus: {e}")))?;
         // Publish the bus address on the display, as a desktop session does. Qt 5 reads it
         // synchronously at start-up; without it an application that starts quickly never
@@ -105,14 +123,43 @@ impl<B: ComputerBackend> ComputerBackend for A11yBackend<B> {
             addr.set_root_property("AT_SPI_BUS", bus.a11y_address())
                 .map_err(|e| BackendError::Failed(format!("AT_SPI_BUS on the display: {e}")))?;
         }
-        Ok(Box::new(A11yInstance { inner, bus }))
+        Ok(Box::new(A11yInstance {
+            inner,
+            bus,
+            uid_note,
+        }))
     }
+}
+
+/// Limits for the bus helpers: `no_new_privs` and rlimits, as the given user when there is one.
+/// They are trusted system daemons, not the workload: they are not placed in the Computer's
+/// cgroup and take no seccomp filter. Their teardown is the bus directory's own process-group kill.
+fn helper_policy(identity: Option<(u32, u32)>) -> computer_a11y::ConfigureFn {
+    Arc::new(move |cmd| {
+        install(
+            cmd,
+            ChildPolicy {
+                rlimits: vec![
+                    Rlimit::Core(0),
+                    Rlimit::OpenFiles(1024),
+                    Rlimit::AddressSpace(1 << 30),
+                    Rlimit::FileSize(16 << 20),
+                ],
+                landlock: None,
+                seccomp: None,
+                cgroup_procs: None,
+                identity,
+            },
+        );
+    })
 }
 
 /// An instance plus its accessibility bus.
 struct A11yInstance {
     inner: Box<dyn Instance>,
     bus: A11yBus,
+    /// Why this Computer has no private uid although one was asked for, when that is the bus's doing.
+    uid_note: Option<NotEnforced>,
 }
 
 impl Instance for A11yInstance {
@@ -136,6 +183,23 @@ impl Instance for A11yInstance {
         Some(self.bus.a11y_address().to_string())
     }
 
+    fn identity(&self) -> Option<(u32, u32)> {
+        self.inner.identity()
+    }
+
+    fn enforcement(&self) -> crate::EnforcementReport {
+        let mut report = self.inner.enforcement();
+        if let Some(gap) = &self.uid_note {
+            report.uid = ControlReport {
+                mode: EnforceMode::BestEffort,
+                state: EnforcementState::Unavailable,
+                enforced: Vec::new(),
+                gaps: vec![gap.clone()],
+            };
+        }
+        report
+    }
+
     fn exec(&mut self, spec: &WorkloadSpec) -> Result<WorkloadId, BackendError> {
         // The Computer's bus replaces anything the caller put in these variables: a workload must
         // never be pointed at another bus (the host's, or another Computer's).
@@ -144,6 +208,10 @@ impl Instance for A11yInstance {
             .retain(|(k, _)| !A11yBus::env_names().contains(&k.as_str()));
         spec.env.extend(self.bus.workload_env());
         self.inner.exec(&spec)
+    }
+
+    fn kill_workload(&mut self, id: WorkloadId) -> bool {
+        self.inner.kill_workload(id)
     }
 
     fn workloads(&mut self) -> Vec<WorkloadStatus> {
