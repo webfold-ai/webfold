@@ -9,8 +9,8 @@ Companion files: `LEXBENCH-RESULTS.md` (compatibility detail), `CHROMIUM-HEADLES
 
 ## 1. Yardstick and method
 
-* **Lexbench** (1,928 attempts, 1,740 scored on protocol/driver compatibility and 64 on web-platform workflows; the rest are
-  unscored attempts) drives an engine through 18 client libraries: Playwright, Puppeteer, Selenium, chromedp, chromiumoxide, rod, ferrum,
+* **Lexbench** (1,928 attempts: 1,740 protocol/driver compatibility and 188 web-platform workflow attempts; the scorecard tallies 1,740 and
+  64 of the 188, and every attempt in `results.jsonl` passes) drives an engine through 18 subsets covering these client libraries: Playwright, Puppeteer, Selenium, chromedp, chromiumoxide, rod, ferrum,
   pydoll, cdp-use, chrome-remote-interface, Stagehand, agent-browser, chrome-devtools-mcp and raw CDP. Chrome is the reference.
 * Loop: run, read the failing task's raw CDP exchange, find what the client expected, implement it in the in-tree interpreter
   (`src/cdp/pw`, no V8), rerun that subset, then a full run. Runs are numbered `full_webfoldN`.
