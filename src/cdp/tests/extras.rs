@@ -224,3 +224,36 @@ async fn registering_an_unreachable_service_worker_rejects_and_leaves_the_page_u
     let ready = call(&mut s, "Runtime.evaluate", json!({"expression": "navigator.serviceWorker.controller === null", "returnByValue": true})).await;
     assert_eq!(ready["result"]["value"], true);
 }
+
+#[tokio::test]
+async fn a_breakpoint_on_a_line_stops_the_script_there() {
+    let mut s = page_with("<html><body></body></html>").await;
+    let (in_tx, in_rx) = mpsc::unbounded_channel();
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel();
+    s.engine.lock().await.set_pause_hub(Some(Arc::new(Hub::new(in_rx, out_tx))));
+    call(&mut s, "Debugger.enable", json!({})).await;
+    // the script is registered by its first evaluation; a breakpoint by URL applies to it from the start
+    let bp = call(&mut s, "Debugger.setBreakpointByUrl", json!({"lineNumber": 2, "urlRegex": "probe\\.js$"})).await;
+    assert!(bp["breakpointId"].is_string());
+    for m in [
+        json!({"id": 7, "method": "Debugger.evaluateOnCallFrame", "params": {"callFrameId": "cf-1-0", "expression": "b", "returnByValue": true}}),
+        json!({"id": 8, "method": "Debugger.resume"}),
+    ] {
+        in_tx.send(tokio_tungstenite::tungstenite::Message::Text(m.to_string().into())).unwrap();
+    }
+    let src = "var a = 1;\nvar b = 2;\nvar c = a + b;\nc\n//# sourceURL=probe.js";
+    let r = call(&mut s, "Runtime.evaluate", json!({"expression": src, "returnByValue": true})).await;
+    assert_eq!(r["result"]["value"], 3);
+    let mut seen = Vec::new();
+    while let Ok(m) = out_rx.try_recv() {
+        if let tokio_tungstenite::tungstenite::Message::Text(t) = m {
+            seen.push(serde_json::from_str::<Value>(&t).unwrap());
+        }
+    }
+    let paused = seen.iter().find(|m| m["method"] == "Debugger.paused").expect("paused at the breakpoint");
+    assert_eq!(paused["params"]["callFrames"][0]["location"]["lineNumber"], 2);
+    assert_eq!(paused["params"]["hitBreakpoints"][0], bp["breakpointId"]);
+    // the statement before the breakpoint ran, the one on it had not
+    let b = seen.iter().find(|m| m["id"] == 7).expect("answered while paused");
+    assert_eq!(b["result"]["result"]["value"], 2);
+}

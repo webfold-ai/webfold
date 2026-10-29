@@ -195,6 +195,8 @@ pub(crate) struct World {
     pub(super) mut_log: Vec<Logged>,
     /// Edits since the DOM domain last looked (bounded).
     pub(super) dom_log: Vec<DomEv>,
+    /// What a service worker posted to its clients during an event, for the page to receive.
+    pub(crate) sw_outbox: Vec<V>,
     /// The page's open `WebSocket`s and `EventSource`s.
     pub(super) lives: Vec<LiveConn>,
     /// What the `Network` domain is to be told about them.
@@ -240,6 +242,7 @@ impl World {
             observers: Vec::new(),
             mut_log: Vec::new(),
             dom_log: Vec::new(),
+            sw_outbox: Vec::new(),
             lives: Vec::new(),
             live_notes: Vec::new(),
             profile: None,

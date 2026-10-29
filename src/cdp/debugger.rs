@@ -29,6 +29,7 @@ pub(crate) struct DebuggerState {
     pub scripts: Vec<ScriptRec>,
     pub next_script: u64,
     pub breakpoints: Vec<Breakpoint>,
+    pub url_breakpoints: Vec<UrlBreakpoint>,
     pub next_breakpoint: u64,
     /// `Debugger.setBreakpointsActive(false)`.
     pub breakpoints_off: bool,
@@ -85,13 +86,14 @@ fn script_event(session: &Session, rec: &ScriptRec) -> Value {
 }
 
 /// A script ran (or was refused as malformed) on `page`: remember it, and tell a client with the domain enabled.
-pub(super) fn script_seen(session: &mut Session, page: u64, source: &str, page_url: Option<&str>, parsed: bool) {
+pub(super) fn script_seen(session: &mut Session, page: u64, source: &str, page_url: Option<&str>, parsed: bool) -> u64 {
     let url = source_url(source).or_else(|| page_url.map(ToString::to_string)).unwrap_or_default();
     let dbg = &mut session.debugger;
     if dbg.scripts.len() >= MAX_SCRIPTS {
         dbg.scripts.remove(0);
     }
     dbg.next_script += 1;
+    let sid = dbg.next_script;
     let rec = ScriptRec { id: dbg.next_script.to_string(), url, source: source.to_string(), page };
     let mut ev = script_event(session, &rec);
     session.debugger.scripts.push(rec);
@@ -104,6 +106,75 @@ pub(super) fn script_seen(session: &mut Session, page: u64, source: &str, page_u
             session.emit_event("Debugger.scriptFailedToParse", ev);
         }
     }
+    sid
+}
+
+/// The breakpoints that apply to page `page`'s scripts — by script, and by URL for the scripts whose URL matches — handed to
+/// its interpreter, along with the tag the next evaluation is positioned with (`tag`; `0` leaves it alone).
+pub(super) async fn sync_breakpoints(session: &mut Session, page: u64, tag: u32) {
+    let mut list: Vec<(String, u32, u32)> = Vec::new();
+    for b in &session.debugger.breakpoints {
+        if let Ok(t) = b.script.parse::<u32>() {
+            list.push((b.id.clone(), t, b.line.max(0) as u32));
+        }
+    }
+    for b in &session.debugger.url_breakpoints {
+        for s in &session.debugger.scripts {
+            if s.page == page && b.matches(&s.url) {
+                if let Ok(t) = s.id.parse::<u32>() {
+                    list.push((b.id.clone(), t, b.line.max(0) as u32));
+                }
+            }
+        }
+    }
+    let off = session.debugger.breakpoints_off;
+    pw::glue::debug_sync(session, page, list, off, tag).await;
+}
+
+/// A breakpoint set by URL: a literal URL, or a regular expression over the URL.
+pub(crate) struct UrlBreakpoint {
+    pub id: String,
+    pub url: Option<String>,
+    pub regex: Option<regex::Regex>,
+    pub line: i64,
+}
+
+impl UrlBreakpoint {
+    fn matches(&self, script_url: &str) -> bool {
+        match (&self.url, &self.regex) {
+            (Some(u), _) => u == script_url,
+            (None, Some(r)) => r.is_match(script_url),
+            _ => false,
+        }
+    }
+}
+
+pub(super) async fn set_breakpoint_by_url(session: &mut Session, params: &Value) -> R {
+    let line = params["lineNumber"].as_i64().ok_or_else(|| missing("lineNumber"))?;
+    let url = params["url"].as_str().map(ToString::to_string);
+    let regex = match params["urlRegex"].as_str() {
+        Some(r) => Some(regex::Regex::new(r).map_err(|e| (-32602, format!("Invalid urlRegex: {e}")))?),
+        None => None,
+    };
+    if url.is_none() && regex.is_none() {
+        return Err((-32602, "Either url or urlRegex must be specified.".to_string()));
+    }
+    session.debugger.next_breakpoint += 1;
+    let column = params["columnNumber"].as_i64().unwrap_or(0);
+    let id = format!("{}:{line}:{column}:{}", session.debugger.next_breakpoint, url.clone().or_else(|| params["urlRegex"].as_str().map(ToString::to_string)).unwrap_or_default());
+    let bp = UrlBreakpoint { id: id.clone(), url, regex, line };
+    let locations: Vec<Value> = session
+        .debugger
+        .scripts
+        .iter()
+        .filter(|s| bp.matches(&s.url))
+        .map(|s| json!({"scriptId": s.id, "lineNumber": line, "columnNumber": column}))
+        .collect();
+    session.debugger.url_breakpoints.push(bp);
+    if let Ok(page) = target_id(session) {
+        sync_breakpoints(session, page, 0).await;
+    }
+    Ok(json!({"breakpointId": id, "locations": locations}))
 }
 
 pub(super) async fn enable(session: &mut Session) -> R {
@@ -159,7 +230,7 @@ pub(super) fn get_possible_breakpoints(session: &mut Session, params: &Value) ->
     Ok(json!({"locations": locations}))
 }
 
-pub(super) fn set_breakpoint(session: &mut Session, params: &Value) -> R {
+pub(super) async fn set_breakpoint(session: &mut Session, params: &Value) -> R {
     let script = params["location"]["scriptId"].as_str().ok_or_else(|| missing("location.scriptId"))?.to_string();
     if !session.debugger.scripts.iter().any(|s| s.id == script) {
         return Err((-32000, "No script for id".to_string()));
@@ -169,17 +240,27 @@ pub(super) fn set_breakpoint(session: &mut Session, params: &Value) -> R {
     session.debugger.next_breakpoint += 1;
     let id = format!("{}:{line}:{column}:{script}", session.debugger.next_breakpoint);
     session.debugger.breakpoints.push(Breakpoint { id: id.clone(), script: script.clone(), line, column });
+    if let Ok(page) = target_id(session) {
+        sync_breakpoints(session, page, 0).await;
+    }
     Ok(json!({"breakpointId": id, "actualLocation": {"scriptId": script, "lineNumber": line, "columnNumber": column}}))
 }
 
-pub(super) fn remove_breakpoint(session: &mut Session, params: &Value) -> R {
-    let id = params["breakpointId"].as_str().ok_or_else(|| missing("breakpointId"))?;
+pub(super) async fn remove_breakpoint(session: &mut Session, params: &Value) -> R {
+    let id = params["breakpointId"].as_str().ok_or_else(|| missing("breakpointId"))?.to_string();
     session.debugger.breakpoints.retain(|b| b.id != id);
+    session.debugger.url_breakpoints.retain(|b| b.id != id);
+    if let Ok(page) = target_id(session) {
+        sync_breakpoints(session, page, 0).await;
+    }
     Ok(empty())
 }
 
-pub(super) fn set_breakpoints_active(session: &mut Session, params: &Value) -> R {
+pub(super) async fn set_breakpoints_active(session: &mut Session, params: &Value) -> R {
     session.debugger.breakpoints_off = !params["active"].as_bool().ok_or_else(|| missing("active"))?;
+    if let Ok(page) = target_id(session) {
+        sync_breakpoints(session, page, 0).await;
+    }
     Ok(empty())
 }
 

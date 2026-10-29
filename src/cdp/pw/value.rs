@@ -502,4 +502,6 @@ pub(super) enum Stmt {
     Empty,
     /// `debugger;`: a pause for an attached debugger, otherwise nothing.
     Debugger,
+    /// A statement and where it is: `(script tag, 0-based line)`, only in scripts parsed for a debugger.
+    At(u32, u32, Box<Stmt>),
 }

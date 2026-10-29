@@ -24,7 +24,7 @@ const CLOSING: f64 = 2.0;
 const CLOSED: f64 = 3.0;
 
 impl Interp<'_> {
-    fn live_origin(&self) -> String {
+    pub(super) fn live_origin(&self) -> String {
         let url = &self.env.url;
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
         format!("{scheme}://{}", rest.split(['/', '?', '#']).next().unwrap_or(""))
@@ -217,7 +217,7 @@ impl Interp<'_> {
         }))
     }
 
-    fn live_fire(&mut self, obj: &V, ty: &str, extra: Vec<(&str, V)>) -> R<()> {
+    pub(super) fn live_fire(&mut self, obj: &V, ty: &str, extra: Vec<(&str, V)>) -> R<()> {
         let ev = self.make_event(ty, false, false, vec![]);
         ev.set_own("target", obj.clone());
         ev.set_own("currentTarget", obj.clone());

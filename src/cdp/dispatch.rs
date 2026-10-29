@@ -159,6 +159,13 @@ async fn dispatch_inner(
         "Performance.enable" => domains::performance_domain(session, true),
         "Performance.disable" => domains::performance_domain(session, false),
         "Performance.getMetrics" => domains::performance_get_metrics(session).await,
+        "ServiceWorker.enable" => extras::sw_enable(session).await,
+        "ServiceWorker.deliverPushMessage" => extras::sw_deliver_push(session, &params).await,
+        "ServiceWorker.dispatchSyncEvent" => extras::sw_dispatch_sync(session, &params, false).await,
+        "ServiceWorker.dispatchPeriodicSyncEvent" => extras::sw_dispatch_sync(session, &params, true).await,
+        "ServiceWorker.unregister" => extras::sw_unregister(session, &params).await,
+        "ServiceWorker.stopWorker" => extras::sw_stop(session, &params, false).await,
+        "ServiceWorker.stopAllWorkers" => extras::sw_stop(session, &params, true).await,
         "Network.setBypassServiceWorker" => extras::network_set_bypass_service_worker(session, &params).await,
         "Page.setBypassCSP" => extras::page_set_bypass_csp(session, &params).await,
         "Audits.enable" => domains::audits_domain(session, true),
@@ -179,7 +186,6 @@ async fn dispatch_inner(
         | "Input.enable"
         | "Profiler.enable"
         | "Tracing.enable"
-        | "ServiceWorker.enable"
         | "Storage.enable"
         | "IndexedDB.enable"
         | "CacheStorage.enable"
@@ -330,12 +336,12 @@ async fn dispatch_inner(
         "Debugger.getScriptSource" => debugger::get_script_source(session, &params),
         "Debugger.searchInContent" => debugger::search_in_content(session, &params),
         "Debugger.getPossibleBreakpoints" => debugger::get_possible_breakpoints(session, &params),
-        "Debugger.setBreakpoint" => debugger::set_breakpoint(session, &params),
-        "Debugger.removeBreakpoint" => debugger::remove_breakpoint(session, &params),
-        "Debugger.setBreakpointsActive" => debugger::set_breakpoints_active(session, &params),
+        "Debugger.setBreakpoint" => debugger::set_breakpoint(session, &params).await,
+        "Debugger.removeBreakpoint" => debugger::remove_breakpoint(session, &params).await,
+        "Debugger.setBreakpointsActive" => debugger::set_breakpoints_active(session, &params).await,
         "Debugger.setSkipAllPauses" => debugger::set_skip_all_pauses(session, &params).await,
         "Debugger.setPauseOnExceptions" => debugger::set_pause_on_exceptions(session, &params),
-        "Debugger.setBreakpointByUrl" => extras::debugger_set_breakpoint_by_url(&params),
+        "Debugger.setBreakpointByUrl" => debugger::set_breakpoint_by_url(session, &params).await,
         "Debugger.setInstrumentationBreakpoint" => extras::debugger_set_instrumentation_breakpoint(&params),
         "DOMDebugger.getEventListeners" => extras::dom_debugger_get_event_listeners(session, &params).await,
 

@@ -1081,6 +1081,7 @@ impl Engine {
 
     /// A worker registered by `page_id`: it replaces an earlier registration of the same scope.
     pub(crate) fn sw_install(&mut self, mut reg: crate::cdp::SwReg, page_id: u64) {
+        self.sw_dirty = true;
         reg.partition = self.sw_partition(page_id);
         self.sw_regs.retain(|r| !(r.partition == reg.partition && r.scope == reg.scope));
         self.sw_regs.push(reg);
@@ -1088,6 +1089,7 @@ impl Engine {
 
     pub(crate) fn sw_remove(&mut self, page_id: u64, scope: &str) -> bool {
         let part = self.sw_partition(page_id);
+        self.sw_dirty = true;
         let before = self.sw_regs.len();
         self.sw_regs.retain(|r| !(r.partition == part && r.scope == scope));
         self.sw_regs.len() != before
@@ -1111,6 +1113,64 @@ impl Engine {
         self.sw_regs
             .iter()
             .position(|r| r.partition == part && r.active && page_url.starts_with(&r.scope) && !r.pending.contains(&page_id) && request_url != r.script)
+    }
+
+    pub(crate) fn take_sw_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.sw_dirty)
+    }
+
+    pub(crate) fn sw_is_dormant(&self, idx: usize) -> bool {
+        self.sw_regs.get(idx).is_some_and(|r| r.dormant && r.world.is_none())
+    }
+
+    pub(crate) fn sw_script_of(&self, idx: usize) -> Option<(String, String)> {
+        self.sw_regs.get(idx).map(|r| (r.scope.clone(), r.script.clone()))
+    }
+
+    /// A dormant worker's script has run again: it is live.
+    pub(crate) fn sw_started(&mut self, idx: usize, world: crate::cdp::WorldBox) {
+        if let Some(r) = self.sw_regs.get_mut(idx) {
+            r.world = Some(world);
+            r.dormant = false;
+        }
+    }
+
+    /// Stop the worker: its world is dropped, the registration stays and starts again when needed.
+    pub(crate) fn sw_stop(&mut self, idx: usize) {
+        if let Some(r) = self.sw_regs.get_mut(idx) {
+            r.world = None;
+            r.dormant = true;
+        }
+    }
+
+    /// `(registrationId, scope, script, running)` of the registrations of the page's browser context.
+    pub(crate) fn sw_list(&self, page_id: u64) -> Vec<(String, String, String, bool)> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs
+            .iter()
+            .filter(|r| r.partition == part)
+            .map(|r| (crate::cdp::sw_registration_id(&r.scope), r.scope.clone(), r.script.clone(), r.world.is_some()))
+            .collect()
+    }
+
+    /// The index of the registration with this `registrationId` in the page's context.
+    pub(crate) fn sw_by_id(&self, page_id: u64, id: &str) -> Option<usize> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs.iter().position(|r| r.partition == part && crate::cdp::sw_registration_id(&r.scope) == id)
+    }
+
+    /// The worker registrations the profile keeps: `(scope, script)` of the default context's.
+    pub fn service_worker_snapshot(&self) -> Vec<(String, String)> {
+        self.sw_regs.iter().filter(|r| r.partition.is_empty() || r.partition == "default").map(|r| (r.scope.clone(), r.script.clone())).collect()
+    }
+
+    /// Registrations from a profile: known, not running.
+    pub fn seed_service_workers(&mut self, list: Vec<(String, String)>) {
+        for (scope, script) in list {
+            if !self.sw_regs.iter().any(|r| r.scope == scope && (r.partition.is_empty() || r.partition == "default")) {
+                self.sw_regs.push(crate::cdp::SwReg { partition: String::new(), scope, script, world: None, active: true, pending: Vec::new(), dormant: true });
+            }
+        }
     }
 
     pub(crate) fn sw_take_world(&mut self, idx: usize) -> Option<crate::cdp::WorldBox> {
@@ -1146,12 +1206,27 @@ impl Engine {
     }
 
     /// Whether the page's policy lets an inline script with `nonce` run (a refusal is kept for the client to see).
-    pub(crate) fn csp_allows_inline_script(&mut self, page_id: u64, nonce: Option<&str>) -> bool {
+    pub(crate) fn csp_allows_inline_script(&mut self, page_id: u64, nonce: Option<&str>, body: &str) -> bool {
         let Some(p) = self.pages.get_mut(&page_id) else { return true };
         if p.bypass_csp || p.csp.is_empty() {
             return true;
         }
-        match crate::csp::check_inline(&p.csp, crate::csp::Kind::Element, nonce) {
+        match crate::csp::check_inline(&p.csp, crate::csp::Kind::Element, &crate::csp::Inline { nonce, body }) {
+            Some(v) => {
+                p.csp_violations.push(v);
+                false
+            }
+            None => true,
+        }
+    }
+
+    /// Whether the page's policy lets the script at `url` load (a refusal is kept for the client to see).
+    pub(crate) fn csp_allows_external_script(&mut self, page_id: u64, url: &str, nonce: Option<&str>) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else { return true };
+        if p.bypass_csp || p.csp.is_empty() {
+            return true;
+        }
+        match crate::csp::check_external(&p.csp, url, &p.url, nonce) {
             Some(v) => {
                 p.csp_violations.push(v);
                 false

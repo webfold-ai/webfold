@@ -28,6 +28,14 @@ pub(super) struct DbgCfg {
     /// A step in progress: how, and the call depth it started at.
     pub step: Option<(StepKind, usize)>,
     pub seq: u64,
+    /// The tag the next script parsed gets (`0`: statements carry no position).
+    pub script_tag: u32,
+    /// `(breakpoint id, script tag, line)`; a hit pauses.
+    pub breakpoints: Vec<(String, u32, u32)>,
+    /// Breakpoints are switched off (`Debugger.setBreakpointsActive(false)`).
+    pub breakpoints_off: bool,
+    /// `continueToLocation` targets: pause once at `(tag, line)` and forget it.
+    pub once: Vec<(u32, u32)>,
 }
 
 enum After {
@@ -57,6 +65,29 @@ fn func_name(f: &V) -> String {
 }
 
 impl Interp<'_> {
+    /// A positioned statement is about to run: note where, and stop at a breakpoint or a `continueToLocation` target.
+    pub(super) fn at_hook(&mut self, tag: u32, line: u32, scope: &ScopeRef) -> R<()> {
+        self.cur_pos = (tag, line);
+        if !self.dbg_active {
+            return Ok(());
+        }
+        let cfg = &self.w().dbg;
+        let once = cfg.once.iter().position(|(t, l)| *t == tag && *l == line);
+        let hit: Vec<String> = if cfg.breakpoints_off {
+            Vec::new()
+        } else {
+            cfg.breakpoints.iter().filter(|(_, t, l)| *t == tag && *l == line).map(|(id, _, _)| id.clone()).collect()
+        };
+        if let Some(i) = once {
+            self.w().dbg.once.remove(i);
+            return self.pause_with("other", &[], scope);
+        }
+        if !hit.is_empty() {
+            return self.pause_with("other", &hit, scope);
+        }
+        Ok(())
+    }
+
     /// Called at every statement while a debugger is attached.
     pub(super) fn dbg_stmt(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
         if matches!(s, Stmt::Debugger) {
@@ -144,6 +175,10 @@ impl Interp<'_> {
     }
 
     fn pause(&mut self, reason: &str, scope: &ScopeRef) -> R<()> {
+        self.pause_with(reason, &[], scope)
+    }
+
+    fn pause_with(&mut self, reason: &str, hit: &[String], scope: &ScopeRef) -> R<()> {
         let Some(hub) = self.engine.pause_hub() else { return Ok(()) };
         self.w().dbg.step = None;
         let frames = self.dbg_frames(scope);
@@ -156,10 +191,12 @@ impl Interp<'_> {
             let local = self.remote_of(&local, false);
             let this = f.scope.lookup("this").unwrap_or(V::Undef);
             let this = self.remote_of(&this, false);
+            // the innermost frame is at the running statement; each one out is where its callee was called from
+            let (tag, line) = if i == 0 { self.cur_pos } else { self.call_pos.get(self.call_pos.len().saturating_sub(i)).copied().unwrap_or((0, 0)) };
             call_frames.push(json!({
                 "callFrameId": format!("cf-{seq}-{i}"),
                 "functionName": f.name,
-                "location": {"scriptId": "1", "lineNumber": 0, "columnNumber": 0},
+                "location": {"scriptId": tag.to_string(), "lineNumber": line, "columnNumber": 0},
                 "scopeChain": [
                     {"type": "local", "object": local},
                     {"type": "global", "object": {"type": "object", "className": "Window", "description": "Window", "objectId": "wf-window"}},
@@ -167,7 +204,7 @@ impl Interp<'_> {
                 "this": this,
             }));
         }
-        hub.send(&json!({"method": "Debugger.paused", "params": {"callFrames": call_frames, "reason": reason, "hitBreakpoints": []}, "sessionId": session}));
+        hub.send(&json!({"method": "Debugger.paused", "params": {"callFrames": call_frames, "reason": reason, "hitBreakpoints": hit}, "sessionId": session}));
         let started = std::time::Instant::now();
         let mut restart = None;
         loop {
@@ -222,7 +259,16 @@ impl Interp<'_> {
             rest.parse::<usize>().ok().filter(|i| *i < frames.len())
         };
         match method {
-            "Debugger.resume" | "Debugger.continueToLocation" => {
+            "Debugger.resume" => {
+                reply(json!({}));
+                After::Resume
+            }
+            "Debugger.continueToLocation" => {
+                let tag = params["location"]["scriptId"].as_str().and_then(|s| s.parse::<u32>().ok());
+                let line = params["location"]["lineNumber"].as_u64();
+                if let (Some(tag), Some(line)) = (tag, line) {
+                    self.w().dbg.once.push((tag, line as u32));
+                }
                 reply(json!({}));
                 After::Resume
             }

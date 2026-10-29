@@ -578,24 +578,28 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
                 "code": "ContentSecurityPolicyIssue",
                 "details": {"contentSecurityPolicyIssueDetails": {
                     "isReportOnly": false,
-                    "contentSecurityPolicyViolationType": "kInlineViolation",
+                    "contentSecurityPolicyViolationType": if v.blocked == "inline" { "kInlineViolation" } else { "kURLViolation" },
+                    "blockedURL": if v.blocked == "inline" { Value::Null } else { json!(v.blocked) },
                     "violatedDirective": v.directive,
                     "violatingNodeId": Value::Null,
                 }}
             }),
         );
-        let what = if v.directive.ends_with("attr") { "inline event handler" } else { "inline script" };
+        let what = if v.blocked != "inline" { format!("load the script '{}'", v.blocked) } else if v.directive.ends_with("attr") { "execute inline event handler".to_string() } else { "execute inline script".to_string() };
         domains::log_entry(
             session,
             id,
             6,
             "error",
             &format!(
-                "Refused to execute {what} because it violates the following Content Security Policy directive: \"{}\". Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution.",
+                "Refused to {what} because it violates the following Content Security Policy directive: \"{}\". Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution.",
                 v.policy
             ),
             &url,
         );
+    }
+    if session.engine.lock().await.take_sw_dirty() {
+        super::extras::sw_announce(session).await;
     }
     let compiled = session.engine.lock().await.take_script_log(id);
     if session.enabled_domains.has(&"Debugger".to_string()) {

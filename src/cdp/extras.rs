@@ -115,6 +115,97 @@ pub(super) async fn dom_set_attributes_as_text(session: &mut Session, params: &V
     Ok(empty())
 }
 
+// ───────────────────────────── ServiceWorker ─────────────────────────────
+
+fn sw_registration_json(id: &str, scope: &str) -> Value {
+    json!({"registrationId": id, "scopeURL": scope, "isDeleted": false})
+}
+
+fn sw_version_json(id: &str, script: &str, running: bool) -> Value {
+    json!({
+        "versionId": id, "registrationId": id, "scriptURL": script,
+        "runningStatus": if running { "running" } else { "stopped" }, "status": "activated",
+        "scriptLastModified": 0, "scriptResponseTime": 0, "controlledClients": [], "targetId": Value::Null,
+    })
+}
+
+/// Tell a `ServiceWorker.enable`d client what is registered.
+pub(super) async fn sw_announce(session: &mut Session) {
+    if !session.enabled_domains.has(&"ServiceWorker".to_string()) {
+        return;
+    }
+    let Ok(page) = target_id(session) else { return };
+    let list = session.engine.lock().await.sw_list(page);
+    if list.is_empty() {
+        return;
+    }
+    let regs: Vec<Value> = list.iter().map(|(id, scope, _, _)| sw_registration_json(id, scope)).collect();
+    let versions: Vec<Value> = list.iter().map(|(id, _, script, running)| sw_version_json(id, script, *running)).collect();
+    session.emit_event("ServiceWorker.workerRegistrationUpdated", json!({"registrations": regs}));
+    session.emit_event("ServiceWorker.workerVersionUpdated", json!({"versions": versions}));
+}
+
+pub(super) async fn sw_enable(session: &mut Session) -> R {
+    session.enabled_domains.mark("ServiceWorker".into());
+    sw_announce(session).await;
+    Ok(empty())
+}
+
+async fn sw_target(session: &mut Session, params: &Value) -> Result<(u64, usize), (i64, String)> {
+    let page = target_id(session)?;
+    let engine = session.engine.lock().await;
+    let idx = match params["registrationId"].as_str() {
+        Some(id) => engine.sw_by_id(page, id),
+        None => params["scopeURL"].as_str().and_then(|scope| engine.sw_by_id(page, &super::sw_registration_id(scope))),
+    };
+    idx.map(|i| (page, i)).ok_or((-32000, "No registration for the given id or scope".to_string()))
+}
+
+/// `ServiceWorker.deliverPushMessage`: a `push` event with `data` in the worker.
+pub(super) async fn sw_deliver_push(session: &mut Session, params: &Value) -> R {
+    let (page, idx) = sw_target(session, params).await?;
+    let data = params["data"].as_str().unwrap_or("").to_string();
+    pw::glue::sw_event(session, page, idx, "push", vec![("data", crate::cdp::Js::Str(data))]).await.map_err(|e| (-32000, e))?;
+    Ok(empty())
+}
+
+/// `ServiceWorker.dispatchSyncEvent` / `dispatchPeriodicSyncEvent`.
+pub(super) async fn sw_dispatch_sync(session: &mut Session, params: &Value, periodic: bool) -> R {
+    let (page, idx) = sw_target(session, params).await?;
+    let tag = params["tag"].as_str().unwrap_or("").to_string();
+    let last = params["lastChance"].as_bool().unwrap_or(false);
+    let kind = if periodic { "periodicsync" } else { "sync" };
+    pw::glue::sw_event(session, page, idx, kind, vec![("tag", crate::cdp::Js::Str(tag)), ("lastChance", crate::cdp::Js::Bool(last))]).await.map_err(|e| (-32000, e))?;
+    Ok(empty())
+}
+
+pub(super) async fn sw_unregister(session: &mut Session, params: &Value) -> R {
+    let page = target_id(session)?;
+    let scope = params["scopeURL"].as_str().ok_or_else(|| missing("scopeURL"))?.to_string();
+    let id = super::sw_registration_id(&scope);
+    let removed = session.engine.lock().await.sw_remove(page, &scope);
+    if removed {
+        session.emit_event("ServiceWorker.workerRegistrationUpdated", json!({"registrations": [{"registrationId": id, "scopeURL": scope, "isDeleted": true}]}));
+    }
+    Ok(empty())
+}
+
+/// `ServiceWorker.stopWorker` / `stopAllWorkers`: the worker's world is dropped; it starts again when needed.
+pub(super) async fn sw_stop(session: &mut Session, params: &Value, all: bool) -> R {
+    let page = target_id(session)?;
+    if all {
+        let n = session.engine.lock().await.sw_list(page).len();
+        for i in 0..n {
+            session.engine.lock().await.sw_stop(i);
+        }
+    } else {
+        let (_, idx) = sw_target(session, params).await?;
+        session.engine.lock().await.sw_stop(idx);
+    }
+    sw_announce(session).await;
+    Ok(empty())
+}
+
 /// `Network.setBypassServiceWorker`: this page's requests skip its service worker.
 pub(super) async fn network_set_bypass_service_worker(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
@@ -492,11 +583,6 @@ pub(super) fn tracing_end(session: &mut Session) -> R {
     Ok(empty())
 }
 
-pub(super) fn debugger_set_breakpoint_by_url(params: &Value) -> R {
-    let line = params["lineNumber"].as_i64().unwrap_or(0);
-    let url = params["url"].as_str().unwrap_or("");
-    Ok(json!({"breakpointId": format!("1:{line}:0:{url}"), "locations": []}))
-}
 
 pub(super) fn debugger_set_instrumentation_breakpoint(params: &Value) -> R {
     Ok(json!({"breakpointId": format!("wf-instr:{}", params["instrumentation"].as_str().unwrap_or(""))}))

@@ -17,7 +17,7 @@ mod debug;
 mod live;
 pub(crate) use live::LiveNote;
 mod sw;
-pub(crate) use sw::SwReg;
+pub(crate) use sw::{registration_id as sw_registration_id, SwReg};
 mod profile;
 mod builtins;
 mod dom_ops;
@@ -468,11 +468,13 @@ pub(super) fn evaluate(
     let mut it = Interp::new(engine, env);
     it.begin_call(opts);
     let scope = it.global.clone();
+    // a debugger client asked for positions: this script's statements carry its tag and their lines
+    let tag = std::mem::take(&mut it.w().dbg.script_tag);
     let outcome = (|| -> eval::R {
-        let v = match parse::parse_expression(source) {
+        let v = match parse::with_tag(tag, || parse::parse_expression(source)) {
             Ok(expr) => it.eval(&expr, &scope)?,
             Err(_) => {
-                let program = parse::parse_program(source)
+                let program = parse::with_tag(tag, || parse::parse_program(source))
                     .map_err(|e| Ctl::Unsupported(format!("cannot parse script: {e}")))?;
                 it.run_script(&program, &scope)?
             }
@@ -1105,13 +1107,14 @@ fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
 }
 
 /// Run a document's scripts in the page's world, then fire `DOMContentLoaded` and `load` at its listeners.
-pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[String]) -> (Vec<ScriptOutcome>, Effects) {
+pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[String], tags: &[u32]) -> (Vec<ScriptOutcome>, Effects) {
     let page = env.page;
     let mut it = Interp::new(engine, env);
     let scope = it.global.clone();
     let mut out = Vec::new();
-    for src in scripts {
-        let program = match parse::parse_program(src) {
+    for (n, src) in scripts.iter().enumerate() {
+        let tag = tags.get(n).copied().unwrap_or(0);
+        let program = match parse::with_tag(tag, || parse::parse_program(src)) {
             Ok(p) => p,
             Err(_) => {
                 out.push(ScriptOutcome::Unparsed);
@@ -1337,6 +1340,14 @@ pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &st
 }
 
 /// `Debugger.enable` / `disable` / `pause` / `setSkipAllPauses` on a page's interpreter.
+pub(in crate::cdp) fn debug_sync(engine: &mut Engine, env: Env, breakpoints: Vec<(String, u32, u32)>, off: bool, tag: u32) {
+    let mut it = Interp::new(engine, env);
+    let cfg = &mut it.w().dbg;
+    cfg.breakpoints = breakpoints;
+    cfg.breakpoints_off = off;
+    cfg.script_tag = tag;
+}
+
 pub(in crate::cdp) fn debug_control(engine: &mut Engine, env: Env, op: &str, flag: bool) {
     let mut it = Interp::new(engine, env);
     let cfg = &mut it.w().dbg;
@@ -1351,6 +1362,17 @@ pub(in crate::cdp) fn debug_control(engine: &mut Engine, env: Env, op: &str, fla
         "skip" => cfg.skip_all = flag,
         "pause" => cfg.pause_requested = flag,
         _ => {}
+    }
+}
+
+/// Dispatch a worker event from the `ServiceWorker` domain (`push`, `sync`, `periodicsync`) in registration `idx`, on page `env.page`.
+pub(in crate::cdp) fn sw_event(engine: &mut Engine, env: Env, idx: usize, kind: &str, fields: Vec<(&str, Js)>) -> Result<(), String> {
+    let mut it = Interp::new(engine, env);
+    let fields: Vec<(&str, V)> = fields.into_iter().map(|(k, j)| (k, from_js(&j, &[], &mut Vec::new()))).collect();
+    match it.sw_dispatch_event(idx, kind, fields) {
+        Ok(()) => Ok(()),
+        Err(Ctl::Throw(e)) => Err(it.to_str(&e).unwrap_or_else(|_| "the worker's event handler threw".to_string())),
+        Err(_) => Err("the worker could not run the event".to_string()),
     }
 }
 

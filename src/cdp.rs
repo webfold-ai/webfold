@@ -58,7 +58,7 @@ mod login;
 mod network;
 mod page;
 mod pw;
-pub(crate) use pw::{SwReg, LiveNote, DomEv, input_file_payloads, set_input_files_from_paths, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
+pub(crate) use pw::{sw_registration_id, SwReg, LiveNote, DomEv, input_file_payloads, set_input_files_from_paths, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
 pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq, SubresourceCache};
 pub(crate) use pw::{call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch, same_document_traversal, run_page_script, WorldBox};
 mod runtime;
@@ -158,7 +158,9 @@ async fn accept_loop(
 ) {
     // One default context for every connection, as in Chrome; persisted when there is a profile.
     if let Some(p) = &profile {
-        engine.lock().await.seed_local_storage(p.local_storage());
+        let mut e = engine.lock().await;
+        e.seed_local_storage(p.local_storage());
+        e.seed_service_workers(p.service_workers());
     }
     let shared = session::SharedDefault::new(profile);
     // The id in `/devtools/browser/<id>`, stable for the life of the server.

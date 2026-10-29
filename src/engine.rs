@@ -69,6 +69,8 @@ pub struct Engine {
     sw_regs: Vec<crate::cdp::SwReg>,
     /// Pages whose requests skip their service worker (`Network.setBypassServiceWorker`).
     sw_bypass: std::collections::HashSet<u64>,
+    /// A registration was added or removed since the `ServiceWorker` domain last looked.
+    sw_dirty: bool,
     /// Set on the engine a CDP server owns: pages hand their scripts and callbacks to the server's interpreter.
     defer: bool,
     /// Child pages created for `<iframe>`s whose documents have not been loaded yet: `(child, parent, iframe element)`.
@@ -98,6 +100,7 @@ impl Engine {
             pause_hub: None,
             sw_regs: Vec::new(),
             sw_bypass: std::collections::HashSet::new(),
+            sw_dirty: false,
             defer: false,
             frame_requests: Vec::new(),
             inbox: Vec::new(),
@@ -440,19 +443,29 @@ impl Engine {
 
     /// The script texts a document runs, in document order. An external script is fetched through the connection's
     /// network context (and its cache) when the connection lent one; without one, or under an enforced Content-Security-
-    /// Policy (which this engine cannot yet check against a URL), external scripts are not run.
+    /// Policy that refuses them, external scripts are not run.
     fn document_script_texts(&mut self, page_id: u64, url: &str, items: Vec<ScriptItem>, enforce: bool) -> Vec<String> {
         let mut texts = Vec::new();
         for item in items {
             match item {
                 ScriptItem::Inline(text) => texts.push(text),
-                ScriptItem::External(src) => {
-                    if enforce || self.net.is_none() {
+                ScriptItem::External(src, nonce) => {
+                    if self.net.is_none() {
                         continue;
                     }
                     let Some(target) = url::Url::parse(url).ok().and_then(|base| base.join(&src).ok()) else { continue };
                     if !matches!(target.scheme(), "http" | "https") {
                         continue;
+                    }
+                    // the page's Content-Security-Policy decides whether this script may load at all
+                    if enforce {
+                        let refused = self.pages.get(&page_id).and_then(|p| crate::csp::check_external(&p.csp, target.as_str(), url, nonce.as_deref()));
+                        if let Some(v) = refused {
+                            if let Some(p) = self.pages.get_mut(&page_id) {
+                                p.csp_violations.push(v);
+                            }
+                            continue;
+                        }
                     }
                     let req = crate::cdp::SubReq {
                         url: target.to_string(),
@@ -538,11 +551,11 @@ impl Engine {
             let enforce = !page.bypass_csp && !page.csp.is_empty();
             let policies = page.csp.clone();
             let mut refused = Vec::new();
-            let items = scan_scripts_gated(&html, &mut |kind, nonce| {
+            let items = scan_scripts_gated(&html, &mut |kind, nonce, body| {
                 if !enforce {
                     return true;
                 }
-                match crate::csp::check_inline(&policies, kind, nonce) {
+                match crate::csp::check_inline(&policies, kind, &crate::csp::Inline { nonce, body }) {
                     Some(v) => {
                         refused.push(v);
                         false
@@ -3551,7 +3564,7 @@ pub fn document_scripts(html: &str) -> Vec<String> {
 }
 
 fn extract_scripts(html: &str) -> Vec<String> {
-    extract_scripts_gated(html, &mut |_, _| true)
+    extract_scripts_gated(html, &mut |_, _, _| true)
 }
 
 /// The value of attribute `name` in the text of a start tag (`script nonce="x"`).
@@ -3580,7 +3593,7 @@ fn tag_attr(tag: &str, name: &str) -> Option<String> {
 /// a classic external `<script>`.
 enum ScriptItem {
     Inline(String),
-    External(String),
+    External(String, Option<String>),
 }
 
 /// Whether a `<script type>` is a classic script (no `type`, or a JavaScript MIME type).
@@ -3598,17 +3611,17 @@ fn classic_script_type(ty: Option<&str>) -> bool {
 }
 
 /// Inline script bodies of a document, as [`scan_scripts_gated`] keeps them, without external scripts.
-fn extract_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>) -> bool) -> Vec<String> {
+fn extract_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool) -> Vec<String> {
     scan_scripts_gated(html, allow)
         .into_iter()
         .filter_map(|item| match item {
             ScriptItem::Inline(text) => Some(text),
-            ScriptItem::External(_) => None,
+            ScriptItem::External(..) => None,
         })
         .collect()
 }
 
-fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>) -> bool) -> Vec<ScriptItem> {
+fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool) -> Vec<ScriptItem> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();
     let n = b.len();
@@ -3648,11 +3661,11 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
                         Some(src) => {
                             let nomodule = tag_text.to_ascii_lowercase().contains("nomodule");
                             if classic_script_type(tag_attr(&tag_text, "type").as_deref()) && !nomodule {
-                                scripts.push(ScriptItem::External(src.trim().to_string()));
+                                scripts.push(ScriptItem::External(src.trim().to_string(), nonce.clone()));
                             }
                         }
                         None => {
-                            if !content.is_empty() && allow(crate::csp::Kind::Element, nonce.as_deref()) {
+                            if !content.is_empty() && allow(crate::csp::Kind::Element, nonce.as_deref(), content) {
                                 scripts.push(ScriptItem::Inline(content.to_string()));
                             }
                         }
@@ -3673,7 +3686,7 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
                                 let handler =
                                     std::str::from_utf8(&after_eq[val_start..val_start + val_end])
                                         .unwrap_or("");
-                                if !handler.is_empty() && allow(crate::csp::Kind::Attribute, None) {
+                                if !handler.is_empty() && allow(crate::csp::Kind::Attribute, None, handler) {
                                     scripts.push(ScriptItem::Inline(handler.to_string()));
                                 }
                             }

@@ -294,12 +294,18 @@ impl Interp<'_> {
         }
         self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
         let (code, failed) = match src.as_deref().filter(|s| !s.trim().is_empty()) {
-            Some(s) => match self.fetch_script_text(s) {
-                Some(code) => (code, false),
-                None => (String::new(), true),
-            },
+            Some(s) => {
+                let target = crate::cdp::input::resolve_url(&self.env.url, s);
+                if !self.engine.csp_allows_external_script(self.env.page, &target, nonce.as_deref()) {
+                    return;
+                }
+                match self.fetch_script_text(s) {
+                    Some(code) => (code, false),
+                    None => (String::new(), true),
+                }
+            }
             None => {
-                if !self.engine.csp_allows_inline_script(self.env.page, nonce.as_deref()) {
+                if !self.engine.csp_allows_inline_script(self.env.page, nonce.as_deref(), &text) {
                     return;
                 }
                 (text, false)

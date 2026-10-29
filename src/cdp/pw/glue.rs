@@ -919,16 +919,19 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
         return;
     }
     let scripts = session.engine.lock().await.take_pending_scripts(id);
+    let mut tags: Vec<u32> = Vec::new();
     if session.enabled_domains.has(&"Debugger".to_string()) {
         let url = session_url(session, id).await;
         for s in &scripts {
-            super::super::debugger::script_seen(session, id, s, Some(&url), super::script_parses(s));
+            let sid = super::super::debugger::script_seen(session, id, s, Some(&url), super::script_parses(s));
+            tags.push(sid as u32);
         }
+        super::super::debugger::sync_breakpoints(session, id, 0).await;
     }
     let env = build_env(session, id).await;
     let (outcomes, fx) = {
         let mut engine = session.engine.lock().await;
-        super::run_scripts(&mut engine, env, &scripts)
+        super::run_scripts(&mut engine, env, &scripts, &tags)
     };
     {
         let mut engine = session.engine.lock().await;
@@ -1145,6 +1148,24 @@ pub(in crate::cdp) async fn debug_control(session: &mut Session, id: u64, op: &s
     let env = build_env(session, id).await;
     let mut engine = session.engine.lock().await;
     super::debug_control(&mut engine, env, op, flag);
+}
+
+/// A `ServiceWorker`-domain event for registration `idx` (see `pw::sw_event`).
+pub(in crate::cdp) async fn sw_event(session: &mut Session, id: u64, idx: usize, kind: &str, fields: Vec<(&str, Js)>) -> Result<(), String> {
+    let env = build_env(session, id).await;
+    let r = {
+        let mut engine = session.engine.lock().await;
+        super::sw_event(&mut engine, env, idx, kind, fields)
+    };
+    flush_page_events(session, id).await;
+    r
+}
+
+/// Hand the interpreter the breakpoints that apply to page `id`'s scripts, and the tag the next evaluation is positioned with.
+pub(in crate::cdp) async fn debug_sync(session: &mut Session, id: u64, breakpoints: Vec<(String, u32, u32)>, off: bool, tag: u32) {
+    let env = build_env(session, id).await;
+    let mut engine = session.engine.lock().await;
+    super::debug_sync(&mut engine, env, breakpoints, off, tag);
 }
 
 /// `Profiler.start` (`true`) / `Profiler.stop` (`false`) on page `id`.

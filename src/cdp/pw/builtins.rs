@@ -389,6 +389,14 @@ pub(super) const METHODS: &[&str] = &[
     "getRegistrations",
     "unregister",
     "startMessages",
+    "subscribe",
+    "getSubscription",
+    "permissionState",
+    "unsubscribe",
+    "getTags",
+    "showNotification",
+    "getNotifications",
+    "postMessage",
     "stopPropagation",
     "stopImmediatePropagation",
     "composedPath",
@@ -1286,6 +1294,12 @@ impl Interp<'_> {
                     K::Plain if this.own("%swc").is_some() => self.swc_method(this, name, args),
                     K::Plain if this.own("%swreg").is_some() => self.swreg_method(this, name),
                     K::Plain if this.own("%clients").is_some() => self.clients_method(name),
+                    K::Plain if this.own("%swclient").is_some() => self.swclient_method(name, args),
+                    K::Plain if this.own("%pushmgr").is_some() || this.own("%syncmgr").is_some() || this.own("%pushsub").is_some() => self.sw_manager_method(this, name, args),
+                    K::Plain if this.own("%sw").is_some() && name == "postMessage" => {
+                        self.sw_post_message(arg(args, 0))?;
+                        Ok(Some(V::Undef))
+                    }
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
                     K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {

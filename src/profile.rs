@@ -28,6 +28,7 @@ use std::sync::Mutex;
 
 const FILE: &str = "cookies.json";
 const LOCK: &str = ".lock";
+const WORKERS: &str = "serviceworkers.json";
 const VERSION: u64 = 1;
 
 /// An open profile. Holds the profile lock for as long as it lives.
@@ -37,6 +38,8 @@ pub struct Profile {
     seed: Option<Vec<u8>>,
     /// The cookies and storage as last loaded or stored; storing an equal set writes nothing.
     current: Mutex<(Vec<Value>, LocalStorageSnapshot)>,
+    /// The service worker registrations of the default context, `(scope, script)`.
+    workers: Mutex<Vec<(String, String)>>,
 }
 
 impl Profile {
@@ -68,10 +71,37 @@ impl Profile {
             _lock: lock,
             seed,
             current: Mutex::new((Vec::new(), LocalStorageSnapshot::new())),
+            workers: Mutex::new(Vec::new()),
         };
+        if let Ok(text) = fs::read_to_string(dir.join(WORKERS)) {
+            if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&text) {
+                let list = items
+                    .iter()
+                    .filter_map(|i| Some((i["scope"].as_str()?.to_string(), i["script"].as_str()?.to_string())))
+                    .collect();
+                *profile.workers.lock().map_err(|_| "profile state poisoned")? = list;
+            }
+        }
         let loaded = profile.read()?;
         *profile.current.lock().map_err(|_| "profile state poisoned")? = loaded;
         Ok(profile)
+    }
+
+    /// The service worker registrations kept for the default context.
+    pub fn service_workers(&self) -> Vec<(String, String)> {
+        self.workers.lock().map(|w| w.clone()).unwrap_or_default()
+    }
+
+    /// Replace the stored registrations. Writes only when they changed.
+    pub fn store_service_workers(&self, list: Vec<(String, String)>) -> Result<(), String> {
+        let mut current = self.workers.lock().map_err(|_| "profile state poisoned")?;
+        if *current == list {
+            return Ok(());
+        }
+        let body = Value::Array(list.iter().map(|(scope, script)| json!({"scope": scope, "script": script})).collect()).to_string();
+        write_atomically(&self.dir.join(WORKERS), body.as_bytes())?;
+        *current = list;
+        Ok(())
     }
 
     /// The stored cookies that have not expired.

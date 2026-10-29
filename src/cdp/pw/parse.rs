@@ -4,7 +4,22 @@ use super::lex::{tokenize, Tok, Token};
 use super::value::*;
 use std::rc::Rc;
 
+thread_local! {
+    /// The tag statements are positioned with (see [`Stmt::At`]); `0` means they are not.
+    static TAG: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Parse with statements carrying their `(tag, line)`.
+pub(super) fn with_tag<T>(tag: u32, f: impl FnOnce() -> T) -> T {
+    let before = TAG.with(|t| t.replace(tag));
+    let out = f();
+    TAG.with(|t| t.set(before));
+    out
+}
+
 pub(super) struct Parser {
+    /// Character offsets at which each line starts; empty unless statements are positioned.
+    line_starts: Vec<usize>,
     toks: Vec<Token>,
     /// The source characters the tokens' offsets index into.
     src: Vec<char>,
@@ -62,9 +77,16 @@ const ASSIGN_OPS: &[&str] = &[
 
 impl Parser {
     fn new(src: &str) -> P<Self> {
+        let chars: Vec<char> = src.chars().collect();
+        let line_starts = if TAG.with(|t| t.get()) != 0 {
+            std::iter::once(0).chain(chars.iter().enumerate().filter(|(_, c)| **c == '\n').map(|(i, _)| i + 1)).collect()
+        } else {
+            Vec::new()
+        };
         Ok(Parser {
+            line_starts,
             toks: tokenize(src)?,
-            src: src.chars().collect(),
+            src: chars,
             pos: 0,
             depth: 0,
         })
@@ -208,9 +230,17 @@ impl Parser {
 
     fn statement(&mut self) -> P<Stmt> {
         self.enter()?;
+        let start = self.toks.get(self.pos).map_or(0, |t| t.start);
         let r = self.statement_inner();
         self.leave();
-        r
+        let tag = TAG.with(|t| t.get());
+        match r {
+            Ok(s) if tag != 0 && !matches!(s, Stmt::Block(_) | Stmt::Empty) => {
+                let line = self.line_starts.partition_point(|&l| l <= start).saturating_sub(1) as u32;
+                Ok(Stmt::At(tag, line, Box::new(s)))
+            }
+            r => r,
+        }
     }
 
     fn statement_inner(&mut self) -> P<Stmt> {

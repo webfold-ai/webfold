@@ -81,6 +81,10 @@ pub(super) struct Interp<'a> {
     pub scope_stack: Vec<ScopeRef>,
     /// A debugger client is attached: statements are checked for pauses.
     pub dbg_active: bool,
+    /// Where the running statement is: `(script tag, line)`.
+    pub cur_pos: (u32, u32),
+    /// `cur_pos` of each caller at the time of its call, outermost first.
+    pub call_pos: Vec<(u32, u32)>,
     /// Labels written on the loop statement about to run (`outer: for (...)`).
     pending_labels: Vec<Rc<str>>,
     /// A CPU profile is running: the call stack is sampled as steps go by.
@@ -173,6 +177,8 @@ impl<'a> Interp<'a> {
             fn_stack: Vec::new(),
             scope_stack: Vec::new(),
             dbg_active,
+            cur_pos: (0, 0),
+            call_pos: Vec::new(),
             layout: None,
             scroll_request: None,
             selection_request: None,
@@ -317,7 +323,7 @@ impl<'a> Interp<'a> {
             }
         }
         for s in stmts {
-            if let Stmt::FuncDecl(n, def) = s {
+            if let Stmt::FuncDecl(n, def) = bare(s) {
                 let f = self.make_closure(def.clone(), scope);
                 scope.declare(n, f);
             }
@@ -333,6 +339,16 @@ impl<'a> Interp<'a> {
         };
         for s in init {
             self.exec(s, scope)?;
+        }
+        if let Stmt::At(tag, line, inner) = last {
+            self.at_hook(*tag, *line, scope)?;
+            return match &**inner {
+                Stmt::Expr(e) => self.eval(e, scope),
+                other => {
+                    self.exec(other, scope)?;
+                    Ok(V::Undef)
+                }
+            };
         }
         match last {
             Stmt::Expr(e) => self.eval(e, scope),
@@ -353,6 +369,10 @@ impl<'a> Interp<'a> {
 
     fn exec(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
         self.tick()?;
+        if let Stmt::At(tag, line, inner) = s {
+            self.at_hook(*tag, *line, scope)?;
+            return self.exec(inner, scope);
+        }
         if self.dbg_active {
             self.dbg_stmt(s, scope)?;
         }
@@ -540,7 +560,7 @@ impl<'a> Interp<'a> {
                 scope.declare(name, c);
                 Ok(())
             }
-            Stmt::FuncDecl(..) | Stmt::Empty | Stmt::Debugger => Ok(()),
+            Stmt::FuncDecl(..) | Stmt::Empty | Stmt::Debugger | Stmt::At(..) => Ok(()),
         }
     }
 
@@ -628,6 +648,8 @@ impl<'a> Interp<'a> {
         }
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();
+        self.call_pos.push(self.cur_pos);
+        let pos_mark = self.call_pos.len();
         let my_depth = self.depth;
         let mut r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
         // `Debugger.restartFrame` aimed at this call: run it again, pausing at its first statement
@@ -637,6 +659,11 @@ impl<'a> Interp<'a> {
             r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
         }
         self.scope_stack.truncate(scope_mark);
+        // back in the caller, at the statement that made the call
+        if let Some(p) = self.call_pos.get(pos_mark - 1).copied() {
+            self.cur_pos = p;
+        }
+        self.call_pos.truncate(pos_mark - 1);
         self.fn_stack.pop();
         self.depth -= 1;
         if self.dbg_active {
@@ -1476,6 +1503,14 @@ fn pat_names(p: &Pat, out: &mut Vec<Rc<str>>) {
     }
 }
 
+/// The statement under any position wrappers.
+pub(super) fn bare(s: &Stmt) -> &Stmt {
+    match s {
+        Stmt::At(_, _, inner) => bare(inner),
+        other => other,
+    }
+}
+
 /// Names `var` declares anywhere in `stmts`, not looking inside nested functions.
 fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
     for s in stmts {
@@ -1506,6 +1541,7 @@ fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
             }
             Stmt::Switch(_, cases) => cases.iter().for_each(|(_, b)| collect_vars(b, out)),
             Stmt::Block(b) => collect_vars(b, out),
+            Stmt::At(_, _, b) => collect_vars(std::slice::from_ref(b), out),
             _ => {}
         }
     }

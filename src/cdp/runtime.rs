@@ -29,7 +29,9 @@ pub(super) async fn runtime_evaluate(
     // The interpreter first: it evaluates ordinary page JavaScript (operators, closures, builtins, DOM property chains) and
     // returns proper RemoteObjects. The engine's lifter below is the fallback for the forms the interpreter lacks.
     if session.enabled_domains.has(&"Debugger".to_string()) {
-        debugger::script_seen(session, id, expr, None, pw::script_parses(expr));
+        let sid = debugger::script_seen(session, id, expr, None, pw::script_parses(expr));
+        // the script's statements get their lines, and the breakpoints set so far apply to it
+        debugger::sync_breakpoints(session, id, sid as u32).await;
     }
     if let Some(r) = pw::glue::evaluate_native(session, id, expr, &params).await {
         return r;

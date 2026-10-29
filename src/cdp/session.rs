@@ -313,6 +313,12 @@ impl Session {
     pub(super) async fn push_shared(&mut self) {
         let Some(shared) = self.shared.clone() else { return };
         if let Some(profile) = &shared.profile {
+            let workers = self.engine.lock().await.service_worker_snapshot();
+            if workers != profile.service_workers() {
+                if let Err(e) = profile.store_service_workers(workers) {
+                    eprintln!("profile: {e}");
+                }
+            }
             let storage = self.engine.lock().await.local_storage_snapshot();
             if storage != profile.local_storage() {
                 if let Err(e) = profile.store_local_storage(storage) {
