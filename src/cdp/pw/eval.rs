@@ -628,7 +628,14 @@ impl<'a> Interp<'a> {
         }
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();
-        let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
+        let my_depth = self.depth;
+        let mut r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
+        // `Debugger.restartFrame` aimed at this call: run it again, pausing at its first statement
+        while matches!(&r, Err(Ctl::Unsupported(m)) if *m == format!("\u{3}restart:{my_depth}")) {
+            self.scope_stack.truncate(scope_mark);
+            self.w().dbg.step = Some((super::debug::StepKind::Into, 0));
+            r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
+        }
         self.scope_stack.truncate(scope_mark);
         self.fn_stack.pop();
         self.depth -= 1;

@@ -65,6 +65,10 @@ pub struct Engine {
     net: Option<crate::cdp::NetCtx>,
     /// The connection running page script: a paused page listens on it for the debugger client.
     pause_hub: Option<std::sync::Arc<crate::cdp::Hub>>,
+    /// Service worker registrations, per browser context.
+    sw_regs: Vec<crate::cdp::SwReg>,
+    /// Pages whose requests skip their service worker (`Network.setBypassServiceWorker`).
+    sw_bypass: std::collections::HashSet<u64>,
     /// Set on the engine a CDP server owns: pages hand their scripts and callbacks to the server's interpreter.
     defer: bool,
     /// Child pages created for `<iframe>`s whose documents have not been loaded yet: `(child, parent, iframe element)`.
@@ -92,6 +96,8 @@ impl Engine {
             origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
             net: None,
             pause_hub: None,
+            sw_regs: Vec::new(),
+            sw_bypass: std::collections::HashSet::new(),
             defer: false,
             frame_requests: Vec::new(),
             inbox: Vec::new(),

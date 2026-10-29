@@ -354,6 +354,12 @@ impl Interp<'_> {
     /// Perform `req` for `subject`, holding it for the client where its `Fetch` patterns ask: before it goes out, once its
     /// response is in, or at an authentication challenge. `None` when it is held; the client's answer settles `subject`.
     pub(super) fn net_run(&mut self, req: crate::cdp::SubReq, subject: &V, is_xhr: bool, skip_request_stage: bool) -> Option<Result<crate::cdp::Fetched, String>> {
+        // a controlling service worker may answer the request itself
+        if !skip_request_stage {
+            if let Some(f) = self.sw_intercept(&req) {
+                return Some(Ok(f));
+            }
+        }
         if !skip_request_stage && self.engine.net_intercepts(&req) {
             let token = self.w().id();
             self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: None, auth: false, script: false });

@@ -214,3 +214,13 @@ async fn a_debugger_statement_pauses_the_script_until_the_client_resumes_it() {
     assert_eq!(evaluated["result"]["result"]["value"], 40);
     assert!(seen.iter().any(|m| m["method"] == "Debugger.resumed"));
 }
+
+#[tokio::test]
+async fn registering_an_unreachable_service_worker_rejects_and_leaves_the_page_uncontrolled() {
+    let mut s = page_with("<html><body></body></html>").await;
+    // registering a worker whose script cannot be fetched rejects, and the page stays uncontrolled
+    let r = call(&mut s, "Runtime.evaluate", json!({"expression": "navigator.serviceWorker.register('http://127.0.0.1:1/sw.js').then(function(){return 'ok'}, function(e){return 'rejected'})", "awaitPromise": true, "returnByValue": true})).await;
+    assert_eq!(r["result"]["value"], "rejected");
+    let ready = call(&mut s, "Runtime.evaluate", json!({"expression": "navigator.serviceWorker.controller === null", "returnByValue": true})).await;
+    assert_eq!(ready["result"]["value"], true);
+}

@@ -33,6 +33,8 @@ pub(super) struct DbgCfg {
 enum After {
     Resume,
     Stay,
+    /// Run the function at this call depth again from its first statement.
+    Restart(usize),
 }
 
 /// One frame of a pause: the function's name, the scope it runs in, its `this`.
@@ -167,13 +169,17 @@ impl Interp<'_> {
         }
         hub.send(&json!({"method": "Debugger.paused", "params": {"callFrames": call_frames, "reason": reason, "hitBreakpoints": []}, "sessionId": session}));
         let started = std::time::Instant::now();
+        let mut restart = None;
         loop {
             match hub.hear() {
-                Heard::Message(text) => {
-                    if let After::Resume = self.dbg_command(&hub, &text, &frames, seq, &session) {
+                Heard::Message(text) => match self.dbg_command(&hub, &text, &frames, seq, &session) {
+                    After::Resume => break,
+                    After::Restart(depth) => {
+                        restart = Some(depth);
                         break;
                     }
-                }
+                    After::Stay => {}
+                },
                 Heard::Closed => break,
                 Heard::Nothing => {
                     if started.elapsed() > PAUSE_LIMIT {
@@ -184,7 +190,11 @@ impl Interp<'_> {
             }
         }
         hub.send(&json!({"method": "Debugger.resumed", "params": {}, "sessionId": session}));
-        Ok(())
+        match restart {
+            // unwinds to the call at that depth, which starts over and pauses at its first statement
+            Some(depth) => Err(Ctl::Unsupported(format!("\u{3}restart:{depth}"))),
+            None => Ok(()),
+        }
     }
 
     /// One command heard while paused.
@@ -230,10 +240,18 @@ impl Interp<'_> {
                 reply(json!({}));
                 After::Stay
             }
-            // a running frame cannot be started again from its first statement in this interpreter
             "Debugger.restartFrame" => {
-                fail("restartFrame is not supported");
-                After::Stay
+                let Some(i) = frame_of(params) else {
+                    fail("Invalid call frame");
+                    return After::Stay;
+                };
+                // the innermost frame is at the current depth, each one out is one shallower; the global frame cannot restart
+                if frames.len() > 1 && i + 1 == frames.len() && self.fn_stack.is_empty() {
+                    fail("Cannot restart the global frame");
+                    return After::Stay;
+                }
+                reply(json!({"callFrames": []}));
+                After::Restart(depth.saturating_sub(i))
             }
             "Debugger.evaluateOnCallFrame" => {
                 let Some(i) = frame_of(params) else {

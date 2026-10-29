@@ -1065,6 +1065,64 @@ impl Engine {
         }
     }
 
+    fn sw_partition(&self, page_id: u64) -> String {
+        self.pages.get(&page_id).map(|p| p.partition.clone()).unwrap_or_default()
+    }
+
+    /// The registration whose scope holds `url`, for the page's browser context: `(scope, script, page is controlled)`.
+    pub(crate) fn sw_info(&self, page_id: u64, url: &str) -> Option<(String, String, bool)> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs
+            .iter()
+            .filter(|r| r.partition == part && r.active && url.starts_with(&r.scope))
+            .max_by_key(|r| r.scope.len())
+            .map(|r| (r.scope.clone(), r.script.clone(), !r.pending.contains(&page_id)))
+    }
+
+    /// A worker registered by `page_id`: it replaces an earlier registration of the same scope.
+    pub(crate) fn sw_install(&mut self, mut reg: crate::cdp::SwReg, page_id: u64) {
+        reg.partition = self.sw_partition(page_id);
+        self.sw_regs.retain(|r| !(r.partition == reg.partition && r.scope == reg.scope));
+        self.sw_regs.push(reg);
+    }
+
+    pub(crate) fn sw_remove(&mut self, page_id: u64, scope: &str) -> bool {
+        let part = self.sw_partition(page_id);
+        let before = self.sw_regs.len();
+        self.sw_regs.retain(|r| !(r.partition == part && r.scope == scope));
+        self.sw_regs.len() != before
+    }
+
+    pub(crate) fn sw_bypassed(&self, page_id: u64) -> bool {
+        self.sw_bypass.contains(&page_id)
+    }
+
+    pub(crate) fn set_sw_bypass(&mut self, page_id: u64, on: bool) {
+        if on {
+            self.sw_bypass.insert(page_id);
+        } else {
+            self.sw_bypass.remove(&page_id);
+        }
+    }
+
+    /// The registration (by index) whose worker answers requests of a controlled page.
+    pub(crate) fn sw_controlling(&self, page_id: u64, page_url: &str, request_url: &str) -> Option<usize> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs
+            .iter()
+            .position(|r| r.partition == part && r.active && page_url.starts_with(&r.scope) && !r.pending.contains(&page_id) && request_url != r.script)
+    }
+
+    pub(crate) fn sw_take_world(&mut self, idx: usize) -> Option<crate::cdp::WorldBox> {
+        self.sw_regs.get_mut(idx)?.world.take()
+    }
+
+    pub(crate) fn sw_put_world(&mut self, idx: usize, world: crate::cdp::WorldBox) {
+        if let Some(r) = self.sw_regs.get_mut(idx) {
+            r.world = Some(world);
+        }
+    }
+
     /// What the page's open `WebSocket`s and `EventSource`s did since the last call.
     pub(crate) fn take_live_notes(&mut self, page_id: u64) -> Vec<crate::cdp::LiveNote> {
         self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_live_notes()).unwrap_or_default()

@@ -169,6 +169,7 @@ pub(super) const IMPLEMENTED: &[&str] = &[
     "Debugger.stepInto",
     "Debugger.stepOut",
     "Debugger.continueToLocation",
+    "Network.setBypassServiceWorker",
     "Audits.enable",
     "Audits.disable",
     "Emulation.setFocusEmulationEnabled",
@@ -236,7 +237,6 @@ pub(super) const NOOP: &[&str] = &[
     // setup and input methods acknowledged without effect
     "Page.stopLoading",
     "Network.clearBrowserCache",
-    "Network.setBypassServiceWorker",
     "Security.setIgnoreCertificateErrors",
     "Security.setOverrideCertificateErrors",
     "Console.clearMessages",

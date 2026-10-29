@@ -300,6 +300,7 @@ impl Interp<'_> {
             "eval" => self.indirect_eval(&arg(args, 0))?,
             "now" => V::Num(0.0),
             "focus" | "blur" => V::Undef,
+            "skipWaiting" => self.promise_resolved(V::Undef),
             "scrollTo" | "scrollBy" | "scroll" => {
                 // `(x, y)` or `{left, top}`
                 let a0 = arg(args, 0);

@@ -802,6 +802,8 @@ impl Interp<'_> {
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
             "clipboard" => self.clipboard_object(),
+            "serviceWorker" => self.sw_container(),
+            "clients" => self.sw_clients(),
             "permissions" => self.window_singleton("%permissions", || V::object(vec![("%perm", V::Bool(true))])),
             "language" => V::str("en-US"),
             "languages" => V::array(vec![V::str("en-US"), V::str("en")]),
@@ -858,6 +860,7 @@ impl Interp<'_> {
             | "addEventListener"
             | "removeEventListener"
             | "dispatchEvent"
+            | "skipWaiting"
             | "scrollTo"
             | "scrollBy"
             | "scroll"

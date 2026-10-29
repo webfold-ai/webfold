@@ -380,6 +380,15 @@ pub(super) const METHODS: &[&str] = &[
     "getAll",
     "append",
     "preventDefault",
+    "waitUntil",
+    "respondWith",
+    "skipWaiting",
+    "claim",
+    "matchAll",
+    "getRegistration",
+    "getRegistrations",
+    "unregister",
+    "startMessages",
     "stopPropagation",
     "stopImmediatePropagation",
     "composedPath",
@@ -1213,7 +1222,7 @@ impl Interp<'_> {
                         }
                         Ok(Some(V::Undef))
                     }
-                    K::Plain if this.own("%evt").is_some() && self.event_method(this, name).is_some() => {
+                    K::Plain if this.own("%evt").is_some() && self.event_method(this, name, args).is_some() => {
                         Ok(Some(V::Undef))
                     }
                     K::Plain if name.starts_with("%comb_") => self.combinator_step(this, name, args),
@@ -1274,6 +1283,9 @@ impl Interp<'_> {
                     K::Plain if this.own("%resp").is_some() => self.response_method(this, name),
                     K::Plain if this.own("%xhr").is_some() => self.xhr_method(this, name, args),
                     K::Plain if this.own("%ws").is_some() => self.live_method(this, name, args),
+                    K::Plain if this.own("%swc").is_some() => self.swc_method(this, name, args),
+                    K::Plain if this.own("%swreg").is_some() => self.swreg_method(this, name),
+                    K::Plain if this.own("%clients").is_some() => self.clients_method(name),
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
                     K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {

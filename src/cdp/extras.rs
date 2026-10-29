@@ -115,6 +115,14 @@ pub(super) async fn dom_set_attributes_as_text(session: &mut Session, params: &V
     Ok(empty())
 }
 
+/// `Network.setBypassServiceWorker`: this page's requests skip its service worker.
+pub(super) async fn network_set_bypass_service_worker(session: &mut Session, params: &Value) -> R {
+    let id = target_id(session)?;
+    let on = params["bypass"].as_bool().ok_or_else(|| missing("bypass"))?;
+    session.engine.lock().await.set_sw_bypass(id, on);
+    Ok(empty())
+}
+
 /// `Page.setBypassCSP`: the page's Content-Security-Policy is not enforced (for the documents loaded from now on).
 pub(super) async fn page_set_bypass_csp(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;

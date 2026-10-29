@@ -1,18 +1,23 @@
-//! Native handling of the in-page helper functions that unmodified Playwright and Puppeteer
-//! clients send through `Runtime.callFunctionOn`.
+//! The page's script engine: an in-tree interpreter that runs a page's scripts in a persistent world per page (and per
+//! service worker), and the native implementation of what those scripts and the clients' in-page helpers call.
 //!
-//! webfold's page engine is not V8, so it cannot run the injected-script bundles those clients
-//! install. Instead of pretending, this module interprets the *function the client sends*
-//! (a small JavaScript subset: arrow functions, destructuring, template strings, array and
-//! string methods, ...) against the engine's real document, and provides native
-//! implementations of the objects those functions call (`injected.querySelectorAll`,
-//! `injected.elementState`, `injected.fill`, ...). Anything outside that surface is an explicit
-//! `-32000` error from the caller, never a silent success.
+//! There is no V8 behind it. Page scripts (inline, external, added at run time), timers, microtasks, promises, events,
+//! `fetch`/`XMLHttpRequest`, `WebSocket`/`EventSource`, storage, dialogs, `MutationObserver`, constructed stylesheets,
+//! service workers and the rest of the DOM surface run here; so do the functions Playwright, Puppeteer, chromedp and the
+//! like send through `Runtime.callFunctionOn`, against the engine's real document and the native implementations of the
+//! objects they call (`injected.querySelectorAll`, `injected.elementState`, `injected.fill`, ...).
+//!
+//! The interpreter is synchronous. Work that has to wait — a connection's data, a request held for the client, a dialog,
+//! a debugger pause — is either handed to a thread and polled between tasks, parked until the client answers, or (for the
+//! debugger) waits on the connection's message hub from inside the interpreter. Anything outside the supported language
+//! surface is an explicit error (`Ctl::Unsupported`), never a silent success.
 
 pub(crate) use world::DomEv;
 mod debug;
 mod live;
 pub(crate) use live::LiveNote;
+mod sw;
+pub(crate) use sw::SwReg;
 mod profile;
 mod builtins;
 mod dom_ops;

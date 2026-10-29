@@ -673,8 +673,18 @@ impl Interp<'_> {
     }
 
     /// `preventDefault` and the other methods of an event object.
-    pub(super) fn event_method(&mut self, this: &V, name: &str) -> Option<V> {
+    pub(super) fn event_method(&mut self, this: &V, name: &str, args: &[V]) -> Option<V> {
         match name {
+            "waitUntil" => {
+                let mut wait = this.own("%wait").and_then(|a| a.array_items()).unwrap_or_default();
+                wait.push(args.first().cloned().unwrap_or(V::Undef));
+                this.set_own("%wait", V::array(wait));
+                Some(V::Undef)
+            }
+            "respondWith" => {
+                this.set_own("%respond", args.first().cloned().unwrap_or(V::Undef));
+                Some(V::Undef)
+            }
             "preventDefault" => {
                 if this.own("cancelable").is_some_and(|v| v.truthy()) {
                     this.set_own("defaultPrevented", V::Bool(true));

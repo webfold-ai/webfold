@@ -159,6 +159,7 @@ async fn dispatch_inner(
         "Performance.enable" => domains::performance_domain(session, true),
         "Performance.disable" => domains::performance_domain(session, false),
         "Performance.getMetrics" => domains::performance_get_metrics(session).await,
+        "Network.setBypassServiceWorker" => extras::network_set_bypass_service_worker(session, &params).await,
         "Page.setBypassCSP" => extras::page_set_bypass_csp(session, &params).await,
         "Audits.enable" => domains::audits_domain(session, true),
         "Audits.disable" => domains::audits_domain(session, false),
