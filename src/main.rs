@@ -56,7 +56,7 @@ Core extraction:
   scrape <url|file> [base] [--chunk n] [--json] [--action-budget n] [--timeout n]
   scrape <url> --recovery-json [--action-budget n] [--timeout n]
   scrape <url> --render [--recovery-json] [--wait-for text] [--wait-selector css]
-         [--browser path] [--screenshot] [--scroll-document] [--expand-disclosures css]
+         [--browser cdp-endpoint] [--screenshot] [--scroll-document] [--expand-disclosures css]
          [--document-selector css] [--include-link-labels] [--include-aria-hidden] [--include-form-text]
   md     <file> [base] [--chunk n] [--json]        raw HTML -> markdown (no fetch)
   crawl  <dir|url> [--min n] [--max n] [--chunk n] a site -> per-page content, chrome folded ONCE

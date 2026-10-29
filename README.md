@@ -103,8 +103,10 @@ cargo build --release
 WEBFOLD_EMBED_BASE_URL=http://127.0.0.1:8082/v1 ./target/release/webfold folder-search . "how are logs rotated" --semantic
 ```
 
-Native `--render` uses an installed Chromium executable and a fresh isolated
-session. Repeatable `--wait-for` and `--wait-selector` set content readiness.
+Native `--render` connects to a Chromium you run, over CDP (`WEBFOLD_BROWSER_CDP_URL`
+or `--browser <endpoint>`); webfold never launches a browser and does not need one for
+anything else ([docs/BROWSER.md](docs/BROWSER.md)). Each request gets a fresh isolated
+browser context. Repeatable `--wait-for` and `--wait-selector` set content readiness.
 `--scroll-document` and `--expand-disclosures` spend the same action budget as
 navigation; `--document-selector` selects observed article regions.
 `--include-link-labels` opts into public HTTP(S) link-button labels outside forms.

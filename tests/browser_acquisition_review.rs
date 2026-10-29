@@ -159,9 +159,10 @@ async fn real_external_modules_frames_css_and_literal_code() {
 }
 
 #[tokio::test]
-async fn production_private_authority_is_refused_before_browser_launch() {
+async fn production_private_authority_is_refused_before_the_browser_is_contacted() {
+    // An endpoint nothing listens on: if the browser were contacted first, the error would say so.
     let options = BrowserOptions {
-        executable: "/does-not-exist/browser".into(),
+        endpoint: Some("ws://127.0.0.1:1/devtools/browser/none".into()),
         ..Default::default()
     };
     for url in [
@@ -176,11 +177,28 @@ async fn production_private_authority_is_refused_before_browser_launch() {
     ] {
         let error = acquire(url, &options).await.unwrap_err();
         assert!(
-            !error.contains("Chromium launch"),
+            !error.contains("browser connect") && !error.contains("browser endpoint"),
             "authority must fail first: {url}: {error}"
         );
     }
 }
+
+#[tokio::test]
+async fn without_an_endpoint_the_browser_tier_is_unavailable_and_launches_nothing() {
+    let options = BrowserOptions {
+        endpoint: None,
+        ..Default::default()
+    };
+    // A public literal, so no DNS is involved: the failure must be the missing endpoint.
+    let error = acquire("http://93.184.216.34/", &options)
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("browser tier unavailable") && error.contains("WEBFOLD_BROWSER_CDP_URL"),
+        "{error}"
+    );
+}
+
 #[tokio::test]
 async fn private_redirect_and_subresource_do_not_escape_proxy() {
     let fixture = Fixture::start().await;

@@ -127,6 +127,22 @@ jobs:
       - name: Pillar 5 - Clippy Gate (Strict -D warnings)
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
+      # webfold does not launch a browser: the browser tests connect to a CDP endpoint. The runner's
+      # Chrome is started here, as a sidecar, the way an operator would run one.
+      - name: Start a CDP browser sidecar for the browser tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/cdp-profile"
+          nohup /opt/google/chrome/chrome --headless=new --disable-gpu \
+            --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 \
+            --user-data-dir="$RUNNER_TEMP/cdp-profile" about:blank \
+            >"$RUNNER_TEMP/cdp-chrome.log" 2>&1 &
+          for _ in $(seq 1 100); do
+            curl -fsS http://127.0.0.1:9222/json/version >/dev/null 2>&1 && break
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:9222/json/version
+          echo "WEBFOLD_BROWSER_CDP_URL=http://127.0.0.1:9222" >> "$GITHUB_ENV"
+
       - name: Pillar 1, 2 & 5 - Workspace Tests
         run: RUST_TEST_THREADS=1 cargo test --workspace --locked
 

@@ -1,0 +1,60 @@
+# The browser tier, locked down by construction.
+#
+# `browser` sits on an `internal` Docker network: that network has no gateway, so the browser has
+# no route to the internet or to the host. The only other thing on it is `webfold`, which also
+# sits on `egress`. So the browser's sole way out is webfold's validating proxy (public addresses
+# only, addresses pinned, byte and time bounds), and WebRTC/UDP or anything else that ignores a
+# proxy simply has nowhere to go. Nothing is published to the host.
+#
+#   WEBFOLD_BROWSER_IMAGE=<image built from github.com/kernel/kernel-images> \
+#     docker compose -f deploy/browser/compose.yaml run --rm webfold scrape https://example.com --render
+#
+# docs/BROWSER.md has the details and what has and has not been run.
+
+name: webfold-browser
+
+services:
+  browser:
+    image: ${WEBFOLD_BROWSER_IMAGE:?build the image from kernel-images (images/chromium-headful/build-docker.sh) and set WEBFOLD_BROWSER_IMAGE}
+    # NOT privileged. kernel-images' run-docker.sh passes --privileged, but its headless image also
+    # bundles Docker-in-Docker tooling (dockerd, containerd, runc), which is the likely reason;
+    # Chromium serving CDP needs none of it. Everything is dropped instead, and the container has
+    # no route out (below).
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 1024
+    shm_size: 2g
+    mem_limit: 8g
+    # If Chromium reports "No usable sandbox" under Docker's default seccomp profile, supply a
+    # profile that allows unprivileged user namespaces (security_opt: ["seccomp=<file>"]); do not
+    # reach for `privileged`.
+    networks:
+      - browser-net
+    # No `ports:` on purpose: CDP (9222) is reachable only from webfold, over browser-net.
+
+  webfold:
+    image: ${WEBFOLD_IMAGE:-webfold:latest}
+    profiles: ["run"]
+    entrypoint: ["webfold"]
+    environment:
+      WEBFOLD_BROWSER_CDP_URL: http://browser:9222
+      # The proxy listens on this container's address on the internal network, which is also the
+      # address the browser dials. The browser's own address is allowed as a client automatically.
+      WEBFOLD_BROWSER_PROXY_BIND: 10.89.0.2:8899
+      WEBFOLD_BROWSER_PROXY_ADVERTISE: 10.89.0.2:8899
+    networks:
+      browser-net:
+        ipv4_address: 10.89.0.2
+      egress: {}
+    depends_on:
+      - browser
+
+networks:
+  browser-net:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24
+  egress: {}

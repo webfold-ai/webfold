@@ -78,9 +78,10 @@ separate from URL acquisition.
 
 ## Explicit Chromium acquisition
 
-Native URL scraping also offers `--render`. An installed Chromium executable is
-required; `--browser` selects its path. Each request uses a fresh isolated profile
-and a validating upstream proxy. `--timeout` bounds the request; the browser
+Native URL scraping also offers `--render`. It needs a CDP endpoint of a Chromium that
+someone else runs (`WEBFOLD_BROWSER_CDP_URL` or `--browser <endpoint>`; webfold never
+launches one, see [BROWSER.md](BROWSER.md)). Each request uses a fresh isolated browser
+context whose only route out is a validating upstream proxy. `--timeout` bounds the request; the browser
 accepts positive deadlines up to 60 seconds. The default action budget remains 3.
 `--wait-for` is repeatable, and `--wait-selector` names a required DOM region.
 Readiness text is derived from computed-visible serialized content rather than
