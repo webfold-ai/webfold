@@ -101,9 +101,11 @@ most traffic out of it); a debugger pause holds its slot for up to 120 s; there 
   tests that launch Chromium (none is installed in the development sandbox). `cdp_dom` fails identically before the latest commit. Some
   are recorded exchanges that predate behaviour changed on this branch (for example `exceptionDetails` is no longer sent as null).
   Triaging them is the first QA task.
-* CI: every job on PR #113 and webfold-bench#27 fails within seconds of starting, before tests run. Three jobs on the bench PR
-  ("committed evidence reproduces", "warc_compare smoke", "dark-web absorption chain verification") were already red before this work; job logs
-  returned 404 so the cause is unknown.
+* CI: every job on PR #113 and webfold-bench#27 fails within seconds of starting, before tests run. This is a known baseline, not new:
+  `web-agents-marketing/docs/TRUST-PORTAL.md` (G8) records the Five-Pillar DoD and supply-chain jobs as failing on webfold `main` since 2026-10-10, with
+  the expected fix on the caretaker side (a `cargo-deny` / `cargo-audit` advisory-database update), and `GAP-RESOLUTION-PLAN-2026-10-12.md` records
+  `warc_compare smoke` and `dark-web absorption chain verification` failing on webfold-bench#19 before this work. The job logs return 404 from the
+  development sandbox, so none of this was re-diagnosed here.
 * Mistakes made on the way, kept so they are not repeated: worktree sub-agents started from an old commit and had to be reset; a disk
   allowance ran out mid-build (artefacts are now cleaned); `pkill -f` matched its own shell twice; a first Lexbench confirmation ran a
   stale binary copy (`full_webfold17`, since superseded by `full_webfold18`); several fixes were first verified against a harness bug rather
@@ -117,43 +119,79 @@ you can rerun: `tests/cdp-coverage/probe.py` and `platform_probe.py`. Debugging 
 trace=sendto,recvfrom` on the server plus a byte-level TCP tap, and `gdb -batch -ex 'thread apply all bt'` to show every thread parked
 (which pointed at a lost wakeup rather than a busy loop).
 
-## 9. Related repositories
+## 9. How the repositories fit, and what that asks of webfold
 
-### ptyktos-qa
+Read in full for this section: `ptyktos-qa` (README, `CLAIMS.md`, `src/agent/{invariant,rendered}.rs`, capture backends), `caretaker`
+(`docs/qa-checks.md`, `caretaker-verification/src/qa/ingest.rs`), `glossa` (README, `engine/locale_map.rs`) and `web-agents-marketing`
+(`PLATFORM-SURFACE-BROWSER-AGENT.md`, `FEATURE-SCOPE-INDEX.csv`, `TRUST-PORTAL.md`, `GAP-RESOLUTION-PLAN-2026-10-12.md`). Not read: ptyktos-qa's
+`gateway/`, `fraud/`, `flags/` modules and glossa's translation engine, which do not touch the browser.
 
-A Rust QA toolkit: visual regression (pixel diff with anti-aliasing filter, content-addressed per-branch baselines, accept/reject CLI, HTML
-report, JUnit, hashed evidence bundle), a deterministic accessibility audit, a feature-flag evaluator and an API-mock replayer. Its
-capture backends are webfold's in-process renderer (`webfold::render::render_page`) and any CDP endpoint. Its `CLAIMS.md` ledger
-(each claim carries a required evidence grade, withdrawn claims stay listed) is the model this repository's `DOD-REGISTER.md` follows.
+### The pipeline
 
-Assessment, from reading its README, `CLAIMS.md` and layout (the `agent/`, `gateway/`, `fraud/` modules were not reviewed):
+```
+webfold (engine, renderer, AX tree)
+   -> ptyktos-qa (visual diff; HTML + rendered WCAG audit; report.json + BLAKE3 manifest)
+        -> caretaker (QA gate: reads report.json or its native envelope; publishes required checks
+                      caretaker/qa/{visual-regression,accessibility,web-security}; policy decides what blocks a merge)
+glossa (locale_map regions) -> ptyktos-qa audit_language (SC 3.1.1 / 3.1.2)
+```
 
-* **Do not merge it into webfold.** It consumes webfold through a pinned git rev, already has its own claims ledger and benchmarks, and
-  most of it (flags, gateway, replay, fraud) is unrelated to a browser engine. Merging would move that surface under webfold's licence and CI.
-* **Fuse the part that overlaps**: `webfold.auditAccessibility` and ptyktos-qa's rendered audit are two implementations of one idea;
-  pick one home. Its visual diff is the piece webfold lacks and the gap analysis needs.
-* **Use it as the rendering-gap harness.** Its README says "not yet run against a real Chromium (none available in the sandbox)"; a
-  Chromium is available here. Concrete next step: bump its webfold pin (its README still says webfold has no flexbox, grid or floats, which
-  `DOD-REGISTER.md` G1 contradicts for the gated fixtures), point its `cdp` backend at Chrome and at `webfold headless serve`, and record the
-  per-page diff percentages. That produces the pixel-level number section 3 of `CHROMIUM-HEADLESS-GAP.md` says does not exist. Not done in this session.
+caretaker does not link ptyktos-qa or webfold; it reads their JSON, partly to keep a transitive GPL-3.0 dependency of ptyktos-qa out of its build
+(`qa-checks.md`). That is the main reason not to merge ptyktos-qa into webfold, whose licence is FSL-1.1-ALv2.
 
-### web-agents-marketing
+### What this means for accessibility
 
-Buyer and investor material. Its rule is that every number links to a result file in a bench repo and an unlinked number is removed.
-Items that follow from this work, **proposed and not applied** (that repository was not modified):
+ptyktos-qa's rendered audit was written when webfold could not run a page: its own comments say `Input.dispatchKeyEvent` is a no-op, `captureScreenshot`
+returns "unsupported" and there is "no live JS execution", so the keyboard-trap check is a "pure heuristic", SC 2.4.7 Focus Visible "is not attempted at
+all", and SC 3.1.2 matches glossa fragments to the page by literal text. All three premises are now false. caretaker's gate counts only `deterministic`
+findings by default (`include_advisory = false`), so everything the static audit has to call advisory never blocks a merge.
 
-* New quotable results with result files: Lexbench `full_webfold18` (1928/1928, with the "one suite, one binary" caveat), the `engine-h2h`
-  table, `net-chaos` 28/28.
-* Stale statements to correct: `WEBFOLD-INVENTORY-2026-10-12.md` says `Page.printToPDF` is unsupported (it is answered now) and that the
-  screenshot renderer has "no images, gradients or border-radius" (`RENDER.md` lists all three as painted); it lists Lightpanda as "NOT RUN"
-  (measured here, on one fixture); the primer's "do not claim it runs every SPA" is still right and should gain the specific gaps in
-  `CHROMIUM-HEADLESS-GAP.md` (no `BigInt`, `Worker`, `WebAssembly`, canvas).
-* Claims to keep out until measured: any security statement about CSP or service workers (H7), any rendering-fidelity statement relative to Chrome.
+`bench/../tests/a11y-live` (webfold-bench) is the first use of the live engine for this: Tab traversal with real key events, a screenshot pixel check for
+visible focus, click-listener discovery, the AX tree. Six fixtures with eight seeded defects: the live checks find 8 of 8 on both Chrome and webfold and
+agree on every fixture; webfold's static audit finds 4 of 8 and misses the trap, the unreachable control and the mouse-only control. Its output validates as a
+`caretaker.qa-report` envelope against caretaker's own domain types.
+
+Building it found two webfold bugs, both fixed with tests: `preventDefault()` on a Tab keydown was ignored, and nothing was painted for `:focus` or
+`outline` (a screenshot did not change when an element took focus). What is still open: the checks live in a Python lane, not in webfold or ptyktos-qa;
+caretaker's docs still say webfold's findings "have no JSON form" although `webfold.auditAccessibility` returns them; and ptyktos-qa's README still says
+webfold has no flexbox, grid or floats.
+
+### glossa
+
+`glossa::locale_map` gives ptyktos-qa the language of each rendered fragment, but only as a source-file location plus text, so SC 3.1.2 findings carry no
+selector. A live page can resolve the text to a node (`DOM.performSearch`) and give caretaker a real selector. `glossa pseudo` produces pseudo-locales to
+test clipping, and ptyktos-qa's matrix has a `locales` axis, but webfold's renderer has no bidi or complex-script shaping (`DOD-REGISTER` G2), so RTL and
+long-script pseudo-locales cannot be judged through it yet. `glossa visual` (an in-browser editing studio on port 3920) is an application a real
+engine should be able to drive; not tried.
+
+### caretaker
+
+Beyond the QA gate, caretaker's evidence model ("a green check is valid only for the precise source SHA, base SHA, policy digest and execution profile") fits the
+Lexbench and engine-h2h outputs, which already record the binary's hash (`results.jsonl`, `run_manifest.json`). Emitting those as `caretaker.qa-report` or
+evidence events would let a policy require "Lexbench passes on this SHA" before merge. Not built.
+
+### web-agents-marketing: what its own files say about this work
+
+* The product view (`PLATFORM-SURFACE-BROWSER-AGENT.md`, 14 dimensions) puts cold start, throughput, session persistence, managed auth and stealth at
+  the centre; live view and headful co-pilot are declared out of scope. The `engine-h2h` numbers speak to dimensions 6 and 7 (cold start 8 ms vs 240 ms
+  for Chrome on one fixture, with the Kernel customers' "30 ms" as the quoted bar); persistence and auth are `--profile` and `webfold login`.
+* **Stealth is still BLOCKED there** (`FEATURE-SCOPE-INDEX` F0143-F0155): the spoofs rely on `Object.defineProperty` on DOM objects, which failed in a
+  2026-09-30 probe. Re-measured on the current build: `navigator.webdriver` is `false`, but `defineProperty` on `navigator.languages` and `screen.width`
+  has no effect, `defineProperty` on a created element does not return the value, `window.chrome` is undefined and `navigator.plugins` throws.
+  W-6 v2 (the 25-site protected-site run with stealth on, webfold 60% vs headless Chrome 36% at v1) is still the open follow-up.
+* `scrape --render` (F0003) drives an external Chromium and recovered 15 of 47 originally empty URLs, the zero-empty gate being red. The own-engine
+  work here is the obvious replacement for that dependency; it has not been tried on those 47 URLs.
+* Rows that are now stale: `headless serve` "45 PASS / 2 UNSUPPORTED / 6 NO-OP of 53 methods; Playwright 40/40, Puppeteer 2/3" (F0043, F0142),
+  "35 named no-ops" including Debugger, Profiler, Tracing and ServiceWorker (F0140), "download behaviour not implemented" (F0137), `Page.printToPDF`
+  (F0126, already marked stale in the index), and the inventory's "no images, gradients or border-radius" for screenshots.
+  None of these was edited here; that repository was only read.
 
 ## 10. Open items, in order
 
 1. Triage the red integration tests; regenerate recordings that encode superseded behaviour.
 2. Find out why CI fails at startup and why the three bench checks are red (needs the job logs).
 3. Work the list in `CHROMIUM-HEADLESS-GAP.md` section 4.
+   Move the live accessibility checks out of the Python lane into webfold (a CDP method) and into ptyktos-qa's `audit_rendered`; make glossa's 3.1.2 findings carry selectors.
+   Re-run the stealth probes and W-6 v2; try the own engine on the 47 originally empty URLs; update the stale marketing rows.
 4. Pixel-diff corpus through ptyktos-qa against Chrome.
 5. A soak test (hours, many connections) and an adversarial CSP/service-worker test before any security claim.

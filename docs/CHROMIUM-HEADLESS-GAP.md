@@ -136,6 +136,10 @@ Remaining, from `RENDER.md` and `DOD-REGISTER.md`:
 * No canvas, video, WebGL or compositor-driven effects; animations render their settled end state and transitions never run.
 * Screencast and scrolling or layer-based capture (`Page.startScreencast`, `LayerTree.*`) do not exist.
 * PDF: gradients, shadows and mixed rounded borders are raster; `preferCSSPageSize` is refused (G4).
+* Done in this session: `outline` is parsed and painted, `:focus`/`:focus-visible`/`:focus-within` match the focused element when rendering, and a focused element with no
+  styled outline gets a 2 px ring; other state pseudo-classes (`:hover`, `:active`) are not applied to screenshots.
+* Fingerprint surface (what a bot-detector reads, and what `--stealth` tries to spoof): `Object.defineProperty` on `navigator.languages` and `screen.width` has
+  no effect, `defineProperty` on a created element does not return the value, `window.chrome` is undefined and `navigator.plugins` throws. `navigator.webdriver` is `false`.
 
 No pixel-level comparison against Chrome has been run for whole pages; the layout gate compares boxes, not pixels.
 
