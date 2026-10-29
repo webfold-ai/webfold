@@ -146,6 +146,24 @@ fn tools() -> Value {
         }),
         &["dir", "query"],
     ));
+    #[cfg(feature = "secrets")]
+    all.push(tool(
+        "webfold_totp",
+        "Current TOTP code for a secret sealed in the server's kleis store (totp/<name>). Returns the code and seconds until it rotates; never the secret itself.",
+        json!({ "name": string_schema() }),
+        &["name"],
+    ));
+    #[cfg(feature = "secrets")]
+    all.push(tool(
+        "webfold_login",
+        "Sign in to a site with a credential sealed in the server's kleis store (login/<credential>), on any site: it finds the form, handles username-then-password pages and an authenticator-code step, and refuses to type into any origin but the credential's own. Returns state authenticated | challenge (SMS/email code, push approval, passkey, CAPTCHA: a person is needed; detail names it) | failed. The session is kept when the server was started with WEBFOLD_PROFILE_DIR. Never returns a secret.",
+        json!({
+            "credential": string_schema(),
+            "url": string_schema(),
+            "code": { "type": "string", "description": "A one-time code a person or another system supplied (SMS, email) in answer to a previous challenge result from this tool for the same credential. Continues on the page that challenged." }
+        }),
+        &["credential"],
+    ));
     #[cfg(feature = "osint")]
     for t in webfold::osint::mcp::tool_defs() {
         all.push(
@@ -782,6 +800,21 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .map(|h| json!({ "path": h.path.display().to_string(), "first_line": h.first_line, "last_line": h.last_line, "score": h.score, "snippet": h.snippet }))
                 .collect();
             Ok(json!({ "hits": rows }).to_string())
+        }
+        #[cfg(feature = "secrets")]
+        "webfold_login" => {
+            // The profile directory is the operator's (environment), never a request argument.
+            let profile = std::env::var_os("WEBFOLD_PROFILE_DIR").map(std::path::PathBuf::from);
+            let name = required(args, "credential")?;
+            let url = opt_str(args, "url");
+            let code = opt_str(args, "code");
+            let out = run_fetch(webfold::cdp::login_in_process(name, url, code, profile.as_deref()))?;
+            Ok(out.to_string())
+        }
+        #[cfg(feature = "secrets")]
+        "webfold_totp" => {
+            let (code, valid_for) = webfold::secrets::totp_code(required(args, "name")?)?;
+            Ok(json!({ "code": code, "valid_for_secs": valid_for }).to_string())
         }
         #[cfg(feature = "view")]
         "webfold_view" => {

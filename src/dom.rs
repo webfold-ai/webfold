@@ -228,6 +228,10 @@ pub struct Document {
     pub has_doctype: bool,
     // 4th Graph: the root element ref
     pub document_element: Option<usize>,
+    /// The URL fragment, for `:target`.
+    pub target: Option<String>,
+    /// Custom properties registered with `CSS.registerProperty` (those from `@property` live in the stylesheet).
+    pub registered_props: Vec<crate::css::PropertyDef>,
 }
 
 impl Document {
@@ -242,6 +246,8 @@ impl Document {
             character_set: "UTF-8".to_string(),
             has_doctype: false,
             document_element: None,
+            target: base_uri.split_once('#').map(|(_, f)| f.to_string()),
+            registered_props: Vec::new(),
         }
     }
 

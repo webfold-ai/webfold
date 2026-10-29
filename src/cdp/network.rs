@@ -20,6 +20,8 @@ use tokio::sync::OwnedSemaphorePermit;
 pub(super) struct FetchPattern {
     pub url: String,
     pub resource_type: Option<String>,
+    /// `requestStage: "Response"`: the request is held once its response is in.
+    pub response_stage: bool,
 }
 
 #[derive(Default)]
@@ -33,8 +35,14 @@ pub(super) struct NetState {
     pub request_seq: u64,
     /// `requestId -> (body, base64Encoded)` for `Network.getResponseBody`.
     pub bodies: HashMap<String, (String, bool)>,
+    /// `requestId -> request body` for `Network.getRequestPostData`.
+    pub post_bodies: HashMap<String, String>,
     pub fetch_enabled: bool,
     pub fetch_patterns: Vec<FetchPattern>,
+    /// `Fetch.enable` `handleAuthRequests`: an HTTP authentication challenge is the client's to answer.
+    pub fetch_handle_auth: bool,
+    /// The `Content-Type` of the next form POST when it is not urlencoded (`multipart/form-data; boundary=...`).
+    pub next_post_type: Option<String>,
 }
 
 /// A document request (navigation or form submission) in progress.
@@ -72,6 +80,8 @@ pub(super) enum Decision {
         body: Vec<u8>,
     },
     Fail(String),
+    /// The answer to an authentication challenge (`None`: give up).
+    Auth(Option<(String, String)>),
 }
 
 /// Result of starting a document request.
@@ -184,10 +194,8 @@ async fn request_headers(
         h.push(("Accept-Language".to_string(), l));
     }
     if post {
-        h.push((
-            "Content-Type".to_string(),
-            "application/x-www-form-urlencoded".to_string(),
-        ));
+        let ty = session.page_state(id).net.next_post_type.take().unwrap_or_else(|| "application/x-www-form-urlencoded".to_string());
+        h.push(("Content-Type".to_string(), ty));
     }
     for (k, v) in session.page_state(id).net.extra_headers.clone() {
         h.retain(|(hk, _)| !hk.eq_ignore_ascii_case(&k));
@@ -259,7 +267,9 @@ pub(super) async fn start_document_request(
         net.request_seq += 1;
         net.request_seq
     };
-    let request_id = format!("wfr-{id}-{seq}");
+    // a navigation's request id is its loader id, as in Chromium: clients tie the document response to the load by it
+    let _ = seq;
+    let request_id = loader_id.clone();
     let headers = request_headers(session, id, url, post.is_some()).await;
     let nav = NavRequest {
         id,
@@ -280,7 +290,8 @@ pub(super) async fn start_document_request(
         let paused = net.fetch_enabled
             && (net.fetch_patterns.is_empty()
                 || net.fetch_patterns.iter().any(|p| {
-                    glob_matches(if p.url.is_empty() { "*" } else { &p.url }, url)
+                    !p.response_stage
+                        && glob_matches(if p.url.is_empty() { "*" } else { &p.url }, url)
                         && p.resource_type.as_deref().map_or(true, |t| t == "Document")
                 }));
         (net.offline, blocked, paused)
@@ -435,6 +446,8 @@ pub(super) async fn execute(
         Decision::Fail(reason) => {
             return finish_failed(session, nav, &error_text_for_reason(&reason)).await;
         }
+        // a document request is never held at an authentication challenge
+        Decision::Auth(_) => return finish_failed(session, nav, "net::ERR_ABORTED").await,
         Decision::Fulfill {
             status,
             headers,
@@ -541,7 +554,15 @@ pub(super) async fn execute(
                 .bodies
                 .insert(nav.request_id.clone(), (body, false));
             session.emit_lifecycle(id, &frame_id, &nav.loader_id, held::nav::INIT);
-            emit_load_events(session, id, &nav.url, &nav.loader_id, LoadKind::NewDocument);
+            // The committed document's URL is where redirects ended, not where the request began.
+            let final_url = session
+                .engine
+                .lock()
+                .await
+                .page_url(id)
+                .filter(|u| !u.is_empty())
+                .map_or_else(|| nav.url.clone(), str::to_string);
+            emit_load_events(session, id, &final_url, &nav.loader_id, LoadKind::NewDocument);
             flush_page_events(session, id).await;
             Ok(json!({
                 "frameId": frame_id,
@@ -560,7 +581,7 @@ pub(super) async fn execute(
 /// Store the response's `Set-Cookie` headers and `document.cookie` writes in the jar. Each
 /// `document.cookie` write is applied for the document that made it, which is not `url` when
 /// it was queued before this navigation.
-async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
+pub(super) async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
     let ctx = session.context_of(id);
     let writes = session.engine.lock().await.take_page_cookie_writes(id);
     let Some(context) = session.contexts.get_mut(&ctx) else {
@@ -706,6 +727,22 @@ pub(super) fn network_emulate_conditions(
     Ok(empty())
 }
 
+pub(super) fn network_get_request_post_data(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let id = target_id(session)?;
+    let rid = params["requestId"].as_str().ok_or((-32602, "missing requestId".to_string()))?;
+    let post = session
+        .page_state(id)
+        .net
+        .post_bodies
+        .get(rid)
+        .cloned()
+        .ok_or((-32000, "No post data available for the request".to_string()))?;
+    Ok(json!({"postData": post, "base64Encoded": false}))
+}
+
 pub(super) fn network_get_response_body(
     session: &mut Session,
     params: &Value,
@@ -730,6 +767,7 @@ pub(super) fn fetch_enable(session: &mut Session, params: &Value) -> Result<Valu
                 .map(|p| FetchPattern {
                     url: p["urlPattern"].as_str().unwrap_or("*").to_string(),
                     resource_type: p["resourceType"].as_str().map(ToString::to_string),
+                    response_stage: p["requestStage"].as_str() == Some("Response"),
                 })
                 .collect()
         })
@@ -737,6 +775,7 @@ pub(super) fn fetch_enable(session: &mut Session, params: &Value) -> Result<Valu
     let net = &mut session.page_state(id).net;
     net.fetch_enabled = true;
     net.fetch_patterns = patterns;
+    net.fetch_handle_auth = params["handleAuthRequests"].as_bool().unwrap_or(false);
     Ok(empty())
 }
 
@@ -758,6 +797,20 @@ async fn resume(
         .as_str()
         .ok_or((-32602, "missing requestId".to_string()))?
         .to_string();
+    if let Some(rest) = fetch_id.strip_prefix("fetch-sub-") {
+        let (page, token) = rest.split_once('-').and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?))).ok_or((-32602, "Invalid InterceptionId.".to_string()))?;
+        let d = match decision {
+            Decision::Continue { url, method, post, headers } => super::PausedDecision::Continue { url, method, post, headers },
+            Decision::Fulfill { status, headers, body } => super::PausedDecision::Fulfill { status, headers, body },
+            Decision::Fail(r) => super::PausedDecision::Fail(r),
+            Decision::Auth(a) => super::PausedDecision::Auth(a),
+        };
+        return if pw::glue::settle_paused_request(session, page, token, d).await {
+            Ok(empty())
+        } else {
+            Err((-32602, "Invalid InterceptionId.".to_string()))
+        };
+    }
     let paused = session
         .paused
         .remove(&fetch_id)
@@ -826,6 +879,44 @@ pub(super) async fn fetch_fulfill_request(
         },
     )
     .await
+}
+
+/// `Fetch.continueResponse`: let a request held at the response stage through as it came.
+pub(super) async fn fetch_continue_response(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+    resume(session, params, Decision::Continue { url: None, method: None, post: None, headers: None }).await
+}
+
+/// `Fetch.continueWithAuth`: answer an authentication challenge.
+pub(super) async fn fetch_continue_with_auth(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+    let answer = &params["authChallengeResponse"];
+    let creds = match answer["response"].as_str() {
+        Some("ProvideCredentials") => Some((
+            answer["username"].as_str().unwrap_or("").to_string(),
+            answer["password"].as_str().unwrap_or("").to_string(),
+        )),
+        Some("Default" | "CancelAuth") => None,
+        _ => return Err((-32602, "authChallengeResponse.response must be Default, CancelAuth or ProvideCredentials".to_string())),
+    };
+    resume(session, params, Decision::Auth(creds)).await
+}
+
+/// The body of a request held at the response stage, for `Fetch.getResponseBody` / `Fetch.takeResponseBodyAsStream`.
+async fn held_response_body(session: &mut Session, params: &Value) -> Result<Vec<u8>, (i64, String)> {
+    let fetch_id = params["requestId"].as_str().ok_or((-32602, "missing requestId".to_string()))?;
+    let invalid = || (-32602, "Invalid InterceptionId.".to_string());
+    let rest = fetch_id.strip_prefix("fetch-sub-").ok_or_else(invalid)?;
+    let (page, token) = rest.split_once('-').and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?))).ok_or_else(invalid)?;
+    pw::glue::paused_response_body(session, page, token).await.ok_or((-32000, "Can only get response body on HeadersReceived pattern matched requests.".to_string()))
+}
+
+pub(super) async fn fetch_get_response_body(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+    let body = held_response_body(session, params).await?;
+    Ok(json!({"body": pw::base64(&body), "base64Encoded": true}))
+}
+
+pub(super) async fn fetch_take_response_body_as_stream(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+    let body = held_response_body(session, params).await?;
+    Ok(json!({"stream": super::extras::new_stream(session, body)}))
 }
 
 pub(super) async fn fetch_fail_request(

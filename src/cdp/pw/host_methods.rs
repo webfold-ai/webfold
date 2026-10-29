@@ -20,6 +20,7 @@ impl Interp<'_> {
         args: &[V],
     ) -> R<Option<V>> {
         match h {
+            Host::Remote(p, inner) => self.remote_call(*p, inner, name, args),
             Host::Element(i) => self.element_method(*i, this, name, args),
             Host::Document => self.document_method(name, args),
             Host::Window | Host::Navigator => self.window_method(name, args),
@@ -48,23 +49,24 @@ impl Interp<'_> {
                 Ok(None)
             }
             Host::ClassList(i) => self.classlist_method(*i, name, args),
+            Host::Style(i) if name == "setProperty" => {
+                let n = self.to_str(&arg(args, 0))?;
+                let v = self.to_str(&arg(args, 1))?;
+                self.style_update(*i, &n.to_ascii_lowercase(), if v.is_empty() { None } else { Some(v) });
+                Ok(Some(V::Undef))
+            }
+            Host::Style(i) if name == "removeProperty" => {
+                let n = self.to_str(&arg(args, 0))?;
+                self.style_update(*i, &n.to_ascii_lowercase(), None);
+                Ok(Some(V::Undef))
+            }
             Host::Style(i) if name == "getPropertyValue" => {
                 let n = self.to_str(&arg(args, 0))?;
-                Ok(Some(V::str(self.computed(*i).get(&n).unwrap_or(""))))
+                let cs = self.computed(*i);
+                Ok(Some(V::str(&crate::css::initial::value_of(&cs, &n).unwrap_or_default())))
             }
             Host::Console => {
-                let mut parts = Vec::new();
-                for a in args {
-                    parts.push(serde_json::to_string(&self.to_str(a)?).unwrap_or_default());
-                }
-                let level = match name {
-                    "warn" | "error" | "info" | "debug" => name,
-                    _ => "log",
-                };
-                let _ = self.engine.evaluate(
-                    self.env.page,
-                    &format!("console.{level}({})", parts.join(",")),
-                );
+                self.console_call(name, args)?;
                 Ok(Some(V::Undef))
             }
             Host::Selection => Ok(match name {
@@ -72,14 +74,68 @@ impl Interp<'_> {
                 "toString" => Some(V::str("")),
                 _ => None,
             }),
-            Host::TextNode(t) => Ok(match name {
-                "contains" => Some(V::Bool(
-                    matches!(arg(args, 0).host_kind(), Some(Host::TextNode(x)) if x == *t),
-                )),
-                _ => None,
-            }),
-            Host::Location => Ok(match name {
-                "toString" => Some(V::str(&self.env.url)),
+            Host::TextNode(t) => {
+                let t = *t;
+                let a0 = arg(args, 0);
+                let value = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
+                let chars: Vec<char> = value.chars().collect();
+                let int = |me: &mut Self, v: &V| -> R<usize> { Ok(me.to_num(v)?.max(0.0) as usize) };
+                Ok(match name {
+                    "contains" => Some(V::Bool(matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t))),
+                    "substringData" => {
+                        let (off, n) = (int(self, &a0)?, int(self, &arg(args, 1))?);
+                        Some(V::str(&chars.iter().skip(off).take(n).collect::<String>()))
+                    }
+                    "appendData" => {
+                        let s = self.to_str(&a0)?;
+                        self.set_text_data(t, format!("{value}{s}"));
+                        Some(V::Undef)
+                    }
+                    "insertData" => {
+                        let (off, s) = (int(self, &a0)?.min(chars.len()), self.to_str(&arg(args, 1))?);
+                        let new: String = chars[..off].iter().collect::<String>() + &s + &chars[off..].iter().collect::<String>();
+                        self.set_text_data(t, new);
+                        Some(V::Undef)
+                    }
+                    "deleteData" | "replaceData" => {
+                        let (off, n) = (int(self, &a0)?.min(chars.len()), int(self, &arg(args, 1))?);
+                        let end = (off + n).min(chars.len());
+                        let ins = if name == "replaceData" { self.to_str(&arg(args, 2))? } else { String::new() };
+                        let new: String = chars[..off].iter().collect::<String>() + &ins + &chars[end..].iter().collect::<String>();
+                        self.set_text_data(t, new);
+                        Some(V::Undef)
+                    }
+                    "splitText" => {
+                        let off = int(self, &a0)?;
+                        if off > chars.len() {
+                            return throw(self, "IndexSizeError", "The offset is larger than the Text node's length.").map(Some);
+                        }
+                        let (head, tail): (String, String) = (chars[..off].iter().collect(), chars[off..].iter().collect());
+                        let node = self.create_text_node_v(&tail);
+                        self.set_text_data(t, head);
+                        if let Some(p) = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() {
+                            let next = self.text_sibling(t, 1);
+                            self.dom_insert(p, &node, if matches!(next, V::Null) { None } else { Some(&next) })?;
+                        }
+                        Some(node)
+                    }
+                    "remove" => {
+                        self.dom_remove_self(&V::host(Host::TextNode(t)));
+                        Some(V::Undef)
+                    }
+                    "cloneNode" => Some(self.create_text_node_v(&value)),
+                    "normalize" | "isEqualNode" | "isSameNode" => Some(V::Bool(matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t))),
+                    "addEventListener" | "removeEventListener" => Some(V::Undef),
+                    _ => None,
+                })
+            }
+            Host::Location => self.location_method(name, args),
+            Host::Storage(local) => self.storage_method(*local, name, args),
+            Host::History => self.history_method(name, args),
+            Host::Performance => Ok(match name {
+                "now" => Some(V::Num(self.w().now())),
+                "mark" | "measure" | "clearMarks" | "clearMeasures" => Some(V::Undef),
+                "getEntriesByType" | "getEntriesByName" | "getEntries" => Some(V::array(vec![])),
                 _ => None,
             }),
             other => self.special_method(other, this, name, args),
@@ -204,7 +260,16 @@ impl Interp<'_> {
 
     pub(super) fn window_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         Ok(Some(match name {
+            "postMessage" => {
+                let page = self.env.page;
+                self.post_message_to(page, args)?;
+                V::Undef
+            }
             "getComputedStyle" => match arg(args, 0).element() {
+                Some(i) if matches!(args.get(1), Some(V::Str(p)) if p.starts_with(':')) => {
+                    let p = self.to_str(&arg(args, 1))?;
+                    self.pseudo_element_style(i, &p)
+                }
                 Some(i) => V::host(Host::Style(i)),
                 None => {
                     return self
@@ -218,45 +283,152 @@ impl Interp<'_> {
                 V::object(vec![("matches", V::Bool(m)), ("media", V::str(&q))])
             }
             "getSelection" => V::host(Host::Selection),
-            "eval" => {
-                let src = self.to_str(&arg(args, 0))?;
-                match self.engine.evaluate(self.env.page, &src) {
-                    Ok(crate::substrate::Value::Str(s)) => V::str(&s),
-                    Ok(crate::substrate::Value::Num(n)) => V::Num(n as f64),
-                    Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
-                    Ok(crate::substrate::Value::Null) => V::Null,
-                    Ok(_) => {
-                        return Err(Ctl::Unsupported("window.eval returning an object".into()))
-                    }
-                    Err(e) => return throw(self, "Error", &e).map(Some),
-                }
+            "open" => {
+                let target = match args.first() {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => "about:blank".to_string(),
+                };
+                let name = match args.get(1) {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => "_blank".to_string(),
+                };
+                let url = if target == "about:blank" { target } else { crate::cdp::input::resolve_url(&self.env.url, &target) };
+                let page = self.env.page;
+                self.engine.note(page, crate::engine::PageNote::WindowOpen(url, name));
+                V::Null
             }
+            "eval" => self.indirect_eval(&arg(args, 0))?,
             "now" => V::Num(0.0),
-            "focus" | "blur" | "scrollTo" | "scrollBy" | "scroll" => {
-                if matches!(name, "scrollTo" | "scroll") {
-                    let (x, y) = (self.to_num(&arg(args, 0))?, self.to_num(&arg(args, 1))?);
-                    if x.is_finite() && y.is_finite() {
-                        self.scroll_request = Some((x as i64, y as i64));
-                        self.env.scroll = (x as i64, y as i64);
-                    }
+            "focus" | "blur" => V::Undef,
+            "skipWaiting" => self.promise_resolved(V::Undef),
+            "scrollTo" | "scrollBy" | "scroll" => {
+                // `(x, y)` or `{left, top}`
+                let a0 = arg(args, 0);
+                let (dx, dy) = if matches!(a0, V::Obj(_)) {
+                    let get = |me: &mut Self, k: &str| -> R<Option<f64>> {
+                        match a0.own(k) {
+                            Some(V::Undef) | None => Ok(None),
+                            Some(v) => me.to_num(&v).map(Some),
+                        }
+                    };
+                    (get(self, "left")?, get(self, "top")?)
+                } else {
+                    (Some(self.to_num(&a0)?), Some(self.to_num(&arg(args, 1))?))
+                };
+                let (cx, cy) = self.env.scroll;
+                let relative = name == "scrollBy";
+                let want = |cur: i64, d: Option<f64>| -> Option<i64> {
+                    d.filter(|v| v.is_finite()).map(|v| if relative { cur + v as i64 } else { v as i64 }).or(Some(cur))
+                };
+                let (vw, vh) = self.env.viewport;
+                let (content_w, content_h) = self.layout().1;
+                let x = want(cx, dx).unwrap_or(cx).clamp(0, (content_w - vw).max(0));
+                let y = want(cy, dy).unwrap_or(cy).clamp(0, (content_h - vh).max(0));
+                self.scroll_request = Some((x, y));
+                self.env.scroll = (x, y);
+                V::Undef
+            }
+            "alert" | "confirm" | "prompt" => self.dialog_call(name, args)?,
+            "fetch" => self.fetch_call(args)?,
+            "setTimeout" | "setInterval" => {
+                let f = arg(args, 0);
+                if !f.is_function() {
+                    return Err(Ctl::Unsupported(format!("window.{name} with a string callback")));
+                }
+                let delay = self.to_num(&arg(args, 1))?;
+                let rest = args.iter().skip(2).cloned().collect();
+                V::Num(self.add_timer(f, if delay.is_nan() { 0.0 } else { delay }, rest, name == "setInterval"))
+            }
+            "requestAnimationFrame" | "requestIdleCallback" => {
+                let f = arg(args, 0);
+                let delay = if name == "requestAnimationFrame" { 16.0 } else { 1.0 };
+                V::Num(self.add_timer(f, delay, vec![V::Num(0.0)], false))
+            }
+            "clearTimeout" | "clearInterval" | "cancelAnimationFrame" => {
+                if let V::Num(n) = arg(args, 0) {
+                    self.clear_timer(n);
                 }
                 V::Undef
             }
-            "setTimeout"
-            | "requestAnimationFrame"
-            | "clearTimeout"
-            | "cancelAnimationFrame"
-            | "addEventListener"
-            | "removeEventListener" => {
-                return Err(Ctl::Unsupported(format!("window.{name}: timers and listeners are not available to interpreted functions")));
+            "queueMicrotask" => {
+                let f = arg(args, 0);
+                self.w().jobs.push_back(super::world::Job::Call { f, this: V::Undef, args: vec![] });
+                V::Undef
+            }
+            "addEventListener" => {
+                let ty = self.to_str(&arg(args, 0))?;
+                self.add_listener(super::world::Tgt::Window, &ty, arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "removeEventListener" => {
+                let ty = self.to_str(&arg(args, 0))?;
+                self.remove_listener(&super::world::Tgt::Window, &ty, &arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Window, &arg(args, 0))?),
+            // A function the page's engine holds on `window` (an `exposeFunction` binding): call it there, with
+            // primitive arguments, and bring back a primitive.
+            n if n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') => {
+                let mut lits = Vec::new();
+                for a in args {
+                    lits.push(match a {
+                        V::Undef | V::Null => "null".to_string(),
+                        V::Bool(b) => b.to_string(),
+                        V::Num(x) => num_to_string(*x),
+                        V::Str(t) => serde_json::to_string(&**t).unwrap_or_default(),
+                        _ => return Ok(None),
+                    });
+                }
+                let is_fn = matches!(
+                    self.engine.evaluate_once(self.env.page, &format!("typeof window.{n}")),
+                    Ok(crate::substrate::Value::Str(t)) if t == "function"
+                );
+                if !is_fn {
+                    return Ok(None);
+                }
+                match self.engine.evaluate_once(self.env.page, &format!("window.{n}({})", lits.join(","))) {
+                    Ok(crate::substrate::Value::Str(t)) => V::str(&t),
+                    Ok(crate::substrate::Value::Num(x)) => V::Num(x as f64),
+                    Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
+                    Ok(_) => V::Undef,
+                    Err(e) => return throw(self, "Error", &e).map(Some),
+                }
             }
             _ => return Ok(None),
         }))
     }
 
     pub(super) fn document_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        if let Some(v) = self.document_dom_method(name, args)? {
+            return Ok(Some(v));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
+            "open" => {
+                self.w().doc_buf = Some(String::new());
+                V::host(Host::Document)
+            }
+            "write" | "writeln" => {
+                let mut text = String::new();
+                for a in args {
+                    text.push_str(&self.to_str(a)?);
+                }
+                if name == "writeln" {
+                    text.push('\n');
+                }
+                self.w().doc_buf.get_or_insert_with(String::new).push_str(&text);
+                V::Undef
+            }
+            "close" => {
+                if let Some(html) = self.w().doc_buf.take() {
+                    self.mutate(|d| {
+                        let base = d.base_uri.clone();
+                        *d = crate::headless::build_document(&html, &base);
+                    });
+                    self.dom_note(super::world::DomEv::Doc);
+                }
+                V::Undef
+            }
             "getElementById" => {
                 let id = self.to_str(&a0)?;
                 self.with_doc(|d| d.get_element_by_id(&id))
@@ -322,11 +494,17 @@ impl Interp<'_> {
                 None => V::Bool(false),
             },
             "getRootNode" => V::host(Host::Document),
-            "addEventListener" | "removeEventListener" => {
-                return Err(Ctl::Unsupported(format!(
-                    "document.{name}: listeners are not available to interpreted functions"
-                )));
+            "addEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.add_listener(super::world::Tgt::Document, &ty, arg(args, 1), &arg(args, 2));
+                V::Undef
             }
+            "removeEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.remove_listener(&super::world::Tgt::Document, &ty, &arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Document, &a0)?),
             _ => return Ok(None),
         }))
     }
@@ -377,8 +555,26 @@ impl Interp<'_> {
         name: &str,
         args: &[V],
     ) -> R<Option<V>> {
+        if let Some(v) = self.element_dom_method(i, this, name, args)? {
+            return Ok(Some(v));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
+            "getAttributeNode" => {
+                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                match self.attr(i, &n) {
+                    Some(v) => V::object(vec![
+                        ("name", V::str(&n)),
+                        ("localName", V::str(&n)),
+                        ("value", V::str(&v)),
+                        ("nodeValue", V::str(&v)),
+                        ("nodeType", V::Num(2.0)),
+                        ("specified", V::Bool(true)),
+                        ("ownerElement", self.elem(i)),
+                    ]),
+                    None => V::Null,
+                }
+            }
             "getAttribute" => {
                 let n = self.to_str(&a0)?.to_ascii_lowercase();
                 self.attr(i, &n).map_or(V::Null, |v| V::str(&v))
@@ -491,7 +687,14 @@ impl Interp<'_> {
             },
             "getRootNode" => V::host(Host::Document),
             "getBoundingClientRect" => self.rect_object(i),
-            "getClientRects" => V::array(vec![self.rect_object(i)]),
+            "getClientRects" => {
+                // an element that generates no box (`display: none`, not in the document) has no rectangles
+                if self.rect_of(i).is_some_and(|r| r.w > 0 || r.h > 0) || self.is_visible(i) {
+                    V::array(vec![self.rect_object(i)])
+                } else {
+                    V::array(vec![])
+                }
+            }
             "checkVisibility" => V::Bool(self.is_visible(i)),
             "getAnimations" | "getElementsByClassName" => V::array(vec![]),
             "focus" => {
@@ -521,20 +724,30 @@ impl Interp<'_> {
                 V::Undef
             }
             "dispatchEvent" => {
-                let ty = self.to_str(&a0.own("type").unwrap_or(V::Undef))?;
-                let bubbles = a0.own("bubbles").is_some_and(|b| b.truthy());
-                let page = self.env.page;
-                self.engine
-                    .dispatch_dom_event(page, i, &ty, bubbles, Vec::new())
-                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))?;
+                let ok = self.dispatch_event_world(super::world::Tgt::Element(i), &a0)?;
                 self.layout = None;
-                V::Bool(true)
+                V::Bool(ok)
+            }
+            "addEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.add_listener(super::world::Tgt::Element(i), &ty, arg(args, 1), &arg(args, 2));
+                V::Undef
+            }
+            "removeEventListener" => {
+                let ty = self.to_str(&a0)?;
+                self.remove_listener(&super::world::Tgt::Element(i), &ty, &arg(args, 1), &arg(args, 2));
+                V::Undef
             }
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
-            "click"
-            | "addEventListener"
-            | "removeEventListener"
-            | "remove"
+            "click" => {
+                let ev = self.make_event("click", true, true, vec![("detail".into(), V::Num(1.0))]);
+                let not_prevented = self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
+                if not_prevented {
+                    self.click_default_action(i)?;
+                }
+                V::Undef
+            }
+            "remove"
             | "appendChild"
             | "insertBefore"
             | "cloneNode"
@@ -561,5 +774,91 @@ fn function_source(v: &V) -> Option<String> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+impl Interp<'_> {
+    fn link_ancestor_download(&self, i: usize) -> Option<String> {
+        let mut cur = Some(i);
+        while let Some(e) = cur {
+            let el = self.with_doc(|d| d.elements.get(e).map(|x| (x.tag_name.to_ascii_lowercase(), x.attr("download").map(str::to_string), x.node.parent)))??;
+            if el.0 == "a" || el.0 == "area" {
+                return el.1;
+            }
+            cur = el.2;
+        }
+        None
+    }
+
+    /// What activating `i` does besides running listeners: follow a link, toggle a checkbox or radio.
+    fn click_default_action(&mut self, i: usize) -> R<()> {
+        enum Plan {
+            FileInput(usize),
+            Link(String),
+            Toggle(usize, bool),
+            None,
+        }
+        let plan = self
+            .with_doc(|d| {
+                let mut cur = Some(i);
+                while let Some(e) = cur {
+                    let Some(el) = d.elements.get(e) else { break };
+                    let tag = el.tag_name.to_ascii_lowercase();
+                    if matches!(tag.as_str(), "a" | "area") {
+                        if let Some(h) = el.attr("href") {
+                            return Plan::Link(h.to_string());
+                        }
+                    }
+                    if tag == "input" && el.attr("disabled").is_none() {
+                        match el.attr("type").unwrap_or("text").to_ascii_lowercase().as_str() {
+                            "checkbox" => return Plan::Toggle(e, false),
+                            "radio" => return Plan::Toggle(e, true),
+                            "file" => return Plan::FileInput(e),
+                            _ => return Plan::None,
+                        }
+                    }
+                    cur = el.node.parent;
+                }
+                Plan::None
+            })
+            .unwrap_or(Plan::None);
+        match plan {
+            Plan::Link(h) => {
+                let url = crate::cdp::input::resolve_url(&self.env.url, &h);
+                let download = self.attr(i, "download").or_else(|| self.link_ancestor_download(i));
+                match download {
+                    Some(name) => {
+                        let page = self.env.page;
+                        self.engine.request_download(page, &url, &name);
+                    }
+                    None => self.navigate_or_hash(&url, false)?,
+                }
+            }
+            Plan::FileInput(e) => {
+                let multiple = self.attr(e, "multiple").is_some();
+                let page = self.env.page;
+                self.engine.note(page, crate::engine::PageNote::FileChooser(e, multiple));
+            }
+            Plan::Toggle(e, radio) => {
+                let checked = self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.attr("checked").is_some())).unwrap_or(false);
+                if !radio || !checked {
+                    self.mutate(|d| {
+                        if let Some(x) = d.elements.get_mut(e) {
+                            if checked && !radio {
+                                x.attributes.remove(&"checked".to_string());
+                            } else {
+                                x.set_attr("checked", "");
+                            }
+                        }
+                    });
+                    for ty in ["input", "change"] {
+                        let ev = self.make_event(ty, true, false, vec![]);
+                        self.dispatch_event_world(super::world::Tgt::Element(e), &ev)?;
+                    }
+                }
+            }
+            Plan::None => {}
+        }
+        Ok(())
     }
 }

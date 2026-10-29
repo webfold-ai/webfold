@@ -9,6 +9,14 @@ use crate::layout::ElementRect;
 use std::rc::Rc;
 
 const ELEMENT_METHODS: &[&str] = &[
+    "show",
+    "showModal",
+    "close",
+    "requestClose",
+    "animate",
+    "getAnimations",
+    "computedStyleMap",
+    "getAttributeNode",
     "getAttribute",
     "hasAttribute",
     "getAttributeNames",
@@ -45,8 +53,25 @@ const ELEMENT_METHODS: &[&str] = &[
     "setPointerCapture",
     "releasePointerCapture",
     "attachShadow",
+    "getElementById",
+    "removeChild",
+    "replaceChild",
+    "append",
+    "prepend",
+    "before",
+    "after",
+    "replaceWith",
+    "insertAdjacentHTML",
+    "insertAdjacentElement",
+    "hasChildNodes",
+    "toggleAttribute",
 ];
 const DOCUMENT_METHODS: &[&str] = &[
+    "open",
+    "write",
+    "writeln",
+    "close",
+    "startViewTransition",
     "getElementById",
     "querySelector",
     "querySelectorAll",
@@ -60,8 +85,20 @@ const DOCUMENT_METHODS: &[&str] = &[
     "getRootNode",
     "addEventListener",
     "removeEventListener",
+    "dispatchEvent",
+    "createElement",
+    "createElementNS",
+    "createTextNode",
+    "createDocumentFragment",
+    "createComment",
+    "createEvent",
+    "createTreeWalker",
+    "createNodeIterator",
+    "createRange",
+    "importNode",
+    "adoptNode",
 ];
-const TEXT_METHODS: &[&str] = &["contains"];
+const TEXT_METHODS: &[&str] = &["contains", "substringData", "appendData", "insertData", "deleteData", "replaceData", "splitText", "remove", "cloneNode", "normalize", "isEqualNode", "isSameNode", "addEventListener", "removeEventListener"];
 
 /// A property read that is not a data property: the bound method if `key` names one, otherwise
 /// `undefined` (as in JavaScript), never a function that was not asked for.
@@ -113,7 +150,7 @@ const BLOCK_TAGS: &[&str] = &[
     "ul",
 ];
 
-fn camel_to_kebab(s: &str) -> String {
+pub(super) fn camel_to_kebab(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars() {
         if c.is_ascii_uppercase() {
@@ -229,8 +266,15 @@ impl Interp<'_> {
     }
 
     pub(super) fn computed(&self, idx: usize) -> crate::css::ComputedStyle {
-        self.with_doc(|doc| crate::css::computed_style(doc, &self.sheet_for(doc), idx))
-            .unwrap_or_default()
+        let focused = self.engine.focused_element(self.env.page);
+        self.with_doc(|doc| match focused {
+            Some(f) => {
+                let ms = crate::css::MatchState::forced(f, crate::css::StateSet::keyboard_focus());
+                crate::css::computed_style_matching(doc, &self.sheet_for(doc), idx, &ms)
+            }
+            None => crate::css::computed_style(doc, &self.sheet_for(doc), idx),
+        })
+        .unwrap_or_default()
     }
 
     /// Chrome's notion of "visible" as Playwright uses it: a box with area, not hidden by style.
@@ -427,6 +471,9 @@ impl Interp<'_> {
     }
 
     pub(super) fn host_to_string(&mut self, h: &Host) -> String {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_to_string(*p, inner);
+        }
         match h {
             Host::Element(i) => {
                 let tag = self.tag(*i);
@@ -441,12 +488,20 @@ impl Interp<'_> {
             Host::ModelContext => "[object ModelContext]".into(),
             Host::TextNode(_) => "[object Text]".into(),
             Host::Location => self.env.url.clone(),
+            Host::Storage(_) => "[object Storage]".into(),
+            Host::Dataset(_) => "[object DOMStringMap]".into(),
+            Host::Proto(g) => format!("[object {g}]"),
+            Host::History => "[object History]".into(),
+            Host::Performance => "[object Performance]".into(),
             Host::Global(g) => format!("function {g}() {{ [native code] }}"),
             _ => "[object Object]".into(),
         }
     }
 
     pub(super) fn host_iterate(&mut self, h: &Host) -> R<Vec<V>> {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_iterate(*p, inner);
+        }
         match h {
             Host::ClassList(i) => Ok(self
                 .attr(*i, "class")
@@ -462,6 +517,9 @@ impl Interp<'_> {
     // ───────────────────────────── property reads ─────────────────────────────
 
     pub(super) fn host_get(&mut self, h: &Host, this: &V, key: &str) -> R {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_get(*p, inner, key);
+        }
         match h {
             Host::Element(i) => self.element_get(*i, this, key),
             Host::TextNode(t) => self.text_get(*t, this, key),
@@ -474,12 +532,12 @@ impl Interp<'_> {
                 let cs = self.computed(*i);
                 if key == "getPropertyValue" || key == "length" {
                     return Ok(if key == "length" {
-                        V::Num(cs.iter().count() as f64)
+                        V::Num(crate::css::initial::complete(&cs).len() as f64)
                     } else {
                         V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
                     });
                 }
-                Ok(cs.get(&camel_to_kebab(key)).map_or_else(
+                Ok(crate::css::initial::value_of(&cs, &camel_to_kebab(key)).map_or_else(
                     || {
                         if key.chars().next().is_some_and(char::is_lowercase) {
                             V::str("")
@@ -487,7 +545,7 @@ impl Interp<'_> {
                             V::Undef
                         }
                     },
-                    V::str,
+                    |v| V::str(&v),
                 ))
             }
             Host::ClassList(i) => {
@@ -527,10 +585,16 @@ impl Interp<'_> {
                     "protocol" => V::str(&format!("{scheme}:")),
                     "host" => V::str(authority),
                     "hostname" => V::str(hostname),
+                    "port" => V::str(match authority.rsplit('@').next().unwrap_or("").split_once(':') {
+                        Some((_, p)) => p,
+                        None => "",
+                    }),
+                    "username" | "password" => V::str(""),
                     "pathname" => V::str(if path.is_empty() { "/" } else { path }),
                     "search" => V::str(&search),
                     "hash" => V::str(&hash),
-                    _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+                    "assign" | "replace" | "reload" | "toString" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+                    _ => V::Undef,
                 })
             }
             Host::Selection => Ok(match key {
@@ -540,8 +604,32 @@ impl Interp<'_> {
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
             Host::Global(g) => Ok(match (*g, key) {
-                ("Math", "PI") => V::Num(std::f64::consts::PI),
-                ("Math", "E") => V::Num(std::f64::consts::E),
+                ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
+                ("Intl", "NumberFormat") => V::host(Host::Global("Intl.NumberFormat")),
+                ("Intl", "DateTimeFormat") => V::host(Host::Global("Intl.DateTimeFormat")),
+                ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
+                ("Intl", "PluralRules") => V::host(Host::Global("Intl.PluralRules")),
+                ("Intl", "RelativeTimeFormat") => V::host(Host::Global("Intl.RelativeTimeFormat")),
+                ("Intl", "DurationFormat") => V::host(Host::Global("Intl.DurationFormat")),
+                ("Intl", "ListFormat") => V::host(Host::Global("Intl.ListFormat")),
+                ("Intl", "Segmenter") => V::host(Host::Global("Intl.Segmenter")),
+                ("NodeFilter", k) => match k {
+                    "FILTER_ACCEPT" => V::Num(1.0),
+                    "FILTER_REJECT" => V::Num(2.0),
+                    "FILTER_SKIP" => V::Num(3.0),
+                    "SHOW_ALL" => V::Num(4_294_967_295.0),
+                    "SHOW_ELEMENT" => V::Num(1.0),
+                    "SHOW_TEXT" => V::Num(4.0),
+                    "SHOW_COMMENT" => V::Num(128.0),
+                    _ => V::Undef,
+                },
+                ("crypto", "subtle") => self.make_subtle(),
+                (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => V::Num(match t {
+                    "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
+                    "Int16Array" | "Uint16Array" => 2.0,
+                    "Float64Array" => 8.0,
+                    _ => 4.0,
+                }),
                 ("Number", "MAX_SAFE_INTEGER") => V::Num(9_007_199_254_740_991.0),
                 ("Number", "MIN_SAFE_INTEGER") => V::Num(-9_007_199_254_740_991.0),
                 ("Number", "MAX_VALUE") => V::Num(f64::MAX),
@@ -552,14 +640,45 @@ impl Interp<'_> {
                 ("Node", "TEXT_NODE") => V::Num(3.0),
                 ("Node", "DOCUMENT_NODE") => V::Num(9.0),
                 ("Node", "DOCUMENT_FRAGMENT_NODE") => V::Num(11.0),
+                ("Number", "MIN_VALUE") => V::Num(5e-324),
+                (g, "prototype") => V::host(Host::Proto(g)),
+                ("Symbol", k) if matches!(k, "iterator" | "asyncIterator" | "toPrimitive" | "toStringTag" | "hasInstance" | "species" | "isConcatSpreadable" | "unscopables" | "match" | "replace" | "search" | "split") => {
+                    self.symbol_static(k, &[])?.unwrap_or(V::Undef)
+                }
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
+            Host::Proto(g) => Ok(match key {
+                "constructor" => V::host(Host::Global(g)),
+                k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
+                k => self.w().proto_ext.iter().rev().find(|(c, n, _)| c == g && &**n == k).map_or(V::Undef, |(_, _, f)| f.clone()),
+            }),
+            Host::Storage(local) => self.storage_get(*local, this, key),
+            Host::Dataset(i) => Ok(self.attr(*i, &dataset_attr(key)).map_or(V::Undef, |v| V::str(&v))),
+            Host::History => self.history_get(this, key),
+            Host::Performance => Ok(match key {
+                "now" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
+                "timeOrigin" => V::Num(self.wall_ms() - self.w().now()),
+                "timing" | "navigation" => V::object(vec![]),
+                _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+            }),
+            Host::Remote(p, inner) => self.remote_get(*p, inner, key),
             Host::Console
             | Host::Injected
             | Host::InjectedUtils
             | Host::PuppeteerUtil
             | Host::HitInterceptor => self.special_get(h, this, key),
         }
+    }
+
+    pub(super) fn text_sibling(&self, t: usize, delta: i64) -> V {
+        let Some(p) = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() else { return V::Null };
+        self.with_doc(|d| {
+            let kids = &d.elements.get(p)?.node.children;
+            let pos = kids.iter().position(|c| *c == ChildRef::Text(t))? as i64;
+            kids.get((pos + delta).max(-1) as usize).filter(|_| pos + delta >= 0).map(Self::node_ref)
+        })
+        .flatten()
+        .unwrap_or(V::Null)
     }
 
     pub(super) fn text_get(&mut self, t: usize, this: &V, key: &str) -> R {
@@ -574,14 +693,15 @@ impl Interp<'_> {
             "parentElement" | "parentNode" => parent.map_or(V::Null, |p| self.elem(p)),
             "isConnected" => V::Bool(parent.is_some_and(|p| self.is_connected(p))),
             "ownerDocument" => V::host(Host::Document),
-            "nextSibling" | "previousSibling" | "firstChild" | "lastChild" | "childNodes" => {
-                if key == "childNodes" {
-                    V::array(vec![])
-                } else {
-                    V::Null
-                }
-            }
-            _ => method_or_undefined(this, key, TEXT_METHODS),
+            "nextSibling" | "previousSibling" => self.text_sibling(t, if key == "nextSibling" { 1 } else { -1 }),
+            "firstChild" | "lastChild" => V::Null,
+            "childNodes" => V::array(vec![]),
+            "length" => V::Num(value.encode_utf16().count() as f64),
+            "nodeValue" | "textContent" | "data" => V::str(&value),
+            _ => match self.get_expando(&super::world::Tgt::Element(usize::MAX - t), key) {
+                Some(v) => v,
+                None => method_or_undefined(this, key, TEXT_METHODS),
+            },
         })
     }
 
@@ -595,6 +715,9 @@ impl Interp<'_> {
         Ok(match key {
             "nodeType" => V::Num(9.0),
             "nodeName" => V::str("#document"),
+            "styleSheets" => self.document_style_sheets(),
+            "implementation" => V::object(vec![("%impl", V::Bool(true))]),
+            "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Document, key).unwrap_or_else(|| V::array(vec![])),
             "documentElement" => root.map_or(V::Null, |i| self.elem(i)),
             "body" => first_tag(self, "body"),
             "head" => first_tag(self, "head"),
@@ -613,7 +736,11 @@ impl Interp<'_> {
                         .as_str(),
                 )
             }
-            "readyState" => V::str("complete"),
+            "readyState" => V::str(if self.engine.page_loading(self.env.page) { "loading" } else { "complete" }),
+            "cookie" => match self.engine.evaluate_once(self.env.page, "document.cookie") {
+                Ok(crate::substrate::Value::Str(c)) => V::str(&c),
+                _ => V::str(""),
+            },
             "URL" | "documentURI" | "baseURI" => V::str(&self.env.url),
             "location" => V::host(Host::Location),
             "defaultView" => V::host(Host::Window),
@@ -671,10 +798,45 @@ impl Interp<'_> {
             "scrollY" | "pageYOffset" => V::Num(self.env.scroll.1 as f64),
             "document" => V::host(Host::Document),
             "location" => V::host(Host::Location),
-            "window" | "self" | "globalThis" | "top" | "parent" => V::host(Host::Window),
+            "window" | "self" | "globalThis" => V::host(Host::Window),
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
-            "length" => V::Num(0.0),
+            "clipboard" => self.clipboard_object(),
+            "serviceWorker" => self.sw_container(),
+            "clients" => self.sw_clients(),
+            "permissions" => self.window_singleton("%permissions", || V::object(vec![("%perm", V::Bool(true))])),
+            "language" => V::str("en-US"),
+            "languages" => V::array(vec![V::str("en-US"), V::str("en")]),
+            "platform" => V::str("Linux x86_64"),
+            "vendor" => V::str("Google Inc."),
+            "hardwareConcurrency" => V::Num(8.0),
+            "deviceMemory" => V::Num(8.0),
+            "maxTouchPoints" => V::Num(0.0),
+            "onLine" | "cookieEnabled" | "pdfViewerEnabled" => V::Bool(true),
+            "webdriver" => V::Bool(false),
+            "width" | "availWidth" => V::Num(vw as f64),
+            "height" | "availHeight" => V::Num(vh as f64),
+            "colorDepth" | "pixelDepth" => V::Num(24.0),
+            "length" => V::Num(self.frame_windows().len() as f64),
+            "frames" => V::host(Host::Window),
+            "visualViewport" => V::object(vec![
+                ("width", V::Num(vw as f64)),
+                ("height", V::Num(vh as f64)),
+                ("scale", V::Num(1.0)),
+                ("offsetLeft", V::Num(0.0)),
+                ("offsetTop", V::Num(0.0)),
+                ("pageLeft", V::Num(self.env.scroll.0 as f64)),
+                ("pageTop", V::Num(self.env.scroll.1 as f64)),
+            ]),
+            "parent" | "top" | "frameElement" => self.frame_relative(key),
+            "opener" => V::Null,
+            k if k.parse::<usize>().is_ok() => {
+                let i: usize = k.parse().unwrap_or(0);
+                match self.frame_windows().get(i) {
+                    Some((_, child)) => Self::remote(*child, Host::Window),
+                    None => V::Undef,
+                }
+            }
             "name" => V::str(""),
             "origin" => V::str(
                 self.env
@@ -691,12 +853,14 @@ impl Interp<'_> {
             | "eval"
             | "now"
             | "setTimeout"
+            | "fetch"
             | "clearTimeout"
             | "requestAnimationFrame"
             | "cancelAnimationFrame"
             | "addEventListener"
             | "removeEventListener"
             | "dispatchEvent"
+            | "skipWaiting"
             | "scrollTo"
             | "scrollBy"
             | "scroll"
@@ -704,15 +868,30 @@ impl Interp<'_> {
             | "blur" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             "performance" | "navigator" | "history" | "screen" => this.clone(),
             "innerHTML" => V::Undef,
+            name if self.global.lookup(name).is_some() => self.global.lookup(name).unwrap_or(V::Undef),
+            name if super::builtins::GLOBALS.contains(&name) => V::host(Host::Global(
+                super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object"),
+            )),
+            name if name.starts_with("on") && name.len() > 2 && !name.starts_with("__") => {
+                self.handler_property(&super::world::Tgt::Window, &name[2..])
+            }
             name if name.starts_with("__")
                 || name
                     .chars()
                     .all(|c| c.is_alphanumeric() || c == '_' || c == '$') =>
             {
-                // a page global: ask the page's own engine
+                // a page global: ask the page's own engine. A function it holds (an `exposeFunction` binding) is
+                // handed back as a callable that forwards the call to it.
+                let is_fn = matches!(
+                    self.engine.evaluate_once(self.env.page, &format!("typeof window.{name}")),
+                    Ok(crate::substrate::Value::Str(t)) if t == "function"
+                );
+                if is_fn {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(name)))));
+                }
                 match self
                     .engine
-                    .evaluate(self.env.page, &format!("window.{name}"))
+                    .evaluate_once(self.env.page, &format!("window.{name}"))
                 {
                     Ok(crate::substrate::Value::Str(s)) => V::str(&s),
                     Ok(crate::substrate::Value::Num(n)) => V::Num(n as f64),
@@ -753,6 +932,7 @@ impl Interp<'_> {
                     t
                 })
             }
+            "srcdoc" | "sandbox" | "allow" => attr_str(self, key),
             "href" | "src" => {
                 let raw = self.attr(i, key).unwrap_or_default();
                 V::str(&if raw.is_empty() {
@@ -762,6 +942,7 @@ impl Interp<'_> {
                 })
             }
             "textContent" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
+            "text" if matches!(tag.as_str(), "script" | "title" | "a") => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
             "innerText" | "outerText" => {
                 let t = self
                     .with_doc(|d| {
@@ -820,11 +1001,16 @@ impl Interp<'_> {
                         },
                     ),
             ),
-            "ownerDocument" => V::host(Host::Document),
+            "ownerDocument" => match self.get_expando(&super::world::Tgt::Element(i), "%owner") {
+                Some(o) if !matches!(o, V::Undef) => o,
+                _ => V::host(Host::Document),
+            },
             "parentElement" => self.parent_of(i).map_or(V::Null, |p| self.elem(p)),
-            "parentNode" => self
-                .parent_of(i)
-                .map_or_else(|| V::host(Host::Document), |p| self.elem(p)),
+            "parentNode" => match self.parent_of(i) {
+                Some(p) => self.elem(p),
+                None if self.with_doc(|d| d.document_element == Some(i)).unwrap_or(false) => V::host(Host::Document),
+                None => V::Null,
+            },
             "children" => V::array(self.child_elements(i)),
             "childNodes" => V::array(self.child_nodes(i)),
             "childElementCount" => V::Num(self.child_elements(i).len() as f64),
@@ -838,7 +1024,12 @@ impl Interp<'_> {
             "previousElementSibling" => self.sibling(i, -1, true),
             "classList" => V::host(Host::ClassList(i)),
             "style" => V::host(Host::Style(i)),
-            "shadowRoot" | "assignedSlot" | "offsetParent" | "form" | "control" | "files"
+            "content" if tag == "template" => self.template_content(i),
+            "contentWindow" if tag == "iframe" || tag == "frame" => self.iframe_content(i, false),
+            "contentDocument" if tag == "iframe" || tag == "frame" => self.iframe_content(i, true),
+            "shadowRoot" => self.shadow_root_of(i).unwrap_or(V::Null),
+            "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Element(i), key).unwrap_or_else(|| V::array(vec![])),
+            "assignedSlot" | "offsetParent" | "form" | "control" | "files"
             | "labels" => {
                 if key == "control" {
                     return Ok(self.label_control(i).map_or(V::Null, |c| self.elem(c)));
@@ -852,7 +1043,7 @@ impl Interp<'_> {
                     ));
                 }
                 if key == "files" {
-                    return Ok(V::array(vec![]));
+                    return Ok(self.get_expando(&super::world::Tgt::Element(i), "%files").unwrap_or_else(|| V::array(vec![])));
                 }
                 V::Null
             }
@@ -865,6 +1056,11 @@ impl Interp<'_> {
                 })
                 .unwrap_or_default(),
             ),
+            "selectedOptions" if tag == "select" => {
+                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
+                let v = self.element_value(i);
+                V::array(opts.into_iter().filter(|&o| self.attr(o, "selected").is_some() || self.element_value(o) == v).take(1).map(|o| V::host(Host::Element(o))).collect())
+            }
             "selectedIndex" if tag == "select" => {
                 let v = self.element_value(i);
                 let opts = self
@@ -910,42 +1106,27 @@ impl Interp<'_> {
                     .unwrap_or_default();
                 V::array(items)
             }
-            "dataset" => {
-                let o = V::object(vec![]);
-                let attrs: Vec<(String, String)> = self
-                    .with_doc(|d| {
-                        d.elements.get(i).map(|e| {
-                            e.attributes
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.to_string()))
-                                .collect()
-                        })
-                    })
-                    .flatten()
-                    .unwrap_or_default();
-                for (k, v) in attrs {
-                    if let Some(rest) = k.strip_prefix("data-") {
-                        let mut camel = String::new();
-                        let mut up = false;
-                        for c in rest.chars() {
-                            if c == '-' {
-                                up = true;
-                            } else if up {
-                                camel.push(c.to_ascii_uppercase());
-                                up = false;
-                            } else {
-                                camel.push(c);
-                            }
-                        }
-                        o.set_own(&camel, V::str(&v));
-                    }
-                }
-                o
-            }
+            "dataset" => V::host(Host::Dataset(i)),
             "offsetWidth" | "clientWidth" | "scrollWidth" | "offsetHeight" | "clientHeight"
             | "scrollHeight" => {
                 let r = self.rect_of(i);
-                let v = r.map_or(0, |r| if key.ends_with("Width") { r.w } else { r.h });
+                let mut v = r.map_or(0, |r| if key.ends_with("Width") { r.w } else { r.h });
+                if key.starts_with("scroll") {
+                    // the extent of the content, which exceeds the box when it overflows
+                    if let Some(me) = r {
+                        let kids = self.with_doc(|d| {
+                            let mut out = Vec::new();
+                            d.walk_children(i, &mut |idx, _| out.push(idx));
+                            out
+                        });
+                        for k in kids.unwrap_or_default() {
+                            if let Some(c) = self.rect_of(k) {
+                                let extent = if key.ends_with("Width") { c.x + c.w - me.x } else { c.y + c.h - me.y };
+                                v = v.max(extent);
+                            }
+                        }
+                    }
+                }
                 V::Num(v as f64)
             }
             "offsetLeft" | "offsetTop" => {
@@ -956,7 +1137,16 @@ impl Interp<'_> {
                 )
             }
             "scrollTop" | "scrollLeft" | "clientTop" | "clientLeft" => V::Num(0.0),
-            _ => method_or_undefined(this, key, ELEMENT_METHODS),
+            k if k.starts_with("on") && k.len() > 2 && ELEMENT_METHODS.iter().all(|m| *m != k) => {
+                self.handler_property(&super::world::Tgt::Element(i), &k[2..])
+            }
+            _ => match self.get_expando(&super::world::Tgt::Element(i), key) {
+                Some(v) => v,
+                None => match self.ce_member(i, this, key)? {
+                    Some(v) => v,
+                    None => method_or_undefined(this, key, ELEMENT_METHODS),
+                },
+            },
         })
     }
 
@@ -1037,28 +1227,81 @@ impl Interp<'_> {
     // ───────────────────────────── property writes ─────────────────────────────
 
     pub(super) fn host_set(&mut self, h: &Host, key: &str, v: V) -> R<()> {
+        if let Host::Remote(p, inner) = h {
+            return self.remote_set(*p, inner, key, v);
+        }
+        if key == "adoptedStyleSheets" {
+            match h {
+                Host::Document => return self.set_adopted_sheets(&super::world::Tgt::Document, v),
+                Host::Element(i) => return self.set_adopted_sheets(&super::world::Tgt::Element(*i), v),
+                _ => {}
+            }
+        }
         match h {
             Host::Element(i) => self.element_set(*i, key, v),
             Host::Window => {
+                if key.starts_with("on") && key.len() > 2 && !matches!(v, V::Str(_)) {
+                    self.set_handler_property(super::world::Tgt::Window, &key[2..], v);
+                    return Ok(());
+                }
+                self.global.declare(key, v.clone());
+                // primitives are also visible to the page's own evaluator (Playwright's init scripts read them there)
                 let lit = match &v {
-                    V::Str(s) => serde_json::to_string(&**s).unwrap_or_default(),
-                    V::Num(n) => num_to_string(*n),
-                    V::Bool(b) => b.to_string(),
-                    V::Null => "null".into(),
-                    _ => {
-                        return Err(Ctl::Unsupported(format!(
-                            "assigning a non-primitive to window.{key}"
-                        )))
-                    }
+                    V::Str(s) => serde_json::to_string(&**s).ok(),
+                    V::Num(n) => Some(num_to_string(*n)),
+                    V::Bool(b) => Some(b.to_string()),
+                    V::Null => Some("null".into()),
+                    _ => None,
                 };
-                self.engine
-                    .evaluate(self.env.page, &format!("window.{key} = {lit}"))
-                    .map(|_| ())
-                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e)))
+                if let Some(lit) = lit {
+                    let _ = self
+                        .engine
+                        .evaluate_once(self.env.page, &format!("window.{key} = {lit}"));
+                }
+                Ok(())
+            }
+            Host::Style(i) => self.style_set(*i, key, v),
+            Host::TextNode(t) if matches!(key, "data" | "nodeValue" | "textContent") => {
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                self.set_text_data(*t, s);
+                Ok(())
+            }
+            Host::TextNode(t) => {
+                self.set_expando(super::world::Tgt::Element(usize::MAX - *t), key, v);
+                Ok(())
+            }
+            Host::Storage(local) => self.storage_put(*local, key, v),
+            Host::Dataset(i) => {
+                let s = self.to_str(&v)?;
+                self.set_attr(*i, &dataset_attr(key), Some(s));
+                Ok(())
+            }
+            Host::Proto(g) => {
+                self.w().proto_ext.push((g, Rc::from(key), v));
+                Ok(())
+            }
+            Host::Location => self.location_set(key, v),
+            Host::Document if key.starts_with("on") && key.len() > 2 => {
+                self.set_handler_property(super::world::Tgt::Document, &key[2..], v);
+                Ok(())
+            }
+            Host::Document if key == "cookie" => {
+                let s = self.to_str(&v)?;
+                let lit = serde_json::to_string(&s).unwrap_or_default();
+                let _ = self
+                    .engine
+                    .evaluate_once(self.env.page, &format!("document.cookie = {lit}"));
+                Ok(())
             }
             Host::Document if key == "title" => {
                 let t = self.to_str(&v)?;
-                self.mutate(|d| d.title = t);
+                self.mutate(|d| {
+                    match d.get_elements_by_tag_name("title").first() {
+                        Some(&i) => d.set_text_content(i, &t),
+                        None => {}
+                    }
+                    d.title = t;
+                });
                 Ok(())
             }
             other => Err(Ctl::Unsupported(format!("setting `{key}` on {other:?}"))),
@@ -1066,7 +1309,24 @@ impl Interp<'_> {
     }
 
     pub(super) fn set_attr(&mut self, i: usize, name: &str, value: Option<String>) {
+        let ce_old = if self.get_expando(&super::world::Tgt::Element(i), "%ce_class").is_some() {
+            Some(self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten())
+        } else {
+            None
+        };
+        self.dom_note(super::world::DomEv::Attr(i, name.to_string()));
+        if !self.w().observers.is_empty() {
+            let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
+            if old != value {
+                self.w().mut_log.push(super::world::Logged::Attr(i, name.to_string(), old));
+            }
+        }
         self.mutate(|d| d.set_attribute(i, name, value.as_deref()));
+        if let Some(old) = ce_old {
+            if old != value {
+                self.ce_attribute_changed(i, name, old.as_deref(), value.as_deref());
+            }
+        }
     }
 
     pub(super) fn element_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
@@ -1103,6 +1363,41 @@ impl Interp<'_> {
                 }
                 Ok(())
             }
+            "files" if tag == "input" => {
+                // `input.files = dataTransfer.files` (or another input's list)
+                let list = V::array(self.iterate(&v)?);
+                self.set_expando(super::world::Tgt::Element(i), "%files", list);
+                Ok(())
+            }
+            "selectedIndex" if tag == "select" => {
+                let n = self.to_num(&v)?;
+                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
+                for (k, o) in opts.into_iter().enumerate() {
+                    self.set_attr(o, "selected", if n >= 0.0 && k == n as usize { Some(String::new()) } else { None });
+                }
+                Ok(())
+            }
+            "selected" if tag == "option" && v.truthy() => {
+                // choosing an option of a single-select unchooses the others
+                let siblings = self
+                    .with_doc(|d| {
+                        let mut cur = d.elements.get(i).and_then(|e| e.node.parent);
+                        while let Some(p) = cur {
+                            if d.elements.get(p).is_some_and(|e| e.tag_name.eq_ignore_ascii_case("select")) {
+                                let multiple = d.elements[p].attr("multiple").is_some();
+                                return if multiple { Vec::new() } else { crate::engine::select_options(d, p) };
+                            }
+                            cur = d.elements.get(p).and_then(|e| e.node.parent);
+                        }
+                        Vec::new()
+                    })
+                    .unwrap_or_default();
+                for o in siblings.into_iter().filter(|&o| o != i) {
+                    self.set_attr(o, "selected", None);
+                }
+                self.set_attr(i, "selected", Some(String::new()));
+                Ok(())
+            }
             "checked" | "disabled" | "selected" | "hidden" | "required" | "multiple" | "open" => {
                 let on = v.truthy();
                 self.set_attr(i, key, if on { Some(String::new()) } else { None });
@@ -1125,14 +1420,54 @@ impl Interp<'_> {
                 self.mutate(|d| d.set_text_content(i, &s));
                 Ok(())
             }
+            // `HTMLScriptElement.text`, `HTMLTitleElement.text`, `HTMLAnchorElement.text`: the element's text
+            "text" if matches!(tag.as_str(), "script" | "title" | "a") => {
+                let s = self.to_str(&v)?;
+                self.mutate(|d| d.set_text_content(i, &s));
+                Ok(())
+            }
             "id" | "className" | "title" | "name" | "placeholder" | "lang" | "type" => {
                 let s = self.to_str(&v)?;
                 let attr = if key == "className" { "class" } else { key };
                 self.set_attr(i, attr, Some(s));
                 Ok(())
             }
+            "innerHTML" => {
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                self.set_inner_html_v(i, &s);
+                Ok(())
+            }
+            "outerHTML" => {
+                let s = self.to_str(&v)?;
+                self.set_outer_html_v(i, &s);
+                Ok(())
+            }
+            "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min" | "max" | "step"
+            | "pattern" | "autocomplete" | "role" | "accept" | "enctype" | "wrap" | "dir" | "slot" | "alt"
+            | "srcset" | "media" | "content" | "charset" | "colspan" | "rowspan" | "accesskey" | "srcdoc" | "sandbox" | "allow" => {
+                let s = self.to_str(&v)?;
+                let attr = if key == "htmlFor" { "for" } else { key };
+                self.set_attr(i, attr, Some(s));
+                if key == "src" && tag == "img" {
+                    self.start_image_load(i)?;
+                }
+                Ok(())
+            }
+            "tabIndex" => {
+                let n = self.to_num(&v)?;
+                self.set_attr(i, "tabindex", Some(num_to_string(n)));
+                Ok(())
+            }
             "scrollTop" | "scrollLeft" => Ok(()),
-            other => Err(Ctl::Unsupported(format!("setting element.{other}"))),
+            k if k.starts_with("on") && k.len() > 2 => {
+                self.set_handler_property(super::world::Tgt::Element(i), &k[2..], v);
+                Ok(())
+            }
+            other => {
+                // an expando: kept on the page's side so a later read through another handle finds it
+                self.set_expando(super::world::Tgt::Element(i), other, v);
+                Ok(())
+            }
         }
     }
 }
@@ -1148,4 +1483,36 @@ pub(super) fn rect_v(x: i64, y: i64, w: i64, h: i64) -> V {
         ("right", V::Num((x + w) as f64)),
         ("bottom", V::Num((y + h) as f64)),
     ])
+}
+
+/// `dataset.fooBar` → `data-foo-bar`.
+pub(super) fn dataset_attr(key: &str) -> String {
+    let mut out = String::from("data-");
+    for c in key.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('-');
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// `data-foo-bar` → `fooBar`.
+pub(super) fn dataset_key(attr: &str) -> Option<String> {
+    let rest = attr.strip_prefix("data-")?;
+    let mut out = String::new();
+    let mut up = false;
+    for c in rest.chars() {
+        if c == '-' {
+            up = true;
+        } else if up {
+            out.push(c.to_ascii_uppercase());
+            up = false;
+        } else {
+            out.push(c);
+        }
+    }
+    Some(out)
 }

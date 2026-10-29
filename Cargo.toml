@@ -19,12 +19,14 @@ license-file = "LICENSE"
 members = [".", "webfold-exad"]
 
 [features]
-default = ["native", "bundled-fonts", "osint", "view"]
+default = ["native", "bundled-fonts", "osint", "view", "secrets"]
 # The twelve subset Liberation Fonts faces (assets/fonts, SIL OFL 1.1, ~210 KB) compiled into the
 # binary. `render::render_page` needs them: the renderer never reads host fonts. Without the
 # feature `render_page` returns `RenderError::FontsUnavailable`; the legacy bitmap-font
 # `ops_to_screenshot` path is unaffected.
 bundled-fonts = []
+# Sealed secrets (kleis) + TOTP: `webfold totp` / `webfold secret-put`, MCP `webfold_totp`.
+secrets = ["native", "dep:kleis", "dep:hashtrinity_totp"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
@@ -150,6 +152,11 @@ superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdo
 # One hashtrinity for the whole graph: the exact SourceId transport and superdocuments pin
 # (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
 # differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
+# TOTP lives in hashtrinity::totp (Ptyktos/hashtrinity#14). Renamed so this rev can differ from the
+# one above without forking `hashtrinity::Table`: nothing here passes hashtrinity types across the two.
+# Fold into the shared pin once the other crates move to a rev that has `totp`.
+hashtrinity_totp = { package = "hashtrinity", git = "https://github.com/Ptyktos/hashtrinity", rev = "71af824787a47378f4ad7521868df0005d5d899a", features = ["totp"], optional = true }
+kleis = { git = "https://github.com/Ptyktos/kleis", rev = "128e66c7e82035cbe0b5797d5aaca164c29a3964", optional = true }
 hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec", "syntax"] }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
@@ -204,7 +211,7 @@ similar = { version = "2", default-features = false, features = ["text"] }
 # runtime) since regex's Unicode support is opt-in per-table, not one bundled flag — still
 # needed for workflow.rs's user-supplied patterns, which could use either.
 regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
-tokio-tungstenite = { version = "0.24", optional = true }
+tokio-tungstenite = { version = "0.24", optional = true, features = ["rustls-tls-native-roots"] }
 # product scanner (src/scanner): fingerprint packs -> evidence -> classification -> scores
 anyhow = "1"
 serde_yaml = { package = "serde_norway", version = "0.9" }  # maintained fork; serde_yaml and its unsafe-libyaml are unmaintained (RUSTSEC-2024-0449)

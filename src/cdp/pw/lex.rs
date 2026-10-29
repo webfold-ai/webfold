@@ -4,8 +4,8 @@
 pub(super) enum Tok {
     Num(f64),
     Str(String),
-    /// Template literal: alternating cooked string chunks and raw expression source.
-    Template(Vec<String>, Vec<String>),
+    /// Template literal: the cooked string chunks, the source of each `${}` expression, and the raw string chunks.
+    Template(Vec<String>, Vec<String>, Vec<String>),
     Regex(String, String),
     Ident(String),
     Punct(&'static str),
@@ -238,17 +238,24 @@ fn read_string(chars: &[char], start: usize) -> Result<(String, usize), String> 
 fn read_template(chars: &[char], start: usize) -> Result<(Tok, usize), String> {
     let mut i = start + 1;
     let mut strs = Vec::new();
+    let mut raws = Vec::new();
     let mut exprs = Vec::new();
     let mut cur = String::new();
+    let mut raw = String::new();
     while i < chars.len() {
         let c = chars[i];
         i += 1;
         match c {
             '`' => {
                 strs.push(cur);
-                return Ok((Tok::Template(strs, exprs), i));
+                raws.push(raw);
+                return Ok((Tok::Template(strs, exprs, raws), i));
             }
-            '\\' => read_escape(chars, &mut i, &mut cur)?,
+            '\\' => {
+                let from = i - 1;
+                read_escape(chars, &mut i, &mut cur)?;
+                raw.extend(chars[from..i].iter());
+            }
             '$' if chars.get(i) == Some(&'{') => {
                 i += 1;
                 let begin = i;
@@ -277,8 +284,12 @@ fn read_template(chars: &[char], start: usize) -> Result<(Tok, usize), String> {
                 }
                 exprs.push(chars[begin..i - 1].iter().collect());
                 strs.push(std::mem::take(&mut cur));
+                raws.push(std::mem::take(&mut raw));
             }
-            other => cur.push(other),
+            other => {
+                cur.push(other);
+                raw.push(other);
+            }
         }
     }
     Err("unterminated template".into())

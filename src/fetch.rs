@@ -601,6 +601,9 @@ pub mod native {
             headers.insert("Cache-Control", "no-cache");
             headers.insert("Pragma", "no-cache");
             headers.insert("Upgrade-Insecure-Requests", "1");
+            // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where
+            // its readiness is never delivered: a same-origin subrequest on it waits out its timeout.
+            headers.insert("Connection", "close");
             if self.stealth.is_enabled() {
                 let v = self.stealth.chrome_major;
                 headers.insert(

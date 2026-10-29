@@ -18,10 +18,23 @@ pub(super) async fn runtime_evaluate(
     // module; recognise it and hand back the handle. THIS is the wall that made every
     // evaluate/locator op fail with "context destroyed".
     if let Some((object_id, class)) = pw::glue::bootstrap_handle(expr) {
+        // a frame's bootstrap objects are named for its page, so a later call on them reaches the frame
+        let is_frame = session.engine.lock().await.frame_parent(id).is_some();
+        let object_id = if is_frame { format!("{object_id}@{id}") } else { object_id.to_string() };
         return Ok(json!({
             "result": { "type": "object", "className": class, "objectId": object_id },
             "exceptionDetails": Value::Null
         }));
+    }
+    // The interpreter first: it evaluates ordinary page JavaScript (operators, closures, builtins, DOM property chains) and
+    // returns proper RemoteObjects. The engine's lifter below is the fallback for the forms the interpreter lacks.
+    if session.enabled_domains.has(&"Debugger".to_string()) {
+        let sid = debugger::script_seen(session, id, expr, None, pw::script_parses(expr));
+        // the script's statements get their lines, and the breakpoints set so far apply to it
+        debugger::sync_breakpoints(session, id, sid as u32).await;
+    }
+    if let Some(r) = pw::glue::evaluate_native(session, id, expr, &params).await {
+        return r;
     }
     let outcome = {
         let mut engine = session.engine.lock().await;
@@ -85,7 +98,7 @@ pub(super) async fn serve_set_content(
                 "args": [{"type": "string", "value": tag}],
                 "executionContextId": ctx,
                 "timestamp": epoch_millis(),
-                "stackTrace": {"callFrames": []}
+                "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": "", "lineNumber": 0, "columnNumber": 0}]}
             }),
         );
     }
@@ -141,7 +154,7 @@ pub(super) async fn runtime_get_properties(
         .ok_or((-32602, "missing objectId".to_string()))?
         .to_string();
     if object_id.starts_with("wf-obj:") {
-        return pw::glue::get_properties(session, &object_id);
+        return pw::glue::get_properties(session, &object_id, params["accessorPropertiesOnly"].as_bool().unwrap_or(false)).await;
     }
     // The injected UtilityScript handle holds the harness's own context; expose just enough
     // that a property chain on it doesn't blow up.

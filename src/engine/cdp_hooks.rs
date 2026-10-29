@@ -44,7 +44,7 @@ pub(super) struct PageHooks {
     /// `focus` and `blur` are then not dispatched; `document.hasFocus()` is false.
     unfocused: bool,
     /// The event object of the event being dispatched, as `(field, value)` pairs.
-    current_event: Option<Vec<(String, Value)>>,
+    pub(crate) current_event: Option<Vec<(String, Value)>>,
     /// Headers (and user agent) the next document request carries.
     request_headers: Vec<(String, String)>,
     request_cookie: Option<String>,
@@ -83,6 +83,8 @@ pub struct PageEnv {
     pub geolocation: Option<(f64, f64, f64)>,
     /// Whether the `geolocation` permission is granted to this page's origin.
     pub geolocation_allowed: bool,
+    /// `(permission name, state)` for this page's origin: `granted` or `denied` (anything else is `prompt`).
+    pub permissions: Vec<(String, String)>,
 }
 
 impl PageEnv {
@@ -1020,6 +1022,13 @@ impl Engine {
         Ok(())
     }
 
+    pub(crate) fn report_script_error(&mut self, page_id: u64, error: String) {
+        if std::env::var_os("WEBFOLD_DEBUG_JS").is_some() {
+            eprintln!("[page {page_id}] {error}");
+        }
+        self.note_script_error(page_id, error);
+    }
+
     pub(super) fn note_script_error(&mut self, page_id: u64, error: String) {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.hooks.script_errors.push(error);
@@ -1032,6 +1041,332 @@ impl Engine {
             .get_mut(&page_id)
             .map(|p| std::mem::take(&mut p.hooks.script_errors))
             .unwrap_or_default()
+    }
+
+    /// The page's script world, lent to one interpreter run.
+    pub(crate) fn take_world(&mut self, page_id: u64) -> Option<crate::cdp::WorldBox> {
+        self.pages.get_mut(&page_id)?.world.take()
+    }
+
+    /// A dialog was answered while no event dispatch waited on it: keep the answer for the call that raised it.
+    pub(crate) fn record_dialog_answer(&mut self, page_id: u64, kind: &str, accept: bool, text: Option<String>) {
+        if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
+            w.push_dialog_answer(kind, accept, text);
+        }
+    }
+
+    /// What `navigator.permissions.query` answers for `name` on the page.
+    pub(crate) fn page_permission(&self, page_id: u64, name: &str) -> &'static str {
+        let state = self.pages.get(&page_id).and_then(|p| p.hooks.env.permissions.iter().find(|(n, _)| n == name).map(|(_, s)| s.as_str()));
+        match state {
+            Some("granted") => "granted",
+            Some("denied") => "denied",
+            _ => "prompt",
+        }
+    }
+
+    fn sw_partition(&self, page_id: u64) -> String {
+        self.pages.get(&page_id).map(|p| p.partition.clone()).unwrap_or_default()
+    }
+
+    /// The registration whose scope holds `url`, for the page's browser context: `(scope, script, page is controlled)`.
+    pub(crate) fn sw_info(&self, page_id: u64, url: &str) -> Option<(String, String, bool)> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs
+            .iter()
+            .filter(|r| r.partition == part && r.active && url.starts_with(&r.scope))
+            .max_by_key(|r| r.scope.len())
+            .map(|r| (r.scope.clone(), r.script.clone(), !r.pending.contains(&page_id)))
+    }
+
+    /// A worker registered by `page_id`: it replaces an earlier registration of the same scope.
+    pub(crate) fn sw_install(&mut self, mut reg: crate::cdp::SwReg, page_id: u64) {
+        self.sw_dirty = true;
+        reg.partition = self.sw_partition(page_id);
+        self.sw_regs.retain(|r| !(r.partition == reg.partition && r.scope == reg.scope));
+        self.sw_regs.push(reg);
+    }
+
+    pub(crate) fn sw_remove(&mut self, page_id: u64, scope: &str) -> bool {
+        let part = self.sw_partition(page_id);
+        self.sw_dirty = true;
+        let before = self.sw_regs.len();
+        self.sw_regs.retain(|r| !(r.partition == part && r.scope == scope));
+        self.sw_regs.len() != before
+    }
+
+    pub(crate) fn sw_bypassed(&self, page_id: u64) -> bool {
+        self.sw_bypass.contains(&page_id)
+    }
+
+    pub(crate) fn set_sw_bypass(&mut self, page_id: u64, on: bool) {
+        if on {
+            self.sw_bypass.insert(page_id);
+        } else {
+            self.sw_bypass.remove(&page_id);
+        }
+    }
+
+    /// The registration (by index) whose worker answers requests of a controlled page.
+    pub(crate) fn sw_controlling(&self, page_id: u64, page_url: &str, request_url: &str) -> Option<usize> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs
+            .iter()
+            .position(|r| r.partition == part && r.active && page_url.starts_with(&r.scope) && !r.pending.contains(&page_id) && request_url != r.script)
+    }
+
+    pub(crate) fn take_sw_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.sw_dirty)
+    }
+
+    pub(crate) fn sw_is_dormant(&self, idx: usize) -> bool {
+        self.sw_regs.get(idx).is_some_and(|r| r.dormant && r.world.is_none())
+    }
+
+    pub(crate) fn sw_script_of(&self, idx: usize) -> Option<(String, String)> {
+        self.sw_regs.get(idx).map(|r| (r.scope.clone(), r.script.clone()))
+    }
+
+    /// A dormant worker's script has run again: it is live.
+    pub(crate) fn sw_started(&mut self, idx: usize, world: crate::cdp::WorldBox) {
+        if let Some(r) = self.sw_regs.get_mut(idx) {
+            r.world = Some(world);
+            r.dormant = false;
+        }
+    }
+
+    /// Stop the worker: its world is dropped, the registration stays and starts again when needed.
+    pub(crate) fn sw_stop(&mut self, idx: usize) {
+        if let Some(r) = self.sw_regs.get_mut(idx) {
+            r.world = None;
+            r.dormant = true;
+        }
+    }
+
+    /// `(registrationId, scope, script, running)` of the registrations of the page's browser context.
+    pub(crate) fn sw_list(&self, page_id: u64) -> Vec<(String, String, String, bool)> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs
+            .iter()
+            .filter(|r| r.partition == part)
+            .map(|r| (crate::cdp::sw_registration_id(&r.scope), r.scope.clone(), r.script.clone(), r.world.is_some()))
+            .collect()
+    }
+
+    /// The index of the registration with this `registrationId` in the page's context.
+    pub(crate) fn sw_by_id(&self, page_id: u64, id: &str) -> Option<usize> {
+        let part = self.sw_partition(page_id);
+        self.sw_regs.iter().position(|r| r.partition == part && crate::cdp::sw_registration_id(&r.scope) == id)
+    }
+
+    /// The worker registrations the profile keeps: `(scope, script)` of the default context's.
+    pub fn service_worker_snapshot(&self) -> Vec<(String, String)> {
+        self.sw_regs.iter().filter(|r| r.partition.is_empty() || r.partition == "default").map(|r| (r.scope.clone(), r.script.clone())).collect()
+    }
+
+    /// Registrations from a profile: known, not running.
+    pub fn seed_service_workers(&mut self, list: Vec<(String, String)>) {
+        for (scope, script) in list {
+            if !self.sw_regs.iter().any(|r| r.scope == scope && (r.partition.is_empty() || r.partition == "default")) {
+                self.sw_regs.push(crate::cdp::SwReg { partition: String::new(), scope, script, world: None, active: true, pending: Vec::new(), dormant: true });
+            }
+        }
+    }
+
+    pub(crate) fn sw_take_world(&mut self, idx: usize) -> Option<crate::cdp::WorldBox> {
+        self.sw_regs.get_mut(idx)?.world.take()
+    }
+
+    pub(crate) fn sw_put_world(&mut self, idx: usize, world: crate::cdp::WorldBox) {
+        if let Some(r) = self.sw_regs.get_mut(idx) {
+            r.world = Some(world);
+        }
+    }
+
+    /// What the page's open `WebSocket`s and `EventSource`s did since the last call.
+    pub(crate) fn take_live_notes(&mut self, page_id: u64) -> Vec<crate::cdp::LiveNote> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_live_notes()).unwrap_or_default()
+    }
+
+    /// Source the page compiled at run time since the last call, and whether it parsed.
+    pub(crate) fn take_script_log(&mut self, page_id: u64) -> Vec<(String, bool)> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_script_log()).unwrap_or_default()
+    }
+
+    /// The `console.profile` calls the page made since the last call.
+    pub(crate) fn take_profile_events(&mut self, page_id: u64) -> Vec<(bool, String, Option<serde_json::Value>)> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_profile_events()).unwrap_or_default()
+    }
+
+    /// `Page.setBypassCSP`.
+    pub(crate) fn set_bypass_csp(&mut self, page_id: u64, on: bool) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.bypass_csp = on;
+        }
+    }
+
+    /// Whether the page's policy lets an inline script with `nonce` run (a refusal is kept for the client to see).
+    pub(crate) fn csp_allows_inline_script(&mut self, page_id: u64, nonce: Option<&str>, body: &str) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else { return true };
+        if p.bypass_csp || p.csp.is_empty() {
+            return true;
+        }
+        match crate::csp::check_inline(&p.csp, crate::csp::Kind::Element, &crate::csp::Inline { nonce, body }) {
+            Some(v) => {
+                p.csp_violations.push(v);
+                false
+            }
+            None => true,
+        }
+    }
+
+    /// Whether the page's policy lets the script at `url` load (a refusal is kept for the client to see).
+    pub(crate) fn csp_allows_external_script(&mut self, page_id: u64, url: &str, nonce: Option<&str>) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else { return true };
+        if p.bypass_csp || p.csp.is_empty() {
+            return true;
+        }
+        match crate::csp::check_external(&p.csp, url, &p.url, nonce) {
+            Some(v) => {
+                p.csp_violations.push(v);
+                false
+            }
+            None => true,
+        }
+    }
+
+    /// What the page's policy refused since the last call.
+    pub(crate) fn take_csp_violations(&mut self, page_id: u64) -> Vec<crate::csp::Violation> {
+        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.csp_violations)).unwrap_or_default()
+    }
+
+    /// The DOM edits the page's interpreter made since the last call.
+    pub(crate) fn take_dom_log(&mut self, page_id: u64) -> Vec<crate::cdp::DomEv> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_dom_log()).unwrap_or_default()
+    }
+
+    /// The `console.*` calls the page's interpreter made since the last call.
+    pub(crate) fn take_console_calls(&mut self, page_id: u64) -> Vec<(String, Vec<crate::cdp::Js>)> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_console_calls()).unwrap_or_default()
+    }
+
+    /// Does the page still hold a request for the client?
+    pub(crate) fn has_paused_requests(&mut self, page_id: u64) -> bool {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).is_some_and(|w| w.has_paused())
+    }
+
+    /// Page requests newly held for `Fetch.requestPaused`.
+    pub(crate) fn new_pauses(&mut self, page_id: u64) -> Vec<crate::cdp::PauseInfo> {
+        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.new_pauses()).unwrap_or_default()
+    }
+
+    pub(crate) fn put_world(&mut self, page_id: u64, world: crate::cdp::WorldBox) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.world = Some(world);
+        }
+    }
+
+    /// Scripts of the freshly installed document that the interpreter has yet to run.
+    pub(crate) fn take_pending_scripts(&mut self, page_id: u64) -> Vec<String> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.pending_scripts))
+            .unwrap_or_default()
+    }
+
+    /// Whether the last event `dispatch_dom_event` sent was left uncancelled by its listeners.
+    pub(crate) fn last_dispatch_allowed(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_none_or(|p| p.last_dispatch_allowed)
+    }
+
+    /// A dialog raised by interpreted page code.
+    pub(crate) fn push_dialog_request(&mut self, page_id: u64, kind: &str, message: &str, default_prompt: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.hooks.dialogs.push(DialogRequest {
+                kind: kind.to_string(),
+                message: message.to_string(),
+                default_prompt: default_prompt.to_string(),
+            });
+        }
+    }
+
+    /// The names the page's scripts declared in the global scope.
+    pub(crate) fn world_global_names(&self, page_id: u64) -> Vec<String> {
+        self.pages
+            .get(&page_id)
+            .and_then(|p| p.world.as_ref())
+            .map(|w| w.global_names())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn release_handle(&mut self, page_id: u64, id: &str) {
+        if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
+            w.release(id);
+        }
+    }
+
+    pub(crate) fn release_handle_group(&mut self, group: &str) {
+        for p in self.pages.values_mut() {
+            if let Some(w) = p.world.as_mut() {
+                w.release_group(group);
+            }
+        }
+    }
+
+    pub(crate) fn handle_count(&self, page_id: u64) -> usize {
+        self.pages
+            .get(&page_id)
+            .and_then(|p| p.world.as_ref())
+            .map_or(0, |w| w.handle_count())
+    }
+
+    /// Does any page of the engine have timers or jobs that should run without the client asking?
+    pub(crate) fn any_ticking(&self, pages: &[u64]) -> bool {
+        pages.iter().any(|id| self.pages.get(id).and_then(|p| p.world.as_ref()).is_some_and(|w| w.ticking()))
+    }
+
+    pub(crate) fn world_has_work(&self, page_id: u64) -> bool {
+        self.pages
+            .get(&page_id)
+            .and_then(|p| p.world.as_ref())
+            .is_some_and(|w| w.has_work())
+    }
+
+    pub(crate) fn take_held_scripts(&mut self, page_id: u64) -> Vec<String> {
+        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.held_scripts)).unwrap_or_default()
+    }
+
+    pub(crate) fn has_pending_scripts(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| !p.pending_scripts.is_empty())
+    }
+
+    pub(crate) fn set_loading(&mut self, page_id: u64, loading: bool) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = loading;
+        }
+    }
+
+    /// A document was installed: the CDP server's interpreter will run `scripts`; everything else runs them here.
+    pub(super) fn schedule_scripts(&mut self, page_id: u64, scripts: &[String]) {
+        if self.defer {
+            if let Some(p) = self.pages.get_mut(&page_id) {
+                p.world = None;
+                p.pending_scripts = scripts.to_vec();
+                p.loading = true;
+            }
+            return;
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = true;
+        }
+        for script in scripts {
+            if let Err(e) = self.evaluate_once(page_id, script) {
+                self.note_script_error(page_id, e);
+            }
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.loading = false;
+        }
     }
 
     /// Replace the page's document with `html`, then run init scripts and the document's own
@@ -1059,11 +1394,7 @@ impl Engine {
             .is_some_and(|p| p.hooks.scripts_disabled());
         if !disabled {
             self.run_init_scripts(page_id)?;
-            for script in &scripts {
-                if let Err(e) = self.evaluate_once(page_id, script) {
-                    self.note_script_error(page_id, e);
-                }
-            }
+            self.schedule_scripts(page_id, &scripts);
         }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         pump_runtime_async(page).await
@@ -1236,6 +1567,12 @@ impl Engine {
     /// listeners (`window.addEventListener`) run. It does not bubble. The caller decides the
     /// change (`held::focus_change`); the focused element is dispatched by `focused_element`.
     pub fn dispatch_window_focus(&mut self, page_id: u64, name: &str) -> Result<(), String> {
+        if self.defer {
+            if !self.pages.contains_key(&page_id) {
+                return Err("page not found".to_string());
+            }
+            crate::cdp::dispatch_window_in_world(self, page_id, name);
+        }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.hooks.current_event = Some(vec![
             ("type".to_string(), Value::Str(name.to_string())),
@@ -1407,39 +1744,56 @@ pub fn can_receive_focus(doc: &Document, idx: usize) -> bool {
 /// Move focus to `idx` (page script `el.focus()` and `DOM.focus`): `blur`/`focusout` on the
 /// old element, `focus`/`focusin` on the new one. Returns whether focus is now on `idx`.
 pub(super) fn focus_node(page: &mut Page, idx: usize) -> Result<bool, String> {
+    let (ok, events) = focus_plan(page, idx);
+    for (el, name, bubbles) in events {
+        dispatch_on_page(page, el, name, bubbles, Vec::new())?;
+    }
+    Ok(ok)
+}
+
+/// Move focus to `idx`: whether it took it, and the events the change fires (`blur`/`focusout` at the old holder, then
+/// `focus`/`focusin` at the new one).
+fn focus_plan(page: &mut Page, idx: usize) -> (bool, Vec<(usize, &'static str, bool)>) {
     let ok = page
         .document
         .as_ref()
         .is_some_and(|d| can_receive_focus(d, idx));
     if !ok {
-        return Ok(false);
+        return (false, Vec::new());
     }
     if page.hooks.focused == Some(idx) {
-        return Ok(true);
+        return (true, Vec::new());
     }
     let old = page.hooks.focused.replace(idx);
     if page.hooks.unfocused {
-        return Ok(true);
+        return (true, Vec::new());
     }
+    let mut events = Vec::new();
     if let Some(old) = old {
-        dispatch_on_page(page, old, "blur", false, Vec::new())?;
-        dispatch_on_page(page, old, "focusout", true, Vec::new())?;
+        events.push((old, "blur", false));
+        events.push((old, "focusout", true));
     }
-    dispatch_on_page(page, idx, "focus", false, Vec::new())?;
-    dispatch_on_page(page, idx, "focusin", true, Vec::new())?;
-    Ok(true)
+    events.push((idx, "focus", false));
+    events.push((idx, "focusin", true));
+    (true, events)
 }
 
 /// Remove focus from `idx` if it holds it (`el.blur()`).
 pub(super) fn blur_node(page: &mut Page, idx: usize) -> Result<(), String> {
+    for (el, name, bubbles) in blur_plan(page, idx) {
+        dispatch_on_page(page, el, name, bubbles, Vec::new())?;
+    }
+    Ok(())
+}
+
+fn blur_plan(page: &mut Page, idx: usize) -> Vec<(usize, &'static str, bool)> {
     if page.hooks.focused == Some(idx) {
         page.hooks.focused = None;
         if !page.hooks.unfocused {
-            dispatch_on_page(page, idx, "blur", false, Vec::new())?;
-            dispatch_on_page(page, idx, "focusout", true, Vec::new())?;
+            return vec![(idx, "blur", false), (idx, "focusout", true)];
         }
     }
-    Ok(())
+    Vec::new()
 }
 
 impl Engine {
@@ -1456,6 +1810,17 @@ impl Engine {
         bubbles: bool,
         fields: Vec<(String, Value)>,
     ) -> Result<(), String> {
+        if self.defer {
+            // the CDP server's interpreter runs the listeners the page's scripts registered; those the lifter registered
+            // (init scripts, a script the interpreter could not parse) still run below
+            if !self.pages.contains_key(&page_id) {
+                return Err("page not found".to_string());
+            }
+            let allowed = crate::cdp::dispatch_in_world(self, page_id, element, name, bubbles, &fields);
+            if let Some(p) = self.pages.get_mut(&page_id) {
+                p.last_dispatch_allowed = allowed;
+            }
+        }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         let errors = dispatch_on_page(page, element, name, bubbles, fields)?;
         for e in errors {
@@ -1468,13 +1833,20 @@ impl Engine {
     /// events. Returns whether the element is now focused.
     pub fn focus_element(&mut self, page_id: u64, element: usize) -> Result<bool, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        focus_node(page, element)
+        let (ok, events) = focus_plan(page, element);
+        for (el, name, bubbles) in events {
+            self.dispatch_dom_event(page_id, el, name, bubbles, Vec::new())?;
+        }
+        Ok(ok)
     }
 
     /// Remove focus from `element` if it holds it, firing blur events.
     pub fn blur_element(&mut self, page_id: u64, element: usize) -> Result<(), String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        blur_node(page, element)
+        for (el, name, bubbles) in blur_plan(page, element) {
+            self.dispatch_dom_event(page_id, el, name, bubbles, Vec::new())?;
+        }
+        Ok(())
     }
 }
 

@@ -25,8 +25,6 @@
 use crate::engine::Engine;
 use crate::substrate::Value as SgValue;
 use crate::syscall::url_to_origin as origin_for_url;
-use futures_util::stream::{SplitSink, SplitStream};
-use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,29 +34,43 @@ use tokio::sync::mpsc;
 use tokio::sync::Mutex;
 use tokio::sync::Semaphore;
 use tokio::time::{timeout, Duration};
-use tokio_tungstenite::{accept_async, tungstenite::Message, WebSocketStream};
+use tokio_tungstenite::tungstenite::Message;
 
 mod caps;
 mod cookies;
+mod debugger;
 mod dispatch;
 mod dom;
 mod domains;
 mod emulation;
+mod hub;
+pub(crate) use hub::{Heard, Hub};
+mod extras;
+mod frames;
 mod held;
+mod http;
 mod input;
 mod inspect;
 mod lifecycle;
+#[cfg(feature = "secrets")]
+mod live;
+mod login;
 mod network;
 mod page;
 mod pw;
-pub(crate) use pw::{call_page_function, run_page_script};
+pub(crate) use pw::{sw_registration_id, SwReg, LiveNote, DomEv, input_file_payloads, set_input_files_from_paths, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
+pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq, SubresourceCache};
+pub(crate) use pw::{call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch, same_document_traversal, run_page_script, WorldBox};
 mod runtime;
 mod session;
+mod subrequest;
 mod target;
 #[cfg(test)]
 mod tests;
 
 pub use caps::capabilities_json;
+#[cfg(feature = "secrets")]
+pub use login::{LoginCredential, LoginOpts};
 use cookies::*;
 use dispatch::*;
 use dom::*;
@@ -87,28 +99,53 @@ struct CdpRequest {
 // SERVER
 // ─────────────────────────────────────────────────────────────────────────────
 
-type WsStream = WebSocketStream<tokio::net::TcpStream>;
 
 /// Bind `addr` and serve CDP connections forever.
 pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
+    serve_with_profile(engine, addr, None).await
+}
+
+/// [`serve`] with the default browser context of every connection backed by `profile`: cookies
+/// from earlier runs are there when a client connects, and what a login sets survives the process.
+pub async fn serve_with_profile(
+    engine: Engine,
+    addr: &str,
+    profile: Option<Arc<crate::profile::Profile>>,
+) -> Result<(), String> {
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|e| format!("cdp bind {addr}: {e}"))?;
     eprintln!("webfold CDP server on ws://{addr}");
-    serve_listener(engine, listener).await;
+    serve_listener_with_profile(engine, listener, profile).await;
     Ok(())
 }
 
 /// Serve CDP connections on an already-bound listener (lets an embedder or a test bind port 0
 /// and read the address back). Never returns while the listener is healthy.
-pub async fn serve_listener(mut engine: Engine, listener: TcpListener) {
+pub async fn serve_listener(engine: Engine, listener: TcpListener) {
+    serve_listener_with_profile(engine, listener, None).await;
+}
+
+/// [`serve_listener`] with a persistent profile (see [`serve_with_profile`]).
+pub async fn serve_listener_with_profile(
+    mut engine: Engine,
+    listener: TcpListener,
+    profile: Option<Arc<crate::profile::Profile>>,
+) {
     // The CDP server captures downloads instead of rendering attachments (`domains.rs`), on
     // the engine it owns only.
     engine.set_capture_downloads(true);
+    // Listener and timer callbacks run in the interpreter, which sees the whole script language the lifter does not.
+    engine.set_defer_callbacks(true);
+    // Like a browser that has just started, the server has a tab open; chromedriver and the like look for one.
+    if engine.page_ids().is_empty() {
+        engine.new_page("about:blank");
+    }
     accept_loop(
         listener,
         Arc::new(Mutex::new(engine)),
         Arc::new(Semaphore::new(8)),
+        profile,
     )
     .await;
 }
@@ -117,26 +154,48 @@ async fn accept_loop(
     listener: TcpListener,
     engine: Arc<Mutex<Engine>>,
     navigation_gate: Arc<Semaphore>,
+    profile: Option<Arc<crate::profile::Profile>>,
 ) {
+    // One default context for every connection, as in Chrome; persisted when there is a profile.
+    if let Some(p) = &profile {
+        let mut e = engine.lock().await;
+        e.seed_local_storage(p.local_storage());
+        e.seed_service_workers(p.service_workers());
+    }
+    let shared = session::SharedDefault::new(profile);
+    // The id in `/devtools/browser/<id>`, stable for the life of the server.
+    let browser_id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) as u64 ^ std::process::id() as u64);
     loop {
         match listener.accept().await {
-            Ok((stream, _)) => {
+            Ok((mut stream, _)) => {
+                // CDP replies are small frames; with Nagle on, each waits for the client's delayed ACK (about 40 ms)
+                let _ = stream.set_nodelay(true);
                 let engine = engine.clone();
                 let navigation_gate = navigation_gate.clone();
+                let shared = shared.clone();
+                let browser_id = browser_id.clone();
                 tokio::spawn(async move {
-                    match accept_async(stream).await {
-                        Ok(ws) => {
-                            let (tx, rx) = ws.split();
+                    let page = match http::route(&mut stream, &engine, &browser_id).await {
+                        http::Route::WebSocket { page } => page,
+                        http::Route::Answered | http::Route::Drop => return,
+                    };
+                    match hub::start(stream).await {
+                        Some(hub) => {
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
-                            message_loop(
-                                tx,
-                                rx,
-                                Session::with_gate(engine, event_tx, navigation_gate),
-                                event_rx,
-                            )
-                            .await;
+                            let mut session = Session::with_gate(engine, event_tx, navigation_gate);
+                            session.attach_shared(shared);
+                            if let Some(id) = page {
+                                // A connection to `/devtools/page/<id>` speaks to that one page, with no sessionId.
+                                session.targets.insert(
+                                    id,
+                                    target::TargetMeta { context: "default".into(), ..Default::default() },
+                                );
+                                session.target_context.insert(id, "default".into());
+                                session.target_id = Some(id.to_string());
+                            }
+                            message_loop(hub, session, event_rx).await;
                         }
-                        Err(e) => eprintln!("cdp ws accept: {e}"),
+                        None => {}
                     }
                 });
             }
@@ -152,57 +211,99 @@ async fn accept_loop(
 /// `message_loop(..).await` nests one future per message and overflows the worker stack after a
 /// few dozen messages (measured on a82bef8, see docs/CDP-CONFORMANCE.md).
 async fn message_loop(
-    mut tx: SplitSink<WsStream, Message>,
-    mut rx: SplitStream<WsStream>,
+    hub: Arc<hub::Hub>,
     mut session: Session,
     mut event_rx: mpsc::UnboundedReceiver<Value>,
 ) {
     loop {
+        // the interpreter may stop at a breakpoint while handling a message: it listens on the hub itself then
+        session.engine.lock().await.set_pause_hub(Some(hub.clone()));
         tokio::select! {
             biased;
-            msg = rx.next() => {
+            msg = hub.recv() => {
                 let text = match msg {
-                    Some(Ok(Message::Text(t))) => t.to_string(),
-                    Some(Ok(Message::Binary(b))) => match String::from_utf8(b.to_vec()) {
+                    Some(Message::Text(t)) => t.to_string(),
+                    Some(Message::Binary(b)) => match String::from_utf8(b.to_vec()) {
                         Ok(s) => s,
                         Err(_) => continue,
                     },
-                    Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => continue,
-                    Some(Ok(Message::Close(_))) | None => return,
-                    Some(Err(e)) => {
-                        eprintln!("cdp recv: {e}");
-                        return;
-                    }
+                    Some(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => continue,
+                    Some(Message::Close(_)) | None => return,
                 };
+                trace('<', &text);
+                session.pull_shared();
                 let resp = handle_message(&mut session, &text).await;
                 let closing = session.closing;
                 // Chrome emits events (targetCreated, attachedToTarget) BEFORE the
                 // triggering command's response. Drain them first so a flatten-mode
                 // client (Playwright) registers the page before createTarget resolves.
                 while let Ok(ev) = event_rx.try_recv() {
-                    send_json(&mut tx, &ev).await;
+                    send_json(&hub, &ev);
                 }
                 if let Some(resp) = resp {
-                    send_json(&mut tx, &resp).await;
+                    send_json(&hub, &resp);
                 }
+                session.push_shared().await;
+                let ids: Vec<u64> = session.pages.keys().copied().collect();
+                session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
                 if closing {
-                    let _ = tx.send(Message::Close(None)).await;
+                    hub.send_message(Message::Close(None));
                     return;
                 }
             }
+            _ = tokio::time::sleep(Duration::from_millis(20)), if session.tick_wanted => {
+                // timers and events that come due while the client is idle (a `setTimeout` that raises a dialog)
+                let ids: Vec<u64> = session.pages.keys().copied().collect();
+                let saved = session.target_id.clone();
+                for id in ids {
+                    if session.engine.lock().await.any_ticking(&[id]) {
+                        session.target_id = Some(id.to_string());
+                        lifecycle::flush_page_events(&mut session, id).await;
+                    }
+                }
+                session.target_id = saved;
+                while let Ok(ev) = event_rx.try_recv() {
+                    send_json(&hub, &ev);
+                }
+                let ids: Vec<u64> = session.pages.keys().copied().collect();
+                session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
+                session.push_shared().await;
+            }
+            _ = tokio::time::sleep(Duration::from_millis(10)), if !session.awaits.is_empty() => {
+                for resp in pw::glue::poll_awaits(&mut session).await {
+                    while let Ok(ev) = event_rx.try_recv() {
+                        send_json(&hub, &ev);
+                    }
+                    send_json(&hub, &resp);
+                }
+                session.push_shared().await;
+            }
             event = event_rx.recv() => {
                 if let Some(ev) = event {
-                    send_json(&mut tx, &ev).await;
+                    send_json(&hub, &ev);
                 }
+                // A deferred navigation finishes between messages; its Set-Cookie lands here.
+                session.pull_shared();
+                session.push_shared().await;
             }
         }
     }
 }
 
-async fn send_json(tx: &mut SplitSink<WsStream, Message>, val: &Value) {
-    if let Ok(text) = serde_json::to_string(val) {
-        let _ = tx.send(Message::Text(text.into())).await;
+/// `WEBFOLD_CDP_TRACE=<file>`: every message in (`<`) and out (`>`), one per line, for debugging a client.
+fn trace(dir: char, text: &str) {
+    use std::io::Write;
+    if let Some(path) = std::env::var_os("WEBFOLD_CDP_TRACE") {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let limit = std::env::var("WEBFOLD_CDP_TRACE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
+            let cut: String = text.chars().take(limit).collect();
+            let _ = writeln!(f, "{dir} {cut}");
+        }
     }
+}
+
+fn send_json(hub: &hub::Hub, val: &Value) {
+    hub.send(val);
 }
 
 async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
@@ -224,6 +325,11 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         }
         session.target_id = Some(t);
     }
+    session.caller_session = sid.clone();
+    if let Some(s) = sid.as_ref().filter(|s| !s.contains("-x") && !s.starts_with("WFS-tab-")) {
+        session.used_sessions.insert(s.clone());
+    }
+    session.via_tab = sid.as_deref().filter(|s| s.starts_with("WFS-tab-")).map(str::to_string);
     // The page the command addresses, for its `Performance` accounting: only a command sent on
     // a page session has one (`session.target_id` is whichever page was addressed last).
     let page = sid
@@ -247,6 +353,12 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
                 p.reply = Some((req.id.clone().unwrap_or(Value::Null), sid.clone()));
             }
         }
+        return None;
+    }
+    if let Some(mut parked) = session.defer_await.take() {
+        // the awaited promise waits on the client: answer when it settles
+        parked.reply = Some((req.id.clone().unwrap_or(Value::Null), sid.clone()));
+        session.awaits.push(parked);
         return None;
     }
     if !has_id {
@@ -281,4 +393,103 @@ fn error_resp(id: Option<Value>, code: i64, message: &str) -> Value {
         resp["id"] = Value::Null;
     }
     resp
+}
+
+/// A login stopped at a challenge: the credential, the engine and page it stopped on, and the default context's cookies
+/// (which hold the half-finished session the server is waiting on).
+#[cfg(feature = "secrets")]
+struct PendingLogin {
+    name: String,
+    engine: Arc<Mutex<Engine>>,
+    page: u64,
+    shared: Arc<session::SharedDefault>,
+}
+
+#[cfg(feature = "secrets")]
+static PENDING_LOGINS: std::sync::Mutex<Vec<PendingLogin>> = std::sync::Mutex::new(Vec::new());
+
+/// Open profiles by directory: a profile is locked to one holder, so a long-lived process (the MCP server) opens each
+/// once and every login reuses it.
+#[cfg(feature = "secrets")]
+static OPEN_PROFILES: std::sync::Mutex<Vec<(std::path::PathBuf, Arc<crate::profile::Profile>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "secrets")]
+fn open_profile(dir: &std::path::Path) -> Result<Arc<crate::profile::Profile>, String> {
+    let mut all = OPEN_PROFILES.lock().map_err(|_| "profile registry poisoned")?;
+    if let Some((_, p)) = all.iter().find(|(d, _)| d == dir) {
+        return Ok(p.clone());
+    }
+    let p = Arc::new(crate::profile::Profile::open(dir)?);
+    all.push((dir.to_path_buf(), p.clone()));
+    Ok(p)
+}
+
+/// Sign in with the kleis credential `login/<name>` in an in-process engine, no CDP client needed, and (with a
+/// `profile_dir`) keep what the login set. Returns `{state, steps, url, evidence, detail?}`; never a secret.
+///
+/// A `challenge` result leaves the page and its cookies where they stopped. Calling again with the same `name` and a `code`
+/// types that code into the challenge and continues; without a `code` the pending login is discarded and starts over.
+#[cfg(feature = "secrets")]
+pub async fn login_in_process(
+    name: &str,
+    url: Option<&str>,
+    code: Option<&str>,
+    profile_dir: Option<&std::path::Path>,
+) -> Result<Value, String> {
+    let pending = {
+        let mut all = PENDING_LOGINS.lock().map_err(|_| "login state poisoned")?;
+        let at = all.iter().position(|p| p.name == name);
+        at.map(|i| all.remove(i))
+    };
+    let resumed = pending.filter(|_| code.is_some());
+    if code.is_some() && resumed.is_none() {
+        return Err(format!(
+            "no login for `{name}` is waiting on a code in this process; call without a code first (a one-shot CLI process cannot resume)"
+        ));
+    }
+    let (engine, shared, page_id) = match resumed {
+        Some(p) => (p.engine, p.shared, Some(p.page)),
+        None => {
+            let profile = profile_dir.map(open_profile).transpose()?;
+            let mut engine = Engine::new();
+            if let Some(p) = &profile {
+                engine.seed_local_storage(p.local_storage());
+            }
+            (Arc::new(Mutex::new(engine)), session::SharedDefault::new(profile), None)
+        }
+    };
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut session = Session::with_gate(engine.clone(), tx, Arc::new(Semaphore::new(1)));
+    session.attach_shared(shared.clone());
+    match page_id {
+        Some(id) => {
+            session.targets.insert(id, target::TargetMeta { context: "default".into(), ..Default::default() });
+            session.target_context.insert(id, "default".into());
+            session.target_id = Some(id.to_string());
+        }
+        None => {
+            dispatch::dispatch(&mut session, "Target.createTarget", json!({ "url": "about:blank" }))
+                .await
+                .map_err(|(_, m)| m)?;
+        }
+    }
+    let mut params = json!({ "credential": name });
+    if let Some(u) = url {
+        params["url"] = json!(u);
+    }
+    if let Some(c) = code {
+        params["code"] = json!(c);
+    }
+    let out = dispatch::dispatch(&mut session, "webfold.login", params).await.map_err(|(_, m)| m)?;
+    session.push_shared().await;
+    if out["state"] == "challenge" {
+        if let Some(page) = session.target_id.as_deref().and_then(|t| t.parse::<u64>().ok()) {
+            if let Ok(mut all) = PENDING_LOGINS.lock() {
+                all.retain(|p| p.name != name);
+                all.push(PendingLogin { name: name.to_string(), engine, page, shared });
+            }
+        }
+    }
+    Ok(out)
 }

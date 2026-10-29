@@ -64,8 +64,9 @@ fn blocked_origin_affects_fetch() {
 fn engine_fetch_and_render_static_html() {
     let mut engine = Engine::new();
     let id = engine.new_page("about:blank");
-    // We can't actually fetch, but we can check the page structure
-    assert!(engine.query(id, "body").is_none()); // no DOM yet
+    // We can't actually fetch, but we can check the page structure: a new page shows an empty document, as Chrome's does.
+    assert!(engine.page_document(id).is_some());
+    assert_eq!(engine.query(id, "body").as_deref(), Some(""));
 }
 
 #[test]
@@ -461,4 +462,13 @@ fn wasm_sandbox_hook_registers_through_syscall() {
     assert!(effects.iter().any(
         |e| matches!(e, crate::syscall::SyscallEffect::Wasm { module, .. } if module == &module_hex)
     ));
+}
+
+#[test]
+fn document_state_that_clients_poll_is_defined() {
+    let mut engine = Engine::new();
+    let id = engine.new_page("about:blank");
+    assert_eq!(engine.evaluate(id, "document.readyState").unwrap(), Value::Str("complete".into()));
+    assert_eq!(engine.evaluate(id, "document.visibilityState").unwrap(), Value::Str("visible".into()));
+    assert_eq!(engine.evaluate(id, "document.contentType").unwrap(), Value::Str("text/html".into()));
 }

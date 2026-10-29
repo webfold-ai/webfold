@@ -117,7 +117,7 @@ impl Interp<'_> {
                 let f = arg(args, 0);
                 let v = self.call(&f, V::Undef, vec![])?;
                 let v = self.settle(v);
-                Ok(V::object(vec![("__poller", V::Bool(true)), ("value", v)]))
+                Ok(V::object(vec![("%poller", V::Bool(true)), ("value", v)]))
             }
             other => Err(Ctl::Unsupported(format!("new PuppeteerUtil.{other}(...)"))),
         }
@@ -126,9 +126,9 @@ impl Interp<'_> {
     /// Methods of a poller object created by [`Self::puppeteer_construct`].
     pub(super) fn poller_method(&mut self, this: &V, name: &str) -> R<Option<V>> {
         match name {
-            "__poller_start" => Ok(Some(V::Undef)),
-            "__poller_stop" => Ok(Some(V::Undef)),
-            "__poller_result" => {
+            "%poller_start" => Ok(Some(V::Undef)),
+            "%poller_stop" => Ok(Some(V::Undef)),
+            "%poller_result" => {
                 let v = this.own("value").unwrap_or(V::Undef);
                 if v.truthy() {
                     Ok(Some(V::Obj(Obj::new(Kind::Promise(v)))))

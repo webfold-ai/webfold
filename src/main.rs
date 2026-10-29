@@ -892,10 +892,21 @@ fn main() {
                         stealth.enable_all();
                         engine = engine.with_stealth(stealth);
                     }
+                    // `--profile DIR`: keep the default context's cookies in DIR across runs (locked,
+                    // atomic, sealed when WEBFOLD_PROFILE_SEED[_FILE] is set; see src/profile.rs).
+                    let profile = arg_val(&args, "--profile").map(|dir| {
+                        match webfold::profile::Profile::open(std::path::Path::new(&dir)) {
+                            Ok(p) => std::sync::Arc::new(p),
+                            Err(e) => {
+                                eprintln!("profile: {e}");
+                                std::process::exit(1)
+                            }
+                        }
+                    });
                     eprintln!("webfold headless server starting on ws://{addr} ...");
                     eprintln!("connect Puppeteer/Playwright with browserWSEndpoint: ws://{addr}");
                     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-                    if let Err(e) = rt.block_on(webfold::cdp::serve(engine, &addr)) {
+                    if let Err(e) = rt.block_on(webfold::cdp::serve_with_profile(engine, &addr, profile)) {
                         eprintln!("cdp server error: {e}");
                         std::process::exit(1);
                     }
@@ -979,6 +990,79 @@ fn main() {
                     eprintln!("folder-search: {e}");
                     std::process::exit(1)
                 }
+            }
+        }
+        #[cfg(feature = "secrets")]
+        "totp" => {
+            let Some(name) = args.get(2) else {
+                eprintln!("usage: webfold totp <name>   (current code from kleis secret totp/<name>; see src/secrets.rs for WEBFOLD_KLEIS_*)");
+                std::process::exit(2)
+            };
+            match webfold::secrets::totp_code(name) {
+                Ok((code, left)) => {
+                    println!("{code}");
+                    eprintln!("(valid for {left}s)");
+                }
+                Err(e) => {
+                    eprintln!("totp: {e}");
+                    std::process::exit(1)
+                }
+            }
+        }
+        #[cfg(feature = "secrets")]
+        "totp-put" => {
+            let Some(name) = args.get(2) else {
+                eprintln!("usage: webfold totp-put <name>   (base32 secret or otpauth:// URI on stdin)");
+                std::process::exit(2)
+            };
+            let mut value = String::new();
+            if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut value) {
+                eprintln!("totp-put: {e}");
+                std::process::exit(1)
+            }
+            if let Err(e) = webfold::secrets::totp_put(name, &value) {
+                eprintln!("totp-put: {e}");
+                std::process::exit(1)
+            }
+        }
+        #[cfg(feature = "secrets")]
+        "login" => {
+            let Some(name) = args.get(2) else {
+                eprintln!("usage: webfold login <credential> [--url URL] [--profile DIR]\n  signs in with the kleis credential login/<credential> (see src/secrets.rs for WEBFOLD_KLEIS_*);\n  --profile keeps the session (src/profile.rs). Exit 0 authenticated, 3 needs a person, 1 failed.");
+                std::process::exit(2)
+            };
+            let profile = arg_val(&args, "--profile");
+            let url = arg_val(&args, "--url");
+            let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+            match rt.block_on(webfold::cdp::login_in_process(name, url.as_deref(), None, profile.as_deref().map(std::path::Path::new))) {
+                Ok(v) => {
+                    println!("{v}");
+                    std::process::exit(match v["state"].as_str() {
+                        Some("authenticated") => 0,
+                        Some("challenge") => 3,
+                        _ => 1,
+                    })
+                }
+                Err(e) => {
+                    eprintln!("login: {e}");
+                    std::process::exit(1)
+                }
+            }
+        }
+        #[cfg(feature = "secrets")]
+        "login-put" => {
+            let Some(name) = args.get(2) else {
+                eprintln!("usage: webfold login-put <credential>   (JSON on stdin: {{\"url\",\"username\",\"password\",\"totp\"?,\"origins\"?}})");
+                std::process::exit(2)
+            };
+            let mut value = String::new();
+            if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut value) {
+                eprintln!("login-put: {e}");
+                std::process::exit(1)
+            }
+            if let Err(e) = webfold::secrets::login_put(name, &value) {
+                eprintln!("login-put: {e}");
+                std::process::exit(1)
             }
         }
         "username" => cli_username::username_cmd(&args),

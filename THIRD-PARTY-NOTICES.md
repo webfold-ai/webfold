@@ -15,3 +15,11 @@ is not sold by itself; the OFL conditions (license text accompanies the fonts, n
 Reserved Font Names by the Modified Version, derivative remains under the OFL) are met by the
 files and notices above.
 
+
+## Moli — EventSource stream decoder (lifted source)
+
+`src/cdp/live/eventsource.rs` is Moli's `EventSourceParser`
+(`moli-renderer-v8/src/network_host/event_source/parser.rs`), lifted with only its module path and
+visibility changed. Moli is dual-licensed Apache-2.0 OR MIT (`LICENSE-APACHE`, `LICENSE-MIT`);
+Copyright (c) 2026 Moli contributors. It decodes the Server-Sent Events stream (BOM, CR/LF/CRLF line ends,
+`data`/`event`/`id`/`retry` fields, blank-line dispatch) for the page's `EventSource`.

@@ -88,7 +88,7 @@ fn attr_of(doc: &Document, idx: usize, name: &str) -> Option<String> {
     doc.elements.get(idx)?.attr(name).map(str::to_string)
 }
 
-pub(super) fn ancestors_or_self(doc: &Document, idx: usize) -> Vec<usize> {
+pub(in crate::cdp) fn ancestors_or_self(doc: &Document, idx: usize) -> Vec<usize> {
     let mut out = Vec::new();
     let mut cur = Some(idx);
     while let Some(i) = cur {
@@ -280,7 +280,7 @@ async fn navigate_from_page(
 /// download"), whose bytes are in the URL itself (`run_navigation` decodes it). A `blob:` URL is
 /// not honoured: webfold keeps no blob store to read its bytes from. A page with no origin of
 /// its own (no URL, `about:blank`) honours none that is not `data:`.
-pub(super) fn download_attr_honoured(page_url: &str, url: &str) -> bool {
+pub(in crate::cdp) fn download_attr_honoured(page_url: &str, url: &str) -> bool {
     if url
         .get(..5)
         .is_some_and(|p| p.eq_ignore_ascii_case("data:"))
@@ -304,6 +304,10 @@ pub(super) async fn submit_form(
     submitter: Option<usize>,
 ) -> Result<(), (i64, String)> {
     fire(session, id, form, "submit", true, Vec::new()).await?;
+    // a listener called `preventDefault`: the form is not sent
+    if !session.engine.lock().await.last_dispatch_allowed(id) {
+        return Ok(());
+    }
     let (action, method, pairs, base) = {
         let base = session_url(session, id).await;
         let (action, method, pairs) = read_doc(session, id, |doc| {
@@ -322,7 +326,44 @@ pub(super) async fn submit_form(
         (action, method, pairs, base)
     };
     let target = resolve_url(&base, &action);
-    let body = encode_pairs(&pairs);
+    let multipart = read_doc(session, id, |doc| {
+        attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data"))
+    })
+    .await?;
+    let mut body = encode_pairs(&pairs);
+    if method == "post" && multipart {
+        let file_inputs: Vec<(String, usize)> = read_doc(session, id, |doc| {
+            form_controls(doc, form)
+                .into_iter()
+                .filter(|&c| tag_of(doc, c) == "input" && input_type(doc, c) == "file" && !is_disabled(doc, c))
+                .filter_map(|c| attr_of(doc, c, "name").filter(|n| !n.is_empty()).map(|n| (n, c)))
+                .collect()
+        })
+        .await?;
+        let boundary = format!("----WebFoldFormBoundary{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
+        let mut out: Vec<u8> = Vec::new();
+        for (k, v) in &pairs {
+            out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());
+        }
+        for (name, el) in file_inputs {
+            let files = {
+                let mut engine = session.engine.lock().await;
+                crate::cdp::pw::input_file_payloads(&mut engine, id, el)
+            };
+            if files.is_empty() {
+                out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n").as_bytes());
+            }
+            for (fname, mime, bytes) in files {
+                let mime = if mime.is_empty() { "application/octet-stream".to_string() } else { mime };
+                out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{fname}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
+                out.extend_from_slice(&bytes);
+                out.extend_from_slice(b"\r\n");
+            }
+        }
+        out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        body = String::from_utf8_lossy(&out).into_owned();
+        session.page_state(id).net.next_post_type = Some(format!("multipart/form-data; boundary={boundary}"));
+    }
     if method == "post" {
         navigate_from_page(session, id, &target, Some(&body), None).await
     } else {
@@ -348,7 +389,7 @@ fn is_submit_control(doc: &Document, idx: usize) -> bool {
 
 /// Implicit submission (Enter in a text field): click the form's first submit button, or
 /// submit the form directly when it has only one text field.
-pub(super) async fn implicit_submit(
+pub(in crate::cdp) async fn implicit_submit(
     session: &mut Session,
     id: u64,
     field: usize,
@@ -391,7 +432,7 @@ pub(super) async fn implicit_submit(
 }
 
 /// Activate `target` as a click would (without dispatching the click event itself).
-pub(super) async fn click_default_action(
+pub(in crate::cdp) async fn click_default_action(
     session: &mut Session,
     id: u64,
     target: usize,
@@ -488,6 +529,12 @@ pub(super) async fn click_default_action(
         Plan::Navigate(href, download) => {
             let base = session_url(session, id).await;
             let url = resolve_url(&base, &href);
+            let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
+            if download.is_none() && url.contains('#') && strip(&url) == strip(&base) && url != base {
+                let mut engine = session.engine.lock().await;
+                crate::cdp::pw::fragment_navigation(&mut engine, id, &base, &url);
+                return Ok(());
+            }
             let download = download.map(|name| DownloadAttr {
                 honoured: download_attr_honoured(&base, &url),
                 name,

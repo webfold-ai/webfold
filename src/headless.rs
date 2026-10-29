@@ -619,6 +619,32 @@ pub(crate) async fn fetch_bytes_with_options(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
+    fetch_bytes_traced(
+        url,
+        ua,
+        proxy,
+        stealth,
+        bot_identity,
+        cookie_header,
+        post_body,
+        extra_headers,
+    )
+    .await
+    .map(|(body, status, headers, _)| (body, status, headers))
+}
+
+/// [`fetch_bytes_with_options`] plus the URL the last redirect landed on (`None` on the `curl`
+/// path, which does not report it). A navigation commits at that URL, not the one requested.
+pub(crate) async fn fetch_bytes_traced(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    bot_identity: Option<&crate::identity::BotIdentityConfig>,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+    extra_headers: &[(String, String)],
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>, Option<String>), String> {
     let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
     let custom_ua = !stealth.is_enabled() && ua != default_user_agent;
     if proxy.is_some() || custom_ua {
@@ -631,7 +657,7 @@ pub(crate) async fn fetch_bytes_with_options(
         let post_body = post_body.map(str::to_string);
         let extra = extra_headers.to_vec();
         return tokio::task::spawn_blocking(move || {
-            fetch_with_curl(
+            fetch_with_curl_traced(
                 &url,
                 &ua,
                 proxy.as_deref(),
@@ -645,7 +671,31 @@ pub(crate) async fn fetch_bytes_with_options(
         .map_err(|e| format!("fetch task join: {e}"))?;
     }
 
-    fetch_via_transport(url, cookie_header, post_body, extra_headers, bot_identity).await
+    // On the shared network runtime, so a connection pooled here is usable by the next request wherever it is made.
+    let (url, cookie_header, post_body) = (url.to_string(), cookie_header.map(str::to_string), post_body.map(str::to_string));
+    let (extra_headers, bot_identity) = (extra_headers.to_vec(), bot_identity.cloned());
+    net_runtime()
+        .spawn(async move {
+            fetch_via_transport(&url, cookie_header.as_deref(), post_body.as_deref(), &extra_headers, bot_identity.as_ref()).await
+        })
+        .await
+        .map_err(|e| format!("fetch task join: {e}"))?
+}
+
+/// The one runtime every pooled HTTP request runs on. The transport keeps a process-wide pool of kept-alive connections,
+/// and a socket belongs to the I/O driver of the runtime that opened it: a connection pooled by a request on one runtime and
+/// reused from another is never woken, so the reuse waits out its timeout. Page `fetch`, `XMLHttpRequest`, `EventSource` and
+/// navigation therefore share this runtime.
+pub(crate) fn net_runtime() -> &'static tokio::runtime::Runtime {
+    static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("net-io")
+            .enable_all()
+            .build()
+            .expect("network runtime")
+    })
 }
 
 async fn fetch_via_transport(
@@ -654,10 +704,14 @@ async fn fetch_via_transport(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
     bot_identity: Option<&crate::identity::BotIdentityConfig>,
-) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
-    let mut builder = transport::http_client::Client::builder();
-    builder = builder.max_redirects(10);
-    let client = builder.build();
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>, Option<String>), String> {
+    // Redirects are followed here, not in the client, so the final URL is known and the
+    // `Set-Cookie` headers of every hop reach the caller (a login that sets its session
+    // cookie on the 303 would otherwise lose it). The client is shared across hops, so its jar
+    // still threads those cookies into the next request.
+    // One client per hop: its own jar would replace the caller's `Cookie` header on every hop after the first,
+    // so cookies are threaded below instead (`HopJar`).
+    let new_client = || transport::http_client::Client::builder().redirect(false).build();
 
     // The pinned transport always writes `User-Agent: bedrock/0.1.0` itself and
     // provides no replace/suppress API. Do not append a second field. Its fixed UA
@@ -673,12 +727,10 @@ async fn fetch_via_transport(
     headers.insert("Cache-Control", "no-cache");
     headers.insert("Pragma", "no-cache");
     headers.insert("Upgrade-Insecure-Requests", "1");
-    if let Some(c) = cookie_header.filter(|c| !c.is_empty()) {
-        headers.insert("Cookie", c);
-    }
-    if post_body.is_some() {
-        headers.insert("Content-Type", "application/x-www-form-urlencoded");
-    }
+    // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where its
+    // readiness is never delivered: a same-origin subrequest on it waits out its timeout. A server that honours this
+    // answers `Connection: close`, which keeps the connection out of the transport's pool.
+    headers.insert("Connection", "close");
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
         // the transport owns framing and identity headers
@@ -713,25 +765,157 @@ async fn fetch_via_transport(
         }
     }
 
-    let request = match post_body {
-        Some(body) => client.post(url).headers(&headers).body(body.to_string()),
-        None => client.get(url).headers(&headers),
-    };
-    let resp = timeout(Duration::from_secs(30), request.send())
-        .await
-        .map_err(|_| format!("request timeout: {url}"))?
-        .map_err(|e| format!("request {url}: {e}"))?;
+    let mut current = url.to_string();
+    let mut post = post_body.map(str::to_string);
+    let mut hop_cookies: Vec<(String, String)> = Vec::new();
+    let mut jar = HopJar::default();
+    let caller_cookie = cookie_header.filter(|c| !c.is_empty()).map(str::to_string);
+    let first_origin = origin_of(url);
+    for _ in 0..=10 {
+        let client = new_client();
+        let mut hop_headers = headers.clone();
+        // The caller's cookies belong to the page's own origin; hop cookies to the host that set them.
+        let mut cookie = Vec::new();
+        if origin_of(&current) == first_origin {
+            cookie.extend(caller_cookie.clone());
+        }
+        cookie.extend(jar.header_for(&current));
+        if !cookie.is_empty() {
+            hop_headers.insert("Cookie", cookie.join("; ").as_str());
+        }
+        let request = match &post {
+            Some(body) => {
+                hop_headers.insert("Content-Type", post_content_type(body).as_str());
+                client.post(&current).headers(&hop_headers).body(body.clone())
+            }
+            None => client.get(&current).headers(&hop_headers),
+        };
+        let resp = timeout(Duration::from_secs(30), request.send())
+            .await
+            .map_err(|_| format!("request timeout: {current}"))?
+            .map_err(|e| format!("request {current}: {e}"))?;
 
-    // Any status is returned to the caller — a 403/503 challenge page is exactly what a caller
-    // like `flaresolverr::request_get` needs to see, not an error that discards the body.
-    let status = resp.status().as_u16();
-    let out_headers: Vec<(String, String)> = resp
-        .headers()
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
-        .collect();
-    let body = resp.bytes().await;
-    Ok((body.to_vec(), status, out_headers))
+        // Any status is returned to the caller — a 403/503 challenge page is exactly what a caller
+        // like `flaresolverr::request_get` needs to see, not an error that discards the body.
+        let status = resp.status().as_u16();
+        let mut out_headers: Vec<(String, String)> = resp
+            .headers()
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+            .collect();
+        let location = resp
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        if (300..400).contains(&status) {
+            if let Some(location) = location {
+                for (k, v) in &out_headers {
+                    if k.eq_ignore_ascii_case("set-cookie") {
+                        hop_cookies.push((k.clone(), v.clone()));
+                        jar.store(&current, v);
+                    }
+                }
+                current = resolve_location(&current, &location)?;
+                // 303 always, and 301/302 after a POST, become a bodyless GET; 307/308 keep both.
+                if status == 303 || (post.is_some() && matches!(status, 301 | 302)) {
+                    post = None;
+                }
+                continue;
+            }
+        }
+        let body = resp.bytes().await;
+        out_headers.extend(hop_cookies);
+        let landed = (current != url).then_some(current);
+        return Ok((body.to_vec(), status, out_headers, landed));
+    }
+    Err(format!("too many redirects from {url}"))
+}
+
+/// `scheme://host:port` of an http(s) URL.
+fn origin_of(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    format!("{}://{}", scheme.to_ascii_lowercase(), rest[..end].to_ascii_lowercase())
+}
+
+/// Cookies set by the hops of one navigation, sent on the hops that follow. Host-bound, or domain-bound when
+/// `Domain` was given; `Max-Age=0` and past `Expires` delete. Path and `Secure` are honoured.
+#[derive(Default)]
+struct HopJar {
+    cookies: Vec<(String, bool, String, String, String, bool)>, // (host-or-domain, is_domain, path, name, value, secure)
+}
+
+impl HopJar {
+    fn store(&mut self, request_url: &str, set_cookie: &str) {
+        let host = host_of(request_url);
+        let mut parts = set_cookie.split(';');
+        let Some((name, value)) = parts.next().and_then(|nv| nv.split_once('=')) else { return };
+        let (name, value) = (name.trim().to_string(), value.trim().to_string());
+        let (mut domain, mut path, mut secure, mut delete) = (None, "/".to_string(), false, false);
+        for attr in parts {
+            let (k, v) = attr.split_once('=').map_or((attr.trim(), ""), |(k, v)| (k.trim(), v.trim()));
+            match k.to_ascii_lowercase().as_str() {
+                "domain" => domain = Some(v.trim_start_matches('.').to_ascii_lowercase()),
+                "path" if v.starts_with('/') => path = v.to_string(),
+                "secure" => secure = true,
+                "max-age" => delete |= v.parse::<i64>().is_ok_and(|n| n <= 0),
+                _ => {}
+            }
+        }
+        let (scope, is_domain) = match domain {
+            Some(d) if host == d || host.ends_with(&format!(".{d}")) => (d, true),
+            Some(_) => return, // a cookie for a domain the setter is not in
+            None => (host, false),
+        };
+        self.cookies.retain(|c| !(c.0 == scope && c.1 == is_domain && c.2 == path && c.3 == name));
+        if !delete {
+            self.cookies.push((scope, is_domain, path, name, value, secure));
+        }
+    }
+
+    fn header_for(&self, url: &str) -> Option<String> {
+        let host = host_of(url);
+        let https = url.starts_with("https://");
+        let path = url.split_once("://").and_then(|(_, r)| r.find('/').map(|i| &r[i..])).unwrap_or("/");
+        let path = path.split(['?', '#']).next().unwrap_or("/");
+        let pairs: Vec<String> = self
+            .cookies
+            .iter()
+            .filter(|(scope, is_domain, cpath, _, _, secure)| {
+                (if *is_domain { host == *scope || host.ends_with(&format!(".{scope}")) } else { host == *scope })
+                    && (path == cpath || path.starts_with(&format!("{}/", cpath.trim_end_matches('/'))) || cpath == "/")
+                    && (!*secure || https)
+            })
+            .map(|(_, _, _, n, v, _)| format!("{n}={v}"))
+            .collect();
+        (!pairs.is_empty()).then(|| pairs.join("; "))
+    }
+}
+
+fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let auth = rest[..end].rsplit('@').next().unwrap_or("");
+    auth.rsplit_once(':').filter(|(_, p)| p.chars().all(|c| c.is_ascii_digit())).map_or(auth, |(h, _)| h).to_ascii_lowercase()
+}
+
+/// `location` resolved against `base`, for the origin-form and absolute forms a `Location` takes.
+fn resolve_location(base: &str, location: &str) -> Result<String, String> {
+    if location.starts_with("http://") || location.starts_with("https://") {
+        return Ok(location.to_string());
+    }
+    let (scheme, rest) = base.split_once("://").ok_or("redirect from a non-http URL")?;
+    let (authority, path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
+    if let Some(abs) = location.strip_prefix("//") {
+        return Ok(format!("{scheme}://{abs}"));
+    }
+    if location.starts_with('/') {
+        return Ok(format!("{scheme}://{authority}{location}"));
+    }
+    let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+    let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+    Ok(format!("{scheme}://{authority}/{dir}{location}"))
 }
 
 fn block_on_fetch<'a, F>(future: F) -> Result<&'a str, String>
@@ -780,19 +964,38 @@ fn fetch_with_curl(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
+    fetch_with_curl_traced(url, ua, proxy, stealth, cookie_header, post_body, extra_headers)
+        .map(|(b, s, h, _)| (b, s, h))
+}
+
+/// [`fetch_with_curl`] plus the URL curl ended on after following redirects (`None` when it did not move). Curl's cookie
+/// engine is on, so a `Set-Cookie` on one hop is sent on the next, and the `Set-Cookie` headers of every hop are
+/// returned, as on the transport path.
+fn fetch_with_curl_traced(
+    url: &str,
+    ua: &str,
+    proxy: Option<&str>,
+    stealth: &StealthConfig,
+    cookie_header: Option<&str>,
+    post_body: Option<&str>,
+    extra_headers: &[(String, String)],
+) -> Result<(Vec<u8>, u16, Vec<(String, String)>, Option<String>), String> {
     // The header file lives in a directory this process created exclusively, with an
     // unpredictable name and owner-only access: no other user can plant a symlink where curl
     // writes (a fixed or guessable path in the shared temp directory could be pointed at any
     // file this process may write). The directory is removed when `header_dir` drops.
     let header_dir = PrivateTempDir::new("webfold-curl").map_err(|e| format!("curl: {e}"))?;
     let header_path = header_dir.path().join("headers.txt");
+    let body_path = header_dir.path().join("body.bin");
     let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-sL", "--max-time", "30", "-A", ua, "-D"]);
+    cmd.args(["-sL", "--max-time", "30", "-A", ua, "-b", "", "-w", "%{url_effective}", "-o"]);
+    cmd.arg(&body_path);
+    cmd.arg("-D");
     cmd.arg(&header_path);
     if let Some(body) = post_body {
         cmd.args([
             "-H",
-            "Content-Type: application/x-www-form-urlencoded",
+            &format!("Content-Type: {}", post_content_type(body)),
             "--data-binary",
             body,
         ]);
@@ -826,14 +1029,38 @@ fn fetch_with_curl(
     cmd.arg(url);
     let out = cmd.output();
     let headers_text = std::fs::read_to_string(&header_path).unwrap_or_default();
+    let body = std::fs::read(&body_path).unwrap_or_default();
     drop(header_dir);
     let out = out.map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(format!("curl exit {}: {}", out.status, err.trim()));
     }
-    let (status, headers) = split_curl_headers(&headers_text);
-    Ok((out.stdout, status, headers))
+    let (status, mut headers) = split_curl_headers(&headers_text);
+    // Cookies set on earlier hops are part of the navigation's response too.
+    let mut earlier = earlier_set_cookies(&headers_text);
+    earlier.retain(|c| !headers.contains(c));
+    headers.extend(earlier);
+    let landed = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let landed = (!landed.is_empty() && landed != url).then_some(landed);
+    Ok((body, status, headers, landed))
+}
+
+/// `Set-Cookie` headers from every response block of curl's header dump except the last.
+fn earlier_set_cookies(text: &str) -> Vec<(String, String)> {
+    let mut blocks: Vec<Vec<(String, String)>> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if line.starts_with("HTTP/") {
+            blocks.push(Vec::new());
+        } else if let (Some(b), Some((k, v))) = (blocks.last_mut(), line.split_once(':')) {
+            if k.trim().eq_ignore_ascii_case("set-cookie") {
+                b.push((k.trim().to_string(), v.trim().to_string()));
+            }
+        }
+    }
+    blocks.pop();
+    blocks.into_iter().flatten().collect()
 }
 
 /// A directory under the system temp directory that only this process's user can enter
@@ -989,23 +1216,6 @@ fn parse_authority(authority: &str) -> Result<(String, u16), String> {
     Ok((authority.to_string(), 80))
 }
 
-fn resolve_location(base: &str, location: &str) -> Result<String, String> {
-    if location.starts_with("http://") || location.starts_with("https://") {
-        return Ok(location.to_string());
-    }
-    let parsed = HttpUrl::parse(base)?;
-    if location.starts_with('/') {
-        return Ok(format!("http://{}{}", parsed.host_header(), location));
-    }
-    let base_dir = parsed.path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-    Ok(format!(
-        "http://{}{}/{}",
-        parsed.host_header(),
-        base_dir,
-        location
-    ))
-}
-
 #[allow(dead_code)]
 fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {
     fetch_with_stealth(url, ua, proxy, &StealthConfig::new())
@@ -1046,6 +1256,126 @@ fn is_void_element(tag: &str) -> bool {
 /// return).
 fn is_doc_ws(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
+/// Tags that belong in `<head>`: seeing anything else (or text) starts the body.
+const HEAD_TAGS: &[&str] = &["html", "head", "base", "link", "meta", "title", "style", "script", "noscript", "template", "body"];
+
+/// The document HTML parsing would make of `html`: the `<html>`, `<head>` and `<body>` elements the author left out are
+/// implied (a page of `<title>x</title><div>…</div>` has all three). Only a source with no `<body` tag is touched, so a
+/// document that spells out its structure is returned as written.
+pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+    let b = html.as_bytes();
+    let has = |needle: &str, from: usize| find_byte_range_ci(b, from, needle.as_bytes());
+    if has("<body", 0).is_some() {
+        return Cow::Borrowed(html);
+    }
+    // Skip the doctype, comments and white space the document starts with.
+    let mut i = 0;
+    let n = b.len();
+    let mut first_body: Option<usize> = None;
+    while i < n {
+        if b[i].is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b[i] != b'<' {
+            first_body = Some(i);
+            break;
+        }
+        if b[i..].starts_with(b"<!--") {
+            i = find_byte_range(b, i + 4, b"-->").map_or(n, |e| e + 3);
+            continue;
+        }
+        if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
+            i = memchr_byte(b, i, b'>').map_or(n, |e| e + 1);
+            continue;
+        }
+        let close = i + 1 < n && b[i + 1] == b'/';
+        let start = i + if close { 2 } else { 1 };
+        let mut j = start;
+        while j < n && !matches!(b[j], b' ' | b'\t' | b'\n' | b'\r' | b'>' | b'/') {
+            j += 1;
+        }
+        let name = String::from_utf8_lossy(&b[start..j]).to_ascii_lowercase();
+        if !HEAD_TAGS.contains(&name.as_str()) {
+            first_body = Some(i);
+            break;
+        }
+        let end = memchr_byte(b, i, b'>').map_or(n, |e| e + 1);
+        // Raw-text and text-like elements: their content is not body text.
+        i = end;
+        if !close && matches!(name.as_str(), "script" | "style" | "title") {
+            let pat = format!("</{name}");
+            i = has(&pat, i).and_then(|e| memchr_byte(b, e, b'>')).map_or(n, |e| e + 1);
+        }
+    }
+    let Some(first_body) = first_body else {
+        return Cow::Borrowed(html);
+    };
+    // Where the doctype and leading comments end: the head and html start after them.
+    let mut k = 0;
+    while k < first_body {
+        if b[k].is_ascii_whitespace() {
+            k += 1;
+        } else if b[k..].starts_with(b"<!--") {
+            k = find_byte_range(b, k + 4, b"-->").map_or(first_body, |e| e + 3);
+        } else if k + 1 < n && b[k] == b'<' && (b[k + 1] == b'!' || b[k + 1] == b'?') {
+            k = memchr_byte(b, k, b'>').map_or(first_body, |e| e + 1);
+        } else {
+            break;
+        }
+    }
+    let pre_end = k.min(first_body);
+    let has_html = has("<html", 0).is_some();
+    let has_head = has("<head", 0).is_some();
+    let prefix = &html[..pre_end];
+    let mid = &html[pre_end..first_body];
+    let rest = &html[first_body..];
+    let mut out = String::with_capacity(html.len() + 40);
+    out.push_str(prefix);
+    if !has_html {
+        out.push_str("<html>");
+    }
+    if has_head {
+        out.push_str(mid);
+        if find_byte_range_ci(mid.as_bytes(), 0, b"</head").is_none() {
+            out.push_str("</head>");
+        }
+    } else if has_html {
+        // keep `<html …>` ahead of the implied head
+        match find_byte_range_ci(mid.as_bytes(), 0, b"<html").and_then(|e| memchr_byte(mid.as_bytes(), e, b'>')) {
+            Some(e) => {
+                out.push_str(&mid[..=e]);
+                out.push_str("<head>");
+                out.push_str(&mid[e + 1..]);
+            }
+            None => {
+                out.push_str("<head>");
+                out.push_str(mid);
+            }
+        }
+        out.push_str("</head>");
+    } else {
+        out.push_str("<head>");
+        out.push_str(mid);
+        out.push_str("</head>");
+    }
+    out.push_str("<body>");
+    out.push_str(rest);
+    out.push_str("</body>");
+    if !has_html {
+        out.push_str("</html>");
+    }
+    Cow::Owned(out)
+}
+
+/// [`build_dom_tree`] for a whole document: its implied `<html>`, `<head>` and `<body>` are created first.
+pub fn build_document(html: &str, base_uri: &str) -> Document {
+    let mut doc = build_dom_tree(&normalize_document(html), base_uri);
+    doc.has_doctype = html.trim_start().get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"));
+    doc
 }
 
 /// dup in Node/Element/Document into a generic tag-stack walk.
@@ -1763,8 +2093,14 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             let server = tokio::spawn(async move {
                 let (mut socket, _) = listener.accept().await.unwrap();
+                // the request arrives in several writes: read to the end of its head
+                let mut head = Vec::new();
                 let mut buf = [0u8; 1024];
-                let _ = socket.read(&mut buf).await.unwrap();
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = socket.read(&mut buf).await.unwrap();
+                    assert!(n > 0, "the client closed before finishing its request");
+                    head.extend_from_slice(&buf[..n]);
+                }
                 socket.write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\n<html><body><h1>Tokio</h1></body></html>"
                 ).await.unwrap();
@@ -2063,4 +2399,122 @@ mod bot_identity_thread_tests {
         // Signature: sig1=:<base64>:
         assert!(signed.signature.starts_with("sig1=:") && signed.signature.ends_with(":"));
     }
+}
+
+#[cfg(test)]
+mod redirect_location_tests {
+    use super::resolve_location;
+
+    #[test]
+    fn resolves_each_location_form_against_the_requested_url() {
+        let base = "https://example.com/a/b?q=1";
+        assert_eq!(resolve_location(base, "https://other.test/x").unwrap(), "https://other.test/x");
+        assert_eq!(resolve_location(base, "//cdn.test/x").unwrap(), "https://cdn.test/x");
+        assert_eq!(resolve_location(base, "/login").unwrap(), "https://example.com/login");
+        assert_eq!(resolve_location(base, "c").unwrap(), "https://example.com/a/c");
+        assert_eq!(resolve_location("http://h:8080", "next").unwrap(), "http://h:8080/next");
+        assert!(resolve_location("about:blank", "/x").is_err());
+    }
+}
+
+#[cfg(test)]
+mod hop_cookie_tests {
+    use super::{earlier_set_cookies, host_of, origin_of, HopJar};
+
+    #[test]
+    fn cookies_set_on_one_hop_are_sent_to_the_next_same_host_hop() {
+        let mut j = HopJar::default();
+        j.store("http://a.test/login", "sid=1; Path=/; HttpOnly");
+        assert_eq!(j.header_for("http://a.test/account").as_deref(), Some("sid=1"));
+        assert_eq!(j.header_for("http://b.test/account"), None, "host-only cookie stays on its host");
+    }
+
+    #[test]
+    fn domain_path_secure_and_deletion_are_honoured() {
+        let mut j = HopJar::default();
+        j.store("https://www.a.test/x", "d=1; Domain=a.test; Path=/");
+        j.store("https://www.a.test/x", "p=1; Path=/admin");
+        j.store("https://www.a.test/x", "s=1; Secure");
+        assert_eq!(j.header_for("https://api.a.test/").as_deref(), Some("d=1"), "host-only cookies stay on their host");
+        assert_eq!(j.header_for("https://www.a.test/").as_deref(), Some("d=1; s=1"));
+        assert_eq!(j.header_for("http://www.a.test/"), Some("d=1".into()), "Secure is not sent over http");
+        assert!(j.header_for("https://www.a.test/admin/x").unwrap().contains("p=1"));
+        j.store("https://www.a.test/x", "d=; Domain=a.test; Max-Age=0");
+        assert!(!j.header_for("https://api.a.test/").unwrap_or_default().contains("d=1"));
+        j.store("https://evil.test/", "x=1; Domain=a.test");
+        assert!(!j.header_for("https://www.a.test/").unwrap_or_default().contains("x=1"), "a foreign Domain is refused");
+    }
+
+    #[test]
+    fn origins_hosts_and_earlier_blocks() {
+        assert_eq!(origin_of("HTTP://Ex.com:8080/a?b"), "http://ex.com:8080");
+        assert_eq!(host_of("https://u:p@Ex.com:8443/x"), "ex.com");
+        let dump = "HTTP/1.1 303 See Other\r\nSet-Cookie: sid=1\r\nLocation: /next\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n";
+        assert_eq!(earlier_set_cookies(dump), vec![("Set-Cookie".to_string(), "sid=1".to_string())]);
+    }
+}
+
+#[cfg(test)]
+mod implicit_structure_tests {
+    use super::{normalize_document, build_dom_tree};
+
+    #[test]
+    fn explicit_structure_is_left_alone_and_fragments_without_content_are_not_wrapped() {
+        let full = "<!doctype html><html><head><title>t</title></head><body><p>x</p></body></html>";
+        assert_eq!(normalize_document(full), full);
+        let head_only = "<html><head><title>t</title></head></html>";
+        assert_eq!(normalize_document(head_only), head_only);
+    }
+
+    #[test]
+    fn partial_structure_is_completed() {
+        let d = super::build_document("<html lang=en><title>t</title><p id=p>hi</p></html>", "http://x.test/");
+        assert_eq!(d.get_elements_by_tag_name("head").len(), 1);
+        assert!(d.get_element_by_id("p").is_some());
+        let d = super::build_document("<html><head><title>t</title></head><p id=p>hi</p></html>", "http://x.test/");
+        assert_eq!(d.get_elements_by_tag_name("body").len(), 1);
+        assert!(d.get_element_by_id("p").is_some());
+        let d = super::build_document("hello <b id=b>world</b>", "http://x.test/");
+        assert!(d.get_element_by_id("b").is_some());
+        let _ = build_dom_tree("<p>x</p>", "http://x.test/");
+    }
+
+    #[test]
+    fn a_document_without_html_head_or_body_still_has_them() {
+        let d = super::build_document(
+            "<!doctype html><title>Probe</title><div id=a class=\"x\">Hello</div><ul><li>one</li><li>two</li></ul>",
+            "http://x.test/",
+        );
+        assert_eq!(d.title, "Probe");
+        assert!(d.get_element_by_id("a").is_some(), "element after <title> must be in the document");
+        assert_eq!(d.get_elements_by_tag_name("li").len(), 2);
+        let body = d.get_elements_by_tag_name("body");
+        assert_eq!(body.len(), 1, "an implicit <body> exists");
+        let root = d.document_element.expect("a root element");
+        assert_eq!(d.elements[root].tag_name.to_ascii_lowercase(), "html");
+        assert_eq!(d.get_elements_by_tag_name("head").len(), 1);
+        let a = d.get_element_by_id("a").unwrap();
+        let mut cur = Some(a);
+        let mut inside = false;
+        while let Some(i) = cur {
+            if i == body[0] {
+                inside = true;
+                break;
+            }
+            cur = d.elements.get(i).and_then(|e| e.node.parent);
+        }
+        assert!(inside, "the div is inside the implicit body");
+    }
+}
+
+
+/// The `Content-Type` of a form body: a `multipart/form-data` body (as the CDP server's form submission builds it) names
+/// its boundary on its first line; anything else is urlencoded.
+fn post_content_type(body: &str) -> String {
+    if let Some(first) = body.strip_prefix("--").and_then(|r| r.lines().next()) {
+        if body.contains("\r\nContent-Disposition: form-data") {
+            return format!("multipart/form-data; boundary={first}");
+        }
+    }
+    "application/x-www-form-urlencoded".to_string()
 }

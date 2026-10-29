@@ -157,6 +157,7 @@ pub(super) fn perf_bump(
 /// charged to any page): its task time always, and its script, style, or layout time by method.
 /// A page the command closed is not charged (its state is not recreated).
 pub(super) fn account_command(session: &mut Session, page: Option<u64>, method: &str, us: u64) {
+    super::extras::trace_command(session, method, us);
     let Some(id) = page.filter(|id| session.pages.contains_key(id)) else {
         return;
     };
@@ -186,6 +187,25 @@ pub(super) fn account_command(session: &mut Session, page: Option<u64>, method: 
 /// `https` page is an `Audits` MixedContentIssue (upgraded or blocked, `held::mixed_content_status`)
 /// and a `Log` entry from the `security` source.
 pub(super) async fn audit_document(session: &mut Session, id: u64, url: &str) {
+    // a document without a doctype is laid out in quirks mode
+    let quirks = session.engine.lock().await.with_document(id, |d| !d.has_doctype).unwrap_or(false);
+    if quirks && url.starts_with("http") {
+        let node = session.nodes.id_for(id, NodeRef::Document);
+        audit_issue(
+            session,
+            id,
+            json!({
+                "code": "QuirksModeIssue",
+                "details": {"quirksModeIssueDetails": {
+                    "isLimitedQuirksMode": false,
+                    "documentNodeId": node,
+                    "url": url,
+                    "frameId": id.to_string(),
+                    "loaderId": format!("wfl-{id}-1"),
+                }}
+            }),
+        );
+    }
     if !url.starts_with("https://") {
         return;
     }
@@ -477,9 +497,17 @@ pub(super) async fn finish_download(
     let suggested = download.suggested_name.clone();
     let total = download.expected_bytes.unwrap_or(0);
     let received = download.body.len() as u64;
+    // the page-scoped (deprecated) events go out whatever the browser-level behavior asks for
+    session.emit_event(
+        "Page.downloadWillBegin",
+        json!({"frameId": frame_id, "guid": guid, "url": download.url, "suggestedFilename": suggested}),
+    );
+    session.emit_event(
+        "Page.downloadProgress",
+        json!({"guid": guid, "totalBytes": total, "receivedBytes": 0, "state": "inProgress"}),
+    );
     if behavior.events {
-        session.emit_event_for(
-            None,
+        session.emit_browser_event(
             "Browser.downloadWillBegin",
             json!({
                 "frameId": frame_id,
@@ -488,8 +516,7 @@ pub(super) async fn finish_download(
                 "suggestedFilename": suggested,
             }),
         );
-        session.emit_event_for(
-            None,
+        session.emit_browser_event(
             "Browser.downloadProgress",
             json!({
                 "guid": guid,
@@ -513,6 +540,15 @@ pub(super) async fn finish_download(
         }
         _ => false,
     };
+    let page_state = match held::download_state(if written { received } else { 0 }, total, true, !written) {
+        1 => "completed",
+        2 => "canceled",
+        _ => "inProgress",
+    };
+    session.emit_event(
+        "Page.downloadProgress",
+        json!({"guid": guid, "totalBytes": total, "receivedBytes": if written { received } else { 0 }, "state": page_state}),
+    );
     if behavior.events {
         let state =
             match held::download_state(if written { received } else { 0 }, total, true, !written) {
@@ -520,8 +556,7 @@ pub(super) async fn finish_download(
                 2 => "canceled",
                 _ => "inProgress",
             };
-        session.emit_event_for(
-            None,
+        session.emit_browser_event(
             "Browser.downloadProgress",
             json!({
                 "guid": guid,

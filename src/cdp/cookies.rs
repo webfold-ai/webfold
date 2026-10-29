@@ -211,7 +211,7 @@ pub(super) fn parse_set_cookie(header: &str, request_url: &str) -> Option<Cookie
 }
 
 /// One browser context's cookies.
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq)]
 pub(super) struct CookieJar {
     cookies: Vec<Cookie>,
 }
@@ -223,6 +223,23 @@ impl CookieJar {
             .retain(|x| !(x.name == c.name && x.domain == c.domain && x.path == c.path));
         if !c.expired() {
             self.cookies.push(c);
+        }
+    }
+
+    /// Bring `self` in line with what one holder changed: `mine` against the `base` it started from. Cookies it added or
+    /// changed are set and ones it removed are deleted; cookies other holders changed in the meantime stay.
+    pub(super) fn apply_delta(&mut self, base: &CookieJar, mine: &CookieJar) {
+        let key = |c: &Cookie| (c.name.clone(), c.domain.clone(), c.path.clone());
+        for c in &mine.cookies {
+            if !base.cookies.iter().any(|b| b == c) {
+                self.set(c.clone());
+            }
+        }
+        for b in &base.cookies {
+            if !mine.cookies.iter().any(|m| key(m) == key(b)) {
+                let k = key(b);
+                self.cookies.retain(|x| key(x) != k);
+            }
         }
     }
 

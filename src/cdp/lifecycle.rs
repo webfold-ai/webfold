@@ -141,7 +141,6 @@ pub(super) fn emit_load_events(
     let frame_id = id.to_string();
     // The document was replaced: node ids, search results and scroll position are stale.
     session.nodes.forget_page(id);
-    session.pw_handles.retain(|_, h| h.page != id);
     {
         let st = session.page_state(id);
         st.forced_pseudo.clear();
@@ -149,6 +148,7 @@ pub(super) fn emit_load_events(
         // mixed-content audit follow it.
         st.committed_loader = loader_id.to_string();
         st.document_seq += 1;
+        st.eval_globals.clear();
     }
     if kind == LoadKind::NewDocument {
         let st = session.page_state(id);
@@ -182,6 +182,10 @@ pub(super) fn emit_load_events(
             }),
         );
         session.announce_contexts(id, &frame_id, url);
+        // the old document's node tree is gone: a client that mirrors it (chromedp) asks for the new one
+        if session.enabled_domains.has(&"DOM".to_string()) {
+            session.emit_event("DOM.documentUpdated", json!({}));
+        }
         session.emit_lifecycle(id, &frame_id, loader_id, held::nav::COMMIT);
     }
     session.emit_nav_event(
@@ -366,7 +370,7 @@ pub(super) async fn page_bring_to_front(session: &mut Session) -> Result<Value, 
 /// `Page.handleJavaScriptDialog`. The runtime is synchronous, so the page code that raised the
 /// dialog has already continued with the dismissed default; this acknowledges the open dialog
 /// and reports it closed, which is what a client's dialog handler waits for.
-pub(super) fn page_handle_dialog(
+pub(super) async fn page_handle_dialog(
     session: &mut Session,
     params: &Value,
 ) -> Result<Value, (i64, String)> {
@@ -391,13 +395,136 @@ pub(super) fn page_handle_dialog(
         "Page.javascriptDialogClosed",
         json!({"result": accept, "userInput": user_input}),
     );
+    // A dispatch that stopped at this dialog runs again with the answer.
+    let answered = if dialog.kind == "prompt" && accept { Some(user_input.clone()) } else { None };
+    let resumed = {
+        let mut engine = session.engine.lock().await;
+        crate::cdp::resume_dispatch(&mut engine, id, &dialog.kind, accept, answered)
+    };
+    if resumed {
+        flush_page_events(session, id).await;
+    } else {
+        let text = if dialog.kind == "prompt" && accept { Some(user_input.clone()) } else { None };
+        session.engine.lock().await.record_dialog_answer(id, &dialog.kind, accept, text);
+    }
     Ok(empty())
 }
 
 /// Announce what page code did since the last flush: console lines, uncaught exceptions,
 /// binding calls and dialogs. Call after anything that may have run page script.
+/// The page's notes — navigations it asked for, windows it opened, file choosers — as events. A requested navigation is
+/// announced before it is carried out: a client that sees the commit first never finishes waiting for it.
+pub(super) async fn emit_notes(session: &mut Session, id: u64) {
+    let notes = session.engine.lock().await.take_notes(id);
+    for note in notes {
+        use crate::engine::PageNote;
+        match note {
+            PageNote::WithinDocument(u, kind) => session.emit_event(
+                "Page.navigatedWithinDocument",
+                json!({"frameId": id.to_string(), "url": u, "navigationType": kind}),
+            ),
+            PageNote::RequestedNavigation(u, reason) => session.emit_event(
+                "Page.frameRequestedNavigation",
+                json!({"frameId": id.to_string(), "reason": reason, "url": u, "disposition": "currentTab"}),
+            ),
+            PageNote::WindowOpen(u, name) => {
+                session.emit_event(
+                    "Page.windowOpen",
+                    json!({"url": u, "windowName": name, "windowFeatures": [], "userGesture": false}),
+                );
+                session.pending_opens.push(u);
+            }
+            PageNote::FileChooser(el, multiple) => {
+                if session.page_state(id).intercept_file_chooser {
+                    let node = session.nodes.id_for(id, NodeRef::Element(el));
+                    session.emit_event(
+                        "Page.fileChooserOpened",
+                        json!({"frameId": id.to_string(), "mode": if multiple { "selectMultiple" } else { "selectSingle" }, "backendNodeId": node}),
+                    );
+                }
+            }
+        }
+    }
+}
+
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
+    pw::glue::run_deferred(session, id).await;
     push_env(session, id).await;
+    let pauses = session.engine.lock().await.new_pauses(id);
+    for p in pauses {
+        let mut headers = serde_json::Map::new();
+        for (k, v) in &p.headers {
+            headers.insert(k.clone(), json!(v));
+        }
+        // `Network.setExtraHTTPHeaders` goes out with every request (the request's own win)
+        for (k, v) in session.page_state(id).net.extra_headers.clone() {
+            if !headers.keys().any(|h| h.eq_ignore_ascii_case(&k)) {
+                headers.insert(k, json!(v));
+            }
+        }
+        if session.page_state(id).net.enabled {
+            // the request is a network request too: clients pair the two events by `networkId`
+            session.emit_event(
+                "Network.requestWillBeSent",
+                json!({
+                    "requestId": format!("wfr-{id}-{}", p.token),
+                    "loaderId": "",
+                    "documentURL": "",
+                    "request": {
+                        "url": p.url, "method": p.method, "headers": headers.clone(),
+                        "initialPriority": "High", "referrerPolicy": "strict-origin-when-cross-origin",
+                        "hasPostData": p.post.is_some(), "postData": p.post,
+                    },
+                    "timestamp": 0.0,
+                    "wallTime": 0.0,
+                    "initiator": {"type": "script"},
+                    "type": p.resource_type,
+                    "frameId": id.to_string(),
+                    "hasUserGesture": false,
+                }),
+            );
+        }
+        let request = json!({
+            "url": p.url,
+            "method": p.method,
+            "headers": headers,
+            "initialPriority": "High",
+            "referrerPolicy": "strict-origin-when-cross-origin",
+            "hasPostData": p.post.is_some(),
+            "postData": p.post,
+        });
+        let request_id = format!("fetch-sub-{id}-{}", p.token);
+        if let Some((scheme, realm)) = &p.auth {
+            let origin = {
+                let (s, rest) = p.url.split_once("://").unwrap_or(("", &p.url));
+                format!("{s}://{}", rest.split(['/', '?', '#']).next().unwrap_or(""))
+            };
+            session.emit_event(
+                "Fetch.authRequired",
+                json!({
+                    "requestId": request_id,
+                    "request": request,
+                    "frameId": id.to_string(),
+                    "resourceType": p.resource_type,
+                    "authChallenge": {"source": "Server", "origin": origin, "scheme": scheme, "realm": realm},
+                }),
+            );
+            continue;
+        }
+        let mut paused = json!({
+            "requestId": request_id,
+            "request": request,
+            "frameId": id.to_string(),
+            "resourceType": p.resource_type,
+            "networkId": format!("wfr-{id}-{}", p.token),
+        });
+        if let Some((status, response_headers)) = &p.response {
+            paused["responseStatusCode"] = json!(status);
+            paused["responseStatusText"] = json!("");
+            paused["responseHeaders"] = json!(response_headers.iter().map(|(k, v)| json!({"name": k, "value": v})).collect::<Vec<_>>());
+        }
+        session.emit_event("Fetch.requestPaused", paused);
+    }
     // Once per document load (a new document or replaced content): the mixed-content audit of
     // the loaded document.
     let document = session.page_state(id).document_seq;
@@ -428,6 +555,7 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     let ctx = session.page_state(id).main_context.unwrap_or(0);
     session.page_state(id).console_seen += console.len();
     for line in console {
+        // one call frame, as in Chrome: chromedriver reads the first and crashes on an empty trace
         session.emit_event(
             "Runtime.consoleAPICalled",
             json!({
@@ -435,7 +563,114 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
                 "args": [{"type": "string", "value": line}],
                 "executionContextId": ctx,
                 "timestamp": epoch_millis(),
-                "stackTrace": {"callFrames": []}
+                "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": url, "lineNumber": 0, "columnNumber": 0}]}
+            }),
+        );
+    }
+    emit_notes(session, id).await;
+    let refused = session.engine.lock().await.take_csp_violations(id);
+    for v in refused {
+        let url = session.engine.lock().await.page_url(id).unwrap_or("").to_string();
+        domains::audit_issue(
+            session,
+            id,
+            json!({
+                "code": "ContentSecurityPolicyIssue",
+                "details": {"contentSecurityPolicyIssueDetails": {
+                    "isReportOnly": false,
+                    "contentSecurityPolicyViolationType": if v.blocked == "inline" { "kInlineViolation" } else { "kURLViolation" },
+                    "blockedURL": if v.blocked == "inline" { Value::Null } else { json!(v.blocked) },
+                    "violatedDirective": v.directive,
+                    "violatingNodeId": Value::Null,
+                }}
+            }),
+        );
+        let what = if v.blocked != "inline" { format!("load the script '{}'", v.blocked) } else if v.directive.ends_with("attr") { "execute inline event handler".to_string() } else { "execute inline script".to_string() };
+        domains::log_entry(
+            session,
+            id,
+            6,
+            "error",
+            &format!(
+                "Refused to {what} because it violates the following Content Security Policy directive: \"{}\". Either the 'unsafe-inline' keyword, a hash ('sha256-...'), or a nonce ('nonce-...') is required to enable inline execution.",
+                v.policy
+            ),
+            &url,
+        );
+    }
+    if session.engine.lock().await.take_sw_dirty() {
+        super::extras::sw_announce(session).await;
+    }
+    let compiled = session.engine.lock().await.take_script_log(id);
+    if session.enabled_domains.has(&"Debugger".to_string()) {
+        for (source, parsed) in compiled {
+            debugger::script_seen(session, id, &source, None, parsed);
+        }
+    }
+    let profile_events = session.engine.lock().await.take_profile_events(id);
+    if session.enabled_domains.has(&"Profiler".to_string()) {
+        for (n, (started, title, profile)) in profile_events.into_iter().enumerate() {
+            let location = json!({"scriptId": "0", "lineNumber": 0, "columnNumber": 0});
+            let pid = format!("{}", n + 1);
+            if started {
+                session.emit_event("Profiler.consoleProfileStarted", json!({"id": pid, "location": location, "title": title}));
+            } else {
+                session.emit_event("Profiler.consoleProfileFinished", json!({"id": pid, "location": location, "profile": profile, "title": title}));
+            }
+        }
+    }
+    let live_notes = session.engine.lock().await.take_live_notes(id);
+    if session.page_state(id).net.enabled {
+        use crate::cdp::LiveNote;
+        let ts = epoch_millis() / 1000.0;
+        for note in live_notes {
+            match note {
+                LiveNote::Created { id: rid, url } => session.emit_event("Network.webSocketCreated", json!({"requestId": rid, "url": url, "initiator": {"type": "script"}})),
+                LiveNote::HandshakeRequest { id: rid, headers } => {
+                    let h: serde_json::Map<String, Value> = headers.into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    session.emit_event("Network.webSocketWillSendHandshakeRequest", json!({"requestId": rid, "timestamp": ts, "wallTime": ts, "request": {"headers": h}}));
+                }
+                LiveNote::HandshakeResponse { id: rid, status, headers, request_headers } => {
+                    let h: serde_json::Map<String, Value> = headers.into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    let rh: serde_json::Map<String, Value> = request_headers.into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    session.emit_event(
+                        "Network.webSocketHandshakeResponseReceived",
+                        json!({"requestId": rid, "timestamp": ts, "response": {"status": status, "statusText": "Switching Protocols", "headers": h, "requestHeaders": rh}}),
+                    );
+                }
+                LiveNote::Frame { id: rid, sent, text, payload } => session.emit_event(
+                    if sent { "Network.webSocketFrameSent" } else { "Network.webSocketFrameReceived" },
+                    json!({"requestId": rid, "timestamp": ts, "response": {"opcode": if text { 1 } else { 2 }, "mask": sent, "payloadData": payload}}),
+                ),
+                LiveNote::FrameError { id: rid, message } => session.emit_event("Network.webSocketFrameError", json!({"requestId": rid, "timestamp": ts, "errorMessage": message})),
+                LiveNote::Closed { id: rid } => session.emit_event("Network.webSocketClosed", json!({"requestId": rid, "timestamp": ts})),
+                LiveNote::Sse { id: rid, event, event_id, data } => {
+                    session.emit_event("Network.eventSourceMessageReceived", json!({"requestId": rid, "timestamp": ts, "eventName": event, "eventId": event_id, "data": data}))
+                }
+            }
+        }
+    }
+    let dom_events = session.engine.lock().await.take_dom_log(id);
+    super::dom::emit_dom_events(session, id, dom_events).await;
+    for (ty, args) in session.engine.lock().await.take_console_calls(id) {
+        let args: Vec<Value> = args
+            .iter()
+            .map(|a| {
+                let mut o = pw::describe(a, "");
+                if o["objectId"] == "" {
+                    o.as_object_mut().map(|m| m.remove("objectId"));
+                }
+                o
+            })
+            .collect();
+        session.emit_event(
+            "Runtime.consoleAPICalled",
+            json!({
+                "type": ty,
+                "args": args,
+                "executionContextId": ctx,
+                "timestamp": epoch_millis(),
+                "stackTrace": {"callFrames": [{"functionName": "", "scriptId": "0", "url": url, "lineNumber": 0, "columnNumber": 0}]}
             }),
         );
     }

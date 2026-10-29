@@ -804,8 +804,14 @@ mod tests {
                 } else {
                     (status, body)
                 };
-                let mut request = [0u8; 4096];
-                socket.read(&mut request).await.unwrap();
+                // the request head arrives in several writes
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 4096];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = socket.read(&mut chunk).await.unwrap();
+                    assert!(n > 0, "the client closed before finishing its request");
+                    request.extend_from_slice(&chunk[..n]);
+                }
                 let response = format!("HTTP/1.1 {status} Target\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 socket.write_all(response.as_bytes()).await.unwrap();
             }
@@ -1009,8 +1015,14 @@ mod tests {
                     break;
                 };
                 tokio::spawn(async move {
+                    let mut request = Vec::new();
                     let mut buf = [0u8; 1024];
-                    let _ = socket.read(&mut buf).await;
+                    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match socket.read(&mut buf).await {
+                            Ok(n) if n > 0 => request.extend_from_slice(&buf[..n]),
+                            _ => break,
+                        }
+                    }
                     let body = r#"<html><head><title>Just a moment...</title></head><body>
 <script>document.cookie = "cf_clearance=proof123; path=/";</script>
 </body></html>"#;

@@ -38,6 +38,7 @@ pub mod acquisition {
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
+pub mod csp; // Content-Security-Policy: what a page's inline scripts are held to
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
 pub mod corpus; // sources in, answers with citations out; a citation resolves to an archived snapshot
 pub mod crawl_index;
@@ -85,6 +86,8 @@ pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for
 pub mod pii;
 #[cfg(feature = "osint")]
 pub mod policy; // collection doctrine: what a probe may ask, of whom, and why (docs/ee/EE-SCOPE.md)
+#[cfg(feature = "native")]
+pub mod profile; // persistent browser profile: locked, atomic, optionally sealed cookie store
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;
@@ -107,6 +110,8 @@ pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7
 pub mod scan;
 #[cfg(feature = "native")]
 pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
+#[cfg(feature = "secrets")]
+pub mod secrets; // TOTP codes from kleis-sealed secrets
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

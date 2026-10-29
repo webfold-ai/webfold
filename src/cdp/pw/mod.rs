@@ -1,25 +1,62 @@
-//! Native handling of the in-page helper functions that unmodified Playwright and Puppeteer
-//! clients send through `Runtime.callFunctionOn`.
+//! The page's script engine: an in-tree interpreter that runs a page's scripts in a persistent world per page (and per
+//! service worker), and the native implementation of what those scripts and the clients' in-page helpers call.
 //!
-//! webfold's page engine is not V8, so it cannot run the injected-script bundles those clients
-//! install. Instead of pretending, this module interprets the *function the client sends*
-//! (a small JavaScript subset: arrow functions, destructuring, template strings, array and
-//! string methods, ...) against the engine's real document, and provides native
-//! implementations of the objects those functions call (`injected.querySelectorAll`,
-//! `injected.elementState`, `injected.fill`, ...). Anything outside that surface is an explicit
-//! `-32000` error from the caller, never a silent success.
+//! There is no V8 behind it. Page scripts (inline, external, added at run time), timers, microtasks, promises, events,
+//! `fetch`/`XMLHttpRequest`, `WebSocket`/`EventSource`, storage, dialogs, `MutationObserver`, constructed stylesheets,
+//! service workers and the rest of the DOM surface run here; so do the functions Playwright, Puppeteer, chromedp and the
+//! like send through `Runtime.callFunctionOn`, against the engine's real document and the native implementations of the
+//! objects they call (`injected.querySelectorAll`, `injected.elementState`, `injected.fill`, ...).
+//!
+//! The interpreter is synchronous. Work that has to wait — a connection's data, a request held for the client, a dialog,
+//! a debugger pause — is either handed to a thread and polled between tasks, parked until the client answers, or (for the
+//! debugger) waits on the connection's message hub from inside the interpreter. Anything outside the supported language
+//! surface is an explicit error (`Ctl::Unsupported`), never a silent success.
 
+pub(crate) use world::DomEv;
+mod debug;
+mod live;
+pub(crate) use live::LiveNote;
+mod sw;
+pub(crate) use sw::{registration_id as sw_registration_id, SwReg};
+mod profile;
 mod builtins;
+mod dom_ops;
 mod eval;
+mod fetchapi;
 pub(in crate::cdp) mod glue;
+mod dom_extra;
+mod globals;
+mod idb;
+mod observers;
+mod remote;
+mod webobjs;
 mod host;
 mod host_methods;
 mod injected;
+mod json;
+mod jsre;
 mod lex;
+mod objects;
+mod platform;
+mod es_extra;
 mod parse;
 mod puppeteer;
+mod regexp;
 mod stdlib;
+mod subtle;
+mod runtime;
 mod value;
+mod webapi;
+mod world;
+
+pub(crate) use world::{PauseInfo, PendingMessage, WorldBox};
+pub(crate) use fetchapi::PausedDecision;
+pub(crate) use idb::IdbData;
+
+/// Standard base64 of `bytes`.
+pub(in crate::cdp) fn base64(bytes: &[u8]) -> String {
+    globals::base64_encode(bytes)
+}
 
 use crate::engine::Engine;
 use eval::{Ctl, Env, Interp, Scope};
@@ -30,7 +67,7 @@ use value::{Host, Kind, Obj, V};
 /// A script value detached from the interpreter, so it can cross `await` points and live in
 /// the session's handle registry.
 #[derive(Clone, Debug)]
-pub(super) enum Js {
+pub(crate) enum Js {
     Undef,
     Null,
     Bool(bool),
@@ -39,7 +76,11 @@ pub(super) enum Js {
     Array(Vec<Js>),
     Object(Vec<(String, Js)>),
     Element(usize),
+    /// A text node, by index in the document's node arena.
+    Text(usize),
     Document,
+    /// A promise returned without `awaitPromise`.
+    Promise,
     Window,
     Injected,
     Utility,
@@ -60,16 +101,42 @@ pub(super) enum Js {
     Ref(usize),
 }
 
-/// An object returned by handle from an interpreted function, held until released.
-#[derive(Clone, Debug)]
-pub(super) struct Handle {
-    pub page: u64,
-    pub value: Js,
-    /// The `objectGroup` the call named, released together by `Runtime.releaseObjectGroup`.
-    pub group: Option<String>,
+/// A value handed to a call: plain data, or an object the client holds by id.
+pub(super) enum Arg {
+    Js(Js),
+    Handle(String),
+}
+
+pub(super) struct RunOpts<'a> {
+    /// The result may be kept by id (`returnByValue` false).
+    pub want_handle: bool,
+    pub group: Option<&'a str>,
+    /// A `confirm`/`prompt` nobody has answered stops the call (it runs again once the dialog is answered).
+    pub suspend: bool,
+    /// This run is the replay of a call that stopped at a dialog: the answers already given are kept.
+    pub replay: bool,
+    /// `awaitPromise`: a promise result is waited for; otherwise it is returned as a promise object.
+    pub await_promise: bool,
+}
+
+impl RunOpts<'_> {
+    pub(super) fn plain() -> RunOpts<'static> {
+        RunOpts { want_handle: false, group: None, suspend: false, replay: false, await_promise: true }
+    }
+}
+
+pub(super) struct RunOut {
+    pub result: Result<Js, Failure>,
+    /// The id the result object is kept under, when it is one that needs an id.
+    pub handle: Option<String>,
+    pub effects: Effects,
+    /// The call's result is a promise still waiting on the client (a request held at `Fetch.requestPaused`): its id.
+    pub pending: Option<String>,
 }
 
 pub(super) enum Failure {
+    /// An object id the call names is not (or no longer) held.
+    Gone,
     /// The function threw: `(name, message)`.
     Thrown(String, String),
     /// Syntax or a host feature outside the supported surface.
@@ -80,11 +147,6 @@ pub(super) enum Failure {
 pub(super) struct Effects {
     pub scroll: Option<(i64, i64)>,
     pub selected_all: Option<Option<usize>>,
-    /// Final state of the call's arguments (index 0 is `this`), so objects held in the
-    /// handle registry see mutations made by the function.
-    pub arg_states: Vec<Js>,
-    /// Final state of the handles passed as `{h: i}` arguments.
-    pub handle_states: Vec<Js>,
 }
 
 /// Longest chain of nested objects the detacher follows (V8 gives up at about this depth).
@@ -114,7 +176,7 @@ fn detach(v: &V) -> Result<Js, String> {
 }
 
 /// Like [`detach`] for state write-back, where a too-deep value is simply dropped.
-fn detach_lossy(v: &V) -> Js {
+pub(super) fn detach_lossy(v: &V) -> Js {
     detach(v).unwrap_or(Js::Undef)
 }
 
@@ -147,7 +209,8 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 Kind::Map(a) => K::Map(a.clone()),
                 Kind::Host(h) => K::Host(h.clone()),
                 Kind::Promise(p) => K::Promise(p.clone()),
-                Kind::Func(_) | Kind::Bound(..) => K::Func,
+                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => K::Func,
+                Kind::Symbol(..) | Kind::Proxy(..) => K::Other,
                 Kind::Error => K::Error,
                 Kind::Plain => K::Plain,
                 Kind::Regex(..) => K::Other,
@@ -192,6 +255,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 }
                 K::Host(h) => match h {
                     Host::Element(i) => Js::Element(i),
+                    Host::TextNode(t) => Js::Text(t),
                     Host::Document => Js::Document,
                     Host::Window => Js::Window,
                     Host::Injected => Js::Injected,
@@ -209,7 +273,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
 /// (shared and cyclic structure survive the round trip).
 fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
     match j {
-        Js::Undef | Js::Opaque | Js::Func | Js::Utility => V::Undef,
+        Js::Undef | Js::Opaque | Js::Func | Js::Utility | Js::Promise => V::Undef,
         Js::HandleRef(i) => handles.get(*i).cloned().unwrap_or(V::Undef),
         Js::Ref(i) => table.get(i.wrapping_sub(1)).cloned().unwrap_or(V::Undef),
         Js::Null => V::Null,
@@ -234,6 +298,7 @@ fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
             V::Obj(o)
         }
         Js::Element(i) => V::host(Host::Element(*i)),
+        Js::Text(t) => V::host(Host::TextNode(*t)),
         Js::Document => V::host(Host::Document),
         Js::Window => V::host(Host::Window),
         Js::Injected => V::host(Host::Injected),
@@ -268,19 +333,108 @@ fn revive(j: &Js, handles: &[V]) -> V {
     from_js(j, handles, &mut Vec::new())
 }
 
+/// Does `v` need an object id to be referred to later? Primitives, DOM nodes and the fixed stand-ins do not.
+fn wants_handle(v: &V) -> bool {
+    match v {
+        V::Obj(o) => !matches!(
+            &*o.kind.borrow(),
+            Kind::Host(Host::Element(_) | Host::Document | Host::Window | Host::Injected | Host::PuppeteerUtil)
+        ),
+        _ => false,
+    }
+}
+
+impl Interp<'_> {
+    /// Keep `v` under a new object id until the client releases it.
+    pub(super) fn store_handle(&mut self, v: &V, group: Option<&str>) -> String {
+        let page = self.env.page;
+        let w = self.w();
+        w.handle_seq += 1;
+        let id = format!("wf-obj:{page}:{}", w.handle_seq);
+        w.handles.insert(
+            id.clone(),
+            world::HandleSlot { value: v.clone(), group: group.map(ToString::to_string) },
+        );
+        id
+    }
+
+    pub(super) fn arg_value(&mut self, a: &Arg, handle_vs: &[V]) -> Result<V, Failure> {
+        match a {
+            Arg::Js(j) => Ok(revive(j, handle_vs)),
+            Arg::Handle(id) => self
+                .w()
+                .handles
+                .get(id)
+                .map(|h| h.value.clone())
+                .ok_or(Failure::Gone),
+        }
+    }
+}
+
+fn outcome_failure(it: &mut Interp<'_>, c: Ctl) -> Failure {
+    match c {
+        Ctl::Throw(e) => {
+            let get = |k: &str| match e.own(k) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => String::new(),
+            };
+            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
+                (get("name"), get("message"))
+            } else {
+                ("Error".to_string(), format!("uncaught {}", it_to_string(it, &e)))
+            };
+            Failure::Thrown(name, message)
+        }
+        Ctl::Unsupported(m) => Failure::Unsupported(m),
+        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => Failure::Unsupported("stray control flow".into()),
+    }
+}
+
+/// Finish a run: the value as plain data, and the object id it is kept under if the client will want one.
+fn finish(it: &mut Interp<'_>, outcome: eval::R, opts: &RunOpts<'_>) -> (Result<Js, Failure>, Option<String>) {
+    match outcome {
+        Ok(v) => {
+            let handle = (opts.want_handle && wants_handle(&v)).then(|| it.store_handle(&v, opts.group));
+            if !opts.await_promise && Interp::promise_state(&v).is_some() {
+                return (Ok(Js::Promise), handle);
+            }
+            (detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)), handle)
+        }
+        Err(c) => (Err(outcome_failure(it, c)), None),
+    }
+}
+
 /// Run `source` (a function expression) with `this` and `args` against page `env.page`.
 pub(super) fn run(
     engine: &mut Engine,
     env: Env,
     source: &str,
-    this: &Js,
-    args: &[Js],
-    handles: &[Js],
-) -> (Result<Js, Failure>, Effects) {
+    this: &Arg,
+    args: &[Arg],
+    handles: &[Arg],
+    opts: &RunOpts<'_>,
+) -> RunOut {
     let mut it = Interp::new(engine, env);
-    let handle_vs: Vec<V> = handles.iter().map(|h| revive(h, &[])).collect();
-    let this_v = revive(this, &handle_vs);
-    let argv: Vec<V> = args.iter().map(|a| revive(a, &handle_vs)).collect();
+    it.begin_call(opts);
+    let resolved: Result<(Vec<V>, V, Vec<V>), Failure> = (|| {
+        let mut handle_vs = Vec::new();
+        for h in handles {
+            handle_vs.push(it.arg_value(h, &[])?);
+        }
+        let this_v = it.arg_value(this, &handle_vs)?;
+        let mut argv = Vec::new();
+        for a in args {
+            argv.push(it.arg_value(a, &handle_vs)?);
+        }
+        Ok((handle_vs, this_v, argv))
+    })();
+    let (_handle_vs, this_v, argv) = match resolved {
+        Ok(x) => x,
+        Err(f) => {
+            let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+            return RunOut { result: Err(f), handle: None, effects, pending: None };
+        }
+    };
     let outcome = (|| -> eval::R {
         let expr = parse::parse_expression(source)
             .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
@@ -290,41 +444,171 @@ pub(super) fn run(
             return Err(Ctl::Unsupported("the expression is not a function".into()));
         }
         let r = it.call(&f, this_v.clone(), argv.clone())?;
-        it.settle_r(r)
+        let r = if opts.await_promise { it.settle_r(r)? } else { r };
+        it.drain_jobs()?;
+        Ok(r)
     })();
-    let mut arg_states = vec![detach_lossy(&this_v)];
-    arg_states.extend(argv.iter().map(detach_lossy));
-    let handle_states: Vec<Js> = handle_vs.iter().map(detach_lossy).collect();
-    let effects = Effects {
-        scroll: it.scroll_request,
-        selected_all: it.selection_request,
-        arg_states,
-        handle_states,
+    let pending = match &outcome {
+        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        _ => None,
     };
-    let result = match outcome {
-        Ok(v) => detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)),
-        Err(Ctl::Throw(e)) => {
-            let get = |k: &str| match e.own(k) {
-                Some(V::Str(s)) => s.to_string(),
-                _ => String::new(),
-            };
-            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error))
-            {
-                (get("name"), get("message"))
-            } else {
-                (
-                    "Error".to_string(),
-                    format!("uncaught {}", it_to_string(&mut it, &e)),
-                )
-            };
-            Err(Failure::Thrown(name, message))
-        }
-        Err(Ctl::Unsupported(m)) => Err(Failure::Unsupported(m)),
-        Err(Ctl::Return(_) | Ctl::Break | Ctl::Continue) => {
-            Err(Failure::Unsupported("stray control flow".into()))
-        }
+    let (result, handle) = finish(&mut it, outcome, opts);
+    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+    RunOut { result, handle, effects, pending }
+}
+
+/// Evaluate `source` as a page script, as `Runtime.evaluate` does: one expression, or a statement list whose last expression
+/// statement is the result. Globals the script declares live on in the page's world.
+pub(super) fn evaluate(
+    engine: &mut Engine,
+    env: Env,
+    source: &str,
+    opts: &RunOpts<'_>,
+) -> RunOut {
+    let mut it = Interp::new(engine, env);
+    it.begin_call(opts);
+    let scope = it.global.clone();
+    // a debugger client asked for positions: this script's statements carry its tag and their lines
+    let tag = std::mem::take(&mut it.w().dbg.script_tag);
+    let outcome = (|| -> eval::R {
+        let v = match parse::with_tag(tag, || parse::parse_expression(source)) {
+            Ok(expr) => it.eval(&expr, &scope)?,
+            Err(_) => {
+                let program = parse::with_tag(tag, || parse::parse_program(source))
+                    .map_err(|e| Ctl::Unsupported(format!("cannot parse script: {e}")))?;
+                it.run_script(&program, &scope)?
+            }
+        };
+        let v = if opts.await_promise { it.settle_r(v)? } else { v };
+        it.drain_jobs()?;
+        Ok(v)
+    })();
+    let pending = match &outcome {
+        Ok(v) if opts.await_promise && Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        _ => None,
     };
-    (result, effects)
+    let (result, handle) = finish(&mut it, outcome, opts);
+    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+    RunOut { result, handle, effects, pending }
+}
+
+/// `Runtime.awaitPromise`: the held value, settled (a promise runs the loop until it settles).
+pub(super) fn await_held(engine: &mut Engine, env: Env, id: &str, opts: &RunOpts<'_>) -> RunOut {
+    let mut it = Interp::new(engine, env);
+    let outcome = (|| -> eval::R {
+        let v = it.w().handles.get(id).map(|h| h.value.clone()).ok_or(Ctl::Unsupported("\u{2}gone".into()))?;
+        let v = it.await_value(v)?;
+        it.drain_jobs()?;
+        Ok(v)
+    })();
+    if let Err(Ctl::Unsupported(m)) = &outcome {
+        if m == "\u{2}gone" {
+            let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+            return RunOut { result: Err(Failure::Gone), handle: None, effects, pending: None };
+        }
+    }
+    let pending = match &outcome {
+        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+        _ => None,
+    };
+    let (result, handle) = finish(&mut it, outcome, opts);
+    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+    RunOut { result, handle, effects, pending }
+}
+
+/// Is the held promise `id` still pending?
+pub(super) fn handle_pending(engine: &mut Engine, env: Env, id: &str) -> bool {
+    let mut it = Interp::new(engine, env);
+    let v = it.w().handles.get(id).map(|h| h.value.clone());
+    v.is_some_and(|v| Interp::promise_state(&v) == Some("pending"))
+}
+
+/// One property of a held object, for `Runtime.getProperties`.
+pub(super) struct PropOut {
+    pub name: String,
+    pub value: Js,
+    pub handle: Option<String>,
+    pub enumerable: bool,
+    /// For an accessor property: the handles of its getter and setter.
+    pub accessor: Option<(Option<String>, Option<String>)>,
+}
+
+/// The own properties of a held object: array elements and `length`, object properties, `Map`/`Set` entries.
+pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<&str>) -> Result<Vec<PropOut>, Failure> {
+    let mut it = Interp::new(engine, env);
+    let Some(v) = it.w().handles.get(id).map(|h| h.value.clone()) else {
+        return Err(Failure::Gone);
+    };
+    let mut out = Vec::new();
+    let mut push = |it: &mut Interp<'_>, name: String, x: V, enumerable: bool| {
+        let handle = wants_handle(&x).then(|| it.store_handle(&x, group));
+        out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable, accessor: None });
+    };
+    if let Some(items) = v.array_items() {
+        for (i, x) in items.iter().enumerate() {
+            push(&mut it, i.to_string(), x.clone(), true);
+        }
+        push(&mut it, "length".to_string(), V::Num(items.len() as f64), false);
+    }
+    let entries = it.own_entries(&v);
+    let is_array = v.is_array();
+    for (k, x) in entries {
+        if is_array && k.parse::<usize>().is_ok() {
+            continue;
+        }
+        push(&mut it, k, x, true);
+    }
+    drop(push);
+    if let V::Obj(o) = &v {
+        let accessors: Vec<(String, Option<V>, Option<V>, bool)> =
+            o.accessors.borrow().iter().map(|a| (a.key.to_string(), a.get.clone(), a.set.clone(), a.enumerable)).collect();
+        for (name, get, set, enumerable) in accessors {
+            let get = get.map(|f| it.store_handle(&f, group));
+            let set = set.map(|f| it.store_handle(&f, group));
+            out.push(PropOut { name, value: Js::Undef, handle: None, enumerable, accessor: Some((get, set)) });
+        }
+    }
+    Ok(out)
+}
+
+/// One registered event listener of a held target, for `DOMDebugger.getEventListeners`.
+pub(super) struct ListenerOut {
+    pub ty: String,
+    pub capture: bool,
+    pub once: bool,
+    pub handler: String,
+}
+
+/// The listeners registered on the window, document or element `target` is (an element index, or a held host object).
+pub(super) fn listeners_of(engine: &mut Engine, env: Env, target: &Arg, group: Option<&str>) -> Result<Vec<ListenerOut>, Failure> {
+    use world::Tgt;
+    let mut it = Interp::new(engine, env);
+    let tgt = match target {
+        Arg::Js(Js::Element(i)) => Tgt::Element(*i),
+        Arg::Js(Js::Document) => Tgt::Document,
+        Arg::Js(Js::Window) => Tgt::Window,
+        Arg::Handle(id) => match it.w().handles.get(id).and_then(|h| h.value.host_kind()) {
+            Some(Host::Element(i)) => Tgt::Element(i),
+            Some(Host::Document) => Tgt::Document,
+            Some(Host::Window) => Tgt::Window,
+            _ => return Err(Failure::Gone),
+        },
+        _ => return Err(Failure::Gone),
+    };
+    let found: Vec<(String, bool, bool, V)> =
+        it.w().listeners.iter().filter(|l| l.tgt == tgt).map(|l| (l.ty.to_string(), l.capture, l.once, l.f.clone())).collect();
+    Ok(found
+        .into_iter()
+        .map(|(ty, capture, once, f)| ListenerOut { ty, capture, once, handler: it.store_handle(&f, group) })
+        .collect())
+}
+
+/// A new empty array, kept by id (`Runtime.queryObjects`).
+pub(super) fn new_array_handle(engine: &mut Engine, env: Env, group: Option<&str>) -> (Js, String) {
+    let mut it = Interp::new(engine, env);
+    let v = V::array(vec![]);
+    let id = it.store_handle(&v, group);
+    (Js::Array(vec![]), id)
 }
 
 /// Call `source` (a JavaScript function expression written in the page) with `args` in the
@@ -337,9 +621,10 @@ pub(crate) fn call_page_function(
     args: &[Value],
 ) -> Result<Value, String> {
     let env = page_env(engine, page);
-    let args: Vec<Js> = args.iter().map(js_from_json).collect();
-    let (outcome, _) = run(engine, env, source, &Js::Undef, &args, &[]);
-    match outcome {
+    let args: Vec<Arg> = args.iter().map(|a| Arg::Js(js_from_json(a))).collect();
+    let out = run(engine, env, source, &Arg::Js(Js::Undef), &args, &[], &RunOpts::plain());
+    match out.result {
+        Err(Failure::Gone) => Err("Could not find object with given id".to_string()),
         Ok(js) => to_plain(&js),
         Err(Failure::Thrown(name, message)) => Err(format!("{name}: {message}")),
         Err(Failure::Unsupported(message)) => Err(message),
@@ -445,7 +730,7 @@ pub(super) fn parse_wire(v: &Value) -> Js {
 /// top level (the caller answers with a CDP `undefined`).
 pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
     Some(match j {
-        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::HandleRef(_) => {
+        Js::Undef | Js::Func | Js::Opaque | Js::Utility | Js::Promise | Js::HandleRef(_) => {
             if top {
                 return None;
             }
@@ -468,7 +753,7 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
             }
         }
         Js::Str(s) => json!(s),
-        Js::Element(_) => json!("ref: <Node>"),
+        Js::Element(_) | Js::Text(_) => json!("ref: <Node>"),
         Js::Document => json!("ref: <Document>"),
         Js::Window => json!("ref: <Window>"),
         Js::Injected | Js::PuppeteerUtil => json!({"o": [], "id": 0}),
@@ -575,12 +860,14 @@ fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
     let out = match j {
         Js::Undef
         | Js::Func
+        | Js::Promise
         | Js::Opaque
         | Js::HandleRef(_)
         | Js::Utility
         | Js::Injected
         | Js::PuppeteerUtil
         | Js::Element(_)
+        | Js::Text(_)
         | Js::Document
         | Js::Window
         | Js::Null => Ok(Value::Null),
@@ -671,8 +958,14 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         Js::Element(_) => {
             json!({"type": "object", "subtype": "node", "className": "HTMLElement", "description": "element", "objectId": tag})
         }
+        Js::Text(_) => {
+            json!({"type": "object", "subtype": "node", "className": "Text", "description": "#text", "objectId": tag})
+        }
         Js::Document => {
             json!({"type": "object", "subtype": "node", "className": "HTMLDocument", "description": "#document", "objectId": tag})
+        }
+        Js::Promise => {
+            json!({"type": "object", "subtype": "promise", "className": "Promise", "description": "Promise", "objectId": tag})
         }
         Js::Error { name, message } => {
             json!({"type": "object", "subtype": "error", "className": name, "description": format!("{name}: {message}"), "objectId": tag})
@@ -688,6 +981,8 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
 /// `InjectedScript` methods with a native implementation (kept equal to the match arms of
 /// `injected_method` by a unit test).
 pub(in crate::cdp) const INJECTED_METHODS: &[&str] = &[
+    "ariaSnapshot",
+    "setInputFiles",
     "eval",
     "querySelectorAll",
     "querySelector",
@@ -788,4 +1083,371 @@ pub(in crate::cdp) fn surface() -> Value {
         "notSupported": NOT_SUPPORTED,
         "unrecognised": "a function outside this surface answers a JSON-RPC error -32000 (\"webfold cannot run this in-page function natively: ...\") or throws a JavaScript exception",
     })
+}
+
+
+/// What became of one page script.
+pub(in crate::cdp) enum ScriptOutcome {
+    Ran,
+    /// The interpreter could not parse it; the page's other evaluator may be able to.
+    Unparsed,
+    /// It threw, or used a feature the interpreter lacks; the message is the page's error.
+    Failed(String),
+}
+
+fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
+    match c {
+        Ctl::Throw(e) => {
+            let t = it_to_string(it, &e);
+            format!("Uncaught {t}")
+        }
+        Ctl::Unsupported(m) => format!("Uncaught webfold: {m}"),
+        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => "Uncaught SyntaxError: illegal control flow".to_string(),
+    }
+}
+
+/// Run a document's scripts in the page's world, then fire `DOMContentLoaded` and `load` at its listeners.
+pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[String], tags: &[u32]) -> (Vec<ScriptOutcome>, Effects) {
+    let page = env.page;
+    let mut it = Interp::new(engine, env);
+    let scope = it.global.clone();
+    let mut out = Vec::new();
+    for (n, src) in scripts.iter().enumerate() {
+        let tag = tags.get(n).copied().unwrap_or(0);
+        let program = match parse::with_tag(tag, || parse::parse_program(src)) {
+            Ok(p) => p,
+            Err(_) => {
+                out.push(ScriptOutcome::Unparsed);
+                continue;
+            }
+        };
+        let r = it.run_script(&program, &scope).map(|_| ()).and_then(|()| it.drain_jobs());
+        match r {
+            Ok(()) => out.push(ScriptOutcome::Ran),
+            Err(c) => {
+                let m = failure_text(&mut it, c);
+                it.engine.report_script_error(page, m.clone());
+                out.push(ScriptOutcome::Failed(m));
+            }
+        }
+    }
+    it.engine.set_loading(page, false);
+    for (tgt, ty) in [
+        (world::Tgt::Document, "readystatechange"),
+        (world::Tgt::Document, "DOMContentLoaded"),
+        (world::Tgt::Window, "load"),
+    ] {
+        let ev = it.make_event(ty, ty == "DOMContentLoaded", false, vec![]);
+        if let Err(c) = it.dispatch_event_world(tgt, &ev).and_then(|_| it.drain_jobs()) {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+        }
+    }
+    let fx = Effects {
+        scroll: it.scroll_request,
+        selected_all: it.selection_request,
+    };
+    (out, fx)
+}
+
+/// Run the timers and microtasks that are due. Returns the effects and whether timers remain.
+pub(in crate::cdp) fn pump(engine: &mut Engine, env: Env) -> (Effects, bool) {
+    let page = env.page;
+    let mut it = Interp::new(engine, env);
+    let more = match it.run_due_timers() {
+        Ok(next) => next.is_some(),
+        Err(c) => {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+            false
+        }
+    };
+    let fx = Effects {
+        scroll: it.scroll_request,
+        selected_all: it.selection_request,
+    };
+    (fx, more)
+}
+
+/// `Engine::dispatch_dom_event` for the CDP server: the page's script listeners run now, in the page's world.
+/// `true` when no listener called `preventDefault`.
+pub(crate) fn dispatch_in_world(
+    engine: &mut Engine,
+    page: u64,
+    element: usize,
+    name: &str,
+    bubbles: bool,
+    fields: &[(String, crate::substrate::Value)],
+) -> bool {
+    run_dispatch(engine, page, element, name, bubbles, fields, false)
+}
+
+/// The client answered the dialog a dispatch stopped at: run that dispatch again with the answer in hand.
+pub(crate) fn resume_dispatch(engine: &mut Engine, page: u64, kind: &str, accept: bool, text: Option<String>) -> bool {
+    let Some(mut world) = engine.take_world(page) else { return false };
+    let resume = world.0.resume.take();
+    let Some(resume) = resume else {
+        engine.put_world(page, world);
+        return false;
+    };
+    let answer = if kind == "prompt" {
+        world::DialogAnswer::Prompt(if accept { text } else { None })
+    } else {
+        world::DialogAnswer::Confirm(accept)
+    };
+    world.0.dialog_log.push(answer);
+    engine.put_world(page, world);
+    run_dispatch(engine, page, resume.element, &resume.name, resume.bubbles, &resume.fields, true)
+}
+
+fn run_dispatch(
+    engine: &mut Engine,
+    page: u64,
+    element: usize,
+    name: &str,
+    bubbles: bool,
+    fields: &[(String, crate::substrate::Value)],
+    replay: bool,
+) -> bool {
+    use crate::substrate::Value as S;
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    it.can_suspend = true;
+    {
+        let w = it.w();
+        w.dialog_cursor = 0;
+        if !replay {
+            w.dialog_log.clear();
+        }
+    }
+    let extra: Vec<(String, V)> = fields
+        .iter()
+        .map(|(k, v)| {
+            let v = match v {
+                S::Num(n) => V::Num(*n as f64),
+                S::Str(s) => V::str(s),
+                S::Bool(b) => V::Bool(*b),
+                S::Null => V::Null,
+                _ => V::Undef,
+            };
+            (k.clone(), v)
+        })
+        .collect();
+    let ev = it.make_event(name, bubbles, true, extra);
+    ev.set_own("isTrusted", V::Bool(true));
+    match it
+        .dispatch_event_world(world::Tgt::Element(element), &ev)
+        .and_then(|ok| it.drain_jobs().map(|()| ok))
+    {
+        Ok(ok) => {
+            let w = it.w();
+            w.dialog_log.clear();
+            w.resume = None;
+            ok
+        }
+        Err(Ctl::Unsupported(m)) if m == runtime::DIALOG_SUSPEND => {
+            it.w().resume = Some(world::Resume {
+                element,
+                name: name.to_string(),
+                bubbles,
+                fields: fields.to_vec(),
+            });
+            true
+        }
+        Err(c) => {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+            true
+        }
+    }
+}
+
+/// A history traversal that stayed in the document: `popstate` (with the entry's state) and, when only the fragment
+/// moved, `hashchange`.
+pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usize, old: &str, new: &str) {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let state = it.get_expando(&world::Tgt::Window, &format!("__hs:{entry}")).unwrap_or(V::Null);
+    it.set_expando(world::Tgt::Window, "%history_state", state.clone());
+    let pop = it.make_event("popstate", true, false, vec![("state".to_string(), state)]);
+    let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
+    let mut result = it.dispatch_event_world(world::Tgt::Window, &pop).map(|_| ());
+    if result.is_ok() && strip(old) == strip(new) && old != new {
+        let hc = it.make_event(
+            "hashchange",
+            false,
+            false,
+            vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))],
+        );
+        result = it.dispatch_event_world(world::Tgt::Window, &hc).map(|_| ());
+    }
+    if let Err(c) = result.and_then(|()| it.drain_jobs()) {
+        let m = failure_text(&mut it, c);
+        it.engine.report_script_error(page, m);
+    }
+}
+
+/// The files chosen on file input `el`: `(name, type, bytes)`.
+pub(crate) fn input_file_payloads(engine: &mut Engine, page: u64, el: usize) -> Vec<(String, String, Vec<u8>)> {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let list = it.get_expando(&world::Tgt::Element(el), "%files").unwrap_or(V::Undef);
+    list.array_items()
+        .unwrap_or_default()
+        .iter()
+        .map(|f| {
+            let s = |k: &str| match f.own(k) {
+                Some(V::Str(s)) => s.to_string(),
+                _ => String::new(),
+            };
+            (s("name"), s("type"), webobjs::blob_bytes(f))
+        })
+        .collect()
+}
+
+/// `DOM.setFileInputFiles`: choose `paths` on file input `el` and raise `input` and `change` in the page's world.
+pub(crate) fn set_input_files_from_paths(engine: &mut Engine, page: u64, el: usize, paths: &[String]) -> Result<(), String> {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let list = V::array(paths.iter().map(|p| V::str(p)).collect());
+    let r = it.set_input_files_from_payloads(el, &list).and_then(|()| it.drain_jobs());
+    r.map_err(|c| failure_text(&mut it, c))
+}
+
+/// A link click or script landed on another fragment of the current document: add the history entry and raise `hashchange`.
+pub(crate) fn fragment_navigation(engine: &mut Engine, page: u64, old: &str, new: &str) {
+    engine.push_same_document_entry(page, new);
+    engine.note(page, crate::engine::PageNote::WithinDocument(new.to_string(), "fragment"));
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let hc = it.make_event("hashchange", false, false, vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))]);
+    if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &hc).and_then(|_| it.drain_jobs()) {
+        let m = failure_text(&mut it, c);
+        it.engine.report_script_error(page, m);
+    }
+}
+
+/// A window event raised by the engine (`focus`, `blur`): the page's script listeners run now.
+pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &str) {
+    let env = page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let ev = it.make_event(name, false, false, vec![]);
+    ev.set_own("isTrusted", V::Bool(true));
+    if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
+        let m = failure_text(&mut it, c);
+        it.engine.report_script_error(page, m);
+    }
+}
+
+/// `Debugger.enable` / `disable` / `pause` / `setSkipAllPauses` on a page's interpreter.
+pub(in crate::cdp) fn debug_sync(engine: &mut Engine, env: Env, breakpoints: Vec<(String, u32, u32)>, off: bool, tag: u32) {
+    let mut it = Interp::new(engine, env);
+    let cfg = &mut it.w().dbg;
+    cfg.breakpoints = breakpoints;
+    cfg.breakpoints_off = off;
+    cfg.script_tag = tag;
+}
+
+pub(in crate::cdp) fn debug_control(engine: &mut Engine, env: Env, op: &str, flag: bool) {
+    let mut it = Interp::new(engine, env);
+    let cfg = &mut it.w().dbg;
+    match op {
+        "enable" => {
+            cfg.enabled = flag;
+            if !flag {
+                cfg.pause_requested = false;
+                cfg.step = None;
+            }
+        }
+        "skip" => cfg.skip_all = flag,
+        "pause" => cfg.pause_requested = flag,
+        _ => {}
+    }
+}
+
+/// Dispatch a worker event from the `ServiceWorker` domain (`push`, `sync`, `periodicsync`) in registration `idx`, on page `env.page`.
+pub(in crate::cdp) fn sw_event(engine: &mut Engine, env: Env, idx: usize, kind: &str, fields: Vec<(&str, Js)>) -> Result<(), String> {
+    let mut it = Interp::new(engine, env);
+    let fields: Vec<(&str, V)> = fields.into_iter().map(|(k, j)| (k, from_js(&j, &[], &mut Vec::new()))).collect();
+    match it.sw_dispatch_event(idx, kind, fields) {
+        Ok(()) => Ok(()),
+        Err(Ctl::Throw(e)) => Err(it.to_str(&e).unwrap_or_else(|_| "the worker's event handler threw".to_string())),
+        Err(_) => Err("the worker could not run the event".to_string()),
+    }
+}
+
+/// Whether `src` is a script the interpreter can parse (an expression or a statement list).
+pub(in crate::cdp) fn script_parses(src: &str) -> bool {
+    parse::parse_expression(src).is_ok() || parse::parse_program(src).is_ok()
+}
+
+/// `Profiler.start` / `Profiler.stop` for a page: start sampling its interpreter, or end the profile and return it.
+pub(in crate::cdp) fn profile_control(engine: &mut Engine, env: Env, start: bool) -> Option<Value> {
+    let mut it = Interp::new(engine, env);
+    let now = it.now_us();
+    if start {
+        it.w().profile = Some(profile::ProfileState::new(now));
+        None
+    } else {
+        it.w().profile.take().map(|p| p.finish(now))
+    }
+}
+
+/// Hold the external scripts of a freshly installed document for the client's `Fetch` patterns.
+pub(in crate::cdp) fn hold_scripts(engine: &mut Engine, env: Env, urls: &[String]) {
+    let referrer = env.url.clone();
+    let mut it = Interp::new(engine, env);
+    for url in urls {
+        let req = crate::cdp::SubReq {
+            url: url.clone(),
+            method: "GET".to_string(),
+            headers: Vec::new(),
+            body: None,
+            credentials: crate::cdp::Credentials::Include,
+            redirect: crate::cdp::RedirectMode::Follow,
+            referrer: referrer.clone(),
+            resource_type: "Script",
+        };
+        let token = it.w().id();
+        it.w().paused_reqs.push(world::PausedReq { token, subject: V::Undef, is_xhr: false, req, announced: false, response: None, auth: false, script: true });
+    }
+}
+
+/// The response body of the held request `token`, if it is held at the response stage.
+pub(in crate::cdp) fn paused_body(engine: &mut Engine, env: Env, token: u64) -> Option<Vec<u8>> {
+    let mut it = Interp::new(engine, env);
+    it.w().paused_reqs.iter().find(|p| p.token == token).and_then(|p| p.response.as_ref().map(|r| r.body.clone()))
+}
+
+/// Apply the client's decision to a request page script has paused at `Fetch.requestPaused`.
+pub(in crate::cdp) fn settle_paused(engine: &mut Engine, env: Env, token: u64, decision: PausedDecision) -> bool {
+    let mut it = Interp::new(engine, env);
+    match it.settle_paused_request(token, decision) {
+        Ok(found) => found,
+        Err(Ctl::Throw(e)) => {
+            it.report_uncaught(&e);
+            true
+        }
+        Err(_) => true,
+    }
+}
+
+/// Deliver the queued `postMessage` calls to their windows. `true` if there were any.
+pub(in crate::cdp) fn deliver_frame_messages(engine: &mut Engine) -> bool {
+    remote::deliver_messages(engine, &|e, p| e.page_document(p).map(|_| page_env(e, p)))
+}
+
+/// Run the timers and microtasks of a frame's page that came due.
+pub(in crate::cdp) fn pump_frame(engine: &mut Engine, page: u64) -> bool {
+    if !engine.world_has_work(page) {
+        return false;
+    }
+    let env = page_env(engine, page);
+    let (_fx, _more) = pump(engine, env);
+    true
+}
+
+/// `load` on an iframe element of `page`.
+pub(in crate::cdp) fn dispatch_frame_load(engine: &mut Engine, page: u64, element: usize) {
+    dispatch_in_world(engine, page, element, "load", false, &[]);
 }

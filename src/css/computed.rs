@@ -629,9 +629,35 @@ fn compute_with_parent(
         }
         style.vars = Rc::clone(&p.vars);
     }
+    let registered = &author.properties;
+    for r in registered.iter().filter(|r| !r.inherits) {
+        // a non-inheriting registered property starts from its initial value on every element
+        let vars = Rc::make_mut(&mut style.vars);
+        match &r.initial {
+            Some(i) => {
+                vars.insert(r.name.clone(), i.clone());
+            }
+            None => {
+                vars.remove(&r.name);
+            }
+        }
+    }
     for d in &decls {
         if d.property.starts_with("--") {
-            Rc::make_mut(&mut style.vars).insert(d.property.clone(), d.value.trim().to_string());
+            let v = d.value.trim();
+            if let Some(r) = registered.iter().find(|r| r.name == d.property) {
+                if !v.contains("var(") && !super::matches_syntax(&r.syntax, v) {
+                    continue; // invalid for the registered syntax: the declaration computes as `unset`
+                }
+            }
+            Rc::make_mut(&mut style.vars).insert(d.property.clone(), v.to_string());
+        }
+    }
+    for r in registered {
+        if let Some(i) = &r.initial {
+            if !style.vars.contains_key(&r.name) {
+                Rc::make_mut(&mut style.vars).insert(r.name.clone(), i.clone());
+            }
         }
     }
     for d in &decls {
@@ -681,6 +707,15 @@ pub fn computed_style_with_state(
     states: StateSet,
 ) -> ComputedStyle {
     computed_style_with_state_indexed(doc, sheet, None, el_idx, states)
+}
+
+/// Computed style of `el_idx` under an explicit match state (`ms.target` carries `:focus`/`:hover` for its ancestors too).
+pub fn computed_style_matching(doc: &Document, sheet: &Stylesheet, el_idx: usize, ms: &MatchState) -> ComputedStyle {
+    let mut parent: Option<ComputedStyle> = None;
+    for idx in chain_to_root(doc, el_idx) {
+        parent = Some(compute_with_parent(doc, idx, sheet, None, ms, parent.as_ref()));
+    }
+    parent.unwrap_or_default()
 }
 
 fn computed_style_with_state_indexed(

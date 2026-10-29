@@ -3,6 +3,7 @@
 
 use super::eval::*;
 use super::host::arg;
+use super::objects::Found;
 use super::stdlib::{parse_float, parse_int};
 use super::value::*;
 use std::rc::Rc;
@@ -27,10 +28,17 @@ pub(super) const GLOBALS: &[&str] = &[
     "XMLSerializer",
     "Event",
     "CustomEvent",
+    "KeyboardEvent",
+    "MouseEvent",
+    "MessageEvent",
+    "InputEvent",
+    "FocusEvent",
+    "PointerEvent",
     "parseInt",
     "parseFloat",
     "isNaN",
     "isFinite",
+    "eval",
     "getComputedStyle",
     "Element",
     "HTMLElement",
@@ -46,6 +54,57 @@ pub(super) const GLOBALS: &[&str] = &[
     "HTMLTextAreaElement",
     "HTMLLabelElement",
     "HTMLOptionElement",
+    "HTMLOptGroupElement",
+    "HTMLDivElement",
+    "HTMLSpanElement",
+    "HTMLParagraphElement",
+    "HTMLHeadingElement",
+    "HTMLTableElement",
+    "HTMLTableRowElement",
+    "HTMLTableCellElement",
+    "HTMLTableSectionElement",
+    "HTMLUListElement",
+    "HTMLOListElement",
+    "HTMLLIElement",
+    "HTMLBodyElement",
+    "HTMLHeadElement",
+    "HTMLHtmlElement",
+    "HTMLScriptElement",
+    "HTMLStyleElement",
+    "HTMLLinkElement",
+    "HTMLMetaElement",
+    "HTMLIFrameElement",
+    "HTMLCanvasElement",
+    "HTMLVideoElement",
+    "HTMLAudioElement",
+    "HTMLDialogElement",
+    "HTMLDetailsElement",
+    "HTMLFieldSetElement",
+    "HTMLLegendElement",
+    "HTMLProgressElement",
+    "HTMLMeterElement",
+    "HTMLTemplateElement",
+    "HTMLSlotElement",
+    "HTMLPreElement",
+    "HTMLBRElement",
+    "HTMLHRElement",
+    "HTMLDataListElement",
+    "HTMLOutputElement",
+    "HTMLTitleElement",
+    "HTMLBaseElement",
+    "HTMLEmbedElement",
+    "HTMLObjectElement",
+    "HTMLSourceElement",
+    "HTMLTrackElement",
+    "HTMLMapElement",
+    "HTMLAreaElement",
+    "HTMLQuoteElement",
+    "HTMLModElement",
+    "HTMLTimeElement",
+    "HTMLDataElement",
+    "HTMLMenuElement",
+    "HTMLTableCaptionElement",
+    "HTMLTableColElement",
     "ShadowRoot",
     "Text",
     "DocumentFragment",
@@ -56,10 +115,145 @@ pub(super) const GLOBALS: &[&str] = &[
     "HTMLFormElement",
     "HTMLImageElement",
     "IntersectionObserver",
+    "URLSearchParams",
+    "encodeURIComponent",
+    "MutationObserver",
+    "indexedDB",
+    "IDBKeyRange",
+    "DOMRect",
+    "DOMRectReadOnly",
+    "DOMPoint",
+    "DOMPointReadOnly",
+    "customElements",
+    "NodeFilter",
+    "DOMParser",
+    "Int8Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "Int16Array",
+    "Uint16Array",
+    "Int32Array",
+    "Uint32Array",
+    "Float32Array",
+    "Float64Array",
+    "ArrayBuffer",
+    "TextEncoder",
+    "TextDecoder",
+    "crypto",
+    "Blob",
+    "File",
+    "Intl",
+    "CSS",
+    "CSSStyleSheet",
+    "DataTransfer",
+    "Image",
+    "Option",
+    "FileReader",
+    "AbortSignal",
+    "encodeURI",
+    "decodeURIComponent",
+    "decodeURI",
+    "escape",
+    "unescape",
+    "btoa",
+    "atob",
+    "structuredClone",
+    "Proxy",
+    "Reflect",
+    "WeakRef",
+    "Headers",
+    "Response",
+    "Request",
+    "FormData",
+    "AbortController",
+    "XMLHttpRequest",
+    "WebSocket",
+    "EventSource",
 ];
 
 /// Names that, read off a builtin value without being a data property, yield a bound method.
-const METHODS: &[&str] = &[
+pub(super) const METHODS: &[&str] = &[
+    "ok", "err",
+    "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
+    "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
+    "createHTMLDocument", "hasFeature",
+    "timeout", "any", "throwIfAborted",
+    "match", "matchAll", "query", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
+    "nextNode",
+    "previousNode",
+    "setStart",
+    "setEnd",
+    "setStartBefore",
+    "setStartAfter",
+    "setEndBefore",
+    "setEndAfter",
+    "selectNode",
+    "selectNodeContents",
+    "collapse",
+    "cloneRange",
+    "deleteContents",
+    "insertNode",
+    "surroundContents",
+    "extractContents",
+    "cloneContents",
+    "encodeInto",
+    "getPropertyValue",
+    "initEvent",
+    "initUIEvent",
+    "initMouseEvent",
+    "initKeyboardEvent",
+    "initCustomEvent",
+    "deleteDatabase",
+    "databases",
+    "cmp",
+    "createObjectStore",
+    "deleteObjectStore",
+    "transaction",
+    "objectStore",
+    "commit",
+    "put",
+    "getKey",
+    "getAllKeys",
+    "count",
+    "openCursor",
+    "openKeyCursor",
+    "createIndex",
+    "deleteIndex",
+    "index",
+    "continue",
+    "advance",
+    "continuePrimaryKey",
+    "update",
+    "contains",
+    "item",
+    "dispatchEvent",
+    "close",
+    "digest",
+    "importKey",
+    "generateKey",
+    "exportKey",
+    "sign",
+    "verify",
+    "encrypt",
+    "decrypt",
+    "deriveBits",
+    "deriveKey",
+    "observe",
+    "disconnect",
+    "takeRecords",
+    "parseFromString",
+    "unobserve",
+    "subarray",
+    "encode",
+    "encodeInto",
+    "decode",
+    "bytes",
+    "format",
+    "formatToParts",
+    "compare",
+    "select",
+    "segment",
+    "resolvedOptions",
     "push",
     "pop",
     "shift",
@@ -123,6 +317,9 @@ const METHODS: &[&str] = &[
     "exec",
     "toFixed",
     "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
     "call",
     "apply",
     "bind",
@@ -132,6 +329,77 @@ const METHODS: &[&str] = &[
     "valueOf",
     "toJSON",
     "toLowerCase",
+    "text",
+    "json",
+    "clone",
+    "arrayBuffer",
+    "blob",
+    "open",
+    "send",
+    "setRequestHeader",
+    "getResponseHeader",
+    "getAllResponseHeaders",
+    "overrideMimeType",
+    "abort",
+    "getSetCookie",
+    "addEventListener",
+    "removeEventListener",
+    "getTime",
+    "getFullYear",
+    "getMonth",
+    "getDate",
+    "getDay",
+    "getHours",
+    "getMinutes",
+    "getSeconds",
+    "getMilliseconds",
+    "getUTCFullYear",
+    "getUTCMonth",
+    "getUTCDate",
+    "getUTCDay",
+    "getUTCHours",
+    "getUTCMinutes",
+    "getUTCSeconds",
+    "getUTCMilliseconds",
+    "getTimezoneOffset",
+    "toISOString",
+    "toDateString",
+    "toTimeString",
+    "toUTCString",
+    "toLocaleDateString",
+    "toLocaleTimeString",
+    "toLocaleString",
+    "setTime",
+    "setFullYear",
+    "setMonth",
+    "setDate",
+    "setHours",
+    "setMinutes",
+    "setSeconds",
+    "setMilliseconds",
+    "getAll",
+    "append",
+    "preventDefault",
+    "waitUntil",
+    "respondWith",
+    "skipWaiting",
+    "claim",
+    "matchAll",
+    "getRegistration",
+    "getRegistrations",
+    "unregister",
+    "startMessages",
+    "subscribe",
+    "getSubscription",
+    "permissionState",
+    "unsubscribe",
+    "getTags",
+    "showNotification",
+    "getNotifications",
+    "postMessage",
+    "stopPropagation",
+    "stopImmediatePropagation",
+    "composedPath",
 ];
 
 /// Longest array the interpreter will build or resize to (elements). Larger requests are a
@@ -140,6 +408,63 @@ const METHODS: &[&str] = &[
 pub(super) const MAX_ARRAY_LEN: usize = 1 << 22;
 /// Longest string the interpreter will build (characters).
 pub(super) const MAX_STRING_LEN: usize = 1 << 24;
+
+pub(super) fn html_interface_tags(name: &str) -> Option<&'static [&'static str]> {
+    Some(match name {
+        "HTMLOptGroupElement" => &["optgroup"],
+        "HTMLDivElement" => &["div"],
+        "HTMLSpanElement" => &["span"],
+        "HTMLParagraphElement" => &["p"],
+        "HTMLHeadingElement" => &["h1", "h2", "h3", "h4", "h5", "h6"],
+        "HTMLTableElement" => &["table"],
+        "HTMLTableRowElement" => &["tr"],
+        "HTMLTableCellElement" => &["td", "th"],
+        "HTMLTableSectionElement" => &["thead", "tbody", "tfoot"],
+        "HTMLUListElement" => &["ul"],
+        "HTMLOListElement" => &["ol"],
+        "HTMLLIElement" => &["li"],
+        "HTMLBodyElement" => &["body"],
+        "HTMLHeadElement" => &["head"],
+        "HTMLHtmlElement" => &["html"],
+        "HTMLScriptElement" => &["script"],
+        "HTMLStyleElement" => &["style"],
+        "HTMLLinkElement" => &["link"],
+        "HTMLMetaElement" => &["meta"],
+        "HTMLIFrameElement" => &["iframe"],
+        "HTMLCanvasElement" => &["canvas"],
+        "HTMLVideoElement" => &["video"],
+        "HTMLAudioElement" => &["audio"],
+        "HTMLDialogElement" => &["dialog"],
+        "HTMLDetailsElement" => &["details"],
+        "HTMLFieldSetElement" => &["fieldset"],
+        "HTMLLegendElement" => &["legend"],
+        "HTMLProgressElement" => &["progress"],
+        "HTMLMeterElement" => &["meter"],
+        "HTMLTemplateElement" => &["template"],
+        "HTMLSlotElement" => &["slot"],
+        "HTMLPreElement" => &["pre"],
+        "HTMLBRElement" => &["br"],
+        "HTMLHRElement" => &["hr"],
+        "HTMLDataListElement" => &["datalist"],
+        "HTMLOutputElement" => &["output"],
+        "HTMLTitleElement" => &["title"],
+        "HTMLBaseElement" => &["base"],
+        "HTMLEmbedElement" => &["embed"],
+        "HTMLObjectElement" => &["object"],
+        "HTMLSourceElement" => &["source"],
+        "HTMLTrackElement" => &["track"],
+        "HTMLMapElement" => &["map"],
+        "HTMLAreaElement" => &["area"],
+        "HTMLQuoteElement" => &["blockquote", "q"],
+        "HTMLModElement" => &["ins", "del"],
+        "HTMLTimeElement" => &["time"],
+        "HTMLDataElement" => &["data"],
+        "HTMLMenuElement" => &["menu"],
+        "HTMLTableCaptionElement" => &["caption"],
+        "HTMLTableColElement" => &["col", "colgroup"],
+        _ => return None,
+    })
+}
 
 impl Interp<'_> {
     /// Validate an array length coming from script: a finite whole number in `0..=MAX_ARRAY_LEN`.
@@ -157,39 +482,22 @@ impl Interp<'_> {
         Ok(())
     }
 
-    pub(super) fn make_regex(&mut self, src: &str, flags: &str) -> R {
-        let mut pat = String::new();
-        let mut inline = String::new();
-        for f in flags.chars() {
-            match f {
-                'i' => inline.push('i'),
-                'm' => inline.push('m'),
-                's' => inline.push('s'),
-                'g' | 'u' | 'd' => {}
-                other => return Err(Ctl::Unsupported(format!("regex flag {other}"))),
-            }
-        }
-        if !inline.is_empty() {
-            pat.push_str(&format!("(?{inline})"));
-        }
-        pat.push_str(src);
-        match regex::Regex::new(&pat) {
-            Ok(re) => Ok(V::Obj(Obj::new(Kind::Regex(Rc::new(re), Rc::from(flags))))),
-            Err(e) => Err(Ctl::Unsupported(format!("regular expression /{src}/: {e}"))),
-        }
-    }
-
     pub(super) fn global_ident(&mut self, n: &str) -> R {
         Ok(match n {
             "undefined" => V::Undef,
             "NaN" => V::Num(f64::NAN),
             "Infinity" => V::Num(f64::INFINITY),
-            "globalThis" | "window" | "self" | "top" | "parent" => V::host(Host::Window),
+            "globalThis" | "window" | "self" | "frames" => V::host(Host::Window),
+            "top" | "parent" => self.frame_relative(n),
             "document" => V::host(Host::Document),
             "console" => V::host(Host::Console),
             "location" => V::host(Host::Location),
             "navigator" => V::host(Host::Navigator),
-            "performance" | "history" | "screen" => V::host(Host::Window),
+            "performance" => V::host(Host::Performance),
+            "history" => V::host(Host::History),
+            "screen" => V::host(Host::Window),
+            "localStorage" => V::host(Host::Storage(true)),
+            "sessionStorage" => V::host(Host::Storage(false)),
             _ => match GLOBALS.iter().find(|g| **g == n) {
                 Some(g) => V::host(Host::Global(g)),
                 None => {
@@ -220,15 +528,33 @@ impl Interp<'_> {
                             | "cancelAnimationFrame"
                             | "requestIdleCallback"
                             | "queueMicrotask"
+                            | "alert"
+                            | "confirm"
+                            | "prompt"
                             | "fetch"
-                            | "XMLHttpRequest"
-                            | "MutationObserver"
-                            | "ResizeObserver"
+                            | "open"
+                            | "addEventListener"
+                            | "removeEventListener"
+                            | "dispatchEvent"
+                            | "getComputedStyle"
+                            | "matchMedia"
+                            | "scrollTo"
+                            | "scrollBy"
+                            | "getSelection"
+                    ) {
+                        return Ok(V::Obj(Obj::new(Kind::Bound(w, Rc::from(n)))));
+                    }
+                    if n == "caches" {
+                        return Ok(self.caches_object());
+                    }
+                    if matches!(
+                        n,
+                        "ResizeObserver"
                             | "WebSocket"
                             | "Worker"
                     ) {
                         return Err(Ctl::Unsupported(format!(
-                            "{n}: timers, observers and network are not available to interpreted functions"
+                            "{n}: observers and network are not available to interpreted functions"
                         )));
                     }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
@@ -237,10 +563,33 @@ impl Interp<'_> {
         })
     }
 
+    /// Indirect eval: a non-string argument is returned as is; a string runs in the global scope.
+    pub(super) fn indirect_eval(&mut self, a: &V) -> R {
+        let V::Str(_) = a else { return Ok(a.clone()) };
+        let src = self.to_str(a)?;
+        let scope = self.global.clone();
+        match super::parse::parse_expression(&src) {
+            Ok(expr) => self.eval(&expr, &scope),
+            Err(_) => match super::parse::parse_program(&src) {
+                Ok(program) => self.run_script(&program, &scope),
+                Err(e) => {
+                    self.w().script_log.push((src.clone(), false));
+                    super::eval::throw(self, "SyntaxError", &e.to_string())
+                }
+            },
+        }
+    }
+
     pub(super) fn instance_of(&mut self, a: &V, b: &V) -> bool {
+        if matches!(b, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+            return self.instance_of_user(a, b).unwrap_or(false);
+        }
         let Some(Host::Global(name)) = b.host_kind() else {
             return false;
         };
+        if self.chain_has_builtin(a, name) {
+            return true;
+        }
         let V::Obj(o) = a else { return false };
         let k = o.kind.borrow();
         match (&*k, name) {
@@ -249,12 +598,15 @@ impl Interp<'_> {
                 .own("name")
                 .is_some_and(|v| matches!(&v, V::Str(s) if &**s == n)),
             (Kind::Array(_), "Array" | "Object") => true,
+            (Kind::Array(_), n) if matches!(a.own("%typed"), Some(V::Str(t)) if &*t == n) => true,
             (Kind::Set(_), "Set" | "Object") => true,
             (Kind::Map(_), "Map" | "Object") => true,
             (Kind::Regex(..), "RegExp" | "Object") => true,
             (Kind::Func(_) | Kind::Bound(..), "Function" | "Object") => true,
             (Kind::Plain, "Object") => true,
             (Kind::Host(h), n) => match (h, n) {
+                (Host::Element(i), "DocumentFragment") => self.is_fragment(*i),
+                (Host::Element(i), "Element" | "HTMLElement") if self.is_fragment(*i) => false,
                 (Host::Element(_), "Element" | "HTMLElement" | "Node" | "Object") => true,
                 (Host::Element(i), "HTMLInputElement") => self.tag_is(*i, "input"),
                 (Host::Element(i), "HTMLSelectElement") => self.tag_is(*i, "select"),
@@ -269,6 +621,7 @@ impl Interp<'_> {
                     .flatten()
                     .is_some_and(|u| u.contains("svg")),
                 (Host::Element(i), "HTMLOptionElement") => self.tag_is(*i, "option"),
+                (Host::Element(i), n) if html_interface_tags(n).is_some() => html_interface_tags(n).unwrap_or(&[]).iter().any(|t| self.tag_is(*i, t)),
                 (Host::TextNode(_), "Node" | "Text" | "Object") => true,
                 (Host::Document, "Document" | "Node" | "Object") => true,
                 (Host::Window, "Window" | "Object") => true,
@@ -301,8 +654,29 @@ impl Interp<'_> {
             }
         }
         let Some(Host::Global(name)) = c.host_kind() else {
-            if c.is_function() {
-                return Err(Ctl::Unsupported("`new` on a user function".into()));
+            if let V::Obj(o) = c {
+                let proxy = match &*o.kind.borrow() {
+                    Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+                    _ => None,
+                };
+                if let Some((t, h)) = proxy {
+                    let trap = self.get_member(&h, "construct")?;
+                    if trap.is_function() {
+                        return self.call(&trap, h, vec![t, V::array(args), c.clone()]);
+                    }
+                    return self.construct(&t, args);
+                }
+                let bound = match &*o.kind.borrow() {
+                    Kind::BoundFn(t, _, a) => Some((t.clone(), a.clone())),
+                    _ => None,
+                };
+                if let Some((t, mut bargs)) = bound {
+                    bargs.extend(args);
+                    return self.construct(&t, bargs);
+                }
+                if matches!(&*o.kind.borrow(), Kind::Func(_)) {
+                    return self.construct_user(c, args);
+                }
             }
             return self.type_error("value is not a constructor");
         };
@@ -341,41 +715,104 @@ impl Interp<'_> {
             },
             "Object" => Ok(V::object(vec![])),
             "RegExp" => {
-                let src = self.to_str(&arg(&args, 0))?;
+                let first = arg(&args, 0);
+                let (src, own_flags) = match first.own("source") {
+                    Some(V::Str(src)) if Self::regex_of(&first).is_some() => (
+                        src.to_string(),
+                        first.own("flags").and_then(|f| if let V::Str(f) = f { Some(f.to_string()) } else { None }),
+                    ),
+                    _ => (if matches!(first, V::Undef) { String::new() } else { self.to_str(&first)? }, None),
+                };
                 let flags = match args.get(1) {
-                    Some(f) => self.to_str(f)?,
-                    None => String::new(),
+                    Some(f) if !matches!(f, V::Undef) => self.to_str(f)?,
+                    _ => own_flags.unwrap_or_default(),
                 };
                 self.make_regex(&src, &flags)
             }
             "XMLSerializer" => Ok(V::host(Host::Global("XMLSerializer"))),
-            "IntersectionObserver" => Ok(V::object(vec![("__io_cb", arg(&args, 0))])),
+            "IntersectionObserver" => Ok(V::object(vec![("%io_cb", arg(&args, 0))])),
             "Promise" => {
-                let p = V::Obj(Obj::new(Kind::Promise(V::Undef)));
-                p.set_own("__state", V::str("pending"));
-                let resolve = V::Obj(Obj::new(Kind::Bound(p.clone(), Rc::from("__resolve"))));
-                let reject = V::Obj(Obj::new(Kind::Bound(p.clone(), Rc::from("__reject"))));
                 let executor = arg(&args, 0);
-                if let Err(Ctl::Throw(e)) = self.call(&executor, V::Undef, vec![resolve, reject]) {
-                    *match &p {
-                        V::Obj(o) => o.kind.borrow_mut(),
-                        _ => return Ok(p),
-                    } = Kind::Promise(e);
-                    p.set_own("__state", V::str("rejected"));
-                }
-                Ok(p)
+                self.construct_promise(&executor)
             }
-            "Event" | "CustomEvent" => {
+            "Date" => self.construct_date(&args),
+            n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
+            "ArrayBuffer" => {
+                let n = self.to_num(&arg(&args, 0))?;
+                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n))]);
+                Ok(b)
+            }
+            "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
+            "DOMRect" | "DOMRectReadOnly" => self.construct_dom_rect(&args),
+            "DOMPoint" | "DOMPointReadOnly" => self.construct_dom_point(&args),
+            "MutationObserver" => self.construct_mutation_observer(arg(&args, 0)),
+            "DOMParser" => Ok(V::object(vec![("%domparser", V::Bool(true))])),
+            "Blob" | "File" => self.construct_blob(name, &args),
+            "Function" => self.construct_function(&args),
+            n if n.starts_with("Intl.") => self.construct_intl(&n[5..], &args),
+            "Proxy" => Ok(V::Obj(Obj::new(Kind::Proxy(arg(&args, 0), arg(&args, 1))))),
+            "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
+            "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
+            "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
+            "CSSStyleSheet" => self.construct_stylesheet(&args),
+            "DataTransfer" => Ok(self.construct_data_transfer()),
+            "Image" => {
+                let el = self.create_element_node("img");
+                if let Some(Host::Element(i)) = el.host_kind() {
+                    for (k, a) in ["width", "height"].iter().zip(args.iter()) {
+                        let n = self.to_num(a)?;
+                        self.set_attr(i, k, Some(num_to_string(n)));
+                    }
+                }
+                Ok(el)
+            }
+            "Option" => {
+                let el = self.create_element_node("option");
+                if let Some(Host::Element(i)) = el.host_kind() {
+                    let text = match args.first() { Some(t) if !matches!(t, V::Undef) => self.to_str(t)?, _ => String::new() };
+                    self.element_set(i, "textContent", V::str(&text))?;
+                    if let Some(v) = args.get(1).filter(|v| !matches!(v, V::Undef)) {
+                        let v = self.to_str(v)?;
+                        self.set_attr(i, "value", Some(v));
+                    }
+                    if args.get(2).is_some_and(V::truthy) {
+                        self.set_attr(i, "selected", Some(String::new()));
+                    }
+                }
+                Ok(el)
+            }
+            "FileReader" => Ok(self.construct_file_reader()),
+            "Headers" => {
+                let pairs = self.headers_from_init(&arg(&args, 0))?;
+                Ok(self.make_headers(&pairs))
+            }
+            "Response" => self.construct_response(&args),
+            "Request" => self.construct_request(&args),
+            "FormData" => self.construct_formdata(&arg(&args, 0)),
+            "AbortController" => Ok(self.construct_abort_controller()),
+            "XMLHttpRequest" => Ok(self.construct_xhr()),
+            "WebSocket" => self.construct_websocket(&args),
+            "EventSource" => self.construct_eventsource(&args),
+            "URL" => self.construct_url(&args),
+            "URLSearchParams" => self.construct_usp(&arg(&args, 0)),
+            "Event" | "CustomEvent" | "KeyboardEvent" | "MouseEvent" | "MessageEvent" | "InputEvent"
+            | "FocusEvent" | "PointerEvent" => {
                 let ty = self.to_str(&arg(&args, 0))?;
                 let init = arg(&args, 1);
                 let flag = |k: &str| init.own(k).is_some_and(|v| v.truthy());
-                let e = V::object(vec![
-                    ("type", V::str(&ty)),
-                    ("bubbles", V::Bool(flag("bubbles"))),
-                    ("cancelable", V::Bool(flag("cancelable"))),
-                    ("composed", V::Bool(flag("composed"))),
-                    ("detail", init.own("detail").unwrap_or(V::Null)),
-                ]);
+                let mut extra: Vec<(String, V)> = Vec::new();
+                if matches!(init, V::Obj(_)) {
+                    for (k, v) in self.own_entries(&init) {
+                        if !matches!(k.as_str(), "bubbles" | "cancelable" | "composed") {
+                            extra.push((k, v));
+                        }
+                    }
+                }
+                if name == "CustomEvent" && !extra.iter().any(|(k, _)| k == "detail") {
+                    extra.push(("detail".into(), V::Null));
+                }
+                let e = self.make_event(&ty, flag("bubbles"), flag("cancelable"), extra);
+                e.set_own("composed", V::Bool(flag("composed")));
                 Ok(e)
             }
             other => Err(Ctl::Unsupported(format!("new {other}(...)"))),
@@ -411,6 +848,13 @@ impl Interp<'_> {
             }
             "isNaN" => Ok(V::Bool(self.to_num(&a)?.is_nan())),
             "isFinite" => Ok(V::Bool(self.to_num(&a)?.is_finite())),
+            // Indirect eval: a non-string argument is returned as is; a string runs in the global scope.
+            "eval" => self.indirect_eval(&a),
+            "Array" | "Set" | "Map" | "Promise" | "RegExp" | "Headers" | "Request" | "Response" | "URL" | "URLSearchParams" | "Blob"
+                if name == "Array" || name == "RegExp" =>
+            {
+                self.construct(&V::host(Host::Global(GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Array"))), args)
+            }
             "Error" | "TypeError" | "RangeError" | "SyntaxError" => self.construct(
                 &V::host(Host::Global(
                     GLOBALS
@@ -422,10 +866,23 @@ impl Interp<'_> {
                 args,
             ),
             "getComputedStyle" => match a.element() {
+                Some(i) if matches!(args.get(1), Some(V::Str(p)) if p.starts_with(':')) => {
+                    let p = self.to_str(&arg(&args, 1))?;
+                    Ok(self.pseudo_element_style(i, &p))
+                }
                 Some(i) => Ok(V::host(Host::Style(i))),
                 None => self.type_error("getComputedStyle needs an element"),
             },
-            "Symbol" => Ok(V::str("Symbol()")),
+            "encodeURIComponent" | "encodeURI" | "decodeURIComponent" | "decodeURI" | "escape" | "unescape" | "btoa" | "atob"
+            | "structuredClone" => Ok(self.call_global_fn(name, &args)?.unwrap_or(V::Undef)),
+            "Symbol" => {
+                let desc = match args.first() {
+                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+                    _ => String::new(),
+                };
+                Ok(self.new_symbol(&desc))
+            }
+            "Date" => Ok(self.date_string_now()),
             other => Err(Ctl::Unsupported(format!("call to {other}(...)"))),
         }
     }
@@ -444,6 +901,9 @@ impl Interp<'_> {
                 if key == "length" {
                     return Ok(V::Num(s.encode_utf16().count() as f64));
                 }
+                if key == super::objects::SYM_ITERATOR {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
+                }
                 if let Ok(i) = key.parse::<usize>() {
                     return Ok(s
                         .chars()
@@ -455,13 +915,27 @@ impl Interp<'_> {
             V::Num(_) | V::Bool(_) => Ok(Self::bound_if_method(obj, key)),
             V::Obj(o) => {
                 enum Special {
+                    Proxy(V, V),
                     Arr(Option<V>),
                     Size(usize),
                     Host(Host),
                     FuncName,
                     None,
                 }
+                if key == super::objects::SYM_ITERATOR
+                    && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Set(_) | Kind::Map(_))
+                {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
+                }
+                if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
+                    let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
+                    return Ok(match pos {
+                        Some(p) if p > 0 => self.fn_stack[p - 1].clone(),
+                        _ => V::Null,
+                    });
+                }
                 let sp = match &*o.kind.borrow() {
+                    Kind::Proxy(t, h) => Special::Proxy(t.clone(), h.clone()),
                     Kind::Array(a) => {
                         if key == "length" {
                             Special::Arr(Some(V::Num(a.len() as f64)))
@@ -474,31 +948,90 @@ impl Interp<'_> {
                     Kind::Set(a) if key == "size" => Special::Size(a.len()),
                     Kind::Map(a) if key == "size" => Special::Size(a.len()),
                     Kind::Host(h) => Special::Host(h.clone()),
-                    Kind::Func(_) | Kind::Bound(..) if key == "name" => Special::FuncName,
+                    Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) if key == "name" => Special::FuncName,
                     _ => Special::None,
                 };
                 match sp {
+                    Special::Proxy(t, h) => {
+                        let trap = self.get_member(&h, "get")?;
+                        if trap.is_function() {
+                            let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(key) };
+                            return self.call(&trap, h, vec![t, k, obj.clone()]);
+                        }
+                        return self.get_member(&t, key);
+                    }
                     Special::Arr(Some(v)) => return Ok(v),
+                    Special::Arr(None) if obj.own("%typed").is_some() && self.typed_get(obj, key).is_some() => {
+                        return Ok(self.typed_get(obj, key).unwrap_or(V::Undef));
+                    }
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
-                    Special::FuncName => return Ok(V::str("")),
+                    Special::FuncName => {
+                        if let Some(Found::Data(v)) = self.find_prop(obj, "name") {
+                            return Ok(v);
+                        }
+                        let n = match &*o.kind.borrow() {
+                            Kind::Func(c) => c.def.name.as_deref().unwrap_or("").to_string(),
+                            _ => String::new(),
+                        };
+                        return Ok(V::str(&n));
+                    }
                     Special::Arr(None) | Special::None => {}
                 }
-                if let Some(v) = obj.own(key) {
-                    return Ok(v);
+                // `F.prototype` of a function written in the page exists from the start
+                if key == "prototype" && o.props.borrow().iter().all(|(k, _)| &**k != "prototype") {
+                    if let Some(p) = self.function_prototype(obj) {
+                        return Ok(p);
+                    }
+                }
+                match self.find_prop(obj, key) {
+                    Some(Found::Data(v)) => return Ok(v),
+                    Some(Found::Accessor { get: Some(g), .. }) => return self.call(&g, obj.clone(), vec![]),
+                    Some(Found::Accessor { get: None, .. }) => return Ok(V::Undef),
+                    None => {}
+                }
+                if key == "__proto__" {
+                    return Ok(match self.proto_of(obj) {
+                        Some(p) => p,
+                        None => self
+                            .object_static("getPrototypeOf", &[obj.clone()])?
+                            .unwrap_or(V::Null),
+                    });
+                }
+                if key == "constructor" {
+                    if let Some(c) = self.builtin_constructor(obj) {
+                        return Ok(c);
+                    }
+                }
+                if matches!(key, "length") && matches!(&*o.kind.borrow(), Kind::Func(_)) {
+                    if let Kind::Func(c) = &*o.kind.borrow() {
+                        return Ok(V::Num(c.def.params.iter().take_while(|(_, d)| d.is_none()).count() as f64));
+                    }
+                }
+                if let Some(f) = self.proto_ext_lookup(obj, key) {
+                    return Ok(f);
                 }
                 // generators and pollers are plain data (so they survive in the handle
                 // registry); their methods hang off marker properties
-                if obj.own("__gen_items").is_some() && key == "next" {
+                if obj.own("%gen_items").is_some() && key == "next" {
                     return Ok(V::Obj(Obj::new(Kind::Bound(
                         obj.clone(),
-                        Rc::from("__gen_next"),
+                        Rc::from("%gen_next"),
                     ))));
                 }
-                if obj.own("__poller").is_some() && matches!(key, "start" | "stop" | "result") {
+                if obj.own("%domdoc").is_some() && matches!(key, "getElementById" | "querySelector" | "querySelectorAll" | "getElementsByTagName" | "getElementsByClassName") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))));
+                }
+                if obj.own("%tw").is_some() && matches!(key, "nextNode" | "previousNode" | "parentNode" | "firstChild" | "lastChild" | "nextSibling" | "previousSibling" | "detach") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(format!("%tw_{key}"))))));
+                }
+                if obj.own("%range").is_some() && matches!(key, "setStart" | "setEnd" | "setStartBefore" | "setStartAfter" | "setEndBefore" | "setEndAfter" | "selectNode" | "selectNodeContents" | "collapse" | "cloneRange" | "toString" | "getBoundingClientRect" | "getClientRects" | "detach" | "deleteContents" | "insertNode" | "surroundContents") {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(format!("%range_{key}"))))));
+                }
+                if obj.own("%poller").is_some() && matches!(key, "start" | "stop" | "result") {
                     return Ok(V::Obj(Obj::new(Kind::Bound(
                         obj.clone(),
-                        Rc::from(format!("__poller_{key}")),
+                        Rc::from(format!("%poller_{key}")),
                     ))));
                 }
                 Ok(Self::bound_if_method(obj, key))
@@ -525,6 +1058,19 @@ impl Interp<'_> {
         if let Some(h) = host {
             return self.host_set(&h, key, v);
         }
+        let proxy = match &*o.kind.borrow() {
+            Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+            _ => None,
+        };
+        if let Some((t, h)) = proxy {
+            let trap = self.get_member(&h, "set")?;
+            if trap.is_function() {
+                let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(key) };
+                self.call(&trap, h, vec![t, k, v, obj.clone()])?;
+                return Ok(());
+            }
+            return self.set_member(&t, key, v);
+        }
         let is_array = matches!(&*o.kind.borrow(), Kind::Array(_));
         if is_array {
             if let Ok(i) = key.parse::<usize>() {
@@ -548,13 +1094,42 @@ impl Interp<'_> {
                 return Ok(());
             }
         }
-        obj.set_own(key, v);
-        Ok(())
+        self.set_prop(obj, key, v)
+    }
+
+    /// `obj.constructor` for a value with no `constructor` property of its own.
+    pub(super) fn builtin_constructor(&mut self, v: &V) -> Option<V> {
+        let name: &'static str = match v {
+            V::Str(_) => "String",
+            V::Num(_) => "Number",
+            V::Bool(_) => "Boolean",
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Array(_) => "Array",
+                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
+                Kind::Set(_) => "Set",
+                Kind::Map(_) => "Map",
+                Kind::Regex(..) => "RegExp",
+                Kind::Promise(_) => "Promise",
+                Kind::Error => "Error",
+                Kind::Plain if v.own("%date").is_some() => "Date",
+                Kind::Plain => "Object",
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(V::host(Host::Global(name)))
     }
 
     // ─────────────────────────────── method dispatch ───────────────────────────────
 
     pub(super) fn builtin_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if name == "%iter" {
+            let items = match this {
+                V::Str(s) => s.chars().map(|c| V::str(&c.to_string())).collect(),
+                _ => self.iterate(this)?,
+            };
+            return Ok(Some(V::object(vec![("%gen_items", V::array(items))])));
+        }
         if name == "toString"
             && matches!(this, V::Obj(_))
             && this.host_kind().is_none()
@@ -567,6 +1142,26 @@ impl Interp<'_> {
                 return self.function_method(this, name, args).map(Some);
             }
         }
+        // Object.prototype, for every kind of object
+        if matches!(this, V::Obj(_)) && matches!(name, "hasOwnProperty" | "propertyIsEnumerable" | "isPrototypeOf") {
+            match name {
+                "isPrototypeOf" => {
+                    let mut cur = self.proto_of(&arg(args, 0));
+                    while let Some(p) = cur {
+                        if p.same_obj(this) {
+                            return Ok(Some(V::Bool(true)));
+                        }
+                        cur = self.proto_of(&p);
+                    }
+                    return Ok(Some(V::Bool(false)));
+                }
+                _ => {
+                    let k = self.to_prop_key(&arg(args, 0))?;
+                    let own = self.has_own(this, &k) || self.host_has_own(this, &k);
+                    return Ok(Some(V::Bool(own)));
+                }
+            }
+        }
         match this {
             V::Str(s) => self.string_method(s, name, args),
             V::Num(n) => self.number_method(*n, name, args),
@@ -576,7 +1171,7 @@ impl Interp<'_> {
                     Arr,
                     Set,
                     Map,
-                    Regex(Rc<regex::Regex>, Rc<str>),
+                    Regex,
                     Host(Host),
                     Promise(V),
                     Plain,
@@ -585,98 +1180,165 @@ impl Interp<'_> {
                     Kind::Array(_) => K::Arr,
                     Kind::Set(_) => K::Set,
                     Kind::Map(_) => K::Map,
-                    Kind::Regex(r, f) => K::Regex(r.clone(), f.clone()),
+                    Kind::Regex(..) => K::Regex,
                     Kind::Host(h) => K::Host(h.clone()),
                     Kind::Promise(v) => K::Promise(v.clone()),
                     _ => K::Plain,
                 };
                 match k {
-                    K::Arr => self.array_method(this, name, args),
+                    K::Arr => {
+                        if this.own("%typed").is_some() {
+                            if let Some(v) = self.typed_method(this, name, args)? {
+                                return Ok(Some(v));
+                            }
+                        }
+                        self.array_method(this, name, args)
+                    }
                     K::Set => self.set_method(this, name, args),
                     K::Map => self.map_method(this, name, args),
-                    K::Regex(re, flags) => self.regex_method(&re, &flags, name, args),
+                    K::Regex => self.regex_method(this, name, args),
                     K::Host(h) => self.host_method(&h, this, name, args),
-                    K::Promise(inner) => {
-                        let state = match this.own("__state") {
-                            Some(V::Str(st)) => st.to_string(),
-                            _ => "resolved".to_string(),
-                        };
-                        let settle_with = |v: V, st: &str| {
-                            if let V::Obj(o) = this {
-                                *o.kind.borrow_mut() = Kind::Promise(v);
-                            }
-                            this.set_own("__state", V::str(st));
-                        };
-                        match name {
-                            "__resolve" => {
-                                if state == "pending" {
-                                    settle_with(arg(args, 0), "resolved");
-                                }
-                                Ok(Some(V::Undef))
-                            }
-                            "__reject" => {
-                                if state == "pending" {
-                                    settle_with(arg(args, 0), "rejected");
-                                }
-                                Ok(Some(V::Undef))
-                            }
-                            "then" | "catch" => {
-                                let (on_ok, on_err) = if name == "then" {
-                                    (arg(args, 0), arg(args, 1))
-                                } else {
-                                    (V::Undef, arg(args, 0))
-                                };
-                                let out = match (
-                                    state.as_str(),
-                                    on_ok.is_function(),
-                                    on_err.is_function(),
-                                ) {
-                                    ("resolved", true, _) => {
-                                        self.call(&on_ok, V::Undef, vec![inner])?
-                                    }
-                                    ("rejected", _, true) => {
-                                        self.call(&on_err, V::Undef, vec![inner])?
-                                    }
-                                    _ => return Ok(Some(this.clone())),
-                                };
-                                Ok(Some(V::Obj(Obj::new(Kind::Promise(out)))))
-                            }
-                            "finally" => {
-                                if let Some(f) = args.first().filter(|f| f.is_function()) {
-                                    self.call(f, V::Undef, vec![])?;
-                                }
-                                Ok(Some(this.clone()))
-                            }
-                            _ => Ok(None),
+                    K::Promise(_) => self.promise_method(this, name, args),
+                    K::Plain if this.own("%evt").is_some() && matches!(name, "initEvent" | "initUIEvent" | "initMouseEvent" | "initKeyboardEvent" | "initCustomEvent") => {
+                        // (type, bubbles, cancelable, ...): the legacy way to fill in an event made by `createEvent`
+                        if let Some(t) = args.first() {
+                            this.set_own("type", t.clone());
                         }
+                        if let Some(b) = args.get(1) {
+                            this.set_own("bubbles", V::Bool(b.truthy()));
+                        }
+                        if let Some(c) = args.get(2) {
+                            this.set_own("cancelable", V::Bool(c.truthy()));
+                        }
+                        if name == "initCustomEvent" {
+                            this.set_own("detail", arg(args, 3));
+                        }
+                        if name == "initMouseEvent" {
+                            for (i, k) in ["detail", "screenX", "screenY", "clientX", "clientY"].iter().enumerate() {
+                                if let Some(v) = args.get(4 + i) {
+                                    this.set_own(k, v.clone());
+                                }
+                            }
+                            for (i, k) in ["ctrlKey", "altKey", "shiftKey", "metaKey"].iter().enumerate() {
+                                if let Some(v) = args.get(9 + i) {
+                                    this.set_own(k, V::Bool(v.truthy()));
+                                }
+                            }
+                            if let Some(v) = args.get(12) {
+                                this.set_own("button", v.clone());
+                            }
+                        }
+                        Ok(Some(V::Undef))
                     }
-                    K::Plain if this.own("__io_cb").is_some() => match name {
+                    K::Plain if this.own("%evt").is_some() && self.event_method(this, name, args).is_some() => {
+                        Ok(Some(V::Undef))
+                    }
+                    K::Plain if name.starts_with("%comb_") => self.combinator_step(this, name, args),
+                    K::Plain if this.own("%date").is_some() => self.date_method(this, name, args),
+                    K::Plain if this.own("%textenc").is_some() || this.own("%textdec").is_some() => self.text_codec_method(this, name, args),
+                    K::Plain if name.starts_with("%tw_") => self.walker_method(this, &name[4..]).map(Some),
+                    K::Plain if name.starts_with("%range_") => self.range_method(this, &name[7..], args).map(Some),
+                    K::Plain if this.own("%tw").is_some() && matches!(name, "nextNode" | "previousNode" | "parentNode" | "firstChild" | "lastChild" | "nextSibling" | "previousSibling" | "detach") => {
+                        self.walker_method(this, name).map(Some)
+                    }
+                    K::Plain if this.own("%range").is_some() && matches!(name, "setStart" | "setEnd" | "setStartBefore" | "setStartAfter" | "setEndBefore" | "setEndAfter" | "selectNode" | "selectNodeContents" | "collapse" | "cloneRange" | "toString" | "getBoundingClientRect" | "getClientRects" | "detach" | "deleteContents" | "insertNode" | "surroundContents" | "extractContents" | "cloneContents" | "compareBoundaryPoints" | "isPointInRange" | "comparePoint" | "intersectsNode") => {
+                        self.range_method(this, name, args).map(Some)
+                    }
+                    K::Plain if this.own("%pseudostyle").is_some() => self.pseudo_style_method(this, name, args),
+                    K::Plain if this.own("%idb").is_some() => self.idb_method(this, name, args),
+                    K::Plain if this.own("%subtle").is_some() => self.subtle_method(name, args),
+                    K::Plain if this.own("%dtitems").is_some() || this.own("%dt").is_some() => self.data_transfer_method(this, name, args),
+                    K::Plain if this.own("%imgload").is_some() => self.image_settled(this, name),
+                    K::Plain if this.own("%fr").is_some() => self.file_reader_method(this, name, args),
+                    K::Plain if this.own("%caches").is_some() || this.own("%cache").is_some() => self.cache_method(this, name, args),
+                    K::Plain if this.own("%clip").is_some() => self.clipboard_method(this, name, args),
+                    K::Plain if this.own("%perm").is_some() => self.permissions_method(name, args),
+                    K::Plain if this.own("%sheet").is_some() => self.sheet_method(this, name, args),
+                    K::Plain if this.own("%csm").is_some() => self.csm_method(this, name, args),
+                    K::Plain if this.own("%anim").is_some() => self.anim_method(this, name, args),
+                    K::Plain if this.own("%mo").is_some() => self.mutation_observer_method(this, name, args),
+                    K::Plain if this.own("%domparser").is_some() && name == "parseFromString" => self.parse_from_string(args),
+                    K::Plain if this.own("%impl").is_some() => match name {
+                        "createHTMLDocument" => {
+                            let title = match args.first() {
+                                Some(t) if !matches!(t, V::Undef) => self.to_str(t)?,
+                                _ => String::new(),
+                            };
+                            self.create_html_document(&title).map(Some)
+                        }
+                        "hasFeature" => Ok(Some(V::Bool(true))),
+                        _ => Ok(None),
+                    },
+                    K::Plain if this.own("%domdoc").is_some() && matches!(name, "createElement" | "createElementNS" | "createTextNode" | "createDocumentFragment" | "createComment") => {
+                        let made = self.document_dom_method(name, args)?;
+                        if let Some(Host::Element(i)) = made.as_ref().and_then(|m| m.host_kind()) {
+                            self.set_expando(super::world::Tgt::Element(i), "%owner", this.clone());
+                        }
+                        Ok(made)
+                    }
+                    K::Plain if this.own("%domdoc").is_some() => {
+                        let frag = this.own("%domdoc").unwrap_or(V::Undef);
+                        if name == "getElementById" {
+                            let id = self.to_str(&arg(args, 0))?;
+                            return self.call_method(&frag, "querySelector", vec![V::str(&format!("[id=\"{}\"]", id.replace('"', "\\\"")))]).map(Some);
+                        }
+                        self.call_method(&frag, name, args.to_vec()).map(Some)
+                    }
+                    K::Plain if this.own("%blob").is_some() => self.blob_method(this, name, args),
+                    K::Plain if this.own("%intl").is_some() => self.intl_method(this, name, args),
+                    K::Plain if this.own("%hdrs").is_some() => self.headers_method(this, name, args),
+                    K::Plain if this.own("%fd").is_some() => self.formdata_method(this, name, args),
+                    K::Plain if this.own("%resp").is_some() => self.response_method(this, name),
+                    K::Plain if this.own("%xhr").is_some() => self.xhr_method(this, name, args),
+                    K::Plain if this.own("%ws").is_some() => self.live_method(this, name, args),
+                    K::Plain if this.own("%swc").is_some() => self.swc_method(this, name, args),
+                    K::Plain if this.own("%swreg").is_some() => self.swreg_method(this, name),
+                    K::Plain if this.own("%clients").is_some() => self.clients_method(name),
+                    K::Plain if this.own("%swclient").is_some() => self.swclient_method(name, args),
+                    K::Plain if this.own("%pushmgr").is_some() || this.own("%syncmgr").is_some() || this.own("%pushsub").is_some() => self.sw_manager_method(this, name, args),
+                    K::Plain if this.own("%sw").is_some() && name == "postMessage" => {
+                        self.sw_post_message(arg(args, 0))?;
+                        Ok(Some(V::Undef))
+                    }
+                    K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
+                    K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
+                    K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {
+                        let s = this.own("%abort_timer").unwrap_or(V::Undef);
+                        let r = this.own("%reason");
+                        self.abort_signal(&s, r)?;
+                        Ok(Some(V::Undef))
+                    }
+                    K::Plain if this.own("%usp").is_some() => self.usp_method(this, name, args),
+                    K::Plain if this.own("%url").is_some() && matches!(name, "toString" | "toJSON") => {
+                        self.url_method(this, name)
+                    }
+                    K::Plain if this.own("%io_cb").is_some() => match name {
                         "observe" => {
                             let target = arg(args, 0);
                             let entry = self.intersection_entry(&target);
-                            let cb = this.own("__io_cb").unwrap_or(V::Undef);
+                            let cb = this.own("%io_cb").unwrap_or(V::Undef);
                             self.call(&cb, V::Undef, vec![V::array(vec![entry]), this.clone()])?;
                             Ok(Some(V::Undef))
                         }
                         "disconnect" | "unobserve" => Ok(Some(V::Undef)),
                         _ => Ok(None),
                     },
-                    K::Plain if name == "next" && this.own("__gen_items").is_some() => {
-                        self.builtin_method(this, "__gen_next", args)
+                    K::Plain if name == "next" && this.own("%gen_items").is_some() => {
+                        self.builtin_method(this, "%gen_next", args)
                     }
                     K::Plain
                         if matches!(name, "start" | "stop" | "result")
-                            && this.own("__poller").is_some() =>
+                            && this.own("%poller").is_some() =>
                     {
-                        self.poller_method(this, &format!("__poller_{name}"))
+                        self.poller_method(this, &format!("%poller_{name}"))
                     }
-                    K::Plain if name.starts_with("__poller_") => self.poller_method(this, name),
-                    K::Plain if name == "__gen_next" => {
+                    K::Plain if name.starts_with("%poller_") => self.poller_method(this, name),
+                    K::Plain if name == "%gen_next" => {
                         let items = this
-                            .own("__gen_items")
+                            .own("%gen_items")
                             .and_then(|i| i.array_items())
                             .unwrap_or_default();
-                        let pos = match this.own("__gen_pos") {
+                        let pos = match this.own("%gen_pos") {
                             Some(V::Num(n)) => n as usize,
                             _ => 0,
                         };
@@ -686,7 +1348,7 @@ impl Interp<'_> {
                             }
                             None => V::object(vec![("value", V::Undef), ("done", V::Bool(true))]),
                         };
-                        this.set_own("__gen_pos", V::Num((pos + 1) as f64));
+                        this.set_own("%gen_pos", V::Num((pos + 1) as f64));
                         Ok(Some(r))
                     }
                     K::Plain => match name {
@@ -728,6 +1390,29 @@ impl Interp<'_> {
     }
 
     fn function_method(&mut self, f: &V, name: &str, args: &[V]) -> R {
+        // `[].map.call(list, fn)`: a method taken off an array/string literal runs on the new receiver
+        if matches!(name, "call" | "apply") {
+            let rebind = match f {
+                V::Obj(o) => match &*o.kind.borrow() {
+                    Kind::Bound(recv, m) if recv.is_array() || matches!(recv, V::Str(_)) => Some(m.to_string()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(m) = rebind {
+                let new_this = arg(args, 0);
+                let rest = if name == "call" {
+                    args.iter().skip(1).cloned().collect()
+                } else {
+                    match args.get(1) {
+                        Some(a) if !a.is_nullish() => self.iterate(a)?,
+                        _ => Vec::new(),
+                    }
+                };
+                let recv = if new_this.is_array() || matches!(new_this, V::Str(_)) { new_this } else { V::array(self.iterate(&new_this)?) };
+                return self.call_method(&recv, &m, rest);
+            }
+        }
         match name {
             "call" => self.call(f, arg(args, 0), args.iter().skip(1).cloned().collect()),
             "apply" => {
@@ -737,7 +1422,12 @@ impl Interp<'_> {
                 };
                 self.call(f, arg(args, 0), list)
             }
-            _ => Err(Ctl::Unsupported("Function.prototype.bind".into())),
+            "bind" => {
+                let bound_this = arg(args, 0);
+                let rest: Vec<V> = args.iter().skip(1).cloned().collect();
+                Ok(V::Obj(Obj::new(Kind::BoundFn(f.clone(), bound_this, rest))))
+            }
+            _ => Err(Ctl::Unsupported("Function method".into())),
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Tree-walking evaluator for the interpreted JavaScript subset.
 
+use super::objects::Found;
 use super::value::*;
 use crate::engine::Engine;
 use std::cell::RefCell;
@@ -9,6 +10,8 @@ use std::rc::Rc;
 pub(super) struct Scope {
     vars: RefCell<HashMap<Rc<str>, V>>,
     parent: Option<ScopeRef>,
+    /// A function (or global) scope: where `var` declarations land.
+    pub(super) is_fn: std::cell::Cell<bool>,
 }
 
 pub(super) type ScopeRef = Rc<Scope>;
@@ -16,13 +19,31 @@ pub(super) type ScopeRef = Rc<Scope>;
 pub(super) enum Ctl {
     Throw(V),
     Return(V),
-    Break,
-    Continue,
+    Break(Option<Rc<str>>),
+    Continue(Option<Rc<str>>),
     /// Syntax or a host feature the interpreter does not implement. Never a silent success.
     Unsupported(String),
 }
 
 pub(super) type R<T = V> = Result<T, Ctl>;
+
+pub(super) enum Step {
+    Next,
+    Break,
+    Fail(Ctl),
+}
+
+/// What a loop does with the outcome of one pass over its body: `continue` and `break` aimed at it (unlabelled, or
+/// labelled with one of its own labels) are its business; anything else leaves it.
+pub(super) fn loop_step(labels: &[Rc<str>], r: R<()>) -> Step {
+    match r {
+        Ok(()) | Err(Ctl::Continue(None)) => Step::Next,
+        Err(Ctl::Continue(Some(l))) if labels.contains(&l) => Step::Next,
+        Err(Ctl::Break(None)) => Step::Break,
+        Err(Ctl::Break(Some(l))) if labels.contains(&l) => Step::Break,
+        Err(e) => Step::Fail(e),
+    }
+}
 
 /// Page-level facts the host objects need, gathered before the script runs.
 pub(in crate::cdp) struct Env {
@@ -41,8 +62,12 @@ pub(super) struct Interp<'a> {
     pub engine: &'a mut Engine,
     pub env: Env,
     pub global: ScopeRef,
-    steps: u64,
-    depth: usize,
+    /// The page's persistent world, lent for this run (returned to the page on drop).
+    pub world: Option<super::world::World>,
+    /// A `confirm`/`prompt` may stop this run to be replayed once the client answers (event dispatches only).
+    pub can_suspend: bool,
+    pub(super) steps: u64,
+    pub(super) depth: usize,
     /// Rich layout, computed on first use and dropped when the document changes.
     pub layout: Option<(Vec<crate::layout::ElementRect>, (i64, i64))>,
     /// Scroll offset the script asked for (written back to the page state by the caller).
@@ -50,6 +75,20 @@ pub(super) struct Interp<'a> {
     /// Element whose whole value the script selected (`input.select()`); written back to the page.
     pub selection_request: Option<Option<usize>>,
     yield_stack: Vec<Vec<V>>,
+    /// Functions being run, innermost last (`fn.caller`).
+    pub fn_stack: Vec<V>,
+    /// The scope each of those functions runs in (for the debugger's call frames).
+    pub scope_stack: Vec<ScopeRef>,
+    /// A debugger client is attached: statements are checked for pauses.
+    pub dbg_active: bool,
+    /// Where the running statement is: `(script tag, line)`.
+    pub cur_pos: (u32, u32),
+    /// `cur_pos` of each caller at the time of its call, outermost first.
+    pub call_pos: Vec<(u32, u32)>,
+    /// Labels written on the loop statement about to run (`outer: for (...)`).
+    pending_labels: Vec<Rc<str>>,
+    /// A CPU profile is running: the call stack is sampled as steps go by.
+    pub profiling: bool,
 }
 
 const MAX_STEPS: u64 = 3_000_000;
@@ -60,21 +99,49 @@ impl Scope {
         Rc::new(Scope {
             vars: RefCell::new(HashMap::new()),
             parent,
+            is_fn: std::cell::Cell::new(false),
         })
+    }
+
+    /// The function or global scope enclosing this one.
+    pub(super) fn var_scope(self: &Rc<Scope>) -> ScopeRef {
+        let mut cur = self.clone();
+        loop {
+            if cur.is_fn.get() {
+                return cur;
+            }
+            match cur.parent.clone() {
+                Some(p) => cur = p,
+                None => return cur,
+            }
+        }
+    }
+
+    pub(super) fn has_own(&self, name: &str) -> bool {
+        self.vars.borrow().contains_key(name)
     }
 
     pub(super) fn declare(&self, name: &str, v: V) {
         self.vars.borrow_mut().insert(Rc::from(name), v);
     }
 
-    fn lookup(&self, name: &str) -> Option<V> {
+    /// The bindings declared directly in this scope.
+    pub(super) fn snapshot(&self) -> Vec<(Rc<str>, V)> {
+        self.vars.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    pub(super) fn lookup(&self, name: &str) -> Option<V> {
         if let Some(v) = self.vars.borrow().get(name) {
             return Some(v.clone());
         }
         self.parent.as_ref().and_then(|p| p.lookup(name))
     }
 
-    fn assign(&self, name: &str, v: V) -> bool {
+    pub(super) fn parent_scope(&self) -> Option<ScopeRef> {
+        self.parent.clone()
+    }
+
+    pub(super) fn assign(&self, name: &str, v: V) -> bool {
         if let Some(slot) = self.vars.borrow_mut().get_mut(name) {
             *slot = v;
             return true;
@@ -92,17 +159,32 @@ pub(super) fn throw<T>(interp: &Interp<'_>, name: &str, msg: &str) -> R<T> {
 
 impl<'a> Interp<'a> {
     pub(super) fn new(engine: &'a mut Engine, env: Env) -> Self {
-        let global = Scope::new(None);
+        let world = engine
+            .take_world(env.page)
+            .map(|b| *b.0)
+            .unwrap_or_else(super::world::World::new);
+        let global = world.global.clone();
+        let profiling = world.profile.is_some();
+        let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
         Interp {
             engine,
             env,
             global,
+            world: Some(world),
+            can_suspend: false,
             steps: 0,
             depth: 0,
+            fn_stack: Vec::new(),
+            scope_stack: Vec::new(),
+            dbg_active,
+            cur_pos: (0, 0),
+            call_pos: Vec::new(),
             layout: None,
             scroll_request: None,
             selection_request: None,
             yield_stack: Vec::new(),
+            pending_labels: Vec::new(),
+            profiling,
         }
     }
 
@@ -121,6 +203,9 @@ impl<'a> Interp<'a> {
 
     fn tick(&mut self) -> R<()> {
         self.steps += 1;
+        if self.profiling {
+            self.profile_tick();
+        }
         if self.steps > MAX_STEPS {
             return throw(self, "Error", "script exceeded the interpreter step budget");
         }
@@ -221,16 +306,55 @@ impl<'a> Interp<'a> {
             }
         }
         let k = self.eval(prop, scope)?;
-        self.to_str(&k)
+        self.to_prop_key(&k)
     }
 
     // ─────────────────────────────── statements ───────────────────────────────
 
     fn hoist(&mut self, stmts: &[Stmt], scope: &ScopeRef) {
+        // `var` names exist (as undefined) from the start of their function
+        if scope.is_fn.get() {
+            let mut names: Vec<Rc<str>> = Vec::new();
+            collect_vars(stmts, &mut names);
+            for n in names {
+                if !scope.has_own(&n) {
+                    scope.declare(&n, V::Undef);
+                }
+            }
+        }
         for s in stmts {
-            if let Stmt::FuncDecl(n, def) = s {
+            if let Stmt::FuncDecl(n, def) = bare(s) {
                 let f = self.make_closure(def.clone(), scope);
                 scope.declare(n, f);
+            }
+        }
+    }
+
+    /// Run a script's statements and return its completion value: the value of the last statement when that is an
+    /// expression, `undefined` otherwise (what `Runtime.evaluate` reports).
+    pub(super) fn run_script(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R {
+        self.hoist(stmts, scope);
+        let Some((last, init)) = stmts.split_last() else {
+            return Ok(V::Undef);
+        };
+        for s in init {
+            self.exec(s, scope)?;
+        }
+        if let Stmt::At(tag, line, inner) = last {
+            self.at_hook(*tag, *line, scope)?;
+            return match &**inner {
+                Stmt::Expr(e) => self.eval(e, scope),
+                other => {
+                    self.exec(other, scope)?;
+                    Ok(V::Undef)
+                }
+            };
+        }
+        match last {
+            Stmt::Expr(e) => self.eval(e, scope),
+            other => {
+                self.exec(other, scope)?;
+                Ok(V::Undef)
             }
         }
     }
@@ -245,14 +369,30 @@ impl<'a> Interp<'a> {
 
     fn exec(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
         self.tick()?;
+        if let Stmt::At(tag, line, inner) = s {
+            self.at_hook(*tag, *line, scope)?;
+            return self.exec(inner, scope);
+        }
+        if self.dbg_active {
+            self.dbg_stmt(s, scope)?;
+        }
         match s {
-            Stmt::Var(decls) => {
+            Stmt::Var(decls, is_var) => {
+                let target = if *is_var { scope.var_scope() } else { scope.clone() };
                 for (pat, init) in decls {
+                    // `var x;` leaves an earlier `x` alone
+                    if *is_var && init.is_none() {
+                        if let Pat::Ident(n) = pat {
+                            if target.has_own(n) {
+                                continue;
+                            }
+                        }
+                    }
                     let v = match init {
                         Some(e) => self.eval(e, scope)?,
                         None => V::Undef,
                     };
-                    self.bind_pat(pat, v, scope, true)?;
+                    self.bind_pat(pat, v, &target, true)?;
                 }
                 Ok(())
             }
@@ -273,6 +413,7 @@ impl<'a> Interp<'a> {
                 update,
                 body,
             } => {
+                let labels = std::mem::take(&mut self.pending_labels);
                 let inner = Scope::new(Some(scope.clone()));
                 if let Some(i) = init {
                     self.exec(i, &inner)?;
@@ -283,10 +424,10 @@ impl<'a> Interp<'a> {
                             break;
                         }
                     }
-                    match self.exec(body, &inner) {
-                        Ok(()) | Err(Ctl::Continue) => {}
-                        Err(Ctl::Break) => break,
-                        Err(e) => return Err(e),
+                    match loop_step(&labels, self.exec(body, &inner)) {
+                        Step::Next => {}
+                        Step::Break => break,
+                        Step::Fail(e) => return Err(e),
                     }
                     if let Some(u) = update {
                         self.eval(u, &inner)?;
@@ -295,11 +436,13 @@ impl<'a> Interp<'a> {
                 Ok(())
             }
             Stmt::ForOf {
+                is_await,
                 pat,
                 iter,
                 body,
                 is_in,
             } => {
+                let labels = std::mem::take(&mut self.pending_labels);
                 let it = self.eval(iter, scope)?;
                 let items = if *is_in {
                     self.own_entries(&it)
@@ -310,32 +453,35 @@ impl<'a> Interp<'a> {
                     self.iterate(&it)?
                 };
                 for item in items {
+                    let item = if *is_await { self.await_value(item)? } else { item };
                     let inner = Scope::new(Some(scope.clone()));
                     self.bind_pat(pat, item, &inner, true)?;
-                    match self.exec(body, &inner) {
-                        Ok(()) | Err(Ctl::Continue) => {}
-                        Err(Ctl::Break) => break,
-                        Err(e) => return Err(e),
+                    match loop_step(&labels, self.exec(body, &inner)) {
+                        Step::Next => {}
+                        Step::Break => break,
+                        Step::Fail(e) => return Err(e),
                     }
                 }
                 Ok(())
             }
             Stmt::While(c, body) => {
+                let labels = std::mem::take(&mut self.pending_labels);
                 while self.eval(c, scope)?.truthy() {
-                    match self.exec(body, scope) {
-                        Ok(()) | Err(Ctl::Continue) => {}
-                        Err(Ctl::Break) => break,
-                        Err(e) => return Err(e),
+                    match loop_step(&labels, self.exec(body, scope)) {
+                        Step::Next => {}
+                        Step::Break => break,
+                        Step::Fail(e) => return Err(e),
                     }
                 }
                 Ok(())
             }
             Stmt::DoWhile(body, c) => {
+                let labels = std::mem::take(&mut self.pending_labels);
                 loop {
-                    match self.exec(body, scope) {
-                        Ok(()) | Err(Ctl::Continue) => {}
-                        Err(Ctl::Break) => break,
-                        Err(e) => return Err(e),
+                    match loop_step(&labels, self.exec(body, scope)) {
+                        Step::Next => {}
+                        Step::Break => break,
+                        Step::Fail(e) => return Err(e),
                     }
                     if !self.eval(c, scope)?.truthy() {
                         break;
@@ -350,8 +496,8 @@ impl<'a> Interp<'a> {
                 };
                 Err(Ctl::Return(v))
             }
-            Stmt::Break => Err(Ctl::Break),
-            Stmt::Continue => Err(Ctl::Continue),
+            Stmt::Break(l) => Err(Ctl::Break(l.clone())),
+            Stmt::Continue(l) => Err(Ctl::Continue(l.clone())),
             Stmt::Throw(e) => {
                 let v = self.eval(e, scope)?;
                 Err(Ctl::Throw(v))
@@ -393,14 +539,28 @@ impl<'a> Interp<'a> {
                     for (_, body) in &cases[start..] {
                         match self.exec_block(body, &inner) {
                             Ok(()) => {}
-                            Err(Ctl::Break) => return Ok(()),
+                            Err(Ctl::Break(None)) => return Ok(()),
                             Err(e) => return Err(e),
                         }
                     }
                 }
                 Ok(())
             }
-            Stmt::FuncDecl(..) | Stmt::Empty => Ok(()),
+            Stmt::Labeled(label, inner) => {
+                if matches!(**inner, Stmt::For { .. } | Stmt::ForOf { .. } | Stmt::While(..) | Stmt::DoWhile(..)) {
+                    self.pending_labels.push(label.clone());
+                }
+                match self.exec(inner, scope) {
+                    Err(Ctl::Break(Some(l))) if l == *label => Ok(()),
+                    other => other,
+                }
+            }
+            Stmt::ClassDecl(name, def) => {
+                let c = self.eval_class(def, scope)?;
+                scope.declare(name, c);
+                Ok(())
+            }
+            Stmt::FuncDecl(..) | Stmt::Empty | Stmt::Debugger | Stmt::At(..) => Ok(()),
         }
     }
 
@@ -412,7 +572,20 @@ impl<'a> Interp<'a> {
             def,
             scope: scope.clone(),
             this,
+            home: None,
+            class: None,
         })))
+    }
+
+    /// Call a closure from the object model (constructors): `this` as given, nothing captured.
+    pub(super) fn call_closure_pub(
+        &mut self,
+        def: &Rc<FuncDef>,
+        cscope: &ScopeRef,
+        callee_this: (&V, V),
+        args: Vec<V>,
+    ) -> R {
+        self.call_closure(def, cscope, V::Undef, callee_this, args)
     }
 
     pub(super) fn call(&mut self, f: &V, this: V, args: Vec<V>) -> R {
@@ -422,18 +595,37 @@ impl<'a> Interp<'a> {
         enum Target {
             Closure(Rc<FuncDef>, ScopeRef, V),
             Bound(V, Rc<str>),
+            BoundFn(V, V, Vec<V>),
+            Proxy(V, V),
             Global(&'static str),
             Other,
         }
         let target = match &*o.kind.borrow() {
             Kind::Func(c) => Target::Closure(c.def.clone(), c.scope.clone(), c.this.clone()),
             Kind::Bound(t, n) => Target::Bound(t.clone(), n.clone()),
+            Kind::BoundFn(t, th, a) => Target::BoundFn(t.clone(), th.clone(), a.clone()),
+            Kind::Proxy(t, h) => Target::Proxy(t.clone(), h.clone()),
             Kind::Host(Host::Global(g)) => Target::Global(g),
             _ => Target::Other,
         };
         match target {
             Target::Closure(def, cscope, cthis) => {
                 self.call_closure(&def, &cscope, cthis, (f, this), args)
+            }
+            Target::Proxy(t, h) => {
+                let trap = self.get_member(&h, "apply")?;
+                if trap.is_function() {
+                    return self.call(&trap, h, vec![t, this, V::array(args)]);
+                }
+                self.call(&t, this, args)
+            }
+            Target::BoundFn(t, th, mut a) => {
+                a.extend(args);
+                self.call(&t, th, a)
+            }
+            // `Array.prototype.slice.call(x)`: the method of a built-in prototype runs on the receiver it is given
+            Target::Bound(t, n) if matches!(t.host_kind(), Some(Host::Proto(_))) => {
+                self.call_proto_method(&t, &n, this, args)
             }
             Target::Bound(t, n) => self.call_method(&t, &n, args),
             Target::Global(g) => self.call_global(g, args),
@@ -454,8 +646,37 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
-        let r = self.call_closure_inner(def, cscope, captured_this, callee_this, args);
+        self.fn_stack.push(callee_this.0.clone());
+        let scope_mark = self.scope_stack.len();
+        self.call_pos.push(self.cur_pos);
+        let pos_mark = self.call_pos.len();
+        let my_depth = self.depth;
+        let mut r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
+        // `Debugger.restartFrame` aimed at this call: run it again, pausing at its first statement
+        while matches!(&r, Err(Ctl::Unsupported(m)) if *m == format!("\u{3}restart:{my_depth}")) {
+            self.scope_stack.truncate(scope_mark);
+            self.w().dbg.step = Some((super::debug::StepKind::Into, 0));
+            r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
+        }
+        self.scope_stack.truncate(scope_mark);
+        // back in the caller, at the statement that made the call
+        if let Some(p) = self.call_pos.get(pos_mark - 1).copied() {
+            self.cur_pos = p;
+        }
+        self.call_pos.truncate(pos_mark - 1);
+        self.fn_stack.pop();
         self.depth -= 1;
+        if self.dbg_active {
+            self.dbg_return()?;
+        }
+        if def.is_async && !def.generator {
+            // an async function reports its outcome through a promise
+            return match r {
+                Ok(v) => Ok(self.promise_resolved(v)),
+                Err(Ctl::Throw(e)) => Ok(self.promise_rejected(e)),
+                Err(other) => Err(other),
+            };
+        }
         r
     }
 
@@ -468,9 +689,26 @@ impl<'a> Interp<'a> {
         args: Vec<V>,
     ) -> R {
         let scope = Scope::new(Some(cscope.clone()));
+        scope.is_fn.set(true);
+        self.scope_stack.push(scope.clone());
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
-            scope.declare("arguments", V::array(args.clone()));
+            let arguments = V::array(args.clone());
+            arguments.set_own("callee", callee.clone());
+            if let V::Obj(o) = &arguments {
+                o.nonenum.borrow_mut().push(Rc::from("callee"));
+            }
+            scope.declare("arguments", arguments);
+            if let V::Obj(o) = callee {
+                if let Kind::Func(c) = &*o.kind.borrow() {
+                    if let Some(h) = &c.home {
+                        scope.declare("%home", h.clone());
+                    }
+                    if c.class.is_some() {
+                        scope.declare("%class", callee.clone());
+                    }
+                }
+            }
         }
         if let Some(n) = def.name.as_ref().filter(|_| !def.arrow) {
             // a named function expression sees its own name; parameters and locals declared
@@ -504,8 +742,8 @@ impl<'a> Interp<'a> {
             let items = self.yield_stack.pop().unwrap_or_default();
             ran?;
             return Ok(V::object(vec![
-                ("__gen_items", V::array(items)),
-                ("__gen_pos", V::Num(0.0)),
+                ("%gen_items", V::array(items)),
+                ("%gen_pos", V::Num(0.0)),
             ]));
         }
         match &def.body {
@@ -544,7 +782,10 @@ impl<'a> Interp<'a> {
             Expr::Bool(b) => Ok(V::Bool(*b)),
             Expr::Null => Ok(V::Null),
             Expr::Undefined => Ok(V::Undef),
-            Expr::This => Ok(scope.lookup("this").unwrap_or(V::Undef)),
+            Expr::This => Ok(match scope.lookup("this") {
+                Some(V::Undef) | None => V::host(Host::Window),
+                Some(v) => v,
+            }),
             Expr::Ident(n) => self.lookup_ident(n, scope),
             Expr::Template(strs, exprs) => {
                 let mut out = String::new();
@@ -568,7 +809,7 @@ impl<'a> Interp<'a> {
                                 PropKey::Name(n) => n.to_string(),
                                 PropKey::Computed(e) => {
                                     let kv = self.eval(e, scope)?;
-                                    self.to_str(&kv)?
+                                    self.to_prop_key(&kv)?
                                 }
                             };
                             let v = self.eval(ve, scope)?;
@@ -579,6 +820,18 @@ impl<'a> Interp<'a> {
                             for (k, v) in self.own_entries(&sv) {
                                 o.set_own(&k, v);
                             }
+                        }
+                        PropDef::Accessor { key, get, set } => {
+                            let k = match key {
+                                PropKey::Name(n) => n.to_string(),
+                                PropKey::Computed(e) => {
+                                    let kv = self.eval(e, scope)?;
+                                    self.to_prop_key(&kv)?
+                                }
+                            };
+                            let g = get.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
+                            let st = set.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
+                            self.define_accessor(&o, &k, g, st, true);
                         }
                     }
                 }
@@ -631,6 +884,10 @@ impl<'a> Interp<'a> {
             Expr::New(callee, args) => {
                 let c = self.eval(callee, scope)?;
                 let argv = self.eval_args(args, scope)?;
+                let ok = matches!(&c, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..) | Kind::Host(Host::Global(_)) | Kind::Proxy(..)));
+                if !ok {
+                    return self.type_error(&format!("{} is not a constructor", describe_expr(callee)));
+                }
                 self.construct(&c, argv)
             }
             Expr::Member {
@@ -655,7 +912,34 @@ impl<'a> Interp<'a> {
             }
             Expr::Await(x) => {
                 let v = self.eval(x, scope)?;
-                self.settle_r(v)
+                self.await_value(v)
+            }
+            Expr::Class(def) => self.eval_class(def, scope),
+            Expr::SuperCall(args) => {
+                let argv = self.eval_args(args, scope)?;
+                self.super_call(scope, argv)
+            }
+            Expr::SuperMember { prop, computed } => {
+                let key = self.member_key(prop, *computed, scope)?;
+                self.super_get(scope, &key)
+            }
+            Expr::NewTarget => Ok(V::Undef),
+            Expr::TaggedTemplate { tag, cooked, raw, exprs } => {
+                let strings = V::array(cooked.iter().map(|s| V::Str(s.clone())).collect());
+                strings.set_own("raw", V::array(raw.iter().map(|s| V::Str(s.clone())).collect()));
+                let mut argv = vec![strings];
+                for e in exprs {
+                    argv.push(self.eval(e, scope)?);
+                }
+                let (f, this) = match &**tag {
+                    Expr::Member { obj, prop, computed, .. } => {
+                        let o = self.eval(obj, scope)?;
+                        let key = self.member_key(prop, *computed, scope)?;
+                        (self.get_member(&o, &key)?, o)
+                    }
+                    other => (self.eval(other, scope)?, V::Undef),
+                };
+                self.call(&f, this, argv)
             }
             Expr::Yield(arg, delegate) => {
                 let v = match arg {
@@ -676,21 +960,21 @@ impl<'a> Interp<'a> {
         }
     }
 
-    /// Await `v`: a rejected promise throws; one that is still pending can never settle because
-    /// the interpreter has no event loop.
-    pub(super) fn settle_r(&self, v: V) -> R {
-        if let V::Obj(o) = &v {
-            if let Kind::Promise(inner) = &*o.kind.borrow() {
-                return match v.own("__state") {
-                    Some(V::Str(st)) if &*st == "pending" => Err(Ctl::Unsupported(
-                        "a promise that never settles synchronously (the interpreter has no event loop)".into(),
-                    )),
-                    Some(V::Str(st)) if &*st == "rejected" => Err(Ctl::Throw(inner.clone())),
-                    _ => Ok(inner.clone()),
-                };
-            }
+    /// The value of `v` at the end of a run: a promise is unwrapped once its microtasks have run; a rejected one
+    /// throws, one that cannot settle is out of this interpreter's reach.
+    pub(super) fn settle_r(&mut self, v: V) -> R {
+        if Self::promise_state(&v).is_none() {
+            return Ok(v);
         }
-        Ok(v)
+        self.drain_jobs()?;
+        match self.await_value(v.clone()) {
+            // waiting on the client (a request held at `Fetch.requestPaused`): the promise is the result
+            Err(Ctl::Unsupported(_)) if !self.w().paused_reqs.is_empty() => Ok(v),
+            Err(Ctl::Unsupported(_)) => Err(Ctl::Unsupported(
+                "a promise that is still pending when the call returns".into(),
+            )),
+            r => r,
+        }
     }
 
     /// Promises are always settled in this synchronous interpreter.
@@ -733,8 +1017,24 @@ impl<'a> Interp<'a> {
             {
                 let o = self.eval(obj, scope)?;
                 let key = self.member_key(prop, *computed, scope)?;
+                match o.host_kind() {
+                    Some(Host::Dataset(i)) => {
+                        self.set_attr(i, &super::host::dataset_attr(&key), None);
+                        return Ok(V::Bool(true));
+                    }
+                    Some(Host::Storage(local)) => {
+                        let page = self.env.page;
+                        self.engine.storage_set(page, local, &key, None);
+                        return Ok(V::Bool(true));
+                    }
+                    _ => {}
+                }
                 if let V::Obj(ob) = &o {
+                    if ob.flags.get() & (FROZEN | SEALED) != 0 {
+                        return Ok(V::Bool(false));
+                    }
                     ob.props.borrow_mut().retain(|(k, _)| **k != *key);
+                    ob.accessors.borrow_mut().retain(|a| *a.key != *key);
                 }
             }
             return Ok(V::Bool(true));
@@ -817,6 +1117,13 @@ impl<'a> Interp<'a> {
         optional: bool,
         scope: &ScopeRef,
     ) -> R {
+        if let Expr::SuperMember { prop, computed } = callee {
+            let key = self.member_key(prop, *computed, scope)?;
+            let f = self.super_get(scope, &key)?;
+            let this = scope.lookup("this").unwrap_or(V::Undef);
+            let argv = self.eval_args(args, scope)?;
+            return self.call(&f, this, argv);
+        }
         if let Expr::Member {
             obj,
             prop,
@@ -858,14 +1165,40 @@ impl<'a> Interp<'a> {
     }
 
     pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
-        if let Some(f) = this.own(name) {
+        if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Proxy(..))) {
+            let f = self.get_member(this, name)?;
             if f.is_function() {
                 return self.call(&f, this.clone(), args);
+            }
+            return self.type_error(&format!("{name} is not a function"));
+        }
+        if matches!(this, V::Obj(_)) && this.host_kind().is_none() {
+            match self.find_prop(this, name) {
+                Some(Found::Data(f)) if f.is_function() => return self.call(&f, this.clone(), args),
+                Some(Found::Accessor { get: Some(g), .. }) => {
+                    let f = self.call(&g, this.clone(), vec![])?;
+                    if f.is_function() {
+                        return self.call(&f, this.clone(), args);
+                    }
+                }
+                _ => {}
             }
         }
         match self.builtin_method(this, name, &args)? {
             Some(v) => Ok(v),
-            None => self.type_error(&format!("{name} is not a function")),
+            None => {
+                if let Some(f) = self.proto_ext_lookup(this, name) {
+                    return self.call(&f, this.clone(), args);
+                }
+                // `window.go()` for a global the page defined, `el.handler()` for an expando
+                if this.host_kind().is_some() {
+                    let f = self.get_member(this, name)?;
+                    if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+                        return self.call(&f, this.clone(), args);
+                    }
+                }
+                self.type_error(&format!("{name} is not a function"))
+            }
         }
     }
 
@@ -879,8 +1212,12 @@ impl<'a> Interp<'a> {
             V::Num(n) => *n,
             V::Str(s) => to_number_str(s),
             V::Obj(_) => {
-                let s = self.to_str(v)?;
-                to_number_str(&s)
+                let p = self.to_primitive(v, "number")?;
+                if matches!(p, V::Obj(_)) {
+                    f64::NAN
+                } else {
+                    self.to_num(&p)?
+                }
             }
         })
     }
@@ -897,12 +1234,19 @@ impl<'a> Interp<'a> {
                     Arr(Vec<V>),
                     Err,
                     Host(Host),
+                    Func(Rc<str>),
+                    Native(String),
+                    Sym(Rc<str>),
                     Other,
                 }
                 let k = match &*o.kind.borrow() {
                     Kind::Array(a) => K::Arr(a.clone()),
                     Kind::Error => K::Err,
                     Kind::Host(h) => K::Host(h.clone()),
+                    Kind::Func(c) => K::Func(c.def.source.clone()),
+                    Kind::Bound(_, n) => K::Native(format!("function {n}() {{ [native code] }}")),
+                    Kind::BoundFn(..) => K::Native("function () { [native code] }".into()),
+                    Kind::Symbol(_, d) => K::Sym(d.clone()),
                     _ => K::Other,
                 };
                 match k {
@@ -935,7 +1279,29 @@ impl<'a> Interp<'a> {
                         }
                     }
                     K::Host(h) => self.host_to_string(&h),
-                    K::Other => "[object Object]".into(),
+                    K::Func(src) => src.to_string(),
+                    K::Native(s) => s,
+                    K::Sym(d) => format!("Symbol({d})"),
+                    K::Other => {
+                        if let Some(V::Str(s)) = v.own("%cssval") {
+                            return Ok(s.to_string());
+                        }
+                        if v.own("%usp").is_some() {
+                            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+                            for p in v.own("%usp").and_then(|a| a.array_items()).unwrap_or_default() {
+                                let it = p.array_items().unwrap_or_default();
+                                let s = |x: Option<&V>| if let Some(V::Str(s)) = x { s.to_string() } else { String::new() };
+                                ser.append_pair(&s(it.first()), &s(it.get(1)));
+                            }
+                            return Ok(ser.finish());
+                        }
+                        let p = self.to_primitive(v, "string")?;
+                        if matches!(p, V::Obj(_)) {
+                            "[object Object]".into()
+                        } else {
+                            self.to_str(&p)?
+                        }
+                    }
                 }
             }
         })
@@ -944,6 +1310,7 @@ impl<'a> Interp<'a> {
     pub(super) fn binary(&mut self, op: &str, a: &V, b: &V) -> R {
         Ok(match op {
             "+" => {
+                let (a, b) = (&self.to_primitive(a, "default")?, &self.to_primitive(b, "default")?);
                 let strish = |v: &V| matches!(v, V::Str(_) | V::Obj(_));
                 if strish(a) || strish(b) {
                     let (x, y) = (self.to_str(a)?, self.to_str(b)?);
@@ -981,6 +1348,7 @@ impl<'a> Interp<'a> {
             "==" => V::Bool(self.loose_eq(a, b)?),
             "!=" => V::Bool(!self.loose_eq(a, b)?),
             "<" | ">" | "<=" | ">=" => {
+                let (a, b) = (&self.to_primitive(a, "number")?, &self.to_primitive(b, "number")?);
                 if let (V::Str(x), V::Str(y)) = (a, b) {
                     V::Bool(match op {
                         "<" => x < y,
@@ -1001,9 +1369,26 @@ impl<'a> Interp<'a> {
             "instanceof" => V::Bool(self.instance_of(a, b)),
             "in" => {
                 let key = self.to_str(a)?;
+                let key = self.to_prop_key(a)?;
+                if let V::Obj(o) = b {
+                    let proxy = match &*o.kind.borrow() {
+                        Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
+                        _ => None,
+                    };
+                    if let Some((t, h)) = proxy {
+                        let trap = self.get_member(&h, "has")?;
+                        if trap.is_function() {
+                            let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(&key) };
+                            let r = self.call(&trap, h, vec![t, k])?;
+                            return Ok(V::Bool(r.truthy()));
+                        }
+                        return self.binary("in", a, &t);
+                    }
+                }
                 V::Bool(match b {
                     V::Obj(_) => {
-                        b.own(&key).is_some()
+                        self.has_own(b, &key)
+                            || self.find_prop(b, &key).is_some()
                             || b.array_items()
                                 .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
                             || !matches!(self.get_member(b, &key)?, V::Undef)
@@ -1022,30 +1407,18 @@ impl<'a> Interp<'a> {
             (V::Obj(_), V::Obj(_)) => strict_eq(a, b),
             (V::Str(_), V::Str(_)) => strict_eq(a, b),
             (V::Obj(_), _) | (_, V::Obj(_)) => {
-                let (x, y) = (self.to_str(a)?, self.to_str(b)?);
-                x == y
+                let (x, y) = (self.to_primitive(a, "default")?, self.to_primitive(b, "default")?);
+                if matches!(x, V::Obj(_)) || matches!(y, V::Obj(_)) {
+                    return Ok(strict_eq(&x, &y));
+                }
+                return self.loose_eq(&x, &y);
             }
             _ => self.to_num(a)? == self.to_num(b)?,
         })
     }
 
     pub(super) fn own_entries(&mut self, v: &V) -> Vec<(String, V)> {
-        let mut out = Vec::new();
-        if let V::Obj(o) = v {
-            if let Kind::Array(a) = &*o.kind.borrow() {
-                for (i, x) in a.iter().enumerate() {
-                    out.push((i.to_string(), x.clone()));
-                }
-            }
-            for (k, x) in o.props.borrow().iter() {
-                out.push((k.to_string(), x.clone()));
-            }
-        } else if let V::Str(s) = v {
-            for (i, c) in s.chars().enumerate() {
-                out.push((i.to_string(), V::str(&c.to_string())));
-            }
-        }
-        out
+        self.enumerable_entries(v)
     }
 
     /// The values `for...of` / spread / destructuring iterate.
@@ -1063,16 +1436,113 @@ impl<'a> Interp<'a> {
                     Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
                     Kind::Map(m) => It::Pairs(m.clone()),
                     Kind::Host(h) => It::Host(h.clone()),
+                    Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),
                     _ => It::No,
                 };
                 match it {
                     It::List(l) => Ok(l),
                     It::Pairs(p) => Ok(p.into_iter().map(|(k, x)| V::array(vec![k, x])).collect()),
                     It::Host(h) => self.host_iterate(&h),
-                    It::No => self.type_error("value is not iterable"),
+                    It::No => {
+                        if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
+                            return Ok(items);
+                        }
+                        self.iterate_protocol(v)
+                    }
                 }
             }
             _ => self.type_error("value is not iterable"),
+        }
+    }
+}
+
+impl Drop for Interp<'_> {
+    fn drop(&mut self) {
+        if let Some(world) = self.world.take() {
+            self.engine
+                .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));
+        }
+    }
+}
+
+/// A short source-like name for an expression, for error messages.
+pub(super) fn describe_expr(e: &Expr) -> String {
+    match e {
+        Expr::Ident(n) => n.to_string(),
+        Expr::Member { obj, prop, computed: false, .. } => match &**prop {
+            Expr::Str(p) => format!("{}.{p}", describe_expr(obj)),
+            _ => describe_expr(obj),
+        },
+        Expr::Member { obj, .. } => format!("{}[...]", describe_expr(obj)),
+        Expr::This => "this".into(),
+        Expr::Call { callee, .. } => format!("{}(...)", describe_expr(callee)),
+        _ => "expression".into(),
+    }
+}
+
+fn pat_names(p: &Pat, out: &mut Vec<Rc<str>>) {
+    match p {
+        Pat::Ident(n) => out.push(n.clone()),
+        Pat::Object(props, rest) => {
+            for pr in props {
+                pat_names(&pr.pat, out);
+            }
+            if let Some(r) = rest {
+                out.push(r.clone());
+            }
+        }
+        Pat::Array(items, rest) => {
+            for it in items.iter().flatten() {
+                pat_names(&it.0, out);
+            }
+            if let Some(r) = rest {
+                pat_names(r, out);
+            }
+        }
+        Pat::Target(_) => {}
+    }
+}
+
+/// The statement under any position wrappers.
+pub(super) fn bare(s: &Stmt) -> &Stmt {
+    match s {
+        Stmt::At(_, _, inner) => bare(inner),
+        other => other,
+    }
+}
+
+/// Names `var` declares anywhere in `stmts`, not looking inside nested functions.
+fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
+    for s in stmts {
+        match s {
+            Stmt::Var(decls, true) => decls.iter().for_each(|(p, _)| pat_names(p, out)),
+            Stmt::If(_, a, b) => {
+                collect_vars(std::slice::from_ref(a), out);
+                if let Some(b) = b {
+                    collect_vars(std::slice::from_ref(b), out);
+                }
+            }
+            Stmt::For { init, body, .. } => {
+                if let Some(i) = init {
+                    collect_vars(std::slice::from_ref(i), out);
+                }
+                collect_vars(std::slice::from_ref(body), out);
+            }
+            Stmt::ForOf { body, .. } => collect_vars(std::slice::from_ref(body), out),
+            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => collect_vars(std::slice::from_ref(b), out),
+            Stmt::Try { block, handler, finalizer, .. } => {
+                collect_vars(block, out);
+                if let Some(h) = handler {
+                    collect_vars(h, out);
+                }
+                if let Some(f) = finalizer {
+                    collect_vars(f, out);
+                }
+            }
+            Stmt::Switch(_, cases) => cases.iter().for_each(|(_, b)| collect_vars(b, out)),
+            Stmt::Block(b) => collect_vars(b, out),
+            Stmt::At(_, _, b) => collect_vars(std::slice::from_ref(b), out),
+            _ => {}
         }
     }
 }

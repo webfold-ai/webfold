@@ -92,7 +92,7 @@ fn is_text_editable(doc: &Document, idx: usize) -> bool {
     }
 }
 
-fn set_control_value(doc: &mut Document, idx: usize, value: &str) {
+pub(in crate::cdp) fn set_control_value(doc: &mut Document, idx: usize, value: &str) {
     let is_ce = tag_of(doc, idx) != "input" && tag_of(doc, idx) != "textarea";
     if is_ce {
         doc.set_text_content(idx, value);
@@ -111,7 +111,7 @@ fn editable_text(doc: &Document, idx: usize) -> String {
 
 /// Replace the selection (the whole value when selected, else the end) with `text` in the
 /// focused editable element and fire `input`.
-async fn insert_into(
+pub(in crate::cdp) async fn insert_into(
     session: &mut Session,
     id: u64,
     idx: usize,
@@ -274,14 +274,35 @@ fn key_fields(params: &Value, repeat: bool) -> Vec<(String, SgValue)> {
     f
 }
 
+/// Clients that type a control character send it as the `key` (`"\r"` for Enter, as rod does); the page sees the key's name.
+fn normalized_key_params(params: &Value) -> Value {
+    let mut p = params.clone();
+    let named = match (params["key"].as_str().unwrap_or(""), params["windowsVirtualKeyCode"].as_i64().unwrap_or(0)) {
+        ("\r" | "\n", _) | ("", 13) => Some("Enter"),
+        ("\t", _) | ("", 9) => Some("Tab"),
+        ("\u{8}", _) | ("", 8) => Some("Backspace"),
+        ("\u{1b}", _) | ("", 27) => Some("Escape"),
+        ("\u{7f}", _) => Some("Delete"),
+        _ => None,
+    };
+    if let Some(n) = named {
+        p["key"] = json!(n);
+    }
+    p
+}
+
 pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, params: &Value) -> R {
+    let normalized = normalized_key_params(params);
+    let params = &normalized;
     let kind = params["type"]
         .as_str()
         .ok_or((-32602, "missing type".to_string()))?
         .to_string();
     let id = target_id(session)?;
     let key = params["key"].as_str().unwrap_or("").to_string();
-    let text = params["text"].as_str().unwrap_or("").to_string();
+    // a `rawKeyDown` carries `text` for the benefit of the `char` event that follows it; only `keyDown` types by itself
+    let text = if kind == "rawKeyDown" { String::new() } else { params["text"].as_str().unwrap_or("").to_string() };
+    let char_text = params["text"].as_str().unwrap_or("").to_string();
     let mods = params["modifiers"].as_i64().unwrap_or(0);
     let shift = mods & 8 != 0;
     let ctrl_or_meta = mods & 6 != 0;
@@ -396,10 +417,15 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
                 Ok(())
             }
             "char" => {
+                if let Some(t) = target {
+                    if !char_text.is_empty() && !ctrl_or_meta && key != "Enter" && key != "Tab" {
+                        fire(session, id, t, "keypress", true, fields.clone()).await?;
+                    }
+                }
                 if let Some(f) = focused {
-                    if read_doc(session, id, |d| is_text_editable(d, f)).await? && !text.is_empty()
+                    if read_doc(session, id, |d| is_text_editable(d, f)).await? && !char_text.is_empty()
                     {
-                        insert_into(session, id, f, &text, "insertText").await?;
+                        insert_into(session, id, f, &char_text, "insertText").await?;
                     }
                 }
                 Ok(())

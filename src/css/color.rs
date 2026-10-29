@@ -64,6 +64,16 @@ impl Rgba {
     }
 }
 
+/// The computed-value serialisation: `rgb(r, g, b)`, or `rgba(r, g, b, a)` when not opaque.
+pub fn serialize_color(c: Rgba) -> String {
+    if c.is_opaque() {
+        format!("rgb({}, {}, {})", c.r, c.g, c.b)
+    } else {
+        let a = (f64::from(c.a) * 1000.0).round() / 1000.0;
+        format!("rgba({}, {}, {}, {})", c.r, c.g, c.b, a)
+    }
+}
+
 /// Parse any CSS colour this module understands. `currentcolor` and `inherit` return `None`
 /// (callers resolve them against the cascade); `transparent` returns alpha 0.
 pub fn parse_css_color(input: &str) -> Option<Rgba> {

@@ -57,7 +57,32 @@ pub struct Engine {
     /// captured (`take_download`) instead of being rendered as a document. Other engines in the
     /// same process render it.
     capture_downloads: bool,
+    /// `localStorage` by origin, as of each page's last navigation away from it (a page's live copy is in the page). A
+    /// document loads the entry for its own origin, so two origins never see each other's keys and a page opened later sees
+    /// what an earlier one stored.
+    origin_storage: HashMap<String, HashMap<String, String>>, // LOOP-EXEMPT: get/insert by origin
+    /// What the CDP connection lends page script for its sub-requests during one call.
+    net: Option<crate::cdp::NetCtx>,
+    /// The connection running page script: a paused page listens on it for the debugger client.
+    pause_hub: Option<std::sync::Arc<crate::cdp::Hub>>,
+    /// Service worker registrations, per browser context.
+    sw_regs: Vec<crate::cdp::SwReg>,
+    /// Pages whose requests skip their service worker (`Network.setBypassServiceWorker`).
+    sw_bypass: std::collections::HashSet<u64>,
+    /// A registration was added or removed since the `ServiceWorker` domain last looked.
+    sw_dirty: bool,
+    /// Set on the engine a CDP server owns: pages hand their scripts and callbacks to the server's interpreter.
+    defer: bool,
+    /// Child pages created for `<iframe>`s whose documents have not been loaded yet: `(child, parent, iframe element)`.
+    frame_requests: Vec<(u64, u64, usize)>,
+    /// `postMessage` calls waiting for the target window's turn.
+    inbox: Vec<(u64, crate::cdp::PendingMessage)>,
+    /// `indexedDB` of every origin.
+    idb: crate::cdp::IdbData,
 }
+
+/// `localStorage` of every origin: origin → key → value.
+pub type LocalStorageSnapshot = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
 impl Engine {
     pub fn new() -> Self {
@@ -70,6 +95,43 @@ impl Engine {
             stealth: StealthConfig::new(),
             bot_identity: None,
             capture_downloads: false,
+            origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
+            net: None,
+            pause_hub: None,
+            sw_regs: Vec::new(),
+            sw_bypass: std::collections::HashSet::new(),
+            sw_dirty: false,
+            defer: false,
+            frame_requests: Vec::new(),
+            inbox: Vec::new(),
+            idb: Default::default(),
+        }
+    }
+
+    /// `localStorage` of every origin, pages' live copies included. Opaque origins (`null`, empty) are not storage a
+    /// later session could reach, so they are left out.
+    pub fn local_storage_snapshot(&self) -> LocalStorageSnapshot {
+        let mut out: LocalStorageSnapshot = self
+            .origin_storage
+            .iter()
+            .map(|(o, kv)| (o.clone(), kv.iter().map(|(k, v)| (k.clone(), v.clone())).collect()))
+            .collect();
+        for page in self.pages.values() {
+            if !page.origin.is_empty() {
+                out.insert(
+                    page.origin.clone(),
+                    page.local_storage.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                );
+            }
+        }
+        out.retain(|o, kv| o != "null" && !o.is_empty() && !kv.is_empty());
+        out
+    }
+
+    /// Start the engine with `localStorage` from an earlier run (a profile).
+    pub fn seed_local_storage(&mut self, snapshot: LocalStorageSnapshot) {
+        for (origin, kv) in snapshot {
+            self.origin_storage.insert(origin, kv.into_iter().collect());
         }
     }
 
@@ -119,8 +181,28 @@ impl Engine {
             id,
             url: url.to_string(),
             origin,
+            frame_parent: None,
+            frame_slots: Vec::new(),
+            loading: false,
             system,
-            document: None,
+            // A new page shows an empty document, as Chrome's blank page does, so DOM, accessibility and
+            // emulation calls made before the first navigation answer for it instead of failing with "no document".
+            document: Some(build_dom_tree(
+                "<!doctype html><html><head></head><body></body></html>",
+                url,
+            )),
+            history_same: Vec::new(),
+            defer: self.defer,
+            nav_request: None,
+            notes: Vec::new(),
+            partition: String::new(),
+            last_dispatch_allowed: true,
+            world: None,
+            pending_scripts: Vec::new(),
+            held_scripts: Vec::new(),
+            csp: Vec::new(),
+            csp_violations: Vec::new(),
+            bypass_csp: false,
             js_cache: hashtrinity::Table::new(),
             cone_stats: None,
             stealth: self.stealth.clone(),
@@ -227,14 +309,17 @@ impl Engine {
         } else {
             extra
         };
+        let mut final_url: Option<String> = None;
         let (body, status, headers) = if post_body.is_none() {
             // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
             // `Network.setCacheDisabled` bypass.
+            let landed = std::sync::Arc::new(std::sync::Mutex::new(None));
             let backend: std::sync::Arc<dyn crate::fetch::FetchBackend> =
                 std::sync::Arc::new(NavigationFetch {
                     stealth: stealth.clone(),
                     bot_identity: self.bot_identity.clone(),
                     cookie: cookie.clone(),
+                    landed: landed.clone(),
                 });
             let backend = crate::http_cache::with_http_cache(backend, None);
             let options = crate::fetch::FetchOptions {
@@ -244,9 +329,10 @@ impl Engine {
                 ..Default::default()
             };
             let response = backend.fetch(url, &options).await?;
+            final_url = landed.lock().ok().and_then(|mut s| s.take());
             (response.body, response.status, response.headers)
         } else {
-            crate::headless::fetch_bytes_with_options(
+            let (body, status, headers, landed) = crate::headless::fetch_bytes_traced(
                 url,
                 &ua,
                 None,
@@ -256,7 +342,9 @@ impl Engine {
                 post_body,
                 &extra,
             )
-            .await?
+            .await?;
+            final_url = landed;
+            (body, status, headers)
         };
         let Some((body, headers)) =
             self.capture_if_download(page_id, url, status, headers, body, download_attr)
@@ -265,7 +353,9 @@ impl Engine {
         };
         let html =
             crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
-        self.install_document(page_id, url, html, status, headers)
+        // The document commits where the redirects ended; relative links and cookies resolve there.
+        let committed = final_url.as_deref().unwrap_or(url);
+        self.install_document(page_id, committed, html, status, headers)
             .await
     }
 
@@ -351,6 +441,61 @@ impl Engine {
             .await
     }
 
+    /// The script texts a document runs, in document order. An external script is fetched through the connection's
+    /// network context (and its cache) when the connection lent one; without one, or under an enforced Content-Security-
+    /// Policy that refuses them, external scripts are not run.
+    fn document_script_texts(&mut self, page_id: u64, url: &str, items: Vec<ScriptItem>, enforce: bool) -> Vec<String> {
+        let mut texts = Vec::new();
+        for item in items {
+            match item {
+                ScriptItem::Inline(text) => texts.push(text),
+                ScriptItem::External(src, nonce) => {
+                    if self.net.is_none() {
+                        continue;
+                    }
+                    let Some(target) = url::Url::parse(url).ok().and_then(|base| base.join(&src).ok()) else { continue };
+                    if !matches!(target.scheme(), "http" | "https") {
+                        continue;
+                    }
+                    // the page's Content-Security-Policy decides whether this script may load at all
+                    if enforce {
+                        let refused = self.pages.get(&page_id).and_then(|p| crate::csp::check_external(&p.csp, target.as_str(), url, nonce.as_deref()));
+                        if let Some(v) = refused {
+                            if let Some(p) = self.pages.get_mut(&page_id) {
+                                p.csp_violations.push(v);
+                            }
+                            continue;
+                        }
+                    }
+                    let req = crate::cdp::SubReq {
+                        url: target.to_string(),
+                        method: "GET".to_string(),
+                        headers: Vec::new(),
+                        body: None,
+                        credentials: crate::cdp::Credentials::Include,
+                        redirect: crate::cdp::RedirectMode::Follow,
+                        referrer: url.to_string(),
+                        resource_type: "Script",
+                    };
+                    // the client's `Fetch` patterns want to see this request: it is held for them, and the script runs
+                    // (as an async script) once they let it through
+                    if self.net_intercepts(&req) {
+                        if let Some(p) = self.pages.get_mut(&page_id) {
+                            p.held_scripts.push(req.url.clone());
+                        }
+                        continue;
+                    }
+                    if let Ok(fetched) = self.net_fetch(&req) {
+                        if fetched.status < 400 {
+                            texts.push(String::from_utf8_lossy(&fetched.body).into_owned());
+                        }
+                    }
+                }
+            }
+        }
+        texts
+    }
+
     async fn install_document(
         &mut self,
         page_id: u64,
@@ -359,12 +504,28 @@ impl Engine {
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
-        let scripts = {
+        self.drop_frames(page_id);
+        let (items, enforce) = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
             page.url = url.to_string();
             page.last_status = status;
             page.last_headers = headers;
-            page.origin = crate::syscall::url_to_origin(url);
+            page.csp = page
+                .last_headers
+                .iter()
+                .filter(|(k, _)| k.eq_ignore_ascii_case("content-security-policy"))
+                .flat_map(|(_, v)| crate::csp::Policy::parse_header(v))
+                .collect();
+            page.csp_violations.clear();
+            let new_origin = crate::syscall::url_to_origin(url);
+            // Storage follows the origin: keep what the document we are leaving stored, load what the one we are
+            // entering has (including what other pages of that origin stored since).
+            if !page.origin.is_empty() {
+                let leaving = std::mem::take(&mut page.local_storage);
+                self.origin_storage.insert(ctx_storage_key(&page.partition, &page.origin), leaving);
+            }
+            page.local_storage = self.origin_storage.get(&ctx_storage_key(&page.partition, &new_origin)).cloned().unwrap_or_default();
+            page.origin = new_origin;
             page_push_history(page, url);
 
             // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
@@ -375,16 +536,35 @@ impl Engine {
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}
             page.hooks.reset_document();
+            page.world = None;
+            page.pending_scripts.clear();
+            page.held_scripts.clear();
             page.hooks.set_response_body(&html);
 
             // Build DOM tree.
-            let doc = build_dom_tree(&html, url);
+            let doc = crate::headless::build_document(&html, url);
             page.document = Some(doc);
 
             // `page`'s borrow ends here (NLL) — its last use is building the scripts list below,
             // which doesn't touch `page` — so `evaluate_once` can re-borrow `self.pages` per
             // script in the loop that follows.
-            extract_scripts(&html)
+            let enforce = !page.bypass_csp && !page.csp.is_empty();
+            let policies = page.csp.clone();
+            let mut refused = Vec::new();
+            let items = scan_scripts_gated(&html, &mut |kind, nonce, body| {
+                if !enforce {
+                    return true;
+                }
+                match crate::csp::check_inline(&policies, kind, &crate::csp::Inline { nonce, body }) {
+                    Some(v) => {
+                        refused.push(v);
+                        false
+                    }
+                    None => true,
+                }
+            });
+            page.csp_violations.extend(refused);
+            (items, enforce)
         };
 
         // Run each script through `evaluate_once` — the SAME per-statement lift→(DOM-syscall or
@@ -409,13 +589,9 @@ impl Engine {
             Vec::new()
         } else {
             self.run_init_scripts(page_id)?;
-            scripts
+            self.document_script_texts(page_id, url, items, enforce)
         };
-        for script in &scripts {
-            if let Err(e) = self.evaluate_once(page_id, script) {
-                self.note_script_error(page_id, e);
-            }
-        }
+        self.schedule_scripts(page_id, &scripts);
 
         // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
         let rendered_html = if !scripts.is_empty() {
@@ -568,7 +744,179 @@ impl Engine {
         eval_arrow_value(page, &mut scope, &mut next, &body)
     }
 
-    fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
+    /// The CDP server runs this engine's page scripts in its own interpreter.
+    pub fn set_defer_callbacks(&mut self, on: bool) {
+        self.defer = on;
+        for p in self.pages.values_mut() {
+            p.defer = on;
+        }
+    }
+
+    pub(crate) fn set_net_ctx(&mut self, ctx: Option<crate::cdp::NetCtx>) {
+        self.net = ctx;
+    }
+
+    pub(crate) fn take_net_ctx(&mut self) -> Option<crate::cdp::NetCtx> {
+        self.net.take()
+    }
+
+    /// Perform a request for page script; `Err` when the connection lent no network context.
+    /// The client's `Fetch` patterns ask to see this page request before it is made.
+    pub(crate) fn net_intercepts(&self, req: &crate::cdp::SubReq) -> bool {
+        self.net.as_ref().is_some_and(|c| c.intercepts(req))
+    }
+
+    /// The client's `Fetch` patterns ask to see this request's response before the page does.
+    pub(crate) fn net_intercepts_response(&self, req: &crate::cdp::SubReq) -> bool {
+        self.net.as_ref().is_some_and(|c| c.intercepts_response(req))
+    }
+
+    /// An HTTP authentication challenge is the client's to answer (`Fetch.enable` `handleAuthRequests`).
+    pub(crate) fn net_handles_auth(&self) -> bool {
+        self.net.as_ref().is_some_and(|c| c.handle_auth)
+    }
+
+    pub(crate) fn set_pause_hub(&mut self, hub: Option<std::sync::Arc<crate::cdp::Hub>>) {
+        self.pause_hub = hub;
+    }
+
+    pub(crate) fn pause_hub(&self) -> Option<std::sync::Arc<crate::cdp::Hub>> {
+        self.pause_hub.clone()
+    }
+
+    pub(crate) fn has_pause_hub(&self) -> bool {
+        self.pause_hub.is_some()
+    }
+
+    /// The `Cookie` header a request to `url` would carry.
+    pub(crate) fn net_cookie_header(&self, url: &str) -> Option<String> {
+        self.net.as_ref().and_then(|c| c.cookie_header(url))
+    }
+
+    pub(crate) fn net_fetch(&mut self, req: &crate::cdp::SubReq) -> Result<crate::cdp::Fetched, String> {
+        match self.net.as_mut() {
+            Some(ctx) => ctx.fetch(req),
+            None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
+        }
+    }
+
+    /// `history.pushState` and fragment changes: a new entry in the same document.
+    pub(crate) fn push_same_document_entry(&mut self, page_id: u64, url: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            let keep = p.history_index.saturating_add(1);
+            p.history.truncate(keep);
+            p.history_same.truncate(keep);
+            p.history_same.resize(p.history.len(), false);
+            p.history.push(url.to_string());
+            p.history_same.push(true);
+            p.history_index = p.history.len() - 1;
+            p.url = url.to_string();
+            p.origin = crate::syscall::url_to_origin(url);
+            p.sync_target();
+        }
+    }
+
+    /// Move the history cursor to `entry` without loading anything (the caller loads the document).
+    pub(crate) fn set_history_cursor(&mut self, page_id: u64, entry: usize) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            if entry < p.history.len() {
+                p.history_index = entry;
+            }
+        }
+    }
+
+    /// Traverse to `entry` if every step to it stays in one document; returns the URLs before and after.
+    pub(crate) fn traverse_same_document(&mut self, page_id: u64, entry: usize) -> Option<(String, String)> {
+        let p = self.pages.get_mut(&page_id)?;
+        if entry >= p.history.len() || entry == p.history_index {
+            return None;
+        }
+        p.history_same.resize(p.history.len(), false);
+        let (lo, hi) = if entry < p.history_index { (entry + 1, p.history_index) } else { (p.history_index + 1, entry) };
+        if !(lo..=hi).all(|i| p.history_same[i]) {
+            return None;
+        }
+        let old = p.url.clone();
+        p.history_index = entry;
+        p.url = p.history[entry].clone();
+        p.origin = crate::syscall::url_to_origin(&p.url);
+        p.sync_target();
+        Some((old, p.url.clone()))
+    }
+
+    pub(crate) fn history_position(&self, page_id: u64) -> (usize, usize) {
+        self.pages.get(&page_id).map_or((0, 1), |p| (p.history_index, p.history.len().max(1)))
+    }
+
+    pub(crate) fn history_len(&self, page_id: u64) -> usize {
+        self.pages.get(&page_id).map_or(1, |p| p.history.len().max(1))
+    }
+
+    /// `history.replaceState` / `location.replace` within the document: the current entry now names `url`.
+    pub(crate) fn replace_history_entry(&mut self, page_id: u64, url: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            let at = p.history_index.min(p.history.len().saturating_sub(1));
+            if p.history.is_empty() {
+                p.history.push(url.to_string());
+            } else {
+                p.history[at] = url.to_string();
+            }
+            p.url = url.to_string();
+            p.origin = crate::syscall::url_to_origin(url);
+            p.sync_target();
+        }
+    }
+
+    /// A page script asked to load `url`; the CDP server performs it once the script's call returns.
+    pub(crate) fn request_navigation(&mut self, page_id: u64, url: &str, replace: bool) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::Url(url.to_string(), replace));
+            p.notes.push(PageNote::RequestedNavigation(url.to_string(), "scriptInitiated"));
+        }
+    }
+
+    pub(crate) fn request_download(&mut self, page_id: u64, url: &str, name: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::Download(url.to_string(), name.to_string()));
+        }
+    }
+
+    /// Record something for the CDP server to announce.
+    pub(crate) fn note(&mut self, page_id: u64, n: PageNote) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.notes.push(n);
+        }
+    }
+
+    pub(crate) fn take_notes(&mut self, page_id: u64) -> Vec<PageNote> {
+        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.notes)).unwrap_or_default()
+    }
+
+    pub(crate) fn request_history_navigation(&mut self, page_id: u64, delta: i64) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::History(delta));
+        }
+    }
+
+    pub(crate) fn has_navigation_request(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| p.nav_request.is_some())
+    }
+
+    pub(crate) fn take_navigation_request(&mut self, page_id: u64) -> Option<NavRequest> {
+        self.pages.get_mut(&page_id)?.nav_request.take()
+    }
+
+    pub(crate) fn page_loading(&self, page_id: u64) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| p.loading)
+    }
+
+    /// Run the timers and events that have come due on `page_id` (what `evaluate_async` does after each script).
+    pub(crate) fn drain_page_runtime(&mut self, page_id: u64) -> Result<(), String> {
+        let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
+        drain_runtime(page)
+    }
+
+    pub(crate) fn evaluate_once(&mut self, page_id: u64, js: &str) -> Result<Value, String> {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         if let Some(outcome) = cdp_hooks::playwright_controller_call(page, js) {
             return outcome;
@@ -746,9 +1094,205 @@ impl Engine {
         self.syscalls.block_origin(origin);
     }
 
+    /// The items of page `page_id`'s `localStorage` (or `sessionStorage`), sorted by key.
+    pub fn storage_items(&self, page_id: u64, local: bool) -> Vec<(String, String)> {
+        let Some(p) = self.pages.get(&page_id) else { return Vec::new() };
+        let map = if local { &p.local_storage } else { &p.session_storage };
+        let mut items: Vec<(String, String)> = map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        items.sort();
+        items
+    }
+
+    /// Set (`Some`) or remove (`None`) one storage key; `None` with an empty key clears the area.
+    pub fn storage_set(&mut self, page_id: u64, local: bool, key: &str, value: Option<&str>) {
+        let Some(p) = self.pages.get_mut(&page_id) else { return };
+        let map = if local { &mut p.local_storage } else { &mut p.session_storage };
+        match value {
+            Some(v) => {
+                map.insert(key.to_string(), v.to_string());
+            }
+            None if key.is_empty() => map.clear(),
+            None => {
+                map.remove(key);
+            }
+        }
+        if local {
+            // `localStorage` is one area per origin: every page (tab, frame) of the origin sees the write
+            let origin = p.origin.clone();
+            let partition = p.partition.clone();
+            let area = p.local_storage.clone();
+            if !origin.is_empty() && origin != "null" {
+                for other in self.pages.values_mut().filter(|o| o.id != page_id && o.origin == origin && o.partition == partition) {
+                    other.local_storage = area.clone();
+                }
+                self.origin_storage.insert(ctx_storage_key(&partition, &origin), area);
+            }
+        }
+    }
+
+    /// Forget a page's navigation history except the current entry (`Page.resetNavigationHistory`).
+    pub fn reset_history(&mut self, page_id: u64) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            let cur = p.history.get(p.history_index).cloned().unwrap_or_else(|| p.url.clone());
+            p.history = vec![cur];
+            p.history_index = 0;
+        }
+    }
+
+    /// An `about:srcdoc` frame takes its embedder's origin, and with it the origin's `localStorage`.
+    pub fn inherit_origin(&mut self, child: u64, parent: u64) {
+        let Some((origin, storage, part)) = self.pages.get(&parent).map(|p| (p.origin.clone(), p.local_storage.clone(), p.partition.clone())) else { return };
+        if let Some(c) = self.pages.get_mut(&child) {
+            c.partition = part;
+            c.origin = origin;
+            c.local_storage = storage;
+        }
+    }
+
+    /// Put page `page_id` in browser context `partition` (before it loads anything).
+    pub fn set_partition(&mut self, page_id: u64, partition: &str) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.partition = if partition == "default" { String::new() } else { partition.to_string() };
+        }
+    }
+
+    /// The ids of every page of `origin` (frames included) other than `except`, ascending.
+    pub fn pages_of_origin(&self, origin: &str, except: u64) -> Vec<u64> {
+        let part = self.pages.get(&except).map(|p| p.partition.clone()).unwrap_or_default();
+        let mut ids: Vec<u64> = self.pages.iter().filter(|(k, p)| **k != except && p.origin == origin && p.partition == part).map(|(k, _)| *k).collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// The ids of the open pages, ascending.
+    pub fn page_ids(&self) -> Vec<u64> {
+        let mut ids: Vec<u64> = self.pages.iter().filter(|(_, p)| p.frame_parent.is_none()).map(|(k, _)| *k).collect();
+        ids.sort_unstable();
+        ids
+    }
+
     /// Close a page and reclaim its substrate.
     pub fn close_page(&mut self, page_id: u64) {
-        self.pages.remove(&page_id);
+        if let Some(p) = self.pages.remove(&page_id) {
+            for (_, child) in p.frame_slots {
+                self.close_page(child);
+            }
+        }
+        self.frame_requests.retain(|(c, ..)| *c != page_id);
+        self.inbox.retain(|(t, _)| *t != page_id);
+    }
+
+    // ───────────── frames ─────────────
+
+    /// The page's document is being replaced: the documents of its iframes go with it.
+    fn drop_frames(&mut self, page_id: u64) {
+        let slots = self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.frame_slots)).unwrap_or_default();
+        for (_, child) in slots {
+            self.close_page(child);
+        }
+        self.frame_requests.retain(|(_, parent, _)| *parent != page_id);
+    }
+
+    /// The `<iframe>`/`<frame>` elements of page `page_id`'s document, in tree order.
+    fn iframe_elements(&self, page_id: u64) -> Vec<usize> {
+        let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else { return Vec::new() };
+        let mut out = Vec::new();
+        fn walk(d: &Document, el: usize, out: &mut Vec<usize>) {
+            let Some(e) = d.elements.get(el) else { return };
+            if e.tag_name.eq_ignore_ascii_case("iframe") || e.tag_name.eq_ignore_ascii_case("frame") {
+                out.push(el);
+            }
+            for c in &e.node.children {
+                if let ChildRef::Element(k) = c {
+                    walk(d, *k, out);
+                }
+            }
+        }
+        if let Some(root) = doc.document_element {
+            walk(doc, root, &mut out);
+        }
+        out
+    }
+
+    /// Bring the child pages of `page_id` in line with its document's `<iframe>`s: a page for each new iframe (queued to
+    /// be loaded), none for iframes that left the document. Returns `(iframe element, child page)` in tree order.
+    pub(crate) fn sync_frames(&mut self, page_id: u64) -> Vec<(usize, u64)> {
+        if !self.pages.contains_key(&page_id) {
+            return Vec::new();
+        }
+        let order = self.iframe_elements(page_id);
+        let old = self.pages.get(&page_id).map(|p| p.frame_slots.clone()).unwrap_or_default();
+        // child frames keep the order they were created in (as `window.frames` does), whatever their place in the tree
+        let mut slots: Vec<(usize, u64)> = Vec::new();
+        for (el, child) in &old {
+            if order.contains(el) {
+                slots.push((*el, *child));
+            } else {
+                self.close_page(*child);
+            }
+        }
+        for el in order {
+            if slots.iter().any(|(e, _)| *e == el) {
+                continue;
+            } else {
+                let child = self.new_page("about:blank");
+                if let Some(c) = self.pages.get_mut(&child) {
+                    c.frame_parent = Some((page_id, el));
+                }
+                self.frame_requests.push((child, page_id, el));
+                slots.push((el, child));
+            }
+        }
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.frame_slots = slots.clone();
+        }
+        slots
+    }
+
+    /// The child pages of `page_id` as last synced.
+    pub(crate) fn frame_children(&self, page_id: u64) -> Vec<(usize, u64)> {
+        self.pages.get(&page_id).map(|p| p.frame_slots.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn frame_parent(&self, page_id: u64) -> Option<(u64, usize)> {
+        self.pages.get(&page_id)?.frame_parent
+    }
+
+    /// The page at the top of the chain of frames `page_id` is in.
+    pub(crate) fn frame_root(&self, page_id: u64) -> u64 {
+        let mut cur = page_id;
+        while let Some((p, _)) = self.frame_parent(cur) {
+            cur = p;
+        }
+        cur
+    }
+
+    /// `page_id` and every page below it, parents before children.
+    pub(crate) fn frame_subtree(&self, page_id: u64) -> Vec<u64> {
+        let mut out = vec![page_id];
+        let mut i = 0;
+        while i < out.len() {
+            let kids: Vec<u64> = self.frame_children(out[i]).into_iter().map(|(_, c)| c).collect();
+            out.extend(kids);
+            i += 1;
+        }
+        out
+    }
+
+    pub(crate) fn take_frame_requests(&mut self) -> Vec<(u64, u64, usize)> {
+        std::mem::take(&mut self.frame_requests)
+    }
+
+    pub(crate) fn idb_data(&mut self) -> &mut crate::cdp::IdbData {
+        &mut self.idb
+    }
+
+    pub(crate) fn queue_message(&mut self, target: u64, msg: crate::cdp::PendingMessage) {
+        self.inbox.push((target, msg));
+    }
+
+    pub(crate) fn take_messages(&mut self) -> Vec<(u64, crate::cdp::PendingMessage)> {
+        std::mem::take(&mut self.inbox)
     }
 
     /// Number of active pages.
@@ -796,6 +1340,7 @@ impl Engine {
             p.history_index = p.history.len().saturating_sub(1);
             p.url = url.to_string();
             p.origin = crate::syscall::url_to_origin(url);
+            p.sync_target();
         }
     }
 
@@ -859,6 +1404,7 @@ impl Engine {
             .clone();
         page.url = url.clone();
         page.origin = crate::syscall::url_to_origin(&url);
+        page.sync_target();
         page.history_index = entry_index;
         Ok(())
     }
@@ -904,10 +1450,12 @@ impl Engine {
     /// `set_page_html` calls sees the full stack. Forward history past the new entry is
     /// truncated (matches a real browser's behaviour on a fresh navigation).
     pub fn set_page_html(&mut self, page_id: u64, html: &str, url: &str) -> Result<(), String> {
+        self.drop_frames(page_id);
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
-        let doc = build_dom_tree(html, url);
+        page.sync_target();
+        let doc = crate::headless::build_document(html, url);
         page.document = Some(doc);
         page_push_history(page, url);
         Ok(())
@@ -922,6 +1470,7 @@ impl Engine {
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         page.url = url.to_string();
         page.origin = crate::syscall::url_to_origin(url);
+        page.sync_target();
         Ok(())
     }
 
@@ -1171,6 +1720,35 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
             ))
         }
         "document.cookie" => return Ok(Value::Str(cookie_string(&page.cookies))),
+        // What clients poll to know a page is ready, and the other document state a script reads.
+        "document.readyState" => {
+            return Ok(Value::Str(
+                if page.loading {
+                    "loading"
+                } else if page.document.is_some() {
+                    "complete"
+                } else {
+                    "uninitialized"
+                }
+                .to_string(),
+            ))
+        }
+        "document.visibilityState" => return Ok(Value::Str("visible".to_string())),
+        "document.hidden" => return Ok(Value::Bool(false)),
+        "document.URL" | "document.documentURI" | "document.baseURI" => {
+            return Ok(Value::Str(page.url.clone()))
+        }
+        "document.referrer" => return Ok(Value::Str(String::new())),
+        "document.contentType" => return Ok(Value::Str("text/html".to_string())),
+        "document.compatMode" => return Ok(Value::Str("CSS1Compat".to_string())),
+        "document.domain" => {
+            return Ok(Value::Str(
+                page.url
+                    .split_once("://")
+                    .map(|(_, r)| r.split(['/', '?', '#', ':']).next().unwrap_or("").to_string())
+                    .unwrap_or_default(),
+            ))
+        }
         "document.characterSet" | "document.charset" => {
             return Ok(Value::Str(
                 page.document
@@ -1418,7 +1996,7 @@ fn dom_set_field(page: &mut Page, path: &str, value: &str) -> Option<Value> {
 /// substrate intentionally has no stringly DOM shortcut: fragments are parsed
 /// into the same `Document` graph used by navigation, then cloned under the
 /// target node so subsequent selector extraction sees the post-click state.
-fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) {
+pub(crate) fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) {
     let parsed = build_dom_tree(html, base_url);
     if let Some(target) = doc.elements.get_mut(parent) {
         target.node.children.clear();
@@ -1435,7 +2013,66 @@ fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base_url: &str)
     }
 }
 
-fn clone_fragment_element(
+/// Append the nodes `html` parses to under `parent`, text included; returns how many children `parent` had before.
+pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) -> usize {
+    let wrapped = format!("<div id=\"__wf_frag\">{html}</div>");
+    let parsed = build_dom_tree(&wrapped, base_url);
+    let before = doc.elements.get(parent).map_or(0, |e| e.node.children.len());
+    let Some(root) = parsed.elements.iter().position(|e| e.attr("id") == Some("__wf_frag")) else {
+        return before;
+    };
+    for k in parsed.elements[root].node.children.clone() {
+        match k {
+            ChildRef::Element(c) => {
+                clone_fragment_element(doc, &parsed, c, parent);
+            }
+            ChildRef::Text(t) => {
+                if let Some(n) = parsed.nodes.get(t) {
+                    let text = format!("{}{}{}", n.ws_lead, n.node_value, n.ws_trail);
+                    let idx = doc.create_text_node(&text);
+                    doc.append_text_child(parent, idx);
+                }
+            }
+        }
+    }
+    before
+}
+
+/// Replace element `idx` with the elements `html` parses to, in place (`DOM.setOuterHTML`). `false` when `idx` has no parent.
+pub(crate) fn replace_with_html(doc: &mut Document, idx: usize, html: &str, base_url: &str) -> bool {
+    let Some(parent) = doc.elements.get(idx).and_then(|e| e.node.parent) else {
+        return false;
+    };
+    let parsed = build_dom_tree(html, base_url);
+    let roots: Vec<usize> = parsed
+        .elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| e.node.parent.is_none().then_some(i))
+        .collect();
+    let before = doc.elements[parent].node.children.len();
+    for root in roots {
+        clone_fragment_element(doc, &parsed, root, parent);
+    }
+    let kids = &mut doc.elements[parent].node.children;
+    let fresh = kids.split_off(before);
+    match kids.iter().position(|c| *c == crate::dom::ChildRef::Element(idx)) {
+        Some(pos) => {
+            kids.remove(pos);
+            for (n, c) in fresh.into_iter().enumerate() {
+                kids.insert(pos + n, c);
+            }
+        }
+        None => kids.extend(fresh),
+    }
+    if let Some(e) = doc.elements.get_mut(idx) {
+        e.node.parent = None;
+        e.node.connected = false;
+    }
+    true
+}
+
+pub(crate) fn clone_fragment_element(
     dst: &mut Document,
     src: &Document,
     src_idx: usize,
@@ -1456,7 +2093,7 @@ fn clone_fragment_element(
             }
             ChildRef::Text(text_idx) => {
                 if let Some(text) = src.nodes.get(text_idx) {
-                    let idx = dst.create_text_node(&text.node_value);
+                    let idx = dst.create_text_node(&format!("{}{}{}", text.ws_lead, text.node_value, text.ws_trail));
                     dst.append_text_child(new_idx, idx);
                 }
             }
@@ -1772,6 +2409,8 @@ fn page_push_history(page: &mut Page, url: &str) {
     page.history.truncate(keep);
     page.history.push(url.to_string());
     page.history_index = page.history.len().saturating_sub(1);
+    page.history_same.truncate(keep);
+    page.history_same.resize(page.history.len(), false);
 }
 
 fn page_replace_history(page: &mut Page, url: &str) {
@@ -1795,6 +2434,7 @@ fn history_delta(page: &mut Page, delta: isize) {
     if let Some(url) = page.history.get(next).cloned() {
         page.url = url;
         page.origin = crate::syscall::url_to_origin(&page.url);
+        page.sync_target();
     }
 }
 
@@ -1872,6 +2512,7 @@ fn storage_dispatch(page: &mut Page, path: &str, args: &[&str]) -> Option<Value>
 fn navigate_to(page: &mut Page, url: &str, replace: bool) {
     page.url = resolve_page_url(&page.url, url);
     page.origin = crate::syscall::url_to_origin(&page.url);
+    page.sync_target();
     let current = page.url.clone();
     if replace {
         page_replace_history(page, &current);
@@ -2298,7 +2939,9 @@ fn run_page_event(page: &mut Page, ev: PageEvent) -> Result<(), String> {
     if page.hooks.scripts_disabled() {
         return Ok(());
     }
-    run_inline_event(page, &ev.target, &ev.event)?;
+    if !page.defer {
+        run_inline_event(page, &ev.target, &ev.event)?;
+    }
     if let Some(rotor) = page
         .event_rotors
         .get(&event_key(&ev.target, &ev.event))
@@ -2768,13 +3411,49 @@ fn walk_to_anchor_href(doc: &crate::dom::Document, el_idx: usize) -> Option<Stri
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// A single page/tab. One substrate (System) + the parsed DOM tree.
+impl Page {
+    /// `:target`: the document's fragment is whatever the page's URL says.
+    fn sync_target(&mut self) {
+        let frag = self.url.split_once('#').map(|(_, f)| f.to_string());
+        if let Some(d) = self.document.as_mut() {
+            d.target = frag;
+        }
+    }
+}
+
 struct Page {
     id: u64,
     url: String,
     origin: String,
+    /// The page whose `<iframe>` this page is the document of, and that iframe element.
+    frame_parent: Option<(u64, usize)>,
+    /// The `<iframe>`s of this page's document and the child pages that hold their documents.
+    frame_slots: Vec<(usize, u64)>,
+    /// Inline scripts of the document being installed are running: `document.readyState` is "loading".
+    loading: bool,
     system: System,
     document: Option<Document>,
     /// Cache of lifted JS → Term (B Map: script hash → Term)
+    /// Per history entry: created by `history.pushState` / a fragment change, so the same document as the entry before.
+    history_same: Vec<bool>,
+    nav_request: Option<NavRequest>,
+    notes: Vec<PageNote>,
+    /// The browser context the page lives in: `localStorage` is shared by origin only within one.
+    partition: String,
+    /// The CDP server's interpreter runs this page's inline `on<event>` attributes.
+    defer: bool,
+    last_dispatch_allowed: bool,
+    /// The page's persistent script world (see `cdp::pw::world`).
+    world: Option<crate::cdp::WorldBox>,
+    /// Scripts of the loaded document the CDP server will run in its interpreter.
+    pending_scripts: Vec<String>,
+    /// External scripts whose requests the client's `Fetch` patterns hold: announced once the document is installed.
+    held_scripts: Vec<String>,
+    /// The `Content-Security-Policy` of the loaded document, and what it refused.
+    csp: Vec<crate::csp::Policy>,
+    csp_violations: Vec<crate::csp::Violation>,
+    /// `Page.setBypassCSP`: policies are not enforced.
+    bypass_csp: bool,
     js_cache: hashtrinity::Table<u64, Term>,
     /// Last spectral fold stats
     cone_stats: Option<crate::fold::ConeSpectrum>,
@@ -2837,6 +3516,33 @@ struct PropertyDescriptor {
     writable: bool,
 }
 
+/// The key of one origin's `localStorage` in one browser context (the default context's keys are the bare origins).
+fn ctx_storage_key(partition: &str, origin: &str) -> String {
+    if partition.is_empty() { origin.to_string() } else { format!("{partition}\u{1}{origin}") }
+}
+
+/// A navigation a page script asked for.
+#[derive(Clone, Debug)]
+pub(crate) enum NavRequest {
+    Url(String, bool),
+    History(i64),
+    /// A link with a `download` attribute was activated: the URL and the suggested name.
+    Download(String, String),
+}
+
+/// Something a page did that the CDP server announces as a `Page.*` event.
+#[derive(Clone, Debug)]
+pub(crate) enum PageNote {
+    /// `Page.navigatedWithinDocument`: the URL and `fragment`/`historyApi`.
+    WithinDocument(String, &'static str),
+    /// `Page.frameRequestedNavigation`: the URL and the reason.
+    RequestedNavigation(String, &'static str),
+    /// `Page.windowOpen`: the URL and the window name.
+    WindowOpen(String, String),
+    /// `Page.fileChooserOpened`: the input element and whether it takes several files.
+    FileChooser(usize, bool),
+}
+
 struct PageEvent {
     target: String,
     event: String,
@@ -2858,6 +3564,64 @@ pub fn document_scripts(html: &str) -> Vec<String> {
 }
 
 fn extract_scripts(html: &str) -> Vec<String> {
+    extract_scripts_gated(html, &mut |_, _, _| true)
+}
+
+/// The value of attribute `name` in the text of a start tag (`script nonce="x"`).
+fn tag_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(p) = lower[from..].find(name) {
+        let at = from + p;
+        let before_ok = at == 0 || lower.as_bytes()[at - 1].is_ascii_whitespace();
+        let rest = tag[at + name.len()..].trim_start();
+        if before_ok && rest.starts_with('=') {
+            let v = rest[1..].trim_start();
+            return Some(match v.chars().next() {
+                Some(q @ ('"' | '\'')) => v[1..].split(q).next().unwrap_or("").to_string(),
+                _ => v.split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or("").to_string(),
+            });
+        }
+        from = at + name.len();
+    }
+    None
+}
+
+/// [`extract_scripts`] where `allow(kind, nonce)` decides, for each inline `<script>` body and event handler attribute,
+/// whether it is kept (a Content-Security-Policy may refuse it).
+/// A script of a document, in document order: the body of an inline `<script>` (or an event handler), or the `src` of
+/// a classic external `<script>`.
+enum ScriptItem {
+    Inline(String),
+    External(String, Option<String>),
+}
+
+/// Whether a `<script type>` is a classic script (no `type`, or a JavaScript MIME type).
+fn classic_script_type(ty: Option<&str>) -> bool {
+    match ty.map(|t| t.trim().to_ascii_lowercase()) {
+        None => true,
+        Some(t) => {
+            t.is_empty()
+                || matches!(
+                    t.as_str(),
+                    "text/javascript" | "application/javascript" | "text/ecmascript" | "application/ecmascript" | "text/jscript" | "text/livescript"
+                )
+        }
+    }
+}
+
+/// Inline script bodies of a document, as [`scan_scripts_gated`] keeps them, without external scripts.
+fn extract_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool) -> Vec<String> {
+    scan_scripts_gated(html, allow)
+        .into_iter()
+        .filter_map(|item| match item {
+            ScriptItem::Inline(text) => Some(text),
+            ScriptItem::External(..) => None,
+        })
+        .collect()
+}
+
+fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool) -> Vec<ScriptItem> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();
     let n = b.len();
@@ -2876,14 +3640,35 @@ fn extract_scripts(html: &str) -> Vec<String> {
             let tag = &b[i + 1..j];
             i = j + 1;
 
-            // Check for <script> tags
             let lower = tag.to_ascii_lowercase();
+            // a template's content is inert: its scripts never run
+            if lower.starts_with(b"template") && lower.get(8).is_none_or(|c| c.is_ascii_whitespace() || *c == b'/') {
+                let rest = html[i..].to_ascii_lowercase();
+                if let Some(end) = rest.find("</template") {
+                    i += end;
+                }
+                continue;
+            }
+            // Check for <script> tags
             if lower.starts_with(b"script") && !lower.starts_with(b"/script") {
                 // Find closing </script>
                 if let Some(end) = find_close_tag(html, i, "script") {
+                    let tag_text = String::from_utf8_lossy(tag);
                     let content = &html[i..end].trim();
-                    if !content.is_empty() {
-                        scripts.push(content.to_string());
+                    let nonce = tag_attr(&tag_text, "nonce");
+                    match tag_attr(&tag_text, "src").filter(|src| !src.trim().is_empty()) {
+                        // a `src` script's own body is ignored, as in a browser
+                        Some(src) => {
+                            let nomodule = tag_text.to_ascii_lowercase().contains("nomodule");
+                            if classic_script_type(tag_attr(&tag_text, "type").as_deref()) && !nomodule {
+                                scripts.push(ScriptItem::External(src.trim().to_string(), nonce.clone()));
+                            }
+                        }
+                        None => {
+                            if !content.is_empty() && allow(crate::csp::Kind::Element, nonce.as_deref(), content) {
+                                scripts.push(ScriptItem::Inline(content.to_string()));
+                            }
+                        }
                     }
                     i = end;
                 }
@@ -2901,8 +3686,8 @@ fn extract_scripts(html: &str) -> Vec<String> {
                                 let handler =
                                     std::str::from_utf8(&after_eq[val_start..val_start + val_end])
                                         .unwrap_or("");
-                                if !handler.is_empty() {
-                                    scripts.push(handler.to_string());
+                                if !handler.is_empty() && allow(crate::csp::Kind::Attribute, None, handler) {
+                                    scripts.push(ScriptItem::Inline(handler.to_string()));
                                 }
                             }
                         }
@@ -3017,6 +3802,8 @@ struct NavigationFetch {
     stealth: crate::stealth::StealthConfig,
     bot_identity: Option<crate::identity::BotIdentityConfig>,
     cookie: Option<String>,
+    /// Where the last redirect landed, written by `fetch` for the navigation that built this.
+    landed: std::sync::Arc<std::sync::Mutex<Option<String>>>,
 }
 
 impl crate::fetch::FetchBackend for NavigationFetch {
@@ -3037,7 +3824,7 @@ impl crate::fetch::FetchBackend for NavigationFetch {
                 .clone()
                 .unwrap_or_else(|| concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string());
             let extra = options.extra_headers.clone().unwrap_or_default();
-            let (body, status, headers) = crate::headless::fetch_bytes_with_options(
+            let (body, status, headers, landed) = crate::headless::fetch_bytes_traced(
                 url,
                 &ua,
                 None,
@@ -3048,6 +3835,9 @@ impl crate::fetch::FetchBackend for NavigationFetch {
                 &extra,
             )
             .await?;
+            if let Ok(mut slot) = self.landed.lock() {
+                *slot = landed;
+            }
             Ok(crate::fetch::FetchResponse {
                 status,
                 headers,

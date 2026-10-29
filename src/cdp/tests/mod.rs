@@ -23,11 +23,11 @@ async fn cdp_capture_screenshot_errors_cleanly_with_no_document() {
     let engine = Arc::new(Mutex::new(eng));
     let mut session = Session::new(engine, event_tx);
     session.target_id = Some(id.to_string());
+    // A new page shows an empty document, so it can be captured (Chrome's blank page can); only a page with no
+    // document at all, which no navigation or new_page leaves behind, would fail.
     let r = dispatch(&mut session, "Page.captureScreenshot", json!({})).await;
-    assert!(r.is_err());
-    let (code, msg) = r.unwrap_err();
-    assert_eq!(code, -32000);
-    assert_eq!(msg, "no document");
+    let v = r.expect("a blank page is capturable");
+    assert!(v["data"].as_str().is_some_and(|d| !d.is_empty()));
 }
 
 #[tokio::test]
@@ -209,10 +209,10 @@ async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
         .as_u64()
         .unwrap();
     for sel in [
-        "a:hover",    // dynamic pseudo-class
+        "a:made-up",  // a pseudo-class that does not exist
         "::before",   // pseudo-element
-        "div:has(p)", // relational pseudo-class
-        "a:is(b)",    // functional pseudo-class
+        "div:has(",   // unterminated functional pseudo-class
+        "a:not()",    // empty argument
         "[x",         // unterminated attribute selector
         "> p",        // leading combinator
         "",           // empty
@@ -617,21 +617,9 @@ async fn cdp_negative_control_click_history_push_wired_to_engine() {
 }
 
 #[tokio::test]
-async fn cdp_negative_control_history_replay_wired_to_truncate() {
-    // Falsifiable control: removing `truncate_history_at` from
-    // `page_navigate_to_history_entry` would make this RED. The test sets up a
-    // 4-entry stack (about:blank + A + B + C), then asks the CDP handler to
-    // replay entry 1. With the truncate call, the forward entries (B, C) are
-    // dropped, leaving exactly 2 entries. Without the truncate, the local
-    // `goto_history_entry_local` fallback leaves the full 4-entry stack behind
-    // (the navigation to entry 1 is a no-op fetch that the test cannot resolve
-    // on the wire, so the fetch path falls through without pushing anything new,
-    // and the truncate that would have removed the forward entries is gone).
-    //
-    // Mutation run (2026-10-07): commenting out the single line
-    //     `engine.truncate_history_at(id, entry_id);` in `page_navigate_to_history_entry`
-    // turns this test RED (`assertion failed: entries.len() == 2, got 4`).
-    // Restoring the line returns it to GREEN.
+async fn history_traversal_keeps_the_forward_entries() {
+    // A 4-entry stack (about:blank + A + B + C); replaying entry 1 moves the cursor and, as in a browser, keeps B and C
+    // so the page can still go forward.
     let (event_tx, _event_rx) = mpsc::unbounded_channel();
     let mut eng = Engine::new();
     let id = eng.new_page("about:blank");
@@ -644,9 +632,8 @@ async fn cdp_negative_control_history_replay_wired_to_truncate() {
     let engine = Arc::new(Mutex::new(eng));
     let mut session = Session::new(engine.clone(), event_tx);
     session.target_id = Some(id.to_string());
-    // Replay entry 1 (https://a.test/) — the truncate must drop the forward
-    // entries (B, C). Without the truncate, the post-replay length is 4
-    // (about:blank, A, B, C); with it, the length is 2 (about:blank, A).
+    // Replay entry 1 (https://a.test/). A traversal moves the cursor and keeps the forward entries (B, C): going
+    // back does not forget where forward leads.
     let r = dispatch(
         &mut session,
         "Page.navigateToHistoryEntry",
@@ -659,8 +646,8 @@ async fn cdp_negative_control_history_replay_wired_to_truncate() {
     assert_eq!(current, 1, "cursor must move to the replayed entry");
     assert_eq!(
         entries.len(),
-        2,
-        "truncate must drop the forward entries on replay: {entries:?}"
+        4,
+        "forward entries survive a traversal: {entries:?}"
     );
     assert_eq!(entries[0], "about:blank");
     assert_eq!(entries[1], "https://a.test/");
@@ -711,16 +698,9 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
                     let engine = engine_for_loop.clone();
                     let navigation_gate = nav_for_loop.clone();
                     tokio::spawn(async move {
-                        if let Ok(ws) = accept_async(stream).await {
-                            let (tx, rx) = ws.split();
+                        if let Some(hub) = hub::start(stream).await {
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
-                            message_loop(
-                                tx,
-                                rx,
-                                Session::with_gate(engine, event_tx, navigation_gate),
-                                event_rx,
-                            )
-                            .await;
+                            message_loop(hub, Session::with_gate(engine, event_tx, navigation_gate), event_rx).await;
                         }
                     });
                 }
@@ -1653,3 +1633,4 @@ async fn cdp_print_to_pdf_refuses_wrong_types_and_unbounded_lengths() {
 
 #[path = "held_domains.rs"]
 mod held_domains;
+mod extras;

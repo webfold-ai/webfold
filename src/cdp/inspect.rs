@@ -150,6 +150,13 @@ fn ax_json(session: &mut Session, page: u64, n: &AxNode) -> Value {
     if let Some(el) = n.el_idx {
         let backend = session.nodes.id_for(page, NodeRef::Element(el));
         o.insert("backendDOMNodeId".into(), json!(backend));
+    } else if let Some(t) = n.id.strip_prefix("ax:t").and_then(|t| t.parse::<usize>().ok()) {
+        let backend = session.nodes.id_for(page, NodeRef::Text(t));
+        o.insert("backendDOMNodeId".into(), json!(backend));
+    } else if n.id == ROOT_ID {
+        // the RootWebArea stands for the document node
+        let backend = session.nodes.id_for(page, NodeRef::Document);
+        o.insert("backendDOMNodeId".into(), json!(backend));
     }
     o.insert("frameId".into(), json!(page.to_string()));
     Value::Object(o)
@@ -177,8 +184,38 @@ pub(super) fn accessibility_enable(session: &mut Session, enable: bool) -> R {
 }
 
 pub(super) async fn ax_get_full_tree(session: &mut Session, params: &Value) -> R {
-    let page = target_id(session)?;
-    let tree = ax_tree_of(session, page).await?;
+    let mut page = target_id(session)?;
+    // a child frame is a page of its own
+    if let Some(frame) = params["frameId"].as_str().and_then(|f| f.parse::<u64>().ok()) {
+        if session.engine.lock().await.frame_subtree(page).contains(&frame) {
+            page = frame;
+        } else {
+            return Err(bad("Frame with the given id was not found."));
+        }
+    }
+    let snap = snapshot(session, page).await?;
+    let tree = crate::a11y::ax_tree(&snap.doc, &snap.sheet);
+    let iframes: std::collections::HashSet<usize> = snap
+        .doc
+        .elements
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.tag_name.eq_ignore_ascii_case("iframe"))
+        .map(|(i, _)| i)
+        .collect();
+    // Chrome leaves out what is not rendered (`<head>`, `display: none`) and everything below it
+    let tree: Vec<AxNode> = {
+        let mut dropped: std::collections::HashSet<String> = std::collections::HashSet::new();
+        tree.into_iter()
+            .filter(|n| {
+                let gone = n.parent_id.as_ref().is_some_and(|p| dropped.contains(p)) || n.ignored_reasons.contains(&"notRendered");
+                if gone {
+                    dropped.insert(n.id.clone());
+                }
+                !gone
+            })
+            .collect()
+    };
     let depth_of: HashMap<&str, usize> = {
         let by_id: HashMap<&str, &AxNode> = tree.iter().map(|n| (n.id.as_str(), n)).collect();
         tree.iter()
@@ -202,7 +239,13 @@ pub(super) async fn ax_get_full_tree(session: &mut Session, params: &Value) -> R
         .filter(|n| {
             max.is_none_or(|d| depth_of.get(n.id.as_str()).copied().unwrap_or(0) as i64 <= d)
         })
-        .map(|n| ax_json(session, page, n))
+        .map(|n| {
+            let mut j = ax_json(session, page, n);
+            if n.el_idx.is_some_and(|i| iframes.contains(&i)) && !n.ignored {
+                j["role"]["value"] = json!("Iframe");
+            }
+            j
+        })
         .collect();
     Ok(json!({"nodes": nodes}))
 }
@@ -340,6 +383,36 @@ fn pseudo_text(p: &PseudoClass) -> String {
         P::Not(l) => format!(":not({})", list_text(l)),
         P::Is(l) => format!(":is({})", list_text(l)),
         P::Where(l) => format!(":where({})", list_text(l)),
+        P::Has(l) => format!(
+            ":has({})",
+            l.iter()
+                .map(|(c, s)| {
+                    let lead = match c {
+                        Combinator::Child => "> ",
+                        Combinator::NextSibling => "+ ",
+                        Combinator::SubsequentSibling => "~ ",
+                        Combinator::Descendant => "",
+                    };
+                    format!("{lead}{}", selector_text(s))
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        P::NthChildOf(n, l, last) => format!(
+            ":nth-{}child({} of {})",
+            if *last { "last-" } else { "" },
+            nth_text(n.a, n.b),
+            list_text(l)
+        ),
+        P::Scope => ":scope".into(),
+        P::Target => ":target".into(),
+        P::Defined => ":defined".into(),
+        P::ReadOnly => ":read-only".into(),
+        P::ReadWrite => ":read-write".into(),
+        P::PlaceholderShown => ":placeholder-shown".into(),
+        P::Default => ":default".into(),
+        P::Indeterminate => ":indeterminate".into(),
+        P::Never => ":target".into(),
     }
 }
 
@@ -466,11 +539,11 @@ pub(super) async fn css_get_computed_style(session: &mut Session, params: &Value
     let snap = snapshot(session, page).await?;
     let states = live_states(session, page, &snap.doc, idx).await;
     let cs = computed_style_with_state(&snap.doc, &snap.sheet, idx, states);
-    let list: Vec<Value> = cs
+    let list: Vec<Value> = crate::css::initial::complete(&cs)
         .iter()
         .map(|(k, v)| json!({"name": k, "value": v}))
         .collect();
-    Ok(json!({"computedStyle": list}))
+    Ok(json!({"computedStyle": list, "extraFields": {"isAppearanceBase": false}}))
 }
 
 pub(super) async fn css_get_matched_styles(session: &mut Session, params: &Value) -> R {
@@ -740,10 +813,11 @@ pub(super) async fn dom_snapshot_capture(session: &mut Session, params: &Value) 
                 // not; `visibility:hidden` ones do (they occupy space), as in Chrome.
                 if let Some(r) = v.rect(*i) {
                     if generates_box(doc, *i) {
-                        let cs = styles.style(*i);
+                        // computed values (colors as `rgb(r, g, b)`, initial values filled in), as Chrome reports them
+                        let full = crate::css::initial::complete(&styles.style(*i));
                         let vals: Vec<usize> = wanted
                             .iter()
-                            .map(|p| strings.at(cs.get(p).unwrap_or("")))
+                            .map(|p| strings.at(full.iter().find(|(k, _)| k.as_str() == p.as_str()).map_or("", |(_, v)| v.as_str())))
                             .collect();
                         l_node.push(n);
                         l_styles.push(json!(vals));

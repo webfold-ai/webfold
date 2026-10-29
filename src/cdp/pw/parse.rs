@@ -4,7 +4,22 @@ use super::lex::{tokenize, Tok, Token};
 use super::value::*;
 use std::rc::Rc;
 
+thread_local! {
+    /// The tag statements are positioned with (see [`Stmt::At`]); `0` means they are not.
+    static TAG: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Parse with statements carrying their `(tag, line)`.
+pub(super) fn with_tag<T>(tag: u32, f: impl FnOnce() -> T) -> T {
+    let before = TAG.with(|t| t.replace(tag));
+    let out = f();
+    TAG.with(|t| t.set(before));
+    out
+}
+
 pub(super) struct Parser {
+    /// Character offsets at which each line starts; empty unless statements are positioned.
+    line_starts: Vec<usize>,
     toks: Vec<Token>,
     /// The source characters the tokens' offsets index into.
     src: Vec<char>,
@@ -62,9 +77,16 @@ const ASSIGN_OPS: &[&str] = &[
 
 impl Parser {
     fn new(src: &str) -> P<Self> {
+        let chars: Vec<char> = src.chars().collect();
+        let line_starts = if TAG.with(|t| t.get()) != 0 {
+            std::iter::once(0).chain(chars.iter().enumerate().filter(|(_, c)| **c == '\n').map(|(i, _)| i + 1)).collect()
+        } else {
+            Vec::new()
+        };
         Ok(Parser {
+            line_starts,
             toks: tokenize(src)?,
-            src: src.chars().collect(),
+            src: chars,
             pos: 0,
             depth: 0,
         })
@@ -130,11 +152,21 @@ impl Parser {
         }
     }
 
+    /// A few characters of source around the cursor, for error messages.
+    fn ctx(&self) -> String {
+        let at = self.toks[self.pos.min(self.toks.len() - 1)].start;
+        let from = at.saturating_sub(40);
+        let to = (at + 40).min(self.src.len());
+        let before: String = self.src[from..at].iter().collect();
+        let after: String = self.src[at..to].iter().collect();
+        format!(" near `{}⟨here⟩{}`", before.replace('\n', " "), after.replace('\n', " "))
+    }
+
     fn expect(&mut self, p: &str) -> P<()> {
         if self.eat(p) {
             Ok(())
         } else {
-            Err(format!("expected `{p}`, found {:?}", self.peek()))
+            Err(format!("expected `{p}`, found {:?}{}", self.peek(), self.ctx()))
         }
     }
 
@@ -161,7 +193,7 @@ impl Parser {
         if self.eat(";") || self.is("}") || self.at_eof() || self.nl_before() {
             Ok(())
         } else {
-            Err(format!("expected `;`, found {:?}", self.peek()))
+            Err(format!("expected `;`, found {:?}{}", self.peek(), self.ctx()))
         }
     }
 
@@ -198,9 +230,17 @@ impl Parser {
 
     fn statement(&mut self) -> P<Stmt> {
         self.enter()?;
+        let start = self.toks.get(self.pos).map_or(0, |t| t.start);
         let r = self.statement_inner();
         self.leave();
-        r
+        let tag = TAG.with(|t| t.get());
+        match r {
+            Ok(s) if tag != 0 && !matches!(s, Stmt::Block(_) | Stmt::Empty) => {
+                let line = self.line_starts.partition_point(|&l| l <= start).saturating_sub(1) as u32;
+                Ok(Stmt::At(tag, line, Box::new(s)))
+            }
+            r => r,
+        }
     }
 
     fn statement_inner(&mut self) -> P<Stmt> {
@@ -213,12 +253,27 @@ impl Parser {
         let Tok::Ident(kw) = self.peek().clone() else {
             return self.expr_statement();
         };
+        // `label: statement`
+        if matches!(self.peek_at(1), Tok::Punct(":"))
+            && !matches!(kw.as_str(), "default" | "case" | "true" | "false" | "null" | "this" | "undefined")
+        {
+            self.pos += 2;
+            let inner = self.statement()?;
+            return Ok(Stmt::Labeled(Rc::from(kw.as_str()), Box::new(inner)));
+        }
         match kw.as_str() {
             "var" | "let" | "const" if !matches!(self.peek_at(1), Tok::Punct("=" | "." | "(")) => {
                 self.pos += 1;
                 let d = self.var_decls()?;
                 self.semicolon()?;
-                Ok(Stmt::Var(d))
+                Ok(Stmt::Var(d, kw == "var"))
+            }
+            "class" => {
+                let def = self.class_def()?;
+                match &def.name {
+                    Some(n) => Ok(Stmt::ClassDecl(n.clone(), def)),
+                    None => Err("class declaration needs a name".into()),
+                }
             }
             "function" => {
                 let f = self.function(false)?;
@@ -278,21 +333,28 @@ impl Parser {
                 self.semicolon()?;
                 Ok(Stmt::Return(v))
             }
-            "break" => {
+            "break" | "continue" => {
                 self.pos += 1;
+                let label = match self.peek().clone() {
+                    Tok::Ident(l) if !self.nl_before() && !matches!(l.as_str(), "case" | "default") => {
+                        self.pos += 1;
+                        Some(Rc::from(l.as_str()))
+                    }
+                    _ => None,
+                };
                 self.semicolon()?;
-                Ok(Stmt::Break)
-            }
-            "continue" => {
-                self.pos += 1;
-                self.semicolon()?;
-                Ok(Stmt::Continue)
+                Ok(if kw == "break" { Stmt::Break(label) } else { Stmt::Continue(label) })
             }
             "throw" => {
                 self.pos += 1;
                 let e = self.expression()?;
                 self.semicolon()?;
                 Ok(Stmt::Throw(e))
+            }
+            "debugger" => {
+                self.pos += 1;
+                self.semicolon()?;
+                Ok(Stmt::Debugger)
             }
             "try" => self.try_statement(),
             "switch" => self.switch_statement(),
@@ -308,10 +370,12 @@ impl Parser {
 
     fn for_statement(&mut self) -> P<Stmt> {
         self.pos += 1;
+        let is_await = self.eat_kw("await");
         self.expect("(")?;
         let mut init: Option<Box<Stmt>> = None;
         if !self.is(";") {
             if self.is_kw("var") || self.is_kw("let") || self.is_kw("const") {
+                let is_var = self.is_kw("var");
                 self.pos += 1;
                 let pat = self.pattern()?;
                 if self.is_kw("of") || self.is_kw("in") {
@@ -321,6 +385,7 @@ impl Parser {
                     self.expect(")")?;
                     let body = Box::new(self.statement()?);
                     return Ok(Stmt::ForOf {
+                        is_await,
                         pat,
                         iter,
                         body,
@@ -336,8 +401,22 @@ impl Parser {
                 if self.eat(",") {
                     decls.extend(self.var_decls()?);
                 }
-                init = Some(Box::new(Stmt::Var(decls)));
+                init = Some(Box::new(Stmt::Var(decls, is_var)));
             } else {
+                // `for (x in obj)` / `for (a.b of list)`: an assignment target, not a declaration
+                let save = self.pos;
+                if let Ok(lhs) = self.call_member() {
+                    if self.is_kw("in") || self.is_kw("of") {
+                        let is_in = self.is_kw("in");
+                        self.pos += 1;
+                        let iter = self.expression()?;
+                        self.expect(")")?;
+                        let body = Box::new(self.statement()?);
+                        let pat = expr_to_pat(lhs)?;
+                        return Ok(Stmt::ForOf { is_await, pat, iter, body, is_in });
+                    }
+                }
+                self.pos = save;
                 init = Some(Box::new(Stmt::Expr(self.expression()?)));
             }
         }
@@ -557,6 +636,8 @@ impl Parser {
             body,
             arrow: false,
             generator,
+            is_async,
+            no_ctor: false,
             source,
         }))
     }
@@ -597,6 +678,7 @@ impl Parser {
         } else {
             Body::Expr(self.assignment()?)
         };
+        let is_async = matches!(&self.toks[first].tok, Tok::Ident(k) if k == "async");
         let source = self.source_from(first);
         Ok(Expr::Func(Rc::new(FuncDef {
             name: None,
@@ -605,6 +687,8 @@ impl Parser {
             body,
             arrow: true,
             generator: false,
+            is_async,
+            no_ctor: true,
             source,
         })))
     }
@@ -821,7 +905,8 @@ impl Parser {
         let mut e = if self.is_kw("new") {
             self.pos += 1;
             if self.eat(".") {
-                return Err("new.target is not supported".into());
+                self.ident()?;
+                return Ok(Expr::NewTarget);
             }
             let mut callee = self.primary()?;
             loop {
@@ -908,10 +993,24 @@ impl Parser {
                     args,
                     optional: false,
                 };
-            } else if let Tok::Template(strs, exprs) = self.peek().clone() {
-                // tagged templates are not supported
-                let _ = (strs, exprs);
-                return Err("tagged template literals are not supported".into());
+            } else if let Tok::Template(strs, exprs, raws) = self.peek().clone() {
+                self.pos += 1;
+                let mut parsed = Vec::new();
+                for src in exprs {
+                    let mut p = Parser::new(&src)?;
+                    p.depth = self.depth;
+                    let x = p.expression()?;
+                    if !p.at_eof() {
+                        return Err("bad template expression".into());
+                    }
+                    parsed.push(x);
+                }
+                e = Expr::TaggedTemplate {
+                    tag: Box::new(e),
+                    cooked: strs.into_iter().map(Rc::from).collect(),
+                    raw: raws.into_iter().map(Rc::from).collect(),
+                    exprs: parsed,
+                };
             } else {
                 return Ok(e);
             }
@@ -939,7 +1038,7 @@ impl Parser {
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
             Tok::Str(s) => Ok(Expr::Str(s.into())),
-            Tok::Template(s, e) => self.template(s, e),
+            Tok::Template(s, e, _) => self.template(s, e),
             Tok::Regex(b, f) => Ok(Expr::Regex(b.into(), f.into())),
             Tok::Punct("(") => {
                 let e = self.expression()?;
@@ -978,11 +1077,65 @@ impl Parser {
                     Ok(Expr::Func(self.function(false)?))
                 }
                 "async" if self.is_kw("function") => Ok(Expr::Func(self.function(true)?)),
-                "class" => Err("classes are not supported".into()),
+                "class" => {
+                    self.pos -= 1;
+                    Ok(Expr::Class(self.class_def()?))
+                }
+                "super" => {
+                    if self.is("(") {
+                        let args = self.args()?;
+                        Ok(Expr::SuperCall(args))
+                    } else if self.eat(".") {
+                        let n = self.ident()?;
+                        Ok(Expr::SuperMember { prop: Box::new(Expr::Str(n)), computed: false })
+                    } else if self.eat("[") {
+                        let p = self.expression()?;
+                        self.expect("]")?;
+                        Ok(Expr::SuperMember { prop: Box::new(p), computed: true })
+                    } else {
+                        Err("`super` keyword unexpected here".into())
+                    }
+                }
                 _ => Ok(Expr::Ident(id.into())),
             },
             other => Err(format!("unexpected token {other:?}")),
         }
+    }
+
+    /// A method's parameter list and body, as a function definition. `first` is the token the method's source starts at
+    /// (its name or modifier); the source kept is `function <params and body>` so the method can be re-parsed alone.
+    fn method_def(&mut self, first: usize, is_async: bool, generator: bool, no_ctor: bool) -> P<Rc<FuncDef>> {
+        let (params, rest) = self.params()?;
+        let body = Body::Block(self.block()?);
+        let text = self.source_from(first);
+        let prefix = match (is_async, generator) {
+            (true, true) => "async function* ",
+            (true, false) => "async function ",
+            (false, true) => "function* ",
+            (false, false) => "function ",
+        };
+        // the source from the key on, minus the key itself, would not parse alone: keep params and body
+        let body_src = match text.find('(') {
+            Some(at) => text[at..].to_string(),
+            None => text.to_string(),
+        };
+        Ok(Rc::new(FuncDef {
+            name: None,
+            params,
+            rest,
+            body,
+            arrow: false,
+            generator,
+            is_async,
+            no_ctor,
+            source: format!("{prefix}{body_src}").into(),
+        }))
+    }
+
+    /// Is the identifier at the cursor a modifier (`get`, `set`, `static`, `async`) rather than a member's name? It is a
+    /// name when what follows ends the member or starts its parameters or value.
+    fn is_modifier(&self, kw: &str) -> bool {
+        self.is_kw(kw) && !matches!(self.peek_at(1), Tok::Punct("," | ":" | "}" | "(" | "=" | ";"))
     }
 
     fn object_literal(&mut self) -> P<Expr> {
@@ -991,40 +1144,36 @@ impl Parser {
             if self.eat("...") {
                 props.push(PropDef::Spread(self.assignment()?));
             } else {
-                // getters/setters and method shorthand
-                if (self.is_kw("get") || self.is_kw("set") || self.is_kw("async"))
-                    && !matches!(self.peek_at(1), Tok::Punct("," | ":" | "}" | "("))
-                {
-                    return Err("accessor properties are not supported".into());
+                let first = self.pos;
+                let mut is_async = false;
+                let mut accessor: Option<&str> = None;
+                if self.is_modifier("async") && !self.toks[self.pos + 1].nl_before {
+                    self.pos += 1;
+                    is_async = true;
+                } else if self.is_modifier("get") {
+                    self.pos += 1;
+                    accessor = Some("get");
+                } else if self.is_modifier("set") {
+                    self.pos += 1;
+                    accessor = Some("set");
                 }
+                let generator = self.eat("*");
                 let shorthand = match (self.peek().clone(), self.peek_at(1)) {
-                    (Tok::Ident(n), Tok::Punct("," | "}")) => Some(n),
+                    (Tok::Ident(n), Tok::Punct("," | "}" | "=")) => Some(n),
                     _ => None,
                 };
                 let key = self.prop_key()?;
-                if self.eat(":") {
+                if let Some(kind) = accessor {
+                    let def = self.method_def(first, false, false, true)?;
+                    let (get, set) = if kind == "get" { (Some(def), None) } else { (None, Some(def)) };
+                    props.push(PropDef::Accessor { key, get, set });
+                } else if self.eat(":") {
                     props.push(PropDef::KeyValue(key, self.assignment()?));
                 } else if self.is("(") {
-                    // a method's source is its parameter list and body, as a function expression
-                    let first = self.pos;
-                    let (params, rest) = self.params()?;
-                    let body = Body::Block(self.block()?);
-                    let source: Rc<str> = format!("function {}", self.source_from(first)).into();
-                    // methods do not bind their own name inside the body
-                    let name = None;
-                    props.push(PropDef::KeyValue(
-                        key,
-                        Expr::Func(Rc::new(FuncDef {
-                            name,
-                            params,
-                            rest,
-                            body,
-                            arrow: false,
-                            generator: false,
-                            source,
-                        })),
-                    ));
+                    let def = self.method_def(first, is_async, generator, true)?;
+                    props.push(PropDef::KeyValue(key, Expr::Func(def)));
                 } else if let Some(n) = shorthand {
+                    // `{ a = 1 }` (a destructuring default) is read by the pattern parser, not here
                     props.push(PropDef::KeyValue(key, Expr::Ident(n.into())));
                 } else {
                     return Err("bad object literal".into());
@@ -1036,6 +1185,82 @@ impl Parser {
         }
         self.expect("}")?;
         Ok(Expr::Object(props))
+    }
+
+    /// `class Name extends Parent { members }` — the cursor is on `class`.
+    fn class_def(&mut self) -> P<Rc<ClassDef>> {
+        self.pos += 1;
+        let name = match self.peek().clone() {
+            Tok::Ident(n) if n != "extends" => {
+                self.pos += 1;
+                Some(Rc::from(n.as_str()))
+            }
+            _ => None,
+        };
+        let parent = if self.eat_kw("extends") { Some(self.call_member()?) } else { None };
+        self.expect("{")?;
+        let mut ctor = None;
+        let mut members = Vec::new();
+        while !self.is("}") {
+            if self.eat(";") {
+                continue;
+            }
+            let first = self.pos;
+            let mut is_static = false;
+            if self.is_modifier("static") {
+                self.pos += 1;
+                is_static = true;
+                if self.is("{") {
+                    let body = self.block()?;
+                    members.push(ClassMember {
+                        key: PropKey::Name(Rc::from("")),
+                        is_static: true,
+                        kind: MemberKind::StaticBlock(body),
+                    });
+                    continue;
+                }
+            }
+            let member_first = self.pos;
+            let mut is_async = false;
+            let mut accessor: Option<&str> = None;
+            if self.is_modifier("async") && !self.toks[self.pos + 1].nl_before {
+                self.pos += 1;
+                is_async = true;
+            } else if self.is_modifier("get") {
+                self.pos += 1;
+                accessor = Some("get");
+            } else if self.is_modifier("set") {
+                self.pos += 1;
+                accessor = Some("set");
+            }
+            let generator = self.eat("*");
+            let key = self.prop_key()?;
+            let _ = first;
+            if self.is("(") {
+                let is_ctor = !is_static && matches!(&key, PropKey::Name(n) if &**n == "constructor");
+                let def = self.method_def(member_first, is_async, generator, !is_ctor)?;
+                if is_ctor {
+                    ctor = Some(def);
+                    continue;
+                }
+                members.push(ClassMember {
+                    key,
+                    is_static,
+                    kind: match accessor {
+                        Some("get") => MemberKind::Getter(def),
+                        Some(_) => MemberKind::Setter(def),
+                        None => MemberKind::Method(def),
+                    },
+                });
+            } else {
+                // a field: `name = value;`
+                let init = if self.eat("=") { Some(self.assignment()?) } else { None };
+                self.semicolon()?;
+                members.push(ClassMember { key, is_static, kind: MemberKind::Field(init) });
+            }
+        }
+        self.expect("}")?;
+        Ok(Rc::new(ClassDef { name, parent, ctor, members }))
     }
 }
 

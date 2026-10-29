@@ -4,17 +4,71 @@
 use super::*;
 use crate::html_extract::algebra;
 
-pub(super) async fn dispatch(
+pub(in crate::cdp) async fn dispatch(
     session: &mut Session,
     method: &str,
     params: Value,
 ) -> Result<Value, (i64, String)> {
+    let page = target_id(session).ok();
+    if let Some(id) = page {
+        pw::glue::net_begin(session, id).await;
+    }
+    if matches!(method, "Runtime.callFunctionOn" | "Runtime.evaluate") {
+        session.current_call = Some((method.to_string(), params.clone()));
+    }
+    // a command that names a frame's context or object runs in the frame's page
+    let routed = match method {
+        "Runtime.evaluate" | "Runtime.callFunctionOn" | "Runtime.getProperties" | "Runtime.releaseObject" | "Runtime.awaitPromise" | "DOM.resolveNode" => {
+            match frames::page_for_params(session, &params).await {
+                Some(p) if Some(p.to_string()) != session.target_id => session.target_id.replace(p.to_string()).map(Some),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let page = if routed.is_some() { target_id(session).ok() } else { page };
+    let mut out = dispatch_inner(session, method, params).await;
+    if let Some(saved) = routed {
+        session.target_id = saved;
+    }
+    for url in std::mem::take(&mut session.pending_opens) {
+        let current = session.target_id.clone();
+        let _ = target::target_create(session, json!({"url": url})).await;
+        session.target_id = current;
+    }
+    if let Some(id) = page {
+        pw::glue::net_end(session, id).await;
+    }
+    // A result with no exception carries no `exceptionDetails` at all, as in Chrome; a null there reads as a throw.
+    if let Ok(v) = out.as_mut() {
+        if let Some(o) = v.as_object_mut() {
+            if o.get("exceptionDetails").is_some_and(Value::is_null) {
+                o.remove("exceptionDetails");
+            }
+        }
+    }
+    out
+}
+
+async fn dispatch_inner(
+    session: &mut Session,
+    method: &str,
+    params: Value,
+) -> Result<Value, (i64, String)> {
+    // Timers and microtasks that came due while the client was away run before its next call looks at the page.
+    if !method.starts_with("Target.") && !method.starts_with("Browser.") && method != "Page.navigate" {
+        if let Ok(id) = target_id(session) {
+            pw::glue::run_deferred(session, id).await;
+        }
+    }
     match method {
         "webfold.getCapabilities" => Ok(caps::capability_report()),
         "webfold.getEmulation" => emulation_state(session),
-        "webfold.getHandleStats" => pw::glue::handle_stats(session),
-        "Runtime.releaseObject" => pw::glue::release_object(session, &params),
-        "Runtime.releaseObjectGroup" => pw::glue::release_object_group(session, &params),
+        #[cfg(feature = "secrets")]
+        "webfold.login" => login::webfold_login(session, &params).await,
+        "webfold.getHandleStats" => pw::glue::handle_stats(session).await,
+        "Runtime.releaseObject" => pw::glue::release_object(session, &params).await,
+        "Runtime.releaseObjectGroup" => pw::glue::release_object_group(session, &params).await,
         "webfold.auditAccessibility" => webfold_audit_accessibility(session, &params).await,
 
         // Accessibility, CSS, DOMSnapshot (inspect.rs)
@@ -61,7 +115,7 @@ pub(super) async fn dispatch(
         "Target.detachFromTarget" => target_detach(session, &params),
         "Target.activateTarget" => target_activate(session, &params).await,
         "Target.setAutoAttach" => set_auto_attach(session, &params).await,
-        "Target.getTargets" => target_get_targets(session).await,
+        "Target.getTargets" => target_get_targets(session, &params).await,
         "Target.getTargetInfo" => target_get_info(session, &params).await,
         "Target.createBrowserContext" => create_browser_context(session, &params),
         "Target.getBrowserContexts" => get_browser_contexts(session),
@@ -105,6 +159,15 @@ pub(super) async fn dispatch(
         "Performance.enable" => domains::performance_domain(session, true),
         "Performance.disable" => domains::performance_domain(session, false),
         "Performance.getMetrics" => domains::performance_get_metrics(session).await,
+        "ServiceWorker.enable" => extras::sw_enable(session).await,
+        "ServiceWorker.deliverPushMessage" => extras::sw_deliver_push(session, &params).await,
+        "ServiceWorker.dispatchSyncEvent" => extras::sw_dispatch_sync(session, &params, false).await,
+        "ServiceWorker.dispatchPeriodicSyncEvent" => extras::sw_dispatch_sync(session, &params, true).await,
+        "ServiceWorker.unregister" => extras::sw_unregister(session, &params).await,
+        "ServiceWorker.stopWorker" => extras::sw_stop(session, &params, false).await,
+        "ServiceWorker.stopAllWorkers" => extras::sw_stop(session, &params, true).await,
+        "Network.setBypassServiceWorker" => extras::network_set_bypass_service_worker(session, &params).await,
+        "Page.setBypassCSP" => extras::page_set_bypass_csp(session, &params).await,
         "Audits.enable" => domains::audits_domain(session, true),
         "Audits.disable" => domains::audits_domain(session, false),
         "Emulation.setFocusEmulationEnabled" => {
@@ -121,10 +184,8 @@ pub(super) async fn dispatch(
         | "Overlay.enable"
         | "IO.enable"
         | "Input.enable"
-        | "Debugger.enable"
         | "Profiler.enable"
         | "Tracing.enable"
-        | "ServiceWorker.enable"
         | "Storage.enable"
         | "IndexedDB.enable"
         | "CacheStorage.enable"
@@ -145,7 +206,7 @@ pub(super) async fn dispatch(
         "Page.removeScriptToEvaluateOnNewDocument" => page_remove_script(session, &params).await,
         "Page.setDocumentContent" => page_set_document_content(session, &params).await,
         "Page.bringToFront" => page_bring_to_front(session).await,
-        "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params),
+        "Page.handleJavaScriptDialog" => page_handle_dialog(session, &params).await,
         "Page.setInterceptFileChooserDialog" => page_set_intercept_file_chooser(session, &params),
         "Runtime.addBinding" => runtime_add_binding(session, &params).await,
         "Runtime.removeBinding" => runtime_remove_binding(session, &params).await,
@@ -172,7 +233,7 @@ pub(super) async fn dispatch(
         "DOM.getAttributes" => dom_get_attributes(session, &params).await,
         "DOM.focus" => dom_focus(session, &params).await,
         "DOM.setFileInputFiles" => dom_set_file_input_files(session, &params).await,
-        "DOM.getFrameOwner" => dom_get_frame_owner(session, &params),
+        "DOM.getFrameOwner" => dom_get_frame_owner(session, &params).await,
         "DOM.getNodeForLocation" => dom_get_node_for_location(session, &params).await,
         "DOM.performSearch" => dom_perform_search(session, &params).await,
         "DOM.getSearchResults" => dom_get_search_results(session, &params),
@@ -190,18 +251,36 @@ pub(super) async fn dispatch(
         "Network.setBlockedURLs" => network_set_blocked_urls(session, &params),
         "Network.emulateNetworkConditions" => network_emulate_conditions(session, &params),
         "Network.getResponseBody" => network_get_response_body(session, &params),
+        "Network.getRequestPostData" => network_get_request_post_data(session, &params),
+        "Network.loadNetworkResource" => extras::network_load_network_resource(session, &params).await,
+        "IO.read" => extras::io_read(session, &params),
+        "IO.close" => extras::io_close(session, &params),
+        "IO.resolveBlob" => extras::io_resolve_blob(session, &params).await,
+        "Autofill.trigger" | "Autofill.setAddresses" | "Autofill.enable" | "Autofill.disable" => Ok(empty()),
         "Network.getCookies" => network_get_cookies(session, &params).await,
         "Network.getAllCookies" | "Storage.getCookies" => network_get_all_cookies(session, &params),
-        "Network.setCookie" => network_set_cookie(session, &params),
-        "Network.setCookies" | "Storage.setCookies" => network_set_cookies(session, &params),
-        "Network.deleteCookies" => network_delete_cookies(session, &params),
-        "Network.clearBrowserCookies" | "Storage.clearCookies" => {
-            network_clear_cookies(session, &params)
+        "Network.setCookie" | "Network.setCookies" | "Storage.setCookies" | "Network.deleteCookies" | "Network.clearBrowserCookies" | "Storage.clearCookies" => {
+            let r = match method {
+                "Network.setCookie" => network_set_cookie(session, &params),
+                "Network.setCookies" | "Storage.setCookies" => network_set_cookies(session, &params),
+                "Network.deleteCookies" => network_delete_cookies(session, &params),
+                _ => network_clear_cookies(session, &params),
+            };
+            // `document.cookie` of every open page reads the jar as it is now
+            let ids: Vec<u64> = session.pages.keys().copied().collect();
+            for id in ids {
+                pw::glue::cookies_to_page(session, id).await;
+            }
+            r
         }
         "Fetch.enable" => fetch_enable(session, &params),
         "Fetch.disable" => fetch_disable(session),
         "Fetch.continueRequest" => fetch_continue_request(session, &params).await,
         "Fetch.fulfillRequest" => fetch_fulfill_request(session, &params).await,
+        "Fetch.continueResponse" => fetch_continue_response(session, &params).await,
+        "Fetch.continueWithAuth" => fetch_continue_with_auth(session, &params).await,
+        "Fetch.getResponseBody" => fetch_get_response_body(session, &params).await,
+        "Fetch.takeResponseBodyAsStream" => fetch_take_response_body_as_stream(session, &params).await,
         "Fetch.failRequest" => fetch_fail_request(session, &params).await,
 
         // `Input.dispatchMouseEvent` — translates Playwright's mouse-event stream into webfold's
@@ -210,6 +289,61 @@ pub(super) async fn dispatch(
         "Input.dispatchKeyEvent" => input_dispatch_key_event(session, &params).await,
         "Input.insertText" => input_insert_text(session, &params).await,
         "Input.dispatchTouchEvent" => input_dispatch_touch_event(session, &params).await,
+
+        // Methods completing the surface DevTools-style clients and the Lexbench/Kernel suites call (`extras.rs`).
+        "DOM.setAttributeValue" => extras::dom_set_attribute_value(session, &params).await,
+        "DOM.removeAttribute" => extras::dom_remove_attribute(session, &params).await,
+        "DOM.setAttributesAsText" => extras::dom_set_attributes_as_text(session, &params).await,
+        "DOM.setNodeValue" => extras::dom_set_node_value(session, &params).await,
+        "DOM.removeNode" => extras::dom_remove_node(session, &params).await,
+        "DOM.moveTo" => extras::dom_move_to(session, &params).await,
+        "DOM.setNodeName" => extras::dom_set_node_name(session, &params).await,
+        "DOM.setOuterHTML" => extras::dom_set_outer_html(session, &params).await,
+        "DOM.requestNode" => extras::dom_request_node(session, &params).await,
+        "Runtime.awaitPromise" => extras::runtime_await_promise(session, &params).await,
+        "Runtime.compileScript" => extras::runtime_compile_script(session, &params).await,
+        "Runtime.runScript" => extras::runtime_run_script(session, &params).await,
+        "Runtime.globalLexicalScopeNames" => extras::runtime_global_lexical_scope_names(session).await,
+        "Runtime.queryObjects" => extras::runtime_query_objects(session, &params).await,
+        "Runtime.disable" => {
+            domains::set_page_domain(session, "Runtime", false);
+            Ok(empty())
+        }
+        "Page.searchInResource" => extras::page_search_in_resource(session, &params).await,
+        "Page.resetNavigationHistory" => extras::page_reset_navigation_history(session).await,
+        "Page.close" => extras::page_close(session).await,
+        "Page.getAppManifest" => extras::page_get_app_manifest(session).await,
+        "Browser.getBrowserCommandLine" => extras::browser_get_command_line(),
+        "Browser.setPermission" => extras::browser_set_permission(session, &params).await,
+        "Schema.getDomains" => extras::schema_get_domains(),
+        "Target.attachToBrowserTarget" => extras::target_attach_to_browser_target(session),
+        "Input.synthesizeScrollGesture" => extras::input_synthesize_scroll_gesture(session, &params).await,
+        "DOMStorage.getDOMStorageItems" => extras::dom_storage_get_items(session, &params).await,
+        "DOMStorage.setDOMStorageItem" => extras::dom_storage_set_item(session, &params).await,
+        "DOMStorage.removeDOMStorageItem" => extras::dom_storage_remove_item(session, &params).await,
+        "DOMStorage.clear" => extras::dom_storage_clear(session, &params).await,
+        "Profiler.startPreciseCoverage" => extras::profiler_start_precise_coverage(),
+        "Profiler.takePreciseCoverage" => extras::profiler_take_precise_coverage(),
+        "Profiler.getBestEffortCoverage" => extras::profiler_best_effort_coverage(),
+        "Profiler.start" => extras::profiler_start(session).await,
+        "Profiler.stop" => extras::profiler_stop(session).await,
+        "Tracing.start" => extras::tracing_start(session, &params),
+        "Tracing.end" => extras::tracing_end(session),
+        "Debugger.enable" => debugger::enable(session).await,
+        "Debugger.disable" => debugger::disable(session).await,
+        "Debugger.pause" => debugger::pause(session).await,
+        "Debugger.resume" | "Debugger.stepOver" | "Debugger.stepInto" | "Debugger.stepOut" | "Debugger.continueToLocation" => debugger::not_paused(),
+        "Debugger.getScriptSource" => debugger::get_script_source(session, &params),
+        "Debugger.searchInContent" => debugger::search_in_content(session, &params),
+        "Debugger.getPossibleBreakpoints" => debugger::get_possible_breakpoints(session, &params),
+        "Debugger.setBreakpoint" => debugger::set_breakpoint(session, &params).await,
+        "Debugger.removeBreakpoint" => debugger::remove_breakpoint(session, &params).await,
+        "Debugger.setBreakpointsActive" => debugger::set_breakpoints_active(session, &params).await,
+        "Debugger.setSkipAllPauses" => debugger::set_skip_all_pauses(session, &params).await,
+        "Debugger.setPauseOnExceptions" => debugger::set_pause_on_exceptions(session, &params),
+        "Debugger.setBreakpointByUrl" => debugger::set_breakpoint_by_url(session, &params).await,
+        "Debugger.setInstrumentationBreakpoint" => extras::debugger_set_instrumentation_breakpoint(&params),
+        "DOMDebugger.getEventListeners" => extras::dom_debugger_get_event_listeners(session, &params).await,
 
         // Named, acknowledged no-ops (see `caps::NOOP`): the request is accepted and nothing
         // happens. Anything not listed anywhere answers -32601 instead of silently succeeding.
@@ -221,9 +355,9 @@ pub(super) async fn dispatch(
 pub(super) fn browser_version() -> Value {
     json!({
         "protocolVersion": "1.3",
-        "product": "Chrome/145.0.0.0",
-        "revision": "@webfold",
-        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+        "product": "Chrome/150.0.7871.49",
+        "revision": "@7ab03afd1c9903523ed81ffbb459a307bcb8a0bf",
+        "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
         "jsVersion": "14.0"
     })
 }
