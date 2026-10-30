@@ -717,9 +717,14 @@ fn main() {
         }
         "pdf" => {
             let src = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold pdf <file.pdf> [--chunk n]");
+                eprintln!("usage: webfold pdf <file.pdf> [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
                 std::process::exit(2)
             });
+            for (flag, var) in [("--ocr-lang", "WEBFOLD_OCR_LANG"), ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"), ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"), ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS")] {
+                if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)) {
+                    std::env::set_var(var, v);
+                }
+            }
             let md = pdf_to_markdown(src).unwrap_or_else(|e| {
                 eprintln!(
                     "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
