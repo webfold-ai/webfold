@@ -1,0 +1,14 @@
+<!doctype html><html><head><title>Open Data Portal</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+ {"@type":"WebSite","@id":"https://data.example.org/#website","url":"https://data.example.org/","name":"Example Open Data"},
+ {"@type":"Organization","@id":"https://data.example.org/#org","name":"Example Agency"},
+ {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home"}]},
+ {"@type":"DataCatalog","@id":"https://data.example.org/#catalog","name":"Example Catalog","dataset":[
+    {"@type":"Dataset","name":"Road Safety","url":"https://data.example.org/dataset/road-safety","description":"Crashes.","distribution":{"@id":"https://data.example.org/dataset/road-safety#csv"}}]},
+ {"@type":["Dataset","CreativeWork"],"@id":"https://data.example.org/dataset/schools","name":"School Locations","url":"https://data.example.org/dataset/schools","license":{"@id":"https://data.example.org/#lic"},"distribution":[{"@id":"https://data.example.org/dataset/schools#geojson"}],"creator":{"@id":"https://data.example.org/#org"}},
+ {"@id":"https://data.example.org/dataset/schools#geojson","@type":"DataDownload","contentUrl":"https://data.example.org/files/schools.geojson","encodingFormat":"application/geo+json","contentSize":"3 MB"},
+ {"@id":"https://data.example.org/dataset/road-safety#csv","@type":"DataDownload","contentUrl":"https://data.example.org/files/crashes.csv","encodingFormat":"text/csv","contentSize":"unknown"},
+ {"@id":"https://data.example.org/#lic","@type":"CreativeWork","name":"Open Government Licence v3.0","url":"https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"}
+]}
+</script></head><body></body></html>

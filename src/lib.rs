@@ -160,6 +160,8 @@ pub mod ssl_chain; // TLS certificate chain inspection (real verify via rustls, 
 pub mod streaming_crawl;
 
 #[cfg(feature = "native")]
+pub mod dataset; // schema.org/Dataset harvesting, the harvested-record archive, dataset_search (docs/DATASETS.md)
+#[cfg(feature = "native")]
 pub mod au_l0; // AU-L0 open-data core connectors (CKAN/ABR/ASIC) — see au_l0/mod.rs
 pub mod au_l2; // AU-L2 universities + research harvest (seed + OAI-PMH + rights) — see au_l2/mod.rs
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers

@@ -101,6 +101,9 @@ cargo build --release
 ./target/release/webfold osint ip 1.1.1.1
 ./target/release/webfold folder-search . "rotate wal segment" -n 5
 WEBFOLD_EMBED_BASE_URL=http://127.0.0.1:8082/v1 ./target/release/webfold folder-search . "how are logs rotated" --semantic
+./target/release/webfold dataset-url "sea level rise"          # Google Dataset Search URL to open yourself (no API)
+./target/release/webfold dataset-extract saved-page.html --url https://example.org/d/1   # schema.org Dataset records
+# MCP dataset_crawl / dataset_search / dataset_show: docs/DATASETS.md
 ```
 
 Native `--render` connects to a Chromium you run, over CDP (`WEBFOLD_BROWSER_CDP_URL`

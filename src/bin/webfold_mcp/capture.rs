@@ -26,7 +26,7 @@ use super::{
 /// Root the capture tool writes into: `$WEBFOLD_ARCHIVE_DIR` if set, else
 /// `<work_dir>/archive`. Every capture lands under this root; a caller-supplied
 /// path is NEVER honoured.
-fn archive_dir() -> std::path::PathBuf {
+pub(crate) fn archive_dir() -> std::path::PathBuf {
     match std::env::var("WEBFOLD_ARCHIVE_DIR") {
         Ok(dir) if !dir.trim().is_empty() => std::path::PathBuf::from(dir),
         _ => std::path::PathBuf::from(work_dir("archive")),
@@ -58,7 +58,7 @@ pub(crate) fn capture_tool(args: &Value) -> Result<String, String> {
 /// The production fetcher: a real request through the native backend, bounded
 /// by `timeout_seconds`. Split from [`capture_to_warc`] so the handler logic is
 /// testable with a fixture fetch and zero network.
-fn fetch_live(
+pub(crate) fn fetch_live(
     timeout: u64,
 ) -> impl FnOnce(&str, &FetchOptions) -> Result<webfold::fetch::FetchResponse, String> {
     move |url: &str, opts: &FetchOptions| {
@@ -121,10 +121,10 @@ fn archive_file_path(
 /// subdirectory (`isPartOf` in the warcinfo record); the rest are the same
 /// layered-policy fields the CLI's `--tlp` / `--retention-days` set.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct CaptureOptions<'a> {
-    collection: Option<&'a str>,
-    tlp: Option<String>,
-    retention_days: Option<u32>,
+pub(crate) struct CaptureOptions<'a> {
+    pub(crate) collection: Option<&'a str>,
+    pub(crate) tlp: Option<String>,
+    pub(crate) retention_days: Option<u32>,
 }
 
 /// Fetch one URL through `fetch` and write it as a WARC under `root`.
@@ -134,7 +134,7 @@ struct CaptureOptions<'a> {
 /// `payload_digest`, `content_sha`. These exact field names are what a
 /// citation later points at (record id + byte range + digests), so they are
 /// part of this tool's contract, not incidental output.
-fn capture_to_warc<F>(
+pub(crate) fn capture_to_warc<F>(
     root: &std::path::Path,
     url: &str,
     options: &CaptureOptions<'_>,

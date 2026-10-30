@@ -14,6 +14,8 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 mod acquisition_cli;
 #[path = "cli/ask.rs"]
 mod cli_ask;
+#[path = "cli/dataset.rs"]
+mod cli_dataset;
 #[path = "cli/document.rs"]
 mod cli_document;
 #[path = "cli/epub_walk.rs"]
@@ -110,6 +112,10 @@ WARC & batch:
               Fetch one URL through the native backend into WARC + .cdx.
               Tor is not available in this binary; its retained adapter
               is an unverified opt-in in the separate integrations package.
+  dataset-url <query>
+              Print the Google Dataset Search URL for a person to open (no API; not fetched).
+  dataset-extract <file.html> [--url <page-url>]
+              schema.org/Dataset records of a saved page as JSON lines (docs/DATASETS.md).
 
 Reachability:
   verify <url>...                 Probe one URL. JSON-Lines on stdout (status,
@@ -941,6 +947,8 @@ fn main() {
             bench_batch(dir);
         }
         "capture" => capture_cmd(&args),
+        "dataset-url" => cli_dataset::dataset_url_cmd(&args),
+        "dataset-extract" => cli_dataset::dataset_extract_cmd(&args),
         "social" => social_cmd(&args),
         "folder-search" => {
             let (Some(dir), Some(query)) = (args.get(2), args.get(3)) else {
