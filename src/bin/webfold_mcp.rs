@@ -34,6 +34,8 @@ use webfold::social::Channel;
 mod capture;
 #[path = "webfold_mcp/dataset.rs"]
 mod dataset;
+#[path = "webfold_music.rs"]
+mod music_search;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_INLINE_BYTES: usize = 256 * 1024;
@@ -257,6 +259,18 @@ fn core_tools() -> Value {
                 "query": string_schema(),
                 "platform": { "type": "string", "default": "web" },
                 "timeout_seconds": int_schema(1, 300, 60)
+            }),
+            &["query"]
+        ),
+        tool(
+            "webfold_music_search",
+            "Find existing guitar tabs and sheet-music pages from Songsterr, IMSLP, MuseScore, and Ultimate Guitar. Returns source links, result metadata, and rights/access notes; does not bypass robots rules, download gated files, or republish scores.",
+            json!({
+                "query": string_schema(),
+                "kind": { "type": "string", "enum": ["any", "tab", "sheet"], "default": "any" },
+                "source": { "type": "string", "enum": ["all", "songsterr", "ultimate-guitar", "musescore", "imslp"], "default": "all" },
+                "limit": int_schema(1, 10, 5),
+                "timeout_seconds": int_schema(1, 30, 15)
             }),
             &["query"]
         ),
@@ -618,6 +632,13 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             ))
         }
         "webfold_search_json" => search_json(args),
+        "webfold_music_search" => music_search::search(
+            required(args, "query")?,
+            opt_str(args, "kind").unwrap_or("any"),
+            opt_str(args, "source").unwrap_or("all"),
+            opt_u64(args, "limit").unwrap_or(5) as usize,
+            opt_u64(args, "timeout_seconds").unwrap_or(15),
+        ),
         "webfold_serp_normalize" => serp_normalize(args),
         "webfold_workflow" => workflow_run(args),
         "webfold_index_search" => index_search(args),
