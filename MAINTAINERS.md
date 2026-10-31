@@ -2,7 +2,7 @@
 
 ## Current Ownership
 
-`webfold` is maintained by the twn/RnD fold-family maintainers.
+`webfold` is maintained by twn.systems & tasmanian.cloud .
 
 ## Governance & Working Agreement
 
