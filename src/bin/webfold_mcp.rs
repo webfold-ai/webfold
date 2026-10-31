@@ -32,6 +32,8 @@ use webfold::social::Channel;
 
 #[path = "webfold_mcp/capture.rs"]
 mod capture;
+#[path = "webfold_mcp/dataset.rs"]
+mod dataset;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_INLINE_BYTES: usize = 256 * 1024;
@@ -438,6 +440,36 @@ caller cannot supply an arbitrary filesystem path.",
             &["url"]
         ),
         tool(
+            "dataset_search",
+            "Search for datasets. Queries webfold's own archive of schema.org/Dataset records harvested from captured publisher pages and, when the corpusforge CLI is on PATH, its live providers (huggingface, kaggle, nvidia-ngc, nvidia-hf, pirateface). Returns catalog schema v1 records; if corpusforge is absent only archive results are returned and the response says so. Google Dataset Search has no API and is not queried: use `webfold dataset-url QUERY` to get its URL for a person to open.",
+            json!({
+                "query": string_schema(),
+                "sources": { "type": "array", "items": { "type": "string", "enum": ["huggingface", "kaggle", "nvidia-ngc", "nvidia-hf", "pirateface", "schema-org"] }, "description": "Omit for all. schema-org is webfold's archive; the rest are corpusforge providers." },
+                "limit": int_schema(1, 100, 10)
+            }),
+            &["query"]
+        ),
+        tool(
+            "dataset_show",
+            "Return one archived dataset record by id (e.g. so:doi:10.5281/zenodo.1) or landing-page url. With verify=true, re-reads the WARC record named by discovered_via, checks its digests and re-runs the extractor to confirm the record is reproducible from the archive.",
+            json!({ "id": string_schema(), "verify": { "type": "boolean", "default": false } }),
+            &["id"]
+        ),
+        tool(
+            "dataset_crawl",
+            "Capture publisher pages into the WARC archive and harvest their schema.org/Dataset markup (JSON-LD and microdata). Honours robots.txt, waits at least 1s between requests to one host (default 2s), and is capped at max_pages (default 5, at most 50) and depth (default 0 = only the given pages, at most 2; links followed are same-host HTML only). Give `urls` and/or a `sitemap`; see docs/DATASETS.md for known dataset-publishing sites.",
+            json!({
+                "urls": { "type": "array", "items": { "type": "string" } },
+                "sitemap": string_schema(),
+                "max_pages": int_schema(1, 50, 5),
+                "depth": int_schema(0, 2, 0),
+                "per_host_delay_ms": int_schema(1000, 600_000, 2000),
+                "collection": string_schema(),
+                "timeout_seconds": int_schema(1, 600, 60)
+            }),
+            &[]
+        ),
+        tool(
             "webfold_batch",
             "Run Webfold batch extraction over an HTML directory.",
             json!({
@@ -681,6 +713,9 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             Ok(pack_json("webfold_warc_dump", &out))
         }
         "webfold_capture" => capture::capture_tool(args),
+        "dataset_search" => dataset::search_tool(args),
+        "dataset_show" => dataset::show_tool(args),
+        "dataset_crawl" => dataset::crawl_tool(args),
         "webfold_batch" => {
             let dir = required(args, "dir")?;
             let timeout = opt_u64(args, "timeout_seconds").unwrap_or(3600);

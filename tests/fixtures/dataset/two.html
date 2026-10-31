@@ -1,0 +1,21 @@
+<!doctype html><html><head><title>Collection: Ocean Data</title>
+<script type="application/ld+json">[
+ {"@context":"https://schema.org","@type":"Dataset","name":"Sea Surface Temperature","url":"https://example.org/d/sst","identifier":"https://doi.org/10.1234/SST.1","description":"SST grid."},
+ {"@context":"https://schema.org","@type":"Dataset","name":"Salinity Profiles","url":"https://example.org/d/salinity","keywords":"salinity, argo"}
+]</script></head>
+<body>
+<div itemscope itemtype="https://schema.org/Dataset">
+  <span itemprop="name">Sea Surface Temperature</span>
+  <a itemprop="url" href="https://example.org/d/sst">link</a>
+  <meta itemprop="identifier" content="https://doi.org/10.1234/sst.1">
+</div>
+<div itemscope itemtype="http://schema.org/Dataset">
+  <h2 itemprop="name">Tidal Constituents</h2>
+  <p itemprop="description">Harmonic constants for 40 ports.</p>
+  <meta itemprop="keywords" content="tides"><meta itemprop="keywords" content="harmonics">
+  <a itemprop="license" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC</a>
+  <span itemprop="distribution" itemscope itemtype="http://schema.org/DataDownload">
+    <meta itemprop="contentUrl" content="https://example.org/d/tides.csv"><meta itemprop="encodingFormat" content="text/csv">
+  </span>
+</div>
+</body></html>
