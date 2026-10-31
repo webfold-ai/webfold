@@ -218,5 +218,5 @@ metrics remain tied to their original source pins.
 
 ## License
 
-[Functional Source License 1.1 with Apache 2.0 Future License](LICENSE).
+[Apache 2.0 Future License](LICENSE).
 The license text governs use and its transition terms.
