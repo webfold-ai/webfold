@@ -144,12 +144,17 @@ pub(super) async fn page_for_params(session: &mut Session, params: &Value) -> Op
         return None;
     }
     let object = params["objectId"].as_str()?;
-    if let Some((_, page)) = object.split_once('@') {
-        return page.parse().ok();
-    }
-    if let Some(rest) = object.strip_prefix("wf-obj:") {
-        return rest.split(':').next()?.parse().ok();
-    }
-    let n = object.strip_prefix("node:")?.parse::<u64>().ok()?;
-    session.nodes.resolve(n).map(|(owner, _)| owner)
+    let owner = if let Some((_, page)) = object.split_once('@') {
+        page.parse().ok()?
+    } else if let Some(rest) = object.strip_prefix("wf-obj:") {
+        rest.split(':').next()?.parse().ok()?
+    } else {
+        let n = object.strip_prefix("node:")?.parse::<u64>().ok()?;
+        session.nodes.resolve(n).map(|(owner, _)| owner)?
+    };
+    // Only a frame of this target's own tree is addressable. A held object of another top-level
+    // page is not in this session's world (Chrome: "Could not find object with given id"); the
+    // call stays here, where resolving the id fails with that page's own error.
+    let subtree = session.engine.lock().await.frame_subtree(current);
+    subtree.contains(&owner).then_some(owner)
 }

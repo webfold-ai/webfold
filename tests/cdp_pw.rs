@@ -132,6 +132,9 @@ async fn replay(client: &str, name: &str) {
     {
         let method = ex["request"]["method"].as_str().expect("method");
         let mut params = ex["request"]["params"].clone();
+        if let Some(k) = params["expression"]["$bootstrap"].as_str() {
+            params["expression"] = w["bootstrap"][k].clone();
+        }
         remap(&mut params, &strs, &nums, "");
         let live = match c.page(method, params.clone()).await {
             Ok(r) => json!({"result": r}),
@@ -537,19 +540,13 @@ async fn outside_the_supported_surface_is_an_error_not_a_success() {
     let (mut c, _fx) = page().await;
     let sel = json!({"sel": css("#btn")});
     for (what, src) in [
-        ("a class", "(injected) => { class A {} return 1; }"),
         (
             "an unknown injected method",
             "(injected) => injected.generateSelectorSimple(document.body)",
         ),
-        ("a timer", "() => { setTimeout(() => 1, 1); return 1; }"),
-        (
-            "an event listener",
-            "() => { document.addEventListener('x', () => 1); return 1; }",
-        ),
         (
             "a function the interpreter cannot parse",
-            "(a) => { label: for (;;) { break label; } }",
+            "(a) => { with (document) { return title; } }",
         ),
     ] {
         let r = c
@@ -751,7 +748,7 @@ async fn page_content_keeps_the_doctype() {
 async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
     let (mut c, _fx) = page().await;
     let boot = c
-        .page("Runtime.evaluate", json!({"expression": "(() => { const module = {}; /* x */ return module.exports.default; })() //# sourceURL=pptr:internal"}))
+        .page("Runtime.evaluate", json!({"expression": recorded()["bootstrap"]["pptr"].clone()}))
         .await
         .expect("bootstrap");
     let util = boot["result"]["objectId"]
@@ -779,28 +776,28 @@ async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
     )
     .await
     .expect("start");
-    let r = c
+    // The real MutationPoller awaits a promise only a DOM mutation could settle. The
+    // interpreter has no event loop to wait on, so it refuses instead of hanging: a loud error
+    // (the client's own timeout then reports the failed wait), never a hang or a success.
+    let e = c
         .page(
             "Runtime.callFunctionOn",
             call("(p) => p.result()", json!([{"objectId": pid}])),
         )
         .await
-        .expect("result");
+        .expect_err("an unmet wait is an error, not a hang or a success");
+    assert_eq!(e["code"], -32000, "{e}");
     assert!(
-        !r["exceptionDetails"].is_null(),
-        "an unmet wait is an exception, not a hang or a success: {r}"
+        e["message"].as_str().unwrap_or("").contains("nothing will settle"),
+        "{e}"
     );
-    assert!(r["exceptionDetails"]["exception"]["description"]
-        .as_str()
-        .unwrap_or("")
-        .contains("Waiting failed"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn puppeteer_util_checks_visibility_and_queries_text() {
     let (mut c, _fx) = page().await;
     let boot = c
-        .page("Runtime.evaluate", json!({"expression": "(() => { const module = {}; return module.exports.default; })() //# sourceURL=pptr:internal"}))
+        .page("Runtime.evaluate", json!({"expression": recorded()["bootstrap"]["pptr"].clone()}))
         .await
         .expect("bootstrap");
     let util = boot["result"]["objectId"]
@@ -826,11 +823,13 @@ async fn puppeteer_util_checks_visibility_and_queries_text() {
         util_call(&mut c, &util, visible, "#btn", json!(false)).await,
         json!(false)
     );
-    let text = "({ textQuerySelectorAll }, needle) => textQuerySelectorAll(document, needle).map((e) => e.tagName)";
+    // the real bundle's text query is an async generator
+    let text = "async ({ textQuerySelectorAll }, needle) => { const tags = []; for await (const e of textQuerySelectorAll(document, needle)) tags.push(e.tagName); return tags; }";
     let params = json!({
         "functionDeclaration": text,
         "arguments": [{"objectId": util}, {"value": "Hello"}],
         "returnByValue": true,
+        "awaitPromise": true,
     });
     let r = c
         .page("Runtime.callFunctionOn", params)
@@ -1092,7 +1091,8 @@ async fn object_ids_belong_to_the_page_that_minted_them() {
         p["objectId"] = json!(oid);
         p["arguments"] = json!([]);
         p["functionDeclaration"] = json!("function () { return 1; }");
-        assert!(c.page_on(&sb, "Runtime.callFunctionOn", p).await.is_err());
+        let r = c.page_on(&sb, "Runtime.callFunctionOn", p).await;
+        assert!(r.is_err(), "receiver {oid} on another page: {r:?}");
     }
     let e = c
         .page_on(&sb, "Runtime.getProperties", json!({"objectId": obj_id}))

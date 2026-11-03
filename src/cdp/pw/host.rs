@@ -715,6 +715,7 @@ impl Interp<'_> {
         Ok(match key {
             "nodeType" => V::Num(9.0),
             "nodeName" => V::str("#document"),
+            "parentNode" | "parentElement" | "previousSibling" | "nextSibling" => V::Null,
             "styleSheets" => self.document_style_sheets(),
             "implementation" => V::object(vec![("%impl", V::Bool(true))]),
             "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Document, key).unwrap_or_else(|| V::array(vec![])),
