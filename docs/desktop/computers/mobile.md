@@ -265,7 +265,7 @@ disk was left for the browser harness), `cargo deny` advisories, the gated real-
 * `mcp-server`: **not changed** (owned by the AT-SPI builder). The four mobile tools in
   `crates/mobile-tools` are ready to be offered from it: `Toolbox::for_device` would hold a
   `Device` and dispatch `mobile_tools::call` for the four names in `mobile_tools::TOOLS`.
-* `docs/computers/README.md`: a crate row and threat-model rows `MOB-n` (see the README).
+* `docs/desktop/computers/README.md`: a crate row and threat-model rows `MOB-n` (see the README).
 
 ## Commit map
 

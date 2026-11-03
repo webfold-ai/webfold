@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Cold create of a container Computer: a regression guard with a generous threshold, and (ignored)
-//! a longer measurement for `docs/computers/latency-create.md`.
+//! a longer measurement for `docs/desktop/computers/latency-create.md`.
 //!
 //! * `cold_create_has_not_regressed_badly` runs 12 creates and fails when the **median** of
 //!   create-plus-first-frame passes a ceiling that is several times what a quiet machine needs.
@@ -104,7 +104,7 @@ fn cold_create_has_not_regressed_badly() {
     assert!(
         median < ceiling,
         "median create+frame {median:.0} ms is over the {ceiling} ms ceiling (load {}); \
-         see docs/computers/latency-create.md for what it should be",
+         see docs/desktop/computers/latency-create.md for what it should be",
         loadavg()
     );
 }

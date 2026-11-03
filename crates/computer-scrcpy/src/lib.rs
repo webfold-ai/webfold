@@ -16,7 +16,7 @@
 //!
 //! **Not verified against a real scrcpy server**: this build host has no Android device or SDK.
 //! The layouts follow the 3.3 protocol documentation and tapflow's use of it; a gated test that
-//! runs against a real emulator is in `docs/computers/mobile.md` (NOT RUN).
+//! runs against a real emulator is in `docs/desktop/computers/mobile.md` (NOT RUN).
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 

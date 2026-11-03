@@ -3,7 +3,7 @@
 //! **Gated twice**: `#[ignore]` and `COMPUTERS_LAB=1` (it needs QEMU, a guest kernel and the root
 //! file system `lab/mkrootfs.sh` builds, and takes minutes). Run it through `lab/guest.sh`.
 //!
-//! What it proves, and what it does not, is stated in `docs/computers/lab.md`: this is the real
+//! What it proves, and what it does not, is stated in `docs/desktop/computers/lab.md`: this is the real
 //! PID 1 (`computer-guest-agent`), the real in-guest init (mounts, uid drop, no-NIC check, Xvfb,
 //! `reboot(2)`), a real Linux kernel and the real protocol with its mutual authentication; it is not
 //! KVM, not Firecracker's kernel configuration or machine model, and not the vsock transport (the
@@ -37,7 +37,7 @@ fn slow() -> f64 {
 fn gate() {
     if std::env::var("COMPUTERS_LAB").as_deref() != Ok("1") {
         // Failing is deliberate: a green result must never mean "skipped".
-        panic!("lab_guest: NOT RUN: set COMPUTERS_LAB=1 (see docs/computers/lab.md)");
+        panic!("lab_guest: NOT RUN: set COMPUTERS_LAB=1 (see docs/desktop/computers/lab.md)");
     }
 }
 

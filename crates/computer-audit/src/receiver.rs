@@ -36,7 +36,7 @@
 //! * **Tenant boundary.** The first batch for a Computer fixes its tenant; a batch naming another
 //!   is `403`.
 //!
-//! What it is not: a database, a multi-node service, or a rate limiter. See `docs/computers/audit.md`.
+//! What it is not: a database, a multi-node service, or a rate limiter. See `docs/desktop/computers/audit.md`.
 
 use crate::anchor::{check_publish, parse_anchor_file, PublishAction, SignedAnchor};
 use crate::appendfile::AppendFile;

@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Snapshot restore against the fake VMM: the template, the re-key, the old key refused, the pool
 //! made of restored members only, and every failure leaving nothing behind. The fake stands in for
-//! the VMM and for the guest's memory; what it cannot show is in `docs/computers/microvm.md`.
+//! the VMM and for the guest's memory; what it cannot show is in `docs/desktop/computers/microvm.md`.
 
 mod support;
 

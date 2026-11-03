@@ -4,7 +4,7 @@
 # boot, authenticate, serve a desktop, enforce the in-guest rules, power off; a guest with a NIC is
 # refused; an RFB session end to end.
 #
-#   lab/guest.sh <kernel> [cargo test filter...]
+#   lab/desktop/guest.sh <kernel> [cargo test filter...]
 #
 # Output (console logs, timings): $LAB_WORK/out/<kernel>/guest/. Needs fetch.sh, build.sh, mkrootfs.sh.
 set -euo pipefail
@@ -12,9 +12,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 [ $# -ge 1 ] || { sed -n '2,10p' "$0" >&2; exit 2; }
-vmlinuz=$(resolve_kernel "$1") || die "no kernel matches '$1' (run lab/fetch.sh)"; shift
+vmlinuz=$(resolve_kernel "$1") || die "no kernel matches '$1' (run lab/desktop/fetch.sh)"; shift
 rootfs=$LAB_WORK/guest/rootfs.ext4
-[ -f "$rootfs" ] || die "no root file system: run lab/mkrootfs.sh"
+[ -f "$rootfs" ] || die "no root file system: run lab/desktop/mkrootfs.sh"
 command -v qemu-system-x86_64 >/dev/null || die "qemu-system-x86_64 is not installed"
 out=$LAB_WORK/out/$(kernel_name "$vmlinuz")/guest
 mkdir -p "$out"

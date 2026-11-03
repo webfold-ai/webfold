@@ -2,7 +2,7 @@
 //! Create-to-first-frame through the whole gateway, cold and warm, with the real (fsynced,
 //! anchored) audit on: `POST /v1/computers`, mint a view token, open the WebSocket, finish the RFB
 //! handshake, receive the first framebuffer update. One test is a regression guard with generous
-//! thresholds; the other (ignored) prints the table for `docs/computers/latency-create.md`.
+//! thresholds; the other (ignored) prints the table for `docs/desktop/computers/latency-create.md`.
 
 mod support;
 

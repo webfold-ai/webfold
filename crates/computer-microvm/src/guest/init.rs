@@ -3,7 +3,7 @@
 //!
 //! This is the part of the guest that cannot be exercised on a host without a VM (it mounts over
 //! `/proc` and calls `reboot(2)`); the mount table is pure data and is unit-tested, the system
-//! calls are not. See `docs/computers/microvm.md` for the label.
+//! calls are not. See `docs/desktop/computers/microvm.md` for the label.
 
 use super::agent::{Agent, AgentOptions};
 use super::config::{ExitMode, GuestConfig};

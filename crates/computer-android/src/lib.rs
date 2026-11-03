@@ -13,7 +13,7 @@
 //! * [`adb_driver::AdbDeviceDriver`]: any device or emulator that adb can reach, driven only through
 //!   the typed `computer-adb` vocabulary and `computer-scrcpy`'s control channel. Tested here
 //!   against the strict fake adb and scrcpy servers; **never run against a real device** (this
-//!   build host has none): that is phase P2 in `docs/computers/mobile.md`.
+//!   build host has none): that is phase P2 in `docs/desktop/computers/mobile.md`.
 //! * `EmulatorDriver` (Android emulator in an OCI container with `/dev/kvm`, with the emulator's
 //!   gRPC frames): a later phase, **not built**, because it needs hardware this host does not have.
 #![forbid(unsafe_code)]

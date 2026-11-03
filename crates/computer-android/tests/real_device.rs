@@ -4,7 +4,7 @@
 //! Set `TC_REAL_ADB_SERVER=127.0.0.1:5037` and `TC_REAL_ADB_SERIAL=<serial>` (and, optionally,
 //! `TC_REAL_SCRCPY_JAR=<path to the pinned scrcpy 3.3 server jar>`). Without them the test returns
 //! at once and says so. It has NEVER been run: this build host has no Android device, no SDK and
-//! no KVM. See docs/computers/mobile.md, phase P2, for what it needs and what it would prove.
+//! no KVM. See docs/desktop/computers/mobile.md, phase P2, for what it needs and what it would prove.
 
 use computer_android::adb_driver::{AdbConfig, AdbDeviceDriver, MemoryApkStore};
 use computer_android::{AndroidBackend, Isolation};

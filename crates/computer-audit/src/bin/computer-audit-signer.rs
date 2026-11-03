@@ -8,7 +8,7 @@
 //! ```
 //!
 //! See `crates/computer-audit/src/signer.rs` for the protocol and what it refuses to sign, and
-//! `docs/computers/audit.md` for the deployment.
+//! `docs/desktop/computers/audit.md` for the deployment.
 
 #![forbid(unsafe_code)]
 

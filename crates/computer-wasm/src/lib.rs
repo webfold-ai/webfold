@@ -16,7 +16,7 @@
 //!   directory or a read-only host directory) and an HTTP egress allow-list ([`egress`]).
 //!
 //! It is exec-only: there is no display, no desktop and no human to take over (a WASM guest cannot
-//! run Xvfb or a window system). See `docs/computers/wasm.md` for the design decision (embedding
+//! run Xvfb or a window system). See `docs/desktop/computers/wasm.md` for the design decision (embedding
 //! `wasmtime` rather than running Spin), what is enforced and tested, and what is documented-only.
 //!
 //! `unsafe` is forbidden here. Module artifacts are compiled from bytes and never deserialised from

@@ -49,7 +49,7 @@ pub struct XvfbOptions {
     pub configure: Option<ConfigureFn>,
     /// Extra arguments for the server, after ours. The default turns the GLX extension off: its
     /// start-up loads and initialises a software GL stack, which on the machine this was measured
-    /// on was more than half of the time Xvfb needs to start (see `docs/computers/latency-create.md`).
+    /// on was more than half of the time Xvfb needs to start (see `docs/desktop/computers/latency-create.md`).
     /// Clients that need GL fall back to their own software rendering; pass an empty list to get
     /// GLX back.
     pub extra_args: Vec<String>,

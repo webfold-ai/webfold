@@ -118,7 +118,7 @@ impl<B: ComputerBackend> ComputerBackend for A11yBackend<B> {
             .map_err(|e| BackendError::Failed(format!("accessibility bus: {e}")))?;
         // Publish the bus address on the display, as a desktop session does. Qt 5 reads it
         // synchronously at start-up; without it an application that starts quickly never
-        // registers (see docs/computers/a11y.md, "Toolkits").
+        // registers (see docs/desktop/computers/a11y.md, "Toolkits").
         if let Some(addr) = inner.x11_addr() {
             addr.set_root_property("AT_SPI_BUS", bus.a11y_address())
                 .map_err(|e| BackendError::Failed(format!("AT_SPI_BUS on the display: {e}")))?;

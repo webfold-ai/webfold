@@ -937,7 +937,7 @@ fn print_throughput(rows: &[(&str, Throughput)]) {
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Generous bounds: they catch a return to the old behaviour (a 33 ms pacing floor, a 250 ms idle
-/// poll) on a loaded debug build without flaking on a slow machine. See docs/computers/latency-pixels.md.
+/// poll) on a loaded debug build without flaking on a slow machine. See docs/desktop/computers/latency-pixels.md.
 fn guard(name: &str, s: &Stats, p50_ms: f64, p99_ms: f64) {
     assert!(
         s.p50 < p50_ms,

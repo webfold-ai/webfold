@@ -16,8 +16,8 @@ RUN apk add --no-cache \
     && rm -rf /var/cache/apk/*
 
 COPY --from=builder /src/target/release/atspi-kbm-mcp /usr/local/bin/
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY docker/smoke.sh /opt/test/smoke.sh
+COPY docker/desktop/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/desktop/smoke.sh /opt/test/smoke.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh /opt/test/smoke.sh
 
 ENV DISPLAY=:99 \

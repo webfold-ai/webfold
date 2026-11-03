@@ -10,7 +10,7 @@
 //! * `--tiers`    comma list of `oci`, `process` (default both)
 //! * `--pool`     also measure the warm-pool claim (pool of 2), with and without the audit
 //! * `--check`    exit non-zero if the median regresses past the thresholds in
-//!   `docs/computers/latency-create.md` (the CI guard)
+//!   `docs/desktop/computers/latency-create.md` (the CI guard)
 //!
 //! What a row means: `backend` is `OciBackend::create` / `LocalXvfbBackend::create` returning (the
 //! display accepts an authenticated connection). `frame` is then taking the first full-screen
@@ -453,7 +453,7 @@ fn main() {
     }
     println!("\nload average at end: {}", loadavg());
     if check {
-        // Generous thresholds, see docs/computers/latency-create.md.
+        // Generous thresholds, see docs/desktop/computers/latency-create.md.
         let limit = if cfg!(debug_assertions) { 1.0 } else { 0.5 };
         let mut bad = Vec::new();
         if let Some(r) = &oci_med {

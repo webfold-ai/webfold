@@ -15,7 +15,7 @@
 //!   gateway process happens to have.
 //! * Two Computers have two buses with different addresses; neither tree is visible from the other.
 //!
-//! What this isolates, and what it does not, is written down in `docs/computers/a11y.md`.
+//! What this isolates, and what it does not, is written down in `docs/desktop/computers/a11y.md`.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 

@@ -161,7 +161,7 @@ fn a_warm_container_claim_has_not_regressed_badly() {
     let median = report_claims(claims(10));
     assert!(
         median < ceiling,
-        "median warm claim {median:.1} ms is over {ceiling} ms; see docs/computers/latency-create.md"
+        "median warm claim {median:.1} ms is over {ceiling} ms; see docs/desktop/computers/latency-create.md"
     );
 }
 

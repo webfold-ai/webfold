@@ -7,7 +7,7 @@
 //!   Python binding (`PyQt5` or `PyQt6`), which is how Python programs link Qt.
 //!
 //! A Qt 5 application in a Computer runs as an X11 client (`QT_QPA_PLATFORM=xcb`) on the Computer's
-//! X display, under the Openbox window manager (see `docs/computers/qt5-wayland-rca.md`).
+//! X display, under the Openbox window manager (see `docs/desktop/computers/qt5-wayland-rca.md`).
 
 use std::fs;
 use std::path::Path;

@@ -72,7 +72,7 @@ pub struct LocalConfig {
     /// How long Xvfb may take to come up.
     pub start_timeout: Duration,
     /// How the backend asks the kernel what it can enforce. The real kernel by default; a
-    /// [`FixedProbe`](crate::FixedProbe) scripts one (see `docs/computers/OPERATIONS.md`).
+    /// [`FixedProbe`](crate::FixedProbe) scripts one (see `docs/desktop/computers/OPERATIONS.md`).
     pub probe: Arc<dyn KernelProbe>,
     /// Where the cgroup facts are read from, and an optional delegated parent cgroup (v2).
     pub cgroup_host: CgroupHost,

@@ -39,7 +39,7 @@ pub struct EngineConfig {
     /// Instance slots in the pooling allocator (concurrent execs; more are `busy`).
     pub max_instances: u32,
     /// Fuel per CPU-second. A calibration constant: fuel is an instruction count, so this is only
-    /// a conversion. The default is an estimate, not a measurement, see `docs/computers/wasm.md`.
+    /// a conversion. The default is an estimate, not a measurement, see `docs/desktop/computers/wasm.md`.
     pub fuel_per_cpu_second: u64,
     /// Largest module accepted, in bytes (checked before compilation).
     pub max_module_bytes: usize,

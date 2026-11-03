@@ -5,7 +5,7 @@
 //! **The private key must not live where the audit log lives.** [`KeyProvider`] is the seam: the
 //! development provider ([`FileKeyProvider`]) reads a `0600` file and refuses a path inside the
 //! directories it is told to keep away from; production is a signer in another trust domain (see
-//! `docs/computers/audit.md`: a `kleis` `sec` secret fetched at start is the minimum; a remote
+//! `docs/desktop/computers/audit.md`: a `kleis` `sec` secret fetched at start is the minimum; a remote
 //! signing service that never hands the key over is the target). Only the *public* key is needed to
 //! verify.
 

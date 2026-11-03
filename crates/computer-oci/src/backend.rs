@@ -315,7 +315,7 @@ impl Inner {
         match spec.hardening.landlock {
             LandlockMode::Required => {
                 return Err(OciError::Host(
-                    "Landlock is required but the container tier does not apply it (see docs/computers/oci.md)".into(),
+                    "Landlock is required but the container tier does not apply it (see docs/desktop/computers/oci.md)".into(),
                 ))
             }
             LandlockMode::Off | LandlockMode::BestEffort => {}
@@ -1105,6 +1105,6 @@ impl Drop for OciInstance {
 
 impl Inner {
     fn cfg_landlock_note(&self) -> Option<String> {
-        Some("not applied in the container tier; the in-container hook is documented in docs/computers/oci.md".into())
+        Some("not applied in the container tier; the in-container hook is documented in docs/desktop/computers/oci.md".into())
     }
 }

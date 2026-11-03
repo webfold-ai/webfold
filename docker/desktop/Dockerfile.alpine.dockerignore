@@ -2,5 +2,5 @@ target/
 .git/
 .github/
 **/*.md
-docker/Dockerfile.*
+docker/desktop/Dockerfile.*
 .dockerignore

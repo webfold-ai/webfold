@@ -115,7 +115,7 @@ impl RuntimeConfig {
 
     /// `/usr/bin/crun`: the same command line and bundle, written in C. On the machine this was
     /// measured on its `create` took about half as long as `runc`'s and its `delete --force` about
-    /// a fifth (see `docs/computers/latency-create.md`).
+    /// a fifth (see `docs/desktop/computers/latency-create.md`).
     pub fn crun() -> Self {
         Self {
             binary: PathBuf::from("/usr/bin/crun"),
@@ -156,7 +156,7 @@ pub struct OciConfig {
     pub scratch: ScratchKind,
     /// A launcher every `exec`ed workload is started through: `wrapper... PROGRAM ARGS...`. The
     /// first element is an absolute path inside the rootfs. This is the hook for Landlock (or any
-    /// other per-workload confinement) applied inside the container; see docs/computers/oci.md.
+    /// other per-workload confinement) applied inside the container; see docs/desktop/computers/oci.md.
     /// Empty: workloads start directly.
     pub exec_wrapper: Vec<String>,
     /// Parent cgroup (relative to each controller's root) under which Computers get a leaf.

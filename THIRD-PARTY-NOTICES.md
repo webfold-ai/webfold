@@ -23,3 +23,17 @@ files and notices above.
 visibility changed. Moli is dual-licensed Apache-2.0 OR MIT (`LICENSE-APACHE`, `LICENSE-MIT`);
 Copyright (c) 2026 Moli contributors. It decodes the Server-Sent Events stream (BOM, CR/LF/CRLF line ends,
 `data`/`event`/`id`/`retry` fields, blank-line dispatch) for the page's `EventSource`.
+
+
+## tapflow, portions used in the desktop and mobile lane (MIT)
+
+Parts of the mobile crates (`crates/computer-mobile-core`, `crates/mobile-perception`) are
+derived from tapflow (https://github.com/jo-duchan/tapflow, commit
+b701b84cf8125c64151d41ee3becb2552b306b73) under the MIT License. The notice and licence text are in
+`THIRD_PARTY/tapflow-MIT.txt`.
+
+## Desktop and mobile lane crates (MIT)
+
+The crates under `crates/` (formerly the AT-SPI2-cua repository) are MIT-licensed, Copyright (c) 2026
+TWN Systems; the licence text is `crates/LICENSE-MIT`. The rest of webfold is under the licence in
+`LICENSE`.

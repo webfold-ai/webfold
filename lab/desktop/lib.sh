@@ -2,11 +2,11 @@
 # shellcheck shell=bash
 
 LAB_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO_ROOT=$(cd "$LAB_ROOT/.." && pwd)
+REPO_ROOT=$(cd "$LAB_ROOT/../.." && pwd)
 # Everything downloaded or built goes here. Keep it on a disk with ~1.5 GB free. In order:
 #   1. $LAB_WORK, when set;
-#   2. the directory named in the git-ignored file lab/.work-dir (one line), when it exists;
-#   3. lab/.work (git-ignored).
+#   2. the directory named in the git-ignored file lab/desktop/.work-dir (one line), when it exists;
+#   3. lab/desktop/.work (git-ignored).
 if [ -z "${LAB_WORK:-}" ] && [ -f "$LAB_ROOT/.work-dir" ]; then
   LAB_WORK=$(head -n1 "$LAB_ROOT/.work-dir")
 fi

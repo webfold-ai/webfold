@@ -4,7 +4,7 @@
 # mounts /dev/vda read-only and hands over to the guest agent, which then runs as PID 1 exactly as
 # on a kernel with the drivers built in. (GuestImage has an `initrd` field for this.)
 #
-#   lab/mkkmodinit.sh <kernel>
+#   lab/desktop/mkkmodinit.sh <kernel>
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib.sh

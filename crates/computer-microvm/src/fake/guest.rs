@@ -2,7 +2,7 @@
 //! multiplexer that speaks Firecracker's host-initiated protocol (`CONNECT <port>\n` → `OK <n>\n`).
 //!
 //! What this stands in for: everything below the agent (the kernel, the virtio devices, `init`). What
-//! it does not stand in for is any of that; see `docs/computers/microvm.md`.
+//! it does not stand in for is any of that; see `docs/desktop/computers/microvm.md`.
 
 use crate::guest::GuestConfig;
 use std::io::{BufRead, BufReader, Read, Write};

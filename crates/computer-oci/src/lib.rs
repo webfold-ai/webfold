@@ -22,7 +22,7 @@
 //! that fails the audit is never started.
 //!
 //! Landlock inside the container is the landlock builder's work and is not applied here; see
-//! `docs/computers/oci.md` for the hook.
+//! `docs/desktop/computers/oci.md` for the hook.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 

@@ -8,7 +8,7 @@
 //!
 //! **Never run against a real device or emulator.** It is exercised against `computer-adb`'s strict
 //! fake server and `computer-scrcpy`'s fake server; the gated real-device test is listed in
-//! `docs/computers/mobile.md` and has not been run.
+//! `docs/desktop/computers/mobile.md` and has not been run.
 
 use crate::driver::{DeviceDriver, DeviceHandle, DriverError, Isolation};
 use computer_adb::{

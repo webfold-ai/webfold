@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Boots one kernel under QEMU software emulation (TCG, no KVM) and runs one test in it.
 #
-#   lab/run.sh [options] <kernel> <test>
+#   lab/desktop/run.sh [options] <kernel> <test>
 #
 #   <kernel>   a prefix of a directory under $LAB_WORK/kernels (6.8 -> 6.8.0-147), or a path to a vmlinuz
-#   <test>     a script name under lab/guest/tests/ (ladder cgroup seccomp local compat facts ...)
+#   <test>     a script name under lab/desktop/guest/tests/ (ladder cgroup seccomp local compat facts ...)
 #
 #   --kargs "…"        extra kernel command line (for example `lsm=capability,yama`)
 #   --cgroup v2|v1|hybrid   cgroup hierarchies mounted by the guest init (default v2)
@@ -53,9 +53,9 @@ sel=${pos[0]}; test=${pos[1]}
 # The cgroup tests' memory hog is a 300 MB shell variable (about twice that in the shell's buffers).
 if [ -z "$mem" ]; then case "$test" in cgroup|compat) mem=1536 ;; *) mem=768 ;; esac; fi
 command -v qemu-system-x86_64 >/dev/null || { say "qemu-system-x86_64 not installed"; exit 125; }
-vmlinuz=$(resolve_kernel "$sel") || { say "no kernel matches '$sel' (run lab/fetch.sh and lab/mkinitramfs.sh)"; exit 125; }
+vmlinuz=$(resolve_kernel "$sel") || { say "no kernel matches '$sel' (run lab/desktop/fetch.sh and lab/desktop/mkinitramfs.sh)"; exit 125; }
 : "${initrd:=$LAB_WORK/initramfs/tests.cpio.gz}"
-[ -f "$initrd" ] || { say "no initramfs at $initrd (run lab/fetch.sh and lab/mkinitramfs.sh)"; exit 125; }
+[ -f "$initrd" ] || { say "no initramfs at $initrd (run lab/desktop/fetch.sh and lab/desktop/mkinitramfs.sh)"; exit 125; }
 
 kname=$(kernel_name "$vmlinuz"); [ -f "$vmlinuz" ] && [ "$kname" != "." ] || kname=custom
 od=$LAB_WORK/out/$kname/$test${tag:+.$tag}

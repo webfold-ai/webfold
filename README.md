@@ -215,6 +215,7 @@ metrics remain tied to their original source pins.
 - [Performance contracts](docs/PERFORMANCE.md) and [benchmark ownership](https://github.com/webfold-ai/webfold-bench) (the local competitive directory at benchmarks/competitive/ retains historical compatibility inputs only)
 - [Adversarial review](docs/ADVERSARIAL-REVIEW.md) and [paper draft](paper/webfold.md)
 - [Security boundaries](SECURITY.md) and [maintainer gates](MAINTAINERS.md)
+- [Desktop and mobile computer use](docs/desktop/README.md) (the `crates/` workspace) and the [browser tier](docs/BROWSER.md)
 
 ## License
 

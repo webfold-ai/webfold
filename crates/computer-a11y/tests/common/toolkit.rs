@@ -144,7 +144,7 @@ impl Toolkit {
     }
 
     /// The Computer spec this toolkit needs: what its hardened workload must be allowed beyond the
-    /// default (see docs/computers/a11y.md, "Toolkits").
+    /// default (see docs/desktop/computers/a11y.md, "Toolkits").
     pub fn adjust_spec(self, spec: &mut ComputerSpec) {
         let h: &mut Hardening = &mut spec.hardening;
         match self {
@@ -384,7 +384,7 @@ impl Stack {
                     w.env.push(("GDK_BACKEND".into(), "wayland".into()))
                 }
                 Toolkit::Qt6 => w.env.push(("QT_QPA_PLATFORM".into(), "wayland".into())),
-                // Qt 5 has no native Wayland case in the matrix (docs/computers/qt5-wayland-rca.md).
+                // Qt 5 has no native Wayland case in the matrix (docs/desktop/computers/qt5-wayland-rca.md).
                 Toolkit::Qt5 => {}
                 _ => {}
             }

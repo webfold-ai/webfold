@@ -131,6 +131,8 @@ ignore = true
 # pulled from crates.io must have a justified reason.
 multiple-versions = "warn"
 wildcards = "deny"
+# Path dependencies between workspace crates (the desktop lane) carry no version requirement.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

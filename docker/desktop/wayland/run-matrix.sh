@@ -2,9 +2,9 @@
 # Runs the live checks on both desktops inside the cua-xfce container and exits non-zero on the
 # first failure. Expects the static musl test and adapter binaries in /home/cua/atspi (see README).
 #
-#   sh docker/wayland/run-matrix.sh            # X11 matrix, then Wayland matrix
-#   sh docker/wayland/run-matrix.sh x11        # X11 only
-#   sh docker/wayland/run-matrix.sh wayland    # Wayland only
+#   sh docker/desktop/wayland/run-matrix.sh            # X11 matrix, then Wayland matrix
+#   sh docker/desktop/wayland/run-matrix.sh x11        # X11 only
+#   sh docker/desktop/wayland/run-matrix.sh wayland    # Wayland only
 #
 # Each matrix replaces the running fixture window with its own, because the AT-SPI suite needs
 # exactly one in-scope window. Run as root.

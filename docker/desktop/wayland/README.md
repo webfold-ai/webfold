@@ -36,7 +36,7 @@ Boot: `supervisord-wayland.conf` adds a one-shot program that runs `setup.sh` wh
 starts. Install it once, with the directory copied into the container:
 
 ```sh
-docker cp docker/wayland cua-xfce:/root/wayland
+docker cp docker/desktop/wayland cua-xfce:/root/wayland
 docker cp crates/atspi-perception/tests/fixture/fixture_window.py cua-xfce:/root/wayland/
 docker exec cua-xfce sh -c 'cat /root/wayland/supervisord-wayland.conf >> /etc/supervisor/conf.d/supervisord.conf && supervisorctl reread && supervisorctl update'
 ```
@@ -44,8 +44,8 @@ docker exec cua-xfce sh -c 'cat /root/wayland/supervisord-wayland.conf >> /etc/s
 ## Running the live checks
 
 ```sh
-sh docker/wayland/run-matrix.sh            # X11 matrix, then Wayland matrix
-sh docker/wayland/run-matrix.sh wayland    # one desktop only
+sh docker/desktop/wayland/run-matrix.sh            # X11 matrix, then Wayland matrix
+sh docker/desktop/wayland/run-matrix.sh wayland    # one desktop only
 ```
 
 Each matrix replaces the running fixture window with its own, because the AT-SPI suite needs
@@ -68,7 +68,7 @@ exactly one in-scope window. A matrix runs three checks:
 All three implement `atspi_perception::UinputActuator`, so safety gates, freshness checks and the
 audit trail are shared. The flags are mutually exclusive. `x11-action` checks the keymap offset when
 it connects and refuses a server whose layout differs. `wayland-action` sends the keymap as XKB
-source, so it links no libxkbcommon. Protocol XML is vendored under `docker/wayland/protocols/`.
+source, so it links no libxkbcommon. Protocol XML is vendored under `docker/desktop/wayland/protocols/`.
 
 ## Results at this commit
 

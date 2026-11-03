@@ -11,7 +11,7 @@
 //!   jailer plan, the guest link, and the backend.
 //! * `fake`: a strict fake VMM for tests (`test-support`).
 //!
-//! See `docs/computers/microvm.md` for what is enforced and tested, and what is not.
+//! See `docs/desktop/computers/microvm.md` for what is enforced and tested, and what is not.
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 

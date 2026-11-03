@@ -19,7 +19,7 @@
 //!   Anchors it signed after that are rejected, and so are rotation notes it signed with an
 //!   `effective` at or after that time. Revoking a key does **not** revoke the keys derived from
 //!   it: the operator revokes those too (a thief of the old key could have signed a rotation to a
-//!   key of their own); see `docs/computers/audit.md`.
+//!   key of their own); see `docs/desktop/computers/audit.md`.
 //!
 //! # What this cannot do
 //!

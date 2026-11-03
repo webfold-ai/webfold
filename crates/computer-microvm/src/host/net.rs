@@ -11,7 +11,7 @@
 //!
 //! Status: the validation and the rendering are tested, and the rendering is syntax-checked with
 //! `nft -c` where `nft` is installed. Loading the ruleset, creating the namespace and the tap, and
-//! the address plan are the operator's (see `docs/computers/microvm.md`).
+//! the address plan are the operator's (see `docs/desktop/computers/microvm.md`).
 
 use super::config::{EgressProto, EgressRule, TapConfig};
 use super::error::MicroVmError;

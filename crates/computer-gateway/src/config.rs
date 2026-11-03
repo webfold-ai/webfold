@@ -268,7 +268,7 @@ pub struct GatewayConfig {
     pub max_fps: u32,
     /// Settings every new Computer starts with, beneath what its creator asks for: the JSON form of
     /// `PATCH …/settings` plus the create-only `display.max_width`, `display.max_height` and
-    /// `adjustable` (see `docs/computers/settings.md`). Checked when the configuration loads.
+    /// `adjustable` (see `docs/desktop/computers/settings.md`). Checked when the configuration loads.
     pub computer_defaults: Option<serde_json::Value>,
     /// Headless exec (the WASM tier): off unless `[exec] enabled` is set.
     pub exec: Option<crate::exec::ExecSection>,

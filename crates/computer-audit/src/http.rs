@@ -12,7 +12,7 @@
 //! [`HttpTransport`], and a `SafeFetchTransport` adapter in `hosting-runtime` (blocking on
 //! `safe_fetch` with `max_redirects: Some(0)`, an `allowlist_env_key` naming the audit receiver,
 //! and the request's headers and body) replaces [`crate::AutoHttp`] without touching a sink. See
-//! `docs/computers/audit.md` for what each transport does and does not guarantee.
+//! `docs/desktop/computers/audit.md` for what each transport does and does not guarantee.
 //!
 //! **Audit batches** are `POST`ed as canonical JSON (object keys sorted, no whitespace: the form the
 //! platform's `audit-chain` hashes) and signed with the Standard Webhooks / Svix wire contract that

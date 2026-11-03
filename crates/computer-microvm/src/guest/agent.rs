@@ -516,7 +516,7 @@ impl Agent {
                 return refuse(s, ErrorCode::Auth, "rekey refused");
             };
             // The old key stops existing here. (Best effort: copies the compiler made of it, and
-            // the snapshot file, are outside the agent's reach; see docs/computers/microvm.md.)
+            // the snapshot file, are outside the agent's reach; see docs/desktop/computers/microvm.md.)
             *key = new_key;
             self.rekeyed.store(true, Ordering::SeqCst);
             *phase = Phase::Live;

@@ -15,7 +15,7 @@ pub enum VmmFamily {
 }
 
 /// The guest image: a kernel and a root file system, both built outside this repository (see
-/// `docs/computers/microvm.md`), never committed.
+/// `docs/desktop/computers/microvm.md`), never committed.
 #[derive(Clone, Debug)]
 pub struct GuestImage {
     /// An uncompressed `vmlinux` (Firecracker) or PVH-bootable kernel.

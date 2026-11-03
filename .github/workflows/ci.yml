@@ -127,6 +127,10 @@ jobs:
       - name: Pillar 5 - Clippy Gate (Strict -D warnings)
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
+      # The desktop-lane crates (crates/computer-x11 and friends) test against a real private Xvfb.
+      - name: Ensure Xvfb for the desktop-lane X11 tests
+        run: command -v Xvfb >/dev/null || sudo apt-get install -y --no-install-recommends xvfb
+
       # webfold does not launch a browser: the browser tests connect to a CDP endpoint. The runner's
       # Chrome is started here, as a sidecar, the way an operator would run one.
       - name: Start a CDP browser sidecar for the browser tests

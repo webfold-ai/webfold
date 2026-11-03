@@ -3,7 +3,7 @@
 //!
 //!     cargo run -p computer-a11y --example probe -- [--wait SECS] [--env K=V]... PROGRAM [ARGS...]
 //!
-//! Not a test and not shipped; it is how the toolkit results in docs/computers/a11y.md were first
+//! Not a test and not shipped; it is how the toolkit results in docs/desktop/computers/a11y.md were first
 //! looked at.
 #![allow(
     clippy::unwrap_used,

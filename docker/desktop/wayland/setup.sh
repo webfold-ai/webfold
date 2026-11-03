@@ -2,8 +2,8 @@
 # Brings up the desktop stack the AT-SPI2-cua live tests need on a Wayland session, inside the
 # cua-xfce container. Run as root. Everything except the root-owned steps runs as $DESK_USER.
 #
-#   sh docker/wayland/setup.sh            # session bus, AT-SPI, sway, virtual input
-#   FIXTURE=1 sh docker/wayland/setup.sh  # also starts the GTK fixture window the live tests drive
+#   sh docker/desktop/wayland/setup.sh            # session bus, AT-SPI, sway, virtual input
+#   FIXTURE=1 sh docker/desktop/wayland/setup.sh  # also starts the GTK fixture window the live tests drive
 #
 # Order matters and each step is checked before the next:
 #   1. packages (skipped when already installed)

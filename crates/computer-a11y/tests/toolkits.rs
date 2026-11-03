@@ -534,7 +534,7 @@ macro_rules! wayland_test {
 toolkit_test!(gtk3_full_scenario, Toolkit::Gtk3);
 toolkit_test!(gtk4_full_scenario, Toolkit::Gtk4);
 // A Qt 5 application on an X11 Computer with Openbox, registered and focused. Qt 5 runs as an X11
-// client (QT_QPA_PLATFORM=xcb); native Qt 5 Wayland is not in the matrix (docs/computers/qt5-wayland-rca.md).
+// client (QT_QPA_PLATFORM=xcb); native Qt 5 Wayland is not in the matrix (docs/desktop/computers/qt5-wayland-rca.md).
 toolkit_test!(
     qt5_x11_openbox_registered_and_focused_scenario,
     Toolkit::Qt5

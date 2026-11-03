@@ -1,4 +1,16 @@
-# AT-SPI2-kbm-agents
+# Desktop and mobile computer use (formerly AT-SPI2-cua)
+
+> **This was the `webfold-ai/AT-SPI2-cua` repository and is now part of webfold.** The crates live in
+> [`crates/`](../../crates), these docs in `docs/desktop/`, and the container, lab and Nix material in
+> `docker/desktop/`, `lab/desktop/` and `nix/desktop/`. Its full history is in this repository's log
+> (`git log --follow -- crates/<crate>/...`). The code is MIT-licensed
+> ([`crates/LICENSE-MIT`](../../crates/LICENSE-MIT)); the rest of webfold keeps its own licence.
+>
+> **Not yet wired into the merged tree:** the container smoke targets (`docker/desktop/`) and the
+> standalone Nix flake (`nix/desktop/`) were written for a self-contained workspace. A container
+> build now needs the whole webfold workspace and its git dependencies, and the Nix packaging
+> belongs in the root `flake.nix`. Both are unverified here and listed as follow-up work. Build and
+> test the crates with `cargo` from the repository root.
 
 ![AT-SPI2-cua social preview](assets/social-card.png)
 
@@ -75,9 +87,9 @@ cargo test -p computer-takeover -p computer-rfb -p computer-x11 -p computer-sess
 The local backend is the *process* tier: it shares the host kernel and network, and the API says so.
 Untrusted tenant code needs the micro-VM tier, which is not built. Architecture, wire protocol,
 threat model (each control labelled enforced+tested, enforced-untested or documented-only) and the
-list of what is not done: [`docs/computers/README.md`](docs/computers/README.md). Configuration,
-limits, metrics, runbook: [`docs/computers/OPERATIONS.md`](docs/computers/OPERATIONS.md). Browser
-viewer notes (noVNC-compatible; no UI code in this repo): [`docs/computers/viewer.md`](docs/computers/viewer.md).
+list of what is not done: [`computers/README.md`](computers/README.md). Configuration,
+limits, metrics, runbook: [`computers/OPERATIONS.md`](computers/OPERATIONS.md). Browser
+viewer notes (noVNC-compatible; no UI code in this repo): [`computers/viewer.md`](computers/viewer.md).
 
 ## Actions
 

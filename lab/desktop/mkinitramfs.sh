@@ -16,7 +16,7 @@ XVFB=$(command -v Xvfb || true); XKBCOMP=$(command -v xkbcomp || true)
 [ -n "$XVFB" ] && [ -n "$XKBCOMP" ] || die "Xvfb and xkbcomp are needed (apt install xvfb x11-xkb-utils)"
 
 st=$LAB_WORK/initramfs/tests-root
-rm -rf "$st"; mkdir -p "$st"/{bin,sbin,usr/bin,usr/sbin,proc,sys,dev,tmp,run,root,etc,lab/tests,sys/fs/cgroup,lib,lib64,usr/share/X11}
+rm -rf "$st"; mkdir -p "$st"/{bin,sbin,usr/bin,usr/sbin,proc,sys,dev,tmp,run,root,etc,lab/desktop/tests,sys/fs/cgroup,lib,lib64,usr/share/X11}
 cp "$BB" "$st/bin/busybox"
 for a in $("$BB" --list); do
   [ "$a" = busybox ] && continue

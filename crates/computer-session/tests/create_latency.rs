@@ -80,7 +80,7 @@ fn cold_create_has_not_regressed_badly() {
     assert!(
         median < ceiling,
         "median create+frame {median:.0} ms is over the {ceiling} ms ceiling; \
-         see docs/computers/latency-create.md for what it should be"
+         see docs/desktop/computers/latency-create.md for what it should be"
     );
 }
 
@@ -169,7 +169,7 @@ fn a_warm_claim_has_not_regressed_badly() {
     assert!(
         median < ceiling,
         "median warm claim {median:.1} ms is over the {ceiling} ms ceiling; \
-         see docs/computers/latency-create.md"
+         see docs/desktop/computers/latency-create.md"
     );
 }
 
