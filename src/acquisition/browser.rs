@@ -48,10 +48,56 @@ pub struct BrowserOptions {
     /// Explicit integration fixture authority; private non-loopback IPs stay refused.
     pub allow_loopback_for_tests: bool,
 }
+/// The Chromium to drive when none is named: `WEBFOLD_BROWSER`, then `CHROME_BIN`, then the
+/// usual install locations (Google Chrome, then a Playwright-managed Chromium), falling back
+/// to the historical `/opt/google/chrome/chrome` so a missing browser reports that path.
+pub fn default_executable() -> PathBuf {
+    for var in ["WEBFOLD_BROWSER", "CHROME_BIN"] {
+        if let Some(v) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+            return PathBuf::from(v);
+        }
+    }
+    let fixed = PathBuf::from("/opt/google/chrome/chrome");
+    if fixed.exists() {
+        return fixed;
+    }
+    for name in ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"] {
+        if let Some(found) = std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(name)).find(|c| c.is_file())) {
+            return found;
+        }
+    }
+    let roots = std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").map(PathBuf::from).into_iter().chain([PathBuf::from("/opt/pw-browsers")]);
+    for root in roots {
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("chromium-")))
+            .collect();
+        dirs.sort();
+        if let Some(chrome) = dirs.iter().rev().map(|d| d.join("chrome-linux").join("chrome")).find(|c| c.is_file()) {
+            return chrome;
+        }
+    }
+    fixed
+}
+
+/// Chrome refuses to start as root without `--no-sandbox` (containers, CI).
+fn running_as_root() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        return std::fs::metadata("/proc/self").is_ok_and(|m| m.uid() == 0);
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
 impl Default for BrowserOptions {
     fn default() -> Self {
         Self {
-            executable: PathBuf::from("/opt/google/chrome/chrome"),
+            executable: default_executable(),
             deadline: Duration::from_secs(20),
             max_output_bytes: 8 * 1024 * 1024,
             max_frames: 8,
@@ -928,6 +974,7 @@ async fn acquire_inner(
             "--window-size=1280,720",
         ])
         .arg(format!("--user-data-dir={}", profile.display()))
+        .args(running_as_root().then_some("--no-sandbox"))
         .arg(format!("--proxy-server=http://{}", proxy.address))
         .arg("about:blank")
         .stdin(Stdio::null())
