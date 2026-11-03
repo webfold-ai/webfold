@@ -9,6 +9,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# Only for the mutation-control tool (`controls`): two async-signal-safe signal registrations.
+libc = { version = "0.2", optional = true }
 
 atspi.workspace = true
 zbus.workspace = true
@@ -43,6 +45,7 @@ tempfile = "3"
 rustix = { version = "1", features = ["std", "stdio", "fs", "process"] }
 
 [features]
+controls = ["dep:libc"]
 private-bus = ["dep:rustix"]
 wayland = ["uinput", "dep:wayland-client", "dep:wayland-protocols-misc", "dep:wayland-protocols-wlr"]
 x11 = ["uinput", "dep:computer-takeover", "dep:x11rb"]
@@ -107,3 +110,8 @@ required-features = ["private-bus", "wayland", "x11"]
 [[test]]
 name = "uid_isolation"
 required-features = ["private-bus"]
+
+[[bin]]
+name = "atspi-controls"
+path = "src/bin/atspi-controls.rs"
+required-features = ["controls"]

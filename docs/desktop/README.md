@@ -58,7 +58,7 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
 - `crates/atspi-perception::uinput` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
   is the one implementation of the HID actuator trait, shared by all three faces.
 - `crates/mcp-server` — the three faces (see above).
-- `crates/atspi-controls` — a mutation-control gate: it breaks each critical
+- `crates/atspi-perception/src/bin/atspi-controls.rs` (feature `controls`) — a mutation-control gate: it breaks each critical
   guard in turn and checks that the live suite turns red.
 
 ## Computers

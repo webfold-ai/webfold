@@ -28,7 +28,6 @@ members = [
     "crates/mobile-tools",
     "crates/computer-scrcpy",
     "crates/atspi-perception",
-    "crates/atspi-controls",
     "crates/mcp-server",
     "crates/computer-takeover",
     "crates/computer-audit",

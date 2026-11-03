@@ -7,7 +7,7 @@
 //! mutated is worse than no control.
 //!
 //! ```text
-//! cargo run -p atspi-controls --release -- [--keep-going]
+//! cargo run -p atspi-perception --features controls --bin atspi-controls --release -- [--keep-going]
 //! ```
 //!
 //! Exit: `0` = every mutant turned the gate red and the clean gate is green; `1` = a mutant
@@ -364,7 +364,7 @@ const MUTANTS: &[Mutant] = &[
 ];
 
 fn repo_root() -> PathBuf {
-    // crates/atspi-controls -> crates -> <repo>
+    // crates/atspi-perception -> crates -> <repo>
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
