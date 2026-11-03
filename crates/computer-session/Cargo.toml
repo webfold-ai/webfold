@@ -12,16 +12,15 @@ rust-version.workspace = true
 # Implements atspi_perception::x11::InputGate for the agent handle, so at-spi2-cua's atspi-perception::x11 face is gated
 # by the takeover arbiter. Off by default: it pulls in the AT-SPI crates.
 x11-action-gate = ["dep:atspi-perception", "atspi-perception/x11"]
-# Per-Computer private accessibility bus (`computer-a11y`) and the takeover gate for AT-SPI actions
+# Per-Computer private accessibility bus (`atspi-perception::private_bus`) and the takeover gate for AT-SPI actions
 # (`atspi-perception`'s `ActGate`). Off by default: it pulls in the AT-SPI crates.
-a11y = ["dep:computer-a11y", "dep:atspi-perception", "dep:tokio"]
+a11y = ["dep:atspi-perception", "atspi-perception/private-bus", "dep:tokio"]
 
 [dependencies]
 computer-takeover = { path = "../computer-takeover" }
 computer-mobile-core.workspace = true
 computer-rfb = { path = "../computer-rfb" }
 computer-x11 = { path = "../computer-x11" }
-computer-a11y = { path = "../computer-a11y", optional = true }
 atspi-perception = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 sha2 = "0.10"

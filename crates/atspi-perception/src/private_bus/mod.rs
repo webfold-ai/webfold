@@ -11,7 +11,7 @@
 //!   registers); the embedder publishes it as the `AT_SPI_BUS` property of the display's root
 //!   window, as a desktop session does, and the session bus serves `org.a11y.Bus` as well.
 //! * The host-side perception connects to the same accessibility bus **by address**
-//!   (`atspi_perception::Perception::connect_address`), never through whatever session bus the
+//!   (`crate::Perception::connect_address`), never through whatever session bus the
 //!   gateway process happens to have.
 //! * Two Computers have two buses with different addresses; neither tree is visible from the other.
 //!

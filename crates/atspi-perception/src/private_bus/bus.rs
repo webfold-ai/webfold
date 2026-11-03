@@ -19,7 +19,7 @@
 //! accessibility bus). None listens on TCP; every bus accepts EXTERNAL authentication only, which
 //! on a unix socket means "the connecting uid is the daemon's uid".
 
-use crate::proc;
+use crate::private_bus::proc;
 use std::fmt;
 use std::fs;
 use std::io::Write;

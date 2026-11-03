@@ -58,7 +58,7 @@ Status labels used below, for every control:
 | `atspi-perception::x11` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
 | `computer-rfb`, `computer-x11` (settings and viewports) | RandR resize, per-viewer views (crop, scale, fit, turn), ExtendedDesktopSize/SetDesktopSize, touch via a private extension; see [settings.md](settings.md) | none (`forbid`) |
 | `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
-| `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
+| `atspi-perception::private_bus` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
 | `computer-takeover::input` (was `input-gate`) | the `InputGate` seam (moved from `atspi-perception::x11`, re-exported), multi-touch `TouchFrame`/`TouchSink`, and `TouchFence`, which cancels a gesture when its grant ends; no dependencies | none (`forbid`) |
 | `computer-mobile-core`, `mobile-perception`, `mobile-action`, `mobile-tools` | mobile Computers: kinds and device profiles, typed device operations and key table, a bounded uiautomator parser, gestures, and the agent's tools. See [mobile.md](mobile.md) | none (`forbid`) |

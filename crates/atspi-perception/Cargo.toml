@@ -24,6 +24,7 @@ x11rb = { version = "0.13", features = ["xtest"], optional = true }
 wayland-client = { version = "0.31", optional = true }
 wayland-protocols-misc = { version = "0.3", features = ["client"], optional = true }
 wayland-protocols-wlr = { version = "0.3", features = ["client"], optional = true }
+rustix = { version = "1", default-features = false, features = ["std", "process", "fs"], optional = true }
 
 [dev-dependencies]
 
@@ -31,8 +32,18 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"], optional = tru
 # descriptions conflict even within one process, which is what serialises the test threads.
 libc = "0.2"
 tokio.workspace = true
+computer-session = { path = "../computer-session", features = ["a11y", "x11-action-gate"] }
+computer-takeover = { path = "../computer-takeover" }
+computer-x11 = { path = "../computer-x11" }
+computer-rfb = { path = "../computer-rfb" }
+mcp-server = { path = "../mcp-server" }
+x11rb = "0.13"
+serde_json.workspace = true
+tempfile = "3"
+rustix = { version = "1", features = ["std", "stdio", "fs", "process"] }
 
 [features]
+private-bus = ["dep:rustix"]
 wayland = ["uinput", "dep:wayland-client", "dep:wayland-protocols-misc", "dep:wayland-protocols-wlr"]
 x11 = ["uinput", "dep:computer-takeover", "dep:x11rb"]
 uinput = ["dep:evdev"]
@@ -44,3 +55,55 @@ required-features = ["wayland"]
 [[test]]
 name = "live_x11"
 required-features = ["x11"]
+
+[[test]]
+name = "bus"
+required-features = ["private-bus"]
+
+[[test]]
+name = "faults"
+required-features = ["private-bus"]
+
+[[test]]
+name = "gate"
+required-features = ["private-bus", "x11"]
+
+[[test]]
+name = "isolation"
+required-features = ["private-bus"]
+
+[[test]]
+name = "latency"
+required-features = ["private-bus"]
+
+[[test]]
+name = "mcp"
+required-features = ["private-bus"]
+
+[[test]]
+name = "qt5_rca"
+required-features = ["private-bus"]
+
+[[test]]
+name = "qt5_x11_openbox_stress"
+required-features = ["private-bus"]
+
+[[test]]
+name = "stack"
+required-features = ["private-bus", "x11"]
+
+[[test]]
+name = "takeover_latency"
+required-features = ["private-bus"]
+
+[[test]]
+name = "teardown"
+required-features = ["private-bus"]
+
+[[test]]
+name = "toolkits"
+required-features = ["private-bus", "wayland", "x11"]
+
+[[test]]
+name = "uid_isolation"
+required-features = ["private-bus"]

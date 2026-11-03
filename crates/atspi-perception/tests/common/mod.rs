@@ -3,7 +3,7 @@
 //! GTK fixture application.
 
 use atspi_perception::{DesktopSession, Perception};
-use computer_a11y::A11yConfig;
+use atspi_perception::private_bus::A11yConfig;
 use computer_session::a11y::A11yBackend;
 use computer_session::{
     Computer, ComputerManager, ComputerSpec, LocalConfig, LocalXvfbBackend, ManagerLimits,
@@ -18,7 +18,7 @@ pub mod toolkit;
 pub const PYTHON: &str = "/usr/bin/python3.12";
 
 pub fn fixture_script() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture/a11y_fixture.py")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/private_bus_fixture/a11y_fixture.py")
 }
 
 /// `Ok` when this host can run the live accessibility tests; otherwise why not.
@@ -210,7 +210,7 @@ pub const METHOD_TIMEOUT: Duration = Duration::from_secs(3);
 /// Copies the Qt fixture to `dst`, importing only the PyQt binding for `qt` (5 or 6). The binding is
 /// written into the copy, so a copy names exactly one Qt major.
 pub fn copy_qt_fixture(dst: &Path, qt: u8) {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture/qt_fixture.py");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/private_bus_fixture/qt_fixture.py");
     let text = std::fs::read_to_string(src)
         .unwrap()
         .replace("@QT@", &qt.to_string());

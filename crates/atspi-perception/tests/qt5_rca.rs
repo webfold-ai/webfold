@@ -15,7 +15,7 @@
 //! Each start is a fresh Computer on Sway, the same Qt 5 fixture the toolkit scenario uses, and it
 //! counts as registered only when a real registry query lists the application `tkapp`.
 //!
-//!     flock /home/user/target-computers.lock env RCA_N=20 cargo test -p computer-a11y \
+//!     flock /home/user/target-computers.lock env RCA_N=20 cargo test -p atspi-perception --all-features \
 //!         --test qt5_rca -- --ignored --nocapture
 
 mod common;

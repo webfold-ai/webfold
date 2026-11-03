@@ -3,7 +3,7 @@
 //! be listed by the accessibility registry. Every start is a new Computer, so the registry is asked
 //! from nothing each time. It is ignored by default (it takes minutes):
 //!
-//!     flock /home/user/target-computers.lock cargo test -p computer-a11y --test qt5_x11_openbox_stress -- --ignored --nocapture
+//!     flock /home/user/target-computers.lock cargo test -p atspi-perception --all-features --test qt5_x11_openbox_stress -- --ignored --nocapture
 
 mod common;
 use common::toolkit::Toolkit;

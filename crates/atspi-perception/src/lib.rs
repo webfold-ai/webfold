@@ -4,6 +4,8 @@ pub mod uinput;
 pub mod wayland;
 #[cfg(feature = "x11")]
 pub mod x11;
+#[cfg(feature = "private-bus")]
+pub mod private_bus;
 pub mod actuate;
 pub mod agent;
 pub mod audit;

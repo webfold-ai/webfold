@@ -524,12 +524,18 @@ name = "atspi-perception"
 version = "0.1.0"
 dependencies = [
  "atspi",
+ "computer-rfb",
+ "computer-session",
  "computer-takeover",
+ "computer-x11",
  "evdev",
  "futures-util",
  "libc",
+ "mcp-server",
+ "rustix",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -948,23 +954,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "computer-a11y"
-version = "0.1.0"
-dependencies = [
- "atspi-perception",
- "computer-rfb",
- "computer-session",
- "computer-takeover",
- "computer-x11",
- "mcp-server",
- "rustix",
- "serde_json",
- "tempfile",
- "tokio",
- "x11rb",
-]
-
-[[package]]
 name = "computer-adb"
 version = "0.1.0"
 dependencies = [
@@ -1134,7 +1123,6 @@ name = "computer-session"
 version = "0.1.0"
 dependencies = [
  "atspi-perception",
- "computer-a11y",
  "computer-mobile-core",
  "computer-rfb",
  "computer-takeover",

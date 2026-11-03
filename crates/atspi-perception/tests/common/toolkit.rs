@@ -258,7 +258,7 @@ impl Stack {
             std::fs::copy(from, &dst).unwrap();
             dst
         };
-        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixture");
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/private_bus_fixture");
         let state = sd.join("tmp").join(format!("{name}.json"));
         let mut beacon = None;
         let wayland = self.wm == computer_session::WindowManager::Sway;

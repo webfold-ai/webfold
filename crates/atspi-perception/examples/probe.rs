@@ -1,7 +1,7 @@
 //! Developer probe: starts a Computer with an accessibility bus, runs one program inside it, waits,
 //! and prints the accessibility tree the way the perception layer sees it.
 //!
-//!     cargo run -p computer-a11y --example probe -- [--wait SECS] [--env K=V]... PROGRAM [ARGS...]
+//!     cargo run -p atspi-perception --features private-bus --example probe -- [--wait SECS] [--env K=V]... PROGRAM [ARGS...]
 //!
 //! Not a test and not shipped; it is how the toolkit results in docs/desktop/computers/a11y.md were first
 //! looked at.

@@ -3,7 +3,7 @@
 //! Three pieces, all opt-in (`feature = "a11y"`, and `ComputerSpec::a11y` per Computer):
 //!
 //! * [`A11yBackend`] wraps any [`ComputerBackend`]. For a Computer whose spec asks for it, it starts
-//!   a private accessibility bus ([`computer_a11y::A11yBus`]) next to the desktop, makes every
+//!   a private accessibility bus ([`atspi_perception::private_bus::A11yBus`]) next to the desktop, makes every
 //!   workload inherit that bus's environment, and tears the bus down with the Computer. Computers
 //!   that do not ask for it are untouched.
 //! * [`A11yGate`] fences accessibility **actions** with the takeover arbiter, exactly as
@@ -26,7 +26,7 @@ use crate::ids::ComputerId;
 use atspi_perception::agent::ActResult;
 use atspi_perception::gate::{refused, ActGate, GateFuture};
 use atspi_perception::{ActError, ActErrorCode};
-use computer_a11y::{A11yBus, A11yConfig};
+use atspi_perception::private_bus::{A11yBus, A11yConfig};
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
 use std::path::PathBuf;
@@ -67,7 +67,7 @@ impl<B: ComputerBackend> A11yBackend<B> {
 
     /// Kills and removes buses left by a gateway that died without cleaning up.
     pub fn reap_stale(&self) -> usize {
-        computer_a11y::reap_stale(&self.cfg.root)
+        atspi_perception::private_bus::reap_stale(&self.cfg.root)
     }
 }
 
@@ -134,7 +134,7 @@ impl<B: ComputerBackend> ComputerBackend for A11yBackend<B> {
 /// Limits for the bus helpers: `no_new_privs` and rlimits, as the given user when there is one.
 /// They are trusted system daemons, not the workload: they are not placed in the Computer's
 /// cgroup and take no seccomp filter. Their teardown is the bus directory's own process-group kill.
-fn helper_policy(identity: Option<(u32, u32)>) -> computer_a11y::ConfigureFn {
+fn helper_policy(identity: Option<(u32, u32)>) -> atspi_perception::private_bus::ConfigureFn {
     Arc::new(move |cmd| {
         install(
             cmd,
