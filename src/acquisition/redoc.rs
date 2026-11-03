@@ -4,6 +4,7 @@
 //! the Redoc JavaScript bundle, fetch external schema references, or turn an unrelated operation
 //! summary into a successful result.
 
+use crate::dom::is_void_tag;
 use crate::fetch::{FetchBackend, FetchOptions, FetchResponse, FetchedResponse};
 use crate::html_extract::{render, to_blocks};
 use serde_json::Value;
@@ -525,26 +526,6 @@ fn is_hidden_wrapper(tag: &[u8], attrs: &[u8]) -> Result<bool, String> {
     Ok(false)
 }
 
-fn is_void_tag(tag: &[u8]) -> bool {
-    [
-        b"area".as_slice(),
-        b"base",
-        b"br",
-        b"col",
-        b"embed",
-        b"hr",
-        b"img",
-        b"input",
-        b"link",
-        b"meta",
-        b"param",
-        b"source",
-        b"track",
-        b"wbr",
-    ]
-    .iter()
-    .any(|void| tag.eq_ignore_ascii_case(void))
-}
 
 fn is_raw_text_tag(tag: &[u8]) -> bool {
     [

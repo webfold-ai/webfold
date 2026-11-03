@@ -52,26 +52,6 @@ impl Node {
     }
 }
 
-/// Elements with no closing tag and no children (HTML5 "void elements").
-fn is_void(tag: &str) -> bool {
-    matches!(
-        tag,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
-}
 
 /// `<style>`/`<script>` content is raw text, not markup — HTML5's own rule,
 /// needed here because CSS can legitimately contain `<`/`>` in comments or
@@ -182,7 +162,7 @@ pub fn parse(input: &str) -> Dom {
                 text_start = i;
                 continue;
             }
-            if !self_close && !is_void(&tag) {
+            if !self_close && !crate::dom::is_void_tag(tag.as_bytes()) {
                 stack.push(id);
             }
             continue;

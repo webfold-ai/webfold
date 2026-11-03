@@ -1,6 +1,7 @@
 //! Byte-level tag and attribute boundaries for the extraction scanner.
 
 use super::{decode_entities, eqi};
+pub(super) use crate::dom::is_void_tag;
 
 #[path = "url.rs"]
 mod url;
@@ -108,23 +109,6 @@ pub(super) fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
     false
 }
 
-#[inline]
-pub(super) fn is_void_tag(tag: &[u8]) -> bool {
-    eqi(tag, b"area")
-        || eqi(tag, b"base")
-        || eqi(tag, b"br")
-        || eqi(tag, b"col")
-        || eqi(tag, b"embed")
-        || eqi(tag, b"hr")
-        || eqi(tag, b"img")
-        || eqi(tag, b"input")
-        || eqi(tag, b"link")
-        || eqi(tag, b"meta")
-        || eqi(tag, b"param")
-        || eqi(tag, b"source")
-        || eqi(tag, b"track")
-        || eqi(tag, b"wbr")
-}
 
 
 /// Walk a raw attribute region once, in `attr_val`'s grammar. `f` receives each
