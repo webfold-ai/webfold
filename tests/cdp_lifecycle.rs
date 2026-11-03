@@ -706,7 +706,7 @@ async fn set_document_content_replaces_the_document_and_reloads_lifecycle() {
     c.clear_events();
     c.page(
         "Page.setDocumentContent",
-        json!({"frameId": "1", "html": "<html><body><p id=\"x\">fresh</p><script>console.log(\"inline\")</script></body></html>"}),
+        json!({"frameId": c.frame(), "html": "<html><body><p id=\"x\">fresh</p><script>console.log(\"inline\")</script></body></html>"}),
     )
     .await
     .unwrap();
@@ -737,7 +737,7 @@ async fn closing_a_target_destroys_its_execution_contexts() {
     let mut c = enabled_page(addr).await;
     c.page(
         "Page.createIsolatedWorld",
-        json!({"frameId": "1", "worldName": "util"}),
+        json!({"frameId": c.frame(), "worldName": "util"}),
     )
     .await
     .unwrap();
