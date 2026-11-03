@@ -16,8 +16,7 @@ computer-session = { path = "../computer-session" }
 computer-mobile.workspace = true
 computer-oci = { path = "../computer-oci" }
 computer-microvm = { path = "../computer-microvm" }
-computer-exec = { path = "../computer-exec" }
-computer-wasm = { path = "../computer-wasm" }
+computer-exec = { workspace = true, features = ["wasm"] }
 subtle = "2"
 sha2 = "0.10"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }

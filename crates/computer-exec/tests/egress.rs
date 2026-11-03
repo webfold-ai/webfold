@@ -3,7 +3,7 @@
 //! address, the single resolution that defeats rebinding, redirects, and the caps. The network is
 //! replaced by a recording connector, so each refusal is shown to happen before any connection.
 
-use computer_wasm::egress::*;
+use computer_exec::wasm::egress::*;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};

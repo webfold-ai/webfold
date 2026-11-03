@@ -8,7 +8,7 @@
 //! * **Memory**: a per-store [`wasmtime::ResourceLimiter`] (linear memory, tables, instances) and a
 //!   pooling allocator with fixed slots; a denied growth is recorded and classified as out-of-memory.
 //! * **Stack**: `max_wasm_stack`, classified as a stack overflow.
-//! * **Output**: stdout and stderr share one byte budget ([`computer_exec::EventLog`]); past it the
+//! * **Output**: stdout and stderr share one byte budget ([`crate::EventLog`]); past it the
 //!   guest is stopped and the exec ends `cancelled output_limit`.
 //! * **Capabilities**: WASI preview 1 with *nothing* granted by default: no host files, no host
 //!   environment, no sockets, a monotonic clock only, and an import gate that refuses any module

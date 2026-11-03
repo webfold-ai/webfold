@@ -15,7 +15,7 @@
 //!
 //! The ticker thread increments the epoch every [`TICK`] for the life of the engine.
 
-use computer_exec::ExecError;
+use crate::ExecError;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;

@@ -2,8 +2,8 @@
 //! profile asks for, the captured stdout/stderr streams, the clocks, the store limiter, and the
 //! import gate that runs before anything is instantiated.
 
-use computer_exec::ExecError;
-use computer_exec::{EventLog, OutputFlow};
+use crate::ExecError;
+use crate::{EventLog, OutputFlow};
 use std::io;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -256,5 +256,5 @@ pub struct Host {
     /// The memory and instance limiter.
     pub limits: Limiter,
     /// The HTTP egress allow-list, when the profile grants one.
-    pub egress: Option<Arc<crate::egress::Egress>>,
+    pub egress: Option<Arc<crate::wasm::egress::Egress>>,
 }

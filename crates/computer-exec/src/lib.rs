@@ -11,6 +11,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+#[cfg(feature = "wasm")]
+pub mod wasm;
 pub mod audit;
 mod backend;
 mod event;

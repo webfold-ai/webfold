@@ -6,8 +6,8 @@ mod common;
 
 use common::*;
 use computer_exec::{CancelReason, ExecBackend, ExecEventBody, ExecRequest};
-use computer_wasm::engine::digest_of;
-use computer_wasm::Profile;
+use computer_exec::wasm::engine::digest_of;
+use computer_exec::wasm::Profile;
 use std::time::{Duration, Instant};
 
 fn exit_of(ev: &[computer_exec::ExecEvent]) -> Option<i32> {

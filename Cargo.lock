@@ -984,11 +984,18 @@ dependencies = [
 name = "computer-exec"
 version = "0.1.0"
 dependencies = [
+ "computer-oci",
  "getrandom 0.3.4",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "tokio",
+ "wasmtime",
+ "wasmtime-wasi",
+ "wat",
 ]
 
 [[package]]
@@ -1005,7 +1012,6 @@ dependencies = [
  "computer-rfb",
  "computer-session",
  "computer-takeover",
- "computer-wasm",
  "computer-x11",
  "futures-util",
  "hyper",
@@ -1124,24 +1130,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "computer-wasm"
-version = "0.1.0"
-dependencies = [
- "computer-exec",
- "computer-oci",
- "rustls",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
- "wasmtime",
- "wasmtime-wasi",
- "wat",
 ]
 
 [[package]]

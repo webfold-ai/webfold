@@ -29,11 +29,11 @@ use computer_exec::{
     Admit, AuditDetail, CancelReason, ExecError, ExecId, ExecManager, ExecRequest, ExecRequestWire,
     ManagerConfig,
 };
-use computer_wasm::egress::{
+use computer_exec::wasm::egress::{
     Egress, EgressPolicy, FetchLimits, HostRule, SystemResolver, TcpConnector,
 };
-use computer_wasm::engine::{EngineConfig, WasmEngine};
-use computer_wasm::{Preopen, Profile, WasmBackend};
+use computer_exec::wasm::engine::{EngineConfig, WasmEngine};
+use computer_exec::wasm::{Preopen, Profile, WasmBackend};
 use futures_util::stream;
 use serde::Deserialize;
 use serde_json::{json, Value};

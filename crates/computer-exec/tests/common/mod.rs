@@ -3,8 +3,8 @@
 //! command module; none of them needs a toolchain.
 
 use computer_exec::{EventLog, ExecContext, ExecEvent, ExecId, ExecRequest, LogConfig};
-use computer_wasm::engine::{digest_of, EngineConfig, WasmEngine};
-use computer_wasm::WasmBackend;
+use computer_exec::wasm::engine::{digest_of, EngineConfig, WasmEngine};
+use computer_exec::wasm::WasmBackend;
 use std::sync::Arc;
 
 /// `sha256:<hex>` of `bytes`.
@@ -27,7 +27,7 @@ pub fn engine_cfg() -> EngineConfig {
     }
 }
 
-pub fn backend_with(cfg: EngineConfig, profiles: Vec<computer_wasm::Profile>) -> WasmBackend {
+pub fn backend_with(cfg: EngineConfig, profiles: Vec<computer_exec::wasm::Profile>) -> WasmBackend {
     let e = Arc::new(WasmEngine::new(cfg).expect("engine"));
     WasmBackend::new(e, profiles)
 }

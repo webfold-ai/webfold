@@ -1,11 +1,11 @@
 //! [`WasmBackend`]: the `computer-exec` tier. Refusals happen in `start` and emit nothing; an
 //! accepted exec emits `started` and then exactly one terminal event from its own thread.
 
-use crate::egress::Egress;
-use crate::engine::{parse_ref, WasmEngine};
-use crate::host::check_imports;
-use crate::run::{reason_code, run, Outcome, RunSpec, TrapKind};
-use computer_exec::{
+use crate::wasm::egress::Egress;
+use crate::wasm::engine::{parse_ref, WasmEngine};
+use crate::wasm::host::check_imports;
+use crate::wasm::run::{reason_code, run, Outcome, RunSpec, TrapKind};
+use crate::{
     check_against_caps, CancelReason, EventLog, ExecBackend, ExecCaps, ExecContext, ExecError,
     ExecHandle, ExecLimits, ExecRequest,
 };
@@ -216,7 +216,7 @@ impl ExecBackend for WasmBackend {
                 cv.notify_all();
             });
         if spawned.is_err() {
-            log.error(computer_exec::codes::HOST);
+            log.error(crate::codes::HOST);
             return Err(ExecError::Backend("thread".into()));
         }
         Ok(Box::new(WasmHandle { cancel, done }))

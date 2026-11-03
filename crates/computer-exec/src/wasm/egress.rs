@@ -485,7 +485,7 @@ impl Egress {
             format!("{}:{}", p.host, p.port)
         };
         let request = format!(
-            "GET {} HTTP/1.1\r\nHost: {host_header}\r\nConnection: close\r\nUser-Agent: computer-wasm\r\nAccept: */*\r\n\r\n",
+            "GET {} HTTP/1.1\r\nHost: {host_header}\r\nConnection: close\r\nUser-Agent: computer-exec::wasm\r\nAccept: */*\r\n\r\n",
             p.path
         );
         let raw = self

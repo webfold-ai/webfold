@@ -1,9 +1,9 @@
 //! One exec, start to finish: a fresh store and instance, the budgets armed, `_start` called, and
 //! whatever happened classified into a typed [`Outcome`].
 
-use crate::egress::Egress;
-use crate::host::{Capture, EpochWall, Host, Limiter, EGRESS_FN, EGRESS_MODULE};
-use computer_exec::{CancelReason, EventLog};
+use crate::wasm::egress::Egress;
+use crate::wasm::host::{Capture, EpochWall, Host, Limiter, EGRESS_FN, EGRESS_MODULE};
+use crate::{CancelReason, EventLog};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
@@ -37,12 +37,12 @@ impl TrapKind {
     /// The stable error code for this kind.
     pub fn code(&self) -> &'static str {
         match self {
-            TrapKind::OutOfFuel => computer_exec::codes::LIMIT_CPU,
+            TrapKind::OutOfFuel => crate::codes::LIMIT_CPU,
             TrapKind::Deadline => "deadline",
-            TrapKind::OutOfMemory => computer_exec::codes::LIMIT_MEMORY,
-            TrapKind::StackOverflow => computer_exec::codes::LIMIT_STACK,
-            TrapKind::Unreachable | TrapKind::Trap(_) => computer_exec::codes::TRAP,
-            TrapKind::Host(_) => computer_exec::codes::HOST,
+            TrapKind::OutOfMemory => crate::codes::LIMIT_MEMORY,
+            TrapKind::StackOverflow => crate::codes::LIMIT_STACK,
+            TrapKind::Unreachable | TrapKind::Trap(_) => crate::codes::TRAP,
+            TrapKind::Host(_) => crate::codes::HOST,
         }
     }
 }
@@ -153,7 +153,7 @@ fn egress_linker(linker: &mut Linker<Host>) -> wasmtime::Result<()> {
             ) else {
                 return Ok(-1);
             };
-            if ul > crate::egress::MAX_URL {
+            if ul > crate::wasm::egress::MAX_URL {
                 return Ok(-1);
             }
             let mut url = vec![0u8; ul];

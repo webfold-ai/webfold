@@ -3,7 +3,7 @@
 //! by address and name by name, through the container tier's own public validation.
 
 use computer_oci::{AllowRule, Destination, EgressPolicy as OciPolicy, Protocol};
-use computer_wasm::egress::{is_forbidden_v4, HostRule};
+use computer_exec::wasm::egress::{is_forbidden_v4, HostRule};
 use std::net::Ipv4Addr;
 
 fn oci_refuses_address(a: Ipv4Addr) -> bool {

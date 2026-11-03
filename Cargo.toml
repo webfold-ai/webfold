@@ -33,7 +33,6 @@ members = [
     "crates/computer-oci",
     "crates/computer-microvm",
     "crates/computer-exec",
-    "crates/computer-wasm",
 ]
 
 # Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets
@@ -71,6 +70,7 @@ schemars = "0.8"
 atspi-perception = { path = "crates/atspi-perception" }
 computer-mobile = { path = "crates/computer-mobile" }
 computer-takeover = { path = "crates/computer-takeover" }
+computer-exec = { path = "crates/computer-exec" }
 
 [features]
 default = ["native", "bundled-fonts", "osint", "view", "secrets"]

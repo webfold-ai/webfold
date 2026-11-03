@@ -64,7 +64,7 @@ impl Fixtures for WasmFixtures {
 }
 
 /// Every guest the fixtures name, registered in a fresh backend's engine.
-fn backend() -> computer_wasm::WasmBackend {
+fn backend() -> computer_exec::wasm::WasmBackend {
     let b = backend_with(engine_cfg(), vec![]);
     for bytes in [
         wasm(ECHO),
