@@ -1,0 +1,23 @@
+[package]
+publish = false
+name = "atspi-perception"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+atspi.workspace = true
+zbus.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# Only for the live suite's in-process test gate (`flock`). Two handles on separate open file
+# descriptions conflict even within one process, which is what serialises the test threads.
+libc = "0.2"

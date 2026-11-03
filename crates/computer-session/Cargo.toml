@@ -1,0 +1,52 @@
+[package]
+publish = false
+name = "computer-session"
+description = "Sandbox Computer lifecycle: backends, hardened workloads, capability tokens, and the Computer handle that ties frames, input, takeover and audit together."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+# Implements x11_action::InputGate for the agent handle, so at-spi2-cua's x11-action face is gated
+# by the takeover arbiter. Off by default: it pulls in the AT-SPI crates.
+x11-action-gate = ["dep:x11-action"]
+# Per-Computer private accessibility bus (`computer-a11y`) and the takeover gate for AT-SPI actions
+# (`atspi-perception`'s `ActGate`). Off by default: it pulls in the AT-SPI crates.
+a11y = ["dep:computer-a11y", "dep:atspi-perception", "dep:tokio"]
+
+[dependencies]
+computer-takeover = { path = "../computer-takeover" }
+input-gate.workspace = true
+computer-mobile-core.workspace = true
+computer-rfb = { path = "../computer-rfb" }
+computer-x11 = { path = "../computer-x11" }
+x11-action = { workspace = true, optional = true }
+computer-a11y = { path = "../computer-a11y", optional = true }
+atspi-perception = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+sha2 = "0.10"
+subtle = "2"
+getrandom = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+landlock = "0.4"
+libc = "0.2"
+seccompiler = { version = "0.5", default-features = false }
+tracing.workspace = true
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
+
+[dev-dependencies]
+tempfile = "3"
+# The JSON frontend is an independent syscall-number oracle for src/seccomp.rs (tests only).
+seccompiler = { version = "0.5", default-features = false, features = ["json"] }
+rustix = { version = "1", features = ["std", "stdio", "fs", "process"] }
+x11rb = "0.13"
+atspi-perception.workspace = true
+x11-action.workspace = true
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

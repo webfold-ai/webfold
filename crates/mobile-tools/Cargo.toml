@@ -1,0 +1,26 @@
+[package]
+publish = false
+name = "mobile-tools"
+description = "The agent's tools for a touch device: get the UI tree, find elements, tap an element, wait for one. The same tool shape as atspi-perception, over mobile-perception and mobile-action."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+computer-mobile-core.workspace = true
+mobile-perception.workspace = true
+mobile-action.workspace = true
+input-gate.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+computer-android = { path = "../computer-android" }
+computer-session = { path = "../computer-session" }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

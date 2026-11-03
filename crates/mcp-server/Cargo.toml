@@ -1,0 +1,29 @@
+[package]
+publish = false
+name = "mcp-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "atspi-kbm-mcp"
+path = "src/main.rs"
+
+[[bin]]
+name = "atspi-ego-lite"
+path = "src/bin/atspi-ego-lite.rs"
+
+[dependencies]
+atspi-perception.workspace = true
+uinput-action.workspace = true
+wayland-action.workspace = true
+x11-action.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+libc = "0.2"
