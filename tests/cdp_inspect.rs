@@ -89,12 +89,12 @@ async fn accessibility_tree_names_roles_and_hidden_nodes() {
     assert_eq!(prop(h[0], "level"), Some(&json!(1)));
     let tb = by_role(nodes, "textbox");
     assert_eq!(tb[0]["name"]["value"], "Your name");
-    // the display:none block is kept but flagged, with Chrome's reason name
-    let hidden = nodes
-        .iter()
-        .find(|n| n["ignored"] == true && n["ignoredReasons"][0]["name"] == "notRendered")
-        .expect("a notRendered node");
-    assert!(hidden["role"]["value"].is_string());
+    // Chrome's full tree is built from layout: a display:none block has no node at all (checked
+    // against Chrome 141), so neither its text nor a `notRendered` entry appears.
+    assert!(
+        nodes.iter().all(|n| !n.to_string().contains("gone")),
+        "display:none content is absent from the tree"
+    );
     // parent/child links are consistent
     let root_children = nodes[0]["childIds"].as_array().unwrap();
     assert_eq!(root_children.len(), 1);
@@ -548,7 +548,8 @@ async fn dom_snapshot_joins_nodes_layout_and_styles() {
         .map(|i| s(strings, i))
         .collect();
     assert_eq!(styles[1], "block");
-    assert_eq!(styles[0], "#111111", "{styles:?}");
+    // computed values, as Chrome serializes them (checked against Chrome 141)
+    assert_eq!(styles[0], "rgb(17, 17, 17)", "{styles:?}");
     assert_eq!(d["contentWidth"].as_i64().unwrap(), 1920);
     assert_eq!(s(strings, &d["contentLanguage"]), "en");
     assert!(c
@@ -580,7 +581,7 @@ async fn dom_snapshot_joins_nodes_layout_and_styles() {
         .iter()
         .position(|i| *i == json!(b2))
         .unwrap();
-    assert_eq!(s(st2, &l2["styles"][li2][0]), "#00ff00");
+    assert_eq!(s(st2, &l2["styles"][li2][0]), "rgb(0, 255, 0)");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

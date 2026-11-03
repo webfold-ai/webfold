@@ -557,6 +557,9 @@ impl Interp<'_> {
                             "{n}: observers and network are not available to interpreted functions"
                         )));
                     }
+                    if self.engine.page_has_binding(self.env.page, n) {
+                        return Ok(V::Obj(Obj::new(Kind::Bound(w, Rc::from(n)))));
+                    }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
             },
