@@ -1055,6 +1055,11 @@ impl Engine {
         }
     }
 
+    /// The emulated environment of a page (locale, touch points, geolocation, script switch).
+    pub(crate) fn page_env(&self, page_id: u64) -> Option<PageEnv> {
+        self.pages.get(&page_id).map(|p| p.hooks.env.clone())
+    }
+
     /// What `navigator.permissions.query` answers for `name` on the page.
     pub(crate) fn page_permission(&self, page_id: u64, name: &str) -> &'static str {
         let state = self.pages.get(&page_id).and_then(|p| p.hooks.env.permissions.iter().find(|(n, _)| n == name).map(|(_, s)| s.as_str()));

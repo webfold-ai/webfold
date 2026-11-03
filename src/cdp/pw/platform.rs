@@ -163,6 +163,54 @@ impl Interp<'_> {
     }
 
     /// `navigator.permissions.query({name})`: the state the browser context gives the page's origin.
+    /// The emulated `navigator.language` (`Emulation.setLocaleOverride`), else `en-US`.
+    pub(super) fn page_locale(&self) -> String {
+        self.engine.page_env(self.env.page).and_then(|e| e.locale).unwrap_or_else(|| "en-US".to_string())
+    }
+
+    /// `navigator.geolocation`: the emulated position when the permission is granted, else
+    /// the error callback (`PERMISSION_DENIED`, or `POSITION_UNAVAILABLE` with no override).
+    /// Callbacks run as a task, never synchronously.
+    pub(super) fn geolocation_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        match name {
+            "getCurrentPosition" | "watchPosition" => {
+                let env = self.engine.page_env(self.env.page);
+                let (allowed, position) = env.map_or((false, None), |e| (e.geolocation_allowed, e.geolocation));
+                let (cb, payload) = match (allowed, position) {
+                    (true, Some((lat, lon, acc))) => {
+                        let coords = V::object(vec![
+                            ("latitude", V::Num(lat)),
+                            ("longitude", V::Num(lon)),
+                            ("accuracy", V::Num(acc)),
+                            ("altitude", V::Null),
+                            ("altitudeAccuracy", V::Null),
+                            ("heading", V::Null),
+                            ("speed", V::Null),
+                        ]);
+                        (arg(args, 0), V::object(vec![("coords", coords), ("timestamp", V::Num(self.w().now()))]))
+                    }
+                    (allowed, _) => {
+                        let (code, msg) = if allowed { (2.0, "Position unavailable") } else { (1.0, "User denied Geolocation") };
+                        (
+                            arg(args, 1),
+                            V::object(vec![
+                                ("code", V::Num(code)),
+                                ("message", V::str(msg)),
+                                ("PERMISSION_DENIED", V::Num(1.0)),
+                                ("POSITION_UNAVAILABLE", V::Num(2.0)),
+                                ("TIMEOUT", V::Num(3.0)),
+                            ]),
+                        )
+                    }
+                };
+                let id = if matches!(cb, V::Undef | V::Null) { 0.0 } else { self.add_timer(cb, 0.0, vec![payload], false) };
+                Ok(Some(V::Num(if name == "watchPosition" { id.max(1.0) } else { 0.0 })))
+            }
+            "clearWatch" => Ok(Some(V::Undef)),
+            _ => Ok(None),
+        }
+    }
+
     pub(super) fn permissions_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         if name != "query" {
             return Ok(None);

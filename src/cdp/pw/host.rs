@@ -806,13 +806,18 @@ impl Interp<'_> {
             "serviceWorker" => self.sw_container(),
             "clients" => self.sw_clients(),
             "permissions" => self.window_singleton("%permissions", || V::object(vec![("%perm", V::Bool(true))])),
-            "language" => V::str("en-US"),
-            "languages" => V::array(vec![V::str("en-US"), V::str("en")]),
+            "language" => V::str(&self.page_locale()),
+            "languages" => {
+                let l = self.page_locale();
+                let base = l.split('-').next().unwrap_or("en").to_string();
+                V::array(if base == l { vec![V::str(&l)] } else { vec![V::str(&l), V::str(&base)] })
+            }
+            "geolocation" => self.window_singleton("%geolocation", || V::object(vec![("%geo", V::Bool(true))])),
             "platform" => V::str("Linux x86_64"),
             "vendor" => V::str("Google Inc."),
             "hardwareConcurrency" => V::Num(8.0),
             "deviceMemory" => V::Num(8.0),
-            "maxTouchPoints" => V::Num(0.0),
+            "maxTouchPoints" => V::Num(self.engine.page_env(self.env.page).map_or(0, |e| e.max_touch_points) as f64),
             "onLine" | "cookieEnabled" | "pdfViewerEnabled" => V::Bool(true),
             "webdriver" => V::Bool(false),
             "width" | "availWidth" => V::Num(vw as f64),
