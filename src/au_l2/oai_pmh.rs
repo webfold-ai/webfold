@@ -52,10 +52,11 @@
 //!   `OaiRecord` is emitted. The reader never carries a creator
 //!   field; the mapper is the only path.
 
+#[cfg(test)]
+use crate::au_l0::source::{SourceKind, SourceOrigin};
 use std::time::Duration;
 
 use crate::au_l0::rights::{SourceClaim, SourceRights};
-use crate::au_l0::source::{License, SourceKind, SourceOrigin};
 use crate::au_l2::dc_mapper::DcRecord;
 
 /// OAI-PMH 2.0 standard metadata prefix we default to. Dublin Core is

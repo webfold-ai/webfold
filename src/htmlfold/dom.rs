@@ -27,10 +27,6 @@ pub struct Dom {
 }
 
 impl Dom {
-    pub fn root(&self) -> NodeId {
-        0
-    }
-
     pub fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id]
     }
@@ -44,6 +40,7 @@ impl Node {
         }
     }
 
+    #[cfg(test)]
     pub fn attr(&self, name: &str) -> Option<&str> {
         match &self.data {
             NodeData::Element { attrs, .. } => attrs
@@ -52,10 +49,6 @@ impl Node {
                 .map(|(_, v)| v.as_str()),
             _ => None,
         }
-    }
-
-    pub fn classes(&self) -> impl Iterator<Item = &str> {
-        self.attr("class").unwrap_or_default().split_whitespace()
     }
 }
 

@@ -94,7 +94,7 @@ impl Sandbox {
         // we surface that as `enforced = false`.
         use landlock::{
             path_beneath_rules, Access, AccessFs, CompatLevel, Compatible, Ruleset, RulesetAttr,
-            RulesetCreatedAttr, ABI, ABI as _ABI,
+            RulesetCreatedAttr, ABI,
         };
 
         let abi = ABI::V7;

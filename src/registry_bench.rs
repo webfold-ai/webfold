@@ -23,7 +23,9 @@
 //! produces the row.
 
 use crate::registry::{DetectedVendor, IntentKind, Registry, ResolveRequest};
-use crate::site_evidence::{AgentFramework, EgressClass, SiteEvidence};
+use crate::site_evidence::{AgentFramework, EgressClass};
+#[cfg(test)]
+use crate::site_evidence::SiteEvidence;
 
 /// One row of the bench output. `egress_class` is the class the
 /// harness attempted; `success_count` / `trial_count` are the
@@ -182,7 +184,7 @@ mod tests {
     use super::*;
     use crate::registry::ScriptedProbe;
     use std::collections::HashMap;
-    use std::sync::Arc;
+
 
     fn scripted_probe_with_200s() -> ScriptedProbe {
         let mut responses = HashMap::new();

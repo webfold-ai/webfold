@@ -91,7 +91,6 @@ fn read_name(buf: &[u8], start: usize) -> Result<(String, usize), String> {
             if !jumped {
                 end_pos = pos + 1;
             }
-            pos += 1;
             break;
         } else if len & 0xC0 == 0xC0 {
             let b2 = *buf

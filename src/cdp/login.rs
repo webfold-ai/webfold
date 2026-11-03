@@ -403,7 +403,7 @@ pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &
 
     let mut last_sig: Option<(String, String)> = None;
     let mut idle = 0;
-    let mut started_signed_in = false;
+    let started_signed_in;
     for round in 0..MAX_STEPS {
         let (url, page) = page_state(session, id).await;
         let here = origin(&url).unwrap_or_default();

@@ -126,24 +126,6 @@ pub(super) fn is_void_tag(tag: &[u8]) -> bool {
         || eqi(tag, b"wbr")
 }
 
-pub(super) fn find_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
-    let (&first, _) = pat.split_first()?;
-    if first.is_ascii_alphabetic() {
-        return b[from..]
-            .windows(pat.len())
-            .position(|w| w.eq_ignore_ascii_case(pat))
-            .map(|p| p + from);
-    }
-    let mut at = from;
-    while let Some(off) = memchr::memchr(first, &b[at..]) {
-        let pos = at + off;
-        if b.get(pos..pos + pat.len())?.eq_ignore_ascii_case(pat) {
-            return Some(pos);
-        }
-        at = pos + 1;
-    }
-    None
-}
 
 /// Walk a raw attribute region once, in `attr_val`'s grammar. `f` receives each
 /// name and its raw value (`None` for a bare name) and returns `true` to stop.

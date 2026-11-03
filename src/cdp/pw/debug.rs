@@ -235,7 +235,7 @@ impl Interp<'_> {
     }
 
     /// One command heard while paused.
-    fn dbg_command(&mut self, hub: &Arc<Hub>, text: &str, frames: &[Frame], seq: u64, session: &str) -> After {
+    fn dbg_command(&mut self, hub: &Arc<Hub>, text: &str, frames: &[Frame], seq: u64, _session: &str) -> After {
         let Ok(req) = serde_json::from_str::<Value>(text) else { return After::Stay };
         let (id, method, params) = (req["id"].clone(), req["method"].as_str().unwrap_or(""), &req["params"]);
         let reply = |result: Value| {

@@ -489,37 +489,7 @@ fn walk_uses_tree_optimize_costs() {
 /// `cargo test --lib real_pdf_text_tree_builds_and_retrieves -- --ignored`
 // ── PageIndex tree import ─────────────────────────────────────────────────────────────────
 
-/// Six SYNTHETIC pages; the tree below is hand-written in the PageIndex node shape.
-fn six_pages() -> Vec<String> {
-    (1..=6)
-        .map(|i| {
-            format!(
-                "PAGE {i} filler about widgets and sprockets.\nSprocket tolerance is page {i} business.\n"
-            )
-        })
-        .collect()
-}
 
-/// Three levels: Guide (1-6) > Assembly (2-4) > {Fasteners (3), Bearings (4)}; plus
-/// Guide > Testing (5-6).
-///
-/// `Assembly` has TWO leaf children on purpose. `tree_optimize::should_expand` never
-/// expands a node with a single leaf child (expanding costs `routing + max(residual,
-/// child) = 2` against a span of `2`), so with one child the walk correctly returns the
-/// parent whole and never scores the leaf. That is the law working, not a bug — the
-/// fixture has to have a sibling for the leaf to be reachable.
-const HAND_TREE: &str = r#"[{
-    "title": "Guide", "node_id": "0000", "start_index": 1, "end_index": 6,
-    "summary": "A guide to widgets and sprockets.",
-    "nodes": [
-      {"title": "Assembly", "start_index": 2, "end_index": 4, "summary": "Assembling widgets.",
-       "nodes": [
-         {"title": "Fasteners", "start_index": 3, "end_index": 3, "summary": "Sprocket fasteners and torque."},
-         {"title": "Bearings", "start_index": 4, "end_index": 4, "summary": "Bearing housings and fits."}
-       ]},
-      {"title": "Testing", "start_index": 5, "end_index": 6, "summary": "Testing widgets."}
-    ]
-}]"#;
 
 /// The defect and its fix, in the shape that triggered it: a term that exists ONLY in a
 /// deep leaf's summary, and separately ONLY in a mid-level child's title.

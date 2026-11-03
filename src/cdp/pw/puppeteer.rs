@@ -8,7 +8,6 @@
 use super::eval::*;
 use super::host::arg;
 use super::value::*;
-use std::rc::Rc;
 
 impl Interp<'_> {
     fn element_or_root(&self, v: &V) -> Option<usize> {

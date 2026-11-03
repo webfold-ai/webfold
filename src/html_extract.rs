@@ -21,7 +21,7 @@ mod table;
 mod video;
 use content::{handle_close, handle_open, is_hidden_element, Containment};
 use scan::{
-    attr_text, attr_val, find_ci, for_each_attr, has_attr_name, is_void_tag, rawtext_end, tag_end,
+    attr_text, attr_val, for_each_attr, has_attr_name, is_void_tag, rawtext_end, tag_end,
 };
 
 /// Controls extraction of ordinary text beneath `aria-hidden="true"` ancestors.
@@ -61,15 +61,6 @@ pub struct Block {
     pub links: Vec<String>,
 }
 
-#[inline]
-fn fnv1a_bytes(h0: u64, bytes: &[u8]) -> u64 {
-    let mut h = h0;
-    for &c in bytes {
-        h ^= c as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    h
-}
 
 /// HashTrinity update operation: update one key by merging the new value with the old.
 /// Four standard merge patterns:

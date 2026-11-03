@@ -109,7 +109,7 @@ impl GeoTarget {
 pub fn resolve(target: &GeoTarget, provider: &Provider) -> Option<String> {
     match (target, provider) {
         (GeoTarget::Static(url), _) => Some(url.clone()),
-        (target, Provider::None) => None,
+        (_target, Provider::None) => None,
         (target, provider) => Some(build_url(target, provider)),
     }
 }

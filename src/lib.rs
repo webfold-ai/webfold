@@ -7,14 +7,12 @@
 //! a `FetchBackend`; non-native target support must be validated separately.
 //! Native task APIs require `native`; string extraction remains available without it.
 
-#![allow(
-    dead_code,
-    unused_variables,
-    unused_assignments,
-    unused_imports,
-    unreachable_patterns,
-    clippy::all
-)]
+// `dead_code` stays allowed: the proof kernels in proof/extract_algebra_parts include reference
+// functions the runtime does not call (they are what the Lean proofs are about), and a few
+// protocol structs carry fields no code reads yet. `unused_imports`, `unused_variables`,
+// `unused_assignments` and `unreachable_patterns` are enforced; they were allowed crate-wide
+// before and had accumulated. `clippy::all` is still allowed crate-wide.
+#![allow(dead_code, clippy::all)]
 
 pub mod a11y;
 pub mod acquisition {

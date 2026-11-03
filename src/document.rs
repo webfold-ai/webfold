@@ -8,7 +8,6 @@
 //! `convert_streaming` calls continue to use Superdocuments' write-through paths for delegated
 //! formats; `.xls` and CSV use Webfold adapters.
 
-use calamine::Reader as _;
 use std::io::{Cursor, Write};
 
 mod cache;

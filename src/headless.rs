@@ -955,6 +955,7 @@ where
 /// written to a header file (`-D`), one block per redirect hop; `split_curl_headers` keeps the
 /// last block, the final response. A header file is needed because a binary body can contain
 /// any byte sequence a header split would look for.
+#[cfg(test)]
 fn fetch_with_curl(
     url: &str,
     ua: &str,
@@ -1152,69 +1153,8 @@ pub(crate) fn inject_stealth(mut html: String, stealth: &StealthConfig) -> Strin
     html
 }
 
-#[derive(Debug)]
-struct HttpUrl {
-    host: String,
-    port: u16,
-    path: String,
-}
 
-impl HttpUrl {
-    fn parse(url: &str) -> Result<Self, String> {
-        let rest = url
-            .strip_prefix("http://")
-            .ok_or_else(|| format!("tokio client only handles http:// URLs: {url}"))?;
-        let slash = rest.find('/').unwrap_or(rest.len());
-        let authority = &rest[..slash];
-        if authority.is_empty() {
-            return Err("missing host".to_string());
-        }
-        let path = if slash < rest.len() {
-            &rest[slash..]
-        } else {
-            "/"
-        };
-        let (host, port) = parse_authority(authority)?;
-        Ok(Self {
-            host,
-            port,
-            path: path.to_string(),
-        })
-    }
 
-    fn host_header(&self) -> String {
-        if self.port == 80 {
-            self.host.clone()
-        } else {
-            format!("{}:{}", self.host, self.port)
-        }
-    }
-}
-
-fn parse_authority(authority: &str) -> Result<(String, u16), String> {
-    if let Some(host) = authority.strip_prefix('[') {
-        let end = host
-            .find(']')
-            .ok_or_else(|| "unterminated IPv6 host".to_string())?;
-        let addr = &host[..end];
-        let tail = &host[end + 1..];
-        let port = if let Some(p) = tail.strip_prefix(':') {
-            p.parse::<u16>().map_err(|e| format!("bad port: {e}"))?
-        } else {
-            80
-        };
-        return Ok((addr.to_string(), port));
-    }
-
-    if let Some((host, port)) = authority.rsplit_once(':') {
-        if !host.contains(':') {
-            let port = port.parse::<u16>().map_err(|e| format!("bad port: {e}"))?;
-            return Ok((host.to_string(), port));
-        }
-    }
-
-    Ok((authority.to_string(), 80))
-}
 
 #[allow(dead_code)]
 fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {

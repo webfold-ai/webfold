@@ -9,6 +9,8 @@
 //! `Source` is generic over the platform-agnostic `FetchBackend`, so a source runs native / Workers /
 //! WASM alike.
 
+
+#[cfg(test)]
 use std::pin::Pin;
 
 use crate::fetch::{FetchBackend, FetchOptions};

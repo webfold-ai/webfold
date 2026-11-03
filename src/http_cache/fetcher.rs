@@ -11,7 +11,6 @@
 //! served on the proxy route. `Vary` is matched against the headers actually sent, including
 //! the `User-Agent` set through [`FetchOptions::user_agent`].
 
-use std::io::Read as _;
 use std::pin::Pin;
 use std::sync::Arc;
 

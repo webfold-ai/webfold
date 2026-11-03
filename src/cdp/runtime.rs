@@ -124,18 +124,6 @@ pub(super) async fn runtime_call_function_on(
 // Deserialize a callFunctionOn argument into an engine Value. A `{value: X}` carries a
 // by-value arg (Playwright serializes objects as `{o:[{k,v}]}`, arrays as `{a:[…]}`); an
 // `{objectId}` is a handle (e.g. the injected script / a node) → opaque record.
-pub(super) fn cdp_arg_to_sg(arg: Option<&Value>) -> SgValue {
-    match arg {
-        Some(a) => {
-            if let Some(v) = a.get("value") {
-                json_to_sg(v)
-            } else {
-                SgValue::Record(vec![]) // a handle (injected / element) — opaque
-            }
-        }
-        None => SgValue::Null,
-    }
-}
 
 // Runtime.getProperties — Playwright's property walk over a handle. Returns the known DOM
 // properties of a `node:<idx>` handle (textContent, innerHTML, href, id, …) as named
@@ -217,33 +205,6 @@ pub(super) async fn runtime_get_properties(
     Err((-32000, "Could not find object with given id".to_string()))
 }
 
-pub(super) fn json_to_sg(j: &Value) -> SgValue {
-    match j {
-        Value::Number(n) => SgValue::Num(n.as_i64().unwrap_or(0)),
-        Value::String(s) => SgValue::Str(s.clone()),
-        Value::Bool(b) => SgValue::Bool(*b),
-        Value::Object(m) => {
-            if let Some(Value::Array(entries)) = m.get("o") {
-                // Playwright record: {o:[{k,v}, …]}
-                let fields = entries
-                    .iter()
-                    .filter_map(|e| {
-                        Some((e.get("k")?.as_str()?.to_string(), json_to_sg(e.get("v")?)))
-                    })
-                    .collect();
-                return SgValue::Record(fields);
-            }
-            if let Some(Value::Array(items)) = m.get("a") {
-                return SgValue::List(items.iter().map(json_to_sg).collect());
-            }
-            if let Some(Value::String(s)) = m.get("css") {
-                return SgValue::Str(s.clone());
-            }
-            SgValue::Null // {v:"undefined"} and friends
-        }
-        _ => SgValue::Null,
-    }
-}
 
 pub(super) fn sg_to_cdp(v: SgValue) -> Value {
     match v {
