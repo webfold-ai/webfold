@@ -1,5 +1,5 @@
 use crate::driver::{DeviceDriver, DeviceHandle};
-use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
+use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_rfb::{FrameSource, InputSink};
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerSpec, HardeningReport, Instance,
@@ -41,7 +41,7 @@ impl<D: DeviceDriver> ComputerBackend for AndroidBackend<D> {
         let name = spec.profile.as_deref().ok_or_else(|| {
             BackendError::Invalid("a mobile Computer needs a device profile".into())
         })?;
-        let profile = computer_mobile_core::profile(name)
+        let profile = computer_mobile::profile(name)
             .ok_or_else(|| BackendError::Invalid("unknown device profile".into()))?;
         let handle = self
             .driver

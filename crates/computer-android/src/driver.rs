@@ -1,4 +1,4 @@
-use computer_mobile_core::{DeviceCtl, DisplayInfo, Profile, UiTreeSource};
+use computer_mobile::{DeviceCtl, DisplayInfo, Profile, UiTreeSource};
 use computer_rfb::FrameSource;
 use computer_session::ComputerId;
 use computer_takeover::input::TouchSink;

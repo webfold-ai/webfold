@@ -15,7 +15,7 @@
 use super::{lock, AgentHandle, Computer, Shared};
 use crate::capability::{Scope, TokenError, Verified};
 use crate::lane::{lane_lock, pack_size};
-use computer_mobile_core::{DeviceError, DeviceOp, DeviceReceipt, NetworkState, TreeError, UiTree};
+use computer_mobile::{DeviceError, DeviceOp, DeviceReceipt, NetworkState, TreeError, UiTree};
 use computer_takeover::{Actor, Epoch, Flush, Op, Principal, Refusal};
 use computer_takeover::input::{Holder, InputOutcome, KeyEvent, SinkError, TouchFrame, TouchSink, Verdict};
 use std::fmt;
@@ -229,7 +229,7 @@ impl Computer {
 impl AgentHandle {
     /// A touch injector for the agent: every frame is authorised with the handle's epoch under the
     /// Computer's lock, and a gesture the agent started is cancelled on the device when the
-    /// agent's grant ends. Hand it to `mobile-action`.
+    /// agent's grant ends. Hand it to `computer-mobile::action`.
     pub fn touch_sink(&self) -> AgentTouch {
         AgentTouch {
             agent: self.clone(),

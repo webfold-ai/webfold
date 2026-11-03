@@ -8,9 +8,9 @@
 
 use computer_android::adb_driver::{AdbConfig, AdbDeviceDriver, MemoryApkStore};
 use computer_android::{AndroidBackend, Isolation};
-use computer_mobile_core::{DeviceKind, DeviceOp, Rotation};
+use computer_mobile::{DeviceKind, DeviceOp, Rotation};
 use computer_session::{ComputerManager, ComputerSpec, ManagerLimits, TenantId};
-use mobile_action::{Actor, NoPacer, Outcome};
+use computer_mobile::action::{Actor, NoPacer, Outcome};
 use std::sync::Arc;
 use std::time::Duration;
 

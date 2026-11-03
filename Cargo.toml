@@ -20,13 +20,8 @@ members = [
     ".",
     "webfold-exad",
     # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
-    "crates/computer-mobile-core",
-    "crates/mobile-perception",
-    "crates/mobile-action",
+    "crates/computer-mobile",
     "crates/computer-android",
-    "crates/computer-adb",
-    "crates/mobile-tools",
-    "crates/computer-scrcpy",
     "crates/atspi-perception",
     "crates/mcp-server",
     "crates/computer-takeover",
@@ -74,10 +69,7 @@ rmcp = { version = "0.2", features = ["server", "transport-io"] }
 schemars = "0.8"
 
 atspi-perception = { path = "crates/atspi-perception" }
-computer-mobile-core = { path = "crates/computer-mobile-core" }
-mobile-perception = { path = "crates/mobile-perception" }
-mobile-action = { path = "crates/mobile-action" }
-mobile-tools = { path = "crates/mobile-tools" }
+computer-mobile = { path = "crates/computer-mobile" }
 computer-takeover = { path = "crates/computer-takeover" }
 
 [features]

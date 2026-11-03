@@ -30,7 +30,7 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::response::Response;
-use computer_mobile_core::{DeviceError, DeviceOp, Rotation, TreeError};
+use computer_mobile::{DeviceError, DeviceOp, Rotation, TreeError};
 use computer_session::{Computer, DeviceOpError, Scope, TouchError, Verified};
 use futures_util::{SinkExt, StreamExt};
 use computer_takeover::input::{InputOutcome, Phase, Pointer, SinkError, TouchFrame};
@@ -208,7 +208,7 @@ pub(crate) async fn display(
     })
     .await;
     match done {
-        Ok(Ok(computer_mobile_core::DeviceReceipt::Display(d))) => respond(
+        Ok(Ok(computer_mobile::DeviceReceipt::Display(d))) => respond(
             StatusCode::OK,
             &json!({ "rotation": d.rotation.quarter_turns(), "width": d.width, "height": d.height }),
         ),
@@ -424,7 +424,7 @@ pub(crate) fn apply_kind(
     kind: Option<&str>,
     profile: Option<&str>,
 ) -> Result<(), &'static str> {
-    use computer_mobile_core::DeviceKind;
+    use computer_mobile::DeviceKind;
     let kind = match kind {
         None => DeviceKind::Desktop,
         Some(k) => DeviceKind::parse(k).ok_or("invalid_kind")?,
@@ -437,7 +437,7 @@ pub(crate) fn apply_kind(
         }
         DeviceKind::Android => {
             let p = profile
-                .and_then(computer_mobile_core::profile)
+                .and_then(computer_mobile::profile)
                 .ok_or("invalid_profile")?;
             spec.kind = kind;
             spec.profile = Some(p.name.to_string());

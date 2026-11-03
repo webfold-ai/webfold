@@ -3,7 +3,7 @@
 
 use computer_android::fake::{DeviceEvent, FakeConfig, FakeDevice, FakeDriver};
 use computer_android::AndroidBackend;
-use computer_mobile_core::DeviceKind;
+use computer_mobile::DeviceKind;
 use computer_session::{
     Computer, ComputerManager, ComputerSpec, ManagerLimits, ManualClock, Scope, TenantId, Verified,
 };

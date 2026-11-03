@@ -13,7 +13,7 @@ computer-takeover = { path = "../computer-takeover" }
 computer-audit = { path = "../computer-audit" }
 computer-rfb = { path = "../computer-rfb" }
 computer-session = { path = "../computer-session" }
-computer-mobile-core.workspace = true
+computer-mobile.workspace = true
 computer-oci = { path = "../computer-oci" }
 computer-microvm = { path = "../computer-microvm" }
 computer-exec = { path = "../computer-exec" }
@@ -37,7 +37,7 @@ tokio-tungstenite = "0.24"
 tempfile = "3"
 computer-x11 = { path = "../computer-x11" }
 computer-android = { path = "../computer-android" }
-mobile-action.workspace = true
+computer-mobile = { workspace = true }
 # The micro-VM tier is exercised against its strict fake VMM.
 computer-microvm = { path = "../computer-microvm", features = ["test-support"] }
 # The latency harness reads per-hop timestamps; production builds do not enable the feature.

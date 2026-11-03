@@ -947,26 +947,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "computer-adb"
-version = "0.1.0"
-dependencies = [
- "computer-mobile-core",
- "tempfile",
-]
-
-[[package]]
 name = "computer-android"
 version = "0.1.0"
 dependencies = [
- "computer-adb",
- "computer-mobile-core",
+ "computer-mobile",
  "computer-rfb",
- "computer-scrcpy",
  "computer-session",
  "computer-takeover",
  "computer-x11",
- "mobile-action",
- "mobile-perception",
  "serde_json",
  "sha2",
 ]
@@ -1012,7 +1000,7 @@ dependencies = [
  "computer-audit",
  "computer-exec",
  "computer-microvm",
- "computer-mobile-core",
+ "computer-mobile",
  "computer-oci",
  "computer-rfb",
  "computer-session",
@@ -1022,7 +1010,6 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
- "mobile-action",
  "rcgen",
  "rustls",
  "serde",
@@ -1063,12 +1050,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "computer-mobile-core"
+name = "computer-mobile"
 version = "0.1.0"
 dependencies = [
+ "computer-android",
+ "computer-session",
  "computer-takeover",
+ "quick-xml 0.41.0",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1103,20 +1094,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "computer-scrcpy"
-version = "0.1.0"
-dependencies = [
- "computer-adb",
- "computer-mobile-core",
- "computer-takeover",
-]
-
-[[package]]
 name = "computer-session"
 version = "0.1.0"
 dependencies = [
  "atspi-perception",
- "computer-mobile-core",
+ "computer-mobile",
  "computer-rfb",
  "computer-takeover",
  "computer-x11",
@@ -2996,37 +2978,6 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "mobile-action"
-version = "0.1.0"
-dependencies = [
- "computer-mobile-core",
- "computer-takeover",
-]
-
-[[package]]
-name = "mobile-perception"
-version = "0.1.0"
-dependencies = [
- "computer-mobile-core",
- "quick-xml 0.41.0",
- "serde_json",
-]
-
-[[package]]
-name = "mobile-tools"
-version = "0.1.0"
-dependencies = [
- "computer-android",
- "computer-mobile-core",
- "computer-session",
- "computer-takeover",
- "mobile-action",
- "mobile-perception",
- "serde",
- "serde_json",
 ]
 
 [[package]]

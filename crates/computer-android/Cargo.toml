@@ -10,13 +10,10 @@ rust-version.workspace = true
 
 [dependencies]
 computer-session = { path = "../computer-session" }
-computer-mobile-core.workspace = true
+computer-mobile = { workspace = true }
 computer-rfb = { path = "../computer-rfb" }
 computer-x11 = { path = "../computer-x11" }
 computer-takeover = { workspace = true }
-mobile-perception.workspace = true
-computer-adb = { path = "../computer-adb" }
-computer-scrcpy = { path = "../computer-scrcpy" }
 sha2 = "0.10"
 
 [lints.clippy]
@@ -26,5 +23,5 @@ panic = "deny"
 
 [dev-dependencies]
 computer-takeover = { path = "../computer-takeover" }
-mobile-action.workspace = true
+computer-mobile = { workspace = true }
 serde_json.workspace = true

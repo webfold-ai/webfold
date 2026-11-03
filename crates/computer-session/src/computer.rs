@@ -13,7 +13,7 @@ use crate::clock::Clock;
 use crate::enforcement::EnforcementReport;
 use crate::ids::{ComputerId, TenantId};
 use crate::lane::{lane_lock, pack_size, unpack_size, Lane, RfbTouchAdapter, SharedLane};
-use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
+use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_rfb::{FrameSource, InputSink, SinkError};
 use computer_takeover::{
     Actor, AnchorSummary, AuditHook, Config as TakeoverConfig, Digest, Epoch, Event, Flush, Grant,

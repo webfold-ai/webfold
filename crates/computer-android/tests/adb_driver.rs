@@ -4,26 +4,26 @@
 //!
 //! This is the whole real path except the device itself. It has never run against a device.
 
-use computer_adb::fake::{FakeAdbServer, SimpleAndroid};
+use computer_mobile::adb::fake::{FakeAdbServer, SimpleAndroid};
 use computer_android::adb_driver::{AdbConfig, AdbDeviceDriver, MemoryApkStore};
 use computer_android::{AndroidBackend, Isolation};
-use computer_mobile_core::{
+use computer_mobile::{
     DeviceError, DeviceKind, DeviceOp, DeviceReceipt, PackageName, Rotation, SafeUrl, Selector,
     TreeError,
 };
 use computer_rfb::FrameSource;
-use computer_scrcpy::control::{Message, TouchAction};
-use computer_scrcpy::fake::FakeScrcpy;
+use computer_mobile::scrcpy::control::{Message, TouchAction};
+use computer_mobile::scrcpy::fake::FakeScrcpy;
 use computer_session::{
     Computer, ComputerManager, ComputerSpec, DeviceOpError, ManagerLimits, ManualClock, Scope,
     TenantId,
 };
 use computer_takeover::input::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
-use mobile_action::{Actor, NoPacer, Outcome};
+use computer_mobile::action::{Actor, NoPacer, Outcome};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const LOGIN_XML: &str = include_str!("../../mobile-perception/tests/fixtures/login_screen.xml");
+const LOGIN_XML: &str = include_str!("../../computer-mobile/tests/fixtures/login_screen.xml");
 
 struct Rig {
     dev: Arc<SimpleAndroid>,
@@ -131,7 +131,7 @@ fn boot_sets_the_device_up_through_typed_commands_only() {
         assert!(st
             .ran
             .iter()
-            .any(|c| matches!(c, computer_adb::AdbCmd::UserRotationLock(_))));
+            .any(|c| matches!(c, computer_mobile::adb::AdbCmd::UserRotationLock(_))));
     });
     assert!(r.srv.rejected().is_empty(), "{:?}", r.srv.rejected());
 }
@@ -221,7 +221,7 @@ fn a_takeover_mid_swipe_puts_a_cancel_on_the_wire_and_nothing_after_it() {
         c: Computer,
         t: computer_session::Verified,
     }
-    impl mobile_action::Pacer for At {
+    impl computer_mobile::action::Pacer for At {
         fn wait_until(&mut self, _: u32) {
             self.n += 1;
             if self.n == 6 {
@@ -275,7 +275,7 @@ fn text_and_keys_travel_as_scrcpy_messages_never_as_commands() {
         .unwrap()
         .completed());
     assert!(Actor::new(&mut sink, &mut p)
-        .press(computer_mobile_core::keys::NavKey::Back)
+        .press(computer_mobile::keys::NavKey::Back)
         .completed());
     wait_for(|| r.scrcpy.control_log().len() == hostile.chars().count() + 2);
     let typed: String = r
@@ -292,7 +292,7 @@ fn text_and_keys_travel_as_scrcpy_messages_never_as_commands() {
     r.dev.with(|s| {
         assert!(!s.ran.iter().any(|c| matches!(
             c,
-            computer_adb::AdbCmd::OpenUrl(_) | computer_adb::AdbCmd::PmClear(_)
+            computer_mobile::adb::AdbCmd::OpenUrl(_) | computer_mobile::adb::AdbCmd::PmClear(_)
         )))
     });
     assert!(r.srv.rejected().is_empty());
@@ -311,7 +311,7 @@ fn install_url_clear_and_network_run_as_typed_commands_with_read_backs() {
     );
     r.dev.with(|s| assert_eq!(s.installs, vec![37]));
     assert_eq!(
-        agent.device_op(&DeviceOp::Install(computer_mobile_core::ApkDigest([3; 32]))),
+        agent.device_op(&DeviceOp::Install(computer_mobile::ApkDigest([3; 32]))),
         Err(DeviceOpError::Device(DeviceError::UnknownApk))
     );
     let url = SafeUrl::parse("https://shop.example.com/cart?s=1&t=2").unwrap();
@@ -329,7 +329,7 @@ fn install_url_clear_and_network_run_as_typed_commands_with_read_backs() {
     );
     assert_eq!(
         agent.device_op(&DeviceOp::SetNetwork { offline: true }),
-        Ok(DeviceReceipt::Network(computer_mobile_core::NetworkState {
+        Ok(DeviceReceipt::Network(computer_mobile::NetworkState {
             offline: true
         }))
     );
@@ -351,7 +351,7 @@ fn install_url_clear_and_network_run_as_typed_commands_with_read_backs() {
 fn the_tree_comes_from_uiautomator_or_the_helper_and_failures_are_errors() {
     let r = rig(false);
     let t = r.computer.ui_tree().unwrap();
-    assert_eq!(t.source, computer_mobile_core::TreeOrigin::Uiautomator);
+    assert_eq!(t.source, computer_mobile::TreeOrigin::Uiautomator);
     assert_eq!(t.nodes.len(), 7);
     assert!(t
         .find(&Selector {
@@ -376,7 +376,7 @@ fn the_tree_comes_from_uiautomator_or_the_helper_and_failures_are_errors() {
         s.tree_dump_output = Some(LOGIN_XML.replace("Log in", "Sign in"));
     });
     let t = r.computer.ui_tree().unwrap();
-    assert_eq!(t.source, computer_mobile_core::TreeOrigin::TreeDump);
+    assert_eq!(t.source, computer_mobile::TreeOrigin::TreeDump);
     assert!(t
         .find(&Selector {
             label: Some("Sign in".into()),
@@ -389,7 +389,7 @@ fn the_tree_comes_from_uiautomator_or_the_helper_and_failures_are_errors() {
             Some("TAPFLOW_UIDUMP_UNSUPPORTED java.lang.NoSuchMethodException".into())
     });
     let t = r.computer.ui_tree().unwrap();
-    assert_eq!(t.source, computer_mobile_core::TreeOrigin::Uiautomator);
+    assert_eq!(t.source, computer_mobile::TreeOrigin::Uiautomator);
     assert!(r.srv.rejected().is_empty());
 }
 
@@ -421,6 +421,6 @@ fn closing_the_computer_closes_the_wire_and_releases_a_finger_that_is_down() {
         assert!(s
             .ran
             .iter()
-            .any(|c| matches!(c, computer_adb::AdbCmd::Svc { enable: true, .. })));
+            .any(|c| matches!(c, computer_mobile::adb::AdbCmd::Svc { enable: true, .. })));
     });
 }

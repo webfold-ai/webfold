@@ -6,14 +6,14 @@ mod common;
 
 use common::*;
 use computer_android::fake::{rotation, DeviceEvent, FakeConfig, Readback};
-use computer_mobile_core::{
+use computer_mobile::{
     ApkDigest, DeviceError, DeviceKind, DeviceOp, DeviceReceipt, PackageName, Role, SafeUrl,
     Selector, TreeError,
 };
 use computer_session::{ComputerError, DeviceOpError, InputError, Scope, TouchError, WorkloadSpec};
 use computer_takeover::{verify_chain, Op, Outcome, Refusal, State};
 use computer_takeover::input::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
-use mobile_action::{Actor, NoPacer, Outcome as ActOutcome, Pacer};
+use computer_mobile::action::{Actor, NoPacer, Outcome as ActOutcome, Pacer};
 use std::sync::atomic::Ordering;
 
 fn down(x: f32, y: f32) -> TouchFrame {
@@ -439,7 +439,7 @@ fn install_url_clear_and_network_are_audited_without_secrets() {
         .unwrap();
     assert_eq!(
         agent.device_op(&DeviceOp::SetNetwork { offline: true }),
-        Ok(DeviceReceipt::Network(computer_mobile_core::NetworkState {
+        Ok(DeviceReceipt::Network(computer_mobile::NetworkState {
             offline: true
         }))
     );

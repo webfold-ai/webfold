@@ -9,7 +9,7 @@ What was `AT-SPI2-cua` lives in [`crates/`](../crates) and is documented in
 | Web | webfold's own CDP server and native engine; the browser tier connects to a CDP endpoint ([BROWSER.md](BROWSER.md)) | `src/cdp/`, `src/acquisition/` |
 | Linux desktop | AT-SPI2 accessibility tree first, `/dev/uinput`, X11 and Wayland actions as fallbacks | `crates/atspi-perception`, `atspi-perception::uinput`, `atspi-perception::x11`, `atspi-perception::wayland`, `mcp-server` |
 | Sandboxed Computers | isolated desktop sessions with live view and fenced human takeover | `crates/computer-*` |
-| Mobile (Android) | adb and scrcpy, so far against simulated devices only | `crates/computer-android`, `computer-adb`, `computer-scrcpy`, `mobile-*` |
+| Mobile (Android) | adb and scrcpy, so far against simulated devices only | `crates/computer-android`, `computer-mobile::adb`, `computer-mobile::scrcpy`, `mobile-*` |
 
 The desktop lane's contract (observe, act, verify, audit; allowlisted scope; refusals as data) is
 described in [desktop/README.md](desktop/README.md) and [desktop/AGENT-RULES.md](desktop/AGENT-RULES.md).
