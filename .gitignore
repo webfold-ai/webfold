@@ -53,3 +53,6 @@ webfold-dag/tools/target/
 !/bench/dev-search-bench/fixtures/
 /bench/dev-search-bench/fixtures/*
 !/bench/dev-search-bench/fixtures/gearhaven/
+
+# cargo-mutants output (the desktop lane's atspi-controls mutation checks)
+**/mutants.out*/

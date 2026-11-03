@@ -16,7 +16,78 @@ license-file = "LICENSE"
 # and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
-members = [".", "webfold-exad"]
+members = [
+    ".",
+    "webfold-exad",
+    # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
+    "crates/input-gate",
+    "crates/computer-mobile-core",
+    "crates/mobile-perception",
+    "crates/mobile-action",
+    "crates/computer-android",
+    "crates/computer-adb",
+    "crates/mobile-tools",
+    "crates/computer-scrcpy",
+    "crates/atspi-perception",
+    "crates/atspi-controls",
+    "crates/uinput-action",
+    "crates/wayland-action",
+    "crates/x11-action",
+    "crates/mcp-server",
+    "crates/computer-takeover",
+    "crates/computer-audit",
+    "crates/computer-rfb",
+    "crates/computer-x11",
+    "crates/computer-session",
+    "crates/computer-gateway",
+    "crates/computer-a11y",
+    "crates/computer-oci",
+    "crates/computer-microvm",
+    "crates/computer-exec",
+    "crates/computer-wasm",
+]
+
+# Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets
+# its own fields and does not use these.
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/webfold-ai/webfold"
+rust-version = "1.87"
+
+# Shared dependency versions for the desktop-lane crates.
+[workspace.dependencies]
+# default-features would pull in async-std (atspi's own default) -- this workspace runs
+# tokio everywhere else (zbus's "tokio" feature below, the tokio dep itself); mixing async
+# runtimes under one AccessibilityConnection is a real footgun, not a style preference.
+# Explicit "tokio" feature (-> connection-tokio + proxies-tokio) instead. This was live-wrong
+# in the scaffold from day one, just never caught because tree.rs never actually opened a
+# connection body-first (it always returned "not yet implemented" before this).
+atspi = { version = "0.30", default-features = false, features = ["connection", "proxies", "tokio"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+evdev = "0.13"
+uinput = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "sync", "signal", "time"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rmcp = { version = "0.2", features = ["server", "transport-io"] }
+schemars = "0.8"
+
+atspi-perception = { path = "crates/atspi-perception" }
+uinput-action = { path = "crates/uinput-action" }
+wayland-action = { path = "crates/wayland-action" }
+x11-action = { path = "crates/x11-action" }
+input-gate = { path = "crates/input-gate" }
+computer-mobile-core = { path = "crates/computer-mobile-core" }
+mobile-perception = { path = "crates/mobile-perception" }
+mobile-action = { path = "crates/mobile-action" }
+mobile-tools = { path = "crates/mobile-tools" }
 
 [features]
 default = ["native", "bundled-fonts", "osint", "view", "secrets"]

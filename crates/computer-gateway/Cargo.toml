@@ -1,0 +1,63 @@
+[package]
+publish = false
+name = "computer-gateway"
+description = "HTTP/WebSocket gateway for sandbox Computers: create, inspect, take over, hand back, audit, and watch a live desktop over RFB-on-WebSocket (noVNC compatible)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+computer-takeover = { path = "../computer-takeover" }
+computer-audit = { path = "../computer-audit" }
+computer-rfb = { path = "../computer-rfb" }
+computer-session = { path = "../computer-session" }
+input-gate.workspace = true
+computer-mobile-core.workspace = true
+computer-oci = { path = "../computer-oci" }
+computer-microvm = { path = "../computer-microvm" }
+computer-exec = { path = "../computer-exec" }
+computer-wasm = { path = "../computer-wasm" }
+subtle = "2"
+sha2 = "0.10"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "query"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1", "service"] }
+tower = { version = "0.5", default-features = false }
+tokio = { workspace = true, features = ["net", "io-util", "rt-multi-thread", "macros", "time", "sync", "signal"] }
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+x11rb = "0.13"
+
+[dev-dependencies]
+tokio-tungstenite = "0.24"
+tempfile = "3"
+computer-x11 = { path = "../computer-x11" }
+computer-android = { path = "../computer-android" }
+mobile-action.workspace = true
+# The micro-VM tier is exercised against its strict fake VMM.
+computer-microvm = { path = "../computer-microvm", features = ["test-support"] }
+# The latency harness reads per-hop timestamps; production builds do not enable the feature.
+computer-rfb = { path = "../computer-rfb", features = ["hop-trace"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+time = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+zeroize = "1"
+wat = "1"
+
+[[bin]]
+name = "computer-gateway"
+path = "src/main.rs"
+
+[[bin]]
+name = "computer-probe"
+path = "src/bin/computer-probe.rs"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

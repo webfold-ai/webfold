@@ -1,0 +1,46 @@
+[package]
+publish = false
+name = "computer-audit"
+description = "Durable, tamper-evident audit for sandbox Computers: append-only sinks, signed external head anchors, verification (library and CLI) and crash recovery."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+computer-takeover = { path = "../computer-takeover" }
+sha2 = "0.10"
+hmac = "0.12"
+ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
+subtle = "2"
+zeroize = { version = "1", features = ["serde"] }
+# TLS for the shipping sinks: rustls with the `ring` provider (no OpenSSL, no aws-lc C build).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+getrandom = "0.3"
+rustix = { version = "1", default-features = false, features = ["std", "fs", "net", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+time = "0.3"
+
+[[bin]]
+name = "computer-audit"
+path = "src/bin/computer-audit.rs"
+
+[[bin]]
+name = "computer-audit-receiver"
+path = "src/bin/computer-audit-receiver.rs"
+
+[[bin]]
+name = "computer-audit-signer"
+path = "src/bin/computer-audit-signer.rs"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
