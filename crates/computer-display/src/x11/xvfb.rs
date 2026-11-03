@@ -7,8 +7,8 @@
 //! * Its own process group, so the whole tree (Xvfb and `xkbcomp`) can be signalled together.
 //! * Killed and its socket removed on drop.
 
-use crate::connect::{write_xauthority, Cookie, DisplayAddr, X11Error};
-use crate::randr::{DisplayError, X11Display};
+use crate::x11::connect::{write_xauthority, Cookie, DisplayAddr, X11Error};
+use crate::x11::randr::{DisplayError, X11Display};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -192,12 +192,12 @@ impl XvfbServer {
                 cookie: cookie.clone(),
             };
             // Event-driven readiness: no sleep-and-retry loop (see `wait_serving`).
-            let pidfd = crate::ready::pidfd_of(child.id());
+            let pidfd = crate::x11::ready::pidfd_of(child.id());
             let waited = {
                 let mut alive = || matches!(child.try_wait(), Ok(None));
-                crate::ready::wait_serving(
+                crate::x11::ready::wait_serving(
                     &addr,
-                    crate::ready::Liveness {
+                    crate::x11::ready::Liveness {
                         pidfd: pidfd.as_ref().map(std::os::fd::AsFd::as_fd),
                         alive: &mut alive,
                     },

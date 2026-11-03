@@ -1,8 +1,8 @@
 //! Starting a scrcpy session through the typed adb client.
 
+use crate::adb::{AdbClient, AdbError};
 use crate::scrcpy::launch::ServerOptions;
 use crate::scrcpy::video::{read_codec_meta, read_device_meta, StreamInfo, VideoError};
-use crate::adb::{AdbClient, AdbError};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 

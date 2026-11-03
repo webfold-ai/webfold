@@ -16,8 +16,10 @@ use super::{lock, AgentHandle, Computer, Shared};
 use crate::capability::{Scope, TokenError, Verified};
 use crate::lane::{lane_lock, pack_size};
 use computer_mobile::{DeviceError, DeviceOp, DeviceReceipt, NetworkState, TreeError, UiTree};
+use computer_takeover::input::{
+    Holder, InputOutcome, KeyEvent, SinkError, TouchFrame, TouchSink, Verdict,
+};
 use computer_takeover::{Actor, Epoch, Flush, Op, Principal, Refusal};
-use computer_takeover::input::{Holder, InputOutcome, KeyEvent, SinkError, TouchFrame, TouchSink, Verdict};
 use std::fmt;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

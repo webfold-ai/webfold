@@ -11,14 +11,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-#[cfg(feature = "wasm")]
-pub mod wasm;
 pub mod audit;
 mod backend;
 mod event;
 mod log;
 mod manager;
 mod request;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

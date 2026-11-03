@@ -13,9 +13,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+use crate::action::{ActionError, Actor, NoPacer, Report};
 use crate::{Node, Role, Selector, TreeError, UiTree, UiTreeSource};
 use computer_takeover::input::TouchSink;
-use crate::action::{ActionError, Actor, NoPacer, Report};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -218,7 +218,8 @@ mod tests {
         fn touch(
             &mut self,
             f: &computer_takeover::input::TouchFrame,
-        ) -> Result<computer_takeover::input::InputOutcome, computer_takeover::input::SinkError> {
+        ) -> Result<computer_takeover::input::InputOutcome, computer_takeover::input::SinkError>
+        {
             self.0.borrow_mut().push(f.clone());
             Ok(computer_takeover::input::InputOutcome::Delivered)
         }
@@ -257,13 +258,9 @@ mod tests {
                 rotation: Default::default(),
                 dpi: 420,
             },
-            nodes: crate::perception::parse_uiautomator(
-                &xml,
-                420,
-                crate::TreeOrigin::Fake,
-            )
-            .unwrap()
-            .nodes,
+            nodes: crate::perception::parse_uiautomator(&xml, 420, crate::TreeOrigin::Fake)
+                .unwrap()
+                .nodes,
             source: crate::TreeOrigin::Fake,
         }
     }

@@ -3,7 +3,7 @@
 //! deterministic: late socket, late reply, wrong cookie, death before the socket exists, a
 //! timeout, a socket directory that does not exist yet, and the no-pidfd fallback.
 
-use computer_x11::{pidfd_of, wait_serving, Cookie, DisplayAddr, Liveness};
+use computer_display::x11::{pidfd_of, wait_serving, Cookie, DisplayAddr, Liveness};
 use std::io::{Read, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixListener;

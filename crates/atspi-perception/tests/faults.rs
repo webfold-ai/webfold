@@ -33,7 +33,7 @@ async fn an_application_that_never_exposes_accessibility_is_reported_as_absent_a
     assert!(pid_running(app.pid()));
     assert!(c.status().workloads.iter().all(|w| w.running));
     let mut frames = c.frame_source().unwrap();
-    let rect = computer_rfb::Rect {
+    let rect = computer_display::Rect {
         x: 0,
         y: 0,
         w: 400,

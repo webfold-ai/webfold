@@ -6,12 +6,12 @@
 
 use atspi_perception::actuate::HidRequest;
 use atspi_perception::agent::ActionKind;
+use atspi_perception::x11::X11Bridge;
 use atspi_perception::UinputActuator;
 use computer_session::*;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use atspi_perception::x11::X11Bridge;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
     ConnectionExt as _, CreateWindowAux, EventMask, InputFocus, WindowClass,

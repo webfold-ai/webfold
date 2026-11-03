@@ -24,7 +24,7 @@
 //! reflected (the two MACs carry different labels and swap the nonce order). The key itself never
 //! crosses the wire.
 
-use computer_rfb::{Damage, Rect};
+use computer_display::{Damage, Rect};
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::io::{self, Read, Write};

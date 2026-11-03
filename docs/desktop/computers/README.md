@@ -26,7 +26,7 @@ Status labels used below, for every control:
  │   peer ∈ trusted proxies → rate limit → tenant header → Origin → token (scope, expiry)     │
  │   REST: create · status · delete · tokens (mint/list/revoke) · takeover · handback · agent │
  │         resume/guard · revoke · suspend · audit                                            │
- │   WS:   binary frames ⇄ in-process pipe ⇄ computer-rfb::serve                              │
+ │   WS:   binary frames ⇄ in-process pipe ⇄ computer-display::serve                              │
  │         every 1 s: re-check token + Computer; pings; idle cut-off; bounded everything     │
  └──────────────┬──────────────────────────────────────────────────────────────┬──────────────┘
                 │ GatedSink (per-connection input rate limit)                  │ FrameSource
@@ -37,7 +37,7 @@ Status labels used below, for every control:
  │   AgentHandle::guarded(f)  ← atspi-perception::x11 InputGate (agent actions run under the same lock)  │
  │ LocalXvfbBackend: private session dir 0700 · cookie · hardened child processes · Landlock  │
  └──────────────┬──────────────────────────────────────────────────────────────┬──────────────┘
-                │ computer-takeover (pure state machine, fencing epochs,       │ computer-x11
+                │ computer-takeover (pure state machine, fencing epochs,       │ computer-display::x11
                 │ SHA-256 hash-chained audit log)                              │ Xvfb launcher, GetImage+XDamage, XTEST
                 ▼                                                              ▼
         (no I/O, no clock, no unsafe)                                   Xvfb :N  ←  workload (agent's apps)
@@ -49,15 +49,15 @@ Status labels used below, for every control:
 |---|---|---|
 | `computer-takeover` | the arbitration state machine, fencing tokens, hash-chained audit, the `AuditHook` seam (no I/O) | none (`forbid`) |
 | `computer-audit` | durable audit: `fsync`ed append-only log, signed external head anchors, verifier + `computer-audit` CLI, crash recovery, HTTP shipping ([audit.md](audit.md)) | none (`forbid`) |
-| `computer-rfb` | server-side RFB 3.8 (Raw, ZRLE, DesktopSize), bounded parser, in-process test client; no display dependency | none (`forbid`) |
-| `computer-x11` | Xvfb launcher, `FrameSource` (GetImage + XDamage), `InputSink` (XTEST, keysym→keycode) | none (`forbid`) |
+| `computer-display` | server-side RFB 3.8 (Raw, ZRLE, DesktopSize), bounded parser, in-process test client; no display dependency | none (`forbid`) |
+| `computer-display::x11` | Xvfb launcher, `FrameSource` (GetImage + XDamage), `InputSink` (XTEST, keysym→keycode) | none (`forbid`) |
 | `computer-oci` | the container tier: an OCI-runtime backend (runc; crun/youki take the same bundle), cgroup limits, seccomp, per-Computer netns with deny-by-default egress, stale reaping | none (`forbid`) |
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
 | `atspi-perception::x11` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
-| `computer-rfb`, `computer-x11` (settings and viewports) | RandR resize, per-viewer views (crop, scale, fit, turn), ExtendedDesktopSize/SetDesktopSize, touch via a private extension; see [settings.md](settings.md) | none (`forbid`) |
-| `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
+| `computer-display`, `computer-display::x11` (settings and viewports) | RandR resize, per-viewer views (crop, scale, fit, turn), ExtendedDesktopSize/SetDesktopSize, touch via a private extension; see [settings.md](settings.md) | none (`forbid`) |
+| `computer-display`, `computer-display::x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
 | `atspi-perception::private_bus` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
 | `computer-takeover::input` (was `input-gate`) | the `InputGate` seam (moved from `atspi-perception::x11`, re-exported), multi-touch `TouchFrame`/`TouchSink`, and `TouchFence`, which cancels a gesture when its grant ends; no dependencies | none (`forbid`) |
@@ -103,7 +103,7 @@ too slow; `429` a rate or concurrency limit; `403` untrusted peer or disallowed 
 Computer was not started because its audit could not be made durable. Bodies must be JSON **objects**
 (an array is `400`), and two `Authorization` headers are `401`.
 
-**Stream.** `computer-rfb` speaks RFB 3.8 (3.7 and 3.3 handshakes are tolerated), security type **None only**, which is
+**Stream.** `computer-display` speaks RFB 3.8 (3.7 and 3.3 handshakes are tolerated), security type **None only**, which is
 acceptable because the gateway authenticates before it bridges: by the time bytes reach the RFB code
 the peer, tenant, Origin, token and limits have been checked, and a revoked token ends the stream
 within `reauth_interval_ms` (1 s). Pixel format: 32 bpp true colour, depth 24, 8 bits per channel,

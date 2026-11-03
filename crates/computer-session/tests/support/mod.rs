@@ -1,9 +1,9 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A mock backend: no display, just recording injectors, so arbitration can be tested exactly.
 
-use computer_rfb::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
+use computer_display::x11::DisplayAddr;
+use computer_display::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
 use computer_session::*;
-use computer_x11::DisplayAddr;
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, PartialEq)]

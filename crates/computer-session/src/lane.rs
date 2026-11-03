@@ -8,8 +8,8 @@
 //! order (Computer lock, then lane lock), so a takeover cannot land between an authorisation and the
 //! frame it authorised.
 
+use computer_display::{InputSink, SinkError as RfbSinkError};
 use computer_mobile::keys::{keysym_action, KeyAction};
-use computer_rfb::{InputSink, SinkError as RfbSinkError};
 use computer_takeover::input::{
     Holder, InputOutcome, KeyEvent, Phase, Pointer, SinkError, TouchFence, TouchFrame, TouchSink,
     Verdict,

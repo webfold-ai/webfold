@@ -1,11 +1,3 @@
-#[cfg(feature = "uinput")]
-pub mod uinput;
-#[cfg(feature = "wayland")]
-pub mod wayland;
-#[cfg(feature = "x11")]
-pub mod x11;
-#[cfg(feature = "private-bus")]
-pub mod private_bus;
 pub mod actuate;
 pub mod agent;
 pub mod audit;
@@ -13,11 +5,19 @@ pub mod error;
 pub mod gate;
 pub mod journal;
 pub mod node;
+#[cfg(feature = "private-bus")]
+pub mod private_bus;
 mod registry;
 pub mod session;
 pub mod tree;
+#[cfg(feature = "uinput")]
+pub mod uinput;
 pub mod verify;
+#[cfg(feature = "wayland")]
+pub mod wayland;
 pub mod wire;
+#[cfg(feature = "x11")]
+pub mod x11;
 
 pub use actuate::HidRequest;
 pub use agent::{

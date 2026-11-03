@@ -8,8 +8,8 @@ mod common;
 
 use common::*;
 use computer_session::{Scope, TouchError, Verified};
-use computer_takeover::State;
 use computer_takeover::input::{InputOutcome, Phase, Pointer, SinkError, TouchFrame, TouchSink};
+use computer_takeover::State;
 
 struct Rng(u64);
 impl Rng {

@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! End-to-end tests of the RFB server against the in-process client, over in-memory streams.
 
-use computer_rfb::client::RfbClient;
-use computer_rfb::{
+use computer_display::client::RfbClient;
+use computer_display::{
     serve, Damage, FrameSource, InputSink, PixelFormat, Rect, RfbConfig, RfbError, SessionStats,
     SinkError, SourceError,
 };

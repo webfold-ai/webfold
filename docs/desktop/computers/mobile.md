@@ -1,5 +1,8 @@
 # Mobile Computers (Android first, iOS later)
 
+> **Crate names.** This document was written when the mobile code was spread over `input-gate`, `computer-mobile-core`, `mobile-perception`, `mobile-action`, `mobile-tools`, `computer-adb` and `computer-scrcpy`. They are now `computer-takeover::input` and `computer-mobile` (modules `perception`, `action`, `tools`, `adb`, `scrcpy`); see the crate map in [`../README.md`](../README.md).
+
+
 This is the design of the touch-device kind of Computer, what is built and how it was tested, what
 each later phase needs, and what is out of scope. Status labels follow `README.md`:
 

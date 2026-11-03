@@ -13,8 +13,8 @@ use crate::clock::Clock;
 use crate::enforcement::EnforcementReport;
 use crate::ids::{ComputerId, TenantId};
 use crate::lane::{lane_lock, pack_size, unpack_size, Lane, RfbTouchAdapter, SharedLane};
+use computer_display::{FrameSource, InputSink, SinkError};
 use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
-use computer_rfb::{FrameSource, InputSink, SinkError};
 use computer_takeover::{
     Actor, AnchorSummary, AuditHook, Config as TakeoverConfig, Digest, Epoch, Event, Flush, Grant,
     HookError, Principal, Refusal, State, Takeover,
@@ -756,7 +756,7 @@ impl Computer {
     /// The X11 address and cookie of the desktop, for wiring an in-process agent actuator
     /// (`atspi_perception::x11::X11Bridge::from_connection`). The cookie grants full control of the display:
     /// never serialise it, log it, or hand it to a viewer.
-    pub fn x11_addr(&self) -> Option<computer_x11::DisplayAddr> {
+    pub fn x11_addr(&self) -> Option<computer_display::x11::DisplayAddr> {
         lock(&self.shared.core).instance.x11_addr()
     }
 

@@ -2,9 +2,9 @@
 //! Hand-written WAT guests and the helpers the tier's tests share. Every guest is a WASI preview 1
 //! command module; none of them needs a toolchain.
 
-use computer_exec::{EventLog, ExecContext, ExecEvent, ExecId, ExecRequest, LogConfig};
 use computer_exec::wasm::engine::{digest_of, EngineConfig, WasmEngine};
 use computer_exec::wasm::WasmBackend;
+use computer_exec::{EventLog, ExecContext, ExecEvent, ExecId, ExecRequest, LogConfig};
 use std::sync::Arc;
 
 /// `sha256:<hex>` of `bytes`.

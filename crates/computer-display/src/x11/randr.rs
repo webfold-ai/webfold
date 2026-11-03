@@ -3,7 +3,7 @@
 //! Xvfb answers RandR 1.6 with one CRTC and one output, but with two limits that shape this module:
 //!
 //! * the largest screen RandR will accept is the size Xvfb was **started** with (both sides
-//!   separately), so [`crate::XvfbServer`] starts the server at the configured maximum and
+//!   separately), so [`crate::x11::XvfbServer`] starts the server at the configured maximum and
 //!   [`X11Display::set_geometry`] immediately shrinks it to the requested size (the framebuffer
 //!   memory is allocated once, for the maximum, and reused for every size after);
 //! * the CRTC only does `ROTATE0` (no rotation, no reflection), so [`X11Display::rotations`] says
@@ -16,7 +16,7 @@
 //! timing see a sane number) and cached; at most [`MAX_MODES`] are kept, the least recently used
 //! are destroyed, so a client that cycles through sizes cannot make the server's mode list grow.
 
-use crate::connect::{DisplayAddr, X11Error};
+use crate::x11::connect::{DisplayAddr, X11Error};
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::{self, ConnectionExt as _, ModeInfo, NotifyMask, Rotation};
 use x11rb::protocol::xproto::{self, ConnectionExt as _, Window};

@@ -2,10 +2,10 @@
 //! Resizing a real Xvfb at run time: size, refresh, physical size, events, capture and input
 //! across a resize, and the limits.
 
-use computer_rfb::{Damage, FrameSource, InputSink, Rect};
-use computer_x11::{
+use computer_display::x11::{
     dpi_for, DisplayError, X11Display, X11Frames, X11Input, XvfbOptions, XvfbServer, MAX_MODES,
 };
+use computer_display::{Damage, FrameSource, InputSink, Rect};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

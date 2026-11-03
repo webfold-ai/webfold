@@ -1,11 +1,11 @@
 use crate::driver::{DeviceDriver, DeviceHandle};
+use computer_display::x11::DisplayAddr;
+use computer_display::{FrameSource, InputSink};
 use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
-use computer_rfb::{FrameSource, InputSink};
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerSpec, HardeningReport, Instance,
     LandlockStatus, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
 };
-use computer_x11::DisplayAddr;
 use computer_takeover::input::TouchSink;
 use std::sync::Arc;
 

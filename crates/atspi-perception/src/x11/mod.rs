@@ -12,9 +12,9 @@
 
 use crate::actuate::HidRequest;
 use crate::agent::ActionKind;
+use crate::uinput::keyboard::key_for_name;
 use crate::UinputActuator;
 use serde_json::Value;
-use crate::uinput::keyboard::key_for_name;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt as _, Window};
 use x11rb::protocol::xtest::ConnectionExt as _;

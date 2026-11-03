@@ -1,6 +1,7 @@
 use anyhow::{anyhow, Context, Result};
 use atspi_perception::agent::{ActRequest, Action, ActionKind};
 use atspi_perception::audit::AUDIT_CAPACITY;
+use atspi_perception::uinput::UinputBridge;
 use atspi_perception::{
     burst_requests_from_json, verify_from_json, ActError, DesktopSession, Error as PerceptionError,
     Perception, UinputActuator,
@@ -8,7 +9,6 @@ use atspi_perception::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
-use atspi_perception::uinput::UinputBridge;
 
 /// How many of the newest audit entries `session_log` returns. The full log is bounded at
 /// [`AUDIT_CAPACITY`] inside the session; this keeps one tool response a readable size.

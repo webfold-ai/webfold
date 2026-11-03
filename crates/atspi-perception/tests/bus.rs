@@ -3,8 +3,8 @@
 //! stale-bus reaping. Needs `dbus-daemon`, `at-spi-bus-launcher` and `at-spi2-registryd` (no X).
 
 mod common;
-use common::*;
 use atspi_perception::private_bus::{reap_stale, A11yBus, A11yConfig, A11yError};
+use common::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixStream;

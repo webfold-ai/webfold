@@ -8,7 +8,7 @@
 //!                                                                   ▼
 //!                                       computer-session (arbiter + injector + audit)
 //!                                          │                     │
-//!                                   computer-rfb            computer-x11 ── Xvfb
+//!                                   computer-display            computer-display::x11 ── Xvfb
 //! ```
 //!
 //! The gateway authenticates **before** it bridges: the RFB security type is "None" because by the

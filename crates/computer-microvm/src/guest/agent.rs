@@ -13,8 +13,8 @@ use crate::proto::{
     MAX_PIXEL_BYTES, NONCE_LEN, VERSION,
 };
 use crate::stream::{Duplex, Listener, Peer};
-use computer_rfb::{FrameSource, InputSink, Rect, SinkError};
-use computer_x11::{DisplayAddr, X11Frames, X11Input, XvfbOptions, XvfbServer};
+use computer_display::x11::{DisplayAddr, X11Frames, X11Input, XvfbOptions, XvfbServer};
+use computer_display::{FrameSource, InputSink, Rect, SinkError};
 use std::collections::HashMap;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};

@@ -1,8 +1,8 @@
 //! The dump source: serialisation per device, helper preference and fallback.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use computer_mobile::{TreeError, UiTreeSource};
 use computer_mobile::perception::{DumpMode, DumpRunner, DumpSource};
+use computer_mobile::{TreeError, UiTreeSource};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 

@@ -75,7 +75,7 @@ fn count_op(events: &[Value], op: &str) -> usize {
 }
 
 async fn wait_closed(
-    c: &mut computer_rfb::client::RfbClient<tokio::io::DuplexStream>,
+    c: &mut computer_display::client::RfbClient<tokio::io::DuplexStream>,
     close: &CloseInfo,
 ) {
     let end = Instant::now() + Duration::from_secs(15);

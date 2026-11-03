@@ -7,9 +7,9 @@
 use std::time::Duration;
 
 use atspi_perception::agent::{ActRequest, Action, ActionKind, ActionOffer, Observation, Verify};
+use atspi_perception::x11::X11Bridge;
 use atspi_perception::DesktopSession;
 use serde_json::json;
-use atspi_perception::x11::X11Bridge;
 
 const ALLOWLIST: &str = "fixture_window.py";
 

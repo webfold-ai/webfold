@@ -7,9 +7,9 @@
 //! a violation. A `RESET_VIDEO` is answered with a fresh config and key packet on the video socket,
 //! as the real server does.
 
+use crate::adb::fake::SimpleAndroid;
 use crate::scrcpy::control::Message;
 use crate::scrcpy::video::{encode_handshake, encode_packet, Packet, StreamInfo, CODEC_H264};
-use crate::adb::fake::SimpleAndroid;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};

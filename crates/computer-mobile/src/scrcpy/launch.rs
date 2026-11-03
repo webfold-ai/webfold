@@ -5,8 +5,8 @@
 //! pushed by `AdbCmd::Push` from the platform's artifact store (we do not take scrcpy's jar through
 //! tapflow; the platform fetches the upstream release and pins its SHA-256).
 
-use crate::scrcpy::SCRCPY_VERSION;
 use crate::adb::{AdbCmd, AppClass, SafeArg};
+use crate::scrcpy::SCRCPY_VERSION;
 
 /// A connection id. 31 bits, as the server's abstract socket name `scrcpy_<scid as 8 hex digits>`
 /// and its `scid=` option expect (the top bit must be clear).

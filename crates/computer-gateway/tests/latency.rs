@@ -5,7 +5,7 @@
 //! workload, WebSocket clients speaking RFB. Each sample is timed from the moment the test client
 //! hands an input (or a draw) to the network until the viewer's decoded framebuffer shows the new
 //! pixels, and the time is split into hops with the `hop-trace` marks that the gateway, the RFB
-//! server and the X11 frame source leave on the way (see `computer_rfb::trace`).
+//! server and the X11 frame source leave on the way (see `computer_display::trace`).
 //!
 //! The tests print tables (run with `--nocapture`) and fail only on generous thresholds, which are
 //! a regression guard and not a benchmark. Numbers depend on the build profile and on what else
@@ -29,10 +29,10 @@
 
 mod support;
 
-use computer_rfb::client::RfbClient;
-use computer_rfb::trace::{self, mark, Hop};
-use computer_rfb::{InputSink, Rect};
-use computer_x11::X11Input;
+use computer_display::client::RfbClient;
+use computer_display::trace::{self, mark, Hop};
+use computer_display::x11::X11Input;
+use computer_display::{InputSink, Rect};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -955,7 +955,7 @@ fn guard(name: &str, s: &Stats, p50_ms: f64, p99_ms: f64) {
 /// 60 small draws with no input path. The bounds are generous (a debug build on a loaded shared VM
 /// must pass) and are meant to catch a return of the old behaviour, which polled for damage behind
 /// a 33 ms spacing and showed a small draw after a median of 14 ms even on an idle machine, against
-/// about 1 ms now. (`computer-rfb`'s own tests pin the mechanism: wake-ups instead of polling, and
+/// about 1 ms now. (`computer-display`'s own tests pin the mechanism: wake-ups instead of polling, and
 /// the burst allowance, independent of build profile and machine load.)
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn guard_key_to_pixels_latency() {

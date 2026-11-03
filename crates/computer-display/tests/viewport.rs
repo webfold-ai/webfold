@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Resizing, views, continuous updates, touch and live tuning, end to end over in-memory streams.
 
-use computer_rfb::client::RfbClient;
-use computer_rfb::{
+use computer_display::client::RfbClient;
+use computer_display::{
     serve_with, Damage, DesktopControl, FrameSource, InputSink, PointerKind, Rect, ResizeDenied,
     RfbConfig, RfbError, Rotation, ServeOptions, SessionStats, SinkError, SourceError,
     StreamTuning, TouchEvent, TouchPhase, ViewSpec, ViewTransform,
@@ -889,7 +889,7 @@ async fn a_view_can_be_changed_by_the_viewer_or_pushed_from_outside() {
         },
     )
     .await;
-    c.set_encodings(&[16, 0, -223, -308, computer_rfb::ENC_EXT])
+    c.set_encodings(&[16, 0, -223, -308, computer_display::ENC_EXT])
         .await
         .unwrap();
     c.request_full().await.unwrap();
@@ -953,7 +953,7 @@ async fn invalid_or_forbidden_view_requests_change_nothing() {
         },
     )
     .await;
-    c.set_encodings(&[16, 0, -223, computer_rfb::ENC_EXT])
+    c.set_encodings(&[16, 0, -223, computer_display::ENC_EXT])
         .await
         .unwrap();
     c.view_request(&ViewSpec {
@@ -970,7 +970,7 @@ async fn invalid_or_forbidden_view_requests_change_nothing() {
     assert_eq!(stats.inputs_refused, 1);
     // Invalid (scale 5) is dropped too.
     let (mut c, srv) = start(&screen, &Sink::default(), ServeOptions::default()).await;
-    c.set_encodings(&[16, 0, -223, computer_rfb::ENC_EXT])
+    c.set_encodings(&[16, 0, -223, computer_display::ENC_EXT])
         .await
         .unwrap();
     c.view_request(&ViewSpec {
@@ -1090,7 +1090,7 @@ async fn touch_events_are_mapped_through_the_view_and_need_the_extension() {
         },
     )
     .await;
-    c.set_encodings(&[16, 0, computer_rfb::ENC_EXT])
+    c.set_encodings(&[16, 0, computer_display::ENC_EXT])
         .await
         .unwrap();
     let ev = TouchEvent {
@@ -1231,7 +1231,7 @@ async fn view_requests_can_be_switched_off_live_and_the_owner_hears_of_the_ones_
         },
     )
     .await;
-    c.set_encodings(&[16, 0, -223, computer_rfb::ENC_EXT])
+    c.set_encodings(&[16, 0, -223, computer_display::ENC_EXT])
         .await
         .unwrap();
     c.request_full().await.unwrap();

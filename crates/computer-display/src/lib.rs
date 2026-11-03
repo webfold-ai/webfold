@@ -25,6 +25,8 @@ mod server;
 pub mod trace;
 mod types;
 pub mod view;
+#[cfg(feature = "x11")]
+pub mod x11;
 mod zrle;
 #[cfg(test)]
 mod zrle_reference;

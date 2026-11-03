@@ -3,10 +3,10 @@
 //! expiry, the limits, shutdown. A mock backend records every desktop it makes so a test can say
 //! exactly which one a tenant got and what happened to the others.
 
-use computer_rfb::{FrameSource, InputSink, SinkError, SourceError};
+use computer_display::x11::DisplayAddr;
+use computer_display::{FrameSource, InputSink, SinkError, SourceError};
 use computer_session::*;
 use computer_takeover::{AuditHook, Event, Flush, HookError, Takeover};
-use computer_x11::DisplayAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
@@ -35,7 +35,7 @@ impl FrameSource for NoFrames {
     fn size(&mut self) -> Result<(u16, u16), SourceError> {
         Ok((8, 8))
     }
-    fn grab(&mut self, r: computer_rfb::Rect) -> Result<Vec<u8>, SourceError> {
+    fn grab(&mut self, r: computer_display::Rect) -> Result<Vec<u8>, SourceError> {
         Ok(vec![0; r.area() * 4])
     }
 }

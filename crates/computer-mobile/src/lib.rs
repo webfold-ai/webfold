@@ -14,15 +14,15 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod tools;
-pub mod scrcpy;
-pub mod adb;
 pub mod action;
-pub mod perception;
+pub mod adb;
 pub mod gesture;
 pub mod keys;
 mod kind;
 pub mod ops;
+pub mod perception;
+pub mod scrcpy;
+pub mod tools;
 pub mod tree;
 
 pub use kind::{profile, DeviceKind, DisplayInfo, Profile, Rotation, PROFILES};

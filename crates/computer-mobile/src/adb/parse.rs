@@ -95,7 +95,7 @@ pub fn mobile_data_enabled(out: &[u8]) -> Result<bool, BadReply> {
     }
 }
 
-/// A frame from `screencap`, converted to BGRX (the order `computer-rfb` takes).
+/// A frame from `screencap`, converted to BGRX (the order `computer-display` takes).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     /// Width.

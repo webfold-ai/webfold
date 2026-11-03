@@ -3,8 +3,8 @@
 //! contributors, commit b701b84; see THIRD_PARTY/tapflow-MIT.txt), re-expressed against our schema.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use computer_mobile::{Role, Selector, TreeError, TreeOrigin};
 use computer_mobile::perception::{extract_hierarchy, parse_uiautomator, Extracted, MAX_NODES};
+use computer_mobile::{Role, Selector, TreeError, TreeOrigin};
 
 fn attrs(over: &[(&str, &str)]) -> String {
     let mut base: Vec<(&str, &str)> = vec![

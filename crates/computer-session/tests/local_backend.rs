@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The local Xvfb backend against a real Xvfb: lifecycle, process containment, hardening.
 
-use computer_rfb::{FrameSource, Rect};
+use computer_display::{FrameSource, Rect};
 use computer_session::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -4,22 +4,22 @@
 //!
 //! This is the whole real path except the device itself. It has never run against a device.
 
-use computer_mobile::adb::fake::{FakeAdbServer, SimpleAndroid};
 use computer_android::adb_driver::{AdbConfig, AdbDeviceDriver, MemoryApkStore};
 use computer_android::{AndroidBackend, Isolation};
+use computer_display::FrameSource;
+use computer_mobile::action::{Actor, NoPacer, Outcome};
+use computer_mobile::adb::fake::{FakeAdbServer, SimpleAndroid};
+use computer_mobile::scrcpy::control::{Message, TouchAction};
+use computer_mobile::scrcpy::fake::FakeScrcpy;
 use computer_mobile::{
     DeviceError, DeviceKind, DeviceOp, DeviceReceipt, PackageName, Rotation, SafeUrl, Selector,
     TreeError,
 };
-use computer_rfb::FrameSource;
-use computer_mobile::scrcpy::control::{Message, TouchAction};
-use computer_mobile::scrcpy::fake::FakeScrcpy;
 use computer_session::{
     Computer, ComputerManager, ComputerSpec, DeviceOpError, ManagerLimits, ManualClock, Scope,
     TenantId,
 };
 use computer_takeover::input::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
-use computer_mobile::action::{Actor, NoPacer, Outcome};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -142,7 +142,7 @@ fn frames_come_from_screencap_and_follow_a_rotation() {
     let mut src = r.computer.frame_source().unwrap();
     assert_eq!(src.size().unwrap(), (720, 1280));
     let px = src
-        .grab(computer_rfb::Rect {
+        .grab(computer_display::Rect {
             x: 5,
             y: 7,
             w: 2,
@@ -161,7 +161,7 @@ fn frames_come_from_screencap_and_follow_a_rotation() {
     // The same source now sees the rotated frame (so the RFB server would announce DesktopSize).
     assert_eq!(src.size().unwrap(), (1280, 720));
     let px = src
-        .grab(computer_rfb::Rect {
+        .grab(computer_display::Rect {
             x: 0,
             y: 0,
             w: 1,
@@ -171,7 +171,7 @@ fn frames_come_from_screencap_and_follow_a_rotation() {
     assert_eq!(px[0], 60);
     // A grab that no longer fits is an error, never a stretched picture.
     assert!(src
-        .grab(computer_rfb::Rect {
+        .grab(computer_display::Rect {
             x: 1200,
             y: 0,
             w: 100,

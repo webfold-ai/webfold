@@ -11,8 +11,8 @@
 //!   for the stroke;
 //! * everything that is held down is released by [`InputSink::release_all`].
 
-use crate::connect::{DisplayAddr, X11Error};
-use computer_rfb::{InputSink, SinkError, TouchEvent, TouchToPointer};
+use crate::x11::connect::{DisplayAddr, X11Error};
+use crate::{InputSink, SinkError, TouchEvent, TouchToPointer};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;

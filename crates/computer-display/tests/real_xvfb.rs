@@ -2,11 +2,11 @@
 //! Tests against a real Xvfb started by each test (random display number, private 0700 directory,
 //! fresh MIT-MAGIC-COOKIE, killed on drop).
 
-use computer_rfb::{Damage, FrameSource, InputSink, Rect};
-use computer_x11::{
+use computer_display::x11::{
     CaptureMode, Cookie, DisplayAddr, FrameOptions, ShmPolicy, X11Frames, X11Input, XvfbOptions,
     XvfbServer,
 };
+use computer_display::{Damage, FrameSource, InputSink, Rect};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -440,7 +440,7 @@ fn grabbing_several_rectangles_at_once_equals_grabbing_them_one_by_one() {
     assert!(one.is_empty());
 }
 
-fn frames_with(fx: &Fixture, shm: ShmPolicy) -> Result<X11Frames, computer_x11::X11Error> {
+fn frames_with(fx: &Fixture, shm: ShmPolicy) -> Result<X11Frames, computer_display::x11::X11Error> {
     X11Frames::connect_with(fx.xvfb.addr(), FrameOptions { damage: true, shm })
 }
 

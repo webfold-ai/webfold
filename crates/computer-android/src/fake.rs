@@ -13,12 +13,12 @@
 //! `computer-mobile::perception` parser.
 
 use crate::driver::{DeviceDriver, DeviceHandle, DriverError, Isolation};
+use computer_display::{Damage, FrameSource, Rect, SourceError};
 use computer_mobile::keys::NavKey;
 use computer_mobile::{
     ApkDigest, DeviceCtl, DeviceError, DeviceOp, DeviceReceipt, DisplayInfo, NetworkState, Profile,
     Rotation, TreeError, TreeOrigin, UiTree, UiTreeSource,
 };
-use computer_rfb::{Damage, FrameSource, Rect, SourceError};
 use computer_session::ComputerId;
 use computer_takeover::input::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
 use std::collections::{BTreeMap, BTreeSet, HashSet};

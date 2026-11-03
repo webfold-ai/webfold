@@ -8,7 +8,7 @@
 //! this launcher creates one), and nobody owns the PRIMARY, SECONDARY or CLIPBOARD selection (so
 //! no clipboard content can carry over). One connection, three small round trips.
 
-use crate::connect::{DisplayAddr, X11Error};
+use crate::x11::connect::{DisplayAddr, X11Error};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
 

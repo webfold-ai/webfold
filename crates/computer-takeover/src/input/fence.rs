@@ -1,4 +1,6 @@
-use crate::input::touch::{InputOutcome, Phase, Pointer, SinkError, TouchFrame, TouchSink, MAX_POINTERS};
+use crate::input::touch::{
+    InputOutcome, Phase, Pointer, SinkError, TouchFrame, TouchSink, MAX_POINTERS,
+};
 
 /// Who is injecting. The fence only needs to tell two holders apart; the arbiter that knows what
 /// they are lives elsewhere.

@@ -14,8 +14,8 @@
 //! ([`X11Frames::capture_mode`]); a server without MIT-SHM 1.2 (or one that refuses the segment)
 //! gets plain `GetImage` under [`ShmPolicy::Auto`] and an error under [`ShmPolicy::Required`].
 
-use crate::connect::{DisplayAddr, X11Error};
-use computer_rfb::{Damage, FrameSource, Rect, SourceError};
+use crate::x11::connect::{DisplayAddr, X11Error};
+use crate::{Damage, FrameSource, Rect, SourceError};
 use rustix::fs::{ftruncate, memfd_create, MemfdFlags};
 use std::fs::File;
 use std::os::fd::OwnedFd;

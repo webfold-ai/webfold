@@ -110,7 +110,7 @@ fn a_computer_restored_from_the_template_serves_pixels_runs_a_workload_and_close
     let mut f = c.frame_source().unwrap();
     assert_eq!(f.size().unwrap(), (640, 480));
     let px = f
-        .grab(computer_rfb::Rect {
+        .grab(computer_display::Rect {
             x: 10,
             y: 10,
             w: 1,

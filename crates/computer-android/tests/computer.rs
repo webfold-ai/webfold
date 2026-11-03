@@ -6,14 +6,14 @@ mod common;
 
 use common::*;
 use computer_android::fake::{rotation, DeviceEvent, FakeConfig, Readback};
+use computer_mobile::action::{Actor, NoPacer, Outcome as ActOutcome, Pacer};
 use computer_mobile::{
     ApkDigest, DeviceError, DeviceKind, DeviceOp, DeviceReceipt, PackageName, Role, SafeUrl,
     Selector, TreeError,
 };
 use computer_session::{ComputerError, DeviceOpError, InputError, Scope, TouchError, WorkloadSpec};
-use computer_takeover::{verify_chain, Op, Outcome, Refusal, State};
 use computer_takeover::input::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
-use computer_mobile::action::{Actor, NoPacer, Outcome as ActOutcome, Pacer};
+use computer_takeover::{verify_chain, Op, Outcome, Refusal, State};
 use std::sync::atomic::Ordering;
 
 fn down(x: f32, y: f32) -> TouchFrame {
@@ -568,7 +568,9 @@ fn a_stray_move_or_up_from_a_cancelled_gesture_is_dropped_not_injected() {
             &ctl,
             &TouchFrame::new(1, vec![Pointer::new(0, 2.0, 0.5, Phase::Down)])
         ),
-        Err(TouchError::Sink(computer_takeover::input::SinkError::Invalid(_)))
+        Err(TouchError::Sink(
+            computer_takeover::input::SinkError::Invalid(_)
+        ))
     ));
     assert!(touches(&r.device).is_empty());
 }

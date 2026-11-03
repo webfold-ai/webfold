@@ -392,7 +392,7 @@ fn xvfb_and_the_workload_really_run_under_the_filter_in_both_profiles() {
         let mut frames = c.frame_source().unwrap();
         assert_eq!(frames.size().unwrap(), (640, 480));
         assert!(!frames
-            .grab(computer_rfb::Rect::full(640, 480))
+            .grab(computer_display::Rect::full(640, 480))
             .unwrap()
             .is_empty());
     }

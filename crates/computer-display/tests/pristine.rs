@@ -2,7 +2,7 @@
 //! `assert_pristine` against a real Xvfb: a fresh display passes; a client window or a selection
 //! owner makes it fail; removing them makes it pass again.
 
-use computer_x11::{assert_pristine, XvfbOptions, XvfbServer};
+use computer_display::x11::{assert_pristine, XvfbOptions, XvfbServer};
 use std::os::unix::fs::DirBuilderExt;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, CreateWindowAux, WindowClass};

@@ -2,8 +2,8 @@
 //! Shared test support: skip logic, a real Computer stack (Xvfb + private accessibility bus) and the
 //! GTK fixture application.
 
-use atspi_perception::{DesktopSession, Perception};
 use atspi_perception::private_bus::A11yConfig;
+use atspi_perception::{DesktopSession, Perception};
 use computer_session::a11y::A11yBackend;
 use computer_session::{
     Computer, ComputerManager, ComputerSpec, LocalConfig, LocalXvfbBackend, ManagerLimits,

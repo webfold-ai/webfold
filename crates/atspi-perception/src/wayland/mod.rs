@@ -19,10 +19,10 @@ use std::time::Instant;
 
 use crate::actuate::HidRequest;
 use crate::agent::ActionKind;
+use crate::uinput::keyboard::key_for_name;
 use crate::UinputActuator;
 use evdev::KeyCode;
 use serde_json::Value;
-use crate::uinput::keyboard::key_for_name;
 use wayland_client::globals::{registry_queue_init, GlobalList, GlobalListContents};
 use wayland_client::protocol::{wl_output, wl_pointer, wl_registry, wl_seat};
 use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, QueueHandle};

@@ -11,8 +11,7 @@ rust-version.workspace = true
 [dependencies]
 computer-session = { path = "../computer-session" }
 computer-mobile = { workspace = true }
-computer-rfb = { path = "../computer-rfb" }
-computer-x11 = { path = "../computer-x11" }
+computer-display = { workspace = true, features = ["x11"] }
 computer-takeover = { workspace = true }
 sha2 = "0.10"
 

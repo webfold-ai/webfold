@@ -19,8 +19,7 @@ a11y = ["dep:atspi-perception", "atspi-perception/private-bus", "dep:tokio"]
 [dependencies]
 computer-takeover = { path = "../computer-takeover" }
 computer-mobile.workspace = true
-computer-rfb = { path = "../computer-rfb" }
-computer-x11 = { path = "../computer-x11" }
+computer-display = { workspace = true, features = ["x11"] }
 atspi-perception = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 sha2 = "0.10"

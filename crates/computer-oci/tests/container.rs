@@ -31,7 +31,7 @@ fn a_computer_starts_serves_pixels_runs_a_workload_and_leaves_nothing_behind() {
     let mut frames = inst.frame_source().unwrap();
     assert_eq!(frames.size().unwrap(), (640, 480));
     let px = frames
-        .grab(computer_rfb::Rect {
+        .grab(computer_display::Rect {
             x: 0,
             y: 0,
             w: 640,

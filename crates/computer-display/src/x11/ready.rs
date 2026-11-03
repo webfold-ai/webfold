@@ -14,7 +14,7 @@
 //! The probe sends the real cookie and requires the success reply, so a server that is up but
 //! would refuse us is reported as such.
 
-use crate::connect::{DisplayAddr, X11Error, AUTH_NAME};
+use crate::x11::connect::{DisplayAddr, X11Error, AUTH_NAME};
 use rustix::event::{poll, PollFd, PollFlags};
 use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 use rustix::io::Errno;

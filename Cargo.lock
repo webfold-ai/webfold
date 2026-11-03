@@ -517,10 +517,9 @@ name = "atspi-perception"
 version = "0.1.0"
 dependencies = [
  "atspi",
- "computer-rfb",
+ "computer-display",
  "computer-session",
  "computer-takeover",
- "computer-x11",
  "evdev",
  "futures-util",
  "libc",
@@ -950,11 +949,10 @@ dependencies = [
 name = "computer-android"
 version = "0.1.0"
 dependencies = [
+ "computer-display",
  "computer-mobile",
- "computer-rfb",
  "computer-session",
  "computer-takeover",
- "computer-x11",
  "serde_json",
  "sha2",
 ]
@@ -978,6 +976,17 @@ dependencies = [
  "tempfile",
  "time",
  "zeroize",
+]
+
+[[package]]
+name = "computer-display"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "getrandom 0.3.4",
+ "rustix",
+ "tokio",
+ "x11rb",
 ]
 
 [[package]]
@@ -1005,14 +1014,13 @@ dependencies = [
  "axum",
  "computer-android",
  "computer-audit",
+ "computer-display",
  "computer-exec",
  "computer-microvm",
  "computer-mobile",
  "computer-oci",
- "computer-rfb",
  "computer-session",
  "computer-takeover",
- "computer-x11",
  "futures-util",
  "hyper",
  "hyper-util",
@@ -1038,10 +1046,9 @@ dependencies = [
 name = "computer-microvm"
 version = "0.1.0"
 dependencies = [
+ "computer-display",
  "computer-microvm",
- "computer-rfb",
  "computer-session",
- "computer-x11",
  "getrandom 0.3.4",
  "libc",
  "rustix",
@@ -1073,11 +1080,10 @@ name = "computer-oci"
 version = "0.1.0"
 dependencies = [
  "computer-audit",
+ "computer-display",
  "computer-gateway",
- "computer-rfb",
  "computer-session",
  "computer-takeover",
- "computer-x11",
  "futures-util",
  "getrandom 0.3.4",
  "libc",
@@ -1092,22 +1098,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "computer-rfb"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "tokio",
-]
-
-[[package]]
 name = "computer-session"
 version = "0.1.0"
 dependencies = [
  "atspi-perception",
+ "computer-display",
  "computer-mobile",
- "computer-rfb",
  "computer-takeover",
- "computer-x11",
  "getrandom 0.3.4",
  "landlock",
  "libc",
@@ -1130,16 +1127,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "computer-x11"
-version = "0.1.0"
-dependencies = [
- "computer-rfb",
- "getrandom 0.3.4",
- "rustix",
- "x11rb",
 ]
 
 [[package]]

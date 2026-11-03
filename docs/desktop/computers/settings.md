@@ -179,10 +179,10 @@ A viewer may change its own view later with the in-band `ViewRequest` message (b
 push one (`PATCH /v1/computers/{id}/viewers/{viewer}` with `{"view": {...}}`, or `{"view": null}` to give it
 the default again). A viewer that has chosen its own view keeps it when the default changes.
 
-The arithmetic is one type, `computer_rfb::ViewTransform`, used in both directions:
+The arithmetic is one type, `computer_display::ViewTransform`, used in both directions:
 pixels go source → viewer by a box filter (the mean of each cell, rounded down); a pointer or touch
 coordinate goes viewer → source by picking the middle of the cell it shows. Property tests
-(`crates/computer-rfb/src/view.rs`) check that random crop, scale and rotation never produce a source
+(`crates/computer-display/src/view.rs`) check that random crop, scale and rotation never produce a source
 pixel outside the crop or the screen, that a click lands on the cell it was made on, that
 rectangles map to covering rectangles, and that a render from only the needed source rectangle equals a
 render from the whole screen.
@@ -255,7 +255,7 @@ Standard RFB, plus these pseudo-encodings and messages. Each is negotiated by th
 | ViewRequest | ext 1, 18 bytes | client → server | a view: flags (crop, fit present), rotation, scale, crop, fit |
 | Pointer (touch/pen) | ext 2, 14 bytes | client → server | kind (mouse, touch, pen), phase (down, move, up, cancel), contact id, x, y, pressure, buttons |
 
-The authoritative layout is `crates/computer-rfb/src/ext.rs`. Encoders for both sides are there too.
+The authoritative layout is `crates/computer-display/src/ext.rs`. Encoders for both sides are there too.
 
 ### Touch as a future input path
 
@@ -275,10 +275,10 @@ tests named below, not estimates.
 
 | what | how | result |
 |---|---|---|
-| RandR resize of a running Xvfb (2560x1600 maximum, 25 resizes) | `cargo test -p computer-x11 --test randr -- --nocapture` | mean 1.2 ms, worst 3.3 ms per `set_geometry` call (debug build) |
+| RandR resize of a running Xvfb (2560x1600 maximum, 25 resizes) | `cargo test -p computer-display::x11 --test randr -- --nocapture` | mean 1.2 ms, worst 3.3 ms per `set_geometry` call (debug build) |
 | settings PATCH that resizes, HTTP response time (10 steps, debug-free release build) | `cargo test --release -p computer-gateway --test viewport measure -- --include-ignored --nocapture` | median 2.6 ms, p90 9.8 ms, max 11.2 ms. No durable audit configured in this test, so no fsync is included |
 | live resize, PATCH to the first correct frame at the new size, as a viewer decodes it | same test | median 33.5 ms, p90 42.7 ms, max 48.0 ms (includes the test client's own decode) |
-| cropped and scaled view render, 1280x800 screen, per frame (release) | `cargo test --release -p computer-rfb --lib measure -- --include-ignored --nocapture` | 1:1 crop 640x400: 78 µs. Identity copy: 433 µs. 50 percent (box filter, 640x400 out): 4.3 ms. 25 percent turned (200x320 out): 2.7 ms. Phone fit 390x844 turned (390x624 out): 4.8 ms |
+| cropped and scaled view render, 1280x800 screen, per frame (release) | `cargo test --release -p computer-display --lib measure -- --include-ignored --nocapture` | 1:1 crop 640x400: 78 µs. Identity copy: 433 µs. 50 percent (box filter, 640x400 out): 4.3 ms. 25 percent turned (200x320 out): 2.7 ms. Phone fit 390x844 turned (390x624 out): 4.8 ms |
 
 Reading the render numbers: a viewer served a crop at 1:1 costs almost nothing; a viewer served a
 downscaled whole screen pays for reading every source pixel once (about 4 ms at this size). The box

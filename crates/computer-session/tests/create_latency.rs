@@ -2,7 +2,7 @@
 //! Cold create of a process-tier Computer (Xvfb child): a regression guard with a generous
 //! threshold and (ignored) a longer measurement. See `computer-oci/tests/create_latency.rs`.
 
-use computer_rfb::Rect;
+use computer_display::Rect;
 use computer_session::*;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

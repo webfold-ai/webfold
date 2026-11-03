@@ -36,8 +36,7 @@ libc = "0.2"
 tokio.workspace = true
 computer-session = { path = "../computer-session", features = ["a11y", "x11-action-gate"] }
 computer-takeover = { path = "../computer-takeover" }
-computer-x11 = { path = "../computer-x11" }
-computer-rfb = { path = "../computer-rfb" }
+computer-display = { workspace = true, features = ["x11"] }
 mcp-server = { path = "../mcp-server" }
 x11rb = "0.13"
 serde_json.workspace = true

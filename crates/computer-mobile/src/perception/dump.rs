@@ -5,9 +5,7 @@
 //! kept rule for rule; the implementation (a real XML reader instead of regular expressions, bounds,
 //! the richer node) is ours.
 
-use crate::{
-    DisplayInfo, Node, NodeFrame, NodePx, Role, Rotation, TreeError, TreeOrigin, UiTree,
-};
+use crate::{DisplayInfo, Node, NodeFrame, NodePx, Role, Rotation, TreeError, TreeOrigin, UiTree};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 

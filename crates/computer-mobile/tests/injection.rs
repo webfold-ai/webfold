@@ -12,7 +12,9 @@
 //!    unquoted metacharacter, so the device's `sh -c` could only ever see the words that were meant.
 
 use computer_mobile::adb::fake::{FakeAdbServer, SimpleAndroid};
-use computer_mobile::adb::{AdbClient, AdbCmd, AppClass, ClientConfig, PushTarget, SafeArg, SvcTarget};
+use computer_mobile::adb::{
+    AdbClient, AdbCmd, AppClass, ClientConfig, PushTarget, SafeArg, SvcTarget,
+};
 use computer_mobile::{ApkDigest, PackageName, Rotation, SafeUrl};
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -708,7 +710,9 @@ fn app_process_accepts_only_the_pinned_scrcpy_options_and_the_fixed_dump_file() 
     ] {
         assert!(scrcpy(&bad).check().is_err(), "{bad:?}");
     }
-    assert!(tree(&[computer_mobile::adb::DUMP_FILE, "1000"]).check().is_ok());
+    assert!(tree(&[computer_mobile::adb::DUMP_FILE, "1000"])
+        .check()
+        .is_ok());
     for bad in [
         vec!["/dev/tty", "1000"],
         vec!["/sdcard/x.xml", "1000"],
