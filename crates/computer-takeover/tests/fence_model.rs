@@ -2,7 +2,7 @@
 //! transitions, against an independent model of what a device would see.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use input_gate::{
+use computer_takeover::input::{
     Holder, InputOutcome, Phase, Pointer, SinkError, TouchFence, TouchFrame, TouchSink, Verdict,
 };
 use std::collections::BTreeMap;

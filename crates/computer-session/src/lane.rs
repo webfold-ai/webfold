@@ -10,7 +10,7 @@
 
 use computer_mobile_core::keys::{keysym_action, KeyAction};
 use computer_rfb::{InputSink, SinkError as RfbSinkError};
-use input_gate::{
+use computer_takeover::input::{
     Holder, InputOutcome, KeyEvent, Phase, Pointer, SinkError, TouchFence, TouchFrame, TouchSink,
     Verdict,
 };

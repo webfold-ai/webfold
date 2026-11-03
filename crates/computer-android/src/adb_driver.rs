@@ -24,7 +24,7 @@ use computer_scrcpy::launch::{Scid, ServerOptions};
 use computer_scrcpy::session;
 use computer_scrcpy::sink::ScrcpyTouchSink;
 use computer_session::ComputerId;
-use input_gate::TouchSink;
+use computer_takeover::input::TouchSink;
 use mobile_perception::{DumpMode, DumpRunner, DumpSource};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;

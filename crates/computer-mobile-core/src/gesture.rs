@@ -5,7 +5,7 @@
 //! [`FRAME_HZ`] with optional easing, so the device sees a believable touch stream rather than one
 //! jump (which scroll views read as a fling or ignore).
 
-use input_gate::{Phase, Pointer, TouchFrame};
+use computer_takeover::input::{Phase, Pointer, TouchFrame};
 use std::fmt;
 
 /// Frame rate of generated move streams.

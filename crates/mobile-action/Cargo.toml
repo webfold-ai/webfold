@@ -9,7 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-input-gate.workspace = true
+computer-takeover = { workspace = true }
 computer-mobile-core.workspace = true
 
 [lints.clippy]

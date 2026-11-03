@@ -61,7 +61,7 @@ iOS is a Mac host agent outside our isolation boundary, tier `remote-host`.
 
 | Crate | What it is | Status |
 |---|---|---|
-| `input-gate` | `InputGate` (moved from `x11-action`, re-exported there), `TouchFrame`, `TouchSink`, `InputOutcome`, and `TouchFence`, which cancels a gesture when its grant ends | enforced+tested |
+| `computer-takeover::input` (was `input-gate`) | `InputGate` (moved from `x11-action`, re-exported there), `TouchFrame`, `TouchSink`, `InputOutcome`, and `TouchFence`, which cancels a gesture when its grant ends | enforced+tested |
 | `computer-mobile-core` | kinds, profiles, rotation, display conversion, the key table, typed device operations and their audit kinds, the tree schema and selectors, the gesture builder | enforced+tested |
 | `computer-adb` | the closed command vocabulary, the canonical parser, base64, a smart-socket client, a strict fake adb server, a `/bin/sh` check of every rendering | enforced+tested against the fake server |
 | `computer-scrcpy` | scrcpy **3.3** launch options (pinned, typed), control messages (keycode 14 B, touch 32 B, text, reset video), the video handshake and frame-meta demuxer, `ScrcpyTouchSink`, a strict fake scrcpy server | enforced+tested against the fake; **not verified against a real scrcpy server** |
@@ -97,7 +97,7 @@ Gateway surface (additive; the existing contracts are unchanged):
 | A `view` token never injects touch, keys, pointer or device operations | enforced+tested | `a_view_token_never_injects…`, gateway `view_only` ack |
 | A control token without a takeover is refused | enforced+tested | the gateway test, step 2 |
 | 300 random sequences of agent and human frames, takeovers, handbacks, revocations, suspensions and timeouts keep the device clean and the arbiter honest | enforced+tested | `computer-android/tests/model.rs` |
-| 300 random sequences against the fence alone | enforced+tested | `input-gate/tests/fence_model.rs` |
+| 300 random sequences against the fence alone | enforced+tested | `computer-takeover/tests/fence_model.rs` |
 | A stuck key is released on every transition away from the holder | enforced+tested | `the_rfb_pointer_and_keys…`; `release_all` in the scrcpy sink |
 | Rotation is gated, audited, read back, and cancels fingers down first | enforced+tested | `rotation_is_gated_audited…`, gateway test |
 | Install, open-URL, clear-state, network: gated, audited, no secrets in the audit | enforced+tested | `install_url_clear_and_network…` |

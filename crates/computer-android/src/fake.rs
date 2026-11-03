@@ -20,7 +20,7 @@ use computer_mobile_core::{
 };
 use computer_rfb::{Damage, FrameSource, Rect, SourceError};
 use computer_session::ComputerId;
-use input_gate::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
+use computer_takeover::input::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 

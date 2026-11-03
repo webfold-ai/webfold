@@ -13,7 +13,6 @@ computer-takeover = { path = "../computer-takeover" }
 computer-audit = { path = "../computer-audit" }
 computer-rfb = { path = "../computer-rfb" }
 computer-session = { path = "../computer-session" }
-input-gate.workspace = true
 computer-mobile-core.workspace = true
 computer-oci = { path = "../computer-oci" }
 computer-microvm = { path = "../computer-microvm" }

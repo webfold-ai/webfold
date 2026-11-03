@@ -12,7 +12,7 @@ use computer_mobile_core::{
 };
 use computer_session::{ComputerError, DeviceOpError, InputError, Scope, TouchError, WorkloadSpec};
 use computer_takeover::{verify_chain, Op, Outcome, Refusal, State};
-use input_gate::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
+use computer_takeover::input::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
 use mobile_action::{Actor, NoPacer, Outcome as ActOutcome, Pacer};
 use std::sync::atomic::Ordering;
 
@@ -568,7 +568,7 @@ fn a_stray_move_or_up_from_a_cancelled_gesture_is_dropped_not_injected() {
             &ctl,
             &TouchFrame::new(1, vec![Pointer::new(0, 2.0, 0.5, Phase::Down)])
         ),
-        Err(TouchError::Sink(input_gate::SinkError::Invalid(_)))
+        Err(TouchError::Sink(computer_takeover::input::SinkError::Invalid(_)))
     ));
     assert!(touches(&r.device).is_empty());
 }

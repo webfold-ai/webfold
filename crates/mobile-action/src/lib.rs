@@ -1,7 +1,7 @@
 //! The agent face for touch devices, the counterpart of `x11-action`.
 //!
 //! An [`Actor`] turns an intent (tap here, swipe there, press Back, type this) into a timed
-//! sequence of [`input_gate::TouchFrame`]s from `computer-mobile-core` and sends **every frame**
+//! sequence of [`computer_takeover::input::TouchFrame`]s from `computer-mobile-core` and sends **every frame**
 //! through a [`TouchSink`]. In a Computer that sink is `computer-session`'s `AgentTouch`, so each
 //! frame is authorised under the Computer's lock with the agent's fencing epoch. There is no
 //! shortcut: nothing here ever uses `adb input swipe`, which would run a whole gesture inside the
@@ -16,7 +16,7 @@
 use computer_mobile_core::gesture::{self, Direction, Easing, Gesture, GestureError, Pt};
 use computer_mobile_core::keys::NavKey;
 use computer_mobile_core::Node;
-use input_gate::{InputOutcome, KeyEvent, SinkError, TouchSink};
+use computer_takeover::input::{InputOutcome, KeyEvent, SinkError, TouchSink};
 use std::time::{Duration, Instant};
 
 /// Longest text typed in one call.
@@ -294,7 +294,7 @@ impl<'a> Actor<'a> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use input_gate::{Phase, TouchFrame};
+    use computer_takeover::input::{Phase, TouchFrame};
 
     #[derive(Default)]
     struct Script {

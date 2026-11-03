@@ -1,7 +1,7 @@
 use computer_mobile_core::{DeviceCtl, DisplayInfo, Profile, UiTreeSource};
 use computer_rfb::FrameSource;
 use computer_session::ComputerId;
-use input_gate::TouchSink;
+use computer_takeover::input::TouchSink;
 use std::fmt;
 use std::sync::Arc;
 

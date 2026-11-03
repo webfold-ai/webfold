@@ -9,7 +9,7 @@
 //!   URL, clear an app's state, toggle the network), as typed values that cannot carry a shell
 //!   string.
 //! * [`tree`]: the UI-tree node schema and selector, and the [`UiTreeSource`] a backend offers.
-//! * [`gesture`]: tap, long-press, swipe, scroll, drag and pinch as timed [`input_gate::TouchFrame`]
+//! * [`gesture`]: tap, long-press, swipe, scroll, drag and pinch as timed [`computer_takeover::input::TouchFrame`]
 //!   sequences.
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

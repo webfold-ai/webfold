@@ -20,7 +20,6 @@ members = [
     ".",
     "webfold-exad",
     # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
-    "crates/input-gate",
     "crates/computer-mobile-core",
     "crates/mobile-perception",
     "crates/mobile-action",
@@ -83,11 +82,11 @@ atspi-perception = { path = "crates/atspi-perception" }
 uinput-action = { path = "crates/uinput-action" }
 wayland-action = { path = "crates/wayland-action" }
 x11-action = { path = "crates/x11-action" }
-input-gate = { path = "crates/input-gate" }
 computer-mobile-core = { path = "crates/computer-mobile-core" }
 mobile-perception = { path = "crates/mobile-perception" }
 mobile-action = { path = "crates/mobile-action" }
 mobile-tools = { path = "crates/mobile-tools" }
+computer-takeover = { path = "crates/computer-takeover" }
 
 [features]
 default = ["native", "bundled-fonts", "osint", "view", "secrets"]

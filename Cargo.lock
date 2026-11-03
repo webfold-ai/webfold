@@ -979,7 +979,6 @@ dependencies = [
  "computer-session",
  "computer-takeover",
  "computer-x11",
- "input-gate",
  "mobile-action",
  "mobile-perception",
  "serde_json",
@@ -1037,7 +1036,6 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
- "input-gate",
  "mobile-action",
  "rcgen",
  "rustls",
@@ -1082,7 +1080,7 @@ dependencies = [
 name = "computer-mobile-core"
 version = "0.1.0"
 dependencies = [
- "input-gate",
+ "computer-takeover",
  "serde",
  "serde_json",
 ]
@@ -1124,7 +1122,7 @@ version = "0.1.0"
 dependencies = [
  "computer-adb",
  "computer-mobile-core",
- "input-gate",
+ "computer-takeover",
 ]
 
 [[package]]
@@ -1138,7 +1136,6 @@ dependencies = [
  "computer-takeover",
  "computer-x11",
  "getrandom 0.3.4",
- "input-gate",
  "landlock",
  "libc",
  "rustix",
@@ -2608,10 +2605,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "input-gate"
-version = "0.1.0"
-
-[[package]]
 name = "integer-encoding"
 version = "3.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3029,7 +3022,7 @@ name = "mobile-action"
 version = "0.1.0"
 dependencies = [
  "computer-mobile-core",
- "input-gate",
+ "computer-takeover",
 ]
 
 [[package]]
@@ -3048,7 +3041,7 @@ dependencies = [
  "computer-android",
  "computer-mobile-core",
  "computer-session",
- "input-gate",
+ "computer-takeover",
  "mobile-action",
  "mobile-perception",
  "serde",
@@ -5906,7 +5899,7 @@ name = "x11-action"
 version = "0.1.0"
 dependencies = [
  "atspi-perception",
- "input-gate",
+ "computer-takeover",
  "serde_json",
  "tokio",
  "uinput-action",

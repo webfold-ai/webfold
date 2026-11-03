@@ -11,7 +11,7 @@ use computer_scrcpy::launch::{Scid, ServerOptions};
 use computer_scrcpy::sink::ScrcpyTouchSink;
 use computer_scrcpy::video::{read_packet, Packet};
 use computer_scrcpy::{control::Message as M, session};
-use input_gate::{InputOutcome, KeyEvent, Phase, Pointer, TouchFrame, TouchSink};
+use computer_takeover::input::{InputOutcome, KeyEvent, Phase, Pointer, TouchFrame, TouchSink};
 use std::io::Write;
 use std::time::{Duration, Instant};
 

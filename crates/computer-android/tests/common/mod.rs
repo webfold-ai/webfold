@@ -59,7 +59,7 @@ pub fn auth(c: &Computer, scope: Scope) -> Verified {
 }
 
 /// The touch events of a device as `(phase, id)` pairs.
-pub fn touches(d: &FakeDevice) -> Vec<(input_gate::Phase, u8)> {
+pub fn touches(d: &FakeDevice) -> Vec<(computer_takeover::input::Phase, u8)> {
     d.events()
         .into_iter()
         .filter_map(|e| match e {

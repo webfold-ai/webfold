@@ -8,7 +8,7 @@ use crate::usage::{InstanceFault, ResourceUsage};
 use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_rfb::{FrameSource, InputSink};
 use computer_x11::DisplayAddr;
-use input_gate::TouchSink;
+use computer_takeover::input::TouchSink;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;

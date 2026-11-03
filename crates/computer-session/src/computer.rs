@@ -708,8 +708,8 @@ impl Computer {
         // A touch device's adapter injects under the verdict just decided.
         if let Some(l) = &c.touch {
             lane_lock(l).set_ctx(Some((
-                input_gate::Holder::Human(touch::holder_key(&token.id)),
-                input_gate::Verdict::Permit {
+                computer_takeover::input::Holder::Human(touch::holder_key(&token.id)),
+                computer_takeover::input::Verdict::Permit {
                     epoch: c.machine.epoch(),
                 },
             )));

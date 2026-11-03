@@ -2,7 +2,7 @@
 
 use crate::control::{pressure_u16, KeyAction, Message, TouchAction};
 use computer_mobile_core::DisplayInfo;
-use input_gate::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
+use computer_takeover::input::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
@@ -181,7 +181,7 @@ impl<W: Write + Send> Drop for ScrcpyTouchSink<W> {
 mod tests {
     use super::*;
     use computer_mobile_core::Rotation;
-    use input_gate::Pointer;
+    use computer_takeover::input::Pointer;
     use std::sync::{Arc, Mutex};
 
     #[derive(Clone, Default)]

@@ -68,9 +68,9 @@ pub fn drag_steps(from: (i32, i32), to: (i32, i32)) -> u32 {
     (dx.max(dy) / DRAG_STEP_PX).max(1)
 }
 
-/// Re-exported from `input-gate` (it lives there so touch devices can share it); see
-/// [`input_gate::InputGate`].
-pub use input_gate::InputGate;
+/// Re-exported from `computer_takeover::input` (it lives there so touch devices can share it); see
+/// [`computer_takeover::input::InputGate`].
+pub use computer_takeover::input::InputGate;
 
 /// A connected XTEST bridge on one display.
 pub struct X11Bridge {

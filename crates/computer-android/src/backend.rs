@@ -6,7 +6,7 @@ use computer_session::{
     LandlockStatus, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
 };
 use computer_x11::DisplayAddr;
-use input_gate::TouchSink;
+use computer_takeover::input::TouchSink;
 use std::sync::Arc;
 
 /// Creates Android Computers on a [`DeviceDriver`].

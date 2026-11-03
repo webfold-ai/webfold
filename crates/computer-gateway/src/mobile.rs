@@ -33,7 +33,7 @@ use axum::response::Response;
 use computer_mobile_core::{DeviceError, DeviceOp, Rotation, TreeError};
 use computer_session::{Computer, DeviceOpError, Scope, TouchError, Verified};
 use futures_util::{SinkExt, StreamExt};
-use input_gate::{InputOutcome, Phase, Pointer, SinkError, TouchFrame};
+use computer_takeover::input::{InputOutcome, Phase, Pointer, SinkError, TouchFrame};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashSet;
@@ -231,7 +231,7 @@ pub fn decode_touch(b: &[u8]) -> Result<TouchFrame, &'static str> {
         return Err("not a touch.v1 frame");
     }
     let n = usize::from(b[6]);
-    if !(1..=input_gate::MAX_POINTERS).contains(&n) || b.len() != frame_len(n) {
+    if !(1..=computer_takeover::input::MAX_POINTERS).contains(&n) || b.len() != frame_len(n) {
         return Err("bad pointer count or length");
     }
     let seq = u32::from_be_bytes([b[2], b[3], b[4], b[5]]);

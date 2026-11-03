@@ -13,7 +13,7 @@ computer-session = { path = "../computer-session" }
 computer-mobile-core.workspace = true
 computer-rfb = { path = "../computer-rfb" }
 computer-x11 = { path = "../computer-x11" }
-input-gate.workspace = true
+computer-takeover = { workspace = true }
 mobile-perception.workspace = true
 computer-adb = { path = "../computer-adb" }
 computer-scrcpy = { path = "../computer-scrcpy" }
@@ -27,5 +27,4 @@ panic = "deny"
 [dev-dependencies]
 computer-takeover = { path = "../computer-takeover" }
 mobile-action.workspace = true
-input-gate.workspace = true
 serde_json.workspace = true

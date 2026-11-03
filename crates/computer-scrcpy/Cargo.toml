@@ -11,8 +11,7 @@ rust-version.workspace = true
 [dependencies]
 computer-adb = { path = "../computer-adb" }
 computer-mobile-core.workspace = true
-input-gate.workspace = true
-
+computer-takeover = { workspace = true }
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

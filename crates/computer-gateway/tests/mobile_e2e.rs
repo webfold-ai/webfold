@@ -15,7 +15,7 @@ use computer_gateway::{server, AppState, GatewayConfig};
 use computer_session::{ComputerManager, ManagerLimits};
 use computer_takeover::{verify_chain, Event, Op};
 use futures_util::{SinkExt, StreamExt};
-use input_gate::{Phase, Pointer, TouchFrame};
+use computer_takeover::input::{Phase, Pointer, TouchFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

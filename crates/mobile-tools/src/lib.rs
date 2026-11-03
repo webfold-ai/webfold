@@ -14,7 +14,7 @@
 #![warn(missing_docs)]
 
 use computer_mobile_core::{Node, Role, Selector, TreeError, UiTree, UiTreeSource};
-use input_gate::TouchSink;
+use computer_takeover::input::TouchSink;
 use mobile_action::{ActionError, Actor, NoPacer, Report};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -213,14 +213,14 @@ pub fn no_sleep(_d: Duration) {}
 mod tests {
     use super::*;
 
-    struct Recorder(std::cell::RefCell<Vec<input_gate::TouchFrame>>);
+    struct Recorder(std::cell::RefCell<Vec<computer_takeover::input::TouchFrame>>);
     impl TouchSink for Recorder {
         fn touch(
             &mut self,
-            f: &input_gate::TouchFrame,
-        ) -> Result<input_gate::InputOutcome, input_gate::SinkError> {
+            f: &computer_takeover::input::TouchFrame,
+        ) -> Result<computer_takeover::input::InputOutcome, computer_takeover::input::SinkError> {
             self.0.borrow_mut().push(f.clone());
-            Ok(input_gate::InputOutcome::Delivered)
+            Ok(computer_takeover::input::InputOutcome::Delivered)
         }
         fn release_all(&mut self) {}
     }

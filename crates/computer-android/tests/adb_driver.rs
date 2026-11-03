@@ -18,7 +18,7 @@ use computer_session::{
     Computer, ComputerManager, ComputerSpec, DeviceOpError, ManagerLimits, ManualClock, Scope,
     TenantId,
 };
-use input_gate::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
+use computer_takeover::input::{InputOutcome, Phase, Pointer, TouchFrame, TouchSink};
 use mobile_action::{Actor, NoPacer, Outcome};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
