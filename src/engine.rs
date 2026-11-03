@@ -26,7 +26,7 @@ use crate::syscall::{register_defaults, SyscallTable};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
-mod cdp_hooks;
+pub(crate) mod cdp_hooks;
 pub use cdp_hooks::{
     can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
     PendingDownload,

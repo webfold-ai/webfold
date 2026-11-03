@@ -558,8 +558,9 @@ fn sibling_combinators_and_descendant_backtracking() {
 fn unsupported_selectors_are_recorded_not_silently_applied() {
     let sheet =
         parse_stylesheet("a::before { color: red } a:has(img) { color: red } p { color: blue }");
-    assert_eq!(sheet.rules.len(), 1);
-    assert_eq!(sheet.dropped_selectors, ["a::before", "a:has(img)"]);
+    // `:has()` is supported now; a pseudo-element is the one construct still recorded as dropped
+    assert_eq!(sheet.rules.len(), 2);
+    assert_eq!(sheet.dropped_selectors, ["a::before"]);
 }
 
 // ── computed style ──────────────────────────────────────────────────────────────────────

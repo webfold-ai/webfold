@@ -630,7 +630,7 @@ pub(super) fn playwright_controller_call(
 /// A value of the page as the binding protocol sees it: its `MoliSpec.Binding.JsKind` and the
 /// payload its wire form needs.
 #[derive(Clone, Debug, PartialEq)]
-enum JsVal {
+pub(crate) enum JsVal {
     Undefined,
     Null,
     Bool(bool),
@@ -942,6 +942,11 @@ pub(super) fn record_binding_call(
         Ok(values) => values,
         Err(e) => return Some(Err(e)),
     };
+    route_binding_call(page, name, values)
+}
+
+/// Route a call to a binding `name` whose arguments are already evaluated.
+fn route_binding_call(page: &mut Page, name: String, values: Vec<JsVal>) -> Option<Result<Value, String>> {
     let first_is_string = matches!(values.first(), Some(JsVal::Str(_)));
     match page
         .hooks
@@ -1053,6 +1058,17 @@ impl Engine {
         if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
             w.push_dialog_answer(kind, accept, text);
         }
+    }
+
+    /// Whether `name` is a binding of the page's main world (`typeof name === "function"`).
+    pub(crate) fn page_has_binding(&self, page_id: u64, name: &str) -> bool {
+        self.pages.get(&page_id).is_some_and(|p| p.hooks.binding.route(name, 0, false) != 0)
+    }
+
+    /// A call to the binding `name` made by interpreted page code. `None`: not a binding.
+    pub(crate) fn call_page_binding(&mut self, page_id: u64, name: &str, values: Vec<JsVal>) -> Option<Result<(), String>> {
+        let page = self.pages.get_mut(&page_id)?;
+        route_binding_call(page, name.to_string(), values).map(|r| r.map(|_| ()))
     }
 
     /// The emulated environment of a page (locale, touch points, geolocation, script switch).
