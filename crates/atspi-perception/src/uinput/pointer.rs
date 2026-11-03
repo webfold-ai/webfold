@@ -1,4 +1,4 @@
-use crate::error::Result;
+use crate::uinput::error::Result;
 use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode};
 use serde::{Deserialize, Serialize};

@@ -7,7 +7,7 @@ the desktop unless the arbiter says so.
 
 This is the first working slice, in Rust, end to end: one Xvfb desktop per Computer, started by the
 gateway as a hardened process, streamed to a browser as RFB over WebSocket (noVNC speaks it
-unmodified). The agent side is `at-spi2-cua`'s `x11-action` face, gated by the same arbiter.
+unmodified). The agent side is `at-spi2-cua`'s `atspi-perception::x11` face, gated by the same arbiter.
 
 Status labels used below, for every control:
 
@@ -34,7 +34,7 @@ Status labels used below, for every control:
  ┌──────────────────────────────── computer-session ─────────────────────────────────────────┐
  │ ComputerManager: tenant-scoped registry, admission limits, tick (timeouts)                │
  │ Computer  ── ONE LOCK ──  Takeover (arbiter) + human InputSink + TokenStore + audit log    │
- │   AgentHandle::guarded(f)  ← x11-action InputGate (agent actions run under the same lock)  │
+ │   AgentHandle::guarded(f)  ← atspi-perception::x11 InputGate (agent actions run under the same lock)  │
  │ LocalXvfbBackend: private session dir 0700 · cookie · hardened child processes · Landlock  │
  └──────────────┬──────────────────────────────────────────────────────────────┬──────────────┘
                 │ computer-takeover (pure state machine, fencing epochs,       │ computer-x11
@@ -55,12 +55,12 @@ Status labels used below, for every control:
 | `computer-session` | `ComputerBackend`/`Instance`, `LocalXvfbBackend`, capability tokens, `Computer`, `ComputerManager`, OCI config generator/auditor; process-tier hardening: kernel probe, Landlock plan, seccomp-bpf, cgroups, enforcement report | two audited spots: the `pre_exec` hook in `harden.rs` and one pointer-free `landlock_create_ruleset(NULL, 0, VERSION)` call in `kernel_caps.rs` (both `#[expect(unsafe_code)]`, justified in place) |
 | `computer-gateway` | the HTTP/WebSocket service, `computer-probe` test workload | none (`forbid`) |
 | `computer-microvm` | the micro-VM tier: `MicroVmBackend` over Firecracker (jailer), cloud-hypervisor or Kata; the host-guest vsock protocol; the in-guest agent; a strict fake VMM. See [microvm.md](microvm.md) | one narrow `unsafe` module for `AF_VSOCK` |
-| `x11-action` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
+| `atspi-perception::x11` (existing) | gains an optional `InputGate` and `from_connection`; unchanged without a gate | n/a |
 | `computer-rfb`, `computer-x11` (settings and viewports) | RandR resize, per-viewer views (crop, scale, fit, turn), ExtendedDesktopSize/SetDesktopSize, touch via a private extension; see [settings.md](settings.md) | none (`forbid`) |
 | `computer-rfb`, `computer-x11` (latency work) | event-driven frame pipeline, MIT-SHM capture, token-bucket frame cap, adaptive encoding; per-hop numbers in [latency-pixels.md](latency-pixels.md) | none (`forbid`) |
 | `computer-a11y` | a private AT-SPI2 bus per Computer (session bus, launcher, registry in a 0700 directory) with leak-free teardown; see [`a11y.md`](a11y.md) | none (`forbid`) |
 | `atspi-perception`, `mcp-server` (existing) | gain `connect_address`, an optional `ActGate` and `Toolbox::for_bus`, so perception and the MCP tools can target one Computer and AT-SPI actions obey the takeover; unchanged without them | n/a |
-| `computer-takeover::input` (was `input-gate`) | the `InputGate` seam (moved from `x11-action`, re-exported), multi-touch `TouchFrame`/`TouchSink`, and `TouchFence`, which cancels a gesture when its grant ends; no dependencies | none (`forbid`) |
+| `computer-takeover::input` (was `input-gate`) | the `InputGate` seam (moved from `atspi-perception::x11`, re-exported), multi-touch `TouchFrame`/`TouchSink`, and `TouchFence`, which cancels a gesture when its grant ends; no dependencies | none (`forbid`) |
 | `computer-mobile-core`, `mobile-perception`, `mobile-action`, `mobile-tools` | mobile Computers: kinds and device profiles, typed device operations and key table, a bounded uiautomator parser, gestures, and the agent's tools. See [mobile.md](mobile.md) | none (`forbid`) |
 | `computer-adb`, `computer-scrcpy` | a typed adb command vocabulary with a strict fake server, and scrcpy 3.3 control and video pieces with a fake server; no shell string from callers | none (`forbid`) |
 | `computer-android` | `AndroidBackend` over a device driver: a simulated phone for tests, an adb driver for real devices (tested against fake servers only) | none (`forbid`) |
@@ -216,7 +216,7 @@ kernel behind KVM. It is built and tested without a booted guest (this build hos
 | 9 | view-only user sends input | scope enforced server-side per event; dropped and audited | enforced+tested, incl. real noVNC in Chromium |
 | 10 | control token injects without a takeover | arbiter refuses (`agent_holds`) | enforced+tested |
 | 11 | agent and human inject at once | one lock + one state machine; at most one authorised actor | enforced+tested (deterministic blocking test, 300 random sequences, oracle model check, concurrent stress) |
-| 12 | slow/stale agent action after a takeover | fencing epoch | enforced+tested (also through the real `x11-action` face on Xvfb) |
+| 12 | slow/stale agent action after a takeover | fencing epoch | enforced+tested (also through the real `atspi-perception::x11` face on Xvfb) |
 | 13 | keys stuck after handback or disconnect | `release_all` on every transition away from the human | enforced+tested (mock and real X) |
 | 14 | cross-site WebSocket from a malicious page | Origin allow-list, exact match, missing Origin refused unless configured; the token still decides | enforced+tested |
 | 15 | oversized frames/messages/bodies | WebSocket frame 64 KiB, message 256 KiB, body 16 KiB; RFB parser bounded (≤ 516 B per message, cut text skipped unbuffered) | enforced+tested |
@@ -319,7 +319,7 @@ Mobile Computers (see [mobile.md](mobile.md)); the same arbiter, fence and audit
   durable and anchored when configured (see [audit.md](audit.md)); production anchoring to the platform's audit-chain
   service, a `kleis`/remote-signer key provider, `https://` sinks and power-loss testing are not done.
 * **The agent over HTTP**: `agent/resume` and `agent/guard` exist (agent scope). The guarded *injection* is still
-  in-process (`AgentHandle`, `x11-action` gate); a remote agent daemon has no endpoint to inject through, the guard
+  in-process (`AgentHandle`, `atspi-perception::x11` gate); a remote agent daemon has no endpoint to inject through, the guard
   is advisory for it, and the agent is not pushed a notification when a takeover starts (it polls the guard).
 * **TLS** (terminated by the platform proxy), **cursor shapes** (noVNC draws its own), **client-initiated
   resize**, **Tight/H.264**.

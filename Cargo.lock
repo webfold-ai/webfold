@@ -524,6 +524,8 @@ name = "atspi-perception"
 version = "0.1.0"
 dependencies = [
  "atspi",
+ "computer-takeover",
+ "evdev",
  "futures-util",
  "libc",
  "serde",
@@ -531,6 +533,10 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "wayland-client",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "x11rb",
  "zbus",
 ]
 
@@ -955,8 +961,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "wayland-action",
- "x11-action",
  "x11rb",
 ]
 
@@ -1147,7 +1151,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "x11-action",
  "x11rb",
 ]
 
@@ -2927,9 +2930,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "uinput-action",
- "wayland-action",
- "x11-action",
 ]
 
 [[package]]
@@ -4923,19 +4923,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "uinput-action"
-version = "0.1.0"
-dependencies = [
- "atspi-perception",
- "evdev",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "unicode-bidi"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5451,20 +5438,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wayland-action"
-version = "0.1.0"
-dependencies = [
- "atspi-perception",
- "evdev",
- "serde_json",
- "tokio",
- "uinput-action",
- "wayland-client",
- "wayland-protocols-misc",
- "wayland-protocols-wlr",
-]
-
-[[package]]
 name = "wayland-backend"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5892,18 +5865,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
 dependencies = [
  "tap",
-]
-
-[[package]]
-name = "x11-action"
-version = "0.1.0"
-dependencies = [
- "atspi-perception",
- "computer-takeover",
- "serde_json",
- "tokio",
- "uinput-action",
- "x11rb",
 ]
 
 [[package]]

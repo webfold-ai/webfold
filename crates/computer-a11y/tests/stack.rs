@@ -38,9 +38,9 @@ async fn a_button_is_found_by_role_and_name_and_its_default_action_changes_the_a
     );
 }
 
-fn xtest_bridge(c: &computer_session::Computer) -> x11_action::X11Bridge {
+fn xtest_bridge(c: &computer_session::Computer) -> atspi_perception::x11::X11Bridge {
     let (conn, sn) = c.x11_addr().unwrap().connect().unwrap();
-    x11_action::X11Bridge::from_connection(conn, sn).unwrap()
+    atspi_perception::x11::X11Bridge::from_connection(conn, sn).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

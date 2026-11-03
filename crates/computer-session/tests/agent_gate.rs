@@ -1,6 +1,6 @@
 #![cfg(feature = "x11-action-gate")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! The at-spi2-cua `x11-action` face, gated by the takeover arbiter, against a real Xvfb.
+//! The at-spi2-cua `atspi-perception::x11` face, gated by the takeover arbiter, against a real Xvfb.
 //!
 //! Run with `cargo test -p computer-session --features x11-action-gate`.
 
@@ -11,7 +11,7 @@ use computer_session::*;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use x11_action::X11Bridge;
+use atspi_perception::x11::X11Bridge;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
     ConnectionExt as _, CreateWindowAux, EventMask, InputFocus, WindowClass,

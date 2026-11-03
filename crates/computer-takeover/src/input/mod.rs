@@ -2,8 +2,8 @@
 //!
 //! No dependencies, no I/O, no clock, no unsafe. Three things live here:
 //!
-//! * [`InputGate`]: the trait `x11-action` puts every XTEST action behind (moved here from
-//!   `x11-action`, which re-exports it, so nothing that named `x11_action::InputGate` breaks).
+//! * [`InputGate`]: the trait `atspi-perception::x11` puts every XTEST action behind (moved here from
+//!   `atspi-perception::x11`, which re-exports it, so nothing that named `atspi_perception::x11::InputGate` breaks).
 //! * [`TouchFrame`] and [`TouchSink`]: multi-touch input for devices that have fingers instead of
 //!   a pointer, with the outcome vocabulary a socket write can honestly claim ([`InputOutcome`]).
 //! * [`TouchFence`]: the rule that makes a gesture safe to run next to a takeover. The Down of a

@@ -13,7 +13,7 @@ graph has no C `-sys` dependencies, so a static musl build runs anywhere:
 rustup target add x86_64-unknown-linux-musl
 cargo build --release --target x86_64-unknown-linux-musl \
     --bin cua-adapter --bin atspi-ego-lite --bin atspi-kbm-mcp
-for t in live_desktop:atspi-perception live_wayland:wayland-action live_x11:x11-action; do
+for t in live_desktop:atspi-perception live_wayland:atspi-perception::wayland live_x11:atspi-perception::x11; do
     cargo test --release --target x86_64-unknown-linux-musl -p "${t#*:}" --test "${t%%:*}" --no-run
 done
 ```
@@ -61,13 +61,13 @@ exactly one in-scope window. A matrix runs three checks:
 
 | Flag | Crate | Route | Needs |
 |---|---|---|---|
-| `--uinput` | `uinput-action` | kernel HID device | `/dev/uinput` (not available on this host) |
-| `--xtest` | `x11-action` | X server XTEST, the input stack real devices feed | an X display with XTEST and the evdev keymap |
-| `--wayland` | `wayland-action` | wlroots virtual keyboard and pointer | sway, labwc or hyprland |
+| `--uinput` | `atspi-perception::uinput` | kernel HID device | `/dev/uinput` (not available on this host) |
+| `--xtest` | `atspi-perception::x11` | X server XTEST, the input stack real devices feed | an X display with XTEST and the evdev keymap |
+| `--wayland` | `atspi-perception::wayland` | wlroots virtual keyboard and pointer | sway, labwc or hyprland |
 
 All three implement `atspi_perception::UinputActuator`, so safety gates, freshness checks and the
-audit trail are shared. The flags are mutually exclusive. `x11-action` checks the keymap offset when
-it connects and refuses a server whose layout differs. `wayland-action` sends the keymap as XKB
+audit trail are shared. The flags are mutually exclusive. `atspi-perception::x11` checks the keymap offset when
+it connects and refuses a server whose layout differs. `atspi-perception::wayland` sends the keymap as XKB
 source, so it links no libxkbcommon. Protocol XML is vendored under `docker/desktop/wayland/protocols/`.
 
 ## Results at this commit

@@ -3,18 +3,18 @@
 //! XTEST is the same input stack a real device feeds: the X server delivers these events to the
 //! focused window exactly as it would deliver hardware events. That makes it a real HID-level
 //! actuator that does not need `/dev/uinput`, which a container without the kernel module cannot
-//! create. It implements the same [`atspi_perception::UinputActuator`] trait as the other two
+//! create. It implements the same [`crate::UinputActuator`] trait as the other two
 //! bridges, so the faces, the safety gates and the audit trail are shared.
 //!
 //! Keycodes are taken as evdev code + 8, the mapping the default `evdev` xkb rules use. The bridge
 //! checks that mapping against the server's keyboard table when it connects, and refuses to start
 //! on a server whose layout does not match, rather than typing the wrong characters.
 
-use atspi_perception::actuate::HidRequest;
-use atspi_perception::agent::ActionKind;
-use atspi_perception::UinputActuator;
+use crate::actuate::HidRequest;
+use crate::agent::ActionKind;
+use crate::UinputActuator;
 use serde_json::Value;
-use uinput_action::keyboard::key_for_name;
+use crate::uinput::keyboard::key_for_name;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt as _, Window};
 use x11rb::protocol::xtest::ConnectionExt as _;

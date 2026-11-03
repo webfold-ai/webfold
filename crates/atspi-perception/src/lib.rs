@@ -1,3 +1,9 @@
+#[cfg(feature = "uinput")]
+pub mod uinput;
+#[cfg(feature = "wayland")]
+pub mod wayland;
+#[cfg(feature = "x11")]
+pub mod x11;
 pub mod actuate;
 pub mod agent;
 pub mod audit;

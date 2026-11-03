@@ -1,4 +1,4 @@
-//! The agent face for touch devices, the counterpart of `x11-action`.
+//! The agent face for touch devices, the counterpart of `atspi-perception::x11`.
 //!
 //! An [`Actor`] turns an intent (tap here, swipe there, press Back, type this) into a timed
 //! sequence of [`computer_takeover::input::TouchFrame`]s from `computer-mobile-core` and sends **every frame**

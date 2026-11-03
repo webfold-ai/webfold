@@ -10,7 +10,7 @@ use std::time::Duration;
 use atspi_perception::agent::{ActRequest, Action, ActionKind, ActionOffer, Observation, Verify};
 use atspi_perception::DesktopSession;
 use serde_json::json;
-use wayland_action::WaylandBridge;
+use atspi_perception::wayland::WaylandBridge;
 
 const ALLOWLIST: &str = "fixture_window.py";
 

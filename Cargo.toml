@@ -29,9 +29,6 @@ members = [
     "crates/computer-scrcpy",
     "crates/atspi-perception",
     "crates/atspi-controls",
-    "crates/uinput-action",
-    "crates/wayland-action",
-    "crates/x11-action",
     "crates/mcp-server",
     "crates/computer-takeover",
     "crates/computer-audit",
@@ -79,9 +76,6 @@ rmcp = { version = "0.2", features = ["server", "transport-io"] }
 schemars = "0.8"
 
 atspi-perception = { path = "crates/atspi-perception" }
-uinput-action = { path = "crates/uinput-action" }
-wayland-action = { path = "crates/wayland-action" }
-x11-action = { path = "crates/x11-action" }
 computer-mobile-core = { path = "crates/computer-mobile-core" }
 mobile-perception = { path = "crates/mobile-perception" }
 mobile-action = { path = "crates/mobile-action" }

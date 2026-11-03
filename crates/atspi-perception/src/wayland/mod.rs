@@ -1,8 +1,8 @@
 //! Synthesized keyboard and pointer input for a Wayland session, through the wlroots
 //! virtual-keyboard and virtual-pointer protocols.
 //!
-//! This is the Wayland counterpart of `uinput-action`: it implements the same
-//! [`atspi_perception::UinputActuator`] trait, so the faces can wire it in place of the
+//! This is the Wayland counterpart of `atspi-perception::uinput`: it implements the same
+//! [`crate::UinputActuator`] trait, so the faces can wire it in place of the
 //! `/dev/uinput` bridge and the safety gates, freshness checks and audit trail stay where they
 //! are. It needs a compositor that advertises `zwp_virtual_keyboard_manager_v1` and
 //! `zwlr_virtual_pointer_manager_v1` (sway, labwc, hyprland). Compositors without them, GNOME and
@@ -17,12 +17,12 @@
 
 use std::time::Instant;
 
-use atspi_perception::actuate::HidRequest;
-use atspi_perception::agent::ActionKind;
-use atspi_perception::UinputActuator;
+use crate::actuate::HidRequest;
+use crate::agent::ActionKind;
+use crate::UinputActuator;
 use evdev::KeyCode;
 use serde_json::Value;
-use uinput_action::keyboard::key_for_name;
+use crate::uinput::keyboard::key_for_name;
 use wayland_client::globals::{registry_queue_init, GlobalList, GlobalListContents};
 use wayland_client::protocol::{wl_output, wl_pointer, wl_registry, wl_seat};
 use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, QueueHandle};

@@ -754,7 +754,7 @@ impl Computer {
     }
 
     /// The X11 address and cookie of the desktop, for wiring an in-process agent actuator
-    /// (`x11_action::X11Bridge::from_connection`). The cookie grants full control of the display:
+    /// (`atspi_perception::x11::X11Bridge::from_connection`). The cookie grants full control of the display:
     /// never serialise it, log it, or hand it to a viewer.
     pub fn x11_addr(&self) -> Option<computer_x11::DisplayAddr> {
         lock(&self.shared.core).instance.x11_addr()

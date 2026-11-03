@@ -7,7 +7,7 @@
 //!   workload inherit that bus's environment, and tears the bus down with the Computer. Computers
 //!   that do not ask for it are untouched.
 //! * [`A11yGate`] fences accessibility **actions** with the takeover arbiter, exactly as
-//!   `x11_action::InputGate` fences XTEST input: the decision and the action happen under the
+//!   `atspi_perception::x11::InputGate` fences XTEST input: the decision and the action happen under the
 //!   Computer's one lock, so a takeover cannot land between them, and after a handback nothing is
 //!   sent until the agent resumes. Reads (observing the tree) are never gated.
 //! * [`authorize`] turns a capability token into the access an MCP session may have to the bus.

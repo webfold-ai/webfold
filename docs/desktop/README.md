@@ -36,7 +36,7 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
                      │
           ┌──────────┴──────────┐
           ▼                     ▼
- atspi-perception        uinput-action
+ atspi-perception        atspi-perception::uinput
  (org.a11y.Bus,          (/dev/uinput,
   atspi + zbus)           evdev; bridge
                           implements the
@@ -55,7 +55,7 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
   - `audit.rs` — the bounded audit trail and execution incidents. Pure.
   - `wire.rs` — the burst and verification JSON, parsed the same way on every face. Pure.
   - `tree.rs` / `actuate.rs` — bus reads and accessibility-interface actuation.
-- `crates/uinput-action` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
+- `crates/atspi-perception::uinput` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
   is the one implementation of the HID actuator trait, shared by all three faces.
 - `crates/mcp-server` — the three faces (see above).
 - `crates/atspi-controls` — a mutation-control gate: it breaks each critical
@@ -76,7 +76,7 @@ hash-chained audit log, and a `view` token's input is dropped on the server.
 | `computer-session` | backends, hardened workloads (Landlock, `no_new_privs`, rlimits), capability tokens, the `Computer` |
 | `computer-gateway` | the HTTP/WebSocket service (`computer-gateway --config FILE.json`) |
 
-`x11-action` gains an optional `InputGate`, so an `X11Bridge` built with `with_gate` refuses agent
+`atspi-perception::x11` gains an optional `InputGate`, so an `X11Bridge` built with `with_gate` refuses agent
 actions while a human holds the desktop. Without a gate nothing changes.
 
 ```sh

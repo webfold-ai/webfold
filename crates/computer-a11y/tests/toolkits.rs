@@ -14,9 +14,9 @@ use common::*;
 use serde_json::json;
 use std::time::Duration;
 
-fn xtest_bridge(c: &computer_session::Computer) -> x11_action::X11Bridge {
+fn xtest_bridge(c: &computer_session::Computer) -> atspi_perception::x11::X11Bridge {
     let (conn, sn) = c.x11_addr().unwrap().connect().unwrap();
-    x11_action::X11Bridge::from_connection(conn, sn).unwrap()
+    atspi_perception::x11::X11Bridge::from_connection(conn, sn).unwrap()
 }
 
 fn count(n: &atspi_perception::UiNode) -> usize {
@@ -122,7 +122,7 @@ async fn exercise(tk: Toolkit, stack: Stack) -> Report {
         if stack.wm == computer_session::WindowManager::Sway {
             let socket = computer_session::wm::wayland_runtime_dir(&stack.root, c.id())
                 .join(computer_session::wm::WAYLAND_SOCKET);
-            Box::new(wayland_action::WaylandBridge::connect_socket(&socket).unwrap())
+            Box::new(atspi_perception::wayland::WaylandBridge::connect_socket(&socket).unwrap())
         } else {
             Box::new(xtest_bridge(&c))
         };

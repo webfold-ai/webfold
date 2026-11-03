@@ -43,9 +43,9 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, MutexGuard};
-use uinput_action::UinputBridge;
-use wayland_action::WaylandBridge;
-use x11_action::X11Bridge;
+use atspi_perception::uinput::UinputBridge;
+use atspi_perception::wayland::WaylandBridge;
+use atspi_perception::x11::X11Bridge;
 
 #[derive(Debug, Clone)]
 struct Config {

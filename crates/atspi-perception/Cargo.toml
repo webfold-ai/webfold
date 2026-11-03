@@ -1,4 +1,5 @@
 [package]
+
 publish = false
 name = "atspi-perception"
 version.workspace = true
@@ -8,6 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+
 atspi.workspace = true
 zbus.workspace = true
 tokio.workspace = true
@@ -16,8 +18,29 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+evdev = { workspace = true, optional = true }
+computer-takeover = { workspace = true, optional = true }
+x11rb = { version = "0.13", features = ["xtest"], optional = true }
+wayland-client = { version = "0.31", optional = true }
+wayland-protocols-misc = { version = "0.3", features = ["client"], optional = true }
+wayland-protocols-wlr = { version = "0.3", features = ["client"], optional = true }
 
 [dev-dependencies]
+
 # Only for the live suite's in-process test gate (`flock`). Two handles on separate open file
 # descriptions conflict even within one process, which is what serialises the test threads.
 libc = "0.2"
+tokio.workspace = true
+
+[features]
+wayland = ["uinput", "dep:wayland-client", "dep:wayland-protocols-misc", "dep:wayland-protocols-wlr"]
+x11 = ["uinput", "dep:computer-takeover", "dep:x11rb"]
+uinput = ["dep:evdev"]
+
+[[test]]
+name = "live_wayland"
+required-features = ["wayland"]
+
+[[test]]
+name = "live_x11"
+required-features = ["x11"]

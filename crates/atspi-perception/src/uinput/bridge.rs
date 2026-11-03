@@ -1,17 +1,17 @@
 //! The HID half of a desktop session: one `/dev/uinput` pointer and keyboard that answer the
 //! `key`, `scroll` and `drag` actions the accessibility bus cannot carry.
 //!
-//! This is the one implementation of [`atspi_perception::UinputActuator`] that every face shares —
+//! This is the one implementation of [`crate::UinputActuator`] that every face shares —
 //! the MCP server, `cua-adapter` and `atspi-ego-lite` all wire it the same way, so a chord or a
 //! wheel notch means the same thing whichever door the agent came through.
 
-use atspi_perception::actuate::HidRequest;
-use atspi_perception::agent::ActionKind;
-use atspi_perception::UinputActuator;
+use crate::actuate::HidRequest;
+use crate::agent::ActionKind;
+use crate::UinputActuator;
 use serde_json::Value;
 
-use crate::keyboard::key_for_name;
-use crate::{Button, Keyboard, Pointer, ScrollAxis};
+use crate::uinput::keyboard::key_for_name;
+use crate::uinput::{Button, Keyboard, Pointer, ScrollAxis};
 
 /// One wheel notch in the high-resolution units `/dev/uinput` takes (input-event-codes.h).
 const WHEEL_UNITS_PER_NOTCH: i32 = 120;
@@ -28,7 +28,7 @@ pub struct UinputBridge {
 impl UinputBridge {
     /// Opens both virtual devices. Fails when `/dev/uinput` is not writable by this process, which
     /// is the caller's cue to run without HID actions rather than to pretend they exist.
-    pub fn open() -> crate::Result<Self> {
+    pub fn open() -> crate::uinput::Result<Self> {
         Ok(Self {
             pointer: Pointer::open()?,
             keyboard: Keyboard::open()?,

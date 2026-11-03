@@ -20,9 +20,9 @@ fn control(c: &Computer) -> computer_session::Verified {
     c.authenticate(&t.token, &[Scope::Control]).unwrap()
 }
 
-fn xtest_bridge(c: &Computer) -> x11_action::X11Bridge {
+fn xtest_bridge(c: &Computer) -> atspi_perception::x11::X11Bridge {
     let (conn, sn) = c.x11_addr().unwrap().connect().unwrap();
-    x11_action::X11Bridge::from_connection(conn, sn).unwrap()
+    atspi_perception::x11::X11Bridge::from_connection(conn, sn).unwrap()
 }
 
 fn performed() -> Performed {
