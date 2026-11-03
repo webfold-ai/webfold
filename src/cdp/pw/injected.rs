@@ -991,13 +991,27 @@ impl Interp<'_> {
                     .own("functions")
                     .and_then(|f| f.array_items())
                     .unwrap_or_default();
-                if !funcs.is_empty() {
-                    return Err(Ctl::Unsupported(
-                        "Playwright selector pseudo-functions (:has-text, :text, :visible, ...)"
-                            .into(),
-                    ));
-                }
                 buf.push_str(&sel.own("css").map(|c| s(&c)).unwrap_or_default());
+                // Playwright lifts `:not() :is() :where() :has()` (and its own pseudo-classes) out of the CSS
+                // string into `functions`. The standard ones are plain CSS again here; the rest are not run.
+                for f in &funcs {
+                    let name = f.own("name").map(|n| s(&n)).unwrap_or_default();
+                    match name.as_str() {
+                        "not" | "is" | "where" | "has" => {
+                            let args = f.own("args").unwrap_or(V::Undef);
+                            let inner = self.complex_css(&args)?;
+                            buf.push_str(&format!(":{name}({inner})"));
+                        }
+                        // the implicit scope of a relative selector (`:has(> a)`) is the combinator that follows
+                        "scope" if sel.own("css").is_none() || matches!(sel.own("css"), Some(V::Undef)) => {}
+                        _ => {
+                            return Err(Ctl::Unsupported(
+                                "Playwright selector pseudo-functions (:has-text, :text, :visible, ...)"
+                                    .into(),
+                            ));
+                        }
+                    }
+                }
                 if n + 1 < simples.len() {
                     match sm.own("combinator").map(|c| s(&c)).as_deref() {
                         Some(c) if !c.is_empty() => {

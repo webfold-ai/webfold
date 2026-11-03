@@ -1431,3 +1431,43 @@ async fn pw_call_raw(c: &mut Cdp, source: &str) -> Value {
         .expect("call");
     r["result"]["value"].clone()
 }
+
+/// Python Playwright sends `eval_on_selector("a", "els => els.length")` with `isFunction` absent: the
+/// string is evaluated and, being a function, called with the arguments (Chrome's UtilityScript does the same).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unclassified_expression_that_is_a_function_is_called() {
+    let (mut c, _fx) = page().await;
+    let call = |src: &str, extra: Vec<Value>| {
+        let mut arguments = vec![json!({"objectId": "wf-utilityScript"}), json!({}), json!({"value": true}), json!({"value": src}), json!({"value": extra.len()})];
+        arguments.extend(extra);
+        json!({"functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)", "objectId": "wf-utilityScript", "arguments": arguments, "returnByValue": true, "awaitPromise": true})
+    };
+    for (src, want) in [
+        ("els => els + 1", json!(2)),
+        ("(a) => a + 1", json!(2)),
+        ("async (a) => a + 1", json!(2)),
+        ("function (a) { return a + 1 }", json!(2)),
+        ("1 + 1", json!(2)),
+        ("document.title.length >= 0 ? 7 : 0", json!(7)),
+    ] {
+        let r = c.page("Runtime.callFunctionOn", call(src, vec![json!({"value": 1})])).await.unwrap_or_else(|e| panic!("{src}: {e}"));
+        let want = if src == "1 + 1" { json!(2) } else if src.starts_with("document") { json!(7) } else { want };
+        assert_eq!(r["result"]["value"], want, "{src}: {r}");
+    }
+}
+
+/// Playwright lifts `:not() :is() :where() :has()` out of the CSS text into `functions`; they are ordinary CSS.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn standard_pseudo_functions_in_a_playwright_css_selector_are_run() {
+    let (mut c, _fx) = page().await;
+    let with = |css: &str, name: &str, inner: &str| {
+        json!({"parts": [{"name": "css", "source": css, "body": [{"simples": [{"combinator": "", "selector": {"css": css, "functions": [
+            {"name": name, "args": [{"simples": [{"combinator": "", "selector": {"css": inner, "functions": []}}]}]}
+        ]}}]}]}]})
+    };
+    assert_eq!(query_count(&mut c, with(".row", "not", ".x")).await, json!(3));
+    assert_eq!(query_count(&mut c, with(".row", "not", ".row")).await, json!(0));
+    assert_eq!(query_count(&mut c, with(".row", "is", ".row")).await, json!(3));
+    assert_eq!(query_count(&mut c, with("body", "has", ".row")).await, json!(1));
+    assert_eq!(query_count(&mut c, with("body", "has", ".none")).await, json!(0));
+}
