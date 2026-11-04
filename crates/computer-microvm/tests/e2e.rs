@@ -5,8 +5,8 @@
 
 mod support;
 
-use computer_rfb::client::RfbClient;
-use computer_rfb::{serve, FrameSource, Rect, RfbConfig};
+use computer_display::client::RfbClient;
+use computer_display::{serve, FrameSource, Rect, RfbConfig};
 use computer_session::Scope;
 use std::time::Duration;
 use support::*;
@@ -156,19 +156,19 @@ async fn the_rfb_server_streams_the_guest_desktop_and_forwards_a_key() {
 }
 
 /// An RFB input sink that injects through a human takeover, like the gateway's gated sink.
-fn takeover_sink(c: &computer_session::Computer) -> Box<dyn computer_rfb::InputSink> {
+fn takeover_sink(c: &computer_session::Computer) -> Box<dyn computer_display::InputSink> {
     // The Computer exposes no raw sink on purpose; a human grant builds one that forwards.
     struct Forward(computer_session::Computer, computer_session::Verified);
-    impl computer_rfb::InputSink for Forward {
-        fn key(&mut self, down: bool, keysym: u32) -> Result<(), computer_rfb::SinkError> {
+    impl computer_display::InputSink for Forward {
+        fn key(&mut self, down: bool, keysym: u32) -> Result<(), computer_display::SinkError> {
             self.0
                 .human_input(&self.1, |s| s.key(down, keysym))
-                .map_err(|_| computer_rfb::SinkError::Refused)
+                .map_err(|_| computer_display::SinkError::Refused)
         }
-        fn pointer(&mut self, b: u8, x: u16, y: u16) -> Result<(), computer_rfb::SinkError> {
+        fn pointer(&mut self, b: u8, x: u16, y: u16) -> Result<(), computer_display::SinkError> {
             self.0
                 .human_input(&self.1, |s| s.pointer(b, x, y))
-                .map_err(|_| computer_rfb::SinkError::Refused)
+                .map_err(|_| computer_display::SinkError::Refused)
         }
         fn release_all(&mut self) {}
     }

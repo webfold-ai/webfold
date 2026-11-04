@@ -23,6 +23,9 @@
 
 mod event;
 mod hook;
+/// The zero-dependency input seam (the `InputGate` trait, the multi-touch `TouchSink`, and the fence
+/// that cancels a gesture when its grant ends), formerly the separate `input-gate` crate.
+pub mod input;
 mod machine;
 mod types;
 

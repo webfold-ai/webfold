@@ -13,8 +13,8 @@ use crate::clock::Clock;
 use crate::enforcement::EnforcementReport;
 use crate::ids::{ComputerId, TenantId};
 use crate::lane::{lane_lock, pack_size, unpack_size, Lane, RfbTouchAdapter, SharedLane};
-use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
-use computer_rfb::{FrameSource, InputSink, SinkError};
+use computer_display::{FrameSource, InputSink, SinkError};
+use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_takeover::{
     Actor, AnchorSummary, AuditHook, Config as TakeoverConfig, Digest, Epoch, Event, Flush, Grant,
     HookError, Principal, Refusal, State, Takeover,
@@ -708,8 +708,8 @@ impl Computer {
         // A touch device's adapter injects under the verdict just decided.
         if let Some(l) = &c.touch {
             lane_lock(l).set_ctx(Some((
-                input_gate::Holder::Human(touch::holder_key(&token.id)),
-                input_gate::Verdict::Permit {
+                computer_takeover::input::Holder::Human(touch::holder_key(&token.id)),
+                computer_takeover::input::Verdict::Permit {
                     epoch: c.machine.epoch(),
                 },
             )));
@@ -754,9 +754,9 @@ impl Computer {
     }
 
     /// The X11 address and cookie of the desktop, for wiring an in-process agent actuator
-    /// (`x11_action::X11Bridge::from_connection`). The cookie grants full control of the display:
+    /// (`atspi_perception::x11::X11Bridge::from_connection`). The cookie grants full control of the display:
     /// never serialise it, log it, or hand it to a viewer.
-    pub fn x11_addr(&self) -> Option<computer_x11::DisplayAddr> {
+    pub fn x11_addr(&self) -> Option<computer_display::x11::DisplayAddr> {
         lock(&self.shared.core).instance.x11_addr()
     }
 

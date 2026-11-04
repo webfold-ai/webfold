@@ -14,13 +14,13 @@ use crate::host::{HostCaps, UserNsMode};
 use crate::rootfs::Rootfs;
 use crate::runtime::{spawn_exec, Runtime};
 use crate::spec::{build_config, exec_process, BundleParams, SessionDirs, DISPLAY_NUMBER};
-use computer_rfb::{FrameSource, InputSink};
+use computer_display::x11::{write_xauthority, Cookie, DisplayAddr, X11Frames, X11Input};
+use computer_display::{FrameSource, InputSink};
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerSpec, CreateTimings, HardeningReport,
     Instance, InstanceFault, LandlockMode, LandlockStatus, ResourceUsage, Stopwatch, Terminator,
     WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
-use computer_x11::{write_xauthority, Cookie, DisplayAddr, X11Frames, X11Input};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -694,13 +694,13 @@ impl Setup {
             socket_dir: dirs.x11.clone(),
             cookie,
         };
-        // Event-driven readiness (see computer_x11::wait_serving): an inotify watch on the socket
+        // Event-driven readiness (see computer_display::x11::wait_serving): an inotify watch on the socket
         // directory, one setup exchange with the server, and a pidfd of init to notice its death.
-        let pidfd = computer_x11::pidfd_of(init_pid);
+        let pidfd = computer_display::x11::pidfd_of(init_pid);
         let mut alive = || pid_alive(init_pid, init_start);
-        let waited = computer_x11::wait_serving(
+        let waited = computer_display::x11::wait_serving(
             &addr,
-            computer_x11::Liveness {
+            computer_display::x11::Liveness {
                 pidfd: pidfd.as_ref().map(std::os::fd::AsFd::as_fd),
                 alive: &mut alive,
             },
@@ -1053,7 +1053,7 @@ impl Instance for OciInstance {
                 "the pooled Computer has run a workload".into(),
             ));
         }
-        computer_x11::assert_pristine(&self.addr)
+        computer_display::x11::assert_pristine(&self.addr)
             .map_err(|e| BackendError::Failed(format!("the pooled desktop was touched: {e}")))
     }
 

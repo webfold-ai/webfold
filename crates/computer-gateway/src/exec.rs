@@ -25,15 +25,15 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
 use computer_exec::audit::{Auditor, FileAudit, MemoryAudit};
+use computer_exec::wasm::egress::{
+    Egress, EgressPolicy, FetchLimits, HostRule, SystemResolver, TcpConnector,
+};
+use computer_exec::wasm::engine::{EngineConfig, WasmEngine};
+use computer_exec::wasm::{Preopen, Profile, WasmBackend};
 use computer_exec::{
     Admit, AuditDetail, CancelReason, ExecError, ExecId, ExecManager, ExecRequest, ExecRequestWire,
     ManagerConfig,
 };
-use computer_wasm::egress::{
-    Egress, EgressPolicy, FetchLimits, HostRule, SystemResolver, TcpConnector,
-};
-use computer_wasm::engine::{EngineConfig, WasmEngine};
-use computer_wasm::{Preopen, Profile, WasmBackend};
 use futures_util::stream;
 use serde::Deserialize;
 use serde_json::{json, Value};

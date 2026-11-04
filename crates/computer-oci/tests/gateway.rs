@@ -11,7 +11,7 @@
 mod gw;
 mod support;
 
-use computer_rfb::{InputSink, Rect};
+use computer_display::{InputSink, Rect};
 use computer_takeover::{verify_chain, Event, Op, Outcome, Refusal};
 use gw::*;
 use serde_json::json;
@@ -150,7 +150,7 @@ async fn watch_take_over_hand_back_audit_and_delete_over_containers() {
     let new_epoch = agent.resume().unwrap();
     assert!(new_epoch > agent_epoch);
     let addr = computer.x11_addr().unwrap();
-    let mut agent_input = computer_x11::X11Input::connect(&addr).unwrap();
+    let mut agent_input = computer_display::x11::X11Input::connect(&addr).unwrap();
     agent
         .guarded(|| {
             agent_input.key(true, 0x62).unwrap();

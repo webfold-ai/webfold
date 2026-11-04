@@ -12,10 +12,10 @@
 #[path = "support/qemu_lab.rs"]
 mod qemu_lab;
 
+use computer_display::client::RfbClient;
+use computer_display::{serve, FrameSource, Rect, RfbConfig};
 use computer_microvm::host::{GuestImage, JailMode, MicroVmBackend, MicroVmConfig, Timeouts};
 use computer_microvm::proto::Caps;
-use computer_rfb::client::RfbClient;
-use computer_rfb::{serve, FrameSource, Rect, RfbConfig};
 use computer_session::{Computer, ComputerManager, ComputerSpec, ManagerLimits, Scope, TenantId};
 use qemu_lab::{kernel_and_rootfs, Observed, QemuLabDriver};
 use std::sync::Arc;
@@ -435,18 +435,18 @@ async fn an_rfb_session_runs_end_to_end_through_the_emulated_guest() {
     .unwrap();
 }
 
-fn takeover_sink(c: &Computer) -> Box<dyn computer_rfb::InputSink> {
+fn takeover_sink(c: &Computer) -> Box<dyn computer_display::InputSink> {
     struct Forward(Computer, computer_session::Verified);
-    impl computer_rfb::InputSink for Forward {
-        fn key(&mut self, down: bool, keysym: u32) -> Result<(), computer_rfb::SinkError> {
+    impl computer_display::InputSink for Forward {
+        fn key(&mut self, down: bool, keysym: u32) -> Result<(), computer_display::SinkError> {
             self.0
                 .human_input(&self.1, |s| s.key(down, keysym))
-                .map_err(|_| computer_rfb::SinkError::Refused)
+                .map_err(|_| computer_display::SinkError::Refused)
         }
-        fn pointer(&mut self, b: u8, x: u16, y: u16) -> Result<(), computer_rfb::SinkError> {
+        fn pointer(&mut self, b: u8, x: u16, y: u16) -> Result<(), computer_display::SinkError> {
             self.0
                 .human_input(&self.1, |s| s.pointer(b, x, y))
-                .map_err(|_| computer_rfb::SinkError::Refused)
+                .map_err(|_| computer_display::SinkError::Refused)
         }
         fn release_all(&mut self) {}
     }

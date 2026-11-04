@@ -105,8 +105,8 @@ Required before any quote: a held-out video frame corpus + the screenpipe-engine
 ```
 screenpipe-bench-doc.md       ← the dead agent's bench doc, downloaded for context
 video-contract.md            ← the dead agent's video frame contract
-apeiron-resonance-cargo.toml ← their Cargo.toml
-apeiron-resonance-lib.rs     ← their lib.rs
+apeiron-resonance-build/Cargo.toml ← their Cargo.toml (the root copy was byte-identical bar a header and was removed)
+apeiron-resonance-build/src/lib.rs  ← their lib.rs (likewise)
 run-text-h2h.sh              ← their text-h2h script
 apeiron-measure.log          ← the new measurement (this session)
 CARRYOVER.md                 ← this file

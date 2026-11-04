@@ -13,7 +13,7 @@ use crate::proto::{
     MAX_PIXEL_BYTES, NONCE_LEN, VERSION,
 };
 use crate::stream::{Duplex, VsockStream};
-use computer_rfb::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
+use computer_display::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};

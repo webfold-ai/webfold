@@ -1,31 +1,31 @@
 //! A driver for any Android device or emulator that adb can reach.
 //!
-//! Everything it sends is a variant of `computer_adb::AdbCmd`, so no text from a caller reaches the
+//! Everything it sends is a variant of `computer_mobile::adb::AdbCmd`, so no text from a caller reaches the
 //! device's shell. Frames come from `screencap` (phase P1; the H.264 path through scrcpy's video
 //! socket is a later phase), input goes over scrcpy's control socket, the control plane is a few
 //! typed commands with read-backs, and the UI tree comes from the `uiautomator`/`TreeDump` dumpers
-//! behind `mobile-perception`'s per-device serialised source.
+//! behind `computer-mobile::perception`'s per-device serialised source.
 //!
-//! **Never run against a real device or emulator.** It is exercised against `computer-adb`'s strict
-//! fake server and `computer-scrcpy`'s fake server; the gated real-device test is listed in
+//! **Never run against a real device or emulator.** It is exercised against `computer-mobile::adb`'s strict
+//! fake server and `computer-mobile::scrcpy`'s fake server; the gated real-device test is listed in
 //! `docs/desktop/computers/mobile.md` and has not been run.
 
 use crate::driver::{DeviceDriver, DeviceHandle, DriverError, Isolation};
-use computer_adb::{
+use computer_display::{Damage, FrameSource, Rect, SourceError};
+use computer_mobile::adb::{
     parse, AdbClient, AdbCmd, AdbError, AppClass, ClientConfig, PushTarget, SafeArg, SvcTarget,
     DUMP_FILE,
 };
-use computer_mobile_core::{
+use computer_mobile::perception::{DumpMode, DumpRunner, DumpSource};
+use computer_mobile::scrcpy::launch::{Scid, ServerOptions};
+use computer_mobile::scrcpy::session;
+use computer_mobile::scrcpy::sink::ScrcpyTouchSink;
+use computer_mobile::{
     ApkDigest, DeviceCtl, DeviceError, DeviceOp, DeviceReceipt, DisplayInfo, NetworkState, Profile,
     Rotation, TreeError, UiTreeSource,
 };
-use computer_rfb::{Damage, FrameSource, Rect, SourceError};
-use computer_scrcpy::launch::{Scid, ServerOptions};
-use computer_scrcpy::session;
-use computer_scrcpy::sink::ScrcpyTouchSink;
 use computer_session::ComputerId;
-use input_gate::TouchSink;
-use mobile_perception::{DumpMode, DumpRunner, DumpSource};
+use computer_takeover::input::TouchSink;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -74,7 +74,7 @@ pub struct AdbConfig {
     pub serial: String,
     /// The scrcpy 3.3 server jar, as fetched and digest-pinned by the platform. Pushed at boot.
     pub scrcpy_jar: Vec<u8>,
-    /// The `TreeDump` helper jar, when the platform built one (`mobile-perception`'s script).
+    /// The `TreeDump` helper jar, when the platform built one (`computer-mobile::perception`'s script).
     pub uidump_jar: Option<Vec<u8>>,
     /// The APK store.
     pub apks: Arc<dyn ApkStore>,

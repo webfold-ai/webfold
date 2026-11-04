@@ -4,7 +4,7 @@
 //! are the desktop's, applied to a device with fingers:
 //!
 //! * the decision to inject and the injection happen under the Computer's lock, with the fence
-//!   (`input-gate`) cancelling a gesture whose grant ended;
+//!   (`computer_takeover::input`) cancelling a gesture whose grant ended;
 //! * a `view` token never injects (the event is dropped and audited as `view_only`);
 //! * device operations (rotate, install, open URL, clear state, network) are decided under the lock,
 //!   run **outside** it (an install takes seconds and a device can hang; the tick's wedge detector
@@ -15,9 +15,11 @@
 use super::{lock, AgentHandle, Computer, Shared};
 use crate::capability::{Scope, TokenError, Verified};
 use crate::lane::{lane_lock, pack_size};
-use computer_mobile_core::{DeviceError, DeviceOp, DeviceReceipt, NetworkState, TreeError, UiTree};
+use computer_mobile::{DeviceError, DeviceOp, DeviceReceipt, NetworkState, TreeError, UiTree};
+use computer_takeover::input::{
+    Holder, InputOutcome, KeyEvent, SinkError, TouchFrame, TouchSink, Verdict,
+};
 use computer_takeover::{Actor, Epoch, Flush, Op, Principal, Refusal};
-use input_gate::{Holder, InputOutcome, KeyEvent, SinkError, TouchFrame, TouchSink, Verdict};
 use std::fmt;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -229,7 +231,7 @@ impl Computer {
 impl AgentHandle {
     /// A touch injector for the agent: every frame is authorised with the handle's epoch under the
     /// Computer's lock, and a gesture the agent started is cancelled on the device when the
-    /// agent's grant ends. Hand it to `mobile-action`.
+    /// agent's grant ends. Hand it to `computer-mobile::action`.
     pub fn touch_sink(&self) -> AgentTouch {
         AgentTouch {
             agent: self.clone(),

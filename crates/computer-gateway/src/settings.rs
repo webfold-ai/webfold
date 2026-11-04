@@ -24,7 +24,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Path, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
-use computer_rfb::StreamTuning;
+use computer_display::StreamTuning;
 use computer_session::{
     ApplyError, Computer, ComputerError, ComputerSettings, EnforceMode, Field, Hardening, Scope,
     SeccompProfile, SettingsCode, SettingsError, SettingsPatch, Val, Verified, PRESETS,
@@ -38,7 +38,7 @@ use tokio::sync::watch;
 // ---- the live state ---------------------------------------------------------------------------
 
 /// Who asked for the latest screen resize, and how many there have been (see
-/// `computer_rfb::DesktopControl::last_resize`).
+/// `computer_display::DesktopControl::last_resize`).
 #[derive(Default)]
 pub struct Ledger(Mutex<(u64, Option<u64>)>);
 

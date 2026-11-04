@@ -19,8 +19,8 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Extension, Path, Query, RawQuery, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
-use computer_rfb::trace::{mark, Hop};
-use computer_rfb::{
+use computer_display::trace::{mark, Hop};
+use computer_display::{
     serve_with, InputSink, RfbConfig, ServeOptions, SinkError, TouchEvent, ViewSpec,
 };
 use computer_session::{Computer, ComputerSettings, InputError, Scope, Verified};

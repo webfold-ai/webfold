@@ -9,21 +9,17 @@ repository.workspace = true
 rust-version.workspace = true
 
 [features]
-# Implements x11_action::InputGate for the agent handle, so at-spi2-cua's x11-action face is gated
+# Implements atspi_perception::x11::InputGate for the agent handle, so at-spi2-cua's atspi-perception::x11 face is gated
 # by the takeover arbiter. Off by default: it pulls in the AT-SPI crates.
-x11-action-gate = ["dep:x11-action"]
-# Per-Computer private accessibility bus (`computer-a11y`) and the takeover gate for AT-SPI actions
+x11-action-gate = ["dep:atspi-perception", "atspi-perception/x11"]
+# Per-Computer private accessibility bus (`atspi-perception::private_bus`) and the takeover gate for AT-SPI actions
 # (`atspi-perception`'s `ActGate`). Off by default: it pulls in the AT-SPI crates.
-a11y = ["dep:computer-a11y", "dep:atspi-perception", "dep:tokio"]
+a11y = ["dep:atspi-perception", "atspi-perception/private-bus", "dep:tokio"]
 
 [dependencies]
 computer-takeover = { path = "../computer-takeover" }
-input-gate.workspace = true
-computer-mobile-core.workspace = true
-computer-rfb = { path = "../computer-rfb" }
-computer-x11 = { path = "../computer-x11" }
-x11-action = { workspace = true, optional = true }
-computer-a11y = { path = "../computer-a11y", optional = true }
+computer-mobile.workspace = true
+computer-display = { workspace = true, features = ["x11"] }
 atspi-perception = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 sha2 = "0.10"
@@ -43,8 +39,7 @@ tempfile = "3"
 seccompiler = { version = "0.5", default-features = false, features = ["json"] }
 rustix = { version = "1", features = ["std", "stdio", "fs", "process"] }
 x11rb = "0.13"
-atspi-perception.workspace = true
-x11-action.workspace = true
+atspi-perception = { workspace = true, features = ["x11"] }
 
 [lints.clippy]
 unwrap_used = "deny"

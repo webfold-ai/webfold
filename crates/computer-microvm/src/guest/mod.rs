@@ -1,6 +1,6 @@
 //! The in-guest side: the agent that runs as (or under) PID 1 in the micro-VM.
 //!
-//! It depends on `computer-x11` and `computer-rfb` only, so it builds as a small static binary:
+//! It depends on `computer-display::x11` and `computer-display` only, so it builds as a small static binary:
 //! `cargo build --release -p computer-microvm --no-default-features --bin computer-guest-agent
 //! --target x86_64-unknown-linux-musl`.
 
