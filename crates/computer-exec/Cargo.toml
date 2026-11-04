@@ -10,6 +10,9 @@ repository.workspace = true
 rust-version.workspace = true
 
 [features]
+# The WASM tier stays on for a per-crate build; the gateway names it explicitly, and a consumer that wants only the exec
+# contract opts out with `default-features = false`.
+default = ["wasm"]
 wasm = ["dep:wasmtime", "dep:wasmtime-wasi", "dep:tokio", "dep:rustls", "dep:rustls-native-certs"]
 # The conformance suite and a simulated reference backend, for the tests of tier crates. Off by default.
 conformance = []
