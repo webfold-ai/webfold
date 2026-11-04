@@ -7,9 +7,7 @@
 //! properties the legacy box model never carried (backgrounds, shadows, fonts, ...).
 
 use super::colors;
-use super::ops::{
-    BorderStyle, Color, ColorStop, Gradient, GradientKind, Ink, RadialExtent, StopPos,
-};
+use super::ops::Color;
 use crate::dom::Document;
 
 /// Four box-model sides, each an override (`None` = "use the UA default").

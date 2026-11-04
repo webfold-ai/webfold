@@ -708,7 +708,7 @@ pub mod streaming {
                 let queue_for_task = queue_clone.clone();
                 let backend_for_task = backend_clone.clone();
                 let global_for_task = global.clone();
-                let user_agent = user_agent.clone();
+                let _user_agent = user_agent.clone();
                 let max_retries = config.max_retries;
                 let max_depth = config.max_depth;
                 let crawl_delay_inner = crawl_delay;
@@ -1096,13 +1096,6 @@ pub mod streaming {
         origin_of(url)
     }
 
-    fn same_origin(origin: &str, url: &str) -> bool {
-        if url.starts_with("http://") || url.starts_with("https://") {
-            origin_of(url) == origin
-        } else {
-            true
-        }
-    }
 
     fn normalize_url(base: &str, url: &str) -> String {
         if url.starts_with("http://") || url.starts_with("https://") {
@@ -1429,9 +1422,6 @@ pub mod streaming {
                 v
             }
 
-            fn total_requests(&self) -> usize {
-                self.hits.lock().unwrap().served.values().sum()
-            }
 
             fn body_len(&self, path: &str) -> u64 {
                 self.hits.lock().unwrap().routes[path].body.len() as u64
@@ -2261,9 +2251,6 @@ pub mod streaming {
                 self.max_concurrent.load(Ordering::SeqCst)
             }
 
-            fn observed_concurrent(&self) -> usize {
-                self.current.load(Ordering::SeqCst)
-            }
         }
 
         impl Drop for OriginFixture {

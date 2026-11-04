@@ -27,10 +27,6 @@ pub struct Dom {
 }
 
 impl Dom {
-    pub fn root(&self) -> NodeId {
-        0
-    }
-
     pub fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id]
     }
@@ -44,6 +40,7 @@ impl Node {
         }
     }
 
+    #[cfg(test)]
     pub fn attr(&self, name: &str) -> Option<&str> {
         match &self.data {
             NodeData::Element { attrs, .. } => attrs
@@ -53,32 +50,8 @@ impl Node {
             _ => None,
         }
     }
-
-    pub fn classes(&self) -> impl Iterator<Item = &str> {
-        self.attr("class").unwrap_or_default().split_whitespace()
-    }
 }
 
-/// Elements with no closing tag and no children (HTML5 "void elements").
-fn is_void(tag: &str) -> bool {
-    matches!(
-        tag,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
-}
 
 /// `<style>`/`<script>` content is raw text, not markup — HTML5's own rule,
 /// needed here because CSS can legitimately contain `<`/`>` in comments or
@@ -189,7 +162,7 @@ pub fn parse(input: &str) -> Dom {
                 text_start = i;
                 continue;
             }
-            if !self_close && !is_void(&tag) {
+            if !self_close && !crate::dom::is_void_tag(tag.as_bytes()) {
                 stack.push(id);
             }
             continue;

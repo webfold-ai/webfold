@@ -309,7 +309,7 @@ impl Engine {
         } else {
             extra
         };
-        let mut final_url: Option<String> = None;
+        let final_url: Option<String>;
         let (body, status, headers) = if post_body.is_none() {
             // GET navigations go through the HTTP cache (`WEBFOLD_HTTP_CACHE`), with this page's
             // `Network.setCacheDisabled` bypass.

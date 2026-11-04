@@ -161,7 +161,7 @@ pub fn select_frames(
     children: &[FrameObservation],
     policy: &FramePolicy,
 ) -> Result<FramePlan, FrameRefusal> {
-    let root = FrameAuthority::of(root_url)?;
+    let _root = FrameAuthority::of(root_url)?;
     check_frames(
         &FrameTree {
             root_url,

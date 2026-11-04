@@ -129,7 +129,6 @@ impl<R: BufRead> WarcReaderV2<R> {
     /// the delimiter was found, `false` on EOF. The scan reads in 4 KiB
     /// chunks; bytes after the delimiter remain in `carry` for the next read.
     fn find_lf_into(&mut self, delim: &[u8]) -> std::io::Result<bool> {
-        use std::io::Read as _;
         let mut out = std::mem::take(&mut self.scratch);
         out.clear();
         let mut chunk = [0u8; 4096];

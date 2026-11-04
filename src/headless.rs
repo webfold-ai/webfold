@@ -955,6 +955,7 @@ where
 /// written to a header file (`-D`), one block per redirect hop; `split_curl_headers` keeps the
 /// last block, the final response. A header file is needed because a binary body can contain
 /// any byte sequence a header split would look for.
+#[cfg(test)]
 fn fetch_with_curl(
     url: &str,
     ua: &str,
@@ -1152,69 +1153,8 @@ pub(crate) fn inject_stealth(mut html: String, stealth: &StealthConfig) -> Strin
     html
 }
 
-#[derive(Debug)]
-struct HttpUrl {
-    host: String,
-    port: u16,
-    path: String,
-}
 
-impl HttpUrl {
-    fn parse(url: &str) -> Result<Self, String> {
-        let rest = url
-            .strip_prefix("http://")
-            .ok_or_else(|| format!("tokio client only handles http:// URLs: {url}"))?;
-        let slash = rest.find('/').unwrap_or(rest.len());
-        let authority = &rest[..slash];
-        if authority.is_empty() {
-            return Err("missing host".to_string());
-        }
-        let path = if slash < rest.len() {
-            &rest[slash..]
-        } else {
-            "/"
-        };
-        let (host, port) = parse_authority(authority)?;
-        Ok(Self {
-            host,
-            port,
-            path: path.to_string(),
-        })
-    }
 
-    fn host_header(&self) -> String {
-        if self.port == 80 {
-            self.host.clone()
-        } else {
-            format!("{}:{}", self.host, self.port)
-        }
-    }
-}
-
-fn parse_authority(authority: &str) -> Result<(String, u16), String> {
-    if let Some(host) = authority.strip_prefix('[') {
-        let end = host
-            .find(']')
-            .ok_or_else(|| "unterminated IPv6 host".to_string())?;
-        let addr = &host[..end];
-        let tail = &host[end + 1..];
-        let port = if let Some(p) = tail.strip_prefix(':') {
-            p.parse::<u16>().map_err(|e| format!("bad port: {e}"))?
-        } else {
-            80
-        };
-        return Ok((addr.to_string(), port));
-    }
-
-    if let Some((host, port)) = authority.rsplit_once(':') {
-        if !host.contains(':') {
-            let port = port.parse::<u16>().map_err(|e| format!("bad port: {e}"))?;
-            return Ok((host.to_string(), port));
-        }
-    }
-
-    Ok((authority.to_string(), 80))
-}
 
 #[allow(dead_code)]
 fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {
@@ -1225,32 +1165,6 @@ fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {
 // §5. DOM TREE BUILDER — parse raw HTML into a Document (Lightpanda pattern fold)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Build a minimal DOM tree from raw HTML. Collapses Lightpanda's ×67% structural
-/// `>`. Real-world HTML overwhelmingly uses the plain form (`<img src="...">`, not
-/// `<img src="..."/>`); without this check the tokenizer below would only treat an
-/// explicit `/>` as self-closing and would otherwise push the element onto the
-/// parent stack expecting a closing tag that never comes — silently nesting every
-/// following sibling (and its whole subtree) inside it instead of under its real
-/// parent. Caught via a screenshot test fixture using plain `<hr>`/`<img>` tags.
-fn is_void_element(tag: &str) -> bool {
-    matches!(
-        tag,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
-}
 
 /// The document white space characters of CSS Text 3 section 4 (space, tab, line feed, carriage
 /// return).
@@ -1512,7 +1426,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                     doc.document_element = Some(el_idx);
                 }
 
-                if !self_close && !is_void_element(&tag_lower) {
+                if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
                     stack.push(el_idx);
                 }
                 // A newline right after the start tag of `pre`, `textarea` or `listing` is not
@@ -1919,7 +1833,7 @@ mod tests {
     /// to get pushed onto the open-tag stack expecting a closing tag that never
     /// comes, silently nesting every following sibling inside them instead of under
     /// their real parent. Caught via a screenshot layout test fixture; fixed by
-    /// `is_void_element`.
+    /// `crate::dom::is_void_tag`.
     #[test]
     fn void_elements_without_self_close_slash_do_not_swallow_siblings() {
         let html = "<html><body><div id=\"a\">a</div><hr><img src=\"x.png\"><div id=\"b\">b</div></body></html>";

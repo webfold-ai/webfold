@@ -290,17 +290,6 @@ pub(in crate::cdp) fn hit_test(doc: &Document, view: &View, x: f64, y: f64) -> O
     best.or(doc.document_element)
 }
 
-/// The nearest ancestor-or-self that is an element with a laid-out box.
-pub(in crate::cdp) fn nearest_box(doc: &Document, view: &View, idx: usize) -> Option<usize> {
-    let mut cur = Some(idx);
-    while let Some(i) = cur {
-        if view.rect(i).is_some() {
-            return Some(i);
-        }
-        cur = doc.elements.get(i)?.node.parent;
-    }
-    None
-}
 
 /// Scroll the viewport just enough to show `idx`, centring it when it is not already fully in
 /// view. Returns the new offset; the page cannot scroll past its content.
@@ -320,10 +309,6 @@ pub(in crate::cdp) fn scroll_target(view: &View, idx: usize) -> Option<(i64, i64
     ))
 }
 
-/// Number of child nodes (elements and text) of an element, as `childNodeCount` reports.
-pub(in crate::cdp) fn child_count(doc: &Document, idx: usize) -> usize {
-    doc.elements.get(idx).map_or(0, |e| e.node.children.len())
-}
 
 /// Element children of `idx` in document order.
 pub(in crate::cdp) fn element_children(doc: &Document, idx: usize) -> Vec<usize> {

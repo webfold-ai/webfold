@@ -47,7 +47,7 @@
 //!   - the EffectEvidence *stream* from a real run (lives in
 //!     webfold-view; the R-3 path receives the final report)
 
-use crate::registry::{IntentKind, WorkflowIntent};
+use crate::registry::IntentKind;
 use crate::site_evidence::{
     AgentFramework, EgressClass, Hash32, RetryGranularity, SiteEvidence, SiteEvidenceEntry,
     SolverClass, StealthFlagBitmap,
@@ -507,7 +507,7 @@ mod tests {
     use regex::Regex;
     use std::io::{Read, Write};
     use std::net::TcpListener;
-    use std::sync::Arc;
+
 
     /// A workflow executor that runs against a real loopback HTTP
     /// server. Holds the loopback base URL (set by the test); the

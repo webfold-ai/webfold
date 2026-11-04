@@ -134,7 +134,7 @@ pub use text::{AnimationMode, ImageSizer, Inh, NoImageSizes, RichEnv, RunInfo, T
 
 use inline::*;
 use ops::merge_rect;
-use rich::{apply_rich, parse_gradient, resolve_font_px, AnimFill};
+use rich::{apply_rich, resolve_font_px, AnimFill};
 use style::{apply_declaration, split_declarations};
 use text::{alpha_marker, measure_run, roman_marker, transform_text};
 
@@ -1547,6 +1547,7 @@ fn list_marker_ops(
 /// `effective_font_scale`/`effective_ink`); in rich mode `own` carries the inherited
 /// properties instead.
 #[allow(clippy::too_many_arguments)]
+#[allow(unused_assignments)] // `flush_run!` resets `prev_mb`; not every expansion reads it afterwards
 fn layout_children(
     cx: &mut Cx,
     el_idx: usize,
