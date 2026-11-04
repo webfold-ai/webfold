@@ -1,12 +1,12 @@
 use crate::driver::{DeviceDriver, DeviceHandle};
-use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
-use computer_rfb::{FrameSource, InputSink};
+use computer_display::x11::DisplayAddr;
+use computer_display::{FrameSource, InputSink};
+use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerSpec, HardeningReport, Instance,
     LandlockStatus, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus,
 };
-use computer_x11::DisplayAddr;
-use input_gate::TouchSink;
+use computer_takeover::input::TouchSink;
 use std::sync::Arc;
 
 /// Creates Android Computers on a [`DeviceDriver`].
@@ -41,7 +41,7 @@ impl<D: DeviceDriver> ComputerBackend for AndroidBackend<D> {
         let name = spec.profile.as_deref().ok_or_else(|| {
             BackendError::Invalid("a mobile Computer needs a device profile".into())
         })?;
-        let profile = computer_mobile_core::profile(name)
+        let profile = computer_mobile::profile(name)
             .ok_or_else(|| BackendError::Invalid("unknown device profile".into()))?;
         let handle = self
             .driver

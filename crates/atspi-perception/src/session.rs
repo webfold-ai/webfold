@@ -49,7 +49,7 @@ const DRAG_ROLES: &[&str] = &[
 ];
 
 /// Something that can synthesize HID events for the actions AT-SPI2 has no interface for.
-/// Implemented by the layer that owns a `uinput-action` bridge; kept as a trait so this crate
+/// Implemented by the layer that owns a `atspi-perception::uinput` bridge; kept as a trait so this crate
 /// never holds a pointer itself and can still be exercised with no uinput at all.
 pub trait UinputActuator {
     /// Synthesizes one HID action at the geometry the request carries. Returns the mechanism

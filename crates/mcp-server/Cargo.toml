@@ -16,10 +16,7 @@ name = "atspi-ego-lite"
 path = "src/bin/atspi-ego-lite.rs"
 
 [dependencies]
-atspi-perception.workspace = true
-uinput-action.workspace = true
-wayland-action.workspace = true
-x11-action.workspace = true
+atspi-perception = { workspace = true, features = ["uinput", "wayland", "x11"] }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

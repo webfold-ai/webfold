@@ -1,8 +1,8 @@
-//! Wires the agent handle into `x11-action`'s input gate.
+//! Wires the agent handle into `atspi-perception::x11`'s input gate.
 
 use crate::computer::AgentHandle;
 
-impl x11_action::InputGate for AgentHandle {
+impl atspi_perception::x11::InputGate for AgentHandle {
     fn permit_and_run(
         &self,
         inject: &mut dyn FnMut() -> Result<String, String>,

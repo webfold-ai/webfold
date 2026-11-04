@@ -17,6 +17,8 @@ mod event;
 mod log;
 mod manager;
 mod request;
+#[cfg(feature = "wasm")]
+pub mod wasm;
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

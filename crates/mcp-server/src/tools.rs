@@ -1,6 +1,7 @@
 use anyhow::{anyhow, Context, Result};
 use atspi_perception::agent::{ActRequest, Action, ActionKind};
 use atspi_perception::audit::AUDIT_CAPACITY;
+use atspi_perception::uinput::UinputBridge;
 use atspi_perception::{
     burst_requests_from_json, verify_from_json, ActError, DesktopSession, Error as PerceptionError,
     Perception, UinputActuator,
@@ -8,7 +9,6 @@ use atspi_perception::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
-use uinput_action::UinputBridge;
 
 /// How many of the newest audit entries `session_log` returns. The full log is bounded at
 /// [`AUDIT_CAPACITY`] inside the session; this keeps one tool response a readable size.
@@ -150,7 +150,7 @@ pub struct BusBinding {
     pub method_timeout: std::time::Duration,
     /// Fences every act; `None` makes the toolbox read-only.
     pub gate: Option<std::sync::Arc<dyn atspi_perception::ActGate>>,
-    /// Synthesizes keys, wheel and drags on the Computer's display (for example an `x11-action`
+    /// Synthesizes keys, wheel and drags on the Computer's display (for example an `atspi-perception::x11`
     /// bridge carrying the same gate). `None`: those kinds are offered as unsupported.
     pub actuator: Option<Box<dyn UinputActuator + Send>>,
 }

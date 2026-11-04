@@ -5,10 +5,10 @@ use crate::enforcement::{EnforcementReport, HardeningRefusal};
 use crate::ids::ComputerId;
 use crate::seccomp::SeccompPolicy;
 use crate::usage::{InstanceFault, ResourceUsage};
-use computer_mobile_core::{DeviceCtl, DeviceKind, UiTreeSource};
-use computer_rfb::{FrameSource, InputSink};
-use computer_x11::DisplayAddr;
-use input_gate::TouchSink;
+use computer_display::x11::DisplayAddr;
+use computer_display::{FrameSource, InputSink};
+use computer_mobile::{DeviceCtl, DeviceKind, UiTreeSource};
+use computer_takeover::input::TouchSink;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -249,7 +249,7 @@ impl ComputerSpec {
         match (self.kind.is_mobile(), &self.profile) {
             (false, Some(_)) => return bad("a desktop has no device profile"),
             (true, None) => return bad("a mobile Computer needs a device profile"),
-            (true, Some(p)) if computer_mobile_core::profile(p).is_none() => {
+            (true, Some(p)) if computer_mobile::profile(p).is_none() => {
                 return bad("unknown device profile")
             }
             _ => {}

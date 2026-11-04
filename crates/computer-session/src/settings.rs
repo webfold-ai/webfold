@@ -979,20 +979,22 @@ impl ComputerSettings {
     }
 
     /// The viewport as the RFB layer wants it: the view a viewer starts with.
-    pub fn default_view(&self) -> computer_rfb::ViewSpec {
+    pub fn default_view(&self) -> computer_display::ViewSpec {
         let d = &self.viewport.default_view;
-        computer_rfb::ViewSpec {
-            crop: d.crop.map(|[x, y, w, h]| computer_rfb::Rect { x, y, w, h }),
+        computer_display::ViewSpec {
+            crop: d
+                .crop
+                .map(|[x, y, w, h]| computer_display::Rect { x, y, w, h }),
             scale_percent: d.scale_percent,
-            rotation: computer_rfb::Rotation::from_degrees(u32::from(d.rotation))
+            rotation: computer_display::Rotation::from_degrees(u32::from(d.rotation))
                 .unwrap_or_default(),
             fit: d.fit,
         }
     }
 
     /// The streaming settings as the RFB layer wants them.
-    pub fn tuning(&self) -> computer_rfb::StreamTuning {
-        computer_rfb::StreamTuning {
+    pub fn tuning(&self) -> computer_display::StreamTuning {
+        computer_display::StreamTuning {
             max_fps: u32::from(self.stream.max_fps),
             burst: u32::from(self.stream.burst),
             allow_zrle: self.stream.allow_zrle,

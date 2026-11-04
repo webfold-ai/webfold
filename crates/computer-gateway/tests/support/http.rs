@@ -4,7 +4,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{Fixture, ORIGIN, TENANT};
-use computer_rfb::client::RfbClient;
+use computer_display::client::RfbClient;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
@@ -204,7 +204,7 @@ pub async fn until_pixels(
 ) {
     let end = Instant::now() + Duration::from_secs(15);
     let (w, h) = (c.width, c.height);
-    c.request(false, computer_rfb::Rect::full(w, h))
+    c.request(false, computer_display::Rect::full(w, h))
         .await
         .unwrap();
     loop {
@@ -213,11 +213,11 @@ pub async fn until_pixels(
             if pred(c) {
                 return;
             }
-            c.request(true, computer_rfb::Rect::full(w, h))
+            c.request(true, computer_display::Rect::full(w, h))
                 .await
                 .unwrap();
         } else {
-            c.request(true, computer_rfb::Rect::full(w, h))
+            c.request(true, computer_display::Rect::full(w, h))
                 .await
                 .unwrap();
         }

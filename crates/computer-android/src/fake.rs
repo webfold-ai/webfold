@@ -10,17 +10,17 @@
 //!
 //! The screen is a small two-screen app (a login form, then a signed-in page) drawn into a BGRX
 //! framebuffer, with a UI tree produced as `uiautomator` XML and read back through the real
-//! `mobile-perception` parser.
+//! `computer-mobile::perception` parser.
 
 use crate::driver::{DeviceDriver, DeviceHandle, DriverError, Isolation};
-use computer_mobile_core::keys::NavKey;
-use computer_mobile_core::{
+use computer_display::{Damage, FrameSource, Rect, SourceError};
+use computer_mobile::keys::NavKey;
+use computer_mobile::{
     ApkDigest, DeviceCtl, DeviceError, DeviceOp, DeviceReceipt, DisplayInfo, NetworkState, Profile,
     Rotation, TreeError, TreeOrigin, UiTree, UiTreeSource,
 };
-use computer_rfb::{Damage, FrameSource, Rect, SourceError};
 use computer_session::ComputerId;
-use input_gate::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
+use computer_takeover::input::{InputOutcome, KeyEvent, Phase, SinkError, TouchFrame, TouchSink};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -721,7 +721,7 @@ impl UiTreeSource for FakeTree {
             }
             (d.xml(), d.display.dpi)
         };
-        mobile_perception::parse_uiautomator(&xml, dpi, TreeOrigin::Fake)
+        computer_mobile::perception::parse_uiautomator(&xml, dpi, TreeOrigin::Fake)
     }
 }
 

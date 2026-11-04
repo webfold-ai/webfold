@@ -1,0 +1,49 @@
+[package]
+
+publish = false
+name = "computer-display"
+description = "Server-side RFB (VNC) protocol 3.8 for noVNC: Raw and ZRLE, bounded parsing, no X11 dependency."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+flate2 = "1"
+tokio = { workspace = true, features = ["io-util", "time", "rt", "sync", "net"] }
+x11rb = { version = "0.13", features = ["xtest", "damage", "shm", "randr"], optional = true }
+getrandom = { version = "0.3", optional = true }
+rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "event"], optional = true }
+
+[features]
+x11 = ["dep:x11rb", "dep:getrandom", "dep:rustix"]
+# Per-hop timestamps for the latency harness (see `trace`). Off in production builds.
+hop-trace = []
+
+[dev-dependencies]
+
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "time"] }
+
+[lints.clippy]
+
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[[test]]
+name = "pristine"
+required-features = ["x11"]
+
+[[test]]
+name = "randr"
+required-features = ["x11"]
+
+[[test]]
+name = "ready"
+required-features = ["x11"]
+
+[[test]]
+name = "real_xvfb"
+required-features = ["x11"]

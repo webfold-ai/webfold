@@ -21,7 +21,7 @@ hosting-runtime's `nix/README.md` (sandbox, no `accept-flake-config`, signed sub
 
 All six gates pass; the three binaries and the SBOM rebuild bit-identically. Running them found real things:
 
-- **fmt** failed on pre-existing drift in `uinput-action/src/pointer.rs`: fixed, not excluded.
+- **fmt** failed on pre-existing drift in `atspi-perception::uinput/src/pointer.rs`: fixed, not excluded.
 - **audit** found RUSTSEC-2026-0194/-0195 (`quick-xml 0.39.3`) and unsound `anyhow`/`event-listener`.
   Upgrading `atspi` 0.26 → 0.30 and patch-bumping the two crates cleared the unsound ones. The `quick-xml`
   path is `atspi-common → zbus-lockstep → zbus_xml`, compile-time XML on static files with no runtime

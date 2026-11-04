@@ -19,12 +19,12 @@ use super::vmm::{LaunchRequest, RestoreRequest, Vmm, VmmDriver};
 use crate::guest::config::{GuestConfig, CONFIG_VERSION};
 use crate::guest::ExitMode;
 use crate::proto::{ExecRequest, Role, WireLimits, KEY_LEN};
-use computer_rfb::{FrameSource, InputSink};
+use computer_display::x11::DisplayAddr;
+use computer_display::{FrameSource, InputSink};
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerSpec, HardeningReport, Instance,
     LandlockStatus, Terminator, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
-use computer_x11::DisplayAddr;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;

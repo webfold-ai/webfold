@@ -21,8 +21,10 @@ use crate::kernel_caps::{KernelCaps, KernelProbe, SystemProbe};
 use crate::landlock_plan::{self, LandlockDecision, PathPolicy};
 use crate::seccomp::{self, Compiled};
 use crate::settings::ComputerSettings;
-use computer_rfb::{FrameSource, InputSink};
-use computer_x11::{DisplayAddr, X11Display, X11Frames, X11Input, XvfbOptions, XvfbServer};
+use computer_display::x11::{
+    DisplayAddr, X11Display, X11Frames, X11Input, XvfbOptions, XvfbServer,
+};
+use computer_display::{FrameSource, InputSink};
 use landlock::RulesetCreated;
 use std::fs;
 use std::io::Write;
@@ -63,7 +65,7 @@ pub struct LocalConfig {
     /// Xvfb binary.
     pub xvfb: PathBuf,
     /// Extra Xvfb arguments; the default turns the GLX extension off (see
-    /// [`computer_x11::XvfbOptions::extra_args`]). Empty: Xvfb's own defaults.
+    /// [`computer_display::x11::XvfbOptions::extra_args`]). Empty: Xvfb's own defaults.
     pub xvfb_extra_args: Vec<String>,
     /// Where X puts its unix sockets.
     pub socket_dir: PathBuf,
@@ -92,7 +94,7 @@ impl LocalConfig {
         Self {
             base_dir,
             xvfb: PathBuf::from("/usr/bin/Xvfb"),
-            xvfb_extra_args: computer_x11::default_extra_args(),
+            xvfb_extra_args: computer_display::x11::default_extra_args(),
             socket_dir: PathBuf::from("/tmp/.X11-unix"),
             display_range: 1000..=59000,
             start_timeout: Duration::from_secs(15),
@@ -584,13 +586,14 @@ impl DisplayControl for LocalDisplay {
         let before = x.state().map_err(|e| BackendError::Failed(e.to_string()))?;
         x.set_geometry(g.width, g.height, u32::from(g.refresh_hz), u32::from(g.dpi))
             .map_err(|e| match e {
-                computer_x11::DisplayError::OutOfRange(m) => BackendError::Invalid(m),
+                computer_display::x11::DisplayError::OutOfRange(m) => BackendError::Invalid(m),
                 other => BackendError::Failed(other.to_string()),
             })?;
         if let Err(e) = x.set_xft_dpi(u32::from(g.dpi)) {
             // Leave the display as it was found rather than half changed.
             let hz = (before.refresh_mhz + 500) / 1000;
-            let dpi = computer_x11::dpi_for(u32::from(before.width), before.width_mm).max(48);
+            let dpi =
+                computer_display::x11::dpi_for(u32::from(before.width), before.width_mm).max(48);
             let _ = x.set_geometry(before.width, before.height, hz.clamp(10, 240), dpi);
             return Err(BackendError::Failed(e.to_string()));
         }
@@ -954,7 +957,7 @@ impl Instance for LocalInstance {
                 "the pooled Computer has run a workload".into(),
             ));
         }
-        computer_x11::assert_pristine(self.xvfb.addr())
+        computer_display::x11::assert_pristine(self.xvfb.addr())
             .map_err(|e| BackendError::Failed(format!("the pooled desktop was touched: {e}")))
     }
 

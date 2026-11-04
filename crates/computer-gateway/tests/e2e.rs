@@ -6,7 +6,7 @@
 
 mod support;
 
-use computer_rfb::{InputSink, Rect};
+use computer_display::{InputSink, Rect};
 use computer_takeover::{verify_chain, Event, Op, Outcome, Refusal};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -154,7 +154,7 @@ async fn watch_take_over_hand_back_audit_and_close() {
     let new_epoch = agent.resume().unwrap();
     assert!(new_epoch > agent_epoch);
     let addr = computer.x11_addr().unwrap();
-    let mut agent_input = computer_x11::X11Input::connect(&addr).unwrap();
+    let mut agent_input = computer_display::x11::X11Input::connect(&addr).unwrap();
     agent
         .guarded(|| {
             agent_input.key(true, 0x62).unwrap();
@@ -351,7 +351,7 @@ async fn revoking_or_expiring_a_token_drops_an_open_stream_within_about_a_second
 }
 
 async fn wait_for_closed(
-    c: &mut computer_rfb::client::RfbClient<tokio::io::DuplexStream>,
+    c: &mut computer_display::client::RfbClient<tokio::io::DuplexStream>,
     close: &CloseInfo,
 ) {
     let end = Instant::now() + Duration::from_secs(8);

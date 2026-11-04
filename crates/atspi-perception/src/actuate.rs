@@ -249,7 +249,7 @@ pub struct Performed {
 
 /// Outcome of an action that this crate can carry out itself, or that needs synthesized HID
 /// events. `key`/`scroll` have no accessibility-interface equivalent — synthesizing them is
-/// genuinely `/dev/uinput` work, owned by `uinput-action` — so instead of pretending (or
+/// genuinely `/dev/uinput` work, owned by `atspi-perception::uinput` — so instead of pretending (or
 /// quietly substituting a centre-click, which is a different act) this hands the request up to
 /// the layer that owns a pointer/keyboard. When that layer has none, the caller turns it into an
 /// explicit `actuation_failed`.

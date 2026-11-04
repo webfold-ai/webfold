@@ -4,7 +4,7 @@
 
 mod support;
 
-use computer_rfb::Rect;
+use computer_display::Rect;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use std::sync::atomic::Ordering;

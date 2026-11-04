@@ -12,7 +12,7 @@
 
 mod support;
 
-use computer_rfb::Rect;
+use computer_display::Rect;
 use computer_session::ComputerBackend;
 use std::time::{Duration, Instant};
 use support::*;
