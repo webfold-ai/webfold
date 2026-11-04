@@ -244,6 +244,19 @@ pub(super) fn challenge(doc: &Document, page: &str, has_totp: bool) -> Option<&'
     if has(&["passkey", "security key", "webauthn", "touch your security key"]) {
         return Some("passkey");
     }
+    // A page that says "check your phone" but also shows a code box and says the code came by text or email is
+    // asking for that code, not for a tap on a push prompt. Only the code can be supplied, so name it correctly.
+    let code_box = doc.get_elements_by_tag_name("input").into_iter().any(|i| is_otp(doc, i, page));
+    let by_text = has(&["text message", "sent to your phone", "sms", "sent a code to +", "sent you a code by text"]);
+    let by_email = has(&["check your email", "sent to your email", "emailed you", "code to your email", "email you a code", "we emailed"]);
+    if code_box && !(has(&["authenticator", "authentication app", "totp"]) && has_totp) {
+        if by_text {
+            return Some("sms_code");
+        }
+        if by_email {
+            return Some("email_code");
+        }
+    }
     if has(&["push notification", "check your phone", "approve the sign-in", "approve this sign-in", "approve this request", "open the app on your"]) {
         return Some("push_approval");
     }
@@ -404,7 +417,7 @@ pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &
     let mut last_sig: Option<(String, String)> = None;
     let mut idle = 0;
     let mut started_signed_in = false;
-    for round in 0..MAX_STEPS {
+    for _round in 0..MAX_STEPS {
         let (url, page) = page_state(session, id).await;
         let here = origin(&url).unwrap_or_default();
         if !allowed.contains(&here) {
@@ -420,7 +433,9 @@ pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                 continue;
             }
-            started_signed_in = round == 0;
+            // Already signed in means no sign-in step was ever taken. (`round == 0` was wrong: a page that is still
+            // drawing costs a couple of waiting rounds before it is judged to have nothing to fill.)
+            started_signed_in = !steps.iter().any(|s| matches!(s.as_str(), "username" | "password" | "otp" | "submit" | "click" | "enter"));
             // After a submit, a page with no sign-in controls that is showing an error is a
             // rejected sign-in, not a successful one.
             let submitted = steps.iter().any(|s| matches!(s.as_str(), "submit" | "click" | "enter"));
@@ -573,6 +588,11 @@ mod tests {
         assert_eq!(challenge(&d, "open your authenticator app", true), None);
         assert_eq!(challenge(&d, "approve this sign-in on your phone", true), Some("push_approval"));
         assert_eq!(challenge(&d, "use your passkey", true), Some("passkey"));
+        // "Check your phone" with a code box and a text-message code is an SMS challenge, not a push prompt.
+        let sms = parse(r#"<p>We sent a text message to your phone with a verification code</p><form><input name="code" autocomplete="one-time-code" maxlength="6"></form>"#);
+        assert_eq!(challenge(&sms, "check your phone. we sent a text message to your phone with a verification code", false), Some("sms_code"));
+        // The same words with no code box to type into are still a push prompt.
+        assert_eq!(challenge(&d, "check your phone to approve this sign-in", false), Some("push_approval"));
         assert_eq!(challenge(&d, "verify you are human", true), Some("captcha"));
     }
 
