@@ -16,5 +16,28 @@ changed its caller count (`git log -S`).
 | Live twin elsewhere | `same_origin`, `origin_of`, `find_ci`, `is_void_element` and friends | The behaviour exists in another function. | Deduplicate. |
 | Proof kernels | `proof/extract_algebra_parts/core.rs` (10 functions) | Reference functions the Lean proofs are about; the runtime does not call them. | Keep. |
 
+
+## Status after this change
+
+The lint is now enforced: `src/lib.rs` no longer allows `dead_code`, every remaining case carries
+`#[expect(dead_code, reason = "...")]`, and `expect` fails the build as soon as the item gains a caller or loses its
+reason. A new unconnected item therefore breaks `cargo clippy -D warnings` (the `check.sh` gate) instead of piling up.
+
+Connected, each with a test that fails without it:
+- **A caller's `User-Agent` reaches the wire.** The root cause was `Ptyktos/transport` writing `User-Agent:
+  bedrock/0.1.0` itself, so webfold refused every custom agent on the direct path and every direct request announced
+  `bedrock/0.1.0` (fixed upstream in transport `30fdaf7`; webfold's pin was older). The pin is bumped and the refusals
+  are removed. This connects `registry::user_agent_for` (the probe sends the candidate's agent), the crawler's
+  configured `user_agent` (it was cloned into each task and never used), the headless direct path (agent plus the
+  matching Chrome client hints; it sent a fixed agent and no hints), and the API search engines' descriptive agent.
+  An explicitly set agent wins over the stealth profile's.
+- **Geo-targeted proxies.** `ProxyTarget::Country` and `Zip` were resolved to nothing, so the request went direct.
+  `residential_proxy` was behind an off-by-default `residential-proxy` feature, so it never compiled or ran in tests.
+  It is always compiled now, the country and ZIP are in the provider username instead of `all`, `Provider::from_env`
+  reads `WEBFOLD_RESIDENTIAL_*`, and a geo target with no provider is refused instead of sent direct. The provider
+  username syntax is UNVERIFIED against each provider's current documentation.
+
+Superseded, not a gap: `NativeFetcher.client` (every hop now builds its own address-pinned client).
+
 Sign-in, MFA and sessions are **not** in these groups: `webfold login`, `webfold_login`, `webfold_totp` and the
 persistent profile are connected, and `src/cdp/tests/login_flow.rs` drives the whole loop end to end.

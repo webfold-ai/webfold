@@ -291,6 +291,7 @@ pub(in crate::cdp) fn hit_test(doc: &Document, view: &View, x: f64, y: f64) -> O
 }
 
 /// The nearest ancestor-or-self that is an element with a laid-out box.
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub(in crate::cdp) fn nearest_box(doc: &Document, view: &View, idx: usize) -> Option<usize> {
     let mut cur = Some(idx);
     while let Some(i) = cur {
@@ -321,6 +322,7 @@ pub(in crate::cdp) fn scroll_target(view: &View, idx: usize) -> Option<(i64, i64
 }
 
 /// Number of child nodes (elements and text) of an element, as `childNodeCount` reports.
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub(in crate::cdp) fn child_count(doc: &Document, idx: usize) -> usize {
     doc.elements.get(idx).map_or(0, |e| e.node.children.len())
 }

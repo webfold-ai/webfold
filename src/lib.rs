@@ -8,7 +8,6 @@
 //! Native task APIs require `native`; string extraction remains available without it.
 
 #![allow(
-    dead_code,
     unused_variables,
     unused_assignments,
     unused_imports,
@@ -98,8 +97,7 @@ pub mod redoc;
 pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
 pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub mod render;
-#[cfg(feature = "residential-proxy")]
-pub mod residential_proxy; // W-2 v2 stub: residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy). Wire-format only; the actual IP-pool rotation / sticky-session lifecycle is a follow-up crate.
+pub mod residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
 #[cfg(feature = "native")]

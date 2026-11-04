@@ -51,6 +51,7 @@ pub(super) enum RichKind {
     Media {
         label: String,
     },
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     Nothing,
 }
 

@@ -1363,11 +1363,8 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
     };
     let fetcher = std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new());
     let timeout = std::time::Duration::from_millis(timeout_ms);
-    // The native transport uses a PinnedUserAgent (bedrock/0.1.0) — it
-    // refuses custom UAs by design. We do NOT override it. The pinned UA
-    // is enough to look like a real request to most servers, and the
-    // 30 TLS failures / 13 bot-block 403s the user flagged come from
-    // the *curl* path, not from this one.
+    // The default agent is webfold's own (or the stealth profile's Chrome agent when stealth is on); the transport sends
+    // exactly one User-Agent line. The 403s on bot-protected sites come from the *curl* path, not from this one.
     let limits = AcquisitionLimits {
         max_body_bytes: 1_048_576, // 1 MiB cap on the verify probe (we don't want the body)
         deadline_ms: timeout_ms,

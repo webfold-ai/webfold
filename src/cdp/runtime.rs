@@ -124,6 +124,7 @@ pub(super) async fn runtime_call_function_on(
 // Deserialize a callFunctionOn argument into an engine Value. A `{value: X}` carries a
 // by-value arg (Playwright serializes objects as `{o:[{k,v}]}`, arrays as `{a:[…]}`); an
 // `{objectId}` is a handle (e.g. the injected script / a node) → opaque record.
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub(super) fn cdp_arg_to_sg(arg: Option<&Value>) -> SgValue {
     match arg {
         Some(a) => {
@@ -217,6 +218,7 @@ pub(super) async fn runtime_get_properties(
     Err((-32000, "Could not find object with given id".to_string()))
 }
 
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub(super) fn json_to_sg(j: &Value) -> SgValue {
     match j {
         Value::Number(n) => SgValue::Num(n.as_i64().unwrap_or(0)),

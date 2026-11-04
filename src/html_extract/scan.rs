@@ -126,6 +126,7 @@ pub(super) fn is_void_tag(tag: &[u8]) -> bool {
         || eqi(tag, b"wbr")
 }
 
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub(super) fn find_ci(b: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
     let (&first, _) = pat.split_first()?;
     if first.is_ascii_alphabetic() {

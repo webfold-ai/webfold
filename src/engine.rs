@@ -3454,6 +3454,7 @@ struct Page {
     csp_violations: Vec<crate::csp::Violation>,
     /// `Page.setBypassCSP`: policies are not enforced.
     bypass_csp: bool,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     js_cache: hashtrinity::Table<u64, Term>,
     /// Last spectral fold stats
     cone_stats: Option<crate::fold::ConeSpectrum>,

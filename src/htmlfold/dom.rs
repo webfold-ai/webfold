@@ -8,6 +8,7 @@
 pub type NodeId = usize;
 
 pub struct Node {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub parent: Option<NodeId>,
     pub children: Vec<NodeId>,
     pub data: NodeData,
@@ -27,6 +28,7 @@ pub struct Dom {
 }
 
 impl Dom {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub fn root(&self) -> NodeId {
         0
     }
@@ -44,6 +46,7 @@ impl Node {
         }
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "unconnected outside tests: see docs/DISCONNECTED-CODE.md"))]
     pub fn attr(&self, name: &str) -> Option<&str> {
         match &self.data {
             NodeData::Element { attrs, .. } => attrs
@@ -54,6 +57,7 @@ impl Node {
         }
     }
 
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub fn classes(&self) -> impl Iterator<Item = &str> {
         self.attr("class").unwrap_or_default().split_whitespace()
     }

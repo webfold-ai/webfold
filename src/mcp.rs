@@ -2107,6 +2107,7 @@ fn urlencode_query(q: &str) -> String {
     out
 }
 
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 fn origin_of(url: &str) -> String {
     let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
     let rest = &url[scheme_end..];

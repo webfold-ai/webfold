@@ -4793,9 +4793,10 @@ source = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b
 [[package]]
 name = "transport"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6#7d18e36924acc18922b51b41f9739c04a63547b6"
+source = "git+https://github.com/Ptyktos/transport?rev=30fdaf7f083b957b4d81224aa15150f746c843bb#30fdaf7f083b957b4d81224aa15150f746c843bb"
 dependencies = [
  "bytes",
+ "flate2",
  "hashtrinity 0.1.0 (git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0)",
  "relayfold",
  "rustls",

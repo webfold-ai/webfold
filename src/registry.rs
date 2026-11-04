@@ -627,34 +627,17 @@ impl<B: crate::fetch::FetchBackend> TransportProbe<B> {
 #[cfg(feature = "native")]
 impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
     fn probe(&self, candidate: &Candidate, url: &str) -> Result<ProbeResult, String> {
-        // The candidate's User-Agent is sent on the wire so the
-        // registry's evidence row reflects the actual request.
-        // The candidate's `web_bot_auth_enabled` and `solver_class`
-        // are recorded on the evidence entry; they are NOT
-        // materialised on the wire here because webfold's
-        // FetchBackend has no Ed25519 signing hook and the
-        // solver_class is metadata-only (the no-extension rule
-        // is enforced at recommendation time, not at probe
-        // time). The honest statement: TransportProbe is a
-        // UA-aware HTTP probe; production deployments that want
-        // Web Bot Auth signing wrap a custom Probe impl.
-        // The pinned direct HTTP transport refuses a custom UA
-        // (see src/fetch.rs: "custom User-Agent is unsupported by
-        // the pinned direct HTTP transport; use the proxy path or
-        // omit it"). TransportProbe therefore uses the
-        // transport's default UA on the wire; the candidate's UA
-        // is recorded on the evidence entry via the
-        // `browser_config_hash` field, not on the wire itself.
-        // A custom Probe impl that needs a per-candidate UA on
-        // the wire goes through the proxy path (curl -A) — that
-        // is the documented production hand-off, not
-        // TransportProbe's scope.
+        // The candidate's User-Agent is sent on the wire, so the evidence row reflects the actual request. (Until
+        // transport 30fdaf7 the direct transport refused a custom agent and always said `bedrock/0.1.0`, so this
+        // probe could only record the candidate's agent, not send it.) `web_bot_auth_enabled` is sent as an intent
+        // header; `solver_class` stays metadata (the no-extension rule is enforced at recommendation time). Web Bot
+        // Auth signing needs a hook this `FetchBackend` does not have: a deployment that wants it wraps a custom `Probe`.
         let mut extra_headers: Vec<(String, String)> = Vec::new();
         if candidate.web_bot_auth_enabled {
             extra_headers.push(("X-Web-Bot-Auth-Intent".to_string(), "1".to_string()));
         }
         let options = crate::fetch::FetchOptions {
-            user_agent: None,
+            user_agent: Some(user_agent_for(candidate)),
             proxy: None,
             follow_redirects: true,
             max_redirects: 5,
@@ -1258,15 +1241,48 @@ mod tests {
         }
 
         #[test]
+        fn transport_probe_puts_the_candidates_user_agent_on_the_wire_exactly_once() {
+            crate::fetch::hop_guard::set_destination_policy(
+                crate::fetch::hop_guard::DestinationPolicy { loopback: true },
+            );
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let record = seen.clone();
+            let addr = spawn_loopback(
+                move |req| {
+                    record.lock().unwrap().push(req.to_string());
+                    (200, "<html>ok</html>".to_string())
+                },
+                1,
+            );
+            let url = format!("http://{addr}/");
+            let probe = TransportProbe::new(crate::fetch::native::NativeFetcher::new());
+            let candidate = Candidate::new(
+                StealthFlagBitmap::ALL,
+                3,
+                0,
+                false,
+                false,
+                SolverClass::None,
+                RetryGranularity::IpAddr,
+                EgressClass::Datacenter,
+                false,
+            );
+            probe.probe(&candidate, &url).expect("probe succeeds");
+            let head = seen.lock().unwrap()[0].clone();
+            let agents: Vec<&str> = head.lines().filter(|l| l.to_ascii_lowercase().starts_with("user-agent:")).collect();
+            assert_eq!(
+                agents,
+                [format!("User-Agent: {}", user_agent_for(&candidate))],
+                "the candidate's agent, once, not the transport's: {head}"
+            );
+            assert!(agents[0].contains("Chrome/145.0.3.0"), "profile_index 3 is the trailing version digit: {agents:?}");
+        }
+
+        #[test]
         fn transport_probe_records_per_candidate_config_in_evidence() {
-            // The wire UA is the transport default (the pinned
-            // direct path refuses a custom UA; that is a
-            // documented limitation of TransportProbe, not a
-            // bug — a custom UA requires the proxy path with
-            // curl, which is a separate Probe impl). The
-            // candidate's config_hash is correctly recorded on
-            // the evidence entry, which is the registry's
-            // contract: each candidate has its own row.
+            // The candidate's User-Agent is on the wire (see the test above); its config_hash is
+            // recorded on the evidence entry, which is the registry's contract: each candidate
+            // has its own row.
             crate::fetch::hop_guard::set_destination_policy(
                 crate::fetch::hop_guard::DestinationPolicy { loopback: true },
             );

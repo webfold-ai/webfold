@@ -490,6 +490,7 @@ fn walk_uses_tree_optimize_costs() {
 // ── PageIndex tree import ─────────────────────────────────────────────────────────────────
 
 /// Six SYNTHETIC pages; the tree below is hand-written in the PageIndex node shape.
+#[expect(dead_code, reason = "unported: PageIndex tree import (memoryfold doctree); fixtures kept for it")]
 fn six_pages() -> Vec<String> {
     (1..=6)
         .map(|i| {
@@ -508,6 +509,7 @@ fn six_pages() -> Vec<String> {
 /// child) = 2` against a span of `2`), so with one child the walk correctly returns the
 /// parent whole and never scores the leaf. That is the law working, not a bug — the
 /// fixture has to have a sibling for the leaf to be reachable.
+#[expect(dead_code, reason = "unported: PageIndex tree import (memoryfold doctree); fixtures kept for it")]
 const HAND_TREE: &str = r#"[{
     "title": "Guide", "node_id": "0000", "start_index": 1, "end_index": 6,
     "summary": "A guide to widgets and sprockets.",

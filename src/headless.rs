@@ -61,16 +61,14 @@ impl ProxyTarget {
 /// Browser configuration. Builder pattern: `Browser::config().stealth(true).proxy("socks5://...")`.
 #[derive(Debug, Clone)]
 pub struct BrowserConfig {
-    /// Desired User-Agent. Curl proxy navigation uses this value. The pinned direct
-    /// transport emits its fixed `bedrock/0.1.0` User-Agent and cannot override it;
-    /// direct navigation rejects non-default custom values.
+    /// Desired User-Agent. Sent on the wire on both the direct and the curl proxy route; with stealth on, a profile
+    /// agent that agrees with its client hints is used unless one is set here.
     pub user_agent: String,
     pub proxy: Option<String>,
-    /// Typed egress proxy target. Set via `BrowserConfig::target_proxy()`.
-    /// W-2 (ZIP-level proxy targeting, the Rye-shaped use case). When set,
-    /// `target_proxy()` resolves to `proxy: Option<String>` for the
-    /// curl path; `proxy_target` keeps the typed shape for future
-    /// residential-rotation work.
+    /// Typed egress proxy target. Set via `BrowserConfig::target_proxy()`. A `Country` or `Zip` target is resolved to a
+    /// provider URL when a page is created (`residential_proxy`, provider from `WEBFOLD_RESIDENTIAL_*`); with no
+    /// provider configured the navigation is refused rather than sent direct, so a geo-targeted request never leaks the
+    /// real address.
     pub proxy_target: Option<ProxyTarget>,
     pub stealth: StealthConfig,
     pub storage_dir: Option<String>,
@@ -115,10 +113,9 @@ impl BrowserConfig {
         self
     }
     /// Set the egress proxy target. `ProxyTarget::Static(url)` is equivalent
-    /// to `proxy(url)`. `Country(code)` and `Zip { country, zip }` are
-    /// the Rye-shaped targeting that `proxy(url)` cannot express; they
-    /// round-trip but only `Static` reaches the transport until the
-    /// residential rotation lands behind a feature flag. W-2.
+    /// to `proxy(url)`. `Country(code)` and `Zip { country, zip }` are the Rye-shaped targeting that `proxy(url)`
+    /// cannot express; a page resolves them through `residential_proxy` and refuses to navigate when no provider is
+    /// configured. W-2.
     pub fn target_proxy(mut self, target: ProxyTarget) -> Self {
         self.proxy = target.clone().into_static_url();
         self.proxy_target = Some(target);
@@ -380,7 +377,13 @@ impl Page {
                 .as_ref()
                 .map(|b| b.user_agent())
                 .unwrap_or_else(|| config.user_agent.clone()),
-            proxy: config.proxy.clone(),
+            proxy: config.proxy.clone().or_else(|| match &config.proxy_target {
+                Some(t @ (ProxyTarget::Country(_) | ProxyTarget::Zip { .. })) => crate::residential_proxy::resolve(
+                    &crate::residential_proxy::GeoTarget::from_proxy_target(t),
+                    &crate::residential_proxy::Provider::from_env(),
+                ),
+                _ => None,
+            }),
             bot_identity: config.bot_identity.clone(),
             proxy_target: config.proxy_target.clone(),
             raw_html: String::new(),
@@ -427,13 +430,15 @@ impl Page {
         cookie_header: Option<&str>,
         post_body: Option<&str>,
     ) -> Result<&str, String> {
-        let configured_default_ua = concat!("webfold/", env!("CARGO_PKG_VERSION"));
-        if self.proxy.is_none() && self.user_agent != configured_default_ua {
-            return Err(
-                "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
-            );
+        // A user agent the caller set wins; only the default is replaced by the stealth profile's Chrome agent (which
+        // agrees with the client hints sent beside it).
+        if self.proxy.is_none() && matches!(self.proxy_target, Some(ProxyTarget::Country(_) | ProxyTarget::Zip { .. })) {
+            return Err(format!(
+                "proxy target {:?} requested but no residential provider is configured (WEBFOLD_RESIDENTIAL_PROVIDER, _USER, _PASSWORD); refusing to go direct",
+                self.proxy_target.as_ref().unwrap()
+            ));
         }
-        let ua = if self.stealth.is_enabled() {
+        let ua = if self.stealth.is_enabled() && self.user_agent == concat!("webfold/", env!("CARGO_PKG_VERSION")) {
             self.stealth.user_agent()
         } else {
             self.user_agent.clone()
@@ -645,10 +650,8 @@ pub(crate) async fn fetch_bytes_traced(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(Vec<u8>, u16, Vec<(String, String)>, Option<String>), String> {
-    let default_user_agent = concat!("webfold/", env!("CARGO_PKG_VERSION"));
-    let custom_ua = !stealth.is_enabled() && ua != default_user_agent;
-    if proxy.is_some() || custom_ua {
-        // curl: per-request proxy and/or a custom User-Agent
+    if proxy.is_some() {
+        // curl: the per-request proxy route (a custom User-Agent no longer needs it: the transport sends the caller's)
         let url = url.to_string();
         let ua = ua.to_string();
         let proxy = proxy.map(str::to_string);
@@ -674,9 +677,10 @@ pub(crate) async fn fetch_bytes_traced(
     // On the shared network runtime, so a connection pooled here is usable by the next request wherever it is made.
     let (url, cookie_header, post_body) = (url.to_string(), cookie_header.map(str::to_string), post_body.map(str::to_string));
     let (extra_headers, bot_identity) = (extra_headers.to_vec(), bot_identity.cloned());
+    let (ua, hints) = (ua.to_string(), stealth.client_hint_headers());
     net_runtime()
         .spawn(async move {
-            fetch_via_transport(&url, cookie_header.as_deref(), post_body.as_deref(), &extra_headers, bot_identity.as_ref()).await
+            fetch_via_transport(&url, &ua, &hints, cookie_header.as_deref(), post_body.as_deref(), &extra_headers, bot_identity.as_ref()).await
         })
         .await
         .map_err(|e| format!("fetch task join: {e}"))?
@@ -700,6 +704,8 @@ pub(crate) fn net_runtime() -> &'static tokio::runtime::Runtime {
 
 async fn fetch_via_transport(
     url: &str,
+    ua: &str,
+    client_hints: &[(&'static str, String)],
     cookie_header: Option<&str>,
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
@@ -713,10 +719,10 @@ async fn fetch_via_transport(
     // so cookies are threaded below instead (`HopJar`).
     let new_client = || transport::http_client::Client::builder().redirect(false).build();
 
-    // The pinned transport always writes `User-Agent: bedrock/0.1.0` itself and
-    // provides no replace/suppress API. Do not append a second field. Its fixed UA
-    // also cannot truthfully pair with Chrome client-hint headers, so those are not
-    // sent on this direct path; the local DOM/JavaScript stealth layer remains active.
+    // The transport writes exactly one `User-Agent`, the caller's when one is supplied (transport 30fdaf7). The agent
+    // goes in the header map, and a stealth profile's client hints go with it so the two agree: a Chrome agent without
+    // `sec-ch-ua`, or the reverse, is a tell. (Before that fix every request here said `bedrock/0.1.0` and carried
+    // no hints.)
     let mut headers = transport::http_types::HeaderMap::new();
     headers.insert(
         "Accept",
@@ -731,6 +737,10 @@ async fn fetch_via_transport(
     // readiness is never delivered: a same-origin subrequest on it waits out its timeout. A server that honours this
     // answers `Connection: close`, which keeps the connection out of the transport's pool.
     headers.insert("Connection", "close");
+    headers.insert("User-Agent", ua);
+    for (name, value) in client_hints {
+        headers.insert(*name, value.as_str());
+    }
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
         // the transport owns framing and identity headers
@@ -955,6 +965,7 @@ where
 /// written to a header file (`-D`), one block per redirect hop; `split_curl_headers` keeps the
 /// last block, the final response. A header file is needed because a binary body can contain
 /// any byte sequence a header split would look for.
+#[cfg_attr(not(test), expect(dead_code, reason = "unconnected outside tests: see docs/DISCONNECTED-CODE.md"))]
 fn fetch_with_curl(
     url: &str,
     ua: &str,
@@ -1153,6 +1164,7 @@ pub(crate) fn inject_stealth(mut html: String, stealth: &StealthConfig) -> Strin
 }
 
 #[derive(Debug)]
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 struct HttpUrl {
     host: String,
     port: u16,
@@ -1160,6 +1172,7 @@ struct HttpUrl {
 }
 
 impl HttpUrl {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     fn parse(url: &str) -> Result<Self, String> {
         let rest = url
             .strip_prefix("http://")
@@ -1182,6 +1195,7 @@ impl HttpUrl {
         })
     }
 
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     fn host_header(&self) -> String {
         if self.port == 80 {
             self.host.clone()
@@ -1191,6 +1205,7 @@ impl HttpUrl {
     }
 }
 
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 fn parse_authority(authority: &str) -> Result<(String, u16), String> {
     if let Some(host) = authority.strip_prefix('[') {
         let end = host
@@ -1696,7 +1711,7 @@ impl Crawl {
     /// and return clean content per page.
     pub fn run(&mut self, urls: &[String], config: &BrowserConfig) -> Vec<(String, String)> {
         for url in urls {
-            let ua = if config.stealth.is_enabled() {
+            let ua = if config.stealth.is_enabled() && config.user_agent == concat!("webfold/", env!("CARGO_PKG_VERSION")) {
                 config.stealth.user_agent()
             } else {
                 config.user_agent.clone()
@@ -1816,8 +1831,16 @@ mod tests {
         let served = body.clone();
         tokio::spawn(async move {
             if let Ok((mut stream, _)) = listener.accept().await {
+                // Read the whole request head before answering: one `read` can return half of it, and replying then
+                // closing resets a client that is still sending (the cause of this test's intermittent failure).
+                let mut request = Vec::new();
                 let mut buf = [0u8; 2048];
-                let _ = stream.read(&mut buf).await;
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match stream.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&buf[..n]),
+                    }
+                }
                 let head = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     served.len()
@@ -2267,6 +2290,29 @@ mod proxy_target_tests {
             config.proxy_target,
             Some(ProxyTarget::Static("socks5://p:1080".into()))
         );
+    }
+
+    #[test]
+    fn a_geo_target_with_no_provider_is_refused_never_sent_direct() {
+        // No WEBFOLD_RESIDENTIAL_* in the environment (a CI run sets none); the fetch is never attempted.
+        for k in ["WEBFOLD_RESIDENTIAL_PROVIDER", "WEBFOLD_RESIDENTIAL_USER", "WEBFOLD_RESIDENTIAL_PASSWORD", "WEBFOLD_RESIDENTIAL_PASSWORD_FILE"] {
+            std::env::remove_var(k);
+        }
+        let mut browser = BrowserConfig::default().target_proxy(ProxyTarget::Zip { country: "US".into(), zip: "10001".into() }).build();
+        let id = browser.new_page();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let err = rt.block_on(browser.page_mut(id).unwrap().goto_async("http://127.0.0.1:1/never")).unwrap_err();
+        assert!(err.contains("refusing to go direct"), "{err}");
+    }
+
+    #[test]
+    fn a_geo_target_with_a_provider_resolves_to_a_proxy_url() {
+        let target = ProxyTarget::Country("AU".into());
+        let url = crate::residential_proxy::resolve(
+            &crate::residential_proxy::GeoTarget::from_proxy_target(&target),
+            &crate::residential_proxy::Provider::from_parts("smartproxy", "u", "p"),
+        );
+        assert!(url.as_deref().is_some_and(|u| u.contains("u-country-au") && u.contains("gate.smartproxy.com")), "{url:?}");
     }
 
     #[test]

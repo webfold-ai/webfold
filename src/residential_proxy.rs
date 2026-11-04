@@ -66,6 +66,38 @@ pub enum Provider {
     Smartproxy { user: String, password: String },
 }
 
+impl Provider {
+    /// The provider named by `kind` (`brightdata`, `oxylabs`, `smartproxy`, case-insensitive) with its credentials.
+    /// `None` when `kind` is empty or unknown, or a credential is missing: never a half-configured provider.
+    pub fn from_parts(kind: &str, user: &str, password: &str) -> Provider {
+        let (user, password) = (user.trim().to_string(), password.trim().to_string());
+        if user.is_empty() || password.is_empty() {
+            return Provider::None;
+        }
+        match kind.trim().to_ascii_lowercase().as_str() {
+            "brightdata" | "bright-data" | "brd" => Provider::BrightData { user, password },
+            "oxylabs" => Provider::Oxylabs { user, password },
+            "smartproxy" => Provider::Smartproxy { user, password },
+            _ => Provider::None,
+        }
+    }
+
+    /// From `WEBFOLD_RESIDENTIAL_PROVIDER`, `WEBFOLD_RESIDENTIAL_USER` and `WEBFOLD_RESIDENTIAL_PASSWORD` (or
+    /// `WEBFOLD_RESIDENTIAL_PASSWORD_FILE`, so the secret need not sit in the environment).
+    pub fn from_env() -> Provider {
+        let var = |k: &str| std::env::var(k).unwrap_or_default();
+        let password = match std::env::var("WEBFOLD_RESIDENTIAL_PASSWORD_FILE") {
+            Ok(f) => std::fs::read_to_string(f).unwrap_or_default(),
+            Err(_) => var("WEBFOLD_RESIDENTIAL_PASSWORD"),
+        };
+        Provider::from_parts(
+            &var("WEBFOLD_RESIDENTIAL_PROVIDER"),
+            &var("WEBFOLD_RESIDENTIAL_USER"),
+            &password,
+        )
+    }
+}
+
 /// Country or country+zip geographic targeting. Mirrors
 /// `webfold::headless::ProxyTarget`'s shape but lives outside the
 /// fetch path so the rotation engine can be tested without touching
@@ -120,19 +152,31 @@ pub fn resolve(target: &GeoTarget, provider: &Provider) -> Option<String> {
 fn build_url(target: &GeoTarget, provider: &Provider) -> String {
     let (user, password, host, port) = match provider {
         Provider::BrightData { user, password } => (
-            format!("{user}-country-{}", country_suffix(target)),
+            format!(
+                "{user}-country-{}{}",
+                country_suffix(target),
+                zip_suffix(target)
+            ),
             password.clone(),
             "zproxy.lum-superproxy.io".to_string(),
             22225,
         ),
         Provider::Oxylabs { user, password } => (
-            format!("{user}-country-{}", country_suffix(target)),
+            format!(
+                "{user}-country-{}{}",
+                country_suffix(target),
+                zip_suffix(target)
+            ),
             password.clone(),
             "pr.oxylabs.io".to_string(),
             7777,
         ),
         Provider::Smartproxy { user, password } => (
-            format!("{user}-country-{}", country_suffix(target)),
+            format!(
+                "{user}-country-{}{}",
+                country_suffix(target),
+                zip_suffix(target)
+            ),
             password.clone(),
             "gate.smartproxy.com".to_string(),
             7000,
@@ -153,7 +197,19 @@ fn build_url(target: &GeoTarget, provider: &Provider) -> String {
 /// zip is encoded separately.
 fn country_suffix(target: &GeoTarget) -> String {
     match target {
-        GeoTarget::Static(_) | GeoTarget::Country(_) | GeoTarget::Zip { .. } => "all".to_string(),
+        GeoTarget::Static(_) => "all".to_string(),
+        GeoTarget::Country(code) | GeoTarget::Zip { country: code, .. } => {
+            code.trim().to_ascii_lowercase()
+        }
+    }
+}
+
+/// `-zip-<code>` for a ZIP target, empty otherwise. UNVERIFIED against each provider's current docs: the form is the
+/// username-suffix pattern Bright Data and Smartproxy document for geo targeting.
+fn zip_suffix(target: &GeoTarget) -> String {
+    match target {
+        GeoTarget::Zip { zip, .. } if !zip.trim().is_empty() => format!("-zip-{}", zip.trim()),
+        _ => String::new(),
     }
 }
 
@@ -271,6 +327,60 @@ mod tests {
             "expected country= query param in {url}"
         );
         assert!(url.contains("zip=10001"), "expected zip=10001 in {url}");
+    }
+
+    #[test]
+    fn the_country_and_zip_are_in_the_username_not_all() {
+        let c = resolve(&GeoTarget::Country("AU".into()), &brd()).unwrap();
+        assert!(
+            c.contains("user-country-au:")
+                || c.contains("user-country-au@")
+                || c.contains("user-country-au?"),
+            "{c}"
+        );
+        assert!(
+            !c.contains("country-all"),
+            "a requested country is not the whole pool: {c}"
+        );
+        let z = resolve(
+            &GeoTarget::Zip {
+                country: "US".into(),
+                zip: "10001".into(),
+            },
+            &brd(),
+        )
+        .unwrap();
+        assert!(z.contains("user-country-us-zip-10001:"), "{z}");
+    }
+
+    #[test]
+    fn a_provider_needs_a_kind_a_user_and_a_password() {
+        assert_eq!(
+            Provider::from_parts("brightdata", "u", "p"),
+            Provider::BrightData {
+                user: "u".into(),
+                password: "p".into()
+            }
+        );
+        assert_eq!(
+            Provider::from_parts("OXYLABS", " u ", " p "),
+            Provider::Oxylabs {
+                user: "u".into(),
+                password: "p".into()
+            }
+        );
+        for bad in [
+            ("", "u", "p"),
+            ("nope", "u", "p"),
+            ("brightdata", "", "p"),
+            ("brightdata", "u", ""),
+        ] {
+            assert_eq!(
+                Provider::from_parts(bad.0, bad.1, bad.2),
+                Provider::None,
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

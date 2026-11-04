@@ -660,6 +660,7 @@ pub(in crate::cdp) async fn select_option(
 }
 
 /// Children of `idx` as element indices (used by keyboard navigation of lists).
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub(super) fn child_elements(doc: &Document, idx: usize) -> Vec<usize> {
     doc.elements.get(idx).map_or_else(Vec::new, |e| {
         e.node

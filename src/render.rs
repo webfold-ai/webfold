@@ -204,6 +204,7 @@ impl Pixel {
     }
 
     /// Alpha-blend `src` over this pixel. `a` is 0–255.
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     fn over(self, src: Pixel) -> Self {
         let src_a = src.0 as f32 / 255.0;
         let inv = 1.0 - src_a;
@@ -220,13 +221,18 @@ impl Pixel {
 
 /// BGRA pixel with position and scale used during rendering.
 struct PixelAt {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     x: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     y: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     scale: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     color: Pixel,
 }
 
 /// Check whether a specific pixel of a glyph is set.
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 fn pixel_for(ch: char, col: u8, row: u8) -> bool {
     GLYPH_DATA
         .iter()

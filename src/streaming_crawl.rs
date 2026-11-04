@@ -813,14 +813,11 @@ pub mod streaming {
                         max_redirects: 5,
                         timeout_ms: 20_000,
                         rate_limit_ms: 0,
-                        // user_agent is intentionally left as None so the
-                        // pinned direct transport's own "webfold/<CARGO_PKG_VERSION>"
-                        // UA is sent — that IS identifying (it's webfold's
-                        // version-stamped UA). The custom UA in CrossHostConfig is
-                        // also passed through to FollowRedirects-bearing transports
-                        // that honour User-Agent; the pinned transport refuses
-                        // every custom UA by design (src/fetch.rs:728).
-                        user_agent: None,
+                        // The crawl's configured agent goes on the wire. (Until transport 30fdaf7 the direct
+                        // transport refused every custom agent, so this was left `None` and the configured
+                        // `user_agent` was cloned into the task and never used.) Robots.txt is matched against
+                        // the same agent, because `NativeFetcher` reads it from these options.
+                        user_agent: Some(user_agent.clone()),
                         ..Default::default()
                     };
 
@@ -1096,6 +1093,7 @@ pub mod streaming {
         origin_of(url)
     }
 
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     fn same_origin(origin: &str, url: &str) -> bool {
         if url.starts_with("http://") || url.starts_with("https://") {
             origin_of(url) == origin
@@ -1429,6 +1427,7 @@ pub mod streaming {
                 v
             }
 
+            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
             fn total_requests(&self) -> usize {
                 self.hits.lock().unwrap().served.values().sum()
             }
@@ -1502,6 +1501,7 @@ pub mod streaming {
         /// over a real socket to the fixture. Failures are read from the wire: an
         /// empty read is the bare close the server sent.
         struct LoopbackBackend {
+            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
             origin: String,
         }
 
@@ -2184,6 +2184,7 @@ pub mod streaming {
             /// requests observed; used by the per-host serialisation
             /// test to assert "never more than one at a time".
             max_concurrent: Arc<AtomicUsize>,
+            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
             current: Arc<AtomicUsize>,
             shutdown: Arc<AtomicBool>,
         }
@@ -2261,6 +2262,7 @@ pub mod streaming {
                 self.max_concurrent.load(Ordering::SeqCst)
             }
 
+            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
             fn observed_concurrent(&self) -> usize {
                 self.current.load(Ordering::SeqCst)
             }

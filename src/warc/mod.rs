@@ -786,6 +786,7 @@ fn cdx_path_for(warc_path: &Path) -> std::path::PathBuf {
 
 /// Write a WARC header line `Name: value\r\n`. Centralises the
 /// `\r\n` line terminator (the WARC spec requires it).
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 fn writeln_warc<W: Write>(mut w: W, name: &str, value: &str) -> io::Result<()> {
     w.write_all(name.as_bytes())?;
     w.write_all(b": ")?;
@@ -917,6 +918,7 @@ pub fn now_rfc3339() -> String {
 mod tests {
     use super::*;
 
+    #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
     fn resp(body: &[u8], mime: &str) -> FetchResponse {
         FetchResponse {
             status: 200,

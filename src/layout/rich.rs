@@ -183,6 +183,7 @@ pub struct SideBorder {
 pub type BorderStyleSpec = BorderStyle;
 
 /// A keyframe's declarations, as `(property, value)` pairs.
+#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
 pub type KeyframeDecls = Vec<(String, String)>;
 
 #[derive(Debug, Clone, Default)]

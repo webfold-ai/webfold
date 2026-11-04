@@ -567,6 +567,7 @@ impl Interp<'_> {
 
     // ───────────────────────────── listeners and events ─────────────────────────────
 
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub(super) fn target_of(v: &V) -> Option<Tgt> {
         match v.host_kind()? {
             Host::Window => Some(Tgt::Window),

@@ -21,6 +21,7 @@ pub(crate) struct Breakpoint {
     pub id: String,
     pub script: String,
     pub line: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub column: i64,
 }
 

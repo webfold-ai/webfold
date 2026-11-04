@@ -502,6 +502,7 @@ pub mod native {
         >,
         /// robots.txt outcomes per origin, shared policy in `robots_policy`.
         robots: robots_policy::RobotsCache,
+        #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
         client: transport::http_client::Client,
     }
 
@@ -573,6 +574,17 @@ pub mod native {
             last.insert(domain, std::time::Instant::now());
         }
 
+        /// The `User-Agent` for one request. See [`Self::request_headers`].
+        fn user_agent_for(&self, options: &FetchOptions) -> String {
+            options.user_agent.clone().unwrap_or_else(|| {
+                if self.stealth.is_enabled() {
+                    self.stealth.user_agent()
+                } else {
+                    concat!("webfold/", env!("CARGO_PKG_VERSION")).to_string()
+                }
+            })
+        }
+
         /// The request head one hop sends: the fixed accept/cache set, the stealth
         /// browser set when stealth is on, and the caller's extra headers FILTERED by
         /// that hop's credential scope.
@@ -604,23 +616,12 @@ pub mod native {
             // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where
             // its readiness is never delivered: a same-origin subrequest on it waits out its timeout.
             headers.insert("Connection", "close");
-            if self.stealth.is_enabled() {
-                let v = self.stealth.chrome_major;
-                headers.insert(
-                    "sec-ch-ua",
-                    format!(
-                        "\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\""
-                    ),
-                );
-                headers.insert("sec-ch-ua-mobile", "?0");
-                headers.insert(
-                    "sec-ch-ua-platform",
-                    format!("{}", chrome_platform_name(&self.stealth.platform)),
-                );
-                headers.insert("Sec-Fetch-Dest", "document");
-                headers.insert("Sec-Fetch-Mode", "navigate");
-                headers.insert("Sec-Fetch-Site", "none");
-                headers.insert("Sec-Fetch-User", "?1");
+            // The agent this request announces: the caller's, else the stealth profile's Chrome agent (so it agrees with
+            // the client hints below), else webfold's own. The transport writes exactly one `User-Agent` line, and a
+            // caller-supplied one wins (transport 30fdaf7); before that fix every direct request said `bedrock/0.1.0`.
+            headers.insert("User-Agent", self.user_agent_for(options));
+            for (name, value) in self.stealth.client_hint_headers() {
+                headers.insert(name, value);
             }
             // The fixed set is a HeaderMap; the adapter's scope operates on pairs, so
             // the caller's extras go through it and come back as pairs to insert.
@@ -709,23 +710,6 @@ pub mod native {
             url: &str,
             options: &FetchOptions,
         ) -> Result<FetchedResponse, String> {
-            if options.proxy.is_none() {
-                if options.user_agent.is_some() {
-                    return Err(
-                        "custom User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
-                    );
-                }
-                if options.extra_headers.as_ref().is_some_and(|headers| {
-                    headers
-                        .iter()
-                        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
-                }) {
-                    return Err(
-                        "extra User-Agent is unsupported by the pinned direct HTTP transport; use the proxy path or omit it".to_string(),
-                    );
-                }
-            }
-
             let rate_limit_ms = options.rate_limit_ms.max(self.rate_limit_ms);
 
             // Politeness: check robots.txt and enforce per-domain delay
@@ -796,10 +780,6 @@ pub mod native {
                     super::hop_guard::check_url(url).map_err(|e| format!("refused {e}"))?;
                 return proxy_fetch(url, &ua, proxy, &checked);
             }
-
-            // The pinned transport client writes its own `User-Agent: bedrock/0.1.0`
-            // before serializing this HeaderMap. It has no API to replace or suppress
-            // that field, so the direct path must leave it as the only User-Agent.
 
             // Redirect following is owned by the hop loop below, so the transport never
             // follows a redirect on its own: every hop passes `hop_guard` before its
@@ -1038,19 +1018,6 @@ pub mod native {
                         .to_string(),
                 );
             }
-            if options.user_agent.is_some()
-                || options.extra_headers.as_ref().is_some_and(|headers| {
-                    headers
-                        .iter()
-                        .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
-                })
-            {
-                return Err(
-                    "refused: a custom User-Agent is unsupported by the pinned direct HTTP transport"
-                        .to_string(),
-                );
-            }
-
             let hop_budget = if options.follow_redirects {
                 options.max_redirects.max(1) as usize
             } else {
@@ -1581,11 +1548,4 @@ pub mod native {
         })
     }
 
-    fn chrome_platform_name(platform: &str) -> &str {
-        match platform {
-            "Win32" | "Windows" => "Windows",
-            "MacIntel" | "Mac" => "macOS",
-            _ => "Linux",
-        }
-    }
 }
