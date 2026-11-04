@@ -18,6 +18,9 @@ getrandom = { version = "0.3", optional = true }
 rustix = { version = "1", default-features = false, features = ["std", "process", "fs", "event"], optional = true }
 
 [features]
+# The private-Xvfb backend stays on for a per-crate build (its live tests run); the RFB protocol alone is
+# `default-features = false`.
+default = ["x11"]
 x11 = ["dep:x11rb", "dep:getrandom", "dep:rustix"]
 # Per-hop timestamps for the latency harness (see `trace`). Off in production builds.
 hop-trace = []

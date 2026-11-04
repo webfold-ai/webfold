@@ -44,6 +44,10 @@ tempfile = "3"
 rustix = { version = "1", features = ["std", "stdio", "fs", "process"] }
 
 [features]
+# Every backend the folded crates provided stays on for a per-crate build (`cargo test -p atspi-perception` runs the live
+# tests instead of skipping them); a consumer that wants only the contract opts out with `default-features = false`.
+# `controls` (the mutation-control tool) stays opt-in: it was a developer binary, not a library backend.
+default = ["uinput", "x11", "wayland", "private-bus"]
 controls = ["dep:libc"]
 private-bus = ["dep:rustix"]
 wayland = ["uinput", "dep:wayland-client", "dep:wayland-protocols-misc", "dep:wayland-protocols-wlr"]
