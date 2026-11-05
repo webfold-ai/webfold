@@ -207,9 +207,13 @@ impl Pixel {
 
 /// BGRA pixel with position and scale used during rendering.
 struct PixelAt {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     x: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     y: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     scale: i64,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     color: Pixel,
 }
 

@@ -1173,6 +1173,7 @@ impl Interp<'_> {
                     Map,
                     Regex,
                     Host(Host),
+                    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
                     Promise(V),
                     Plain,
                 }

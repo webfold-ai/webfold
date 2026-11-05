@@ -1092,6 +1092,7 @@ pub(in crate::cdp) enum ScriptOutcome {
     /// The interpreter could not parse it; the page's other evaluator may be able to.
     Unparsed,
     /// It threw, or used a feature the interpreter lacks; the message is the page's error.
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     Failed(String),
 }
 

@@ -81,10 +81,17 @@ pub(crate) fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
         };
         let fetched = rt.block_on(async {
             use webfold::fetch::FetchBackend;
+            // API engines (Wikimedia, arXiv, Crossref, OpenAlex) ask for a descriptive agent with a contact address.
+            let contact = std::env::var("WEBFOLD_CONTACT").ok().filter(|c| !c.trim().is_empty());
+            let agent = match &contact {
+                Some(c) => format!("webfold/{} (+https://github.com/webfold-ai/webfold; mailto:{})", env!("CARGO_PKG_VERSION"), c.trim()),
+                None => format!("webfold/{} (+https://github.com/webfold-ai/webfold)", env!("CARGO_PKG_VERSION")),
+            };
             let opts = webfold::fetch::FetchOptions {
                 follow_redirects: true,
                 max_redirects: 3,
                 timeout_ms: 15_000,
+                user_agent: Some(agent),
                 ..Default::default()
             };
             webfold::fetch::native::NativeFetcher::new()

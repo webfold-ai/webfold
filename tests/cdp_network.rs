@@ -181,8 +181,10 @@ async fn extra_headers_and_user_agent_are_sent_on_the_wire() {
     let third = requests(&fx).pop().unwrap();
     assert!(header_lines(&third, "x-wf-test").is_empty(), "{third}");
     assert!(
-        header_lines(&third, "user-agent")[0].starts_with("bedrock/")
-            || header_lines(&third, "user-agent")[0].starts_with("webfold/")
+        header_lines(&third, "user-agent")[0].starts_with("webfold/")
+            || header_lines(&third, "user-agent")[0].starts_with("Mozilla/5.0"),
+        "the default identity is webfold's own or the stealth profile's Chrome agent, never the transport's: {:?}",
+        header_lines(&third, "user-agent")
     );
 }
 

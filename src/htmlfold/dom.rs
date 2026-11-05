@@ -8,6 +8,7 @@
 pub type NodeId = usize;
 
 pub struct Node {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub parent: Option<NodeId>,
     pub children: Vec<NodeId>,
     pub data: NodeData,

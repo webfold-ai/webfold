@@ -7,12 +7,11 @@
 //! a `FetchBackend`; non-native target support must be validated separately.
 //! Native task APIs require `native`; string extraction remains available without it.
 
-// `dead_code` stays allowed: the proof kernels in proof/extract_algebra_parts include reference
-// functions the runtime does not call (they are what the Lean proofs are about), and a few
-// protocol structs carry fields no code reads yet. `unused_imports`, `unused_variables`,
-// `unused_assignments` and `unreachable_patterns` are enforced; they were allowed crate-wide
-// before and had accumulated. `clippy::all` is still allowed crate-wide.
-#![allow(dead_code, clippy::all)]
+// The proof kernels in proof/extract_algebra_parts include reference functions the runtime does not call (they are what
+// the Lean proofs are about); those, and the other items nothing uses yet, carry `#[expect(dead_code, reason = ...)]`
+// (docs/DISCONNECTED-CODE.md), so a new unconnected item fails the build and a stale marker does too. `unused_imports`,
+// `unused_variables`, `unused_assignments` and `unreachable_patterns` are enforced; `clippy::all` is still allowed.
+#![allow(clippy::all)]
 
 pub mod a11y;
 pub mod acquisition {
@@ -96,8 +95,7 @@ pub mod redoc;
 pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
 pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub mod render;
-#[cfg(feature = "residential-proxy")]
-pub mod residential_proxy; // W-2 v2 stub: residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy). Wire-format only; the actual IP-pool rotation / sticky-session lifecycle is a follow-up crate.
+pub mod residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
 #[cfg(feature = "native")]

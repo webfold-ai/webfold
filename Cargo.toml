@@ -110,11 +110,9 @@ native = [
     # src/cookie_import/ — Chrome/Firefox cookie-store import (SQLite reader + AES-256-GCM decrypt).
     "dep:rusqlite", "dep:ring", "dep:aes", "dep:cbc", "dep:pbkdf2", "dep:hmac", "dep:sha1",
 ]
-# W-2 v2 stub: the `residential_proxy` module (src/residential_proxy.rs) — the
-# `Provider` enum (BrightData / Oxylabs / Smartproxy / None) and the `resolve()` function
-# that builds a per-provider wire-format URL from a `GeoTarget`. Off by default; the wire-format
-# is the stub, the actual IP rotation / sticky-session lifecycle is a follow-up crate that owns
-# the provider SDKs. Same gate pattern as the existing `sandbox` and `scan-raw` features above.
+# The `residential_proxy` module (src/residential_proxy.rs) is always compiled now: it has no dependencies, and gating it
+# off by default meant `BrowserConfig::target_proxy(Country/Zip)` could never resolve and a geo-targeted request went
+# direct. This feature is kept, empty, so existing `--features residential-proxy` invocations still build.
 residential-proxy = []
 # The OSINT faces (ip, phone, username probes, sites, calibrate) and the collection policy that gates them.
 # Formerly the separate `webfold-ee` crate; the doctrine in docs/ee/EE-SCOPE.md still governs them.
@@ -236,7 +234,7 @@ encoding_rs = { version = "0.8", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { version = "0.1.0",  git = "https://github.com/Ptyktos/transport", rev = "7d18e36924acc18922b51b41f9739c04a63547b6", default-features = false, features = ["native"], optional = true }
+transport = { version = "0.1.0",  git = "https://github.com/Ptyktos/transport", rev = "30fdaf7f083b957b4d81224aa15150f746c843bb", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no

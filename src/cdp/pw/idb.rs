@@ -136,6 +136,7 @@ pub(super) struct Conn {
     origin: String,
     name: String,
     closed: bool,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     handle: V,
 }
 
@@ -144,6 +145,7 @@ pub(super) struct CursorState {
     pos: usize,
     tx: u64,
     store: String,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     index: Option<String>,
     key_only: bool,
     request: V,

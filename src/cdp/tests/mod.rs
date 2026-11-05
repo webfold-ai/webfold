@@ -1634,3 +1634,5 @@ async fn cdp_print_to_pdf_refuses_wrong_types_and_unbounded_lengths() {
 #[path = "held_domains.rs"]
 mod held_domains;
 mod extras;
+#[cfg(feature = "secrets")]
+mod login_flow;
