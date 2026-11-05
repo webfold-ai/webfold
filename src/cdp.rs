@@ -135,6 +135,8 @@ pub async fn serve_listener_with_profile(
     // The CDP server captures downloads instead of rendering attachments (`domains.rs`), on
     // the engine it owns only.
     engine.set_capture_downloads(true);
+    // Clients read the DOM; the Markdown a navigation could also return is never used here.
+    engine.set_markdown_on_load(false);
     // Listener and timer callbacks run in the interpreter, which sees the whole script language the lifter does not.
     engine.set_defer_callbacks(true);
     // Like a browser that has just started, the server has a tab open; chromedriver and the like look for one.

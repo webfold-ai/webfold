@@ -420,7 +420,7 @@ async fn fetch_fulfill_serves_the_clients_response_and_never_reaches_the_server(
     let paused = c.wait_event("Fetch.requestPaused").await;
     assert_eq!(paused["request"]["url"], fx.url("/mock/page"));
     assert_eq!(paused["resourceType"], "Document");
-    assert_eq!(paused["frameId"], "1");
+    assert_eq!(paused["frameId"], c.frame());
     let net_id = c.events_named("Network.requestWillBeSent")[0]["params"]["requestId"].clone();
     assert_eq!(
         paused["networkId"], net_id,

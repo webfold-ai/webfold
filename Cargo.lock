@@ -4693,7 +4693,6 @@ source = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b
 [[package]]
 name = "transport"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/transport?rev=30fdaf7f083b957b4d81224aa15150f746c843bb#30fdaf7f083b957b4d81224aa15150f746c843bb"
 dependencies = [
  "bytes",
  "flate2",

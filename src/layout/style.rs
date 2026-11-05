@@ -516,7 +516,7 @@ pub(super) fn cascade_ordered(
 ) -> Vec<(String, String)> {
     let mut normal: Vec<(String, String)> = Vec::new();
     let mut important: Vec<(String, String)> = Vec::new();
-    let none = crate::css::MatchState::NONE;
+    let none = match_state();
     for (p, v) in crate::css::cascade_declarations_indexed(doc, el_idx, sheet, index, &none) {
         let p = p.to_ascii_lowercase();
         match v.trim_end().strip_suffix(IMPORTANT_MARK) {
@@ -599,7 +599,7 @@ fn resolve_style_with(
         }
         return s;
     }
-    let none = crate::css::MatchState::NONE;
+    let none = match_state();
     for (prop, val) in crate::css::cascade_declarations_indexed(doc, el_idx, sheet, index, &none) {
         apply_declaration(&mut s, prop, val, None);
     }
@@ -658,4 +658,39 @@ fn has_marks(sheet: &crate::css::Stylesheet) -> bool {
             .iter()
             .any(|(_, v)| v.contains(IMPORTANT_MARK))
     })
+}
+
+
+thread_local! {
+    static FOCUSED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Run `f` with element `focused` taken as the one holding focus: `:focus`, `:focus-visible` and (for its ancestors)
+/// `:focus-within` match while it runs, and it gets the user-agent focus ring unless the page styled its `outline`.
+/// Keyboard modality is assumed, so `:focus-visible` matches wherever `:focus` does.
+pub fn with_focus<R>(focused: Option<usize>, f: impl FnOnce() -> R) -> R {
+    let prev = FOCUSED.with(|c| c.replace(focused));
+    let out = f();
+    FOCUSED.with(|c| c.set(prev));
+    out
+}
+
+/// The element holding focus for the layout in progress.
+pub(super) fn focused_element() -> Option<usize> {
+    FOCUSED.with(std::cell::Cell::get)
+}
+
+/// What the cascade matches state pseudo-classes against: nothing, or the focused element.
+fn match_state() -> crate::css::MatchState {
+    match focused_element() {
+        Some(idx) => crate::css::MatchState::forced(
+            idx,
+            crate::css::StateSet {
+                focus: true,
+                focus_visible: true,
+                ..crate::css::StateSet::NONE
+            },
+        ),
+        None => crate::css::MatchState::NONE,
+    }
 }

@@ -714,6 +714,10 @@ impl Interp<'_> {
     }
 
     fn invoke_listeners(&mut self, tgt: &Tgt, ev: &V, ty: &str, phase: u8) -> R<()> {
+        // with script execution disabled the page's own handlers never run (DevTools evaluation still does)
+        if self.engine.page_env(self.env.page).is_some_and(|e| e.scripts_disabled) {
+            return Ok(());
+        }
         let node = Self::target_value(tgt);
         ev.set_own("currentTarget", node.clone());
         // an `onclick="..."` attribute runs first, as the listener registered at parse time

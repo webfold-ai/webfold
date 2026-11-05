@@ -261,7 +261,7 @@ async fn node_for_location_hits_the_smallest_box_under_the_point() {
         hit["backendNodeId"], n,
         "button is under its own centre: {hit}"
     );
-    assert_eq!(hit["frameId"], "1");
+    assert_eq!(hit["frameId"], c.frame());
     // outside the button but inside the wrapper -> the wrapper
     let w = layout_rect(body, "wrap");
     let wn = node(&mut c, "#wrap").await;
@@ -367,6 +367,12 @@ async fn dom_focus_follows_the_focus_rules_and_fires_events() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn set_file_input_files_validates_and_fires_change() {
+    // the files are really read, so they must exist
+    let dir = std::env::temp_dir().join(format!("webfold-setfiles-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("a.txt").display().to_string(), dir.join("b.txt").display().to_string());
+    std::fs::write(&a, "a").unwrap();
+    std::fs::write(&b, "b").unwrap();
     let (mut c, _fx) = load(
         r#"<input id="one" type="file" onchange="document.title='one-changed'"><input id="many" type="file" multiple><input id="txt" type="text">"#,
     )
@@ -375,7 +381,7 @@ async fn set_file_input_files_validates_and_fires_change() {
     let e = c
         .page(
             "DOM.setFileInputFiles",
-            json!({"nodeId": one, "files": ["/tmp/a.txt", "/tmp/b.txt"]}),
+            json!({"nodeId": one, "files": [a.as_str(), b.as_str()]}),
         )
         .await
         .unwrap_err();
@@ -390,7 +396,7 @@ async fn set_file_input_files_validates_and_fires_change() {
     );
     c.page(
         "DOM.setFileInputFiles",
-        json!({"nodeId": one, "files": ["/tmp/a.txt"]}),
+        json!({"nodeId": one, "files": [a.as_str()]}),
     )
     .await
     .unwrap();
@@ -398,7 +404,7 @@ async fn set_file_input_files_validates_and_fires_change() {
     let many = node(&mut c, "#many").await;
     c.page(
         "DOM.setFileInputFiles",
-        json!({"nodeId": many, "files": ["/tmp/a.txt", "/tmp/b.txt"]}),
+        json!({"nodeId": many, "files": [a.as_str(), b.as_str()]}),
     )
     .await
     .unwrap();
@@ -406,7 +412,7 @@ async fn set_file_input_files_validates_and_fires_change() {
     let e = c
         .page(
             "DOM.setFileInputFiles",
-            json!({"nodeId": txt, "files": ["/tmp/a.txt"]}),
+            json!({"nodeId": txt, "files": [a.as_str()]}),
         )
         .await
         .unwrap_err();
@@ -493,16 +499,19 @@ async fn document_tree_depth_flattening_and_scoped_queries() {
         .clone();
     assert_eq!(shallow["nodeType"], 9);
     assert_eq!(shallow["nodeName"], "#document");
-    assert_eq!(shallow["childNodeCount"], 1);
+    // the doctype and the <html> element, as in Chrome
+    assert_eq!(shallow["childNodeCount"], 2);
     assert!(shallow.get("children").is_none());
     let one = c
         .page("DOM.getDocument", json!({"depth": 1}))
         .await
         .unwrap()["root"]
         .clone();
-    assert_eq!(one["children"][0]["nodeName"], "HTML");
+    assert_eq!(one["children"][0]["nodeName"], "html", "the doctype comes first");
+    assert_eq!(one["children"][0]["nodeType"], 10);
+    assert_eq!(one["children"][1]["nodeName"], "HTML");
     assert!(
-        one["children"][0].get("children").is_none(),
+        one["children"][1].get("children").is_none(),
         "depth 1 stops below <html>"
     );
     let deep = c
@@ -586,7 +595,7 @@ async fn document_tree_depth_flattening_and_scoped_queries() {
 async fn get_frame_owner_distinguishes_main_and_unknown_frames() {
     let (mut c, _fx) = load("<p>x</p>").await;
     let main = c
-        .page("DOM.getFrameOwner", json!({"frameId": "1"}))
+        .page("DOM.getFrameOwner", json!({"frameId": c.frame()}))
         .await
         .unwrap_err();
     assert!(

@@ -100,6 +100,9 @@ pub struct RenderOptions {
     pub quality: Option<u8>,
     pub stabilize: Stabilize,
     pub limits: RenderLimits,
+    /// The element (document index) holding focus: it matches `:focus`/`:focus-visible` and gets the user-agent focus ring
+    /// unless the page styles its `outline`.
+    pub focus: Option<usize>,
 }
 
 impl Default for RenderOptions {
@@ -116,6 +119,7 @@ impl Default for RenderOptions {
             quality: None,
             stabilize: Stabilize::default(),
             limits: RenderLimits::default(),
+            focus: None,
         }
     }
 }
@@ -384,6 +388,15 @@ pub fn render_page(
 /// `sheet` is an optional extra author stylesheet (e.g. a fetched `<link rel=stylesheet>`) that
 /// sorts before the document's own `<style>` blocks.
 pub fn render_page_with_images(
+    doc: &Document,
+    sheet: Option<&Stylesheet>,
+    images: &dyn ImageSource,
+    opts: &RenderOptions,
+) -> Result<Screenshot, RenderError> {
+    crate::layout::with_focus(opts.focus, || render_page_inner(doc, sheet, images, opts))
+}
+
+fn render_page_inner(
     doc: &Document,
     sheet: Option<&Stylesheet>,
     images: &dyn ImageSource,
