@@ -343,3 +343,9 @@ ruler = { git = "https://github.com/Ptyktos/ruler" }
 # anything pinned before the move still names the old URL, so redirect that source here.
 [patch."https://github.com/Ptyktos/apeiron"]
 apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }
+
+# Ptyktos/transport @ 30fdaf7 with one change (third_party/transport/PATCH.md): a request goes out in one write on a
+# TCP_NODELAY socket. Upstream writes every header with its own write_all, which Nagle plus the server's delayed ACK
+# turns into a ~40 ms stall per request. Drop this patch once the pin moves to a transport that has the fix.
+[patch."https://github.com/Ptyktos/transport"]
+transport = { path = "third_party/transport" }
