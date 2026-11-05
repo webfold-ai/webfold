@@ -116,7 +116,7 @@ fn lift_comparison() {
 // ── RT-12 · RT-13 · RT-14 reproduction tests (WEBFOLD-F2-T2) ───────────────────
 #[test]
 fn r12_operator_without_a_faithful_term_is_refused() {
-    for (source, symbol) in [
+    for (source, _symbol) in [
         ("7 % 4", "%"),
         ("a != b", "!="),
         ("a !== b", "!=="),

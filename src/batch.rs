@@ -4,7 +4,7 @@
 //! collecting results as they complete. Semantically identical to calling `scrape_page`
 //! N times sequentially, but O(concurrency) wall-clock time.
 
-use crate::{fetch::FetchBackend, record::Record, Source};
+use crate::{fetch::FetchBackend, record::Record};
 use std::sync::Arc;
 
 /// Options for [`batch_scrape`].

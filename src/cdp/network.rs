@@ -644,7 +644,7 @@ pub(super) async fn absorb_cookies(session: &mut Session, id: u64, url: &str, he
 }
 
 /// Fold `document.cookie` writes made by page script after load into the jar.
-#[cfg_attr(not(test), expect(dead_code, reason = "unconnected outside tests: see docs/DISCONNECTED-CODE.md"))]
+#[cfg(test)]
 pub(super) async fn sync_document_cookies(session: &mut Session, id: u64) {
     let url = session_url(session, id).await;
     if url.starts_with("http") {

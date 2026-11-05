@@ -1,6 +1,6 @@
 //! Shared types and helpers of the OSINT faces (see the module docs in `mod.rs`).
 
-use super::{calibrate, ip, phone, probe, regions, sites, Coverage};
+use super::{ip, phone, probe, sites, Coverage};
 use serde::Serialize;
 
 /// Wire schema version for every JSON payload this face emits.

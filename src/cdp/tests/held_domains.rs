@@ -514,7 +514,7 @@ async fn navigation_to_an_attachment_downloads_the_exact_bytes() {
         body.clone(),
     )])
     .await;
-    let (mut s, mut rx, id) = page_session();
+    let (mut s, mut rx, _id) = page_session();
     let dir = std::env::temp_dir().join(format!("webfold-e2e-dl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dispatch(

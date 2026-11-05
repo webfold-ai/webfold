@@ -182,9 +182,6 @@ pub struct SideBorder {
 /// `BorderStyle` plus "specified but unsupported" (`double`, `groove`, ... draw as solid).
 pub type BorderStyleSpec = BorderStyle;
 
-/// A keyframe's declarations, as `(property, value)` pairs.
-#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-pub type KeyframeDecls = Vec<(String, String)>;
 
 #[derive(Debug, Clone, Default)]
 pub struct RichStyle {

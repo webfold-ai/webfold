@@ -7,13 +7,11 @@
 //! a `FetchBackend`; non-native target support must be validated separately.
 //! Native task APIs require `native`; string extraction remains available without it.
 
-#![allow(
-    unused_variables,
-    unused_assignments,
-    unused_imports,
-    unreachable_patterns,
-    clippy::all
-)]
+// The proof kernels in proof/extract_algebra_parts include reference functions the runtime does not call (they are what
+// the Lean proofs are about); those, and the other items nothing uses yet, carry `#[expect(dead_code, reason = ...)]`
+// (docs/DISCONNECTED-CODE.md), so a new unconnected item fails the build and a stale marker does too. `unused_imports`,
+// `unused_variables`, `unused_assignments` and `unreachable_patterns` are enforced; `clippy::all` is still allowed.
+#![allow(clippy::all)]
 
 pub mod a11y;
 pub mod acquisition {

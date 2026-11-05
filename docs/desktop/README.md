@@ -36,7 +36,7 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
                      │
           ┌──────────┴──────────┐
           ▼                     ▼
- atspi-perception        uinput-action
+ atspi-perception        atspi-perception::uinput
  (org.a11y.Bus,          (/dev/uinput,
   atspi + zbus)           evdev; bridge
                           implements the
@@ -55,11 +55,32 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
   - `audit.rs` — the bounded audit trail and execution incidents. Pure.
   - `wire.rs` — the burst and verification JSON, parsed the same way on every face. Pure.
   - `tree.rs` / `actuate.rs` — bus reads and accessibility-interface actuation.
-- `crates/uinput-action` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
+- `crates/atspi-perception::uinput` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
   is the one implementation of the HID actuator trait, shared by all three faces.
 - `crates/mcp-server` — the three faces (see above).
-- `crates/atspi-controls` — a mutation-control gate: it breaks each critical
+- `crates/atspi-perception/src/bin/atspi-controls.rs` (feature `controls`) — a mutation-control gate: it breaks each critical
   guard in turn and checks that the live suite turns red.
+
+### Crate map (after the fold)
+
+The desktop lane was 25 crates; the audit that motivated the fold found many tiny ones that only
+make sense together. Where each went (git history follows through `git log --follow`):
+
+| Was | Now |
+| --- | --- |
+| `input-gate` | `computer-takeover::input` |
+| `uinput-action`, `x11-action`, `wayland-action` | `atspi-perception` modules `uinput`, `x11`, `wayland` (features of the same names; `x11` and `wayland` imply `uinput`) |
+| `computer-a11y` | `atspi-perception::private_bus` (feature `private-bus`) |
+| `atspi-controls` | `atspi-perception` binary `atspi-controls` (feature `controls`) |
+| `computer-mobile-core`, `mobile-perception`, `mobile-action`, `mobile-tools`, `computer-adb`, `computer-scrcpy` | `computer-mobile` (modules `perception`, `action`, `tools`, `adb`, `scrcpy`) |
+| `computer-rfb`, `computer-x11` | `computer-display` (the `x11` module is feature `x11`) |
+| `computer-wasm` | `computer-exec::wasm` (feature `wasm`; the gateway enables it) |
+
+Unchanged: `atspi-perception`, `computer-takeover`, `computer-session`, `computer-audit`,
+`computer-gateway`, `computer-oci`, `computer-microvm`, `computer-exec`, `computer-android`,
+`mcp-server`. `computer-android` stays out of `computer-mobile`: it uses `computer-session`, which
+uses the mobile core, so folding it in would be a cycle. Older documents in this directory (for
+example `computers/mobile.md`) and commit messages use the names in the left column.
 
 ## Computers
 
@@ -71,16 +92,16 @@ hash-chained audit log, and a `view` token's input is dropped on the server.
 | crate | role |
 | --- | --- |
 | `computer-takeover` | the arbitration state machine, fencing epochs, audit chain (pure, no unsafe) |
-| `computer-rfb` | server-side RFB 3.8 for noVNC (Raw, ZRLE), bounded parser, no display dependency |
-| `computer-x11` | private Xvfb with a cookie, `GetImage`/XDamage frames, XTEST input |
+| `computer-display` | server-side RFB 3.8 for noVNC (Raw, ZRLE), bounded parser, no display dependency |
+| `computer-display::x11` | private Xvfb with a cookie, `GetImage`/XDamage frames, XTEST input |
 | `computer-session` | backends, hardened workloads (Landlock, `no_new_privs`, rlimits), capability tokens, the `Computer` |
 | `computer-gateway` | the HTTP/WebSocket service (`computer-gateway --config FILE.json`) |
 
-`x11-action` gains an optional `InputGate`, so an `X11Bridge` built with `with_gate` refuses agent
+`atspi-perception::x11` gains an optional `InputGate`, so an `X11Bridge` built with `with_gate` refuses agent
 actions while a human holds the desktop. Without a gate nothing changes.
 
 ```sh
-cargo test -p computer-takeover -p computer-rfb -p computer-x11 -p computer-session -p computer-gateway \
+cargo test -p computer-takeover -p computer-display -p computer-display::x11 -p computer-session -p computer-gateway \
     --features computer-session/x11-action-gate     # needs Xvfb on PATH; no AT-SPI bus, no /dev/uinput
 ```
 

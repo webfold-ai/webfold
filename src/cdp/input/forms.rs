@@ -2,7 +2,6 @@
 //! `<details>` toggling, file choosers and form submission.
 
 use super::*;
-use crate::dom::ChildRef;
 use crate::engine::DownloadAttr;
 
 /// Resolve `href` against `base` the way a browser resolves a link: absolute URLs and
@@ -659,20 +658,6 @@ pub(in crate::cdp) async fn select_option(
     .await
 }
 
-/// Children of `idx` as element indices (used by keyboard navigation of lists).
-#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-pub(super) fn child_elements(doc: &Document, idx: usize) -> Vec<usize> {
-    doc.elements.get(idx).map_or_else(Vec::new, |e| {
-        e.node
-            .children
-            .iter()
-            .filter_map(|c| match c {
-                ChildRef::Element(i) => Some(*i),
-                ChildRef::Text(_) => None,
-            })
-            .collect()
-    })
-}
 
 #[cfg(test)]
 mod tests {

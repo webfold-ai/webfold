@@ -25,15 +25,15 @@ use anyhow::{Context, Result};
 use atspi_perception::agent::ActRequest;
 #[cfg(test)]
 use atspi_perception::agent::{Action, ActionKind};
+use atspi_perception::uinput::UinputBridge;
+use atspi_perception::wayland::WaylandBridge;
+use atspi_perception::x11::X11Bridge;
 use atspi_perception::{
     burst_requests_from_json, ActError, ActErrorCode, DesktopSession, UinputActuator,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
-use uinput_action::UinputBridge;
-use wayland_action::WaylandBridge;
-use x11_action::X11Bridge;
 
 #[derive(Debug, Deserialize)]
 struct Request {

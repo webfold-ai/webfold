@@ -41,7 +41,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
+use crate::fetch::{FetchBackend, FetchOptions};
+#[cfg(test)]
+use crate::fetch::FetchResponse;
 use crate::warc::{WarcMeta, WarcRecord, WarcRequest, WarcWriter};
 
 // ── Feed / sitemap discovery ──────────────────────────────────────────────
@@ -505,7 +507,7 @@ pub async fn crawl(
         let html = String::from_utf8_lossy(&resp.body);
         let blocks = crate::to_blocks(&html, &url);
         let host = host_of(&url);
-        let is_certifier = !host_templates.contains_key(&host);
+        let _is_certifier = !host_templates.contains_key(&host);
         let (md, _) = {
             match host_templates.get_mut(&host) {
                 Some(tmpl) => {

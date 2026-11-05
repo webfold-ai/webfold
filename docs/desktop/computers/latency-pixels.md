@@ -16,7 +16,7 @@ the numbers are real runs on a shared 4 vCPU sandbox VM that other builds were u
   pixel. The viewer keeps one incremental request outstanding at all times, as noVNC does.
 * The gap between samples is varied (xorshift, identical every run): 40 to 90 ms for "a person
   typing", 0 to 4 ms for "faster than the frame cap".
-* Hop times come from timestamps left by `computer_rfb::trace::mark` in the gateway, the RFB server
+* Hop times come from timestamps left by `computer_display::trace::mark` in the gateway, the RFB server
   and the test client. The marks exist only with the `hop-trace` cargo feature (enabled for the
   gateway's tests; production builds compile them to nothing). Early hops take the first mark after
   the previous one, late hops the last mark before the pixels became visible; offsets are clamped to
@@ -49,12 +49,12 @@ Before (release, a person typing, hop medians in ms): damage read 19.5 (the poll
 
 | change | where | effect |
 |---|---|---|
-| The RFB task waits on the X connection's socket (`FrameSource::wake_fd`, a duplicate descriptor registered with the runtime) instead of polling; damage is read inline when it fires | `computer-rfb/src/server.rs`, `computer-x11/src/{connect,frames}.rs` | removes the 0 to 33 ms polling wait and the idle polling (idle viewer CPU about 10 → under 3 ms/s) |
-| The frame cap is a token bucket: `max_fps` sustained, `burst` (default 3) updates back to back after a quiet moment | `computer-rfb/src/pace.rs` | an isolated change is never delayed by the previous update's interval; sustained rate still bounded by `max_fps` (tested) |
+| The RFB task waits on the X connection's socket (`FrameSource::wake_fd`, a duplicate descriptor registered with the runtime) instead of polling; damage is read inline when it fires | `computer-display/src/server.rs`, `computer-display::x11/src/{connect,frames}.rs` | removes the 0 to 33 ms polling wait and the idle polling (idle viewer CPU about 10 → under 3 ms/s) |
+| The frame cap is a token bucket: `max_fps` sustained, `burst` (default 3) updates back to back after a quiet moment | `computer-display/src/pace.rs` | an isolated change is never delayed by the previous update's interval; sustained rate still bounded by `max_fps` (tested) |
 | Damage, capture, diff and encode are one blocking step on a worker thread; the connection task keeps reading and applying input and writing the previous message (split read and write halves) | `server.rs` | input is applied while a large update is built or stuck in a slow write (tested with a client that does not read) |
 | Damage kept as up to 16 disjoint rectangles (not one bounding box); all `GetImage`/`ShmGetImage` requests sent before the first reply is read | `region.rs`, `frames.rs` | a cursor and a clock in opposite corners no longer capture the screen between them |
-| MIT-SHM capture through a `memfd` passed with `ShmAttachFd` (`ShmPolicy::{Auto, Off, Required}`, `X11Frames::capture_mode()`), `pread` out of the segment, plain `GetImage` as the fallback | `computer-x11/src/frames.rs` | capture cost, release: 16x16 12 → 9 µs, 300x200 72 → 35 µs, 640x480 567 → 283 µs (median per call) |
-| Tile diff compares eight bytes at a time ignoring the pad byte, stops at a tile's first differing row, copies changed rows with plain copies | `computer-rfb/src/diff.rs` | diff hop 0.20 → 0.12 ms for the repaint |
+| MIT-SHM capture through a `memfd` passed with `ShmAttachFd` (`ShmPolicy::{Auto, Off, Required}`, `X11Frames::capture_mode()`), `pread` out of the segment, plain `GetImage` as the fallback | `computer-display::x11/src/frames.rs` | capture cost, release: 16x16 12 → 9 µs, 300x200 72 → 35 µs, 640x480 567 → 283 µs (median per call) |
+| Tile diff compares eight bytes at a time ignoring the pad byte, stops at a tile's first differing row, copies changed rows with plain copies | `computer-display/src/diff.rs` | diff hop 0.20 → 0.12 ms for the repaint |
 | ZRLE tiles encoded without allocating, one pass for the palette and one for run sizes, straight out of the capture buffer (no per-rectangle copy); output byte-identical to the original encoder (kept as a test oracle) | `zrle.rs`, `zrle_reference.rs` | encode hop 0.49 → 0.12 ms for the repaint |
 | Adaptive encoding: once large writes show the link to be fast (≥ 100 MB/s, from how long the writes took), rectangles of at least 16 K pixels whose neighbouring pixels almost never match (noise, photos, video) go Raw instead of ZRLE; compressible content and slow links stay ZRLE | `server.rs` (`Link`, `looks_incompressible`) | ZRLE of noise: 17.2 → 4.9 ms CPU per frame |
 | Bridge reads up to 128 KiB per pass (was 32 KiB) | `computer-gateway/src/stream.rs` | fewer WebSocket messages for large updates |
@@ -127,7 +127,7 @@ production, kept for comparison with the earlier builder's table): human key med
 
 ## Guards (what fails if this regresses)
 
-* `computer-rfb/tests/serve.rs`: an isolated change is not delayed by the frame interval; the burst is
+* `computer-display/tests/serve.rs`: an isolated change is not delayed by the frame interval; the burst is
   bounded and the cap then applies; a source with a wake descriptor is not polled and is woken at once
   (`a_source_with_a_wake_fd_is_woken_not_polled`); input is applied while an update is stuck being
   written; noise goes Raw only on a fast link; the sustained cap (`frame_rate_is_capped`). These do

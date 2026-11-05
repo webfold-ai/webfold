@@ -1093,14 +1093,6 @@ pub mod streaming {
         origin_of(url)
     }
 
-    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-    fn same_origin(origin: &str, url: &str) -> bool {
-        if url.starts_with("http://") || url.starts_with("https://") {
-            origin_of(url) == origin
-        } else {
-            true
-        }
-    }
 
     fn normalize_url(base: &str, url: &str) -> String {
         if url.starts_with("http://") || url.starts_with("https://") {
@@ -1427,10 +1419,6 @@ pub mod streaming {
                 v
             }
 
-            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
-            fn total_requests(&self) -> usize {
-                self.hits.lock().unwrap().served.values().sum()
-            }
 
             fn body_len(&self, path: &str) -> u64 {
                 self.hits.lock().unwrap().routes[path].body.len() as u64
@@ -2262,10 +2250,6 @@ pub mod streaming {
                 self.max_concurrent.load(Ordering::SeqCst)
             }
 
-            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
-            fn observed_concurrent(&self) -> usize {
-                self.current.load(Ordering::SeqCst)
-            }
         }
 
         impl Drop for OriginFixture {

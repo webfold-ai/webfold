@@ -15,11 +15,11 @@
 
 mod support;
 
+use computer_display::{FrameSource, Rect};
 use computer_microvm::host::{
     FirecrackerDriver, GuestImage, JailConfig, JailMode, MicroVmBackend, MicroVmConfig,
 };
 use computer_microvm::proto::Caps;
-use computer_rfb::{FrameSource, Rect};
 use computer_session::{ComputerManager, ManagerLimits};
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -10,7 +10,7 @@ use crate::warc::*;
 #[cfg(test)]
 mod tests_reader {
     use super::*;
-    use crate::warc::*;
+
 
     fn synth_record(version_line: &[u8], body: &[u8]) -> Vec<u8> {
         let mut s = Vec::new();
@@ -164,7 +164,7 @@ use super::find_subsequence_simd;
 #[cfg(test)]
 mod tests_simd_integration {
     use super::*;
-    use crate::warc::*;
+
 
     #[test]
     fn simd_finds_subsequence_on_simple_cases() {

@@ -3,7 +3,7 @@
 //! resolution reaches the X resources and the environment of workloads started afterwards, and a
 //! cgroup-less host says so instead of pretending.
 
-use computer_rfb::FrameSource;
+use computer_display::FrameSource;
 use computer_session::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -153,7 +153,7 @@ fn the_resolution_reaches_the_x_resources_and_new_workloads_but_not_running_ones
     let rm = String::from_utf8(p.value).unwrap();
     assert!(rm.contains("Xft.dpi:\t192"), "{rm:?}");
     // Whole millimetres: within a couple of dpi.
-    let got = computer_x11::dpi_for(640, u32::from(screen.width_in_millimeters));
+    let got = computer_display::x11::dpi_for(640, u32::from(screen.width_in_millimeters));
     assert!(got.abs_diff(192) <= 2, "{got} dpi");
     // A workload started now gets the scale; the one that ran before keeps what it had.
     let after = dump(&c, "after");

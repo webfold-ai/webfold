@@ -1,13 +1,12 @@
 //! Host objects (part 2): the methods of `document`, `window`, elements and class lists.
 
 use super::eval::*;
-use super::host::{arg, rect_v};
+use super::host::arg;
 use super::value::*;
 use crate::dom::Document;
 use crate::layout::ElementRect;
 use crate::webmcp::ImperativeTool;
 use serde_json::{json, Value as Json};
-use std::rc::Rc;
 
 impl Interp<'_> {
     // ───────────────────────────── methods ─────────────────────────────

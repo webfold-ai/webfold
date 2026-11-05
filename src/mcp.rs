@@ -2107,13 +2107,6 @@ fn urlencode_query(q: &str) -> String {
     out
 }
 
-#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-fn origin_of(url: &str) -> String {
-    let scheme_end = url.find("://").map(|i| i + 3).unwrap_or(0);
-    let rest = &url[scheme_end..];
-    let host_end = rest.find('/').unwrap_or(rest.len());
-    format!("{}{}", &url[..scheme_end], &rest[..host_end])
-}
 
 #[cfg(feature = "native")]
 /// Converts one [`crate::jobs::CheckResult`] into this module's `JsonValue` shape, for the

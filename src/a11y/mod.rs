@@ -34,7 +34,9 @@
 
 use crate::css::Stylesheet;
 use crate::dom::Document;
-use crate::layout::{self, Color, ElementRect};
+use crate::layout::{Color, ElementRect};
+#[cfg(test)]
+use crate::layout;
 use std::collections::HashMap;
 
 mod accname;

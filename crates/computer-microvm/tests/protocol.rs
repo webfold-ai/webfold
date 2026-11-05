@@ -4,11 +4,11 @@
 
 mod support;
 
+use computer_display::Rect;
 use computer_microvm::guest::config::CONFIG_VERSION;
 use computer_microvm::guest::{Agent, AgentOptions, ExitMode, GuestConfig};
 use computer_microvm::proto::*;
 use computer_microvm::stream::UnixListenerAdapter;
-use computer_rfb::Rect;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;

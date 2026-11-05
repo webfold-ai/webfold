@@ -70,7 +70,7 @@ fn a_claimed_container_is_fresh_for_its_tenant_and_a_touched_one_is_never_handed
     // which is exactly what the claim check relies on to refuse a touched pool member.
     let c2 = mgr.create(&tenant(), &spec(), None).unwrap();
     let addr = c2.x11_addr().unwrap();
-    computer_x11::assert_pristine(&addr).expect("freshly claimed is pristine");
+    computer_display::x11::assert_pristine(&addr).expect("freshly claimed is pristine");
     let (conn, screen) = addr.connect().unwrap();
     let root = conn.setup().roots[screen].root;
     let w = conn.generate_id().unwrap();
@@ -89,7 +89,7 @@ fn a_claimed_container_is_fresh_for_its_tenant_and_a_touched_one_is_never_handed
     )
     .unwrap();
     conn.get_input_focus().unwrap().reply().unwrap();
-    assert!(computer_x11::assert_pristine(&addr).is_err());
+    assert!(computer_display::x11::assert_pristine(&addr).is_err());
 
     // Tear down: nothing of any Computer or member survives.
     mgr.close_all("test_over");

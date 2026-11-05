@@ -26,7 +26,7 @@ async fn one(f: &Fixture) -> Run {
     let (mut c, _close) = rfb_client(ws_ok(f, &id, &view).await).await;
     c.set_encodings(&[16, 0, -223]).await.unwrap();
     let (w, h) = (c.width, c.height);
-    c.request(false, computer_rfb::Rect::full(w, h))
+    c.request(false, computer_display::Rect::full(w, h))
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(15), c.read_update())

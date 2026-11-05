@@ -203,20 +203,6 @@ impl Pixel {
         Some(Pixel(b, g, r, a))
     }
 
-    /// Alpha-blend `src` over this pixel. `a` is 0–255.
-    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-    fn over(self, src: Pixel) -> Self {
-        let src_a = src.0 as f32 / 255.0;
-        let inv = 1.0 - src_a;
-        let (src_b, src_g, src_r, src_a_val) = (src.0, src.1, src.2, src.3);
-        let (self_b, self_g, self_r, _) = (self.0, self.1, self.2, self.3);
-        Pixel(
-            (src_b as f32 * src_a + self_b as f32 * inv).round() as u8,
-            (src_g as f32 * src_a + self_g as f32 * inv).round() as u8,
-            (src_r as f32 * src_a + self_r as f32 * inv).round() as u8,
-            src_a_val,
-        )
-    }
 }
 
 /// BGRA pixel with position and scale used during rendering.
@@ -231,16 +217,6 @@ struct PixelAt {
     color: Pixel,
 }
 
-/// Check whether a specific pixel of a glyph is set.
-#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-fn pixel_for(ch: char, col: u8, row: u8) -> bool {
-    GLYPH_DATA
-        .iter()
-        .find(|(c, _)| *c == ch)
-        .map_or(false, |&(_, glyph)| {
-            (row as usize) < glyph.len() && glyph_bit(glyph[row as usize], col, row)
-        })
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rendering core

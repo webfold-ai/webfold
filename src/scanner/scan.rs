@@ -736,13 +736,7 @@ pub fn scan_repo(root: &Path, packs: &[Pack]) -> anyhow::Result<ScanResult> {
                     partial = true;
                 }
             }
-            Cat::Manifest
-            | Cat::Workflow
-            | Cat::Compose
-            | Cat::Dockerfile
-            | Cat::EnvExample
-            | Cat::Catalog
-            | Cat::Other => {}
+            Cat::Catalog | Cat::Other => {}
         }
     }
 

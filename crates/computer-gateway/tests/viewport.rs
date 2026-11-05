@@ -3,8 +3,8 @@
 
 mod support;
 
-use computer_rfb::client::RfbClient;
-use computer_rfb::{
+use computer_display::client::RfbClient;
+use computer_display::{
     PointerKind, Rect, Rotation, TouchEvent, TouchPhase, ViewSpec, ViewTransform, ENC_EXT,
 };
 use computer_session::Computer;
@@ -99,7 +99,7 @@ fn paint(c: &Computer, r: Rect, rgb: u32) {
 }
 
 fn real_screen(c: &Computer) -> (u16, u16, Vec<u8>) {
-    use computer_rfb::FrameSource;
+    use computer_display::FrameSource;
     let mut fs = c.frame_source().unwrap();
     let (w, h) = fs.size().unwrap();
     let px = fs.grab(Rect::full(w, h)).unwrap();

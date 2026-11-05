@@ -23,10 +23,10 @@
 mod support;
 
 use computer_audit::{FileKeyProvider, DEFAULT_KEY_NAME};
+use computer_display::Rect;
 use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::{AuditConfig, TamperPolicy};
 use computer_oci::*;
-use computer_rfb::Rect;
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerManager, ComputerSpec, CreateTimings,
     Instance, LocalConfig, LocalXvfbBackend, ManagerLimits,

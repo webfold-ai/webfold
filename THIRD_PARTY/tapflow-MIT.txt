@@ -18,7 +18,7 @@ Files in this repository that contain lifted or ported material, and what was ta
   crates/mobile-perception/scripts/build-uidump.sh
       Adapted from packages/android-agent/scripts/build-uidump.sh.
 
-  crates/computer-mobile-core/src/keys.rs
+  crates/computer-mobile/src/keys.rs
       The navigation-button table (BUTTON_KEY_MAP in packages/android-agent/src/AndroidTouchHelper.ts).
 
   crates/computer-scrcpy/src/control.rs

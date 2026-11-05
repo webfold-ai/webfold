@@ -49,7 +49,6 @@ use crate::site_evidence::{
 };
 use crate::stealth::{challenge::classify_response, BlockClassification};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
 
 /// Detected vendor on the target. Drives the no-extension rule
 /// (kernel: 0% with extension active vs 93% disabled on reCAPTCHA v3
@@ -663,6 +662,7 @@ impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
     }
 }
 
+
 #[cfg(feature = "native")]
 fn user_agent_for(c: &Candidate) -> String {
     // Chrome 145 baseline; the profile_index is the trailing
@@ -806,7 +806,7 @@ impl CandidateProxyExt for Candidate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::site_evidence::EvidenceSummary;
+
 
     #[test]
     fn candidate_set_is_bounded_and_finite() {
@@ -1497,7 +1497,7 @@ mod tests {
             // and verify the evidence rollup records success:false
             // with the challenge detail.
             let mut reg = Registry::new(SiteEvidence::new());
-            let req = ResolveRequest {
+            let _req = ResolveRequest {
                 url: url.clone(),
                 intent: IntentKind::Page,
                 allowed_proxy_countries: vec![],

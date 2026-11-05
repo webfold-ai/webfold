@@ -9,7 +9,7 @@
 //!   and maps its pointer and touch input back to the real screen, so one phone-sized viewer and
 //!   one full-size viewer of the same Computer do not affect each other.
 //! * It can change its view later with the in-band `ViewRequest` message of the RFB extension
-//!   (`computer_rfb::ext`), if `viewport.allow_view_requests` is on.
+//!   (`computer_display::ext`), if `viewport.allow_view_requests` is on.
 //! * An operator can read every viewer (`GET …/viewers`) and push a view to one
 //!   (`PATCH …/viewers/{id}`, `{"view": {...}}` or `{"view": null}` to give it the default again).
 //!   A viewer that has a view of its own keeps it when the default changes.
@@ -22,7 +22,7 @@ use crate::settings::{authenticate, json_body, respond, Ledger};
 use axum::extract::{Extension, Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use computer_rfb::{DesktopControl, Rect, ResizeDenied, Rotation, ViewSpec};
+use computer_display::{DesktopControl, Rect, ResizeDenied, Rotation, ViewSpec};
 use computer_session::{
     ApplyError, Computer, Field, Scope, SettingsCode, SettingsPatch, Val, Verified,
 };

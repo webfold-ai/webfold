@@ -567,15 +567,6 @@ impl Interp<'_> {
 
     // ───────────────────────────── listeners and events ─────────────────────────────
 
-    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-    pub(super) fn target_of(v: &V) -> Option<Tgt> {
-        match v.host_kind()? {
-            Host::Window => Some(Tgt::Window),
-            Host::Document => Some(Tgt::Document),
-            Host::Element(i) => Some(Tgt::Element(i)),
-            _ => None,
-        }
-    }
 
     fn target_value(t: &Tgt) -> V {
         match t {

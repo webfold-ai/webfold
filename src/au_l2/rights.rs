@@ -268,7 +268,7 @@ pub fn seed_licence_to_license(lic: SeedLicence) -> License {
 /// The set of unique (kind, portal, canonical_id) tuples the
 /// library can resolve against. Returned for tests and the
 /// operator UI. Today this is the five priming tuples above.
-pub fn primed_set(gate: &RefuseUnknownInstitution) -> BTreeSet<(String, String, String)> {
+pub fn primed_set(_gate: &RefuseUnknownInstitution) -> BTreeSet<(String, String, String)> {
     // The inner `RefuseUnknown` does not expose its set publicly; we
     // re-derive from the PRIMING constant. This is the simplest
     // path that survives the trait refactor; a future change can

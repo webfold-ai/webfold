@@ -73,9 +73,6 @@ use crate::fetch::{FetchOptions, FetchResponse};
 
 /// Version line of the HTTP-block shape.
 pub const VERSION_HTTP_BLOCK: &str = "WARC/1.1";
-/// Version line of the legacy body-only shape.
-#[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-pub const VERSION_BODY_ONLY: &str = "WARC/1.0";
 /// WARC `Content-Type` of a stored HTTP response.
 pub const RESPONSE_CONTENT_TYPE: &str = "application/http; msgtype=response";
 /// WARC `Content-Type` of a stored HTTP request.

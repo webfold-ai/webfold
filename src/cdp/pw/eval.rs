@@ -1368,7 +1368,7 @@ impl<'a> Interp<'a> {
             }
             "instanceof" => V::Bool(self.instance_of(a, b)),
             "in" => {
-                let key = self.to_str(a)?;
+                let _key = self.to_str(a)?;
                 let key = self.to_prop_key(a)?;
                 if let V::Obj(o) = b {
                     let proxy = match &*o.kind.borrow() {

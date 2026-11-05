@@ -697,7 +697,6 @@ impl Interp<'_> {
             "firstChild" | "lastChild" => V::Null,
             "childNodes" => V::array(vec![]),
             "length" => V::Num(value.encode_utf16().count() as f64),
-            "nodeValue" | "textContent" | "data" => V::str(&value),
             _ => match self.get_expando(&super::world::Tgt::Element(usize::MAX - t), key) {
                 Some(v) => v,
                 None => method_or_undefined(this, key, TEXT_METHODS),

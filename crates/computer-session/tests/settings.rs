@@ -6,12 +6,12 @@
 )]
 //! Changing the settings of a Computer: scope, monotone hardening, order of effects, rollback, audit.
 
-use computer_rfb::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
+use computer_display::x11::DisplayAddr;
+use computer_display::{Damage, FrameSource, InputSink, Rect, SinkError, SourceError};
 use computer_session::*;
 use computer_takeover::{
     verify_chain, AnchorSummary, AuditHook, Event, Flush, HookError, Op, Outcome, State, Takeover,
 };
-use computer_x11::DisplayAddr;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

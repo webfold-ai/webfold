@@ -70,7 +70,8 @@ fn close_leaves_no_process_directory_socket_descriptor_or_thread_behind() {
         let vmm = st.pids[0];
         assert!(!gone(vmm));
         let mut f = c.frame_source().unwrap();
-        let _ = computer_rfb::FrameSource::grab(&mut f, computer_rfb::Rect::full(64, 64)).unwrap();
+        let _ = computer_display::FrameSource::grab(&mut f, computer_display::Rect::full(64, 64))
+            .unwrap();
         drop(f);
         c.close("test");
         wait_for("the VMM to be reaped", || gone(vmm));
@@ -345,7 +346,10 @@ fn many_computers_at_once_do_not_interfere_and_all_clean_up() {
                     .create(&tenant(), &spec(), Some(&sh("sleep 300")))
                     .unwrap();
                 let mut f = c.frame_source().unwrap();
-                assert_eq!(computer_rfb::FrameSource::size(&mut f).unwrap(), (640, 480));
+                assert_eq!(
+                    computer_display::FrameSource::size(&mut f).unwrap(),
+                    (640, 480)
+                );
                 c
             })
         })

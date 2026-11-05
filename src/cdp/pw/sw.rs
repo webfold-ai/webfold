@@ -287,11 +287,6 @@ impl Interp<'_> {
         }))
     }
 
-    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-    fn sw_fail<T>(&mut self, msg: &str) -> R<T> {
-        let e = self.make_error("TypeError", msg);
-        Err(Ctl::Throw(e))
-    }
 
     /// Fetch the worker script, run it, and take it through `install` and `activate`.
     fn sw_register(&mut self, script: &str, scope: Option<String>) -> R {

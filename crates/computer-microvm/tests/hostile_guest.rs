@@ -1,11 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The host's side of the link against a guest that lies, stalls, floods and truncates.
 
+use computer_display::{Damage, FrameSource, InputSink, Rect};
 use computer_microvm::host::link::{Connector, GuestLink};
 use computer_microvm::host::LinkError;
 use computer_microvm::proto::*;
 use computer_microvm::stream::Duplex;
-use computer_rfb::{Damage, FrameSource, InputSink, Rect};
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
@@ -469,7 +469,7 @@ fn input_goes_out_without_waiting_and_a_dead_guest_is_a_fatal_sink_error() {
     let t = Instant::now();
     let mut failed = false;
     for _ in 0..10_000 {
-        if matches!(i.key(true, 1), Err(computer_rfb::SinkError::Fatal(_))) {
+        if matches!(i.key(true, 1), Err(computer_display::SinkError::Fatal(_))) {
             failed = true;
             break;
         }

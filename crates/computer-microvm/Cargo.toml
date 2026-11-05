@@ -11,15 +11,14 @@ rust-version.workspace = true
 [features]
 default = ["host"]
 # The host side: MicroVmBackend, the VMM drivers, the jailer plan. Off for the guest agent build
-# (`--no-default-features`), which then depends only on computer-x11 / computer-rfb.
+# (`--no-default-features`), which then depends only on computer-display (with its `x11` feature).
 host = ["dep:computer-session"]
 # A faithful fake VMM (Firecracker and cloud-hypervisor API servers with strict validation) and the
 # `fake-vmm` binary. Never built into a production backend.
 test-support = ["host", "dep:x11rb"]
 
 [dependencies]
-computer-rfb = { path = "../computer-rfb" }
-computer-x11 = { path = "../computer-x11" }
+computer-display = { workspace = true, features = ["x11"] }
 computer-session = { path = "../computer-session", optional = true }
 sha2 = "0.10"
 subtle = "2"

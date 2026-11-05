@@ -47,8 +47,11 @@
 
 use std::time::Duration;
 
+#[cfg(test)]
+use hashtrinity::codec::syntax::render_surface;
+
 use hashtrinity::codec::syntax::{
-    parse_surface, render_surface, Atom, Surface, SyntaxError, SyntaxTerm as Json,
+    parse_surface, Atom, Surface, SyntaxError, SyntaxTerm as Json,
 };
 use hashtrinity::Table;
 

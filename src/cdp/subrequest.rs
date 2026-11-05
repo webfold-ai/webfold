@@ -321,7 +321,7 @@ async fn run(
     let mut method = req.method.to_ascii_uppercase();
     let mut body = req.body.clone();
     let mut redirected = false;
-    let mut sent: Vec<(String, String)> = Vec::new();
+    let mut sent: Vec<(String, String)>;
     for _ in 0..21 {
         let mut hm = HeaderMap::new();
         let mut shown: Vec<(String, String)> = Vec::new();

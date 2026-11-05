@@ -520,7 +520,7 @@ impl Document {
             out.push('"');
         }
         out.push('>');
-        if is_void_tag(&el.tag_name) {
+        if is_void_tag(el.tag_name.as_bytes()) {
             return;
         }
         self.write_children(el, is_raw_text_tag(&el.tag_name), out);
@@ -530,24 +530,14 @@ impl Document {
     }
 }
 
-fn is_void_tag(tag: &str) -> bool {
-    matches!(
-        tag.to_ascii_lowercase().as_str(),
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
+/// HTML void elements: no closing tag, no children. ASCII-case-insensitive; the one table the DOM,
+/// the scanner, the document-order walker and the headless tree builder all share.
+pub(crate) fn is_void_tag(tag: &[u8]) -> bool {
+    const VOID: [&[u8]; 14] = [
+        b"area", b"base", b"br", b"col", b"embed", b"hr", b"img", b"input", b"link", b"meta",
+        b"param", b"source", b"track", b"wbr",
+    ];
+    VOID.iter().any(|v| tag.eq_ignore_ascii_case(v))
 }
 
 fn is_raw_text_tag(tag: &str) -> bool {

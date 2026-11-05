@@ -4,7 +4,7 @@
 
 mod support;
 
-use computer_rfb::{FrameSource, Rect};
+use computer_display::{FrameSource, Rect};
 use computer_session::ComputerId;
 use support::*;
 
