@@ -141,6 +141,9 @@ impl GeoTarget {
 pub fn resolve(target: &GeoTarget, provider: &Provider) -> Option<String> {
     match (target, provider) {
         (GeoTarget::Static(url), _) => Some(url.clone()),
+        // the country and ZIP are spliced into the proxy URL's username and query: anything that is not a plain code could
+        // add userinfo, a host or a fragment and send the request (and the credentials) somewhere else, so it is refused
+        (target, _) if !geo_codes_are_plain(target) => None,
         (_target, Provider::None) => None,
         (target, provider) => Some(build_url(target, provider)),
     }
@@ -189,6 +192,18 @@ fn build_url(target: &GeoTarget, provider: &Provider) -> String {
         format!("http://{auth}@{host}:{port}")
     } else {
         format!("http://{auth}@{host}:{port}?{query}")
+    }
+}
+
+/// A country is 2 or 3 ASCII letters; a ZIP or postal code is 1 to 16 ASCII letters, digits, spaces or hyphens. Checked as given,
+/// not trimmed: the URL builders use the value as given.
+fn geo_codes_are_plain(target: &GeoTarget) -> bool {
+    let country = |c: &str| matches!(c.len(), 2 | 3) && c.bytes().all(|b| b.is_ascii_alphabetic());
+    let zip = |z: &str| (1..=16).contains(&z.len()) && z.bytes().all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'-');
+    match target {
+        GeoTarget::Static(_) => true,
+        GeoTarget::Country(c) => country(c),
+        GeoTarget::Zip { country: c, zip: z } => country(c) && zip(z),
     }
 }
 
@@ -351,6 +366,20 @@ mod tests {
         )
         .unwrap();
         assert!(z.contains("user-country-us-zip-10001:"), "{z}");
+    }
+
+    #[test]
+    fn a_country_or_zip_that_is_not_a_plain_code_is_refused() {
+        for bad in ["us@evil.example:80#", "u:s", "us/", "u", "usaa", "", "us\n", "u s"] {
+            assert_eq!(resolve(&GeoTarget::Country(bad.into()), &brd()), None, "country {bad:?}");
+        }
+        for bad in ["1@evil.example:80#", "10001?x=1", "", "1".repeat(17).as_str(), "10001/..", "a:b"] {
+            let t = GeoTarget::Zip { country: "US".into(), zip: bad.into() };
+            assert_eq!(resolve(&t, &brd()), None, "zip {bad:?}");
+        }
+        assert_eq!(resolve(&GeoTarget::Zip { country: "US".into(), zip: "10001".into() }, &brd()).is_some(), true);
+        assert_eq!(resolve(&GeoTarget::Zip { country: "gb".into(), zip: "SW1A 1AA".into() }, &brd()).is_some(), true);
+        assert_eq!(resolve(&GeoTarget::Zip { country: "ca".into(), zip: "K1A-0B1".into() }, &brd()).is_some(), true);
     }
 
     #[test]
