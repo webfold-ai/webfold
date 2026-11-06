@@ -1,0 +1,7 @@
+{"wireMagic": "pb3", "events": [
+  {"tStartMs": 0, "dDurationMs": 1200, "segs": [{"utf8": "Synthetic "}, {"utf8": "json3 &amp; line"}]},
+  {"tStartMs": 1200, "dDurationMs": 900, "segs": [{"utf8": "\n"}]},
+  {"tStartMs": 2100, "dDurationMs": 1000, "segs": [{"utf8": "[Music]"}]},
+  {"tStartMs": 3100, "dDurationMs": 800},
+  {"tStartMs": 3900, "dDurationMs": 1000, "segs": [{"utf8": "Café &#8212; dash"}]}
+]}
