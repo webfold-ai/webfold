@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: three entries; the first two must be skipped, the third kept. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+  <opensearch:totalResults>3</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <opensearch:itemsPerPage>3</opensearch:itemsPerPage>
+  <entry>
+    <title>Entry without an id</title>
+    <summary>Invented text.</summary>
+    <author><name>Nobody Here</name></author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/not-an-id</id>
+    <title>Entry with a bogus id</title>
+    <summary>Invented text.</summary>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.00003v1</id>
+    <published>2026-11-04T09:00:00Z</published>
+    <summary>Entry with no title element.</summary>
+    <author><name>Kept Author</name></author>
+  </entry>
+</feed>
