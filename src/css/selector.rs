@@ -12,7 +12,7 @@
 //!     :only-child :first-of-type :last-of-type :only-of-type :nth-child() :nth-last-child()
 //!     :nth-of-type() :nth-last-of-type() :empty :root :not() :is() :where()`.
 //!
-//! Not supported: pseudo-elements (`::before`), `:has()`, `:nth-child(... of S)`, namespaces,
+//! Also `:has()` (relative selectors). Not supported: pseudo-elements (`::before`), `:nth-child(... of S)`, namespaces,
 //! `&` nesting. State pseudo-classes (`:hover`, `:focus`, ...) never match unless the caller
 //! supplies a [`MatchState`] that forces them; `:checked`/`:disabled`/`:required` also match
 //! from the element's own attributes.

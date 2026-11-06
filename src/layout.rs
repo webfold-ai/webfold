@@ -128,7 +128,7 @@ pub use rich::{
     Position, RichStyle, ShadowSpec, TextTransform, WhiteSpace,
 };
 pub use style::{
-    parse_color, parse_color_rgba, parse_style, resolve_style, BoxStyle, Edge, LenCtx,
+    parse_color, parse_color_rgba, parse_style, resolve_style, with_focus, BoxStyle, Edge, LenCtx,
 };
 pub use text::{AnimationMode, ImageSizer, Inh, NoImageSizes, RichEnv, RunInfo, TextMeasure};
 
@@ -271,6 +271,7 @@ pub fn layout_with(doc: &Document, opts: &LayoutOptions<'_>) -> Layout {
         let z = cx.z_stack.pop().unwrap_or_default();
         cx.splice_z(z, None);
     }
+    paint_focus_outline(&mut cx, opts.viewport_w);
     let mut rects: Vec<ElementRect> = cx.geo.into_values().collect();
     rects.sort_by_key(|r| r.el_idx);
     let (tr, tb) = cx.ext_stack.pop().unwrap_or((0, 0));
@@ -282,6 +283,63 @@ pub fn layout_with(doc: &Document, opts: &LayoutOptions<'_>) -> Layout {
         extent: ext,
         root_height,
         canvas_bg,
+    }
+}
+
+/// The outline to draw around the border box `(x, y, w, h)` of an element: the page's own `outline`, else, for the focused
+/// element, the user-agent ring (Chrome draws a dark 2px one on a focused element the page left unstyled). An outline sits
+/// outside the border edge and takes no space.
+pub(crate) fn outline_op(
+    rich: &RichStyle,
+    style: &BoxStyle,
+    own: &Inh,
+    focused: bool,
+    (x, y, w, h): (i64, i64, i64, i64),
+) -> Option<PaintOp> {
+    let (width, color, offset) = match rich.outline {
+        Some(o) => (o.width, o.color, o.offset),
+        None if focused => (2, Some((Color(16, 16, 16), 255)), 0),
+        None => return None,
+    };
+    if width <= 0 {
+        return None;
+    }
+    let ink = match color {
+        Some((c, 255)) => Ink::Custom(c),
+        Some((c, a)) => Ink::Rgba(c, a),
+        None => own.ink(),
+    };
+    let grow = width + offset;
+    let radius = box_radius(style, rich, w, h);
+    Some(PaintOp::Border {
+        x: x - grow,
+        y: y - grow,
+        w: w + 2 * grow,
+        h: h + 2 * grow,
+        radius: if radius > 0 { radius + grow } else { 0 },
+        widths: [width; 4],
+        colors: [ink; 4],
+        styles: [BorderStyle::Solid; 4],
+    })
+}
+
+/// The focused element's ring, for the kinds of box that do not paint their own outline (inline elements). Added once the
+/// layout is done, around the element's final rectangle (for an inline element, the union of its fragments).
+fn paint_focus_outline(cx: &mut Cx, viewport_w: i64) {
+    if cx.rich.is_none() {
+        return;
+    }
+    let Some(f) = style::focused_element() else { return };
+    if cx.outlined.contains(&f) {
+        return;
+    }
+    let Some(rect) = cx.geo.get(&f).copied() else { return };
+    let res = cx.resolve(f, viewport_w, &Inh::default());
+    if res.own.hidden {
+        return;
+    }
+    if let Some(op) = outline_op(&res.rich, &res.style, &res.own, true, (rect.x, rect.y, rect.w, rect.h)) {
+        cx.ops.push(op);
     }
 }
 
@@ -548,6 +606,8 @@ struct Cx<'a> {
     rich: Option<&'a RichEnv<'a>>,
     ops: Vec<PaintOp>,
     geo: HashMap<usize, ElementRect>,
+    /// Elements whose outline (or focus ring) a box painter has already drawn.
+    outlined: std::collections::HashSet<usize>,
     cache: HashMap<(usize, i64), Rc<Resolved>>,
     keyframes: HashMap<String, (Vec<(String, String)>, Vec<(String, String)>)>,
     frames: Vec<Frame>,
@@ -1145,6 +1205,10 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
                     colors: [borders[0].2, borders[1].2, borders[2].2, borders[3].2],
                     styles: [borders[0].1, borders[1].1, borders[2].1, borders[3].1],
                 });
+            }
+            if let Some(op) = outline_op(rstyle, &style, &rs.own, style::focused_element() == Some(el_idx), (box_x, box_y, bw, bh)) {
+                cx.outlined.insert(el_idx);
+                border_ops.push(op);
             }
         }
     } else {

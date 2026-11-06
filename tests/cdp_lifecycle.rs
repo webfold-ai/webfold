@@ -646,7 +646,11 @@ async fn dialogs_open_then_close_when_handled() {
         .unwrap()
         .contains("No dialog is showing"));
 
-    c.eval("alert(\"hello-dialog\")").await;
+    // As in Chrome, the evaluation that opened a dialog does not answer until the dialog is handled.
+    let alert = c
+        .start("Runtime.evaluate", json!({"expression": "alert(\"hello-dialog\")", "returnByValue": true}))
+        .await;
+    c.wait_event("Page.javascriptDialogOpening").await;
     let opened = c.events_named("Page.javascriptDialogOpening");
     assert_eq!(opened.len(), 1, "{:?}", c.event_names());
     assert_eq!(opened[0]["params"]["message"], "hello-dialog");
@@ -654,6 +658,7 @@ async fn dialogs_open_then_close_when_handled() {
     c.page("Page.handleJavaScriptDialog", json!({"accept": true}))
         .await
         .unwrap();
+    c.finish(alert).await.expect("the evaluation answers once the dialog is handled");
     let closed = c.events_named("Page.javascriptDialogClosed");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["params"]["result"], true);
@@ -665,7 +670,10 @@ async fn dialogs_open_then_close_when_handled() {
 
     // prompt: the supplied text is reported back
     c.clear_events();
-    c.eval("prompt(\"name?\", \"dflt\")").await;
+    let prompt = c
+        .start("Runtime.evaluate", json!({"expression": "prompt(\"name?\", \"dflt\")", "returnByValue": true}))
+        .await;
+    c.wait_event("Page.javascriptDialogOpening").await;
     assert_eq!(
         c.events_named("Page.javascriptDialogOpening")[0]["params"]["type"],
         "prompt"
@@ -680,6 +688,7 @@ async fn dialogs_open_then_close_when_handled() {
     )
     .await
     .unwrap();
+    assert_eq!(c.finish(prompt).await.unwrap()["result"]["value"], "bob");
     assert_eq!(
         c.events_named("Page.javascriptDialogClosed")[0]["params"]["userInput"],
         "bob"
@@ -687,7 +696,11 @@ async fn dialogs_open_then_close_when_handled() {
 
     // an unhandled dialog is dismissed by navigation
     c.clear_events();
-    c.eval("confirm(\"sure?\")").await;
+    let confirm = c
+        .start("Runtime.evaluate", json!({"expression": "confirm(\"sure?\")", "returnByValue": true}))
+        .await;
+    c.wait_event("Page.javascriptDialogOpening").await;
+    let _ = confirm;
     c.page("Page.navigate", json!({"url": "about:blank"}))
         .await
         .unwrap();
@@ -706,7 +719,7 @@ async fn set_document_content_replaces_the_document_and_reloads_lifecycle() {
     c.clear_events();
     c.page(
         "Page.setDocumentContent",
-        json!({"frameId": "1", "html": "<html><body><p id=\"x\">fresh</p><script>console.log(\"inline\")</script></body></html>"}),
+        json!({"frameId": c.frame(), "html": "<html><body><p id=\"x\">fresh</p><script>console.log(\"inline\")</script></body></html>"}),
     )
     .await
     .unwrap();
@@ -737,7 +750,7 @@ async fn closing_a_target_destroys_its_execution_contexts() {
     let mut c = enabled_page(addr).await;
     c.page(
         "Page.createIsolatedWorld",
-        json!({"frameId": "1", "worldName": "util"}),
+        json!({"frameId": c.frame(), "worldName": "util"}),
     )
     .await
     .unwrap();
@@ -1102,7 +1115,8 @@ async fn page_globals_keep_the_kind_of_their_value() {
     // Ordinary reads see the same kinds: a string global is a string, the nullish ones unset.
     assert_eq!(c.eval_value("typeof window.g1").await, "string");
     assert_eq!(c.eval_value("typeof window.g4").await, "undefined");
-    assert_eq!(c.eval_value("typeof window.wfG").await, "undefined");
+    // `typeof null` is "object", as in Chrome
+    assert_eq!(c.eval_value("typeof window.wfG").await, "object");
     assert_eq!(c.eval_value("typeof window.n").await, "number");
     // A V8 binding receives a string global that holds "5" or "true" as one string.
     c.clear_events();
@@ -1148,29 +1162,33 @@ async fn binding_arguments_that_cannot_be_evaluated_are_thrown_never_lost() {
         .await
         .unwrap();
     expose(&mut c, "wfA", false).await;
-    // The bare and the window-qualified forms both throw on the binding route, and report nothing.
+    // The interpreter evaluates what the page computes, so these calls are real calls (Chrome
+    // runs them too): a V8 binding gets its one string, an exposed function a numbered wire message.
     c.clear_events();
-    for call in [
-        "wfP(String(3))",
-        r#"window.wfP(JSON.stringify({a: 1}))"#,
-        "wfA(String(3))",
-        r#"window.wfA(JSON.stringify({a: 1}))"#,
-        // A fractional literal is read as a member access by the lexer (integer literals only).
-        "wfA(1.5)",
-    ] {
+    for call in ["wfP(String(3))", r#"window.wfP(JSON.stringify({a: 1}))"#] {
         let r = c.eval(call).await;
-        assert!(!r["exceptionDetails"].is_null(), "{call}: {r}");
+        assert!(r["exceptionDetails"].is_null(), "{call}: {r}");
     }
-    assert!(c.events_named("Runtime.bindingCalled").is_empty());
-    // The binding is still a function, and the refused exposed calls were not numbered.
+    let payloads: Vec<String> = c
+        .events_named("Runtime.bindingCalled")
+        .iter()
+        .map(|e| e["params"]["payload"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(payloads, ["3", r#"{"a":1}"#]);
+    c.clear_events();
+    c.eval("wfA(String(3))").await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!(["3"]));
+    assert_eq!(last_wire(&c)["seq"], 1);
+    c.eval(r#"window.wfA(JSON.stringify({a: 1}))"#).await;
+    assert_eq!(last_wire(&c)["seq"], 2);
+    c.eval("wfA(1.5)").await;
+    assert_eq!(last_wire(&c)["serializedArgs"], json!([1.5]));
     assert_eq!(c.eval_value("typeof wfP").await, "function");
+    // delivering a call that is not outstanding is still an error
     let r = c
-        .eval(r#"globalThis['__playwright__binding__controller__'].deliverBindingResult({"name":"wfA","seq":1,"result":5})"#)
+        .eval(r#"globalThis['__playwright__binding__controller__'].deliverBindingResult({"name":"wfA","seq":99,"result":5})"#)
         .await;
     assert!(!r["exceptionDetails"].is_null(), "{r}");
-    // A call the lifter can evaluate still reaches the binding after the refusals.
-    c.eval(r#"wfA("ok")"#).await;
-    assert_eq!(last_wire(&c)["seq"], 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

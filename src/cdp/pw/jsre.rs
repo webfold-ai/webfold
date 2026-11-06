@@ -38,6 +38,7 @@ pub(super) struct JsRegex {
     pub(super) ignore_case: bool,
     pub(super) multiline: bool,
     pub(super) dot_all: bool,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub(super) unicode: bool,
 }
 

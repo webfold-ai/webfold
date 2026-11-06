@@ -169,7 +169,9 @@ async fn disposing_a_context_closes_exactly_its_pages() {
         .iter()
         .map(|t| t["targetId"].as_str().unwrap())
         .collect();
-    assert_eq!(left, [keep.as_str()]);
+    // the browser's own initial page is listed too (as in Chrome); the context's pages are gone
+    assert!(left.contains(&keep.as_str()), "{left:?}");
+    assert!(!left.contains(&t1.as_str()) && !left.contains(&t2.as_str()), "{left:?}");
     assert!(c
         .call("Target.getBrowserContexts", json!({}))
         .await
@@ -245,13 +247,13 @@ async fn discovery_announces_creation_url_changes_and_destruction() {
         .await
         .unwrap();
     let created = c.events_named("Target.targetCreated");
-    assert_eq!(created.len(), 1, "discovery replays existing targets");
+    // every open page is replayed (the browser's initial page too), each with its accurate URL
+    let replayed = created
+        .iter()
+        .find(|e| e["params"]["targetInfo"]["targetId"] == existing.as_str())
+        .expect("discovery replays existing targets");
     assert_eq!(
-        created[0]["params"]["targetInfo"]["targetId"],
-        existing.as_str()
-    );
-    assert_eq!(
-        created[0]["params"]["targetInfo"]["url"],
+        replayed["params"]["targetInfo"]["url"],
         fx.url("/a"),
         "accurate URL, not about:blank"
     );
@@ -283,6 +285,7 @@ async fn discovery_announces_creation_url_changes_and_destruction() {
         .unwrap()
         .iter()
         .map(|i| i["url"].as_str().unwrap())
+        .filter(|u| *u != "about:blank") // the browser's initial page
         .collect();
     assert_eq!(urls, [fx.url("/a").as_str(), fx.url("/b").as_str()]);
 

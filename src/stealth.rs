@@ -115,6 +115,29 @@ impl StealthConfig {
         )
     }
 
+    /// The client-hint and fetch-metadata headers a Chrome navigation carries, matching [`Self::user_agent`]: a Chrome
+    /// `User-Agent` with no `sec-ch-ua` (or the reverse) is itself a tell. Empty when stealth is off.
+    pub fn client_hint_headers(&self) -> Vec<(&'static str, String)> {
+        if !self.is_enabled() {
+            return Vec::new();
+        }
+        let v = self.chrome_major;
+        let platform = match self.platform.as_str() {
+            "Win32" | "Windows" => "Windows",
+            "MacIntel" | "Mac" => "macOS",
+            _ => "Linux",
+        };
+        vec![
+            ("sec-ch-ua", format!("\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\"")),
+            ("sec-ch-ua-mobile", "?0".to_string()),
+            ("sec-ch-ua-platform", format!("\"{platform}\"")),
+            ("Sec-Fetch-Dest", "document".to_string()),
+            ("Sec-Fetch-Mode", "navigate".to_string()),
+            ("Sec-Fetch-Site", "none".to_string()),
+            ("Sec-Fetch-User", "?1".to_string()),
+        ]
+    }
+
     pub fn user_agent(&self) -> String {
         match self.platform.as_str() {
             "Win32" | "Windows" => {

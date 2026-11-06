@@ -557,6 +557,9 @@ impl Interp<'_> {
                             "{n}: observers and network are not available to interpreted functions"
                         )));
                     }
+                    if self.engine.page_has_binding(self.env.page, n) {
+                        return Ok(V::Obj(Obj::new(Kind::Bound(w, Rc::from(n)))));
+                    }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
             },
@@ -1173,6 +1176,7 @@ impl Interp<'_> {
                     Map,
                     Regex,
                     Host(Host),
+                    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
                     Promise(V),
                     Plain,
                 }
@@ -1253,6 +1257,7 @@ impl Interp<'_> {
                     K::Plain if this.own("%caches").is_some() || this.own("%cache").is_some() => self.cache_method(this, name, args),
                     K::Plain if this.own("%clip").is_some() => self.clipboard_method(this, name, args),
                     K::Plain if this.own("%perm").is_some() => self.permissions_method(name, args),
+                    K::Plain if this.own("%geo").is_some() => self.geolocation_method(name, args),
                     K::Plain if this.own("%sheet").is_some() => self.sheet_method(this, name, args),
                     K::Plain if this.own("%csm").is_some() => self.csm_method(this, name, args),
                     K::Plain if this.own("%anim").is_some() => self.anim_method(this, name, args),

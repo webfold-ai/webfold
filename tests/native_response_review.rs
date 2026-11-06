@@ -65,37 +65,63 @@ async fn direct_native_fetch_sends_one_transport_user_agent() {
         .lines()
         .filter(|line| line.to_ascii_lowercase().starts_with("user-agent:"))
         .collect();
-    assert_eq!(user_agents, ["User-Agent: bedrock/0.1.0"]);
+    // One agent line, and it is ours: the stealth profile's Chrome agent (it agrees with the client hints sent beside
+    // it) or webfold's own, never the transport's.
+    let stealth = webfold::stealth::StealthConfig::new();
+    let want = if stealth.is_enabled() { stealth.user_agent() } else { format!("webfold/{}", env!("CARGO_PKG_VERSION")) };
+    assert_eq!(user_agents, [format!("User-Agent: {want}")]);
+}
+
+/// One request to a loopback server, returning the head it received.
+async fn head_seen_by_server(options: FetchOptions) -> String {
+    let _policy = FixturePolicy::new();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(String::new()));
+    let recorded = seen.clone();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        let mut byte = [0u8; 1];
+        while request.len() < 16_384 && !request.ends_with(b"\r\n\r\n") {
+            if stream.read(&mut byte).await.unwrap_or(0) == 0 {
+                break;
+            }
+            request.push(byte[0]);
+        }
+        *recorded.lock().unwrap() = String::from_utf8_lossy(&request).into_owned();
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").await.unwrap();
+    });
+    let fetcher = webfold::fetch::native::NativeFetcher::new();
+    fetcher.fetch(&url, &options).await.unwrap();
+    server.await.unwrap();
+    let head = seen.lock().unwrap().clone();
+    head
+}
+
+fn agent_lines(head: &str) -> Vec<&str> {
+    head.lines().filter(|l| l.to_ascii_lowercase().starts_with("user-agent:")).collect()
 }
 
 #[tokio::test]
-async fn direct_native_fetch_rejects_explicit_user_agent() {
-    let fetcher = webfold::fetch::native::NativeFetcher::new();
-    let options = FetchOptions {
+async fn direct_native_fetch_sends_the_callers_user_agent_exactly_once() {
+    let head = head_seen_by_server(FetchOptions {
         user_agent: Some("custom-agent/1".to_string()),
-        rate_limit_ms: 1,
-        timeout_ms: 1_000,
+        timeout_ms: 5_000,
         ..Default::default()
-    };
-    let error = fetcher
-        .fetch("http://127.0.0.1:1/unused", &options)
-        .await
-        .unwrap_err();
+    })
+    .await;
+    assert_eq!(agent_lines(&head), ["User-Agent: custom-agent/1"], "{head}");
+}
 
-    assert!(error.contains("custom User-Agent is unsupported"));
-
-    let extra_header = FetchOptions {
-        extra_headers: Some(vec![(
-            "uSeR-aGeNt".to_string(),
-            "custom-agent/2".to_string(),
-        )]),
-        rate_limit_ms: 1,
-        timeout_ms: 1_000,
+#[tokio::test]
+async fn an_extra_user_agent_header_is_sent_once_and_is_not_doubled() {
+    let head = head_seen_by_server(FetchOptions {
+        extra_headers: Some(vec![("uSeR-aGeNt".to_string(), "custom-agent/2".to_string())]),
+        timeout_ms: 5_000,
         ..Default::default()
-    };
-    let error = fetcher
-        .fetch("http://127.0.0.1:1/unused", &extra_header)
-        .await
-        .unwrap_err();
-    assert!(error.contains("extra User-Agent is unsupported"));
+    })
+    .await;
+    assert_eq!(agent_lines(&head).len(), 1, "exactly one User-Agent line: {head}");
+    assert!(agent_lines(&head)[0].ends_with("custom-agent/2"), "{head}");
 }

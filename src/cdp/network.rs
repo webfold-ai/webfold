@@ -53,6 +53,7 @@ pub(super) struct NavRequest {
     pub loader_id: String,
     pub request_id: String,
     pub headers: Vec<(String, String)>,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub permit: OwnedSemaphorePermit,
     /// The `download` attribute of the link this navigation follows, if it has one.
     pub download: Option<DownloadAttr>,

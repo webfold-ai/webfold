@@ -719,9 +719,14 @@ fn main() {
         }
         "pdf" => {
             let src = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold pdf <file.pdf> [--chunk n]");
+                eprintln!("usage: webfold pdf <file.pdf> [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
                 std::process::exit(2)
             });
+            for (flag, var) in [("--ocr-lang", "WEBFOLD_OCR_LANG"), ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"), ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"), ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS")] {
+                if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)) {
+                    std::env::set_var(var, v);
+                }
+            }
             let md = pdf_to_markdown(src).unwrap_or_else(|e| {
                 eprintln!(
                     "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
@@ -1366,11 +1371,8 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
     };
     let fetcher = std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new());
     let timeout = std::time::Duration::from_millis(timeout_ms);
-    // The native transport uses a PinnedUserAgent (bedrock/0.1.0) — it
-    // refuses custom UAs by design. We do NOT override it. The pinned UA
-    // is enough to look like a real request to most servers, and the
-    // 30 TLS failures / 13 bot-block 403s the user flagged come from
-    // the *curl* path, not from this one.
+    // The default agent is webfold's own (or the stealth profile's Chrome agent when stealth is on); the transport sends
+    // exactly one User-Agent line. The 403s on bot-protected sites come from the *curl* path, not from this one.
     let limits = AcquisitionLimits {
         max_body_bytes: 1_048_576, // 1 MiB cap on the verify probe (we don't want the body)
         deadline_ms: timeout_ms,
