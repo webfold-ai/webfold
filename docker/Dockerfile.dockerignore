@@ -1,0 +1,9 @@
+# BuildKit reads this file because it sits next to docker/Dockerfile (<Dockerfile>.dockerignore
+# takes precedence over a root .dockerignore). Build context is the repository root.
+.git
+**/.git
+**/target
+.github
+docker
+deploy
+*.log

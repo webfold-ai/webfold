@@ -1,0 +1,16 @@
+# Example overlay. Replace the image name and tag with your registry and built image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+labels:
+  - pairs:
+      webfold.dev/environment: example
+    includeSelectors: false
+images:
+  - name: webfold-flaresolverr
+    newName: registry.example.com/webfold/webfold-flaresolverr
+    newTag: 0.1.0
+replicas:
+  - name: webfold-flaresolverr
+    count: 3

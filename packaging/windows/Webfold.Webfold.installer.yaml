@@ -1,0 +1,16 @@
+# TEMPLATE. See Webfold.Webfold.yaml. The URL and hash must point at a real release zip.
+PackageIdentifier: Webfold.Webfold
+PackageVersion: 0.1.0
+InstallerLocale: en-US
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallers:
+  - NestedInstallerType: portable
+    RelativeFilePath: webfold.exe
+    PortableCommandAlias: webfold
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/webfold-ai/webfold/releases/download/v0.1.0/webfold-0.1.0-x86_64-pc-windows-msvc.zip
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+ManifestType: installer
+ManifestVersion: 1.6.0
