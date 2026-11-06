@@ -15,6 +15,8 @@
 #![allow(dead_code, clippy::all)]
 
 pub mod a11y;
+#[cfg(feature = "native")]
+pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
 pub mod acquisition {
     #[cfg(feature = "native")]
     #[path = "browser.rs"]

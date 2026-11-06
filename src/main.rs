@@ -12,6 +12,8 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
 #[path = "acquisition/cli.rs"]
 mod acquisition_cli;
+#[path = "cli/arxiv/mod.rs"]
+mod cli_arxiv;
 #[path = "cli/ask.rs"]
 mod cli_ask;
 #[path = "cli/dataset.rs"]
@@ -70,6 +72,8 @@ Core extraction:
          list declarative WebMCP form tools, or validate a call into a fill plan
 
 Search & indexing:
+  arxiv search <query...> [--n n] [--from d] [--to d] [--cat c]... [--sort relevance|date]
+  arxiv get <id> [--chunk-chars n] [--overlap n] [--no-prune]
   search <query> [--count n] [--backend ddg|bing|ecosia|auto]
   serp   <engine> <html-file> [base-url]
   index crawl  <seed-url> [--max n] [--depth n] [--out file] [--http-cache dir]
@@ -1087,6 +1091,7 @@ fn main() {
         "ask" => cli_ask::ask_cmd(&args),
         "route" => cli_route::route_cmd(&args),
         "search-eval" => search_eval_cmd(&args),
+        "arxiv" => cli_arxiv::arxiv_cmd(&args),
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),
