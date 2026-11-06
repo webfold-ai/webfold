@@ -1,0 +1,140 @@
+name: CI - Cross-platform compile check
+
+# Compile-only gate for macOS, Windows and musl. It does not run tests, and it does not replace
+# ci.yml (the five-pillar Linux gate). Scope is the root `webfold` package only: the desktop-lane
+# crates under crates/ are Linux-only by design and are excluded with -p webfold.
+#
+# STATUS: this workflow has not run yet. It was written without access to the private git
+# dependencies, so the first run is the first real evidence. See docs/PLATFORMS.md.
+
+on:
+  push:
+    branches: [ main, 'release/**', 'refactor/**', 'feat/**' ]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Same as ci.yml: Ptyktos/hashtrinity and Ptyktos/calamine-apeiron are private and fetched with the git CLI.
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  native:
+    name: cargo check - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          # The `transport` crate declares hashtrinity from the private gitlab mirror, which runners
+          # cannot reach; the mirror's commits live on github under the same org and rev.
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
+
+      - name: Setup Rust toolchain
+        # rust-toolchain.toml pins 1.97.0 with rustfmt and clippy; rustup installs it on first cargo use.
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install NASM (Windows, aws-lc-sys assembly)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm --no-progress -y
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files\NASM"
+
+      - name: Report native build tools
+        shell: bash
+        run: |
+          set -uo pipefail
+          for tool in cmake nasm cc clang git perl; do
+            printf '%s: ' "$tool"; command -v "$tool" || echo "missing"
+          done
+          cargo --version
+          rustc --version
+
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-check-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-check-
+
+      - name: cargo check (lib and bins, default features)
+        shell: bash
+        run: cargo check --locked -p webfold --lib --bins
+
+      - name: cargo test compile (no run)
+        # --tests, not --all-targets: examples/seedbench.rs uses posix_fadvise and std::os::unix and
+        # does not build on macOS or Windows. See docs/PLATFORMS.md.
+        shell: bash
+        run: cargo test --locked -p webfold --lib --bins --tests --no-run
+
+  musl:
+    name: cargo check - x86_64-unknown-linux-musl
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
+
+      - name: Install musl toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools cmake perl pkg-config
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add musl target to the repository toolchain
+        # Run inside the checkout so rustup applies rust-toolchain.toml (1.97.0). A `targets:` input
+        # on the action would attach the target to stable, not to the pinned toolchain.
+        shell: bash
+        run: rustup target add x86_64-unknown-linux-musl
+
+      - name: Cache Cargo registry and git checkouts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-musl-cargo-check-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-musl-cargo-check-
+
+      - name: cargo check (musl, lib and bins)
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          AR_x86_64_unknown_linux_musl: ar
+        shell: bash
+        run: cargo check --locked -p webfold --lib --bins --target x86_64-unknown-linux-musl

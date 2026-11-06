@@ -1,0 +1,20 @@
+# Non-secret configuration read by the flaresolverr binary (src/bin/flaresolverr.rs, main).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: webfold-flaresolverr-config
+  namespace: webfold
+  labels:
+    app.kubernetes.io/name: webfold-flaresolverr
+    app.kubernetes.io/part-of: webfold
+data:
+  # 0.0.0.0 so the kubelet and Service can reach the pod IP. The binary default is 127.0.0.1.
+  HOST: "0.0.0.0"
+  PORT: "8191"
+  # Prometheus listener on PROMETHEUS_PORT is off. Enable it only with a matching containerPort and scrape config.
+  PROMETHEUS_ENABLED: "false"
+  PROMETHEUS_PORT: "8192"
+  # Writable scratch space; the root filesystem is read-only and /tmp is an emptyDir.
+  TMPDIR: "/tmp"
+  TZ: "UTC"
+  # TEST_URL is intentionally unset: when set, the binary makes an outbound request before it starts serving.

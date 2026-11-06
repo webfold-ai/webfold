@@ -1,0 +1,8 @@
+# TEMPLATE. Not submitted to winget-pkgs. Validate with `winget validate` before any use.
+# Blockers: no Windows release artefact exists; the SHA256 is a placeholder; the Ptyktos git
+# dependencies must be public for a build from source.
+PackageIdentifier: Webfold.Webfold
+PackageVersion: 0.1.0
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

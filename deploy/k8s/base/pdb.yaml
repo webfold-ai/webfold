@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: webfold-flaresolverr
+  namespace: webfold
+  labels:
+    app.kubernetes.io/name: webfold-flaresolverr
+    app.kubernetes.io/part-of: webfold
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webfold-flaresolverr
