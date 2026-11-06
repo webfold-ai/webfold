@@ -136,7 +136,7 @@ fn check_status(status: u16) -> Result<(), YoutubeError> {
 }
 
 /// The player POST over webfold's native transport, with the same URL, JSON body and headers
-/// as the reference crate. The destination check is `fetch::native::check_url`; the transport
+/// as the reference crate. The destination check is `fetch::hop_guard::check_url`; the transport
 /// dials on its own, so this path does not pin the address the way `NativeFetcher` does.
 #[cfg(feature = "native")]
 pub struct NativePlayerPost;
@@ -150,7 +150,7 @@ impl PlayerPost for NativePlayerPost {
         body: Vec<u8>,
     ) -> Pin<Box<dyn Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         Box::pin(async move {
-            crate::fetch::native::check_url(url)?;
+            crate::fetch::hop_guard::check_url(url)?;
             let client = transport::http_client::Client::builder().build();
             let mut headers = transport::http_types::HeaderMap::new();
             headers.insert("User-Agent", user_agent);
