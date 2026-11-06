@@ -207,9 +207,6 @@ Hits that were **not** changed, and why:
 
 ## 9. Open questions for the orchestrator
 
-- **Licence conflict.** The root `Cargo.toml` says `license-file = "LICENSE"` with a comment naming
-  FSL-1.1-ALv2 and `[workspace.package] license = "MIT"`. This work uses `Apache-2.0` everywhere, as
-  instructed (`docker/Dockerfile` labels, `packaging/` manifests). Which licence is correct needs a decision.
 - **Duplicate hashtrinity.** `Cargo.lock` has two `hashtrinity` packages (rev `2c36b99…` and rev
   `71af824…`). `build.rs` counts them and will print `FAIL — 2 hashtrinity SourceIds` in `webfold doctor`.
   This predates this work. It is not a build error, but it contradicts the invariant the comment
