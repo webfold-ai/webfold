@@ -395,7 +395,8 @@ async fn locale_timezone_touch_and_user_agent_overrides_are_validated_and_visibl
     c.page("Emulation.setLocaleOverride", json!({"locale": ""}))
         .await
         .unwrap();
-    assert!(c.eval_value("navigator.language").await.is_null());
+    // back to the browser default, as in Chrome
+    assert_eq!(c.eval_value("navigator.language").await, "en-US");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
