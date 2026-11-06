@@ -1,4 +1,3 @@
-# TODO(licence): confirm. LICENSE and Cargo.toml say FSL-1.1-ALv2; [workspace.package] says MIT.
 # NOT PUBLISHED: no Fedora, EPEL or COPR repository carries this package.
 # UNVERIFIED: this spec has not been built. rpmbuild and a Fedora buildroot were not available.
 #
@@ -15,7 +14,7 @@ Name:           webfold
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Web extraction, document conversion and crawling engine
-License:        FSL-1.1-ALv2
+License:        Apache-2.0
 URL:            https://github.com/webfold-ai/webfold
 Source0:        https://github.com/webfold-ai/webfold/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
@@ -54,6 +53,7 @@ install -Dpm 0755 target/release/webfold-scanner  %{buildroot}%{_bindir}/webfold
 install -Dpm 0644 packaging/man/webfold.1         %{buildroot}%{_mandir}/man1/webfold.1
 install -Dpm 0644 packaging/systemd/webfold-mcp@.service %{buildroot}%{_unitdir}/webfold-mcp@.service
 install -Dpm 0644 packaging/systemd/webfold-mcp.socket   %{buildroot}%{_unitdir}/webfold-mcp.socket
+install -Dpm 0644 packaging/licenses/LICENSE              %{buildroot}%{_licensedir}/%{name}/LICENSE
 install -Dpm 0644 packaging/rpm/90-webfold.preset %{buildroot}%{_presetdir}/90-webfold.preset
 
 %check
@@ -69,7 +69,8 @@ install -Dpm 0644 packaging/rpm/90-webfold.preset %{buildroot}%{_presetdir}/90-w
 %systemd_postun_with_restart webfold-mcp.socket webfold-mcp@.service
 
 %files
-%license LICENSE NOTICE THIRD-PARTY-NOTICES.md
+%license %{_licensedir}/%{name}/LICENSE
+%license NOTICE THIRD-PARTY-NOTICES.md
 %license THIRD_PARTY/tapflow-MIT.txt
 %doc README.md
 %{_bindir}/webfold

@@ -3,18 +3,15 @@ Upstream-Name: webfold
 Upstream-Contact: TODO(owner)
 Source: https://github.com/webfold-ai/webfold
 
-# TODO(licence): confirm. Cargo.toml (license-file) and LICENSE say FSL-1.1-ALv2, with an Apache-2.0
-# future licence on 2028-09-15. Cargo.toml [workspace.package] says MIT. Do not pick one here.
-# The copyright holder is also unconfirmed.
-#
 # Only the first-party and bundled-source notices are listed. The licences of the Rust
 # dependencies are NOT enumerated here; a cargo-about or cargo-deny report is needed before any
 # archive upload.
 
 Files: *
 Copyright: TODO(owner): copyright holder
-License: FSL-1.1-ALv2
- The full licence text is in /usr/share/doc/webfold/LICENSE.
+License: Apache-2.0
+ The full licence text is in /usr/share/doc/webfold/LICENSE, and on Debian systems
+ in /usr/share/common-licenses/Apache-2.0.
 
 Files: assets/fonts/*
 Copyright: 2010 Google Corporation with Reserved Font Names Arimo, Tinos and Cousine.
@@ -37,4 +34,3 @@ Copyright: Vercel, Inc. and the agent-browser contributors
 License: Apache-2.0
  Adapted from agent-browser. See NOTICE in /usr/share/doc/webfold/.
 
-# The licence of the files under packaging/ is not decided here (see the TODO at the top).

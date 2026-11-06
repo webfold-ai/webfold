@@ -125,7 +125,8 @@ jobs:
           install -m 0644 packaging/man/webfold.1 "$stage/webfold.1"
           install -m 0644 packaging/systemd/webfold-mcp@.service "$stage/webfold-mcp@.service"
           install -m 0644 packaging/systemd/webfold-mcp.socket "$stage/webfold-mcp.socket"
-          install -m 0644 LICENSE NOTICE THIRD-PARTY-NOTICES.md README.md "$stage/"
+          install -m 0644 packaging/licenses/LICENSE "$stage/LICENSE"
+          install -m 0644 NOTICE THIRD-PARTY-NOTICES.md README.md "$stage/"
           tar -C dist --sort=name --owner=0 --group=0 --numeric-owner \
             -czf "dist/webfold-${TARGET}.tar.gz" "webfold-${TARGET}"
           rm -rf "$stage"

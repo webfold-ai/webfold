@@ -1,5 +1,4 @@
 #!/usr/bin/make -f
-# TODO(licence): confirm (see debian/control).
 #
 # Build from a source tree with this directory copied or linked to ./debian:
 #   cp -r packaging/debian ./debian && dpkg-buildpackage -us -uc -b

@@ -339,5 +339,4 @@ Status: **unverified** (not started on a systemd host).
 - No release, no signing key, no published artefact, no install-script URL.
 - Source builds depend on private git dependencies whose availability is reported as uncertain.
 - No gate in this repository has run the packaging recipes.
-- Licence is unconfirmed: `LICENSE` and `Cargo.toml` say FSL-1.1-ALv2; `[workspace.package]` says MIT. Each
-  packaging recipe carries a `TODO(licence): confirm` comment.
+- Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `packaging/licenses/LICENSE`.

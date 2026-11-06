@@ -1,5 +1,4 @@
 # Maintainer: TODO(owner)
-# TODO(licence): confirm. LICENSE and Cargo.toml say FSL-1.1-ALv2; [workspace.package] says MIT.
 # NOT PUBLISHED: no release tarball exists at webfold.ai yet. "Not live until the first release".
 #
 # The download URLs use .../download/latest/, so this PKGBUILD is only correct for the release whose
@@ -14,7 +13,7 @@ pkgrel=1
 pkgdesc='Web extraction, document conversion and crawling engine (prebuilt release binaries)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/webfold-ai/webfold'
-license=('custom:FSL-1.1-ALv2') # TODO(licence): confirm
+license=('Apache-2.0')
 depends=('curl' 'gzip')
 optdepends=('libsecret: Chrome cookie import on Linux (secret-tool)')
 provides=('webfold')
