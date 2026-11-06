@@ -139,6 +139,12 @@ scheduled; collections are snapshots taken at each read; `document.all` is absen
 serialized; a `setContent` document has no `html` or `body` element around its content (`document.body` is null, where Chromium
 has one).
 
+Verification, 2026-11-06 (re-run by the orchestrator, not only the author): `cargo test --locked --lib` 1671 passed, 0 failed, 4 ignored; the eight
+`tests/cdp_*.rs` suites 135 passed, 0 failed; `aspnet.mjs` 9 of 9 against this engine and 9 of 9 against Chromium 153 (3 of 8 before the change); `cargo clippy` exits 0 with
+warnings, none in lines this change added. Not run: Lexbench (its dataset is not in the checkout), so the 1,928 of 1,928 figure is not re-confirmed after this change;
+`cargo fmt --check` already failed on the base for these files and is not made clean here (only the new test file is formatted). The commit titled "WIP, unverified" predates this
+verification.
+
 ## 3. Rendering
 
 `Page.captureScreenshot` and `Page.printToPDF` are answered, and the renderer is webfold's own (`RENDER.md`): deterministic, bundled
