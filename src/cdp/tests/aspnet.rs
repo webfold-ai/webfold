@@ -663,16 +663,42 @@ async fn aspnet_a_button_element_of_type_submit_is_clicked_by_mouse_with_its_nam
         "document.body.innerHTML = '<form id=\"f\" method=\"post\" action=\"/submit-echo\"><input name=\"a\" value=\"b\"><button id=\"go\" type=\"submit\" name=\"ctl00$go\" value=\"Go\">Go</button></form>'; 1",
     )
     .await;
-    assert_eq!(eval(&mut p.session, "document.getElementById('f').elements.length").await, json!(2), "the input and the button");
-    assert_eq!(eval(&mut p.session, "document.getElementById('go').form === document.getElementById('f')").await, json!(true), "a control's form");
+    assert_eq!(
+        eval(
+            &mut p.session,
+            "document.getElementById('f').elements.length"
+        )
+        .await,
+        json!(2),
+        "the input and the button"
+    );
+    assert_eq!(
+        eval(
+            &mut p.session,
+            "document.getElementById('go').form === document.getElementById('f')"
+        )
+        .await,
+        json!(true),
+        "a control's form"
+    );
     let (cx, cy) = center_of(&mut p.session, "#go").await;
     for kind in ["mousePressed", "mouseReleased"] {
-        dispatch(&mut p.session, "Input.dispatchMouseEvent", json!({"type": kind, "button": "left", "x": cx, "y": cy, "clickCount": 1}))
-            .await
-            .expect("mouse event");
+        dispatch(
+            &mut p.session,
+            "Input.dispatchMouseEvent",
+            json!({"type": kind, "button": "left", "x": cx, "y": cy, "clickCount": 1}),
+        )
+        .await
+        .expect("mouse event");
     }
-    let post = log_lines(&p).into_iter().find(|l| l.starts_with("POST /submit-echo")).expect("the button's form was sent");
-    assert!(post.contains("a=b") && post.contains("ctl00%24go=Go"), "{post}");
+    let post = log_lines(&p)
+        .into_iter()
+        .find(|l| l.starts_with("POST /submit-echo"))
+        .expect("the button's form was sent");
+    assert!(
+        post.contains("a=b") && post.contains("ctl00%24go=Go"),
+        "{post}"
+    );
 }
 
 #[tokio::test]
