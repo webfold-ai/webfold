@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 description = "Scaffold for the exa-d-class derived-state engine. Empty of engine logic by design: only the crate skeleton, a trivial public item, the standing-rule policy, and its mechanical enforcement. See webfold-exad/AGENTS.md for the policy and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the owner decisions this scaffold codifies."
-license-file = "../LICENSE"
+license = "Apache-2.0"
 
 [lib]
 path = "src/lib.rs"

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture: the error entry arXiv returns for a malformed id_list. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="html">ArXiv Query: id_list=bad</title>
+  <id>http://arxiv.org/api/synthetic-error-feed</id>
+  <entry>
+    <id>http://arxiv.org/api/errors#incorrect_id_format_for_bad</id>
+    <title>Error</title>
+    <summary>incorrect id format for bad</summary>
+    <author><name>arXiv api core</name></author>
+  </entry>
+</feed>

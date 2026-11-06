@@ -1,0 +1,68 @@
+# 1. Default-deny ingress for every pod in the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: webfold
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# 2. Allow the API port only from namespaces labelled webfold.dev/ingress-client=true.
+# Label the calling namespace with: kubectl label ns <client-ns> webfold.dev/ingress-client=true
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-from-labelled-namespaces
+  namespace: webfold
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: webfold-flaresolverr
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              webfold.dev/ingress-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8191
+---
+# 3. Egress limited to DNS (53) and HTTPS (443). The cloud metadata address is excluded from 443.
+# NetworkPolicy cannot match DNS names, so 443 is open to any destination except metadata.
+# Private-range egress on 443 is therefore allowed; the app-level SSRF checks are the control there.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-dns-and-https
+  namespace: webfold
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: webfold-flaresolverr
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+        - ipBlock:
+            cidr: ::/0
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+        - ipBlock:
+            cidr: ::/0
+      ports:
+        - protocol: TCP
+          port: 443

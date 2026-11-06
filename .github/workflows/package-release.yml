@@ -1,0 +1,208 @@
+# Release artefacts for tags v*: per-arch tarballs, .deb, .rpm, and SHA256SUMS.
+#
+# Filename: this is NOT .github/workflows/release.yml, which already exists and runs release-plz on
+# pushes to main. Do not merge the two without the owner's decision.
+#
+# NOT PUBLISHED. Artefacts are workflow artefacts only. The publish job is disabled because the
+# publishing host is undecided (R2 bucket vs other). Nothing in this file has run yet: UNVERIFIED
+# until a tag is pushed.
+#
+# Runner note: ubuntu-24.04-arm is a GitHub-hosted arm64 runner. For a private repository it may
+# need a larger-runner plan. The aarch64 build is native, not cross-compiled.
+
+name: Package release artefacts
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish_to_webfold_ai:
+        description: 'DISABLED. Publishing to webfold.ai is not implemented: the host is undecided.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Ptyktos git dependencies are fetched with the git CLI so the credential rewrite below applies.
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+
+jobs:
+  check-version:
+    name: Tag matches Cargo.toml
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare tag and package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest_version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            expected="v${manifest_version}"
+            if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+              echo "tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${manifest_version}" >&2
+              exit 1
+            fi
+          fi
+          echo "package version: ${manifest_version}"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: check-version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            machine: x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same credential rewrite as .github/workflows/ci.yml (CARGO_SUBSTRATE_TOKEN). The token is only
+      # written to the git config of this job, never printed.
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
+
+      - name: Install native build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # C compiler: ring, libsqlite3-sys (bundled), zstd-sys. cmake: aws-lc-sys. pkg-config: probes.
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config git ca-certificates
+
+      - name: Check the runner architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.machine }}"
+
+      - name: Select the Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          # rust-toolchain.toml pins 1.97.0; rustup installs it on first use.
+          rustup show active-toolchain
+          cargo --version
+
+      - name: Build the shipped binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked \
+            --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+
+      - name: Assemble the release tarball
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          stage="dist/webfold-${TARGET}"
+          rm -rf dist && mkdir -p "$stage"
+          for bin in webfold webfold-mcp flaresolverr webfold-scanner; do
+            install -m 0755 "target/release/${bin}" "$stage/${bin}"
+          done
+          install -m 0644 packaging/man/webfold.1 "$stage/webfold.1"
+          install -m 0644 packaging/systemd/webfold-mcp@.service "$stage/webfold-mcp@.service"
+          install -m 0644 packaging/systemd/webfold-mcp.socket "$stage/webfold-mcp.socket"
+          install -m 0644 packaging/licenses/LICENSE "$stage/LICENSE"
+          install -m 0644 NOTICE THIRD-PARTY-NOTICES.md README.md "$stage/"
+          tar -C dist --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "dist/webfold-${TARGET}.tar.gz" "webfold-${TARGET}"
+          rm -rf "$stage"
+
+      # cargo-deb reads [package.metadata.deb] in Cargo.toml. --no-build reuses target/release.
+      # TODO: pin cargo-deb to a version after verifying it; it is installed unpinned here.
+      - name: Build the .deb
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install cargo-deb --locked
+          cargo deb --no-build
+          cp target/debian/*.deb dist/
+
+      # cargo-generate-rpm reads [package.metadata.generate-rpm]. --no-build reuses target/release.
+      # TODO: pin cargo-generate-rpm to a version after verifying it; it is installed unpinned here.
+      - name: Build the .rpm
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install cargo-generate-rpm --locked
+          cargo generate-rpm
+          cp target/generate-rpm/*.rpm dist/
+
+      - name: List artefacts
+        shell: bash
+        run: ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  checksums:
+    name: SHA256SUMS
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Write and verify SHA256SUMS
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum -- * > SHA256SUMS.tmp
+          mv SHA256SUMS.tmp SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  # DISABLED. The `if` below is a literal false, so this job never runs. The publishing host is
+  # undecided: an R2 bucket at a webfold.ai route, or another host. Enabling it needs: the host,
+  # a token secret (WEBFOLD_PUBLISH_TOKEN, not created), the object layout for
+  # https://webfold.ai/download/latest/<file>, and signing (none exists yet).
+  publish:
+    name: Publish to webfold.ai (disabled)
+    needs: checksums
+    if: ${{ false && inputs.publish_to_webfold_ai == true }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Not implemented
+        run: |
+          echo "Publishing to webfold.ai is not implemented: the host is undecided." >&2
+          exit 1

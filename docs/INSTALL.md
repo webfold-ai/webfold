@@ -1,0 +1,342 @@
+# Installing webfold
+
+## Status of this page
+
+- No release exists. Nothing has been published: no release tarballs, no `.deb` or `.rpm` files, no apt or
+  rpm repository, no AUR package, no install script.
+- Every URL under `https://webfold.ai/download/latest/` is **not live until the first release**.
+- The repository is **private** (`github.com/webfold-ai/webfold`). Every command that fetches it needs GitHub
+  credentials.
+- The build depends on private git dependencies pinned in `Cargo.toml` (`github.com/Ptyktos/*`). The repository
+  owner reports that some of them no longer exist upstream. This was not re-checked here. Any method that builds
+  from source depends on them.
+- The packaging recipes in `packaging/` were written but not run. The status of each method is stated below.
+
+Status labels used on this page:
+
+- **works today**: run and checked in this repository.
+- **needs first release**: depends on a release artefact or download URL that does not exist yet.
+- **unverified**: the recipe is written, but has not been run end to end.
+
+No method on this page is marked **works today**: webfold cannot be built in the authoring sandbox.
+
+## Install matrix
+
+| Method | Status | Section |
+|---|---|---|
+| Install script (`curl`) | needs first release (the script is not in this repository) | [Install script](#install-script) |
+| Prebuilt tarball (x86_64, aarch64) | needs first release | [Prebuilt tarball](#prebuilt-tarball) |
+| Debian / Ubuntu `.deb` (prebuilt) | needs first release | [Debian and Ubuntu](#debian-and-ubuntu) |
+| Debian / Ubuntu `.deb` (build with cargo-deb) | unverified; needs private git deps | [Debian and Ubuntu](#debian-and-ubuntu) |
+| Fedora / RHEL `.rpm` (prebuilt) | needs first release | [Fedora and RHEL](#fedora-and-rhel) |
+| Fedora / RHEL `.rpm` (build with rpmbuild or cargo-generate-rpm) | unverified; needs vendored sources | [Fedora and RHEL](#fedora-and-rhel) |
+| Arch Linux (`PKGBUILD-bin`, prebuilt) | needs first release | [Arch Linux](#arch-linux) |
+| Arch Linux (`PKGBUILD`, from source) | unverified; needs tag `v0.1.0` and private git deps | [Arch Linux](#arch-linux) |
+| Nix flake | unverified; needs access to private flake inputs; x86_64-linux only | [Nix](#nix) |
+| `cargo install --git` | unverified; needs private git deps | [cargo install](#cargo-install---git) |
+| `git clone` + `cargo build --release` | unverified; needs private git deps | [Build from a checkout](#build-from-a-checkout) |
+
+## Install script
+
+Status: **needs first release**. The install script is built in the website repository, not here. Its URL is not
+confirmed in this repository and is not live. Use the prebuilt tarball until it is.
+
+```sh
+# <install-script-url>: TBD by the website repository. Not live.
+curl -fsSL <install-script-url> | sh
+```
+
+## Prebuilt tarball
+
+Status: **needs first release**. Targets: `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`.
+
+```sh
+ARCH=x86_64   # or aarch64
+TARGET="${ARCH}-unknown-linux-gnu"
+curl -fLO "https://webfold.ai/download/latest/webfold-${TARGET}.tar.gz"   # not live until the first release
+curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                  # not live until the first release
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf "webfold-${TARGET}.tar.gz"
+sudo install -m 0755 "webfold-${TARGET}/webfold" \
+  "webfold-${TARGET}/webfold-mcp" \
+  "webfold-${TARGET}/flaresolverr" \
+  "webfold-${TARGET}/webfold-scanner" /usr/local/bin/
+sudo install -m 0644 "webfold-${TARGET}/webfold.1" /usr/local/share/man/man1/webfold.1
+webfold --version
+```
+
+The tarball holds the four binaries, `webfold.1`, the systemd units `webfold-mcp@.service` and
+`webfold-mcp.socket` (not installed by this recipe, see [MCP socket](#mcp-socket)), `LICENSE`, `NOTICE`,
+`THIRD-PARTY-NOTICES.md` and `README.md`.
+
+**Verify the checksum** before installing: `sha256sum -c SHA256SUMS --ignore-missing` must print `OK` for the
+tarball you downloaded. `SHA256SUMS` is not signed; no signing key exists yet.
+
+**Upgrade:** repeat the steps above; `install` overwrites the binaries.
+
+**Uninstall:**
+
+```sh
+sudo rm -f /usr/local/bin/webfold /usr/local/bin/webfold-mcp /usr/local/bin/flaresolverr /usr/local/bin/webfold-scanner
+sudo rm -f /usr/local/share/man/man1/webfold.1
+```
+
+## Debian and Ubuntu
+
+### Prebuilt `.deb`
+
+Status: **needs first release**. There is no apt repository. Install the downloaded file directly.
+
+```sh
+ARCH="$(dpkg --print-architecture)"
+curl -fLO "https://webfold.ai/download/latest/webfold_0.1.0-1_${ARCH}.deb"   # not live until the first release; file name is proposed
+curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                     # not live until the first release
+sha256sum -c SHA256SUMS --ignore-missing
+sudo apt install "./webfold_0.1.0-1_${ARCH}.deb"
+webfold --version
+```
+
+`apt install ./file.deb` pulls in `curl` and `gzip` (Recommends). The package installs `/usr/bin/webfold`,
+`webfold-mcp`, `flaresolverr` and `webfold-scanner`, a man page, documentation, and the disabled MCP socket and
+service units.
+
+**Uninstall:** `sudo apt remove webfold`. **Upgrade:** `sudo apt install ./webfold_<new>_<arch>.deb`.
+
+### Build a `.deb` from source with cargo-deb
+
+Status: **unverified**. It needs the private git dependencies (see [Build from a checkout](#build-from-a-checkout)).
+`cargo-deb` reads `[package.metadata.deb]` in `Cargo.toml`.
+
+```sh
+sudo apt install -y build-essential cmake pkg-config git curl ca-certificates
+# Rust 1.97.0 from rust-toolchain.toml: install rustup from https://rustup.rs, not the apt rustc.
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+cargo install cargo-deb --locked
+git clone https://github.com/webfold-ai/webfold.git   # needs GitHub credentials
+cd webfold
+cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+cargo deb --no-build
+sudo apt install ./target/debian/webfold_*.deb
+```
+
+### Build a `.deb` with debhelper (`packaging/debian/`)
+
+Status: **unverified**. The debhelper layout is in `packaging/debian/`. It must sit at the root of a source tree
+as `debian/`. Its `rules` file runs `cargo build --locked` and does not vendor the git dependencies, so an
+archive-style build without network access will fail until vendored sources are added.
+
+```sh
+sudo apt install -y debhelper devscripts build-essential cmake pkg-config git
+cp -r packaging/debian ./debian          # from the repository root
+chmod +x debian/rules
+dpkg-buildpackage -us -uc -b
+sudo apt install ../webfold_0.1.0-1_*.deb
+```
+
+## Fedora and RHEL
+
+### Prebuilt `.rpm`
+
+Status: **needs first release**.
+
+```sh
+ARCH="$(uname -m)"
+curl -fLO "https://webfold.ai/download/latest/webfold-0.1.0-1.${ARCH}.rpm"   # not live until the first release; file name is proposed
+curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                    # not live until the first release
+sha256sum -c SHA256SUMS --ignore-missing
+sudo dnf install "./webfold-0.1.0-1.${ARCH}.rpm"
+webfold --version
+```
+
+**Uninstall:** `sudo dnf remove webfold`. **Upgrade:** `sudo dnf upgrade ./webfold-<new>.rpm`.
+
+### Build an `.rpm` with rpmbuild
+
+Status: **unverified**. `packaging/rpm/webfold.spec` needs two sources: the tagged source tarball (Source0) and a
+vendored-dependency tarball (Source1). Source1 is not produced by any script in this repository yet. Create it
+with `cargo vendor --locked` (see the comment at the top of the spec).
+
+```sh
+sudo dnf install -y rpm-build cargo rust gcc gcc-c++ make cmake pkgconf-pkg-config
+rpmdev-setuptree                          # from rpmdevtools
+cp packaging/rpm/webfold.spec ~/rpmbuild/SPECS/
+# Put webfold-0.1.0.tar.gz and webfold-0.1.0-vendor.tar.xz into ~/rpmbuild/SOURCES/
+rpmbuild -ba ~/rpmbuild/SPECS/webfold.spec
+```
+
+### Build an `.rpm` with cargo-generate-rpm
+
+Status: **unverified**. It reads `[package.metadata.generate-rpm]`.
+
+```sh
+cargo install cargo-generate-rpm --locked
+cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+cargo generate-rpm
+sudo dnf install target/generate-rpm/webfold-*.rpm
+```
+
+## Arch Linux
+
+### Prebuilt (`PKGBUILD-bin`)
+
+Status: **needs first release**. The PKGBUILD names version `0.1.0` and `.../download/latest/` URLs. When the
+latest release changes, the PKGBUILD must be updated to match. That is an open question (see below).
+
+```sh
+mkdir -p ~/build/webfold-bin
+cp packaging/arch/PKGBUILD-bin ~/build/webfold-bin/PKGBUILD
+cd ~/build/webfold-bin
+makepkg -si
+```
+
+`makepkg` checks the tarball against `SHA256SUMS` in `prepare()`. `pacman -Qi webfold-bin` shows what was installed.
+**Uninstall:** `sudo pacman -Rns webfold-bin`.
+
+### From source (`PKGBUILD`)
+
+Status: **unverified**. It needs the tag `v0.1.0`, which does not exist, and the private git dependencies. The
+source archive needs GitHub credentials for makepkg to download it.
+
+```sh
+mkdir -p ~/build/webfold
+cp packaging/arch/PKGBUILD ~/build/webfold/PKGBUILD
+cd ~/build/webfold
+makepkg -si
+```
+
+`packaging/arch/.SRCINFO` and `.SRCINFO-bin` were written by hand, not by `makepkg --printsrcinfo`. Regenerate them
+with `makepkg --printsrcinfo > .SRCINFO` before publishing.
+
+## Nix
+
+Status: **unverified**. `flake.nix` builds on `x86_64-linux` only. It pins private inputs: the build layer
+`Tasmanian-Cloud/hosting-runtime` (private) and the `Ptyktos/*` git inputs. The flake header notes that the pinned
+build-layer revision may be unreachable after its merge. The repository's Nix notes are in `docs/NIX.md`.
+
+Access: `nix` fetches `git+https` URLs with your git credentials. Use an SSH-capable or token-backed setup for
+`github.com`, for example `gh auth setup-git`.
+
+```sh
+# Build the CLI from the repository:
+nix build 'git+https://github.com/webfold-ai/webfold#webfold'
+./result/bin/webfold --version
+
+# Install into your profile:
+nix profile install 'git+https://github.com/webfold-ai/webfold#webfold'
+
+# Run without installing (unverified: relies on the package's main program):
+nix run 'git+https://github.com/webfold-ai/webfold#webfold' -- --version
+
+# Development shell (flake exposes devShells.default):
+nix develop 'git+https://github.com/webfold-ai/webfold'
+```
+
+Other flake outputs: `webfold-mcp`, `flaresolverr`, `webfold-scanner`, `webfold-sbom`, `webfold-mcp-oci-layout`.
+For a local checkout, `git add` new files before `nix build .#...`, because Nix only sees tracked files.
+
+**Uninstall:** `nix profile list` to find the name, then `nix profile remove <name>`.
+
+## cargo install --git
+
+Status: **unverified**. It needs the private git dependencies and GitHub credentials. `--bin` limits the install to
+the four shipped binaries; without it, `cargo install` also installs the development binaries.
+
+```sh
+sudo apt install -y build-essential cmake pkg-config git   # or the equivalents in the table below
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+cargo install --git https://github.com/webfold-ai/webfold --locked webfold \
+  --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+```
+
+**Uninstall:** `cargo uninstall webfold`.
+
+## Build from a checkout
+
+Status: **unverified**. This is the route documented in `README.md`. It needs the private git dependencies.
+
+```sh
+git clone https://github.com/webfold-ai/webfold.git   # needs GitHub credentials
+cd webfold
+export CARGO_NET_GIT_FETCH_WITH_CLI=true
+cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+./target/release/webfold --version
+```
+
+`--locked` makes Cargo use `Cargo.lock` exactly. Use `cargo build --release` without `--bin` to build every binary
+target, including the development binaries `bench`, `dev-search-bench` and the `view_*` tools.
+
+### Native requirements
+
+Rust **1.97.0** is pinned in `rust-toolchain.toml`. Install it with rustup. The Nix build pins 1.99.0 instead.
+`Cargo.toml` `rust-version = "1.87"` applies only to the desktop-lane crates.
+
+Found by reading `Cargo.lock` (the root package's dependency closure) and `build.rs`:
+
+| Requirement | Why | Packages |
+|---|---|---|
+| C compiler (gcc or clang) and `make` | `ring`, `libsqlite3-sys` (bundled SQLite), `zstd-sys`, `aws-lc-sys` build C | Debian: `build-essential`; Fedora: `gcc gcc-c++ make`; Arch: `base-devel` (or `gcc`); macOS: Xcode CLT |
+| `cmake` | `aws-lc-sys` (reached through `rustls-webpki` and `aws-lc-rs`) | Debian: `cmake`; Fedora: `cmake`; Arch: `cmake` |
+| `pkg-config` | probed by the `-sys` crates | Debian: `pkg-config` (or `pkgconf`); Fedora: `pkgconf-pkg-config`; Arch: `pkgconf` |
+| `git` | Cargo fetches the git dependencies with the git CLI (`CARGO_NET_GIT_FETCH_WITH_CLI=true`). `build.rs` also calls `git rev-parse` and falls back when it fails. | any |
+| Network access to `github.com/Ptyktos/*` | git dependencies in `Cargo.toml` and `Cargo.lock` | credentials needed |
+
+Not required: OpenSSL (TLS is `rustls`), libdbus, ALSA, Wayland, libclang (no `bindgen` in the closure).
+
+Runtime tools that webfold calls, found in `src/`:
+
+| Tool | Used by | Needed for |
+|---|---|---|
+| `curl` | `src/headless.rs` and the proxy path | HTTP paths that shell out; the tests that exercise them block without it |
+| `gunzip` (`gzip`) | `src/cli/warc.rs`, `src/cli/replay.rs` | WARC and replay commands |
+| `secret-tool` (`libsecret-tools`) | `src/cookie_import/keyring.rs` | Chrome cookie import on Linux only |
+| A Chromium-compatible browser | none launched by webfold; it connects to a CDP endpoint | browser features only |
+
+Tesseract and Poppler: webfold's own source has no reference to either. OCR goes through the external
+`superdocuments` git dependency (`src/cli/document.rs`), which could not be read here. Treat "Tesseract and
+Poppler are needed only for OCR" as **unconfirmed**. Neither is listed above.
+
+Native package list, one line per distribution:
+
+```sh
+# Debian / Ubuntu
+sudo apt install -y build-essential cmake pkg-config git curl ca-certificates
+# Fedora / RHEL
+sudo dnf install -y gcc gcc-c++ make cmake pkgconf-pkg-config git curl
+# Arch
+sudo pacman -S --needed base-devel cmake pkgconf git curl
+```
+
+## Checksums
+
+Every release will ship `SHA256SUMS` next to its files. Download it and check the files you downloaded:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+Each line must print `OK`. There is no signature yet. The checksum proves the file matches the one listed in
+`SHA256SUMS`, not who produced it. Signing is an open question.
+
+## MCP socket
+
+`webfold-mcp` speaks JSON-RPC on stdin and stdout. It cannot listen on a port. The packages ship a socket-activated
+unit, which is **not enabled by default**:
+
+- `webfold-mcp.socket` listens on `/run/webfold-mcp.sock` (mode 0600, root only).
+- `webfold-mcp@.service` starts one `webfold-mcp` per connection, as a `DynamicUser`, with the hardening in the
+  unit file.
+
+To enable it on a systemd host, once you have decided who may connect:
+
+```sh
+sudo systemctl enable --now webfold-mcp.socket
+```
+
+Status: **unverified** (not started on a systemd host).
+
+## Known gaps
+
+- No release, no signing key, no published artefact, no install-script URL.
+- Source builds depend on private git dependencies whose availability is reported as uncertain.
+- No gate in this repository has run the packaging recipes.
+- Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `packaging/licenses/LICENSE`.

@@ -14,6 +14,8 @@
 #![allow(clippy::all)]
 
 pub mod a11y;
+#[cfg(feature = "native")]
+pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
 pub mod acquisition {
     #[cfg(feature = "native")]
     #[path = "browser.rs"]
@@ -134,6 +136,8 @@ pub mod webmcp;
 #[cfg(feature = "native")]
 pub mod workflow;
 pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)
+#[cfg(feature = "native")] // serde and serde_json are optional, enabled by `native`
+pub mod youtube; // YouTube transcripts: Innertube player -> caption track -> timed text
 
 #[cfg(feature = "native")]
 pub mod batch; // parallel multi-URL scrape

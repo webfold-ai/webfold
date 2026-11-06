@@ -1,0 +1,17 @@
+# TEMPLATE. See Webfold.Webfold.yaml.
+PackageIdentifier: Webfold.Webfold
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: webfold
+PublisherUrl: https://github.com/webfold-ai
+PackageName: webfold
+PackageUrl: https://github.com/webfold-ai/webfold
+License: Apache-2.0
+LicenseUrl: https://github.com/webfold-ai/webfold/blob/main/LICENSE
+ShortDescription: Web extraction, document conversion and crawling engine
+Tags:
+  - web-scraping
+  - markdown
+  - crawler
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

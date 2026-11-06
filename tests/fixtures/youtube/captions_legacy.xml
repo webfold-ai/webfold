@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?><transcript>
+<text start="0" dur="1.5">Synthetic line one &amp; entities &lt;ok&gt;</text>
+<text start="1.5" dur="2.25">Quote &quot;q&quot; and apostrophe &#39;a&#39; &#x41;</text>
+<text start="3.75" dur="0"></text>
+<text start="3.75" dur="1">[Music]</text>
+<text start="4.75" dur="1.25">Line with
+newline and   spaces</text>
+</transcript>

@@ -1,0 +1,23 @@
+#!/usr/bin/make -f
+#
+# Build from a source tree with this directory copied or linked to ./debian:
+#   cp -r packaging/debian ./debian && dpkg-buildpackage -us -uc -b
+#
+# UNVERIFIED: this rules file has not been run. Two things are not handled here:
+#  - Cargo needs its git dependencies (Ptyktos/*, see Cargo.toml). Debian buildds have no network, so an
+#    archive build needs `cargo vendor` output shipped with the source (not done).
+#  - Tests are not run: they need network, a Chromium endpoint and IPv6 loopback (see flake.nix testSkip).
+
+%:
+	dh $@
+
+# Build only the four shipped binaries. The workspace also has bench and view_* dev binaries.
+override_dh_auto_build:
+	cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+
+# Binaries, man page, units and docs are placed by debian/install and debian/webfold.manpages.
+override_dh_auto_install:
+
+# The MCP socket and template service are shipped disabled: no enable, no start on install.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start

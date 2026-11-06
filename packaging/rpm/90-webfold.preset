@@ -1,0 +1,4 @@
+# systemd preset for webfold: the MCP socket and its per-connection service stay disabled
+# after install, whatever the distribution's default preset policy says.
+disable webfold-mcp.socket
+disable webfold-mcp@.service

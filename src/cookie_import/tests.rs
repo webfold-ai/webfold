@@ -228,6 +228,7 @@ fn chrome_wal_only_rows_are_visible() -> anyhow::Result<()> {
 
 // ---- Platform key derivation (Linux peanuts/keyring, macOS Keychain) and AES-128-CBC values. ----
 
+#[cfg(unix)]
 use std::{ffi::OsString, path::PathBuf};
 
 use aes::Aes128;
@@ -282,6 +283,7 @@ fn chrome_store_with_rows(dir: &Path, version: &str, rows: &[(&str, &str, Vec<u8
 }
 
 /// Write a `secret-tool` shell script into `dir` that runs `body` and make it executable.
+#[cfg(unix)]
 fn fake_secret_tool(dir: &Path, body: &str) -> OsString {
     use std::os::unix::fs::PermissionsExt;
     let path: PathBuf = dir.join("secret-tool");
@@ -323,6 +325,7 @@ fn linux_v10_fixture_decrypts_end_to_end_with_peanuts_and_no_keyring() -> anyhow
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn linux_v11_fixture_decrypts_with_the_keyring_password_from_secret_tool() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-linux-v11")?;
@@ -354,6 +357,7 @@ printf 'fixture-keyring-pw\n'"#,
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn secret_tool_without_the_entry_is_a_clear_error() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-linux-noentry")?;

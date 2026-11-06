@@ -1,0 +1,59 @@
+# webfold-mcp@.service: one webfold-mcp process per client connection.
+#
+# NOT ENABLED BY DEFAULT. Nothing in the packages enables it or the socket.
+# To use it, an administrator runs: systemctl enable --now webfold-mcp.socket
+#
+# webfold-mcp is a stdio JSON-RPC server (it reads requests on stdin and writes responses on
+# stdout; see src/bin/webfold_mcp.rs). It cannot listen on a port itself, so systemd owns the
+# socket (webfold-mcp.socket, Accept=yes) and gives each accepted connection its own instance of
+# this template on stdin and stdout.
+#
+# UNVERIFIED: not started on a systemd host yet. Check with `systemd-analyze verify` before shipping.
+[Unit]
+Description=webfold MCP server (instance %i)
+Documentation=man:webfold(1)
+Requires=webfold-mcp.socket
+After=webfold-mcp.socket network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/webfold-mcp
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+
+# Unprivileged, per-instance user; state and cache in systemd-managed directories.
+DynamicUser=yes
+StateDirectory=webfold-mcp
+CacheDirectory=webfold-mcp
+WorkingDirectory=/var/lib/webfold-mcp
+Environment=HOME=/var/lib/webfold-mcp
+UMask=0077
+
+# Hardening.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# Network is needed (fetch and search). AF_UNIX is needed for the socket.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+AmbientCapabilities=
+# MemoryDenyWriteExecute=yes is set on purpose: no JIT runtime is in the root package's dependency
+# graph (checked against Cargo.lock; wasmtime is not reachable from it). Revisit if that changes.
+MemoryDenyWriteExecute=yes

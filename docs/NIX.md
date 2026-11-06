@@ -43,7 +43,7 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
 - `testSkip` (28 tests, reasons at the call site): no Chromium (22 in `tests/browser_acquisition_review.rs`), no
   trust store / internet (`ssl_chain`), no IPv6 loopback (4 in `tests/cli_acquisition_review.rs`), a 100 ms
   wall-clock assertion (`real_world_stress`). They stay in the repository's own harness.
-- The images' licence label is `FSL-1.1-ALv2` (the library's default is AGPL).
+- The images' licence label is `Apache-2.0` (the library's default is AGPL).
 
 ## Results (2026-10-23, x86_64-linux, Nix 2.34.6; refreshed on top of webfold#108)
 

@@ -1,0 +1,24 @@
+# Optional. Not in base. Requires metrics-server. Remove spec.replicas from the Deployment when using
+# an HPA, or kubectl apply will reset the replica count on each run.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: webfold-flaresolverr
+  namespace: webfold
+  labels:
+    app.kubernetes.io/name: webfold-flaresolverr
+    app.kubernetes.io/part-of: webfold
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: webfold-flaresolverr
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
