@@ -1,0 +1,21 @@
+pkgbase = webfold-bin
+	pkgdesc = Web extraction, document conversion and crawling engine (prebuilt release binaries)
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/webfold-ai/webfold
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	depends = curl
+	depends = gzip
+	optdepends = libsecret: Chrome cookie import on Linux (secret-tool)
+	provides = webfold
+	conflicts = webfold
+	source = SHA256SUMS::https://webfold.ai/download/latest/SHA256SUMS
+	sha256sums = SKIP
+	source_x86_64 = webfold-x86_64-unknown-linux-gnu.tar.gz::https://webfold.ai/download/latest/webfold-x86_64-unknown-linux-gnu.tar.gz
+	sha256sums_x86_64 = SKIP
+	source_aarch64 = webfold-aarch64-unknown-linux-gnu.tar.gz::https://webfold.ai/download/latest/webfold-aarch64-unknown-linux-gnu.tar.gz
+	sha256sums_aarch64 = SKIP
+
+pkgname = webfold-bin

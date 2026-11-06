@@ -342,3 +342,57 @@ ruler = { git = "https://github.com/Ptyktos/ruler" }
 # anything pinned before the move still names the old URL, so redirect that source here.
 [patch."https://github.com/Ptyktos/apeiron"]
 apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "255ca3018a0f06300153d905cb19b37ea548bb56" }
+
+# ---------------------------------------------------------------------------------------------
+# Linux packaging metadata (packaging/). Read by `cargo deb` and `cargo generate-rpm`.
+# UNVERIFIED: neither tool has been run against this manifest. Nothing is published: no release
+# artefact, apt or rpm repository exists yet, and https://webfold.ai/download/latest/ is not live.
+# ---------------------------------------------------------------------------------------------
+[package.metadata.deb]
+# TODO(owner): maintainer identity. Placeholder only.
+maintainer = "TODO(owner) <packaging@webfold.invalid>"
+copyright = "TODO(owner): copyright holder"
+section = "utils"
+priority = "optional"
+extended-description = """\
+webfold turns web pages and documents (PDF, DOCX, XLSX, CSV) into clean Markdown, separating page \
+content from chrome, and provides a crawler, a headless browser control (CDP) and an MCP server. \
+The webfold-mcp socket and service units are installed but not enabled."""
+recommends = "curl, gzip"
+suggests = "libsecret-tools"
+assets = [
+    ["target/release/webfold", "usr/bin/", "755"],
+    ["target/release/webfold-mcp", "usr/bin/", "755"],
+    ["target/release/flaresolverr", "usr/bin/", "755"],
+    ["target/release/webfold-scanner", "usr/bin/", "755"],
+    ["packaging/man/webfold.1", "usr/share/man/man1/", "644"],
+    ["packaging/systemd/webfold-mcp@.service", "lib/systemd/system/", "644"],
+    ["packaging/systemd/webfold-mcp.socket", "lib/systemd/system/", "644"],
+    ["packaging/licenses/LICENSE", "usr/share/doc/webfold/", "644"],
+    ["NOTICE", "usr/share/doc/webfold/", "644"],
+    ["THIRD-PARTY-NOTICES.md", "usr/share/doc/webfold/", "644"],
+    ["README.md", "usr/share/doc/webfold/", "644"],
+]
+
+[package.metadata.generate-rpm]
+license = "Apache-2.0"
+summary = "Web extraction, document conversion and crawling engine"
+url = "https://github.com/webfold-ai/webfold"
+assets = [
+    { source = "target/release/webfold", dest = "/usr/bin/webfold", mode = "755" },
+    { source = "target/release/webfold-mcp", dest = "/usr/bin/webfold-mcp", mode = "755" },
+    { source = "target/release/flaresolverr", dest = "/usr/bin/flaresolverr", mode = "755" },
+    { source = "target/release/webfold-scanner", dest = "/usr/bin/webfold-scanner", mode = "755" },
+    { source = "packaging/man/webfold.1", dest = "/usr/share/man/man1/webfold.1", mode = "644", doc = false },
+    { source = "packaging/systemd/webfold-mcp@.service", dest = "/usr/lib/systemd/system/webfold-mcp@.service", mode = "644" },
+    { source = "packaging/systemd/webfold-mcp.socket", dest = "/usr/lib/systemd/system/webfold-mcp.socket", mode = "644" },
+    { source = "packaging/rpm/90-webfold.preset", dest = "/usr/lib/systemd/system-preset/90-webfold.preset", mode = "644" },
+    { source = "packaging/licenses/LICENSE", dest = "/usr/share/licenses/webfold/LICENSE", mode = "644", doc = false },
+    { source = "NOTICE", dest = "/usr/share/licenses/webfold/NOTICE", mode = "644", doc = false },
+    { source = "THIRD-PARTY-NOTICES.md", dest = "/usr/share/licenses/webfold/THIRD-PARTY-NOTICES.md", mode = "644", doc = false },
+    { source = "README.md", dest = "/usr/share/doc/webfold/README.md", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+curl = "*"
+gzip = "*"
