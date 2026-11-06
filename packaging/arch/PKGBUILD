@@ -1,0 +1,51 @@
+# Maintainer: TODO(owner)
+# TODO(licence): confirm. LICENSE and Cargo.toml say FSL-1.1-ALv2; [workspace.package] says MIT.
+# NOT PUBLISHED: there is no AUR package. The tag v$pkgver does not exist yet, and the repository is
+# private, so makepkg needs credentials for the source download (see docs/INSTALL.md).
+# UNVERIFIED: not run through makepkg. sha256sums is SKIP until the tag exists.
+pkgname=webfold
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Web extraction, document conversion and crawling engine'
+arch=('x86_64' 'aarch64')
+url='https://github.com/webfold-ai/webfold'
+license=('custom:FSL-1.1-ALv2') # TODO(licence): confirm
+depends=('curl' 'gzip')
+makedepends=('cargo' 'cmake' 'git' 'gcc' 'pkgconf')
+optdepends=('libsecret: Chrome cookie import on Linux (secret-tool)')
+options=('!lto')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# TODO: replace SKIP with the sha256 of the tagged tarball before any publication.
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$pkgver" || return 1
+  # Fetches the git dependencies too; needs credentials for the private Ptyktos sources.
+  cargo fetch --locked
+}
+
+build() {
+  cd "$pkgname-$pkgver" || return 1
+  export CARGO_TARGET_DIR=target
+  cargo build --release --locked \
+    --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+}
+
+check() {
+  # Not run: the tests need network, a Chromium endpoint and IPv6 loopback (see flake.nix testSkip).
+  :
+}
+
+package() {
+  cd "$pkgname-$pkgver" || return 1
+  install -Dm755 target/release/webfold -t "$pkgdir/usr/bin/"
+  install -Dm755 target/release/webfold-mcp -t "$pkgdir/usr/bin/"
+  install -Dm755 target/release/flaresolverr -t "$pkgdir/usr/bin/"
+  install -Dm755 target/release/webfold-scanner -t "$pkgdir/usr/bin/"
+  install -Dm644 packaging/man/webfold.1 "$pkgdir/usr/share/man/man1/webfold.1"
+  install -Dm644 packaging/systemd/webfold-mcp@.service -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 packaging/systemd/webfold-mcp.socket -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 NOTICE THIRD-PARTY-NOTICES.md -t "$pkgdir/usr/share/licenses/$pkgname/"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname/"
+}

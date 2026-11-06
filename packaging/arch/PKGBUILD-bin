@@ -1,0 +1,59 @@
+# Maintainer: TODO(owner)
+# TODO(licence): confirm. LICENSE and Cargo.toml say FSL-1.1-ALv2; [workspace.package] says MIT.
+# NOT PUBLISHED: no release tarball exists at webfold.ai yet. "Not live until the first release".
+#
+# The download URLs use .../download/latest/, so this PKGBUILD is only correct for the release whose
+# pkgver it names. Before publishing, either pin a versioned URL or bump pkgver with each release
+# (open question in docs/INSTALL.md).
+#
+# Verification: the tarball's sha256 is checked against the SHA256SUMS file from the same release,
+# in prepare(). That file is itself fetched over HTTPS and is not signed (no signing exists yet).
+pkgname=webfold-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Web extraction, document conversion and crawling engine (prebuilt release binaries)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/webfold-ai/webfold'
+license=('custom:FSL-1.1-ALv2') # TODO(licence): confirm
+depends=('curl' 'gzip')
+optdepends=('libsecret: Chrome cookie import on Linux (secret-tool)')
+provides=('webfold')
+conflicts=('webfold')
+source=("SHA256SUMS::https://webfold.ai/download/latest/SHA256SUMS")
+source_x86_64=("webfold-x86_64-unknown-linux-gnu.tar.gz::https://webfold.ai/download/latest/webfold-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("webfold-aarch64-unknown-linux-gnu.tar.gz::https://webfold.ai/download/latest/webfold-aarch64-unknown-linux-gnu.tar.gz")
+# SKIP here: the checksum is verified against SHA256SUMS in prepare(), not by makepkg.
+sha256sums=('SKIP')
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+prepare() {
+  local target
+  case "$CARCH" in
+    x86_64) target=x86_64-unknown-linux-gnu ;;
+    aarch64) target=aarch64-unknown-linux-gnu ;;
+    *) echo "unsupported architecture: $CARCH" >&2; return 1 ;;
+  esac
+  local tarball="webfold-$target.tar.gz"
+  # Exactly one line must match this tarball; grep fails the build if it is missing.
+  grep -F "  $tarball" SHA256SUMS | sha256sum -c -
+}
+
+package() {
+  local target
+  case "$CARCH" in
+    x86_64) target=x86_64-unknown-linux-gnu ;;
+    aarch64) target=aarch64-unknown-linux-gnu ;;
+  esac
+  cd "$srcdir/webfold-$target" || return 1
+  install -Dm755 webfold -t "$pkgdir/usr/bin/"
+  install -Dm755 webfold-mcp -t "$pkgdir/usr/bin/"
+  install -Dm755 flaresolverr -t "$pkgdir/usr/bin/"
+  install -Dm755 webfold-scanner -t "$pkgdir/usr/bin/"
+  install -Dm644 webfold.1 "$pkgdir/usr/share/man/man1/webfold.1"
+  install -Dm644 webfold-mcp@.service -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 webfold-mcp.socket -t "$pkgdir/usr/lib/systemd/system/"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/webfold/"
+  install -Dm644 NOTICE THIRD-PARTY-NOTICES.md -t "$pkgdir/usr/share/licenses/webfold/"
+  install -Dm644 README.md -t "$pkgdir/usr/share/doc/webfold/"
+}
