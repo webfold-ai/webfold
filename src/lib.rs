@@ -136,6 +136,8 @@ pub mod webmcp;
 #[cfg(feature = "native")]
 pub mod workflow;
 pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)
+#[cfg(feature = "native")] // serde and serde_json are optional, enabled by `native`
+pub mod youtube; // YouTube transcripts: Innertube player -> caption track -> timed text
 
 #[cfg(feature = "native")]
 pub mod batch; // parallel multi-URL scrape

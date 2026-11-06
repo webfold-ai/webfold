@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" ?><timedtext format="3"><body>
+<p t="1360" d="1680"><s t="0">Hello </s><s t="400">world&#33;</s></p>
+<p t="3000" d="2000"><s>Second &amp; line</s></p>
+<p t="5000" d="500"></p>
+</body></timedtext>

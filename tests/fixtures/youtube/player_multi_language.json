@@ -1,0 +1,16 @@
+{
+  "playabilityStatus": {"status": "OK", "reason": "Playable"},
+  "videoDetails": {"videoId": "SYNTH000001", "title": "Synthetic fixture video"},
+  "captions": {
+    "playerCaptionsTracklistRenderer": {
+      "captionTracks": [
+        {"baseUrl": "https://www.youtube.com/api/timedtext?v=SYNTH000001&lang=fr", "name": {"simpleText": "French"}, "languageCode": "fr", "isTranslatable": true},
+        {"baseUrl": "https://www.youtube.com/api/timedtext?v=SYNTH000001&lang=en&kind=asr", "name": {"runs": [{"text": "English"}, {"text": " (auto-generated)"}]}, "languageCode": "en", "kind": "asr", "isTranslatable": true},
+        {"baseUrl": "https://www.youtube.com/api/timedtext?v=SYNTH000001&lang=en", "name": {"simpleText": "English"}, "languageCode": "en", "isTranslatable": true},
+        {"baseUrl": "https://www.youtube.com/api/timedtext?v=SYNTH000001&lang=pt-BR", "name": {"simpleText": "Portuguese (Brazil)"}, "languageCode": "pt-BR"},
+        {"baseUrl": "https://example.invalid/not-youtube", "name": {"simpleText": "Rejected host"}, "languageCode": "de"}
+      ],
+      "defaultCaptionTrackIndex": 2
+    }
+  }
+}
