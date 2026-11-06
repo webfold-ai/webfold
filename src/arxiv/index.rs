@@ -330,6 +330,30 @@ mod tests {
     }
 
     #[test]
+    fn title_weight_decides_a_tie_in_raw_frequency() {
+        // Same total length and same term frequency (1) for both papers, but the title copy is
+        // weighted. The abstract-only paper is inserted first, so only weighting puts the title
+        // paper ahead.
+        let mut idx = PaperIndex::new();
+        idx.add(paper("abstract-only", "Delta epsilon", "zebra beta", &[]));
+        idx.add(paper("title-hit", "Zebra alpha", "beta gamma", &[]));
+        let hits = idx.search("zebra", 2);
+        assert_eq!(hits.first().map(|h| h.paper.id.as_str()), Some("title-hit"));
+    }
+
+    #[test]
+    fn bm25_prefers_the_shorter_document_at_equal_frequency() {
+        // Equal term frequency, different lengths. The long paper is inserted first, so the
+        // ranking must come from length normalisation, not insertion order.
+        let filler = "filler ".repeat(60);
+        let mut idx = PaperIndex::new();
+        idx.add(paper("long", "Long", &format!("zebra {filler}"), &[]));
+        idx.add(paper("short", "Short", "zebra", &[]));
+        let hits = idx.search("zebra", 2);
+        assert_eq!(hits.first().map(|h| h.paper.id.as_str()), Some("short"));
+    }
+
+    #[test]
     fn more_matching_terms_rank_higher() {
         let idx = corpus();
         let hits = idx.search("sparse retrieval", 10);

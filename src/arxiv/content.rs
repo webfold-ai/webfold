@@ -232,10 +232,9 @@ fn break_point(text: &str, start: usize, end: usize) -> Option<usize> {
     if window.chars().count() < 100 {
         return None;
     }
-    let mut search = start + window.len() * 6 / 10;
-    while search < end && !text.is_char_boundary(search) {
-        search += 1;
-    }
+    // Any byte index works as a search start: the matches below are ASCII, so they are always
+    // char boundaries whatever the start.
+    let search = start + window.len() * 6 / 10;
     let b = text.as_bytes();
     let last = end.saturating_sub(1);
     for i in (search..last).rev() {
@@ -421,6 +420,17 @@ mod tests {
         };
         let p = prepare(paper("1"), "pdf", &md, opts);
         assert!(p.chunks.len() >= 2 && p.chunks.len() < 10_000);
+    }
+
+    #[test]
+    fn chunk_ids_depend_on_text_not_only_position() {
+        let a = "alpha ".repeat(300);
+        let b = "omega ".repeat(300);
+        let opts = PrepOptions { prune_references: false, chunk_chars: 1_000, chunk_overlap: 0 };
+        let pa = prepare(paper("1"), "pdf", &a, opts);
+        let pb = prepare(paper("1"), "pdf", &b, opts);
+        assert_eq!(pa.chunks.len(), pb.chunks.len());
+        assert_ne!(pa.chunks[0].id, pb.chunks[0].id, "same index, different text");
     }
 
     #[test]
