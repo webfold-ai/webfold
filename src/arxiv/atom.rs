@@ -252,7 +252,15 @@ fn attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
 
 /// `arxiv:doi` -> `doi`, `opensearch:totalResults` -> `totalResults`.
 fn local_name(name: &str) -> &str {
-    name.rsplit(':').next().unwrap_or(name)
+    let b = name.as_bytes();
+    let mut i = b.len();
+    while i > 0 {
+        i -= 1;
+        if b[i] == b':' {
+            return &name[i + 1..];
+        }
+    }
+    name
 }
 
 // ─── text ────────────────────────────────────────────────────────────────────
@@ -264,9 +272,7 @@ fn append_text(buf: &mut String, raw: &str, decode: bool) {
     loop {
         let amp = if decode { rest.find('&') } else { None };
         let plain = amp.map_or(rest, |i| &rest[..i]);
-        for c in plain.chars() {
-            push_ws(buf, c);
-        }
+        push_segment(buf, plain);
         let Some(i) = amp else { break };
         let tail = &rest[i..];
         match decode_entity(tail) {
@@ -280,6 +286,60 @@ fn append_text(buf: &mut String, raw: &str, decode: bool) {
             }
         }
     }
+}
+
+/// Appends a run of literal text with the same rules as [`push_ws`].
+/// ASCII runs (almost all of an arXiv feed) are scanned by byte; any other run falls back to
+/// the per-char rule, so Unicode whitespace behaves exactly as `char::is_whitespace` says.
+fn push_segment(buf: &mut String, seg: &str) {
+    if !seg.is_ascii() {
+        for c in seg.chars() {
+            push_ws(buf, c);
+        }
+        return;
+    }
+    let b = seg.as_bytes();
+    // Fast path: no leading or trailing space, no tab or newline, no double space. Then the
+    // segment is already normalised and copies in one piece.
+    let mut prev_space = false;
+    let mut normalised = b.first().is_some_and(|&c| c != b' ') && b.last().is_some_and(|&c| c != b' ');
+    for &c in b {
+        if !normalised {
+            break;
+        }
+        if is_ascii_ws(c) {
+            normalised = c == b' ' && !prev_space;
+            prev_space = true;
+        } else {
+            prev_space = false;
+        }
+    }
+    if normalised {
+        buf.push_str(seg);
+        return;
+    }
+    let mut i = 0;
+    while i < b.len() {
+        if is_ascii_ws(b[i]) {
+            while i < b.len() && is_ascii_ws(b[i]) {
+                i += 1;
+            }
+            if !buf.is_empty() && !buf.ends_with(' ') {
+                buf.push(' ');
+            }
+        } else {
+            let from = i;
+            while i < b.len() && !is_ascii_ws(b[i]) {
+                i += 1;
+            }
+            buf.push_str(&seg[from..i]);
+        }
+    }
+}
+
+/// The ASCII bytes for which `char::is_whitespace` is true.
+fn is_ascii_ws(b: u8) -> bool {
+    b == b' ' || (b'\t'..=b'\r').contains(&b)
 }
 
 fn push_ws(buf: &mut String, c: char) {
@@ -514,31 +574,35 @@ impl State {
         Ok(())
     }
 
-    fn commit(&mut self, f: Field, v: String) {
-        let trimmed = v.trim().to_owned();
+    fn commit(&mut self, f: Field, mut v: String) {
+        // The buffer never starts with a space and holds single interior spaces, so trimming
+        // the ends is one optional pop.
+        if v.ends_with(' ') {
+            v.pop();
+        }
         match f {
-            Field::Id => self.draft.id = trimmed,
-            Field::Title => self.draft.title = trimmed,
-            Field::Summary => self.draft.summary = trimmed,
-            Field::Published => self.draft.published = trimmed,
-            Field::Updated => self.draft.updated = trimmed,
-            Field::Doi => self.draft.doi = trimmed,
-            Field::JournalRef => self.draft.journal_ref = trimmed,
+            Field::Id => self.draft.id = v,
+            Field::Title => self.draft.title = v,
+            Field::Summary => self.draft.summary = v,
+            Field::Published => self.draft.published = v,
+            Field::Updated => self.draft.updated = v,
+            Field::Doi => self.draft.doi = v,
+            Field::JournalRef => self.draft.journal_ref = v,
             Field::Name => {
                 if let Some(a) = self.author.as_mut() {
-                    a.name = trimmed;
+                    a.name = v;
                 }
             }
             Field::Affiliation => {
                 if let Some(a) = self.author.as_mut() {
-                    if !trimmed.is_empty() {
-                        a.affiliations.push(trimmed);
+                    if !v.is_empty() {
+                        a.affiliations.push(v);
                     }
                 }
             }
-            Field::Total => self.total = trimmed.parse().unwrap_or(0),
-            Field::Start => self.start = trimmed.parse().unwrap_or(0),
-            Field::PerPage => self.per_page = trimmed.parse().unwrap_or(0),
+            Field::Total => self.total = v.parse().unwrap_or(0),
+            Field::Start => self.start = v.parse().unwrap_or(0),
+            Field::PerPage => self.per_page = v.parse().unwrap_or(0),
             Field::None => {}
         }
     }
@@ -732,6 +796,28 @@ mod tests {
     }
 
     #[test]
+    fn push_segment_matches_per_char_rules() {
+        let cases = ["", " ", "  a  b ", "a", "\u{a0}x\u{3000}y\n", "x \t", "\n\n", "é ü"];
+        for case in cases {
+            let mut a = String::new();
+            let mut b = String::new();
+            for c in case.chars() {
+                push_ws(&mut a, c);
+            }
+            push_segment(&mut b, case);
+            assert_eq!(a, b, "input {case:?}");
+            // Also across a boundary, as entities and CDATA split runs.
+            let mut a2 = String::from("pre");
+            let mut b2 = String::from("pre");
+            for c in case.chars() {
+                push_ws(&mut a2, c);
+            }
+            push_segment(&mut b2, case);
+            assert_eq!(a2, b2, "after prefix, input {case:?}");
+        }
+    }
+
+    #[test]
     fn whitespace_collapses_and_trims() {
         let mut buf = String::new();
         append_text(&mut buf, "\n   one\t two\n\n three  ", true);
@@ -754,6 +840,48 @@ mod tests {
         );
         assert_eq!(attr(" term=\"cs.AI\"", "term"), Some("cs.AI"));
         assert_eq!(attr(" arxiv:term=\"cs.LG\"", "term"), Some("cs.LG"));
+    }
+
+    /// Timing, not an assertion. Run with:
+    /// `cargo test --release arxiv::atom::tests::timing_50_entry_feed -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing harness: prints per-parse time, asserts nothing"]
+    fn timing_50_entry_feed() {
+        let mut xml = String::from("<feed xmlns=\"http://www.w3.org/2005/Atom\"><opensearch:totalResults xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\">50</opensearch:totalResults>");
+        for i in 0..50 {
+            xml.push_str(&format!(
+                "<entry><id>http://arxiv.org/abs/2611.{:05}v1</id><published>2026-11-01T00:00:00Z</published><title>Synthetic title number {i} &amp; more</title><summary>{}</summary><author><name>Ada Example</name></author><author><name>Bo Sample</name></author><category term=\"cs.IR\"/><category term=\"cs.LG\"/></entry>",
+                i + 1,
+                "Invented filler sentence for timing with some words and &lt;markup&gt;. ".repeat(14)
+            ));
+        }
+        xml.push_str("</feed>");
+        let reps = 10_000u32;
+        let start = std::time::Instant::now();
+        let mut total = 0usize;
+        for _ in 0..reps {
+            total += std::hint::black_box(parse_feed(std::hint::black_box(&xml)).map_or(0, |f| f.papers.len()));
+        }
+        let elapsed = start.elapsed();
+        assert_eq!(total, 50 * reps as usize);
+        println!(
+            "parse_feed: {} bytes, 50 entries, {reps} parses, {:.2} us per parse",
+            xml.len(),
+            elapsed.as_secs_f64() * 1e6 / f64::from(reps)
+        );
+    }
+
+    #[test]
+    fn gt_inside_a_quoted_attribute_does_not_end_the_tag() {
+        let xml = "<feed><entry><id>http://arxiv.org/abs/2611.00006v1</id>\
+            <link title=\"a>b\" href=\"https://arxiv.org/pdf/2611.00006v1\" type=\"application/pdf\"/>\
+            <link href=\"http://arxiv.org/abs/2611.00006v1?x=1>2\" type=\"text/html\"/>\
+            <summary>s</summary></entry></feed>";
+        let feed = parse_feed(xml).expect("parses");
+        assert_eq!(feed.papers.len(), 1);
+        assert_eq!(feed.papers[0].pdf_url, "https://arxiv.org/pdf/2611.00006v1");
+        assert_eq!(feed.papers[0].url, "http://arxiv.org/abs/2611.00006v1?x=1>2");
+        assert_eq!(feed.papers[0].abstract_text, "s");
     }
 
     #[test]
