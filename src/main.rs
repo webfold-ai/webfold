@@ -34,6 +34,8 @@ mod cli_search;
 mod cli_username;
 #[path = "cli/warc.rs"]
 mod cli_warc;
+#[path = "cli/youtube.rs"]
+mod cli_youtube;
 #[path = "cli/pdf_objstm.rs"]
 mod pdf_objstm;
 use cli_document::{
@@ -1074,6 +1076,7 @@ fn main() {
             }
         }
         "username" => cli_username::username_cmd(&args),
+        "youtube" => cli_youtube::youtube_cmd(&args),
         #[cfg(feature = "view")]
         "view" => {
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
