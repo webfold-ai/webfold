@@ -230,6 +230,7 @@ pub(crate) fn base32_encode(bytes: &[u8]) -> String {
 pub(crate) struct DigestParts {
     pub non_digest_block: Vec<u8>,
     pub block_digest: Option<String>,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub payload_digest: Option<String>,
 }
 

@@ -36,8 +36,11 @@ pub(super) struct Session {
     /// with the next matching mouseReleased to translate `page.mouse.click(...)` into
     /// webfold's native link-navigation path. `last_click_button` is `"left"` only on
     /// a real left-button press so right/middle clicks are still silent no-ops.
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub(super) last_click_x: Option<i64>,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub(super) last_click_y: Option<i64>,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub(super) last_click_button: String,
     /// Per-page protocol state, keyed by engine page id.
     pub(super) pages: std::collections::HashMap<u64, PageState>,
@@ -268,6 +271,8 @@ pub(super) struct PageState {
     pub(super) press_target: Option<usize>,
     /// Element whose whole value is selected (Ctrl+A, `selectText`): typing replaces it.
     pub(super) selected_all: Option<usize>,
+    /// The last `keydown` had its default action cancelled, so the `char` that follows does nothing.
+    pub(super) keydown_prevented: bool,
     /// `(element, value before the first edit)`: a `change` event fires on commit if it differs.
     pub(super) change_baseline: Option<(usize, String)>,
     pub(super) touch_start: Option<(f64, f64)>,

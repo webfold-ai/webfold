@@ -128,9 +128,12 @@ impl Site {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         listener.set_nonblocking(true).unwrap();
-        let ipv6 = TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, port)).unwrap();
-        ipv6.set_nonblocking(true).unwrap();
-        let listeners = [listener, ipv6];
+        // `localhost` may resolve to ::1; serve it too where the host has IPv6 at all.
+        let mut listeners = vec![listener];
+        if let Ok(ipv6) = TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, port)) {
+            ipv6.set_nonblocking(true).unwrap();
+            listeners.push(ipv6);
+        }
         let root = std::env::temp_dir().join(format!(
             "webfold-cli-tls-{}-{}",
             std::process::id(),

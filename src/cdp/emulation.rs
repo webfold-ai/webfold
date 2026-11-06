@@ -482,6 +482,7 @@ pub(super) async fn page_get_layout_metrics(session: &mut Session) -> R {
 pub(super) async fn page_capture_screenshot(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
     let mut opts = base_options(session, id);
+    opts.focus = session.engine.lock().await.focused_element(id);
     opts.format = match params["format"].as_str().unwrap_or("png") {
         "jpeg" | "jpg" => crate::render::ScreenshotFormat::Jpeg,
         _ => crate::render::ScreenshotFormat::Png,

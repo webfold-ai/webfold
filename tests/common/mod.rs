@@ -63,6 +63,11 @@ impl Cdp {
         c
     }
 
+    /// The attached page's main frame id: as in Chrome, the id of its target.
+    pub fn frame(&self) -> String {
+        self.session.as_deref().and_then(|s| s.strip_prefix("WFS-")).expect("no page session").to_string()
+    }
+
     /// Browser-scoped call (no sessionId).
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, Value> {
         self.send(None, method, params).await

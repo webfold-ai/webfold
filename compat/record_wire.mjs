@@ -72,6 +72,7 @@ if (existsSync(TRACE)) unlinkSync(TRACE);
 const proxy = startTraceProxy({ listenPort: proxyPort, targetUrl: `ws://127.0.0.1:${wfPort}` });
 const lines = () => (existsSync(TRACE) ? readFileSync(TRACE, 'utf8').split('\n').filter(Boolean) : []);
 const ops = [];
+const bootstrap = {};
 
 function segment(from, to, prefixes = /^(Runtime|DOM|Input)\./) {
   const rows = lines().slice(from, to).map((l) => JSON.parse(l)).map((r) => ({ dir: r.dir, m: JSON.parse(r.msg) }));
@@ -81,7 +82,10 @@ function segment(from, to, prefixes = /^(Runtime|DOM|Input)\./) {
   for (const { dir, m } of rows) {
     if (dir !== 'c2s' || !prefixes.test(m.method || '')) continue;
     const p = { ...m.params };
-    if (m.method === 'Runtime.evaluate' && /new \(module\.exports\.(Injected|Utility)Script\(\)\)|pptr:internal/.test(p.expression || '')) continue;
+    if (m.method === 'Runtime.evaluate' && /new \(module\.exports\.(Injected|Utility)Script\(\)\)/.test(p.expression || '')) continue;
+    // Puppeteer's bundle runs for real in the interpreter, so its objects carry real ids the
+    // replay must learn: keep the bootstrap exchange, with the 300 KB source stored once.
+    if (m.method === 'Runtime.evaluate' && /pptr:internal/.test(p.expression || '')) { bootstrap.pptr = p.expression; p.expression = { $bootstrap: 'pptr' }; }
     delete p.executionContextId; delete p.contextId;
     const r = res.get(m.id);
     if (!r) continue;
@@ -110,9 +114,10 @@ await record('playwright', PW, async () => { const page = await browser.newPage(
 const pb = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${proxyPort}`, protocolTimeout: 4000 });
 await record('puppeteer', PPTR, async () => { const page = await pb.newPage(); page.setDefaultTimeout(3000); return { page, close: () => page.close() }; });
 writeFileSync(OUT, JSON.stringify({
-  note: 'Recorded from unmodified clients through compat/trace_proxy.mjs by compat/record_wire.mjs. Client bundles (Runtime.evaluate bootstrap) and execution context ids are dropped.',
+  note: 'Recorded from unmodified clients through compat/trace_proxy.mjs by compat/record_wire.mjs. The Playwright client bundles (Runtime.evaluate bootstrap) and execution context ids are dropped; the Puppeteer bundle is stored once under `bootstrap.pptr` and referenced as {$bootstrap: pptr}.',
   clients: { 'playwright-core': pkg('playwright-core'), 'puppeteer-core': pkg('puppeteer-core') },
   page: readFileSync(join(here, 'test.html'), 'utf8'),
+  bootstrap,
   ops,
 }, null, 1) + '\n');
 console.error(`wrote ${OUT}: ${ops.length} ops`);

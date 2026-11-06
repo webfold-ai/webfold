@@ -377,13 +377,34 @@ fn unserializable(s: &str) -> Js {
 
 /// Playwright: `(utilityScript, ...args) => utilityScript.evaluate(isFunction, returnByValue,
 /// expression, argCount, ...args, ...handles)`.
+/// Whether `src` is a function expression (`function ...`, `async function ...`, `x => ...`,
+/// `(a, b) => ...`, `async (a) => ...`), not a call or a value.
+fn looks_like_function(src: &str) -> bool {
+    let t = src.trim_start();
+    let t = t.strip_prefix("async").map_or(t, |r| if r.starts_with(|c: char| c.is_whitespace() || c == '(') { r.trim_start() } else { t });
+    if t.starts_with("function") && !t[8..].starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$') {
+        return true;
+    }
+    let Some(i) = t.find("=>") else { return false };
+    let head = t[..i].trim_end();
+    let ident = !head.is_empty() && head.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$');
+    let params = head.starts_with('(') && head.ends_with(')') && head.matches('(').count() == 1;
+    ident || params
+}
+
 pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value) -> R {
     let id = target_id(session)?;
     let args = params["arguments"].as_array().cloned().unwrap_or_default();
     if args.len() < 5 {
         return Err((-32602, "malformed UtilityScript.evaluate call".to_string()));
     }
-    let is_function = args[1]["value"].as_bool();
+    // `isFunction` is absent when the client sends a string it cannot classify (Python's
+    // `eval_on_selector("a", "els => ...")`): the expression is evaluated and, if it is a function,
+    // called with the arguments (UtilityScript.evaluate). A function expression is told by its syntax.
+    let is_function = args[1]["value"].as_bool().or_else(|| {
+        let src = args[3]["value"].as_str()?;
+        looks_like_function(src).then_some(true)
+    });
     let by_value = args[2]["value"].as_bool().unwrap_or(false);
     let expression = args[3]["value"]
         .as_str()

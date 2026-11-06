@@ -245,6 +245,37 @@ pub(super) fn collect_html_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) 
     }
 }
 
+/// Does extracted Markdown carry any text, apart from the image placeholders a scanned page leaves behind?
+fn has_readable_text(markdown: &str) -> bool {
+    markdown.lines().any(|l| {
+        let t = l.trim();
+        !t.is_empty() && !(t.starts_with("![") && t.ends_with(')'))
+    })
+}
+
+/// OCR settings for the fallback: Tesseract languages (`WEBFOLD_OCR_LANG`, default `eng`), the page cap
+/// (`WEBFOLD_OCR_MAX_PAGES`, default 20), the longest rendered page edge in pixels (`WEBFOLD_OCR_MAX_DIM`, default 2400; pages x edge^2 x 4 may not exceed
+/// 512 MiB) and the wall-clock budget (`WEBFOLD_OCR_TIMEOUT_SECS`, default 120, at most 600).
+/// `webfold pdf --ocr-lang L --ocr-max-pages N --ocr-max-dim D --ocr-timeout S` sets them.
+fn ocr_options_from_env() -> superdocuments::pdf::OcrOptions {
+    let mut o = superdocuments::pdf::OcrOptions::default();
+    if let Ok(v) = std::env::var("WEBFOLD_OCR_LANG") {
+        if !v.trim().is_empty() {
+            o.languages = v;
+        }
+    }
+    if let Some(v) = std::env::var("WEBFOLD_OCR_MAX_PAGES").ok().and_then(|v| v.parse().ok()) {
+        o.max_pages = v;
+    }
+    if let Some(v) = std::env::var("WEBFOLD_OCR_MAX_DIM").ok().and_then(|v| v.parse().ok()) {
+        o.max_image_dimension = v;
+    }
+    if let Some(v) = std::env::var("WEBFOLD_OCR_TIMEOUT_SECS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        o.timeout = std::time::Duration::from_secs(v);
+    }
+    o
+}
+
 pub(super) fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
     let legacy_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -270,12 +301,11 @@ pub(super) fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
             .read_to_end(&mut bytes)?;
         let expanded = match crate::pdf_objstm::expand_object_streams(&bytes) {
             Ok(expanded) => expanded,
-            Err(_) => return superdocuments::pdf::extract_file_with_ocr(path),
+            Err(_) => return superdocuments::pdf::extract_file_with_ocr_options(path, &ocr_options_from_env()),
         };
         match superdocuments::pdf::extract_markdown(&expanded) {
-            Ok(markdown) if !markdown.trim().is_empty() => Ok(markdown),
-            Ok(_) => superdocuments::pdf::extract_file_with_ocr(path),
-            Err(_) => superdocuments::pdf::extract_file_with_ocr(path),
+            Ok(markdown) if has_readable_text(&markdown) => Ok(markdown),
+            Ok(_) | Err(_) => superdocuments::pdf::extract_file_with_ocr_options(path, &ocr_options_from_env()),
         }
     }
 }

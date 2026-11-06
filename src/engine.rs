@@ -26,7 +26,7 @@ use crate::syscall::{register_defaults, SyscallTable};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove on pages map
 use tokio::{sync::mpsc, time};
 
-mod cdp_hooks;
+pub(crate) mod cdp_hooks;
 pub use cdp_hooks::{
     can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
     PendingDownload,
@@ -57,6 +57,8 @@ pub struct Engine {
     /// captured (`take_download`) instead of being rendered as a document. Other engines in the
     /// same process render it.
     capture_downloads: bool,
+    /// Render the loaded document to Markdown when a navigation completes (the CLI wants it; the CDP server never reads it).
+    markdown_on_load: bool,
     /// `localStorage` by origin, as of each page's last navigation away from it (a page's live copy is in the page). A
     /// document loads the entry for its own origin, so two origins never see each other's keys and a page opened later sees
     /// what an earlier one stored.
@@ -95,6 +97,7 @@ impl Engine {
             stealth: StealthConfig::new(),
             bot_identity: None,
             capture_downloads: false,
+            markdown_on_load: true,
             origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
             net: None,
             pause_hub: None,
@@ -137,6 +140,12 @@ impl Engine {
 
     /// Capture download responses for the CDP layer (`take_download`) instead of rendering
     /// them. Only the engine a CDP server owns sets this.
+    /// Whether a completed navigation also returns the page as Markdown (default on). A server that only
+    /// reads the DOM turns it off and saves the extraction pass.
+    pub fn set_markdown_on_load(&mut self, on: bool) {
+        self.markdown_on_load = on;
+    }
+
     pub fn set_capture_downloads(&mut self, on: bool) {
         self.capture_downloads = on;
     }
@@ -604,6 +613,9 @@ impl Engine {
         } else {
             html
         };
+        if !self.markdown_on_load {
+            return Ok(String::new());
+        }
         let blocks = crate::to_blocks(&rendered_html, url);
         let (md, _, _) = crate::render(&blocks, None, 1);
         Ok(md)
@@ -1197,6 +1209,12 @@ impl Engine {
     fn iframe_elements(&self, page_id: u64) -> Vec<usize> {
         let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else { return Vec::new() };
         let mut out = Vec::new();
+        // Nearly every page has no frame: one flat pass over the element table settles that, where walking the tree
+        // costs a recursive visit of every element on each command (this runs before and after every one).
+        let is_frame = |t: &str| t.eq_ignore_ascii_case("iframe") || t.eq_ignore_ascii_case("frame");
+        if !doc.elements.iter().any(|e| is_frame(&e.tag_name)) {
+            return out;
+        }
         fn walk(d: &Document, el: usize, out: &mut Vec<usize>) {
             let Some(e) = d.elements.get(el) else { return };
             if e.tag_name.eq_ignore_ascii_case("iframe") || e.tag_name.eq_ignore_ascii_case("frame") {
@@ -3454,6 +3472,7 @@ struct Page {
     csp_violations: Vec<crate::csp::Violation>,
     /// `Page.setBypassCSP`: policies are not enforced.
     bypass_csp: bool,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     js_cache: hashtrinity::Table<u64, Term>,
     /// Last spectral fold stats
     cone_stats: Option<crate::fold::ConeSpectrum>,
@@ -3643,9 +3662,8 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
             let lower = tag.to_ascii_lowercase();
             // a template's content is inert: its scripts never run
             if lower.starts_with(b"template") && lower.get(8).is_none_or(|c| c.is_ascii_whitespace() || *c == b'/') {
-                let rest = html[i..].to_ascii_lowercase();
-                if let Some(end) = rest.find("</template") {
-                    i += end;
+                if let Some(end) = find_ascii_ci(html, i, "</template") {
+                    i = end;
                 }
                 continue;
             }
@@ -3703,12 +3721,35 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
 }
 
 fn find_close_tag(html: &str, from: usize, tag: &str) -> Option<usize> {
-    let close_tag = format!("</{}", tag);
-    let lower = html[from..].to_lowercase();
-    lower.find(&close_tag).map(|p| from + p)
+    find_ascii_ci(html, from, &format!("</{tag}"))
+}
+
+/// Offset of the first ASCII-case-insensitive `needle` (given in lower case) at or after `from`, without copying
+/// the rest of the document (a lowered copy per `<script>` was quadratic, and `to_lowercase` can change lengths).
+fn find_ascii_ci(html: &str, from: usize, needle: &str) -> Option<usize> {
+    let (h, nd) = (html.as_bytes(), needle.as_bytes());
+    let first = *nd.first()?;
+    let mut i = from;
+    while i + nd.len() <= h.len() {
+        match h[i..=h.len() - nd.len()].iter().position(|&c| c.to_ascii_lowercase() == first) {
+            None => return None,
+            Some(p) => {
+                i += p;
+                if h[i..i + nd.len()].eq_ignore_ascii_case(nd) {
+                    return Some(i);
+                }
+                i += 1;
+            }
+        }
+    }
+    None
 }
 
 fn find_on_event(tag_bytes: &[u8]) -> Option<usize> {
+    // Almost no tag carries an `on…` attribute: one pass for "on" spares building 14 substring searchers per tag.
+    if !tag_bytes.windows(2).any(|w| w == b"on") {
+        return None;
+    }
     let tag = std::str::from_utf8(tag_bytes).unwrap_or("");
     let events = [
         "onclick",
@@ -4011,4 +4052,27 @@ fn suggested_file_name(url: &str, headers: &[(String, String)]) -> String {
     from_header
         .or(from_url)
         .unwrap_or_else(|| "download".to_string())
+}
+
+#[cfg(test)]
+mod script_scan_tests {
+    use super::{find_ascii_ci, find_on_event, scan_scripts_gated, ScriptItem};
+
+    #[test]
+    fn closing_tags_are_found_whatever_their_case_and_after_multibyte_text() {
+        assert_eq!(find_ascii_ci("ab</SCRIPT>", 0, "</script"), Some(2));
+        assert_eq!(find_ascii_ci("İİ</Script>x", 0, "</script"), Some(4));
+        assert_eq!(find_ascii_ci("no close", 0, "</script"), None);
+        assert_eq!(find_ascii_ci("</script", 1, "</script"), None);
+    }
+
+    #[test]
+    fn scripts_and_handlers_are_still_collected_and_templates_stay_inert() {
+        let html = "<p>İ</p><SCRIPT>one()</SCRIPT><template><script>never()</script></TEMPLATE><button onclick=\"two()\">b</button><script>three()</script>";
+        let items = scan_scripts_gated(html, &mut |_, _, _| true);
+        let inline: Vec<&str> = items.iter().filter_map(|i| if let ScriptItem::Inline(s) = i { Some(s.as_str()) } else { None }).collect();
+        assert_eq!(inline, ["one()", "two()", "three()"]);
+        assert_eq!(find_on_event(b"td"), None);
+        assert_eq!(find_on_event(b"button onclick=\"x()\""), Some(7));
+    }
 }

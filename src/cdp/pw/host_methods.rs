@@ -257,6 +257,28 @@ impl Interp<'_> {
         })
     }
 
+    /// A page value as the binding protocol reads it (`Playwright.serializeAsCallArgument`'s input).
+    fn to_binding_value(&mut self, v: &V, depth: usize) -> crate::engine::cdp_hooks::JsVal {
+        use crate::engine::cdp_hooks::JsVal;
+        match v {
+            V::Undef => JsVal::Undefined,
+            V::Null => JsVal::Null,
+            V::Bool(b) => JsVal::Bool(*b),
+            V::Num(x) if x.is_nan() => JsVal::NaN,
+            V::Num(x) if *x == f64::INFINITY => JsVal::PosInf,
+            V::Num(x) if *x == f64::NEG_INFINITY => JsVal::NegInf,
+            V::Num(x) if *x == 0.0 && x.is_sign_negative() => JsVal::NegZero,
+            V::Num(x) => JsVal::Num(*x),
+            V::Str(s) => JsVal::Str(s.to_string()),
+            _ if v.is_function() => JsVal::Function,
+            _ if depth > 16 => JsVal::Null,
+            _ => match v.array_items() {
+                Some(items) => JsVal::Array(items.iter().map(|i| self.to_binding_value(i, depth + 1)).collect()),
+                None => JsVal::Object(self.own_entries(v).into_iter().map(|(k, x)| (k, self.to_binding_value(&x, depth + 1))).collect()),
+            },
+        }
+    }
+
     pub(super) fn window_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         Ok(Some(match name {
             "postMessage" => {
@@ -365,32 +387,14 @@ impl Interp<'_> {
                 V::Undef
             }
             "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Window, &arg(args, 0))?),
-            // A function the page's engine holds on `window` (an `exposeFunction` binding): call it there, with
-            // primitive arguments, and bring back a primitive.
-            n if n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$') => {
-                let mut lits = Vec::new();
-                for a in args {
-                    lits.push(match a {
-                        V::Undef | V::Null => "null".to_string(),
-                        V::Bool(b) => b.to_string(),
-                        V::Num(x) => num_to_string(*x),
-                        V::Str(t) => serde_json::to_string(&**t).unwrap_or_default(),
-                        _ => return Ok(None),
-                    });
-                }
-                let is_fn = matches!(
-                    self.engine.evaluate_once(self.env.page, &format!("typeof window.{n}")),
-                    Ok(crate::substrate::Value::Str(t)) if t == "function"
-                );
-                if !is_fn {
-                    return Ok(None);
-                }
-                match self.engine.evaluate_once(self.env.page, &format!("window.{n}({})", lits.join(","))) {
-                    Ok(crate::substrate::Value::Str(t)) => V::str(&t),
-                    Ok(crate::substrate::Value::Num(x)) => V::Num(x as f64),
-                    Ok(crate::substrate::Value::Bool(b)) => V::Bool(b),
-                    Ok(_) => V::Undef,
-                    Err(e) => return throw(self, "Error", &e).map(Some),
+            // A binding of the page (`Runtime.addBinding`, Playwright's `exposeFunction`): the call is
+            // routed by the page's binding model, with the arguments as the page computed them.
+            n if self.engine.page_has_binding(self.env.page, n) => {
+                let values: Vec<_> = args.iter().map(|a| self.to_binding_value(a, 0)).collect();
+                let page = self.env.page;
+                match self.engine.call_page_binding(page, n, values) {
+                    Some(Ok(())) | None => V::Undef,
+                    Some(Err(e)) => return throw(self, "Error", e.strip_prefix("TypeError: ").unwrap_or(&e)).map(Some),
                 }
             }
             _ => return Ok(None),

@@ -6,9 +6,9 @@
 //! parser here returns the same engine-neutral [`SerpResponse`] as the HTML engines, so a
 //! refused request is `blocked`, not `empty`.
 //!
-//! Limit: the pinned direct HTTP transport cannot set a custom User-Agent, so the descriptive agent
-//! Wikimedia asks for is not sent; `WEBFOLD_CONTACT=you@example.org` adds a `mailto` to the
-//! OpenAlex and Crossref requests (their polite pool) instead.
+//! The descriptive agent Wikimedia asks for is sent (`webfold/<version> (+repo; mailto:$WEBFOLD_CONTACT)`), now that
+//! the direct transport sends a caller's `User-Agent`; `WEBFOLD_CONTACT=you@example.org` also adds a `mailto` to the
+//! OpenAlex and Crossref requests (their polite pool).
 //!
 //! Verified against live responses saved under `tests/fixtures/serp/`: arXiv, Hacker News
 //! (Algolia), Crossref and Wikipedia. OpenAlex is written against its documented schema and tested

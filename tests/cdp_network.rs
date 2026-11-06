@@ -181,8 +181,10 @@ async fn extra_headers_and_user_agent_are_sent_on_the_wire() {
     let third = requests(&fx).pop().unwrap();
     assert!(header_lines(&third, "x-wf-test").is_empty(), "{third}");
     assert!(
-        header_lines(&third, "user-agent")[0].starts_with("bedrock/")
-            || header_lines(&third, "user-agent")[0].starts_with("webfold/")
+        header_lines(&third, "user-agent")[0].starts_with("webfold/")
+            || header_lines(&third, "user-agent")[0].starts_with("Mozilla/5.0"),
+        "the default identity is webfold's own or the stealth profile's Chrome agent, never the transport's: {:?}",
+        header_lines(&third, "user-agent")
     );
 }
 
@@ -418,7 +420,7 @@ async fn fetch_fulfill_serves_the_clients_response_and_never_reaches_the_server(
     let paused = c.wait_event("Fetch.requestPaused").await;
     assert_eq!(paused["request"]["url"], fx.url("/mock/page"));
     assert_eq!(paused["resourceType"], "Document");
-    assert_eq!(paused["frameId"], "1");
+    assert_eq!(paused["frameId"], c.frame());
     let net_id = c.events_named("Network.requestWillBeSent")[0]["params"]["requestId"].clone();
     assert_eq!(
         paused["networkId"], net_id,

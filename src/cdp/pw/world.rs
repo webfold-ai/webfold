@@ -33,6 +33,7 @@ pub(super) struct LiveConn {
     pub obj: V,
     pub live: crate::cdp::live::Live,
     pub eventsource: bool,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub url: String,
 }
 

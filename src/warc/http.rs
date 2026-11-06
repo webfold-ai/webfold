@@ -512,7 +512,9 @@ pub(super) struct RecordIds<'a> {
 pub(super) struct RenderedExchange {
     pub request: Option<Vec<u8>>,
     pub response: Vec<u8>,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub target_uri: String,
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     pub body_sha256_b64: String,
 }
 

@@ -176,6 +176,7 @@ impl<'a> Cx<'a> {
             rich: opts.rich,
             ops: Vec::new(),
             geo: HashMap::new(),
+            outlined: std::collections::HashSet::new(),
             cache: HashMap::new(),
             keyframes: HashMap::new(),
             frames: Vec::new(),

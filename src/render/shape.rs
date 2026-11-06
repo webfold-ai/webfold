@@ -125,6 +125,7 @@ struct Attach {
 
 /// The font, the size and the classes the shaper reads.
 struct Cx<'a> {
+    #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     font: &'a Font,
     gdef: Option<&'a [u8]>,
     size64: u64,

@@ -1,3 +1,4 @@
+#[expect(dead_code, reason = "proof kernels: reference functions the Lean proofs are about; the runtime does not call them")]
 #[path = "../proof/extract_algebra.rs"]
 pub(crate) mod algebra;
 
