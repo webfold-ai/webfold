@@ -1,0 +1,40 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: webfold
+Upstream-Contact: TODO(owner)
+Source: https://github.com/webfold-ai/webfold
+
+# TODO(licence): confirm. Cargo.toml (license-file) and LICENSE say FSL-1.1-ALv2, with an Apache-2.0
+# future licence on 2028-09-15. Cargo.toml [workspace.package] says MIT. Do not pick one here.
+# The copyright holder is also unconfirmed.
+#
+# Only the first-party and bundled-source notices are listed. The licences of the Rust
+# dependencies are NOT enumerated here; a cargo-about or cargo-deny report is needed before any
+# archive upload.
+
+Files: *
+Copyright: TODO(owner): copyright holder
+License: FSL-1.1-ALv2
+ The full licence text is in /usr/share/doc/webfold/LICENSE.
+
+Files: assets/fonts/*
+Copyright: 2010 Google Corporation with Reserved Font Names Arimo, Tinos and Cousine.
+ 2012 Red Hat, Inc. with Reserved Font Name Liberation.
+License: OFL-1.1
+ Liberation Fonts 2.1.5 subsets, SIL Open Font License 1.1. Text: assets/fonts/OFL.txt in the source tree.
+
+Files: src/cdp/live/eventsource.rs
+Copyright: Moli contributors
+License: Apache-2.0 or MIT
+ Lifted from moli-renderer-v8 (dual licensed Apache-2.0 OR MIT). See THIRD-PARTY-NOTICES.md.
+
+Files: src/profile.rs
+Copyright: the moli authors
+License: Apache-2.0 or MIT
+ Adapted from moli (dual licensed). See NOTICE in /usr/share/doc/webfold/.
+
+Files: src/cdp/login.rs
+Copyright: Vercel, Inc. and the agent-browser contributors
+License: Apache-2.0
+ Adapted from agent-browser. See NOTICE in /usr/share/doc/webfold/.
+
+# The licence of the files under packaging/ is not decided here (see the TODO at the top).

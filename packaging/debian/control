@@ -1,0 +1,32 @@
+# TODO(licence): confirm. Cargo.toml and LICENSE say FSL-1.1-ALv2; [workspace.package] says MIT.
+# NOT PUBLISHED: no Debian or Ubuntu archive or PPA carries this package.
+Source: webfold
+Section: utils
+Priority: optional
+# TODO(owner): maintainer identity. Placeholder only.
+Maintainer: TODO(owner) <packaging@webfold.invalid>
+Build-Depends: debhelper-compat (= 13),
+ cargo,
+ rustc (>= 1.97),
+ build-essential,
+ cmake,
+ pkgconf,
+ git,
+Standards-Version: 4.7.0
+Homepage: https://github.com/webfold-ai/webfold
+Rules-Requires-Root: no
+
+Package: webfold
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: curl, gzip
+Suggests: libsecret-tools
+Description: web extraction, document conversion and crawling engine
+ webfold turns web pages and documents (PDF, DOCX, XLSX, CSV) into clean
+ Markdown, separating page content from chrome, and provides a crawler, a
+ headless browser control (CDP), and an MCP server.
+ .
+ Installed binaries: webfold, webfold-mcp, flaresolverr, webfold-scanner.
+ The webfold-mcp socket and service units are installed but not enabled.
+ .
+ Licence: FSL-1.1-ALv2 (see /usr/share/doc/webfold/LICENSE).

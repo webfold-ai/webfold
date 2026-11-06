@@ -1,0 +1,11 @@
+target/release/webfold usr/bin
+target/release/webfold-mcp usr/bin
+target/release/flaresolverr usr/bin
+target/release/webfold-scanner usr/bin
+packaging/systemd/webfold-mcp@.service lib/systemd/system
+packaging/systemd/webfold-mcp.socket lib/systemd/system
+LICENSE usr/share/doc/webfold
+NOTICE usr/share/doc/webfold
+THIRD-PARTY-NOTICES.md usr/share/doc/webfold
+THIRD_PARTY usr/share/doc/webfold
+README.md usr/share/doc/webfold
