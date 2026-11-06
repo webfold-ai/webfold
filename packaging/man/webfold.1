@@ -1,0 +1,87 @@
+.\" Man page stub for webfold. Subcommands are taken from USAGE in src/main.rs; this is not a full reference.
+.\" The complete surface is `webfold --help` and the repository README.
+.TH WEBFOLD 1 "2026-11-06" "webfold 0.1.0" "User Commands"
+.SH NAME
+webfold \- web extraction, document conversion and crawling engine
+.SH SYNOPSIS
+.B webfold
+.I COMMAND
+[\fIOPTIONS\fR]
+.br
+.B webfold --version
+.br
+.B webfold --help
+.SH DESCRIPTION
+.B webfold
+turns web pages and documents (PDF, DOCX, XLSX, CSV) into clean Markdown, separating content from
+page chrome. It also fetches, crawls and indexes sites.
+.PP
+The package also installs these binaries:
+.TP
+.B webfold-mcp
+A Model Context Protocol server over stdio (JSON-RPC). See the systemd socket notes below.
+.TP
+.B flaresolverr
+A FlareSolverr-compatible HTTP API (POST /v1). Listens on 127.0.0.1:8191 unless
+the HOST and PORT environment variables say otherwise.
+.TP
+.B webfold-scanner
+A command-line scanner for GitHub repositories (fetch, scan, discover).
+.SH COMMANDS
+.SS Core extraction
+.TP
+.BI "scrape " "<url|file> [base]" " [--chunk n] [--json] [--timeout n]"
+Extract the main content of a page as Markdown.
+.TP
+.BI "md " "<file> [base]" " [--chunk n] [--json]"
+Convert raw HTML to Markdown without fetching.
+.TP
+.BI "crawl " "<dir|url>" " [--min n] [--max n] [--chunk n]"
+Extract a site, folding repeated page chrome once.
+.TP
+.BI "fetch " "<url>" " [--dump text|html|links] [--quiet] [--timeout N]"
+Fetch a URL and print the selected representation.
+.TP
+.BI "convert " "<document-file>"
+Convert a document to Markdown.
+.TP
+.BI "pdf " "<file.pdf>" " [--chunk n]"
+Extract a PDF.
+.SS Search and indexing
+.TP
+.BI "search " "<query>" " [--count n] [--backend ddg|bing|ecosia|auto]"
+Run a web search.
+.TP
+.BI "index " "crawl|search|map|resolve" " ..."
+Build and query a crawl index.
+.SS Browser and network
+.TP
+.BI "headless " "run|serve|capabilities" " ..."
+Headless browser runtime and Chrome DevTools Protocol server. Alias: browser.
+.TP
+.BI "proxy " "[port]"
+Run the local proxy.
+.SH FILES
+.TP
+.I /usr/share/doc/webfold/
+README, licence and third-party notices.
+.SH ENVIRONMENT
+.TP
+.B HOST, PORT
+Listener address for flaresolverr.
+.SH SYSTEMD
+The package ships
+.I webfold-mcp.socket
+and
+.I webfold-mcp@.service
+(in
+.IR /usr/lib/systemd/system/ ).
+Neither is enabled. The socket is root-only (mode 0600) at
+.IR /run/webfold-mcp.sock .
+.SH SEE ALSO
+.BR curl (1),
+.BR systemd.socket (5),
+.BR systemd.service (5)
+.SH LICENSE
+Functional Source License 1.1, ALv2 Future License (FSL-1.1-ALv2).
+.\" TODO(licence): confirm. Cargo.toml [workspace.package] says MIT; see the licence note in packaging/debian/copyright.

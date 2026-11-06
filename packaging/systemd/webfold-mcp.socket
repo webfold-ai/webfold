@@ -1,0 +1,16 @@
+# webfold-mcp.socket: listens for MCP clients and starts one webfold-mcp@.service per connection.
+#
+# NOT ENABLED BY DEFAULT (see webfold-mcp@.service). The socket is root-owned and mode 0600, so
+# only root can connect. Set SocketGroup= and SocketMode= deliberately before granting access.
+# UNVERIFIED: not tested on a systemd host yet.
+[Unit]
+Description=webfold MCP server socket
+
+[Socket]
+ListenStream=/run/webfold-mcp.sock
+Accept=yes
+SocketMode=0600
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target
