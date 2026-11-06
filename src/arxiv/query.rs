@@ -439,7 +439,10 @@ fn valid_old(b: &str) -> bool {
     let Some((archive, num)) = b.split_once('/') else {
         return false;
     };
-    let archive_ok = archive.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+    let archive_ok = archive
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphabetic)
         && archive
             .bytes()
             .all(|c| c.is_ascii_alphabetic() || c == b'-' || c == b'.');
@@ -473,13 +476,21 @@ mod tests {
     use super::*;
 
     fn q(spec: SearchSpec) -> String {
-        build_query(&spec).map(|a| a.search_query).unwrap_or_default()
+        build_query(&spec)
+            .map(|a| a.search_query)
+            .unwrap_or_default()
     }
 
     #[test]
     fn plain_words_are_and_ed() {
-        assert_eq!(q(SearchSpec::new("attention mechanism")), "attention AND mechanism");
-        assert_eq!(q(SearchSpec::new("GLiNER model NER")), "GLiNER AND model AND NER");
+        assert_eq!(
+            q(SearchSpec::new("attention mechanism")),
+            "attention AND mechanism"
+        );
+        assert_eq!(
+            q(SearchSpec::new("GLiNER model NER")),
+            "GLiNER AND model AND NER"
+        );
     }
 
     #[test]
@@ -501,15 +512,24 @@ mod tests {
             q(SearchSpec::new("ti:attention AND au:vaswani")),
             "ti:attention AND au:vaswani"
         );
-        assert_eq!(q(SearchSpec::new("attention OR transformer")), "attention OR transformer");
-        assert_eq!(q(SearchSpec::new("attention ANDNOT transformer")), "attention ANDNOT transformer");
+        assert_eq!(
+            q(SearchSpec::new("attention OR transformer")),
+            "attention OR transformer"
+        );
+        assert_eq!(
+            q(SearchSpec::new("attention ANDNOT transformer")),
+            "attention ANDNOT transformer"
+        );
     }
 
     #[test]
     fn lucene_metacharacters_are_escaped_but_field_syntax_kept() {
         assert_eq!(sanitize_lucene("attention*"), "attention\\*");
         assert_eq!(sanitize_lucene("ti:attention"), "ti:attention");
-        assert_eq!(sanitize_lucene("all:\"deep learning\""), "all:\"deep learning\"");
+        assert_eq!(
+            sanitize_lucene("all:\"deep learning\""),
+            "all:\"deep learning\""
+        );
         assert_eq!(sanitize_lucene("1+1"), "1\\+1");
         assert_eq!(sanitize_lucene("(A AND B)"), "\\(A AND B\\)");
         assert_eq!(sanitize_lucene("a/b"), "a\\/b");
@@ -549,7 +569,10 @@ mod tests {
         s.date_to = Some("2020-12-31".into());
         s.sort = SortBy::SubmittedDate;
         let a = build_query(&s).expect("valid dates");
-        assert_eq!(a.search_query, "(bert) AND submittedDate:[202001010000 TO 202012312359]");
+        assert_eq!(
+            a.search_query,
+            "(bert) AND submittedDate:[202001010000 TO 202012312359]"
+        );
         assert_eq!(a.sort, SortBy::SubmittedDate);
     }
 
@@ -562,7 +585,15 @@ mod tests {
 
     #[test]
     fn invalid_dates_are_refused() {
-        for bad in ["2020/01/01", "2020-13-01", "2020-02-30", "2020-1-01", "20x0-01-01", "2020-01-00", ""] {
+        for bad in [
+            "2020/01/01",
+            "2020-13-01",
+            "2020-02-30",
+            "2020-1-01",
+            "20x0-01-01",
+            "2020-01-00",
+            "",
+        ] {
             assert!(date_bound(bad, "0000").is_err(), "{bad}");
         }
         assert!(date_bound("2024-02-29", "0000").is_ok());
@@ -571,7 +602,10 @@ mod tests {
 
     #[test]
     fn empty_query_is_refused() {
-        assert_eq!(build_query(&SearchSpec::new("   ")), Err(QueryError::EmptyQuery));
+        assert_eq!(
+            build_query(&SearchSpec::new("   ")),
+            Err(QueryError::EmptyQuery)
+        );
     }
 
     #[test]
@@ -587,7 +621,9 @@ mod tests {
     fn url_percent_encodes_every_parameter() {
         let a = build_query(&SearchSpec::new("a+b c")).expect("valid");
         let url = a.url();
-        assert!(url.starts_with("https://export.arxiv.org/api/query?search_query=a%5C%2Bb%20AND%20c"));
+        assert!(
+            url.starts_with("https://export.arxiv.org/api/query?search_query=a%5C%2Bb%20AND%20c")
+        );
         assert!(url.ends_with("&start=0&max_results=10&sortBy=relevance&sortOrder=descending"));
         assert!(!url.contains(' '));
     }
@@ -597,22 +633,40 @@ mod tests {
         assert_eq!(SortBy::parse("date"), Ok(SortBy::SubmittedDate));
         assert_eq!(SortBy::parse(""), Ok(SortBy::Relevance));
         assert_eq!(SortBy::parse("Relevance"), Ok(SortBy::Relevance));
-        assert!(matches!(SortBy::parse("popular"), Err(QueryError::BadSort(_))));
+        assert!(matches!(
+            SortBy::parse("popular"),
+            Err(QueryError::BadSort(_))
+        ));
     }
 
     #[test]
     fn id_bare_and_versioned() {
-        assert_eq!(normalize_id("2103.12345").map(|i| i.id), Ok("2103.12345".into()));
+        assert_eq!(
+            normalize_id("2103.12345").map(|i| i.id),
+            Ok("2103.12345".into())
+        );
         let v = normalize_id("2103.12345v2").expect("versioned");
         assert_eq!((v.id.as_str(), v.version), ("2103.12345", Some(2)));
-        assert_eq!(normalize_id("2103.1234").map(|i| i.id), Ok("2103.1234".into()));
+        assert_eq!(
+            normalize_id("2103.1234").map(|i| i.id),
+            Ok("2103.1234".into())
+        );
     }
 
     #[test]
     fn id_prefix_is_case_insensitive() {
-        assert_eq!(normalize_id("arxiv:2103.12345").map(|i| i.id), Ok("2103.12345".into()));
-        assert_eq!(normalize_id("ArXiv:2103.12345").map(|i| i.id), Ok("2103.12345".into()));
-        assert_eq!(normalize_id("  arXiv:2103.12345v1 ").map(|i| i.id), Ok("2103.12345".into()));
+        assert_eq!(
+            normalize_id("arxiv:2103.12345").map(|i| i.id),
+            Ok("2103.12345".into())
+        );
+        assert_eq!(
+            normalize_id("ArXiv:2103.12345").map(|i| i.id),
+            Ok("2103.12345".into())
+        );
+        assert_eq!(
+            normalize_id("  arXiv:2103.12345v1 ").map(|i| i.id),
+            Ok("2103.12345".into())
+        );
     }
 
     #[test]
@@ -621,7 +675,10 @@ mod tests {
         assert_eq!((a.id.as_str(), a.version), ("hep-th/9901001", None));
         let b = normalize_id("math.GT/0309136v3").expect("old style versioned");
         assert_eq!((b.id.as_str(), b.version), ("math.GT/0309136", Some(3)));
-        assert_eq!(normalize_id("solv-int/9901001").map(|i| i.id), Ok("solv-int/9901001".into()));
+        assert_eq!(
+            normalize_id("solv-int/9901001").map(|i| i.id),
+            Ok("solv-int/9901001".into())
+        );
     }
 
     #[test]
@@ -634,7 +691,11 @@ mod tests {
             "https://arxiv.org/html/2103.12345#S3",
             "arxiv.org/abs/2103.12345",
         ] {
-            assert_eq!(normalize_id(raw).map(|i| i.id), Ok("2103.12345".into()), "{raw}");
+            assert_eq!(
+                normalize_id(raw).map(|i| i.id),
+                Ok("2103.12345".into()),
+                "{raw}"
+            );
         }
         assert_eq!(
             normalize_id("https://arxiv.org/abs/hep-th/9901001v2").map(|i| i.id),
@@ -673,10 +734,16 @@ mod tests {
 
     #[test]
     fn id_batches_dedupes_splits_and_reports_rejects() {
-        let raw: Vec<String> = ["2103.12345", "arxiv:2103.12345v2", "bogus", "hep-th/9901001", "2104.00001"]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
+        let raw: Vec<String> = [
+            "2103.12345",
+            "arxiv:2103.12345v2",
+            "bogus",
+            "hep-th/9901001",
+            "2104.00001",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
         let (batches, rejected) = id_batches(&raw, 2);
         assert_eq!(
             batches,

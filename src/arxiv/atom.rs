@@ -187,7 +187,11 @@ impl<'a> Lexer<'a> {
                 return Ok(Some(Tok::Close(name.trim())));
             }
             let empty = inner.ends_with('/');
-            let inner = if empty { &inner[..inner.len() - 1] } else { inner };
+            let inner = if empty {
+                &inner[..inner.len() - 1]
+            } else {
+                inner
+            };
             let name_end = inner.find(char::is_whitespace).unwrap_or(inner.len());
             if name_end == 0 {
                 return Err(AtomError::Malformed(self.pos));
@@ -302,7 +306,8 @@ fn push_segment(buf: &mut String, seg: &str) {
     // Fast path: no leading or trailing space, no tab or newline, no double space. Then the
     // segment is already normalised and copies in one piece.
     let mut prev_space = false;
-    let mut normalised = b.first().is_some_and(|&c| c != b' ') && b.last().is_some_and(|&c| c != b' ');
+    let mut normalised =
+        b.first().is_some_and(|&c| c != b' ') && b.last().is_some_and(|&c| c != b' ');
     for &c in b {
         if !normalised {
             break;
@@ -365,11 +370,12 @@ fn decode_entity(tail: &str) -> Option<(char, usize)> {
         "quot" => '"',
         "apos" => '\'',
         _ => {
-            let code = if let Some(hex) = name.strip_prefix("#x").or_else(|| name.strip_prefix("#X")) {
-                u32::from_str_radix(hex, 16).ok()?
-            } else {
-                name.strip_prefix('#')?.parse::<u32>().ok()?
-            };
+            let code =
+                if let Some(hex) = name.strip_prefix("#x").or_else(|| name.strip_prefix("#X")) {
+                    u32::from_str_radix(hex, 16).ok()?
+                } else {
+                    name.strip_prefix('#')?.parse::<u32>().ok()?
+                };
             char::from_u32(code)?
         }
     };
@@ -614,7 +620,11 @@ impl State {
         self.buf.clear();
         let d = std::mem::take(&mut self.draft);
         if d.id.contains("api/errors") {
-            let msg = if d.summary.is_empty() { d.title } else { d.summary };
+            let msg = if d.summary.is_empty() {
+                d.title
+            } else {
+                d.summary
+            };
             return Err(AtomError::Api(msg));
         }
         let Ok(id) = normalize_id(&d.id) else {
@@ -684,10 +694,16 @@ mod tests {
 
         let a = &feed.papers[0];
         assert_eq!(a.id, "2611.00001");
-        assert_eq!(a.title, "Synthetic Multi-Author Study of Toy Retrieval Systems");
+        assert_eq!(
+            a.title,
+            "Synthetic Multi-Author Study of Toy Retrieval Systems"
+        );
         assert_eq!(a.authors.len(), 3);
         assert_eq!(a.authors[0].name, "Ada Example");
-        assert_eq!(a.authors[0].affiliations, vec!["Example University", "Synthetic Lab"]);
+        assert_eq!(
+            a.authors[0].affiliations,
+            vec!["Example University", "Synthetic Lab"]
+        );
         assert!(a.authors[1].affiliations.is_empty());
         assert_eq!(a.authors[2].name, "Grace Placeholder");
         assert_eq!(a.categories, vec!["cs.IR", "cs.LG", "stat.ML"]);
@@ -697,7 +713,9 @@ mod tests {
         assert_eq!(a.pdf_url, "http://arxiv.org/pdf/2611.00001v2");
         assert_eq!(a.doi, None);
         assert_eq!(a.journal_ref, None);
-        assert!(a.abstract_text.starts_with("This synthetic abstract spans two lines"));
+        assert!(a
+            .abstract_text
+            .starts_with("This synthetic abstract spans two lines"));
         assert!(!a.abstract_text.contains('\n'));
         assert!(!a.abstract_text.contains("  "));
     }
@@ -709,7 +727,10 @@ mod tests {
         assert_eq!(b.id, "2611.00002");
         assert_eq!(b.title, "Entities & \"quotes\" <tags> α-decoding");
         // CDATA is literal: its &amp; stays &amp;.
-        assert_eq!(b.abstract_text, "CDATA keeps &amp; literal; the sum a < b & c > d.");
+        assert_eq!(
+            b.abstract_text,
+            "CDATA keeps &amp; literal; the sum a < b & c > d."
+        );
         assert_eq!(b.authors[0].name, "Lin O'Brien & Co");
         assert_eq!(b.categories, vec!["math.NT"]);
     }
@@ -722,7 +743,10 @@ mod tests {
         assert_eq!(c.url, "https://arxiv.org/abs/hep-th/9901001");
         assert_eq!(c.pdf_url, "https://arxiv.org/pdf/hep-th/9901001");
         assert_eq!(c.doi.as_deref(), Some("10.5555/synthetic.0001"));
-        assert_eq!(c.journal_ref.as_deref(), Some("Synthetic Journal 1 (1999) 1-10"));
+        assert_eq!(
+            c.journal_ref.as_deref(),
+            Some("Synthetic Journal 1 (1999) 1-10")
+        );
     }
 
     #[test]
@@ -755,7 +779,10 @@ mod tests {
 
     #[test]
     fn non_feed_and_truncated_inputs_are_errors() {
-        assert_eq!(parse_feed("<html><body>Service unavailable</body></html>"), Err(AtomError::NotAFeed));
+        assert_eq!(
+            parse_feed("<html><body>Service unavailable</body></html>"),
+            Err(AtomError::NotAFeed)
+        );
         assert_eq!(parse_feed(""), Err(AtomError::NotAFeed));
         let cut = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><id>http://arxiv.org/abs/2611.00009v1</id>";
         assert_eq!(parse_feed(cut), Err(AtomError::Truncated));
@@ -763,7 +790,10 @@ mod tests {
             parse_feed("<feed><entry><title>x</title"),
             Err(AtomError::Malformed(_))
         ));
-        assert!(matches!(parse_feed("<feed><!-- open"), Err(AtomError::Malformed(_))));
+        assert!(matches!(
+            parse_feed("<feed><!-- open"),
+            Err(AtomError::Malformed(_))
+        ));
     }
 
     #[test]
@@ -788,7 +818,11 @@ mod tests {
     #[test]
     fn entity_decoding_table() {
         let mut buf = String::new();
-        append_text(&mut buf, "a &lt;b&gt; &amp;amp; &#65;&#x42; &bogus; &#xD800;  end", true);
+        append_text(
+            &mut buf,
+            "a &lt;b&gt; &amp;amp; &#65;&#x42; &bogus; &#xD800;  end",
+            true,
+        );
         assert_eq!(buf, "a <b> &amp; AB &bogus; &#xD800; end");
         let mut cdata = String::new();
         append_text(&mut cdata, "x &amp; y", false);
@@ -797,7 +831,16 @@ mod tests {
 
     #[test]
     fn push_segment_matches_per_char_rules() {
-        let cases = ["", " ", "  a  b ", "a", "\u{a0}x\u{3000}y\n", "x \t", "\n\n", "é ü"];
+        let cases = [
+            "",
+            " ",
+            "  a  b ",
+            "a",
+            "\u{a0}x\u{3000}y\n",
+            "x \t",
+            "\n\n",
+            "é ü",
+        ];
         for case in cases {
             let mut a = String::new();
             let mut b = String::new();
@@ -860,7 +903,9 @@ mod tests {
         let start = std::time::Instant::now();
         let mut total = 0usize;
         for _ in 0..reps {
-            total += std::hint::black_box(parse_feed(std::hint::black_box(&xml)).map_or(0, |f| f.papers.len()));
+            total += std::hint::black_box(
+                parse_feed(std::hint::black_box(&xml)).map_or(0, |f| f.papers.len()),
+            );
         }
         let elapsed = start.elapsed();
         assert_eq!(total, 50 * reps as usize);
@@ -880,7 +925,10 @@ mod tests {
         let feed = parse_feed(xml).expect("parses");
         assert_eq!(feed.papers.len(), 1);
         assert_eq!(feed.papers[0].pdf_url, "https://arxiv.org/pdf/2611.00006v1");
-        assert_eq!(feed.papers[0].url, "http://arxiv.org/abs/2611.00006v1?x=1>2");
+        assert_eq!(
+            feed.papers[0].url,
+            "http://arxiv.org/abs/2611.00006v1?x=1>2"
+        );
         assert_eq!(feed.papers[0].abstract_text, "s");
     }
 

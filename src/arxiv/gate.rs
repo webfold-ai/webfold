@@ -25,21 +25,30 @@ mod tests {
 
     #[test]
     fn first_request_does_not_wait() {
-        assert_eq!(wait_for(None, Instant::now(), Duration::from_secs(3)), Duration::ZERO);
+        assert_eq!(
+            wait_for(None, Instant::now(), Duration::from_secs(3)),
+            Duration::ZERO
+        );
     }
 
     #[test]
     fn request_inside_the_interval_waits_for_the_rest_of_it() {
         let t0 = Instant::now();
         let now = t0 + Duration::from_millis(1_000);
-        assert_eq!(wait_for(Some(t0), now, Duration::from_secs(3)), Duration::from_millis(2_000));
+        assert_eq!(
+            wait_for(Some(t0), now, Duration::from_secs(3)),
+            Duration::from_millis(2_000)
+        );
     }
 
     #[test]
     fn request_after_the_interval_does_not_wait() {
         let t0 = Instant::now();
         let now = t0 + Duration::from_secs(5);
-        assert_eq!(wait_for(Some(t0), now, Duration::from_secs(3)), Duration::ZERO);
+        assert_eq!(
+            wait_for(Some(t0), now, Duration::from_secs(3)),
+            Duration::ZERO
+        );
     }
 
     #[test]

@@ -58,7 +58,11 @@ fn extract_math(html: &str) -> (String, Vec<String>) {
             rest = &rest[start + open_end + 1..];
             continue;
         };
-        let delim = if open_tag.contains("display=\"block\"") { "$$" } else { "$" };
+        let delim = if open_tag.contains("display=\"block\"") {
+            "$$"
+        } else {
+            "$"
+        };
         out.push_str(&rest[..start]);
         out.push_str(MATH_PLACEHOLDER);
         out.push_str(&formulas.len().to_string());
@@ -168,7 +172,9 @@ mod tests {
 
     #[test]
     fn article_is_extracted_when_present() {
-        let p = prepare("<html><nav>Nav noise</nav><article><p>Body.</p></article><footer>F</footer></html>");
+        let p = prepare(
+            "<html><nav>Nav noise</nav><article><p>Body.</p></article><footer>F</footer></html>",
+        );
         assert!(p.html.contains("Body."));
         assert!(!p.html.contains("Nav noise"));
         assert!(!p.html.contains("Footer") && !p.html.contains("<footer>"));
@@ -179,8 +185,14 @@ mod tests {
     fn math_becomes_placeholder_and_is_restored_once() {
         let html = r#"<p>Let <math alttext="W_{0}\in\mathbb{R}^{d\times k}" display="inline"><mi>W</mi></math> hold.</p><math alttext="a&lt;b" display="block"><mi>a</mi></math>"#;
         let p = prepare(html);
-        assert_eq!(p.formulas, vec![r"$W_{0}\in\mathbb{R}^{d\times k}$", "$$a<b$$"]);
-        assert!(!p.html.contains("mathbb"), "TeX must not reach the converter");
+        assert_eq!(
+            p.formulas,
+            vec![r"$W_{0}\in\mathbb{R}^{d\times k}$", "$$a<b$$"]
+        );
+        assert!(
+            !p.html.contains("mathbb"),
+            "TeX must not reach the converter"
+        );
         let md = format!("Let {MATH_PLACEHOLDER}0X hold.\n\n{MATH_PLACEHOLDER}1X");
         let out = finish(&md, &p.formulas);
         assert_eq!(out.matches("mathbb").count(), 1);
@@ -196,7 +208,10 @@ mod tests {
 
     #[test]
     fn stray_placeholder_is_left_alone() {
-        assert_eq!(restore_math("ARXIVMATHPLACEHOLDER9X", &["$x$".into()]), "ARXIVMATHPLACEHOLDER9X");
+        assert_eq!(
+            restore_math("ARXIVMATHPLACEHOLDER9X", &["$x$".into()]),
+            "ARXIVMATHPLACEHOLDER9X"
+        );
     }
 
     #[test]
@@ -205,7 +220,10 @@ mod tests {
         let out = unwrap_internal_links(html);
         assert!(out.contains("See Smith (2020) and"), "{out}");
         assert!(!out.contains("#bib"), "{out}");
-        assert!(out.contains(r#"<a href="https://example.com">site</a>"#), "{out}");
+        assert!(
+            out.contains(r#"<a href="https://example.com">site</a>"#),
+            "{out}"
+        );
     }
 
     #[test]

@@ -279,7 +279,11 @@ fn heading_level(line: &str) -> usize {
 }
 
 fn is_reference_heading(line: &str) -> bool {
-    let stripped = line.trim().trim_start_matches('#').trim().to_ascii_lowercase();
+    let stripped = line
+        .trim()
+        .trim_start_matches('#')
+        .trim()
+        .to_ascii_lowercase();
     stripped == "references"
         || stripped == "bibliography"
         || stripped == "acknowledgments"
@@ -317,19 +321,35 @@ mod tests {
 
     #[test]
     fn prunes_reference_section() {
-        assert_eq!(prune_markdown("Intro\n\nReferences\n[1] one\n[2] two", true), "Intro");
-        assert_eq!(prune_markdown("Intro\n\n### References\n[1] one", true), "Intro");
         assert_eq!(
-            prune_markdown("Intro\n\n## Acknowledgments\nThanks.\n\nReferences\n[1] one", true),
+            prune_markdown("Intro\n\nReferences\n[1] one\n[2] two", true),
             "Intro"
         );
-        assert_eq!(prune_markdown("Body\n\n# References and Notes\n[1] foo", true), "Body");
+        assert_eq!(
+            prune_markdown("Intro\n\n### References\n[1] one", true),
+            "Intro"
+        );
+        assert_eq!(
+            prune_markdown(
+                "Intro\n\n## Acknowledgments\nThanks.\n\nReferences\n[1] one",
+                true
+            ),
+            "Intro"
+        );
+        assert_eq!(
+            prune_markdown("Body\n\n# References and Notes\n[1] foo", true),
+            "Body"
+        );
     }
 
     #[test]
     fn keeps_appendix_after_references() {
-        let input = "Intro\n\n## References\n[1] one\n### Sub-list\n[2] two\n\n## Appendix A\nDetails.";
-        assert_eq!(prune_markdown(input, true), "Intro\n\n## Appendix A\nDetails.");
+        let input =
+            "Intro\n\n## References\n[1] one\n### Sub-list\n[2] two\n\n## Appendix A\nDetails.";
+        assert_eq!(
+            prune_markdown(input, true),
+            "Intro\n\n## Appendix A\nDetails."
+        );
     }
 
     #[test]
@@ -340,14 +360,23 @@ mod tests {
 
     #[test]
     fn hashtag_text_does_not_end_a_reference_skip() {
-        assert_eq!(prune_markdown("Intro\n\n## References\n#1 one\n[2] two", true), "Intro");
+        assert_eq!(
+            prune_markdown("Intro\n\n## References\n#1 one\n[2] two", true),
+            "Intro"
+        );
     }
 
     #[test]
     fn pruning_can_be_disabled_and_noise_is_removed() {
-        assert_eq!(prune_markdown("Intro\n\nReferences\n[1] one", false), "Intro\n\nReferences\n[1] one");
         assert_eq!(
-            prune_markdown("arXiv:2611.00001v1 [cs.IR] 1 Nov 2026\nBody.\nCopyright 2026 X.\nPreprint.", false),
+            prune_markdown("Intro\n\nReferences\n[1] one", false),
+            "Intro\n\nReferences\n[1] one"
+        );
+        assert_eq!(
+            prune_markdown(
+                "arXiv:2611.00001v1 [cs.IR] 1 Nov 2026\nBody.\nCopyright 2026 X.\nPreprint.",
+                false
+            ),
             "Body."
         );
     }
@@ -405,7 +434,10 @@ mod tests {
         let b = prepare(paper("2611.00001"), "html", &md, opts);
         assert_eq!(a, b, "same input must give identical chunks and ids");
         assert!(!a.pruned_markdown.contains("[1] ref"));
-        assert!(a.chunks.iter().all(|c| c.end_char - c.start_char <= MIN_CHUNK_CHARS));
+        assert!(a
+            .chunks
+            .iter()
+            .all(|c| c.end_char - c.start_char <= MIN_CHUNK_CHARS));
         assert!(a.chunks[0].id.starts_with("2611.00001#0-"));
         assert_eq!(a.source, "html");
     }
@@ -426,11 +458,18 @@ mod tests {
     fn chunk_ids_depend_on_text_not_only_position() {
         let a = "alpha ".repeat(300);
         let b = "omega ".repeat(300);
-        let opts = PrepOptions { prune_references: false, chunk_chars: 1_000, chunk_overlap: 0 };
+        let opts = PrepOptions {
+            prune_references: false,
+            chunk_chars: 1_000,
+            chunk_overlap: 0,
+        };
         let pa = prepare(paper("1"), "pdf", &a, opts);
         let pb = prepare(paper("1"), "pdf", &b, opts);
         assert_eq!(pa.chunks.len(), pb.chunks.len());
-        assert_ne!(pa.chunks[0].id, pb.chunks[0].id, "same index, different text");
+        assert_ne!(
+            pa.chunks[0].id, pb.chunks[0].id,
+            "same index, different text"
+        );
     }
 
     #[test]

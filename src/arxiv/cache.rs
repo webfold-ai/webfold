@@ -101,13 +101,19 @@ mod tests {
     #[test]
     fn no_validator_means_no_conditional_header() {
         assert!(conditional_headers(None).is_empty());
-        let empty = CachedBody { etag: String::new(), body: vec![1] };
+        let empty = CachedBody {
+            etag: String::new(),
+            body: vec![1],
+        };
         assert!(conditional_headers(Some(&empty)).is_empty());
     }
 
     #[test]
     fn stored_etag_becomes_if_none_match() {
-        let c = CachedBody { etag: "\"v7\"".into(), body: vec![] };
+        let c = CachedBody {
+            etag: "\"v7\"".into(),
+            body: vec![],
+        };
         assert_eq!(
             conditional_headers(Some(&c)),
             vec![("If-None-Match".to_owned(), "\"v7\"".to_owned())]
@@ -119,21 +125,38 @@ mod tests {
         let out = interpret(200, &hdr("ETag", " \"abc\" "), b"body".to_vec(), None);
         assert_eq!(
             out,
-            Ok(Outcome::Fresh { body: b"body".to_vec(), etag: Some("\"abc\"".into()) })
+            Ok(Outcome::Fresh {
+                body: b"body".to_vec(),
+                etag: Some("\"abc\"".into())
+            })
         );
     }
 
     #[test]
     fn ok_without_etag_is_fresh_but_not_storable() {
         let out = interpret(200, &[], b"x".to_vec(), None);
-        assert_eq!(out, Ok(Outcome::Fresh { body: b"x".to_vec(), etag: None }));
+        assert_eq!(
+            out,
+            Ok(Outcome::Fresh {
+                body: b"x".to_vec(),
+                etag: None
+            })
+        );
     }
 
     #[test]
     fn not_modified_reuses_the_cached_body() {
-        let c = CachedBody { etag: "\"v1\"".into(), body: b"stored".to_vec() };
+        let c = CachedBody {
+            etag: "\"v1\"".into(),
+            body: b"stored".to_vec(),
+        };
         let out = interpret(304, &[], Vec::new(), Some(c));
-        assert_eq!(out, Ok(Outcome::Revalidated { body: b"stored".to_vec() }));
+        assert_eq!(
+            out,
+            Ok(Outcome::Revalidated {
+                body: b"stored".to_vec()
+            })
+        );
     }
 
     #[test]
@@ -152,9 +175,21 @@ mod tests {
     fn memory_cache_round_trips() {
         let cache = MemoryCache::default();
         assert!(cache.get("u").is_none());
-        cache.put("u", CachedBody { etag: "e".into(), body: vec![9] });
+        cache.put(
+            "u",
+            CachedBody {
+                etag: "e".into(),
+                body: vec![9],
+            },
+        );
         assert_eq!(cache.get("u").map(|c| c.body), Some(vec![9]));
-        cache.put("u", CachedBody { etag: "f".into(), body: vec![8] });
+        cache.put(
+            "u",
+            CachedBody {
+                etag: "f".into(),
+                body: vec![8],
+            },
+        );
         assert_eq!(cache.get("u").map(|c| c.etag), Some("f".to_owned()));
     }
 }

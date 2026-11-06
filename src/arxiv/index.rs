@@ -157,14 +157,7 @@ impl PaperIndex {
             let df = plist.len() as f32;
             for p in plist {
                 let len = self.doc_len.get(p.doc_id as usize).copied().unwrap_or(0);
-                let s = bm25_term(
-                    p.term_freq as f32,
-                    df,
-                    n_docs_u32,
-                    len,
-                    avgdl,
-                    self.params,
-                );
+                let s = bm25_term(p.term_freq as f32, df, n_docs_u32, len, avgdl, self.params);
                 *acc.entry(p.doc_id).or_insert(0.0) += s;
             }
         }
@@ -313,16 +306,36 @@ mod tests {
 
     fn corpus() -> PaperIndex {
         let mut idx = PaperIndex::new();
-        idx.add(paper("2611.00001", "Sparse Retrieval for Toy Corpora", "We study sparse lexical retrieval.", &["cs.IR"]));
-        idx.add(paper("2611.00002", "Dense Embeddings", "Dense vectors and retrieval baselines.", &["cs.LG"]));
-        idx.add(paper("2611.00003", "Protein Folding Dynamics", "Molecular simulation of folding.", &["q-bio.BM"]));
+        idx.add(paper(
+            "2611.00001",
+            "Sparse Retrieval for Toy Corpora",
+            "We study sparse lexical retrieval.",
+            &["cs.IR"],
+        ));
+        idx.add(paper(
+            "2611.00002",
+            "Dense Embeddings",
+            "Dense vectors and retrieval baselines.",
+            &["cs.LG"],
+        ));
+        idx.add(paper(
+            "2611.00003",
+            "Protein Folding Dynamics",
+            "Molecular simulation of folding.",
+            &["q-bio.BM"],
+        ));
         idx
     }
 
     #[test]
     fn title_match_outranks_abstract_match() {
         let mut idx = PaperIndex::new();
-        idx.add(paper("1", "Unrelated title", "sparse appears only in the abstract", &[]));
+        idx.add(paper(
+            "1",
+            "Unrelated title",
+            "sparse appears only in the abstract",
+            &[],
+        ));
         idx.add(paper("2", "Sparse methods", "nothing relevant", &[]));
         let hits = idx.search("sparse", 10);
         assert_eq!(hits.len(), 2);
@@ -391,19 +404,36 @@ mod tests {
         }];
         idx.add(p);
         assert_eq!(idx.search("lovelace", 1).len(), 1);
-        assert_eq!(idx.search("cs.ai", 1).len(), 1, "category token is kept whole");
+        assert_eq!(
+            idx.search("cs.ai", 1).len(),
+            1,
+            "category token is kept whole"
+        );
     }
 
     #[test]
     fn add_replaces_by_id_and_keeps_postings_consistent() {
         let mut idx = corpus();
         assert_eq!(idx.len(), 3);
-        let out = idx.add(paper("2611.00001", "Replacement Title About Octopuses", "", &[]));
+        let out = idx.add(paper(
+            "2611.00001",
+            "Replacement Title About Octopuses",
+            "",
+            &[],
+        ));
         assert_eq!(out, AddOutcome::Replaced);
         assert_eq!(idx.len(), 3);
         assert!(idx.search("sparse", 5).is_empty(), "old terms must be gone");
-        assert_eq!(idx.search("octopuses", 5).first().map(|h| h.paper.id.as_str()), Some("2611.00001"));
-        assert_eq!(idx.get("2611.00001").map(|p| p.title.as_str()), Some("Replacement Title About Octopuses"));
+        assert_eq!(
+            idx.search("octopuses", 5)
+                .first()
+                .map(|h| h.paper.id.as_str()),
+            Some("2611.00001")
+        );
+        assert_eq!(
+            idx.get("2611.00001").map(|p| p.title.as_str()),
+            Some("Replacement Title About Octopuses")
+        );
     }
 
     #[test]
@@ -424,16 +454,30 @@ mod tests {
         assert!(!text.contains('\n'), "snapshot is compact, one line");
         let back = PaperIndex::read_from(buf.as_slice()).expect("read");
         assert_eq!(back.len(), idx.len());
-        let a: Vec<String> = idx.search("retrieval", 10).iter().map(|h| h.paper.id.clone()).collect();
-        let b: Vec<String> = back.search("retrieval", 10).iter().map(|h| h.paper.id.clone()).collect();
+        let a: Vec<String> = idx
+            .search("retrieval", 10)
+            .iter()
+            .map(|h| h.paper.id.clone())
+            .collect();
+        let b: Vec<String> = back
+            .search("retrieval", 10)
+            .iter()
+            .map(|h| h.paper.id.clone())
+            .collect();
         assert_eq!(a, b);
     }
 
     #[test]
     fn wrong_version_and_bad_json_are_errors() {
         let bad_version = br#"{"version":7,"papers":[]}"#;
-        assert!(matches!(PaperIndex::read_from(&bad_version[..]), Err(IndexError::Version(7))));
-        assert!(matches!(PaperIndex::read_from(&b"{not json"[..]), Err(IndexError::Json(_))));
+        assert!(matches!(
+            PaperIndex::read_from(&bad_version[..]),
+            Err(IndexError::Version(7))
+        ));
+        assert!(matches!(
+            PaperIndex::read_from(&b"{not json"[..]),
+            Err(IndexError::Json(_))
+        ));
     }
 
     #[test]

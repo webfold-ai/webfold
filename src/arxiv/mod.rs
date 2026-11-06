@@ -261,7 +261,11 @@ impl<B: FetchBackend + ?Sized> ArxivClient<B> {
     ///
     /// `Query` for an invalid id, `Status`/`Transport` for the network, `NoContent` when neither
     /// format yields text.
-    pub async fn retrieve(&self, raw_id: &str, opts: PrepOptions) -> Result<PreparedPaper, ArxivError> {
+    pub async fn retrieve(
+        &self,
+        raw_id: &str,
+        opts: PrepOptions,
+    ) -> Result<PreparedPaper, ArxivError> {
         let id = query::normalize_id(raw_id)?;
         let meta = self
             .lookup(std::slice::from_ref(&id.id))
