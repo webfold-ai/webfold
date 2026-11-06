@@ -325,6 +325,22 @@ impl Interp<'_> {
                     .map_or(-1.0, |i| i as f64),
             ),
             "includes" => V::Bool(items.iter().any(|x| same_value_zero(x, &a0))),
+            // an HTMLCollection: `item(i)` and `namedItem(name)` (by `id`, else `name`)
+            "item" if this.is_collection() => {
+                let i = self.to_num(&a0)?;
+                if i < 0.0 {
+                    V::Null
+                } else {
+                    items.get(i as usize).cloned().unwrap_or(V::Null)
+                }
+            }
+            "namedItem" if this.is_collection() => {
+                let key = self.to_str(&a0)?;
+                let named = |me: &Self, x: &V| {
+                    x.element().is_some_and(|i| me.attr(i, "id").as_deref() == Some(key.as_str()) || me.attr(i, "name").as_deref() == Some(key.as_str()))
+                };
+                items.iter().find(|x| named(self, x)).cloned().unwrap_or(V::Null)
+            }
             "at" => {
                 let i = self.to_num(&a0)?;
                 let idx = if i < 0.0 { items.len() as f64 + i } else { i };

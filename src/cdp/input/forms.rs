@@ -127,7 +127,7 @@ fn descendants_with_tag(doc: &Document, root: usize, tags: &[&str]) -> Vec<usize
 }
 
 /// The form owning control `idx`: the `form` attribute's id, else the nearest `<form>` ancestor.
-fn owner_form(doc: &Document, idx: usize) -> Option<usize> {
+pub(in crate::cdp) fn owner_form(doc: &Document, idx: usize) -> Option<usize> {
     if let Some(fid) = attr_of(doc, idx, "form") {
         return doc
             .get_element_by_id(&fid)
@@ -139,7 +139,8 @@ fn owner_form(doc: &Document, idx: usize) -> Option<usize> {
         .find(|&i| tag_of(doc, i) == "form")
 }
 
-fn form_controls(doc: &Document, form: usize) -> Vec<usize> {
+/// The listed controls of `form`, in document order (the `elements` of the form).
+pub(in crate::cdp) fn form_controls(doc: &Document, form: usize) -> Vec<usize> {
     let all = descendants_with_tag(
         doc,
         doc.document_element.unwrap_or(form),
@@ -150,9 +151,17 @@ fn form_controls(doc: &Document, form: usize) -> Vec<usize> {
         .collect()
 }
 
-fn urlencode(s: &str) -> String {
+/// The encoding a form is submitted in: the document's own (`document.characterSet`), UTF-8 when that is unknown.
+pub(in crate::cdp) fn form_encoding(doc: &Document) -> &'static encoding_rs::Encoding {
+    encoding_rs::Encoding::for_label(doc.character_set.as_bytes()).unwrap_or(encoding_rs::UTF_8)
+}
+
+/// `application/x-www-form-urlencoded` of `s` in `enc`. A character the encoding cannot represent is sent as its
+/// HTML numeric character reference, as the browser does (`Encoding::encode` replaces it that way).
+fn urlencode(s: &str, enc: &'static encoding_rs::Encoding) -> String {
+    let (bytes, _, _) = enc.encode(s);
     let mut out = String::new();
-    for b in s.bytes() {
+    for &b in bytes.iter() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
                 out.push(b as char)
@@ -222,10 +231,10 @@ fn form_pairs(doc: &Document, form: usize, submitter: Option<usize>) -> Vec<(Str
     pairs
 }
 
-fn encode_pairs(pairs: &[(String, String)]) -> String {
+fn encode_pairs(pairs: &[(String, String)], enc: &'static encoding_rs::Encoding) -> String {
     pairs
         .iter()
-        .map(|(k, v)| format!("{}={}", urlencode(k), urlencode(v)))
+        .map(|(k, v)| format!("{}={}", urlencode(k, enc), urlencode(v, enc)))
         .collect::<Vec<_>>()
         .join("&")
 }
@@ -246,6 +255,8 @@ async fn navigate_from_page(
     download: Option<DownloadAttr>,
 ) -> Result<(), (i64, String)> {
     if url.starts_with("javascript:") {
+        // a `javascript:` link runs its code in the page instead of navigating
+        crate::cdp::pw::glue::run_javascript_url(session, id, url).await;
         return Ok(());
     }
     // An honoured `download` attribute downloads the link instead of navigating: the page keeps
@@ -307,6 +318,19 @@ pub(super) async fn submit_form(
     if !session.engine.lock().await.last_dispatch_allowed(id) {
         return Ok(());
     }
+    send_form(session, id, form, submitter).await
+}
+
+/// Send `form` without firing `submit`: what `form.submit()`, and a `requestSubmit()` or submit button whose event was
+/// not cancelled, ask for. The successful controls (with `submitter` when it is a named button) are encoded in the
+/// document's encoding and sent to the action by GET or POST, with cookies, redirects and the page update of a
+/// navigation.
+pub(in crate::cdp) async fn send_form(
+    session: &mut Session,
+    id: u64,
+    form: usize,
+    submitter: Option<usize>,
+) -> Result<(), (i64, String)> {
     let (action, method, pairs, base) = {
         let base = session_url(session, id).await;
         let (action, method, pairs) = read_doc(session, id, |doc| {
@@ -329,7 +353,8 @@ pub(super) async fn submit_form(
         attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data"))
     })
     .await?;
-    let mut body = encode_pairs(&pairs);
+    let enc = read_doc(session, id, |doc| form_encoding(doc)).await?;
+    let mut body = encode_pairs(&pairs, enc);
     if method == "post" && multipart {
         let file_inputs: Vec<(String, usize)> = read_doc(session, id, |doc| {
             form_controls(doc, form)
@@ -378,7 +403,7 @@ pub(super) async fn submit_form(
 }
 
 /// Is `idx` a submit control (button default type is submit)?
-fn is_submit_control(doc: &Document, idx: usize) -> bool {
+pub(in crate::cdp) fn is_submit_control(doc: &Document, idx: usize) -> bool {
     match tag_of(doc, idx).as_str() {
         "button" => attr_of(doc, idx, "type").map_or(true, |t| t.eq_ignore_ascii_case("submit")),
         "input" => matches!(input_type(doc, idx).as_str(), "submit" | "image"),

@@ -35,6 +35,9 @@ const ELEMENT_METHODS: &[&str] = &[
     "getClientRects",
     "checkVisibility",
     "getAnimations",
+    "submit",
+    "requestSubmit",
+    "reset",
     "focus",
     "blur",
     "select",
@@ -168,12 +171,22 @@ pub(super) fn text_content(doc: &Document, idx: usize) -> String {
     if let Some(el) = doc.elements.get(idx) {
         for c in &el.node.children {
             match c {
+                // the whitespace the parser kept apart from the values (between two elements, or around a text node's
+                // own text) is text too: `textContent` has it, as the DOM does
                 ChildRef::Text(t) => {
                     if let Some(n) = doc.nodes.get(*t) {
+                        out.push_str(&n.ws_before);
+                        out.push_str(&n.ws_lead);
                         out.push_str(&n.node_value);
+                        out.push_str(&n.ws_trail);
                     }
                 }
-                ChildRef::Element(e) => out.push_str(&text_content(doc, *e)),
+                ChildRef::Element(e) => {
+                    if let Some(child) = doc.elements.get(*e) {
+                        out.push_str(&child.node.ws_before);
+                    }
+                    out.push_str(&text_content(doc, *e));
+                }
             }
         }
     }
@@ -352,6 +365,42 @@ impl Interp<'_> {
         self.attr(idx, "type")
             .unwrap_or_default()
             .to_ascii_lowercase()
+    }
+
+    /// An HTMLCollection of `items`: indexed, and by each element's `id` or `name` (`namedItem` and `item` are the array
+    /// methods of a collection, see `COLLECTION`). A snapshot: it is taken again on each read of the property.
+    pub(super) fn collection(&self, items: Vec<usize>) -> V {
+        let coll = V::array(items.iter().map(|&i| self.elem(i)).collect());
+        if let V::Obj(o) = &coll {
+            o.flags.set(o.flags.get() | COLLECTION);
+        }
+        for &i in &items {
+            for key in [self.attr(i, "id"), self.attr(i, "name")].into_iter().flatten() {
+                let numeric = key.bytes().all(|b| b.is_ascii_digit());
+                if !key.is_empty() && !numeric && key != "length" && coll.own(&key).is_none() {
+                    coll.set_own(&key, self.elem(i));
+                }
+            }
+        }
+        coll
+    }
+
+    /// The control of form `form` that `key` names by its `id` or `name` (a form's named property).
+    pub(super) fn named_control(&self, form: usize, key: &str) -> Option<usize> {
+        self.with_doc(|d| {
+            super::super::input::form_controls(d, form)
+                .into_iter()
+                .find(|&c| d.elements[c].attr("id") == Some(key) || d.elements[c].attr("name") == Some(key))
+        })
+        .flatten()
+    }
+
+    /// A form's named property `key`: the control it names, if `tag` is a form and one has that `id` or `name`.
+    fn named_form_control(&self, form: usize, tag: &str, key: &str) -> Option<V> {
+        if tag != "form" {
+            return None;
+        }
+        self.named_control(form, key).map(|c| self.elem(c))
     }
 
     pub(super) fn elem(&self, i: usize) -> V {
@@ -745,7 +794,29 @@ impl Interp<'_> {
             "location" => V::host(Host::Location),
             "defaultView" => V::host(Host::Window),
             "ownerDocument" => V::Null,
-            "characterSet" | "charset" => V::str("UTF-8"),
+            "characterSet" | "charset" => V::str(&self.with_doc(|d| d.character_set.clone()).unwrap_or_else(|| "UTF-8".to_string())),
+            "forms" => self.collection(self.with_doc(|d| d.get_elements_by_tag_name("form")).unwrap_or_default()),
+            "images" => self.collection(self.with_doc(|d| d.get_elements_by_tag_name("img")).unwrap_or_default()),
+            "scripts" => self.collection(self.with_doc(|d| d.get_elements_by_tag_name("script")).unwrap_or_default()),
+            "links" | "anchors" => {
+                let want_name = key == "anchors";
+                self.collection(
+                    self.with_doc(|d| {
+                        let mut out = Vec::new();
+                        for a in d.get_elements_by_tag_name("a").into_iter().chain(d.get_elements_by_tag_name("area")) {
+                            let el = &d.elements[a];
+                            let ok = if want_name { el.attr("name").is_some() } else { el.attr("href").is_some() };
+                            if ok {
+                                out.push(a);
+                            }
+                        }
+                        // arena indices follow the document order
+                        out.sort_unstable();
+                        out
+                    })
+                    .unwrap_or_default(),
+                )
+            }
             "contentType" => V::str("text/html"),
             "compatMode" => V::str("CSS1Compat"),
             "hidden" => V::Bool(false),
@@ -1016,6 +1087,24 @@ impl Interp<'_> {
                 None if self.with_doc(|d| d.document_element == Some(i)).unwrap_or(false) => V::host(Host::Document),
                 None => V::Null,
             },
+            "elements" if tag == "form" => {
+                self.collection(self.with_doc(|d| super::super::input::form_controls(d, i)).unwrap_or_default())
+            }
+            "length" if tag == "form" => {
+                V::Num(self.with_doc(|d| super::super::input::form_controls(d, i).len()).unwrap_or(0) as f64)
+            }
+            "method" if tag == "form" => {
+                let m = self.attr(i, "method").unwrap_or_default().to_ascii_lowercase();
+                V::str(if matches!(m.as_str(), "post" | "dialog") { &m } else { "get" })
+            }
+            "action" if tag == "form" => {
+                V::str(&crate::cdp::input::resolve_url(&self.env.url, &self.attr(i, "action").unwrap_or_default()))
+            }
+            "form" if matches!(tag.as_str(), "input" | "select" | "textarea" | "button" | "fieldset" | "output" | "object") => {
+                let owner = self.with_doc(|d| super::super::input::owner_form(d, i)).flatten();
+                owner.map_or(V::Null, |f| self.elem(f))
+            }
+            "inert" => attr_bool(self, "inert"),
             "children" => V::array(self.child_elements(i)),
             "childNodes" => V::array(self.child_nodes(i)),
             "childElementCount" => V::Num(self.child_elements(i).len() as f64),
@@ -1147,9 +1236,12 @@ impl Interp<'_> {
             }
             _ => match self.get_expando(&super::world::Tgt::Element(i), key) {
                 Some(v) => v,
-                None => match self.ce_member(i, this, key)? {
-                    Some(v) => v,
-                    None => method_or_undefined(this, key, ELEMENT_METHODS),
+                None => match self.named_form_control(i, &tag, key) {
+                    Some(c) => c,
+                    None => match self.ce_member(i, this, key)? {
+                        Some(v) => v,
+                        None => method_or_undefined(this, key, ELEMENT_METHODS),
+                    },
                 },
             },
         })

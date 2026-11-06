@@ -119,6 +119,26 @@ Both true and worth knowing: custom elements, shadow DOM, private fields, `toSor
 The probes run on `about:blank`, an insecure context. Webfold reported `caches`, `crypto.subtle`, `navigator.serviceWorker` and `navigator.clipboard` there and Chrome did not,
 because Chrome withholds secure-context APIs and webfold does not model the distinction; so the Chrome column undercounts what Chrome has on an https page (a rerun on an https fixture would settle it). One probe (`position:sticky` on a detached element) is also unreliable and is ignored.
 
+### Legacy ASP.NET WebForms pages
+
+Covered by `src/cdp/tests/aspnet.rs`, against an in-process site with a GridView whose pager is `javascript:__doPostBack(...)`,
+a search form, a 302 after the POST, a cookie the POST needs, and a windows-1252 body. A Playwright client can page through the
+grid (`aspnet.mjs`: 9/9 on Chromium and on this engine). What works: `document.forms`, `links`, `anchors`, `images` and `scripts`
+are collections (by index, by `id` or `name`, with `item` and `namedItem`); a form has `elements`, `length`, named controls
+(`form.__EVENTTARGET`), `action`, `method`, `submit()`, `requestSubmit()`, `reset()` and `onsubmit`; `form.submit()` sends the form
+as a navigation (POST with its encoding, a redirect followed as GET, cookies carried) and does not fire `submit`, while
+`requestSubmit()` and a submit button's click do; a `javascript:` link runs its code; the encoding comes from the BOM, the
+Content-Type `charset` or a `<meta>` in the first 1024 bytes (`document.characterSet` reports it, and forms are sent in it); a
+zero-delay `<meta http-equiv=refresh>` navigates; `element.inert` and Playwright's `non-inert` state; `textContent` keeps the
+whitespace between elements; `page.content()` (`InjectedScript.documentContent`).
+
+Not done: `form.reset()` fires `reset` but restores no defaults (a control's value is its `value` attribute, with no default kept
+apart); `document.scripts` does not list executable scripts (the parser materializes only JSON-LD); a refresh with a delay is not
+scheduled; collections are snapshots taken at each read; `document.all` is absent; a document with no charset is read as UTF-8
+(Chromium's default depends on the locale); `page.content()` writes `<!DOCTYPE html>` for any doctype; shadow roots are not
+serialized; a `setContent` document has no `html` or `body` element around its content (`document.body` is null, where Chromium
+has one).
+
 ## 3. Rendering
 
 `Page.captureScreenshot` and `Page.printToPDF` are answered, and the renderer is webfold's own (`RENDER.md`): deterministic, bundled

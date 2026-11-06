@@ -1302,6 +1302,128 @@ pub fn build_document(html: &str, base_uri: &str) -> Document {
     doc
 }
 
+/// The encoding of a document served with `headers` and `body` (WHATWG HTML "determine the encoding"): a byte order
+/// mark, else the `charset` of the Content-Type header, else a `<meta>` prescan of the first 1024 bytes, else UTF-8.
+pub(crate) fn document_encoding(headers: &[(String, String)], body: &[u8]) -> &'static encoding_rs::Encoding {
+    if let Some((enc, _)) = encoding_rs::Encoding::for_bom(body) {
+        return enc;
+    }
+    let header = headers
+        .iter()
+        .rfind(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .and_then(|(_, v)| charset_label(v))
+        .and_then(|l| encoding_rs::Encoding::for_label(l.as_bytes()));
+    let meta = || {
+        meta_charset(&body[..body.len().min(1024)])
+            .and_then(|l| encoding_rs::Encoding::for_label(l.as_bytes()))
+            // a prescan that names UTF-16 finds an ASCII-compatible document: it is read as UTF-8
+            .filter(|e| e.is_ascii_compatible())
+    };
+    header.or_else(meta).unwrap_or(encoding_rs::UTF_8)
+}
+
+/// The document `body` as text, decoded in the encoding `document_encoding` determines, and that encoding.
+pub(crate) fn decode_document(headers: &[(String, String)], body: &[u8]) -> (String, &'static encoding_rs::Encoding) {
+    let (text, used, _) = document_encoding(headers, body).decode(body);
+    (text.into_owned(), used)
+}
+
+/// The label of a `charset=` parameter in a Content-Type value or a `<meta>` content attribute.
+fn charset_label(s: &str) -> Option<String> {
+    let lower = s.to_ascii_lowercase();
+    let at = lower.find("charset=")? + "charset=".len();
+    let rest = s[at..].trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
+    let label: String = rest.chars().take_while(|c| !matches!(c, ';' | '"' | '\'') && !c.is_ascii_whitespace()).collect();
+    (!label.is_empty()).then_some(label)
+}
+
+/// The charset a `<meta charset>` or `<meta http-equiv=Content-Type content>` in `bytes` declares, first one wins.
+fn meta_charset(bytes: &[u8]) -> Option<String> {
+    let lower = bytes.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(p) = lower[from..].windows(5).position(|w| w == b"<meta") {
+        let start = from + p + 5;
+        let end = lower[start..].iter().position(|&b| b == b'>').map_or(lower.len(), |e| start + e);
+        let attrs = tag_attrs(&String::from_utf8_lossy(&lower[start..end]));
+        let attr = |n: &str| attrs.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
+        if let Some(c) = attr("charset").filter(|c| !c.is_empty()) {
+            return Some(c);
+        }
+        if attr("http-equiv").is_some_and(|h| h == "content-type") {
+            if let Some(l) = attr("content").and_then(|c| charset_label(&c)) {
+                return Some(l);
+            }
+        }
+        from = end;
+    }
+    None
+}
+
+/// The `name=value` pairs of a tag's attribute text (values may be quoted or bare; names are lower-cased by the caller).
+fn tag_attrs(tag: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = tag;
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '/');
+        if rest.is_empty() {
+            break;
+        }
+        let name_end = rest.find(|c: char| c.is_ascii_whitespace() || c == '=' || c == '/').unwrap_or(rest.len());
+        let name = rest[..name_end].to_string();
+        rest = rest[name_end..].trim_start();
+        let mut value = String::new();
+        if let Some(r) = rest.strip_prefix('=') {
+            let r = r.trim_start();
+            let (v, tail) = match r.chars().next() {
+                Some(q @ ('"' | '\'')) => match r[1..].find(q) {
+                    Some(e) => (&r[1..1 + e], &r[2 + e..]),
+                    None => (&r[1..], ""),
+                },
+                _ => {
+                    let e = r.find(|c: char| c.is_ascii_whitespace()).unwrap_or(r.len());
+                    (&r[..e], &r[e..])
+                }
+            };
+            value = v.to_string();
+            rest = tail;
+        }
+        if !name.is_empty() {
+            out.push((name, value));
+        }
+    }
+    out
+}
+
+/// The delay (seconds) and target of a `<meta http-equiv=refresh>` in `doc`, the target resolved against `base`
+/// (no `url=` part means the page itself).
+pub(crate) fn meta_refresh(doc: &Document, base: &str) -> Option<(f64, String)> {
+    let meta = doc.elements.iter().find(|e| {
+        e.tag_name.eq_ignore_ascii_case("meta") && e.attr("http-equiv").is_some_and(|h| h.eq_ignore_ascii_case("refresh"))
+    })?;
+    let content = meta.attr("content")?;
+    let (delay, rest) = match content.find([';', ',']) {
+        Some(i) => (&content[..i], &content[i + 1..]),
+        None => (content, ""),
+    };
+    let delay: f64 = delay.trim().parse().ok()?;
+    let rest = rest.trim_start();
+    let target = match rest.get(..3) {
+        Some(p) if p.eq_ignore_ascii_case("url") => rest[3..]
+            .trim_start()
+            .strip_prefix('=')
+            .unwrap_or("")
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\''),
+        _ => "",
+    };
+    let target = if target.is_empty() {
+        base.to_string()
+    } else {
+        url::Url::parse(base).and_then(|b| b.join(target)).map_or_else(|_| target.to_string(), |u| u.to_string())
+    };
+    Some((delay, target))
+}
+
 /// dup in Node/Element/Document into a generic tag-stack walk.
 ///
 /// HashTrinity faces:
@@ -2472,4 +2594,56 @@ fn post_content_type(body: &str) -> String {
         }
     }
     "application/x-www-form-urlencoded".to_string()
+}
+
+#[cfg(test)]
+mod document_encoding_tests {
+    use super::*;
+
+    fn header(ct: &str) -> Vec<(String, String)> {
+        vec![("Content-Type".to_string(), ct.to_string())]
+    }
+
+    #[test]
+    fn the_encoding_follows_the_bom_then_the_header_then_the_meta_then_utf8() {
+        let meta = b"<html><head><meta charset=\"windows-1252\"></head>";
+        assert_eq!(document_encoding(&header("text/html; charset=windows-1252"), meta).name(), "windows-1252");
+        assert_eq!(document_encoding(&header("text/html"), meta).name(), "windows-1252", "a meta charset applies without a header");
+        let bom = b"\xEF\xBB\xBF<meta charset=windows-1252>";
+        assert_eq!(document_encoding(&header("text/html; charset=windows-1252"), bom).name(), "UTF-8", "a BOM wins over the header");
+        assert_eq!(document_encoding(&[], b"<p>plain</p>").name(), "UTF-8", "no label is UTF-8");
+    }
+
+    #[test]
+    fn a_meta_http_equiv_content_type_and_a_late_meta_are_read_as_the_html_standard_says() {
+        let equiv = b"<head><META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=windows-1252\"></head>";
+        assert_eq!(document_encoding(&[], equiv).name(), "windows-1252");
+        let mut late = vec![b' '; 1100];
+        late.extend_from_slice(b"<meta charset=windows-1252>");
+        assert_eq!(document_encoding(&[], &late).name(), "UTF-8", "only the first 1024 bytes are prescanned");
+        let utf16_meta = b"<meta charset=utf-16>";
+        assert_eq!(document_encoding(&[], utf16_meta).name(), "UTF-8", "a meta that names UTF-16 is read as UTF-8");
+    }
+
+    #[test]
+    fn windows_1252_bytes_decode_to_their_characters() {
+        let (text, enc) = decode_document(&header("text/html; charset=windows-1252"), b"<title>a \x96 b</title>");
+        assert_eq!(enc.name(), "windows-1252");
+        assert_eq!(text, "<title>a \u{2013} b</title>");
+    }
+
+    #[test]
+    fn a_meta_refresh_names_its_delay_and_target_against_the_page() {
+        let doc = |content: &str| {
+            build_document(
+                &format!("<html><head><meta http-equiv=\"refresh\" content=\"{content}\"></head><body></body></html>"),
+                "http://a.test/Default.aspx",
+            )
+        };
+        assert_eq!(meta_refresh(&doc("0;url=/results?q=x"), "http://a.test/Default.aspx"), Some((0.0, "http://a.test/results?q=x".to_string())));
+        assert_eq!(meta_refresh(&doc("5; URL='next.html'"), "http://a.test/dir/page"), Some((5.0, "http://a.test/dir/next.html".to_string())));
+        assert_eq!(meta_refresh(&doc("3"), "http://a.test/p"), Some((3.0, "http://a.test/p".to_string())), "no url part refreshes the page");
+        let none = build_document("<html><head><title>x</title></head></html>", "http://a.test/");
+        assert_eq!(meta_refresh(&none, "http://a.test/"), None);
+    }
 }

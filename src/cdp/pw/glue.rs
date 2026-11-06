@@ -838,6 +838,14 @@ pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &st
 /// Everything that is due on the page before the client looks at it again: the document's scripts, then timers and
 /// microtasks, then a navigation the page asked for.
 pub(in crate::cdp) async fn run_deferred(session: &mut Session, id: u64) {
+    run_due_work(session, id).await;
+    run_pending_navigation(session, id).await;
+    process_frames(session, id).await;
+}
+
+/// What is due on the page before a command's response: its scripts, timers and microtasks. A navigation a script asked
+/// for is not part of it: `run_pending_navigation` performs that once the response is out.
+pub(in crate::cdp) async fn run_due_work(session: &mut Session, id: u64) {
     run_pending_scripts(session, id).await;
     if session.engine.lock().await.world_has_work(id) {
         let env = build_env(session, id).await;
@@ -848,13 +856,11 @@ pub(in crate::cdp) async fn run_deferred(session: &mut Session, id: u64) {
         apply_effects(session, id, fx).await;
     }
     let _ = session.engine.lock().await.drain_page_runtime(id);
-    run_requested_navigation(session, id).await;
-    process_frames(session, id).await;
 }
 
 /// The documents of the page's `<iframe>`s: load the new ones, run what is due in them, send the `postMessage` calls that
 /// are waiting. Repeats while that keeps producing work (a frame loading can add frames and messages).
-async fn process_frames(session: &mut Session, id: u64) {
+pub(in crate::cdp) async fn process_frames(session: &mut Session, id: u64) {
     use crate::engine::NavRequest;
     for _ in 0..8 {
         let mut progressed = false;
@@ -967,6 +973,31 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
     apply_effects(session, id, fx).await;
 }
 
+/// Perform the navigation a page script asked for, if one is pending (a submitted form, a `javascript:` link). The CDP
+/// server calls this once a command's response is out, so the client has the response before the document changes.
+pub(in crate::cdp) async fn run_pending_navigation(session: &mut Session, id: u64) {
+    // a `javascript:` link can queue a form submission, which is one more step (bounded: a page that loops forever is
+    // stopped here, as a browser stops a navigation loop)
+    for _ in 0..4 {
+        if !session.engine.lock().await.has_navigation_request(id) {
+            break;
+        }
+        run_requested_navigation(session, id).await;
+    }
+}
+
+/// A `javascript:` URL a page navigated to (a link's `href`, `location.href`): its code runs in the page, as a script
+/// does. The document is not replaced by the value the code returns.
+pub(in crate::cdp) async fn run_javascript_url(session: &mut Session, id: u64, url: &str) {
+    let code = url.strip_prefix("javascript:").unwrap_or(url).to_string();
+    let env = build_env(session, id).await;
+    let (_outcomes, fx) = {
+        let mut engine = session.engine.lock().await;
+        super::run_scripts(&mut engine, env, &[code], &[0])
+    };
+    apply_effects(session, id, fx).await;
+}
+
 /// A page script called `location.assign`, `history.back` or the like: perform the navigation it asked for.
 async fn run_requested_navigation(session: &mut Session, id: u64) {
     use crate::engine::NavRequest;
@@ -975,6 +1006,7 @@ async fn run_requested_navigation(session: &mut Session, id: u64) {
     }
     let req = session.engine.lock().await.take_navigation_request(id);
     match req {
+        Some(NavRequest::Url(url, _replace)) if url.starts_with("javascript:") => run_javascript_url(session, id, &url).await,
         Some(NavRequest::Url(url, _replace)) => {
             let _ = Box::pin(super::super::page::run_navigation(session, &url, None, None)).await;
         }
@@ -982,6 +1014,9 @@ async fn run_requested_navigation(session: &mut Session, id: u64) {
             let base = session_url(session, id).await;
             let honoured = crate::cdp::input::download_attr_honoured(&base, &url);
             let _ = Box::pin(super::super::page::run_navigation(session, &url, None, Some(crate::engine::DownloadAttr { honoured, name }))).await;
+        }
+        Some(NavRequest::Submit(form, submitter)) => {
+            let _ = Box::pin(crate::cdp::input::send_form(session, id, form, submitter)).await;
         }
         Some(NavRequest::History(delta)) => {
             let (idx, len) = session.engine.lock().await.history_position(id);

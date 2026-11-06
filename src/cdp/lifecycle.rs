@@ -448,7 +448,9 @@ pub(super) async fn emit_notes(session: &mut Session, id: u64) {
 }
 
 pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
-    pw::glue::run_deferred(session, id).await;
+    // the page's due work and frames now; a navigation its script asked for waits until the response is out
+    pw::glue::run_due_work(session, id).await;
+    pw::glue::process_frames(session, id).await;
     push_env(session, id).await;
     let pauses = session.engine.lock().await.new_pauses(id);
     for p in pauses {

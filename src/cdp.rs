@@ -246,6 +246,11 @@ async fn message_loop(
                     send_json(&hub, &resp);
                 }
                 session.push_shared().await;
+                // A navigation the command's script asked for (a submitted form, a `javascript:` link) is performed
+                // now, after its response, as Chrome does: the client sees the response before the document changes.
+                if let Some(id) = session.target_id.as_deref().and_then(|t| t.parse::<u64>().ok()) {
+                    pw::glue::run_pending_navigation(&mut session, id).await;
+                }
                 let ids: Vec<u64> = session.pages.keys().copied().collect();
                 session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
                 if closing {

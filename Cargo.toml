@@ -106,6 +106,8 @@ native = [
     "dep:iceberg", "dep:iceberg-catalog-rest", "dep:arrow-array", "dep:arrow-schema",
     # src/cookie_import/ — Chrome/Firefox cookie-store import (SQLite reader + AES-256-GCM decrypt).
     "dep:rusqlite", "dep:ring", "dep:aes", "dep:cbc", "dep:pbkdf2", "dep:hmac", "dep:sha1",
+    # Document and form encodings (WHATWG labels, windows-1252 and the rest): src/headless.rs and src/cdp/input/forms.rs.
+    "dep:encoding_rs",
 ]
 # The `residential_proxy` module (src/residential_proxy.rs) is always compiled now: it has no dependencies, and gating it
 # off by default meant `BrowserConfig::target_proxy(Country/Zip)` could never resolve and a geo-targeted request went

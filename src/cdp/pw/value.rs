@@ -36,6 +36,9 @@ pub(super) struct Accessor {
 pub(super) const FROZEN: u8 = 1;
 pub(super) const SEALED: u8 = 2;
 pub(super) const NO_EXT: u8 = 4;
+/// An array that is a DOM collection (`document.forms`, `form.elements`): it has `namedItem` and `item`, and its
+/// elements are also named by their `id` and `name`.
+pub(super) const COLLECTION: u8 = 8;
 
 /// A host object: something backed by the page rather than by script.
 #[derive(Clone, Debug, PartialEq)]
@@ -202,6 +205,11 @@ impl V {
             },
             _ => false,
         }
+    }
+
+    /// Whether this is a DOM collection (see `COLLECTION`).
+    pub(super) fn is_collection(&self) -> bool {
+        matches!(self, V::Obj(o) if o.flags.get() & COLLECTION != 0)
     }
 
     pub(super) fn array_items(&self) -> Option<Vec<V>> {

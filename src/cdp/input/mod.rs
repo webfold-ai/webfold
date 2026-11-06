@@ -13,6 +13,7 @@ mod forms;
 mod keyboard;
 
 pub(super) use forms::{ancestors_or_self, click_default_action, download_attr_honoured, implicit_submit, resolve_url};
+pub(in crate::cdp) use forms::{form_controls, is_submit_control, owner_form, send_form};
 pub(super) use keyboard::{
     input_dispatch_key_event, input_insert_text, insert_into, set_control_value,
 };

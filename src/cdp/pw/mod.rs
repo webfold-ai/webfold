@@ -991,6 +991,7 @@ pub(in crate::cdp) const INJECTED_METHODS: &[&str] = &[
     "markTargetElements",
     "createStacklessError",
     "previewNode",
+    "documentContent",
     "retarget",
     "elementState",
     "checkElementStates",
