@@ -219,5 +219,4 @@ metrics remain tied to their original source pins.
 
 ## License
 
-[Apache 2.0 Future License](LICENSE).
-The license text governs use and its transition terms.
+Licensed under [Apache-2.0](LICENSE).
