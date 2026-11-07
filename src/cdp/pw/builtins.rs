@@ -944,6 +944,9 @@ impl Interp<'_> {
                             Special::Arr(Some(V::Num(a.len() as f64)))
                         } else if let Ok(i) = key.parse::<usize>() {
                             Special::Arr(Some(a.get(i).cloned().unwrap_or(V::Undef)))
+                        } else if o.flags.get() & COLLECTION != 0 && matches!(key, "namedItem" | "item") {
+                            // an HTMLCollection's methods (`document.forms.namedItem`)
+                            Special::Arr(Some(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key))))))
                         } else {
                             Special::Arr(None)
                         }

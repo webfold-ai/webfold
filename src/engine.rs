@@ -360,11 +360,11 @@ impl Engine {
         else {
             return Ok(String::new());
         };
-        let html =
-            crate::headless::inject_stealth(String::from_utf8_lossy(&body).into_owned(), &stealth);
+        let (text, encoding) = crate::headless::decode_document(&headers, &body);
+        let html = crate::headless::inject_stealth(text, &stealth);
         // The document commits where the redirects ended; relative links and cookies resolve there.
         let committed = final_url.as_deref().unwrap_or(url);
-        self.install_document(page_id, committed, html, status, headers)
+        self.install_document(page_id, committed, html, encoding, status, headers)
             .await
     }
 
@@ -427,9 +427,8 @@ impl Engine {
         match self.capture_if_download(page_id, url, status, headers, body, download_attr) {
             None => Ok(self.take_download(page_id)),
             Some((body, headers)) => {
-                let html = String::from_utf8_lossy(&body);
-                self.commit_document(page_id, url, &html, status, headers)
-                    .await?;
+                let (html, encoding) = crate::headless::decode_document(&headers, &body);
+                self.install_document(page_id, url, html, encoding, status, headers).await?;
                 Ok(None)
             }
         }
@@ -446,7 +445,8 @@ impl Engine {
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
-        self.install_document(page_id, url, html.to_string(), status, headers)
+        // `html` is text already: whatever it was decoded from, it is UTF-8 here
+        self.install_document(page_id, url, html.to_string(), encoding_rs::UTF_8, status, headers)
             .await
     }
 
@@ -510,6 +510,7 @@ impl Engine {
         page_id: u64,
         url: &str,
         html: String,
+        encoding: &'static encoding_rs::Encoding,
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
@@ -550,8 +551,9 @@ impl Engine {
             page.held_scripts.clear();
             page.hooks.set_response_body(&html);
 
-            // Build DOM tree.
-            let doc = crate::headless::build_document(&html, url);
+            // Build DOM tree; `document.characterSet` is the encoding the bytes were decoded in.
+            let mut doc = crate::headless::build_document(&html, url);
+            doc.character_set = encoding.name().to_string();
             page.document = Some(doc);
 
             // `page`'s borrow ends here (NLL) — its last use is building the scripts list below,
@@ -601,6 +603,15 @@ impl Engine {
             self.document_script_texts(page_id, url, items, enforce)
         };
         self.schedule_scripts(page_id, &scripts);
+        // A `<meta http-equiv=refresh>` with no delay navigates as soon as the document is in place, as Chromium does.
+        let refresh = self
+            .pages
+            .get(&page_id)
+            .and_then(|p| p.document.as_ref())
+            .and_then(|d| crate::headless::meta_refresh(d, url));
+        if let Some((_, target)) = refresh.filter(|(delay, _)| *delay == 0.0) {
+            self.request_navigation(page_id, &target, true);
+        }
 
         // Serialize mutated DOM only if scripts ran; else reuse original HTML to bypass DOM walk.
         let rendered_html = if !scripts.is_empty() {
@@ -884,6 +895,13 @@ impl Engine {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::Url(url.to_string(), replace));
             p.notes.push(PageNote::RequestedNavigation(url.to_string(), "scriptInitiated"));
+        }
+    }
+
+    /// A page script asked to submit `form` (see `NavRequest::Submit`); the CDP server sends it once the script's call returns.
+    pub(crate) fn request_form_submit(&mut self, page_id: u64, form: usize, submitter: Option<usize>) {
+        if let Some(p) = self.pages.get_mut(&page_id) {
+            p.nav_request = Some(NavRequest::Submit(form, submitter));
         }
     }
 
@@ -3547,6 +3565,9 @@ pub(crate) enum NavRequest {
     History(i64),
     /// A link with a `download` attribute was activated: the URL and the suggested name.
     Download(String, String),
+    /// A page script submitted a form (`form.submit()`, or `requestSubmit()` once its event was not cancelled): the
+    /// form's element index and the submitter's, sent without firing `submit` again.
+    Submit(usize, Option<usize>),
 }
 
 /// Something a page did that the CDP server announces as a `Page.*` event.

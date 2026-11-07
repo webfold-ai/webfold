@@ -3,6 +3,7 @@
 use super::eval::*;
 use super::host::arg;
 use super::value::*;
+use crate::cdp::input::{is_submit_control, owner_form};
 use crate::dom::Document;
 use crate::layout::ElementRect;
 use crate::webmcp::ImperativeTool;
@@ -742,6 +743,7 @@ impl Interp<'_> {
                 V::Undef
             }
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
+            "submit" | "requestSubmit" | "reset" if self.tag(i) == "form" => self.form_method(i, name, args)?,
             "click" => {
                 let ev = self.make_event("click", true, true, vec![("detail".into(), V::Num(1.0))]);
                 let not_prevented = self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
@@ -794,11 +796,35 @@ impl Interp<'_> {
     }
 
     /// What activating `i` does besides running listeners: follow a link, toggle a checkbox or radio.
+    /// `form.submit()`, `form.requestSubmit([submitter])` and `form.reset()`. `submit()` sends the form without an event;
+    /// `requestSubmit()` fires `submit` first and sends only when no listener cancelled it; `reset()` fires `reset`.
+    /// The sending itself is a navigation the CDP server performs once the script's call returns.
+    fn form_method(&mut self, form: usize, name: &str, args: &[V]) -> R<V> {
+        let page = self.env.page;
+        match name {
+            "submit" => self.engine.request_form_submit(page, form, None),
+            "requestSubmit" => {
+                let submitter = arg(args, 0).element().filter(|&s| self.with_doc(|d| is_submit_control(d, s)).unwrap_or(false));
+                let ev = self.make_event("submit", true, true, Vec::new());
+                if self.dispatch_event_world(super::world::Tgt::Element(form), &ev)? {
+                    self.engine.request_form_submit(page, form, submitter);
+                }
+            }
+            _ => {
+                // the event only: a control's value is its `value` attribute here, with no default kept apart to restore
+                let ev = self.make_event("reset", true, true, Vec::new());
+                self.dispatch_event_world(super::world::Tgt::Element(form), &ev)?;
+            }
+        }
+        Ok(V::Undef)
+    }
+
     fn click_default_action(&mut self, i: usize) -> R<()> {
         enum Plan {
             FileInput(usize),
             Link(String),
             Toggle(usize, bool),
+            Submit(usize, usize),
             None,
         }
         let plan = self
@@ -817,8 +843,14 @@ impl Interp<'_> {
                             "checkbox" => return Plan::Toggle(e, false),
                             "radio" => return Plan::Toggle(e, true),
                             "file" => return Plan::FileInput(e),
+                            "submit" | "image" => {
+                                return owner_form(d, e).map_or(Plan::None, |f| Plan::Submit(f, e));
+                            }
                             _ => return Plan::None,
                         }
+                    }
+                    if tag == "button" && el.attr("disabled").is_none() && is_submit_control(d, e) {
+                        return owner_form(d, e).map_or(Plan::None, |f| Plan::Submit(f, e));
                     }
                     cur = el.node.parent;
                 }
@@ -858,6 +890,14 @@ impl Interp<'_> {
                         let ev = self.make_event(ty, true, false, vec![]);
                         self.dispatch_event_world(super::world::Tgt::Element(e), &ev)?;
                     }
+                }
+            }
+            Plan::Submit(f, submitter) => {
+                // a click on a submit button fires `submit` on its form; the form is sent unless a listener cancelled it
+                let page = self.env.page;
+                let ev = self.make_event("submit", true, true, Vec::new());
+                if self.dispatch_event_world(super::world::Tgt::Element(f), &ev)? {
+                    self.engine.request_form_submit(page, f, Some(submitter));
                 }
             }
             Plan::None => {}

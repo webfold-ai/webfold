@@ -248,6 +248,7 @@ impl Interp<'_> {
                 _ => V::Undef,
             },
             "previewNode" => V::str(&self.preview(&a0)),
+            "documentContent" => V::str(&self.document_content()),
             "retarget" => {
                 let behavior = self.to_str(&a1)?;
                 self.retarget(&a0, &behavior)?
@@ -687,10 +688,45 @@ impl Interp<'_> {
                     ])
                 }
             }
+            "non-inert" => {
+                let inert = self.is_inert(el);
+                V::object(vec![
+                    ("matches", V::Bool(!inert)),
+                    ("received", V::str(if inert { "inert" } else { "non-inert" })),
+                ])
+            }
             other => {
                 return Err(self.stackless_error(&format!("Unexpected element state \"{other}\"")))
             }
         })
+    }
+
+    /// `page.content()`: the doctype and the root element's markup (Playwright's `documentContent`). Shadow roots are not
+    /// serialized: this engine attaches none that a page can read back.
+    fn document_content(&self) -> String {
+        self.with_doc(|d| {
+            let mut out = String::new();
+            if d.has_doctype {
+                out.push_str("<!DOCTYPE html>");
+            }
+            if let Some(root) = d.document_element {
+                out.push_str(&d.outer_html(root));
+            }
+            out
+        })
+        .unwrap_or_default()
+    }
+
+    /// Whether `el` or one of its ancestors has the `inert` attribute (Playwright's `isElementInert`).
+    fn is_inert(&self, el: usize) -> bool {
+        let mut cur = Some(el);
+        while let Some(i) = cur {
+            if self.attr(i, "inert").is_some() {
+                return true;
+            }
+            cur = self.parent_of(i);
+        }
+        false
     }
 
     fn check_states(&mut self, node: &V, states: &[String]) -> R {
