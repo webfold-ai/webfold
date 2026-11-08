@@ -17,6 +17,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// The caller's ends of a container's stdio, from [`Runtime::create_piped`].
+#[derive(Debug)]
+pub struct PipedIo {
+    /// Written to the program's stdin.
+    pub stdin: std::process::ChildStdin,
+    /// The program's stdout.
+    pub stdout: std::process::ChildStdout,
+    /// The program's stderr.
+    pub stderr: std::process::ChildStderr,
+}
+
 /// Command-line family of the runtime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuntimeKind {
@@ -181,6 +192,67 @@ impl Runtime {
         log: &Path,
     ) -> Result<(), OciError> {
         self.launch("create", &[], id, bundle, pid_file, log)
+    }
+
+    /// `create`, with the container's stdin, stdout and stderr as pipes the caller owns.
+    ///
+    /// The container's first process inherits the runtime's descriptors, so after the runtime has exited
+    /// the caller's ends stay connected to whatever `start` runs: that is how a headless exec streams its
+    /// output without a daemon or a pty. The runtime's own messages go to `log` (`--log`), never to the
+    /// pipes, so a runtime diagnostic cannot be mistaken for program output.
+    pub fn create_piped(
+        &self,
+        id: &str,
+        bundle: &Path,
+        pid_file: &Path,
+        log: &Path,
+    ) -> Result<PipedIo, OciError> {
+        self.check(id)?;
+        let mut c = self.command();
+        c.arg("--log")
+            .arg(log)
+            .arg("create")
+            .arg("--bundle")
+            .arg(bundle)
+            .arg("--pid-file")
+            .arg(pid_file)
+            .arg(id)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = c.spawn().map_err(|e| OciError::Runtime {
+            op: "create",
+            detail: format!("cannot start {}: {e}", self.bin.display()),
+        })?;
+        let deadline = Instant::now() + self.timeout;
+        let st = match wait_until(&mut child, deadline) {
+            Ok(Some(st)) => st,
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(OciError::Runtime {
+                    op: "create",
+                    detail: "timed out".into(),
+                });
+            }
+        };
+        if !st.success() {
+            return Err(OciError::Runtime {
+                op: "create",
+                detail: scrub(&tail(log, 1024)),
+            });
+        }
+        match (child.stdin.take(), child.stdout.take(), child.stderr.take()) {
+            (Some(stdin), Some(stdout), Some(stderr)) => Ok(PipedIo {
+                stdin,
+                stdout,
+                stderr,
+            }),
+            _ => Err(OciError::Runtime {
+                op: "create",
+                detail: "the runtime's pipes were not set up".into(),
+            }),
+        }
     }
 
     /// `run --detach`: `create` and `start` in one runtime process, for a Computer that needs

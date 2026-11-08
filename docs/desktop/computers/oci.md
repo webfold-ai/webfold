@@ -153,6 +153,39 @@ internet" is **untested**.
 Findings kept honest: two Computers' tables share a priority, so which one drops a lateral packet first is
 unspecified; both drop, so it is blocked either way (asserted).
 
+## Headless exec (`OciExecBackend`)
+
+`OciBackend::exec_backend()` is the container tier behind `computer_exec::ExecBackend`: "run this argv with this
+stdin in a sandbox and stream me what happens", with no desktop, no X server and no human. It is the same
+container as a Computer, not a second isolation story: the bundle comes from the same generator and audit
+(`spec::build_config_for`, which `build_config` now calls), and the id range, cgroup, session directory,
+teardown, startup reap and egress attachment are the Computer path's. What differs is PID 1's job and the stdio:
+`computer-init --stdio inherit -- PROGRAM ARGS...` runs the program (reaping orphans, recording `exit N` /
+`signal N`), and its stdin/stdout/stderr are pipes the backend owns (`Runtime::create_piped`; the runtime's own
+messages go to `--log`, never to the pipes).
+
+| Property | How | Status |
+|---|---|---|
+| `computer-exec` conformance (ordering, IO and exit codes, output cap, cancellation, timeout, memory limit, no state bleed, hostile inputs, concurrency isolation, no head-of-line blocking) | `tests/exec_conformance.rs` | enforced+tested (10/10; 3 repeats) |
+| unprivileged id, no capabilities, `no_new_privs`, seccomp filter active, loopback only | read from inside the exec | enforced+tested |
+| request env and stdin delivered; session directory and container gone after the exec | | enforced+tested |
+| allow-list egress opens exactly what it names; the rest is refused at once; veth and nft table removed | far-network fixture | enforced+tested |
+| refuses `display`, `cwd`, `profile`, a limit above the ceiling, a non-absolute or whitespace-containing program | before anything starts | enforced+tested |
+| memory (`memory.max`, swap 0), pids (`pids.max`), cpu seconds (`RLIMIT_CPU`), file size (`RLIMIT_FSIZE`) | cgroup + rlimits | memory enforced+tested; pids/cpu/file size **enforced-untested** (set, not tripped by a test) |
+| fresh state per exec | one container per exec, destroyed at the end | enforced+tested (`no_state_bleed`) |
+
+Order. Within a stream, bytes arrive in order. Between stdout and stderr the order is the order the backend
+observed them: two pipes carry no timestamps, so writes made microseconds apart can swap. A program that needs a
+visible interleaving separates its writes in time (the conformance fixture does).
+
+Where this ran: a privileged LXC (nesting) on Proxmox 9.2 (kernel 7.0.14-pve), Debian 13, **cgroup v2**, runc
+1.1.15, root. That is a different host from the one the rest of this document was written on (Firecracker guest,
+cgroup v1, runc 1.5.1): the pre-existing container-tier suites (`cgroups`, `container`, `egress`, `pool`,
+`lifecycle`, and the library tests) were re-run there with the same results (the one lifecycle result that is not a
+pass is the rootless test, which refuses by design and counts as a failure only under `COMPUTER_OCI_REQUIRE=1`),
+which closes the "cgroup v2" row of the residual gaps for those suites (`io.weight` is still untested). It is still a container sharing the host's kernel, not a VM, and webfold-ai
+CI is failing, so these results come from that one run, not from CI. The microVM tier is a separate matter.
+
 ## Lifecycle
 
 `create`: validate, take an id slot, write `state.json`, make the 0700 directories (owned by the mapped
@@ -244,7 +277,8 @@ Debug build on a 4-CPU guest with four other builders compiling and testing, so 
 
 * Shared kernel (OCI-11). Seccomp narrows it; it does not remove it.
 * No external network here: real-internet egress, upstream firewall interplay, `ip_forward` policy: untested.
-* cgroup v2 and `io.weight`/`blkio.weight` enforcement: untested on a real host. `crun`/`youki`: untested.
+* `io.weight`/`blkio.weight` enforcement: untested. cgroup v2 was exercised in a privileged LXC on a Proxmox
+  host (see "Headless exec"), not on a bare-metal or VM host. `crun`/`youki`: untested.
 * seccomp is x86-64; the aarch64 spec is generated but unrun.
 * `HostDir` scratch has no disk quota; the default tmpfs scratch is bounded and ephemeral (no persistence
   story for user files).

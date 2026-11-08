@@ -45,16 +45,29 @@ fn install_handlers() {
 fn main() {
     let mut args = std::env::args().skip(1).peekable();
     let mut ctl: Option<String> = None;
+    // `--stdio inherit`: PROGRAM's stdin, stdout and stderr are ours, untouched. The headless exec tier uses
+    // this: its stdio are pipes the host reads, and the 8 KiB cap below (made for a display server's log)
+    // would truncate real output. Without it (the Computer path) stdin and stdout are closed.
+    let mut inherit = false;
     while let Some(a) = args.peek() {
         if a == "--ctl" {
             args.next();
             ctl = args.next();
+        } else if a == "--stdio" {
+            args.next();
+            match args.next().as_deref() {
+                Some("inherit") => inherit = true,
+                _ => {
+                    eprintln!("computer-init: --stdio takes `inherit`");
+                    std::process::exit(64);
+                }
+            }
         } else {
             break;
         }
     }
     if args.next().as_deref() != Some("--") {
-        eprintln!("usage: computer-init [--ctl DIR] -- PROGRAM [ARGS...]");
+        eprintln!("usage: computer-init [--ctl DIR] [--stdio inherit] -- PROGRAM [ARGS...]");
         std::process::exit(64);
     }
     let Some(program) = args.next() else {
@@ -62,13 +75,14 @@ fn main() {
         std::process::exit(64);
     };
     install_handlers();
-    let mut child = match Command::new(&program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
+    let mut command = Command::new(&program);
+    command.args(args);
+    if inherit {
+        command.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    } else {
+        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    }
+    let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("computer-init: cannot start {program}: {e}");
