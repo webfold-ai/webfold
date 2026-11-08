@@ -99,6 +99,8 @@ pub struct MetaConfig {
     /// Pause after `transient_limit` failures in a row (timeouts, resets, 5xx).
     pub transient_pause: Duration,
     pub transient_limit: u32,
+    /// How requests leave: direct, or through a proxied egress the executor knows.
+    pub route: Route,
 }
 
 impl Default for MetaConfig {
@@ -113,6 +115,7 @@ impl Default for MetaConfig {
             block_pause: Duration::from_secs(300),
             transient_pause: Duration::from_secs(30),
             transient_limit: 3,
+            route: DIRECT,
         }
     }
 }
@@ -202,7 +205,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-const DIRECT: Route = Route { exec: Execution::Http, egress: Egress::Direct };
+/// Requests leave from this machine's own address.
+pub const DIRECT: Route = Route { exec: Execution::Http, egress: Egress::Direct };
 
 impl Meta {
     pub fn new(exec: Arc<dyn Executor>, cfg: MetaConfig) -> Arc<Self> {
@@ -351,7 +355,7 @@ impl Meta {
     /// One engine: fetch, classify, parse, and tell the breaker.
     async fn ask(self: Arc<Self>, name: String, url: String, kind: Kind) -> (String, Option<SerpResponse>, EngineReport) {
         let t0 = Instant::now();
-        let fetched = tokio::time::timeout(self.cfg.engine_timeout, self.exec.run(&url, DIRECT)).await;
+        let fetched = tokio::time::timeout(self.cfg.engine_timeout, self.exec.run(&url, self.cfg.route)).await;
         let ms = || t0.elapsed().as_millis() as u64;
         let report = |status: &str, results: usize, detail: Option<String>| EngineReport { engine: name.clone(), status: status.into(), results, ms: ms(), detail };
 

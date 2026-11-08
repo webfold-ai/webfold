@@ -54,7 +54,7 @@ fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 fn cfg() -> MetaConfig {
-    MetaConfig { engine_timeout: ms(500), deadline: ms(700), quorum: 2, grace: ms(60), cache_ttl: Duration::from_secs(60), cache_cap: 4, block_pause: Duration::from_secs(60), transient_pause: Duration::from_secs(60), transient_limit: 2 }
+    MetaConfig { engine_timeout: ms(500), deadline: ms(700), quorum: 2, grace: ms(60), cache_ttl: Duration::from_secs(60), cache_cap: 4, block_pause: Duration::from_secs(60), transient_pause: Duration::from_secs(60), transient_limit: 2, route: DIRECT }
 }
 fn names(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
