@@ -852,7 +852,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "calamine"
 version = "0.36.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=4adf03ca97c7a1b34d1822a693217bf9c7b8b0c0#4adf03ca97c7a1b34d1822a693217bf9c7b8b0c0"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=f55a6cddbd429c1bcd0079f314a26eee07ed490a#f55a6cddbd429c1bcd0079f314a26eee07ed490a"
 dependencies = [
  "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=56b7943671ca8f87059dce02fcc862054968d5ca)",
  "atoi_simd",
@@ -4200,7 +4200,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.8.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=4adf03ca97c7a1b34d1822a693217bf9c7b8b0c0#4adf03ca97c7a1b34d1822a693217bf9c7b8b0c0"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=f55a6cddbd429c1bcd0079f314a26eee07ed490a#f55a6cddbd429c1bcd0079f314a26eee07ed490a"
 dependencies = [
  "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=56b7943671ca8f87059dce02fcc862054968d5ca)",
  "encoding_rs",
