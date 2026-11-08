@@ -186,7 +186,6 @@ fn refine_seccomp(cfg: &mut Value, opts: SeccompOptions) -> Result<(), OciError>
 
 /// Builds the audited `config.json` for one Computer.
 pub fn build_config(p: &BundleParams<'_>) -> Result<Value, OciError> {
-    let rootful = p.host.userns_mode == UserNsMode::Rootful;
     let init = path_str(p.init)?;
     let xvfb = path_str(p.xvfb)?;
     let mut args = vec![
@@ -208,7 +207,15 @@ pub fn build_config(p: &BundleParams<'_>) -> Result<Value, OciError> {
         XAUTHORITY.to_string(),
     ];
     args.extend(p.xvfb_args.iter().cloned());
+    build_config_for(p, args)
+}
 
+/// The same hardened bundle as [`build_config`] with `args` as the container's command line (PID 1). The
+/// Computer path passes `computer-init -- Xvfb ...`; the headless exec path passes `computer-init -- PROGRAM ...`.
+/// Everything else (ids, mounts, seccomp, cgroup resources, rlimits) is identical, so a headless exec is held to
+/// the same audit as a desktop.
+pub fn build_config_for(p: &BundleParams<'_>, args: Vec<String>) -> Result<Value, OciError> {
+    let rootful = p.host.userns_mode == UserNsMode::Rootful;
     let host_uid_for_baseline = if rootful {
         p.host_id_base
             .checked_add(CONTAINER_UID)

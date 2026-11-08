@@ -13,6 +13,9 @@ use crate::error::OciError;
 use crate::host::{HostCaps, UserNsMode};
 use crate::rootfs::Rootfs;
 use crate::runtime::{spawn_exec, Runtime};
+mod exec;
+pub use exec::OciExecBackend;
+
 use crate::spec::{build_config, exec_process, BundleParams, SessionDirs, DISPLAY_NUMBER};
 use computer_display::x11::{write_xauthority, Cookie, DisplayAddr, X11Frames, X11Input};
 use computer_display::{FrameSource, InputSink};

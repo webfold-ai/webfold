@@ -1081,6 +1081,7 @@ version = "0.1.0"
 dependencies = [
  "computer-audit",
  "computer-display",
+ "computer-exec",
  "computer-gateway",
  "computer-session",
  "computer-takeover",
