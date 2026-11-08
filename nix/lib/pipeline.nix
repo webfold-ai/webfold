@@ -229,7 +229,6 @@ in
         [patch."https://github.com/Ptyktos/hashtrinity"]
         hashtrinity = { path = "vendor/hashtrinity" }
         hashtrinity_derive = { path = "vendor/hashtrinity/hashtrinity_derive" }
-        hashtrinity_codegen = { path = "vendor/hashtrinity/hashtrinity_codegen" }
       '';
       manifest =
         pkgs.runCommand "Cargo.toml"
