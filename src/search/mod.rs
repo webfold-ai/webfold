@@ -6,6 +6,7 @@ pub mod consensus;
 pub mod eval;
 pub mod exec;
 pub mod fetch_policy;
+pub mod meta;
 pub mod resolve;
 pub mod route;
 pub mod urlset;
