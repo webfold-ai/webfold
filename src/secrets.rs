@@ -5,7 +5,7 @@
 //! `WEBFOLD_KLEIS_TENANT` (default `default`). TOTP seeds live under `totp/<name>`; [`totp_code`] returns the current
 //! code and never the seed, so it is safe to expose as a tool.
 
-use hashtrinity_totp::totp::Secret;
+use hashtrinity::totp::Secret;
 use std::path::PathBuf;
 
 const PREFIX: &str = "totp/";
