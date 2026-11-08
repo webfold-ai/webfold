@@ -301,19 +301,35 @@ pub struct ArxivId {
 }
 
 impl ArxivId {
+    /// The id as the caller wrote it: `2301.12345v2` when a version was given, else the bare id
+    /// (arXiv then serves the latest version).
+    #[must_use]
+    pub fn versioned(&self) -> String {
+        match self.version {
+            Some(v) => format!("{}v{v}", self.id),
+            None => self.id.clone(),
+        }
+    }
+
     #[must_use]
     pub fn abs_url(&self) -> String {
-        format!("https://arxiv.org/abs/{}", self.id)
+        format!("https://arxiv.org/abs/{}", self.versioned())
     }
 
     #[must_use]
     pub fn html_url(&self) -> String {
-        format!("https://arxiv.org/html/{}", self.id)
+        format!("https://arxiv.org/html/{}", self.versioned())
     }
 
     #[must_use]
     pub fn pdf_url(&self) -> String {
-        format!("https://arxiv.org/pdf/{}", self.id)
+        format!("https://arxiv.org/pdf/{}", self.versioned())
+    }
+
+    /// The LaTeX source package (a gzip tar, or a single gzip TeX file) for this version.
+    #[must_use]
+    pub fn eprint_url(&self) -> String {
+        format!("https://arxiv.org/e-print/{}", self.versioned())
     }
 }
 
@@ -389,7 +405,7 @@ fn strip_arxiv_url(s: &str) -> Result<Option<&str>, ()> {
     let Some(path) = strip_ci(host_rest, "arxiv.org/") else {
         return if has_scheme { Err(()) } else { Ok(None) };
     };
-    ["abs/", "pdf/", "html/"]
+    ["abs/", "pdf/", "html/", "e-print/", "src/"]
         .iter()
         .find_map(|kind| strip_ci(path, kind))
         .map(Some)
@@ -765,10 +781,39 @@ mod tests {
     }
 
     #[test]
-    fn canonical_urls() {
+    fn urls_follow_the_requested_version() {
         let id = normalize_id("2103.12345v2").expect("valid");
+        assert_eq!(id.versioned(), "2103.12345v2");
+        assert_eq!(id.abs_url(), "https://arxiv.org/abs/2103.12345v2");
+        assert_eq!(id.html_url(), "https://arxiv.org/html/2103.12345v2");
+        assert_eq!(id.pdf_url(), "https://arxiv.org/pdf/2103.12345v2");
+        assert_eq!(id.eprint_url(), "https://arxiv.org/e-print/2103.12345v2");
+        // the canonical id used for metadata lookups never carries the version
+        assert_eq!(id.id, "2103.12345");
+    }
+
+    #[test]
+    fn a_bare_id_asks_for_the_latest_version() {
+        let id = normalize_id("2103.12345").expect("valid");
+        assert_eq!(id.versioned(), "2103.12345");
         assert_eq!(id.abs_url(), "https://arxiv.org/abs/2103.12345");
-        assert_eq!(id.html_url(), "https://arxiv.org/html/2103.12345");
         assert_eq!(id.pdf_url(), "https://arxiv.org/pdf/2103.12345");
+        let old = normalize_id("hep-th/9901001v3").expect("valid");
+        assert_eq!(old.pdf_url(), "https://arxiv.org/pdf/hep-th/9901001v3");
+        assert_eq!(
+            old.eprint_url(),
+            "https://arxiv.org/e-print/hep-th/9901001v3"
+        );
+    }
+
+    #[test]
+    fn source_and_eprint_urls_are_accepted_as_ids() {
+        for u in [
+            "https://arxiv.org/e-print/2103.12345v2",
+            "https://arxiv.org/src/2103.12345",
+            "https://export.arxiv.org/e-print/hep-th/9901001",
+        ] {
+            assert!(normalize_id(u).is_ok(), "{u}");
+        }
     }
 }

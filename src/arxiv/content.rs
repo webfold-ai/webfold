@@ -50,8 +50,17 @@ pub struct Chunk {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PreparedPaper {
     pub paper: Paper,
-    /// `html` or `pdf`.
+    /// The representation the text came from: `html` or `pdf`.
     pub source: String,
+    /// The version that was fetched, when the caller named one; otherwise arXiv served the latest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
+    /// The paper's own BibTeX citation, built from its metadata.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bibtex: String,
+    /// Representations tried before `source`, each with the reason it was not used.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallbacks: Vec<String>,
     pub pruned_markdown: String,
     pub chunks: Vec<Chunk>,
 }
@@ -80,6 +89,9 @@ pub fn prepare(paper: Paper, source: &str, markdown: &str, opts: PrepOptions) ->
     PreparedPaper {
         paper,
         source: source.to_owned(),
+        version: None,
+        bibtex: String::new(),
+        fallbacks: Vec::new(),
         pruned_markdown: pruned,
         chunks,
     }

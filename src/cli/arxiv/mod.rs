@@ -1,5 +1,6 @@
-//! `webfold arxiv search <query...>` and `webfold arxiv get <id>`: arXiv through the native
-//! client in `src/arxiv/`. JSON on stdout; errors on stderr with exit status 1, usage with 2.
+//! `webfold arxiv search <query...>`, `webfold arxiv get <id>` and `webfold arxiv bibtex <id...>`: arXiv
+//! through the native client in `src/arxiv/`. JSON on stdout (BibTeX text for `bibtex`); errors on
+//! stderr with exit status 1, usage with 2.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +14,11 @@ use crate::{arg_present, arg_usize, arg_val};
 
 const USAGE: &str = "usage:
   webfold arxiv search <query...> [--n N] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--cat CAT]... [--sort relevance|date] [--delay-ms MS]
-  webfold arxiv get <id> [--chunk-chars N] [--overlap N] [--no-prune] [--delay-ms MS]";
+  webfold arxiv get <id> [--chunk-chars N] [--overlap N] [--no-prune] [--delay-ms MS]
+  webfold arxiv bibtex <id>... [--delay-ms MS]
+
+<id> is an arXiv id, with or without a version (2301.12345, 2301.12345v2, hep-th/9901001v3), or an
+arxiv.org abs/pdf/html URL. `get` reads the HTML version and falls back to the PDF, for any version.";
 
 /// Flags that take a value. Their values are skipped when collecting positional words.
 const VALUE_FLAGS: &[&str] = &[
@@ -32,6 +37,7 @@ pub(crate) fn arxiv_cmd(args: &[String]) {
     match args.get(2).map(String::as_str) {
         Some("search") => search_cmd(args),
         Some("get") => get_cmd(args),
+        Some("bibtex") => bibtex_cmd(args),
         _ => die_usage(),
     }
 }
@@ -136,6 +142,18 @@ fn get_cmd(args: &[String]) {
     let client = client(args);
     match runtime().block_on(client.retrieve(raw, opts)) {
         Ok(prepared) => print_json(&prepared),
+        Err(e) => die(e),
+    }
+}
+
+fn bibtex_cmd(args: &[String]) {
+    let words = positionals(args);
+    if words.is_empty() {
+        die_usage();
+    }
+    let client = client(args);
+    match runtime().block_on(client.bibtex(&words)) {
+        Ok(entries) => println!("{}", entries.join("\n\n")),
         Err(e) => die(e),
     }
 }

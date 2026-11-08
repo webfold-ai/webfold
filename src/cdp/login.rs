@@ -531,7 +531,7 @@ async fn finish(
 /// The current code for `seed`, waiting out the last seconds of a period so it is still valid when the
 /// server checks it.
 async fn totp_now(seed: &str) -> Result<String, String> {
-    let secret = hashtrinity_totp::totp::Secret::parse(seed).map_err(|e| format!("totp seed: {e:?}"))?;
+    let secret = hashtrinity::totp::Secret::parse(seed).map_err(|e| format!("totp seed: {e:?}"))?;
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let left = secret.seconds_remaining(now());
     if left < 3 {

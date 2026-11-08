@@ -16,6 +16,10 @@
 pub mod a11y;
 #[cfg(feature = "native")]
 pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
+// Expands compressed PDF object streams for the pinned parser; the binary includes the same file.
+#[cfg(feature = "native")]
+#[path = "cli/pdf_objstm.rs"]
+pub(crate) mod pdf_objstm;
 pub mod acquisition {
     #[cfg(feature = "native")]
     #[path = "browser.rs"]

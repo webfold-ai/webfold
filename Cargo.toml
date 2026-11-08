@@ -77,7 +77,7 @@ default = ["native", "bundled-fonts", "osint", "view", "secrets"]
 # `ops_to_screenshot` path is unaffected.
 bundled-fonts = []
 # Sealed secrets (kleis) + TOTP: `webfold totp` / `webfold secret-put`, MCP `webfold_totp`.
-secrets = ["native", "dep:kleis", "dep:hashtrinity_totp"]
+secrets = ["native", "dep:kleis", "hashtrinity/totp"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
@@ -199,16 +199,13 @@ unicode-width = "0.2.2"
 transcode = { version = "0.2.0",  git = "https://github.com/Ptyktos/transcode", rev = "8e65c5afeb8adb9663511760b80e19156970207e" }
 ruler = { version = "0.1.0",  git = "https://github.com/Ptyktos/ruler" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
-superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "e0fb9a808ce7eca632d840365a6332f7dd571681" }
-# One hashtrinity for the whole graph: the exact SourceId transport and superdocuments pin
-# (GitHub URL, this rev, no `.git`) so `hashtrinity::Table<K, V>` is one type everywhere. A
-# differing URL/rev makes it two crates (E0308 "multiple different versions of crate `hashtrinity`").
-# TOTP lives in hashtrinity::totp (Ptyktos/hashtrinity#14). Renamed so this rev can differ from the
-# one above without forking `hashtrinity::Table`: nothing here passes hashtrinity types across the two.
-# Fold into the shared pin once the other crates move to a rev that has `totp`.
-hashtrinity_totp = { package = "hashtrinity", git = "https://github.com/Ptyktos/hashtrinity", rev = "71af824787a47378f4ad7521868df0005d5d899a", features = ["totp"], optional = true }
+superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "f55a6cddbd429c1bcd0079f314a26eee07ed490a" }
+# One hashtrinity for superdocuments and this crate, at a revision that exists upstream (hashtrinity
+# main), so `hashtrinity::Table<K, V>` is one type across both. TOTP is `hashtrinity::totp` (the
+# `secrets` feature turns it on). transport and kleis carry their own hashtrinity pin; nothing here
+# passes hashtrinity types across them.
 kleis = { git = "https://github.com/Ptyktos/kleis", rev = "128e66c7e82035cbe0b5797d5aaca164c29a3964", optional = true }
-hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec", "syntax"] }
+hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "f74bc22288faa08625637ee810977cd0064e11e5", features = ["codec", "syntax"] }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
@@ -218,7 +215,7 @@ quick-xml = { version = "0.42", optional = true }
 url = "2"
 libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
-calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "e0fb9a808ce7eca632d840365a6332f7dd571681", optional = true }
+calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "f55a6cddbd429c1bcd0079f314a26eee07ed490a", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth

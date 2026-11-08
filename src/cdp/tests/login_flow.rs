@@ -42,7 +42,7 @@ fn now() -> u64 {
 }
 
 fn totp_ok(code: &str) -> bool {
-    let secret = hashtrinity_totp::totp::Secret::parse(SEED).expect("seed");
+    let secret = hashtrinity::totp::Secret::parse(SEED).expect("seed");
     [now().saturating_sub(30), now(), now() + 30]
         .iter()
         .any(|t| secret.code(*t) == code)
@@ -372,7 +372,7 @@ async fn a_text_message_code_is_a_challenge_for_a_person_and_a_supplied_code_res
         .join("\n")
         .contains("POST /login/otp"));
     // A person reads the code and supplies it: the call resumes on the page that is showing the box.
-    let code = hashtrinity_totp::totp::Secret::parse(SEED)
+    let code = hashtrinity::totp::Secret::parse(SEED)
         .unwrap()
         .code(now());
     let opts = LoginOpts {

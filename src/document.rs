@@ -166,6 +166,34 @@ pub fn convert_streaming<W: Write>(
     superdocuments::document::convert_streaming(extension, data, out)
 }
 
+/// One XLS cell as text: dates and times as dates and times (calamine's `Display` prints the
+/// serial number, so 2026-11-07 came out as 46333), booleans as TRUE/FALSE like the XLSX reader.
+fn xls_cell(cell: &calamine::Data) -> String {
+    use calamine::Data;
+    match cell {
+        Data::DateTime(value) if value.is_datetime() => {
+            let (year, month, day, hour, minute, second, _) = value.to_ymd_hms_milli();
+            if (hour, minute, second) == (0, 0, 0) {
+                format!("{year:04}-{month:02}-{day:02}")
+            } else {
+                format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
+            }
+        }
+        Data::DateTime(value) => {
+            // A duration: whole hours may pass 24, so count seconds, not a clock face.
+            let total = (value.as_f64() * 86_400.0).round() as i64;
+            format!(
+                "{:02}:{:02}:{:02}",
+                total / 3600,
+                total % 3600 / 60,
+                total % 60
+            )
+        }
+        Data::Bool(value) => if *value { "TRUE" } else { "FALSE" }.to_owned(),
+        other => other.to_string(),
+    }
+}
+
 /// Legacy binary XLS: one `## <sheet>` section with a Markdown table per worksheet.
 fn xls(data: &[u8]) -> Result<String, String> {
     use calamine::Reader as _;
@@ -176,7 +204,7 @@ fn xls(data: &[u8]) -> Result<String, String> {
     for (name, range) in sheets {
         let rows: Vec<Vec<String>> = range
             .rows()
-            .map(|row| row.iter().map(ToString::to_string).collect())
+            .map(|row| row.iter().map(xls_cell).collect())
             .collect();
         if !out.is_empty() {
             out.push_str("\n\n");
@@ -184,7 +212,7 @@ fn xls(data: &[u8]) -> Result<String, String> {
         out.push_str(&format!(
             "## {}\n\n{}",
             name.replace('\n', " "),
-            markdown_table(&rows)
+            markdown_table(&rows).trim_end()
         ));
     }
     Ok(out.trim_end().to_string())
