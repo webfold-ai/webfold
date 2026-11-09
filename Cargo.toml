@@ -204,7 +204,8 @@ superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdo
 # main), so `hashtrinity::Table<K, V>` is one type across both. TOTP is `hashtrinity::totp` (the
 # `secrets` feature turns it on). transport and kleis carry their own hashtrinity pin; nothing here
 # passes hashtrinity types across them.
-kleis = { git = "https://github.com/Ptyktos/kleis", rev = "128e66c7e82035cbe0b5797d5aaca164c29a3964", optional = true }
+# kleis lives in the one sangdb repo now (auth/kleis); Ptyktos/kleis is archived.
+kleis = { git = "https://github.com/Ptyktos/sangdb", rev = "8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16", package = "kleis", optional = true }
 hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "f74bc22288faa08625637ee810977cd0064e11e5", features = ["codec", "syntax"] }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
