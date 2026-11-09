@@ -2,8 +2,8 @@
 //!
 //! Subsumes the core of `webfold` (Block, the four merge faces, HTML chunking, FetchBackend)
 //! into bedrock, built on hashtrinity primitives instead of hand-rolled HashMaps.
-//! No duplicate `insert_with` — uses `hashtrinity::Table::insert_with` directly.
-//! No hand-rolled crypto — uses `hashtrinity::codec` for content hashing.
+//! No duplicate `insert_with` — uses `apeiron::map::hashtrinity::Table::insert_with` directly.
+//! No hand-rolled crypto — uses `wirefold::codec` for content hashing.
 //!
 //! The four HashTrinity faces, instantiated for web:
 //!   NB (Set)     = presence — dropped subtrees (script, style, nav, ...)

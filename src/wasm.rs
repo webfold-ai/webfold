@@ -23,7 +23,7 @@
 
 use crate::substrate::Memory;
 // LOOP-EXEMPT: host import resolution needs `get_mut` to call the stored `FnMut` callback by
-// mutable reference each time WASM invokes an import — `hashtrinity::Table` has no `get_mut`
+// mutable reference each time WASM invokes an import — `apeiron::map::hashtrinity::Table` has no `get_mut`
 // (see fold/AGENTS.md's own note that this is the sanctioned raw-map case, mirroring
 // `headless::Browser`'s `pages`/`contexts` fields and `flaresolverr::SessionStore`).
 use std::collections::HashMap; // LOOP-EXEMPT: see the doc comment above
@@ -227,7 +227,7 @@ struct ImportEntry {
 struct FuncBody {
     locals: Vec<ValType>, // param types are NOT included; only additional declared locals
     code: Vec<u8>, // raw instruction bytes, from just after locals decl to (excl.) final `end`
-    jumps: hashtrinity::Table<usize, JumpTarget>, // block/loop/if opcode offset -> matching end/else
+    jumps: apeiron::map::hashtrinity::Table<usize, JumpTarget>, // block/loop/if opcode offset -> matching end/else
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -277,7 +277,7 @@ pub struct Module {
     memory_limits: Option<(u32, Option<u32>)>,
     table_limits: Option<(u32, Option<u32>)>,
     globals: Vec<GlobalDef>,
-    exports: hashtrinity::Table<String, ExportDesc>,
+    exports: apeiron::map::hashtrinity::Table<String, ExportDesc>,
     start: Option<u32>,
     elements: Vec<ElementSegment>,
     data: Vec<DataSegment>,
@@ -330,7 +330,7 @@ impl Module {
         let mut memory_limits = None;
         let mut table_limits = None;
         let mut globals = Vec::new();
-        let mut exports = hashtrinity::Table::new();
+        let mut exports = apeiron::map::hashtrinity::Table::new();
         let mut start = None;
         let mut elements = Vec::new();
         let mut data = Vec::new();
@@ -595,8 +595,8 @@ fn read_const_expr(r: &mut Reader, expect: ValType) -> Result<WasmValue, String>
 /// when present), so `br`/`br_if`/`br_table` at runtime are O(1) jumps instead of O(code size)
 /// rescans — the cost of the naive approach compounds badly inside a `loop` executed many times,
 /// which is exactly the shape of a proof-of-work-style challenge computation.
-fn precompute_jumps(code: &[u8]) -> Result<hashtrinity::Table<usize, JumpTarget>, String> {
-    let mut table = hashtrinity::Table::new();
+fn precompute_jumps(code: &[u8]) -> Result<apeiron::map::hashtrinity::Table<usize, JumpTarget>, String> {
+    let mut table = apeiron::map::hashtrinity::Table::new();
     // Stack of (opcode_offset, else_offset_if_seen) for open block/loop/if frames.
     let mut open: Vec<(usize, Option<usize>)> = Vec::new();
     let mut r = Reader::new(code);
@@ -884,7 +884,7 @@ struct Exec<'a> {
     locals: Vec<WasmValue>,
     stack: Vec<WasmValue>,
     code: &'a [u8],
-    jumps: &'a hashtrinity::Table<usize, JumpTarget>,
+    jumps: &'a apeiron::map::hashtrinity::Table<usize, JumpTarget>,
     pc: usize,
 }
 

@@ -8,7 +8,7 @@
 //! request can be made to a wildcard, and the natural choice for any apex under an HSTS-
 //! preloaded TLD where the browser refuses plaintext before the cert exists).
 //!
-//! **The crypto is not reinvented here.** `hashtrinity::crypto::{jwt,acme,certgen}` already
+//! **The crypto is not reinvented here.** `apeiron::map::hashtrinity::crypto::{jwt,acme,certgen}` already
 //! carries everything ACME needs at the primitive level — `jwt_sign_es256` (JWS signing),
 //! `b64url`/`jwk_thumbprint_ec_p256` (RFC 7638), `acme_key_authorization` (RFC 8555 §8.1), and
 //! `certgen::csr_ed25519` (the PKCS#10 finalize body) — down to a doc comment on the `acme`
@@ -39,10 +39,10 @@
 
 use std::sync::Mutex as StdMutex;
 
-use hashtrinity::crypto::acme::{acme_key_authorization, b64url, jwk_thumbprint_ec_p256};
-use hashtrinity::crypto::certgen::csr_ed25519;
-use hashtrinity::crypto::jwt::jwt_sign_es256;
-use hashtrinity::crypto::p256_pubkey;
+use apeiron::map::hashtrinity::crypto::acme::{acme_key_authorization, b64url, jwk_thumbprint_ec_p256};
+use apeiron::map::hashtrinity::crypto::certgen::csr_ed25519;
+use apeiron::map::hashtrinity::crypto::jwt::jwt_sign_es256;
+use apeiron::map::hashtrinity::crypto::p256_pubkey;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -366,7 +366,7 @@ impl AcmeClient {
             self.complete_authorization(authz_url, &responder).await?;
         }
 
-        let cert_sk = hashtrinity::crypto::rand_bytes(32);
+        let cert_sk = apeiron::map::hashtrinity::crypto::rand_bytes(32);
         let mut cert_sk_arr = [0u8; 32];
         cert_sk_arr.copy_from_slice(&cert_sk);
         let csr = csr_ed25519(&cert_sk_arr, domains);
@@ -416,7 +416,7 @@ impl AcmeClient {
 
         let key_auth = acme_key_authorization(&challenge.token, &self.account.thumbprint());
         let dns_name = authz.identifier.value.trim_start_matches("*.");
-        let dns_value = b64url(&hashtrinity::crypto::sha256(key_auth.as_bytes()));
+        let dns_value = b64url(&apeiron::map::hashtrinity::crypto::sha256(key_auth.as_bytes()));
         match responder {
             ChallengeResponder::Http(r) => r.serve_token(&challenge.token, &key_auth).await?,
             ChallengeResponder::Dns(r) => r.publish_txt(dns_name, &dns_value).await?,

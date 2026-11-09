@@ -27,7 +27,7 @@
 //! The rights gate reuses `au_l0::rights::RefuseUnknown` (the L6 worker
 //! replaces this with the full registry-backed implementation when it
 //! lands). The HTTP client reuses the existing `transport::http_client`
-//! path, NOT `reqwest`. The XML/JSON parsing reuses `hashtrinity::codec`,
+//! path, NOT `reqwest`. The XML/JSON parsing reuses `wirefold::codec`,
 //! NOT `serde_json`. The SourceKind enum in `au_l0::source` is extended
 //! with a new `OaiPmh` variant (see `au_l0/source.rs`).
 //!

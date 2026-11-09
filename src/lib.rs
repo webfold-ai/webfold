@@ -81,6 +81,8 @@ pub mod llm;
 #[cfg(feature = "native")]
 pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
 #[cfg(feature = "native")]
+pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifest, failure ledger and resume
+#[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
 #[cfg(feature = "native")]
@@ -114,6 +116,8 @@ pub mod scan;
 pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
 #[cfg(feature = "secrets")]
 pub mod secrets; // TOTP codes from kleis-sealed secrets
+#[cfg(feature = "secrets")]
+pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from hashtrinity
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

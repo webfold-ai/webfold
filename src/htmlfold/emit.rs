@@ -4,7 +4,7 @@
 use crate::htmlfold::cascade::Color;
 use crate::htmlfold::layout::{Page, PageSize, PaintCommand, Rect};
 use crate::htmlfold::pdf::{Document, Object};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

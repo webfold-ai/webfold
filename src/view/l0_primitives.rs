@@ -1,9 +1,9 @@
 //! L0 core primitives (`SPEC.md` §3.1, PLAN.md M2.1): raw-byte folding on
-//! `apeiron`, content-addressed storage on `hashtrinity::Table`. No parsing,
+//! `apeiron`, content-addressed storage on `apeiron::map::hashtrinity::Table`. No parsing,
 //! no layout, no script execution — see `AGENTS.md` §1.2's downward-only
 //! layer rule.
 //!
-//! `hashtrinity::Table::get` trusts its 64-bit fold as identity (a 2⁻⁶⁴
+//! `apeiron::map::hashtrinity::Table::get` trusts its 64-bit fold as identity (a 2⁻⁶⁴
 //! chance of a wrong hit on a genuine coordinate collision between two
 //! distinct keys); `Table::get_exact` additionally compares the stored key,
 //! so a collision returns `None` instead of someone else's value. L0's own
@@ -11,7 +11,7 @@
 //! collision-detection invariant this module exists to hold (PLAN.md M2.1's
 //! negative mutation control: "ignore key collisions on insert").
 
-use hashtrinity::{Coord, Table};
+use apeiron::map::hashtrinity::{Coord, Table};
 
 /// A content-addressed key: the original bytes plus their `apeiron`-folded
 /// coordinate. Two distinct byte strings MAY fold to the same coordinate; an
@@ -34,7 +34,7 @@ impl Coord for ContentKey {
     }
 }
 
-/// L0's content-addressed store: a `hashtrinity::Table` keyed by `K`, with a
+/// L0's content-addressed store: a `apeiron::map::hashtrinity::Table` keyed by `K`, with a
 /// collision-safe read path. `K` is generic (rather than hardcoded to
 /// `ContentKey`) so the collision invariant below can be exercised directly
 /// against a key type built to collide on demand, without waiting on a real

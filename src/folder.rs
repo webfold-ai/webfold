@@ -402,7 +402,7 @@ pub fn search_folder(root: &Path, query: &str, n: usize) -> Result<Vec<Hit>, Str
 /// The exact arm: every line of every file in `root` that matches the tregex `pattern`, as one-line hits in file
 /// order, at most `n`. `score` is 0 (an exact match has no rank).
 pub fn grep_folder(root: &Path, pattern: &str, n: usize) -> Result<Vec<Hit>, String> {
-    let re = hashtrinity::tregex::Regex::new(pattern)?;
+    let re = apeiron::map::hashtrinity::tregex::Regex::new(pattern)?;
     let mut hits = Vec::new();
     'files: for path in listing(root)? {
         let Ok(text) = fs::read_to_string(&path) else {

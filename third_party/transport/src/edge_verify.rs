@@ -173,7 +173,7 @@ pub use hickory_probe::HickoryProbe;
 mod tests {
     use super::*;
     use crate::edge::{HostnameState, Route};
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
 
     /// A probe answering from a fixed table — the customer's DNS as we would find it.
     struct StaticProbe {

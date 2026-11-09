@@ -9,7 +9,7 @@ pub(super) struct Session {
     pub(super) target_id: Option<String>,
     /// The tab session the current command arrived on (`WFS-tab-<page>`), if any.
     pub(super) via_tab: Option<String>,
-    pub(super) enabled_domains: hashtrinity::Table<String, bool>,
+    pub(super) enabled_domains: apeiron::map::hashtrinity::Table<String, bool>,
     pub(super) next_node_id: AtomicU64,
     pub(super) nodes: NodeRegistry,
     /// `DOM.performSearch` results by search id.
@@ -21,7 +21,7 @@ pub(super) struct Session {
     pub(super) auto_attach_tabs: bool,
     /// `Target.setAutoAttach` `waitForDebuggerOnStart`: new targets start paused.
     pub(super) wait_for_debugger: bool,
-    pub(super) attached: hashtrinity::Table<String, bool>,
+    pub(super) attached: apeiron::map::hashtrinity::Table<String, bool>,
     pub(super) isolated_worlds: Vec<String>,
     pub(super) navigation_gate: Arc<Semaphore>,
     /// Held from `net_begin` to `net_end`: the engine lends one connection's network context at a time.
@@ -365,7 +365,7 @@ impl Session {
             engine,
             via_tab: None,
             target_id: None,
-            enabled_domains: hashtrinity::Table::new(),
+            enabled_domains: apeiron::map::hashtrinity::Table::new(),
             next_node_id: AtomicU64::new(1),
             nodes: NodeRegistry::default(),
             searches: std::collections::HashMap::new(),
@@ -373,7 +373,7 @@ impl Session {
             auto_attach: false,
             auto_attach_tabs: false,
             wait_for_debugger: false,
-            attached: hashtrinity::Table::new(),
+            attached: apeiron::map::hashtrinity::Table::new(),
             isolated_worlds: Vec::new(),
             navigation_gate,
             net_slot: None,

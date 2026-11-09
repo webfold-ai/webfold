@@ -73,7 +73,7 @@ pub fn signatures(html: &str) -> Vec<NodeSignature> {
             }
         }
         if has_content {
-            let digest = hashtrinity::crypto::blake3::blake3(&bytes);
+            let digest = apeiron::map::hashtrinity::crypto::blake3::blake3(&bytes);
             hashes[id] = Some(digest);
             out.push(NodeSignature {
                 node_id: id,

@@ -12,8 +12,8 @@
 //! Crypto/encoding primitives are `hashtrinity`'s (`ed25519_*`, `sha256`, `base64`) per the
 //! Ptyktos standard-library directive — no new crate for this.
 
-use hashtrinity::base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, sha256};
+use apeiron::map::hashtrinity::base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, sha256};
 
 /// The one tag value Web Bot Auth verifiers look for on this signature purpose.
 const TAG: &str = "web-bot-auth";
@@ -128,7 +128,7 @@ pub fn sign_request(
 /// Byte-sequence values in RFC 8941 Structured Fields use standard (padded) base64, not
 /// URL-safe — `:<base64>:` is the wire syntax for a `Signature` header member's value.
 fn base64_standard_encode(bytes: &[u8]) -> String {
-    use hashtrinity::base64::engine::general_purpose::STANDARD;
+    use apeiron::map::hashtrinity::base64::engine::general_purpose::STANDARD;
     STANDARD.encode(bytes)
 }
 
@@ -149,7 +149,7 @@ pub fn verify(
         "\"@authority\": {authority}\n\"signature-agent\";key=\"{label}\": \"{key_directory_url}\"\n\"@signature-params\": {sig_params_value}"
     );
     let Ok(sig_bytes) = ({
-        use hashtrinity::base64::engine::general_purpose::STANDARD;
+        use apeiron::map::hashtrinity::base64::engine::general_purpose::STANDARD;
         STANDARD.decode(signature_b64)
     }) else {
         return false;

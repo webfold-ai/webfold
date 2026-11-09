@@ -43,7 +43,7 @@ pub enum ArgNode {
 
 /// The structure of an argument, or `None` for an argument the lifter cannot evaluate (a call, an
 /// unlowered member chain, a fractional literal). Such a call is refused at run time.
-fn arg_node(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<ArgNode> {
+fn arg_node(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<ArgNode> {
     match expr {
         JsExpr::Str(s) => Some(ArgNode::Str(s.clone())),
         JsExpr::Num(n) => Some(ArgNode::Num(n.to_string())),
@@ -227,7 +227,7 @@ pub fn plain_local(text: &str) -> Option<usize> {
 /// The structure of a `const`/`let`/`var` initializer whose value is fixed by the initializer: a
 /// literal, or a plain read of other locals (locals are never reassigned). `None` for an
 /// initializer that reads a page value, which can change after the declaration.
-pub fn literal_local(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<ArgNode> {
+pub fn literal_local(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<ArgNode> {
     fn fixed(node: &ArgNode) -> bool {
         match node {
             ArgNode::Text(text) => plain_local(text).is_some(),
@@ -245,7 +245,7 @@ pub fn literal_local(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -
 fn is_binding_candidate(
     callee: &JsExpr,
     path: &str,
-    scope: &hashtrinity::Table<String, usize>,
+    scope: &apeiron::map::hashtrinity::Table<String, usize>,
 ) -> bool {
     match callee {
         JsExpr::Ident(name) => {
@@ -266,7 +266,7 @@ fn is_binding_candidate(
 fn binding_call_term(
     path: String,
     args: &[JsExpr],
-    scope: &hashtrinity::Table<String, usize>,
+    scope: &apeiron::map::hashtrinity::Table<String, usize>,
 ) -> Term {
     let nodes: Option<Vec<ArgNode>> = args.iter().map(|arg| arg_node(arg, scope)).collect();
     let mut parts = vec![path];
@@ -1530,7 +1530,7 @@ impl<'a> Parser<'a> {
 /// HashTrinity B Map: scope chain (name → de Bruijn index).
 pub fn lift_js(js: &str) -> Result<Term, String> {
     let stmts = parse_js(js)?;
-    let mut scope: hashtrinity::Table<String, usize> = hashtrinity::Table::new();
+    let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();
     let mut next_idx = 0;
 
     let term = lift_stmts(&stmts, &mut scope, &mut next_idx)?;
@@ -1539,7 +1539,7 @@ pub fn lift_js(js: &str) -> Result<Term, String> {
 
 fn lift_stmts(
     stmts: &[JsStmt],
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
 ) -> Result<Term, String> {
     if stmts.is_empty() {
@@ -1567,7 +1567,7 @@ fn lift_stmts(
 
 fn lift_stmt(
     stmt: &JsStmt,
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
 ) -> Result<Term, String> {
     match stmt {
@@ -1654,7 +1654,7 @@ fn lift_stmt(
 
 fn lift_expr(
     expr: &JsExpr,
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
 ) -> Result<Term, String> {
     match expr {
@@ -2035,7 +2035,7 @@ fn dom_call_term(path: String, arguments: Vec<String>, args: &[JsExpr]) -> Term 
     )
 }
 
-fn dom_arg_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<String> {
+fn dom_arg_scoped(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<String> {
     match expr {
         JsExpr::Ident(s) if s == "undefined" && scope.get(s).is_none() => Some("null".to_string()),
         JsExpr::Ident(s) => scope
@@ -2256,7 +2256,7 @@ fn bin_op_source(op: BinOp) -> &'static str {
     }
 }
 
-fn dom_path_scoped(expr: &JsExpr, scope: &hashtrinity::Table<String, usize>) -> Option<String> {
+fn dom_path_scoped(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<String> {
     match expr {
         JsExpr::Ident(name) => scope
             .get(name)
@@ -2373,7 +2373,7 @@ pub fn parse_js(js: &str) -> Result<Vec<JsStmt>, String> {
 /// Lift a single statement into a Term, using the given scope and index counter.
 pub fn lift_statement(
     stmt: &JsStmt,
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
 ) -> Result<Term, String> {
     lift_stmt(stmt, scope, next)
@@ -2382,7 +2382,7 @@ pub fn lift_statement(
 /// Lift a single expression into a Term, using the given scope and index counter.
 pub fn lift_expression(
     expr: &JsExpr,
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
 ) -> Result<Term, String> {
     lift_expr(expr, scope, next)

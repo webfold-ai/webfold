@@ -437,7 +437,7 @@ impl Channel for Scraper {
 pub fn crawl(sc: &mut Scraper, start: &str, max: usize) -> Vec<Post> {
     let host = route(start).host.to_string();
     let mut frontier = vec![start.to_string()];
-    let mut seen = hashtrinity::Table::new();
+    let mut seen = apeiron::map::hashtrinity::Table::new();
     let mut posts = Vec::new();
     while let Some(url) = frontier.pop() {
         if posts.len() >= max || seen.has(&url) {

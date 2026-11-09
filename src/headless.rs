@@ -186,7 +186,7 @@ pub struct BrowserContext {
     pages: HashMap<u64, Page>, // LOOP-EXEMPT: get_mut/remove
     /// Shared global page id counter across all contexts in a browser.
     next_id: std::sync::Arc<std::sync::atomic::AtomicU64>,
-    cookie_jar: hashtrinity::Table<String, String>,
+    cookie_jar: apeiron::map::hashtrinity::Table<String, String>,
 }
 
 impl BrowserContext {
@@ -200,7 +200,7 @@ impl BrowserContext {
             config,
             pages: HashMap::new(), // LOOP-EXEMPT: remove/get_mut
             next_id,
-            cookie_jar: hashtrinity::Table::new(),
+            cookie_jar: apeiron::map::hashtrinity::Table::new(),
         }
     }
 
@@ -225,7 +225,7 @@ impl BrowserContext {
         self.pages.remove(&id);
     }
 
-    pub fn cookies(&self) -> &hashtrinity::Table<String, String> {
+    pub fn cookies(&self) -> &apeiron::map::hashtrinity::Table<String, String> {
         &self.cookie_jar
     }
 
@@ -304,7 +304,7 @@ impl Browser {
         }
     }
 
-    pub fn cookies(&self) -> hashtrinity::Table<String, String> {
+    pub fn cookies(&self) -> apeiron::map::hashtrinity::Table<String, String> {
         self.contexts
             .get(&self.default_context)
             .map(|ctx| ctx.cookies().clone())

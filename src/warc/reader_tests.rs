@@ -148,7 +148,7 @@ mod tests_reader {
 
 // ── Substrate SIMD CRLF/LF scanner ─────────────────────────────────────────
 //
-// `hashtrinity::tregex::mem::find_literal` is the substrate's
+// `apeiron::map::hashtrinity::tregex::mem::find_literal` is the substrate's
 // multi-pattern SIMD byte-search primitive. Auto-selects AVX2 / SSE2
 // per host at runtime (is_x86_feature_detected!). Beats a per-byte loop
 // by 5-10× on data that fits L2. We use it for the CRLF terminator

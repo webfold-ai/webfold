@@ -76,22 +76,22 @@ pub type SyscallHandler = fn(args: &[String], origin: &str) -> Result<String, St
 
 /// The syscall dispatch table: service name → handler function.
 pub struct SyscallTable {
-    handlers: hashtrinity::Table<String, SyscallHandler>,
+    handlers: apeiron::map::hashtrinity::Table<String, SyscallHandler>,
     /// Log of all effects (append-only log)
     pub effects: Vec<SyscallEffect>,
     /// Blocked origins presence set
-    pub blocked_origins: hashtrinity::Table<String, bool>,
+    pub blocked_origins: apeiron::map::hashtrinity::Table<String, bool>,
     /// Contact pairs (origin, target) → security status
-    pub contact_graph: hashtrinity::Table<(String, String), Friction>,
+    pub contact_graph: apeiron::map::hashtrinity::Table<(String, String), Friction>,
 }
 
 impl SyscallTable {
     pub fn new() -> Self {
         Self {
-            handlers: hashtrinity::Table::new(),
+            handlers: apeiron::map::hashtrinity::Table::new(),
             effects: Vec::new(),
-            blocked_origins: hashtrinity::Table::new(),
-            contact_graph: hashtrinity::Table::new(),
+            blocked_origins: apeiron::map::hashtrinity::Table::new(),
+            contact_graph: apeiron::map::hashtrinity::Table::new(),
         }
     }
 

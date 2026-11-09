@@ -16,7 +16,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Each flag is a presence toggle in the active spoof set.
-impl hashtrinity::Coord for StealthFlag {
+impl apeiron::map::hashtrinity::Coord for StealthFlag {
     fn coord(&self) -> u64 {
         *self as u64
     }
@@ -42,7 +42,7 @@ pub enum StealthFlag {
 #[derive(Debug, Clone)]
 pub struct StealthConfig {
     // Presence set: which spoofs are active
-    pub enabled_flags: hashtrinity::Table<StealthFlag, bool>,
+    pub enabled_flags: apeiron::map::hashtrinity::Table<StealthFlag, bool>,
     // Chrome version profile (Obscura's profile rotation)
     pub chrome_major: u64,
     pub chrome_minor: u64,
@@ -57,7 +57,7 @@ pub struct StealthConfig {
 impl Default for StealthConfig {
     fn default() -> Self {
         Self {
-            enabled_flags: hashtrinity::Table::new(),
+            enabled_flags: apeiron::map::hashtrinity::Table::new(),
             chrome_major: 145,
             chrome_minor: 0,
             chrome_build: 0,

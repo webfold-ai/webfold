@@ -29,7 +29,3 @@ verdict = { git = "https://github.com/Ptyktos/verdict", rev = "0317f35e171a791db
 # examples/watch_demo.rs, examples/ebay_au.rs — tcofold price ledger / listing extraction.
 tcofold = { git = "https://github.com/Ptyktos/ai-gateway", rev = "9c4c5cc13a72d11025198173f93279d21be8842f" }
 futures-lite = "2"
-
-# Same one-hashtrinity redirect as ../Cargo.toml (patches apply only at a workspace root).
-[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }

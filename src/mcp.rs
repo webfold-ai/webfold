@@ -1787,7 +1787,7 @@ async fn handle_tool(
             };
             let rt = tokio::runtime::Handle::current();
             let host = url_host(start);
-            let mut visited: hashtrinity::Table<String, bool> = hashtrinity::Table::new();
+            let mut visited: apeiron::map::hashtrinity::Table<String, bool> = apeiron::map::hashtrinity::Table::new();
             let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
             queue.push_back(start.to_string());
             let (mut pages, mut fails, mut warns) = (0usize, 0usize, 0usize);
@@ -2025,7 +2025,7 @@ fn url_host(u: &str) -> String {
 /// (markdown `#`/`##`/`###` = 5x/3x/2x). Returns `(term, score)` descending, up to `n`. Stopwords
 /// and short tokens dropped. A closed-form TF-with-structure-boost — no model, no external index.
 fn rank_keywords(md: &str, n: usize) -> Vec<(String, f64)> {
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
     const STOP: &[&str] = &[
         "the", "and", "for", "are", "but", "not", "you", "all", "can", "her", "was", "one", "our",
         "out", "his", "has", "him", "how", "its", "who", "get", "this", "that", "with", "from",

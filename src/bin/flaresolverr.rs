@@ -28,7 +28,7 @@
 //! remaining half (real bytes in, from an actual `fetch()` + `WebAssembly.instantiate()` in the
 //! challenge page) is tracked in webfold/TEMP_INSTRU.md.
 
-use hashtrinity::codec::syntax::{
+use wirefold::codec::syntax::{
     parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
 };
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove/retain needed for session lifecycle (mirrors headless::Browser's own `contexts` field)

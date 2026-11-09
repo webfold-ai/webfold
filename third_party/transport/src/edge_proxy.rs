@@ -31,8 +31,8 @@
 use super::edge::{normalize, EdgeRegistry, HostnameState, Route};
 use super::load_balance::HealthEstimator;
 use super::{Connection, PeerId};
-use hashtrinity::Table;
-use hashtrinity::crypto::to_hex;
+use apeiron::map::hashtrinity::Table;
+use apeiron::map::hashtrinity::crypto::to_hex;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -640,7 +640,7 @@ pub mod flow_count {
 #[cfg(feature = "native")]
 pub mod sni {
     use crate::edge::{cert_name_for, CertMaterial, CertSource};
-    use hashtrinity::Table;
+    use apeiron::map::hashtrinity::Table;
     use std::sync::{Arc, Mutex};
 
     /// A [`CertSource`] holding already-loaded PEM material in memory, keyed by certificate

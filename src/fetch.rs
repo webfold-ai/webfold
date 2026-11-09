@@ -492,6 +492,12 @@ pub mod native {
     pub struct NativeFetcher {
         pub stealth: StealthConfig,
         rate_limit_ms: u64,
+        /// Keep connections alive for reuse. Off by default: `request_headers` sends
+        /// `Connection: close` because a connection pooled by one runtime and reused on
+        /// another never delivers its readiness. A caller that fetches many pages of one
+        /// host on ONE runtime (`bulk`) turns this on and skips a TCP and TLS handshake
+        /// per request.
+        keep_alive: bool,
         /// Per-domain last-request instants for rate limiting.
         last_request: std::sync::RwLock<std::collections::HashMap<String, std::time::Instant>>,
         /// Per-domain politeness gates: one request inside the wait window at
@@ -510,6 +516,7 @@ pub mod native {
         pub fn new() -> Self {
             Self {
                 stealth: StealthConfig::new(),
+                keep_alive: false,
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -521,12 +528,20 @@ pub mod native {
         pub fn with_stealth(stealth: StealthConfig) -> Self {
             Self {
                 stealth,
+                keep_alive: false,
                 rate_limit_ms: 0,
                 last_request: std::sync::RwLock::new(std::collections::HashMap::new()),
                 host_gates: std::sync::Mutex::new(std::collections::HashMap::new()),
                 robots: robots_policy::RobotsCache::new(),
                 client: transport::http_client::Client::builder().build(),
             }
+        }
+
+        /// Reuse connections across requests (see the `keep_alive` field). Only for a caller
+        /// that makes all its requests on one runtime.
+        pub fn with_keep_alive(mut self, on: bool) -> Self {
+            self.keep_alive = on;
+            self
         }
 
         /// Set minimum ms between requests to the same domain.
@@ -615,7 +630,9 @@ pub mod native {
             headers.insert("Upgrade-Insecure-Requests", "1");
             // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where
             // its readiness is never delivered: a same-origin subrequest on it waits out its timeout.
-            headers.insert("Connection", "close");
+            if !self.keep_alive {
+                headers.insert("Connection", "close");
+            }
             // The agent this request announces: the caller's, else the stealth profile's Chrome agent (so it agrees with
             // the client hints below), else webfold's own. The transport writes exactly one `User-Agent` line, and a
             // caller-supplied one wins (transport 30fdaf7); before that fix every direct request said `bedrock/0.1.0`.
@@ -638,6 +655,40 @@ pub mod native {
                 headers.insert(k.as_str(), v.as_str());
             }
             headers
+        }
+
+        /// `net_policy::resolve_all` behind a short per-process cache, so a crawl of one host
+        /// does one lookup per `RESOLVE_TTL` instead of one per request. The cache holds only
+        /// the answer to be authorised: every hop still passes the destination policy over the
+        /// whole cached answer and dials the pinned address, so a cached answer cannot reach a
+        /// destination the policy refuses. A failed lookup is never cached.
+        /// Complexity: O(1) expected time on a hit, one resolver call on a miss; the cache
+        /// holds at most `RESOLVE_CACHE_MAX` hosts, cleared when full.
+        fn resolve_cached(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, String> {
+            use std::collections::HashMap;
+            use std::sync::{Mutex, OnceLock};
+            use std::time::{Duration, Instant};
+            const RESOLVE_TTL: Duration = Duration::from_secs(30);
+            const RESOLVE_CACHE_MAX: usize = 1024;
+            type Cache = Mutex<HashMap<(String, u16), (Instant, Vec<std::net::SocketAddr>)>>;
+            static CACHE: OnceLock<Cache> = OnceLock::new();
+            let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+            let key = (host.to_ascii_lowercase(), port);
+            if let Ok(guard) = cache.lock() {
+                if let Some((at, addrs)) = guard.get(&key) {
+                    if at.elapsed() < RESOLVE_TTL {
+                        return Ok(addrs.clone());
+                    }
+                }
+            }
+            let addrs = crate::net_policy::resolve_all(host, port)?;
+            if let Ok(mut guard) = cache.lock() {
+                if guard.len() >= RESOLVE_CACHE_MAX {
+                    guard.clear();
+                }
+                guard.insert(key, (Instant::now(), addrs.clone()));
+            }
+            Ok(addrs)
         }
 
         /// The one per-hop client: obtain this hop's authority, then build a client
@@ -671,7 +722,7 @@ pub mod native {
                 url,
                 credential_origin,
                 super::hop_guard::destination_policy(),
-                crate::net_policy::resolve_all,
+                Self::resolve_cached,
             )?;
             let client = transport::http_client::Client::builder()
                 .redirect(false)

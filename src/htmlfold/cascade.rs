@@ -11,7 +11,7 @@
 
 use crate::htmlfold::css::Stylesheet;
 use crate::htmlfold::dom::{Dom, NodeData, NodeId};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

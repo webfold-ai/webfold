@@ -22,7 +22,7 @@ use std::io::{Read, Write};
 use std::sync::Arc;
 use std::time::Instant;
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 // NOTE: csv crate is NOT a declared dependency of webfold.
 //       We parse CSV manually with std::io to avoid adding any new deps.
