@@ -6,7 +6,7 @@
 //! error.
 
 use crate::htmlfold::dom::{Dom, NodeId};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 #[derive(Clone, Debug, Default)]
 pub struct Declarations(pub Vec<(String, String)>);

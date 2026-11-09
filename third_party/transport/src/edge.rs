@@ -43,8 +43,8 @@
 //! - **self** = the challenge (the name used to prove control of the name)
 
 use super::PeerId;
-use hashtrinity::Table;
-use hashtrinity::crypto::{sha256, to_hex};
+use apeiron::map::hashtrinity::Table;
+use apeiron::map::hashtrinity::crypto::{sha256, to_hex};
 
 /// An apex zone this platform is authoritative for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

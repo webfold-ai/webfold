@@ -257,7 +257,7 @@ fn r12_local_assignment_is_refused_instead_of_returning_the_value() {
     );
     // The statement-level `Assign` carries the same defect and is reachable through the public
     // `JsStmt` enum even though the parser only builds the expression form.
-    let mut scope = hashtrinity::Table::new();
+    let mut scope = apeiron::map::hashtrinity::Table::new();
     scope.put("x".to_string(), 0);
     let mut next = 1;
     let stmt = JsStmt::Assign {

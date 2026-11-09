@@ -25,7 +25,7 @@
 //! see `docs/rfcs/0019-native-p2p-pkarr-removal.md` for what is left to remove.
 
 use crate::{PeerAddr, PeerId};
-use hashtrinity::crypto::sha256;
+use apeiron::map::hashtrinity::crypto::sha256;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::IpAddr;
@@ -547,7 +547,7 @@ mod tests {
     /// and the seed is the published name. A divergence here renames every live endpoint.
     #[test]
     fn the_native_keypair_matches_the_documented_derivation() {
-        let expect = hashtrinity::crypto::sha256(b"meteroid:pkarr");
+        let expect = apeiron::map::hashtrinity::crypto::sha256(b"meteroid:pkarr");
         assert_eq!(peer_id("meteroid"), expect);
         assert_eq!(
             native_keypair("meteroid").to_z32(),

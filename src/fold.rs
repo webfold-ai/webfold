@@ -34,7 +34,7 @@ pub struct ConeSpectrum {
     /// The spectral radius (dominant eigenvalue) of the Term's adjacency matrix
     pub spectral_radius: f64,
     /// Set of deterministic node IDs (presence set)
-    pub cone_set: hashtrinity::Table<usize, bool>,
+    pub cone_set: apeiron::map::hashtrinity::Table<usize, bool>,
     /// Number of residual nodes (must actually evaluate)
     pub residual_nodes: usize,
 }
@@ -239,9 +239,9 @@ fn spectral_radius(graph: &TermGraph, iterations: usize) -> f64 {
 /// 4. It's a PrimOp with only deterministic children — built-in op on deterministic data
 ///
 /// Nodes that depend on `Var` (data-dependent, external input) are NOT deterministic.
-fn identify_cone(graph: &TermGraph) -> hashtrinity::Table<usize, bool> {
+fn identify_cone(graph: &TermGraph) -> apeiron::map::hashtrinity::Table<usize, bool> {
     let n = graph.node_count();
-    let mut cone: hashtrinity::Table<usize, bool> = hashtrinity::Table::new();
+    let mut cone: apeiron::map::hashtrinity::Table<usize, bool> = apeiron::map::hashtrinity::Table::new();
     let mut worklist: Vec<NodeId> = Vec::new();
 
     // Base cases: combinators, literals, and primitives are deterministic
@@ -313,7 +313,7 @@ fn identify_cone(graph: &TermGraph) -> hashtrinity::Table<usize, bool> {
 /// primitive applications are replaced with their pre-evaluated normal form.
 fn collapse_cone(
     term: &Term,
-    cone: &hashtrinity::Table<usize, bool>,
+    cone: &apeiron::map::hashtrinity::Table<usize, bool>,
     graph: &TermGraph,
     id: NodeId,
 ) -> Term {

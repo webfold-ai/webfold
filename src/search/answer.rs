@@ -9,7 +9,7 @@
 
 use crate::doctree::tokenize;
 use crate::postings::{bm25_term, Bm25Params, Postings};
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
@@ -388,7 +388,7 @@ pub fn rank_with(
     let phrase = words(query).join(" ");
     let slots: Vec<Mutex<Vec<Section>>> =
         (0..sources.len()).map(|_| Mutex::new(Vec::new())).collect();
-    hashtrinity::par::Pool::global().dispatch(sources.len(), |i| {
+    apeiron::map::hashtrinity::par::Pool::global().dispatch(sources.len(), |i| {
         let secs = sections_of(i, &sources[i], query, page_bytes);
         *slots[i]
             .lock()

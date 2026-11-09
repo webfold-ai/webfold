@@ -1959,7 +1959,7 @@ fn index_update(args: &Value) -> Result<String, String> {
 fn index_stats(args: &Value) -> Result<String, String> {
     let path = required(args, "path")?;
     let records = read_index_records(path)?;
-    let mut urls = hashtrinity::Table::<String, bool>::new();
+    let mut urls = apeiron::map::hashtrinity::Table::<String, bool>::new();
     let mut bytes = 0usize;
     let mut oldest = u128::MAX;
     let mut newest = 0u128;
@@ -1999,7 +1999,7 @@ fn index_prune(args: &Value) -> Result<String, String> {
     } else {
         now_ms().saturating_sub(u128::from(max_age).saturating_mul(1000)) as u64
     };
-    let mut by_url = hashtrinity::Table::<String, Value>::new();
+    let mut by_url = apeiron::map::hashtrinity::Table::<String, Value>::new();
     for record in before.iter().cloned() {
         let ts = record
             .get("crawled_at_ms")
@@ -2110,8 +2110,8 @@ fn read_index_records(path: &str) -> Result<Vec<Value>, String> {
     Ok(records)
 }
 
-fn record_term_freq(record: &Value) -> hashtrinity::Table<String, u32> {
-    let mut out = hashtrinity::Table::new();
+fn record_term_freq(record: &Value) -> apeiron::map::hashtrinity::Table<String, u32> {
+    let mut out = apeiron::map::hashtrinity::Table::new();
     let Some(rows) = record.get("term_freq").and_then(Value::as_array) else {
         return out;
     };
@@ -2144,7 +2144,7 @@ fn write_index_records(path: &str, mut records: Vec<Value>) -> Result<usize, Str
 }
 
 fn merge_index_records(path: &str, records: Vec<Value>) -> Result<usize, String> {
-    let mut by_url = hashtrinity::Table::<String, Value>::new();
+    let mut by_url = apeiron::map::hashtrinity::Table::<String, Value>::new();
     for record in read_index_records(path)? {
         if let Some(url) = record.get("url").and_then(Value::as_str) {
             by_url.put(url.to_string(), record);

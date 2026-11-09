@@ -487,7 +487,7 @@ struct Wrapped<'a> {
 fn load_image(
     src: &str,
     base_dir: Option<&std::path::Path>,
-    cache: &mut hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
+    cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
 ) -> Option<std::rc::Rc<crate::htmlfold::image::JpegImage>> {
     if let Some(hit) = cache.get(&src.to_string()) {
         return Some(hit.clone());
@@ -509,7 +509,7 @@ fn wrap_cell<'a>(
     column_count: usize,
     face: &crate::htmlfold::font::Face,
     base_dir: Option<&std::path::Path>,
-    image_cache: &mut hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
+    image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
 ) -> Wrapped<'a> {
     let end_col = (placed.start_col + placed.colspan).min(column_count);
     let width: f32 = column_widths[placed.start_col.min(column_count.saturating_sub(1))..end_col]
@@ -611,7 +611,7 @@ pub fn layout_table(
     page_size: &PageSize,
     face: &crate::htmlfold::font::Face,
     base_dir: Option<&std::path::Path>,
-    image_cache: &mut hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
+    image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
 ) -> Vec<Page> {
     let mut cursor = PageCursor::new(page_size);
     layout_table_into(
@@ -653,7 +653,7 @@ pub fn layout_document(
     page_size: &PageSize,
     face: &crate::htmlfold::font::Face,
     base_dir: Option<&std::path::Path>,
-    image_cache: &mut hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
+    image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
 ) -> Vec<Page> {
     let mut cursor = PageCursor::new(page_size);
     walk_flow(
@@ -677,7 +677,7 @@ fn walk_flow(
     page_size: &PageSize,
     face: &crate::htmlfold::font::Face,
     base_dir: Option<&std::path::Path>,
-    image_cache: &mut hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
+    image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
     cursor: &mut PageCursor,
 ) {
     for &child in &dom.node(id).children {
@@ -816,7 +816,7 @@ fn layout_table_into(
     page_size: &PageSize,
     face: &crate::htmlfold::font::Face,
     base_dir: Option<&std::path::Path>,
-    image_cache: &mut hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
+    image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,
     cursor: &mut PageCursor,
 ) {
     let rows = collect_rows(dom, table_id);
@@ -997,7 +997,7 @@ mod tests {
             &page,
             &crate::htmlfold::font::Face::Helvetica,
             None,
-            &mut hashtrinity::Table::new(),
+            &mut apeiron::map::hashtrinity::Table::new(),
         );
         let texts: Vec<(f32, String)> = pages[0]
             .commands
@@ -1034,7 +1034,7 @@ mod tests {
             &PageSize::default(),
             &crate::htmlfold::font::Face::Helvetica,
             None,
-            &mut hashtrinity::Table::new(),
+            &mut apeiron::map::hashtrinity::Table::new(),
         );
         assert_eq!(pages.len(), 1);
         let text_count = pages[0]
@@ -1067,7 +1067,7 @@ mod tests {
             &PageSize::default(),
             &crate::htmlfold::font::Face::Helvetica,
             None,
-            &mut hashtrinity::Table::new(),
+            &mut apeiron::map::hashtrinity::Table::new(),
         );
         assert!(pages.len() > 1, "200 rows must not fit on one page");
     }
@@ -1094,7 +1094,7 @@ mod tests {
             &PageSize::default(),
             &crate::htmlfold::font::Face::Helvetica,
             None,
-            &mut hashtrinity::Table::new(),
+            &mut apeiron::map::hashtrinity::Table::new(),
         );
         let rects: Vec<Rect> = pages[0]
             .commands
@@ -1143,7 +1143,7 @@ mod tests {
             &PageSize::default(),
             &crate::htmlfold::font::Face::Helvetica,
             None,
-            &mut hashtrinity::Table::new(),
+            &mut apeiron::map::hashtrinity::Table::new(),
         );
         let rects: Vec<Rect> = pages[0]
             .commands
@@ -1210,7 +1210,7 @@ mod tests {
             &PageSize::default(),
             &crate::htmlfold::font::Face::Helvetica,
             None,
-            &mut hashtrinity::Table::new(),
+            &mut apeiron::map::hashtrinity::Table::new(),
         );
         let texts: Vec<(f32, f32)> = pages[0]
             .commands

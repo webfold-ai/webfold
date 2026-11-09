@@ -96,7 +96,7 @@ pub fn extract_links(block: &str) -> Vec<String> {
 #[must_use]
 pub fn build_urlset(blocks: &[String]) -> (UrlSet, Vec<usize>) {
     let slots: Vec<Mutex<Vec<String>>> = blocks.iter().map(|_| Mutex::new(Vec::new())).collect();
-    hashtrinity::par::Pool::global().dispatch(blocks.len(), |i| {
+    apeiron::map::hashtrinity::par::Pool::global().dispatch(blocks.len(), |i| {
         *slots[i].lock().unwrap() = extract_links(&blocks[i]);
     });
     let mut set = UrlSet::with_capacity(blocks.len() * 8 + 16);

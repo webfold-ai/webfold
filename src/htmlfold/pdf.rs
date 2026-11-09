@@ -8,7 +8,7 @@
 //! at the moment it's written), so nothing needs a second pass to know where
 //! anything landed.
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 #[derive(Clone, Debug)]
 pub enum Object {
@@ -145,7 +145,7 @@ impl Document {
         let mut out = Vec::new();
         out.extend_from_slice(b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n");
 
-        let mut offsets: hashtrinity::CoordMap<u32, usize> =
+        let mut offsets: apeiron::map::hashtrinity::CoordMap<u32, usize> =
             Table::coordinate_with_capacity(self.next_id as usize);
         let mut ids: Vec<u32> = (1..self.next_id).collect();
         ids.sort_unstable();

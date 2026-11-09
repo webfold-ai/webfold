@@ -176,8 +176,8 @@ pub fn claim_fingerprint(text: &str, source_url: Option<&str>) -> String {
         .map(|u| normalize_for_fingerprint(u))
         .unwrap_or_default();
     let input = format!("{}|{}", normalized_text, normalized_url);
-    let hash = hashtrinity::crypto::blake3(input.as_bytes());
-    hashtrinity::hex::encode(&hash)
+    let hash = apeiron::map::hashtrinity::crypto::blake3(input.as_bytes());
+    apeiron::map::hashtrinity::hex::encode(&hash)
 }
 
 /// Canonical form for the fingerprint: lowercase + collapse
@@ -505,8 +505,8 @@ impl Receipt {
     /// hash).
     pub fn from_ledger(ledger: &Ledger) -> Self {
         let canonical = ledger.canonical_json();
-        let hash = hashtrinity::crypto::blake3(&canonical.as_bytes());
-        let content_hash = hashtrinity::hex::encode(&hash);
+        let hash = apeiron::map::hashtrinity::crypto::blake3(&canonical.as_bytes());
+        let content_hash = apeiron::map::hashtrinity::hex::encode(&hash);
         Receipt {
             content_hash,
             claim_count: ledger.claims.len(),

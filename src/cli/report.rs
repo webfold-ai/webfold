@@ -149,7 +149,7 @@ impl InputReceipt {
         // The canonical bytes are deterministic JSON; the hash is
         // BLAKE3 of those bytes. We use the same primitive webfold
         // uses internally.
-        hashtrinity::crypto::blake3(self.canonical.as_bytes())
+        apeiron::map::hashtrinity::crypto::blake3(self.canonical.as_bytes())
             .into_iter()
             .map(|b| format!("{b:02x}"))
             .collect()
@@ -264,7 +264,7 @@ fn compute_fingerprint(text: &str, source_url: Option<&str>) -> String {
         .map(normalise_for_fingerprint)
         .unwrap_or_default();
     let input = format!("{normalised_text}|{normalised_url}");
-    let hash = hashtrinity::crypto::blake3(input.as_bytes());
+    let hash = apeiron::map::hashtrinity::crypto::blake3(input.as_bytes());
     format!("blake3:{}", hex_encode(&hash))
 }
 
@@ -311,7 +311,7 @@ fn uuid_v4_like() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    let h = hashtrinity::crypto::blake3(&now.to_be_bytes());
+    let h = apeiron::map::hashtrinity::crypto::blake3(&now.to_be_bytes());
     let mut out = String::with_capacity(36);
     let mut chars = [0u8; 32];
     for (i, b) in h.iter().take(32).enumerate() {

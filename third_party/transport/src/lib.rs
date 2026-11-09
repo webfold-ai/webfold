@@ -16,6 +16,8 @@
 //! - **self** = the gossip protocol (the medium turned on itself — broadcast)
 
 pub mod native;
+/// RFC 4648 and z-base32 text encoding (an Ed25519 public key as a DNS label, and TOTP secrets).
+pub mod base32;
 pub mod gossip;
 pub mod bastion;
 pub mod quic;

@@ -22,7 +22,7 @@
 
 #![forbid(unsafe_code)]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// One detector: name, and the function that counts its hits in `text`.
 struct Detector {

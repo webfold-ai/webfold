@@ -10,7 +10,7 @@
 //! `Table` keyed by the 64-bit hash of the canonical string, with the string compared on a hit, so
 //! a Bloom false positive or a 64-bit collision never merges two different URLs).
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 use serde::{Deserialize, Serialize};
 
 /// Query parameters that identify the visitor or campaign, not the page.

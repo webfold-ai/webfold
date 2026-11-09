@@ -373,7 +373,7 @@ pub(super) async fn page_search_in_resource(session: &mut Session, params: &Valu
         .with_document(id, |d| d.serialize_html())
         .ok_or_else(|| bad("no document"))?;
     let matcher: Box<dyn Fn(&str) -> bool> = if is_regex {
-        let re = hashtrinity::tregex::Regex::new(&query).map_err(|e| bad(&format!("Invalid regular expression: {e}")))?;
+        let re = apeiron::map::hashtrinity::tregex::Regex::new(&query).map_err(|e| bad(&format!("Invalid regular expression: {e}")))?;
         Box::new(move |l: &str| re.is_match(l.as_bytes()))
     } else if case_sensitive {
         Box::new(move |l: &str| l.contains(&query))

@@ -1,5 +1,5 @@
 //! webfold build script — bakes build-time-only facts (git HEAD, pinned dep revisions, the
-//! hashtrinity SourceId-count invariant) into `env!()`-readable compile-time constants, so `webfold
+//! apeiron SourceId-count invariant) into `env!()`-readable compile-time constants, so `webfold
 //! doctor` can print them with zero runtime I/O. All of this is real: `git rev-parse HEAD` shells
 //! out once at build time (never at `webfold doctor` runtime), and the dep revisions come from
 //! `Cargo.toml` (for deps pinned with an explicit `rev = "..."`) or `Cargo.lock` (for `calamine`, which tracks its default branch in Cargo.toml; the lockfile records the resolved commit).
@@ -35,9 +35,11 @@ fn main() {
     let cargo_toml = fs::read_to_string("Cargo.toml").unwrap_or_default();
     let cargo_lock = fs::read_to_string("Cargo.lock").unwrap_or_default();
 
-    // hashtrinity/superdocuments/transcode pin an explicit `rev = "..."` in Cargo.toml — read it
+    // wirefold/apeiron/superdocuments pin an explicit `rev = "..."` in Cargo.toml — read it
     // straight from the source of truth a developer would edit.
-    let hashtrinity = toml_pinned_rev(&cargo_toml, "hashtrinity")
+    let wirefold = toml_pinned_rev(&cargo_toml, "wirefold")
+        .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
+    let apeiron = toml_pinned_rev(&cargo_toml, "apeiron")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
     let superdocuments = toml_pinned_rev(&cargo_toml, "superdocuments")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
@@ -55,24 +57,21 @@ fn main() {
             .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string())
     });
 
-    // The invariant the hashtrinity Cargo.toml comment states in prose ("one hashtrinity for the
-    // whole graph: the exact SourceId transport and superdocuments pin") as a cheap, build-time,
-    // no-I/O-at-runtime count: exactly one resolved `hashtrinity` package in the dependency graph
-    // means one SourceId graph-wide. Cargo itself would already have refused to compile (E0308) if
-    // two incompatible hashtrinity types crossed an API boundary, so this doesn't catch a NEW
-    // failure mode — it makes an invariant that's implicit in "it compiled" visible in `doctor`'s
-    // output, which is the point (a dev asking "did I actually get one substrate" without having to
-    // grep Cargo.lock by hand).
-    let hashtrinity_entries = cargo_lock.matches("\nname = \"hashtrinity\"\n").count();
-    let source_id_check = match hashtrinity_entries {
-        1 => "OK — 1 hashtrinity SourceId in the resolved dependency graph".to_string(),
+    // One apeiron for the whole graph: `apeiron::map::hashtrinity::Table<K, V>` crosses the API of
+    // webfold, superdocuments, wirefold and transport, so two apeiron packages would be two
+    // incompatible table types. Cargo already refuses to compile if one crosses a boundary (E0308);
+    // counting the resolved `apeiron` packages makes that invariant visible in `doctor`.
+    let apeiron_entries = cargo_lock.matches("\nname = \"apeiron\"\n").count();
+    let source_id_check = match apeiron_entries {
+        1 => "OK — 1 apeiron SourceId in the resolved dependency graph".to_string(),
         n => format!(
-            "FAIL — {n} hashtrinity SourceIds in the resolved dependency graph (want 1); \
-             check transport/superdocuments haven't drifted onto a different hashtrinity rev"
+            "FAIL — {n} apeiron SourceIds in the resolved dependency graph (want 1); \
+             check wirefold/superdocuments/transport haven't drifted onto a different apeiron rev"
         ),
     };
 
-    println!("cargo:rustc-env=WEBFOLD_PIN_HASHTRINITY={hashtrinity}");
+    println!("cargo:rustc-env=WEBFOLD_PIN_WIREFOLD={wirefold}");
+    println!("cargo:rustc-env=WEBFOLD_PIN_APEIRON={apeiron}");
     println!("cargo:rustc-env=WEBFOLD_PIN_SUPERDOCUMENTS={superdocuments}");
     println!("cargo:rustc-env=WEBFOLD_PIN_TRANSPORT={transport}");
     println!("cargo:rustc-env=WEBFOLD_PIN_CALAMINE={calamine}");

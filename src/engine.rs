@@ -212,10 +212,10 @@ impl Engine {
             csp: Vec::new(),
             csp_violations: Vec::new(),
             bypass_csp: false,
-            js_cache: hashtrinity::Table::new(),
+            js_cache: apeiron::map::hashtrinity::Table::new(),
             cone_stats: None,
             stealth: self.stealth.clone(),
-            event_rotors: hashtrinity::Table::new(),
+            event_rotors: apeiron::map::hashtrinity::Table::new(),
             listener_count: 0,
             event_tx,
             event_rx,
@@ -540,7 +540,7 @@ impl Engine {
 
             // Navigation replaces the document-scoped runtime. Reusing an event rotor from the
             // previous document would make a same-URL reload dispatch stale callbacks.
-            page.event_rotors = hashtrinity::Table::new();
+            page.event_rotors = apeiron::map::hashtrinity::Table::new();
             page.listener_count = 0;
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
@@ -711,7 +711,7 @@ impl Engine {
             None => return self.evaluate_async(page_id, src).await, // not an arrow — plain eval
         };
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        let mut scope: hashtrinity::Table<String, usize> = hashtrinity::Table::new();
+        let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();
         let mut next = 0usize;
         for (i, p) in params.iter().enumerate() {
             let argv = args.get(i).cloned().unwrap_or(Value::Null);
@@ -953,7 +953,7 @@ impl Engine {
         }
 
         let stmts = parse_js(js).map_err(|e| format!("parse error: {e}"))?;
-        let mut scope = hashtrinity::Table::new();
+        let mut scope = apeiron::map::hashtrinity::Table::new();
         let mut next_idx = 0;
 
         // If the *only* statement is `return …;` (followed by the parser's trailing
@@ -3023,7 +3023,7 @@ fn run_inline_event(page: &mut Page, target: &str, event: &str) -> Result<(), St
 fn run_event_script(page: &mut Page, js: &str) -> Result<Value, String> {
     let (params, js) = cdp_hooks::split_callback_params(js);
     let stmts = parse_js(js).map_err(|e| format!("parse event: {e}"))?;
-    let mut scope = hashtrinity::Table::new();
+    let mut scope = apeiron::map::hashtrinity::Table::new();
     let mut next_idx = 0;
     // While an event is being dispatched, `event` (and the listener's first parameter) is the
     // event object, a record of its fields.
@@ -3133,7 +3133,7 @@ fn resolve_dom_field<'a>(page: &Page, path: &'a str) -> Option<(usize, &'a str)>
 /// disturb a block whose result is a stray object (the parser-robustness frontier).
 fn eval_return_value(
     page: &mut Page,
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
     e: &JsExpr,
 ) -> Result<Value, String> {
@@ -3163,7 +3163,7 @@ fn eval_return_value(
 /// Term and reduces through the SKI engine + DOM primitives.
 fn eval_arrow_value(
     page: &mut Page,
-    scope: &mut hashtrinity::Table<String, usize>,
+    scope: &mut apeiron::map::hashtrinity::Table<String, usize>,
     next: &mut usize,
     e: &JsExpr,
 ) -> Result<Value, String> {
@@ -3225,7 +3225,7 @@ fn apply_closure_src(page: &mut Page, src: &str, args: Vec<Value>) -> Result<Val
         Some(b) => b,
         None => return Ok(Value::Null),
     };
-    let mut scope: hashtrinity::Table<String, usize> = hashtrinity::Table::new();
+    let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();
     let mut next = page.system.locals_len();
     for (i, p) in params.iter().enumerate() {
         let argv = args.get(i).cloned().unwrap_or(Value::Null);
@@ -3491,13 +3491,13 @@ struct Page {
     /// `Page.setBypassCSP`: policies are not enforced.
     bypass_csp: bool,
     #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
-    js_cache: hashtrinity::Table<u64, Term>,
+    js_cache: apeiron::map::hashtrinity::Table<u64, Term>,
     /// Last spectral fold stats
     cone_stats: Option<crate::fold::ConeSpectrum>,
     /// Stealth config for this page
     stealth: StealthConfig,
     /// Event listener rotors: one composed callback string per target+event.
-    event_rotors: hashtrinity::Table<String, String>,
+    event_rotors: apeiron::map::hashtrinity::Table<String, String>,
     /// The callbacks `addEventListener` registered on the current document (`Performance`).
     listener_count: u64,
     event_tx: mpsc::UnboundedSender<PageEvent>,

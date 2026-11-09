@@ -9,7 +9,7 @@
 //! LLM-free**: PageIndex OSS asks an LLM to propose a section tree and answers queries by
 //! walking it; this module derives the tree deterministically from heading structure and
 //! scores the walk with BM25 over hashtrinity `Table`s. No network, no model, no vector store
-//! — the whole path is `hashtrinity::Table` + closed-form extractive summaries from
+//! — the whole path is `apeiron::map::hashtrinity::Table` + closed-form extractive summaries from
 //! [`pyramid`].
 //!
 //! ## Input contract
@@ -46,15 +46,15 @@
 //!
 //! [`DocTree::to_pageindex_json`] emits the PageIndex OSS node shape (`structure`, `title`,
 //! `node_id`, `start_index`, `end_index`, `summary`, `nodes[]`) through
-//! `hashtrinity::codec::syntax` — never `serde_json`.
+//! `wirefold::codec::syntax` — never `serde_json`.
 
 pub mod pyramid;
 #[cfg(test)]
 mod tests;
 pub mod tree_optimize;
 
-use hashtrinity::codec::syntax::{render_surface, Atom, Surface, SyntaxTerm};
-use hashtrinity::Table;
+use wirefold::codec::syntax::{render_surface, Atom, Surface, SyntaxTerm};
+use apeiron::map::hashtrinity::Table;
 use pyramid::{Pyramid, LEVELS};
 use tree_optimize::{
     should_expand, should_merge, Cost, DEFAULT_ROUTING_COST, DEFAULT_TRIGGER_PAGES,
@@ -1203,7 +1203,7 @@ impl DocTree {
         }
     }
 
-    /// The PageIndex OSS JSON for this tree, via `hashtrinity::codec::syntax` (never
+    /// The PageIndex OSS JSON for this tree, via `wirefold::codec::syntax` (never
     /// `serde_json`). The result is a one-element array holding the root node, matching the
     /// shape PageIndex writes (`tree.json` is a list of top-level nodes).
     ///

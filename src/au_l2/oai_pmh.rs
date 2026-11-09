@@ -36,7 +36,7 @@
 //!
 //! ## What this module does NOT do
 //!
-//! * No `serde_json` — the XML is parsed via `hashtrinity::codec::syntax`
+//! * No `serde_json` — the XML is parsed via `wirefold::codec::syntax`
 //!   (the same parser used by `au_l0::ckan`). `serde_json` is banned
 //!   in the adapter code per `AGENTS.md` and the standing rule.
 //! * No `reqwest` — the HTTP client is `transport::http_client::Client`

@@ -14,7 +14,7 @@ struct Entry {
 /// Cached conversions retain rendered Markdown; direct `convert_streaming` calls remain the
 /// write-through path for delegated formats.
 pub struct DocumentCache {
-    entries: hashtrinity::Table<u64, Entry>,
+    entries: apeiron::map::hashtrinity::Table<u64, Entry>,
     max_entries: usize,
     max_bytes: usize,
     bytes: usize,
@@ -48,7 +48,7 @@ impl DocumentCache {
     /// Zero in either limit disables retention while preserving conversion.
     pub fn with_limits(max_entries: usize, max_payload_bytes: usize) -> Self {
         Self {
-            entries: hashtrinity::Table::new(),
+            entries: apeiron::map::hashtrinity::Table::new(),
             max_entries,
             max_bytes: max_payload_bytes,
             bytes: 0,
@@ -74,7 +74,7 @@ impl DocumentCache {
     }
 
     pub fn clear(&mut self) {
-        self.entries = hashtrinity::Table::new();
+        self.entries = apeiron::map::hashtrinity::Table::new();
         self.bytes = 0;
     }
 

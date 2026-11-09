@@ -22,7 +22,7 @@ pub struct PageNode {
     pub title: String,
     pub markdown: String,
     /// Term frequencies — frequency counter table.
-    pub term_freq: hashtrinity::Table<String, u32>,
+    pub term_freq: apeiron::map::hashtrinity::Table<String, u32>,
     /// Total terms in the page — the undifferentiated drag U.
     pub total_terms: u64,
     /// AU-MAP-1 W0: the WARC coordinates of the capture this page
@@ -110,7 +110,7 @@ impl PageNode {
         let blocks = to_blocks(html, url);
         let (markdown, _, _) = render(&blocks, None, 1);
         let title = extract_title(html, &markdown);
-        let mut term_freq = hashtrinity::Table::new();
+        let mut term_freq = apeiron::map::hashtrinity::Table::new();
         let mut total_terms = 0u64;
         for term in tokenize(&markdown) {
             crate::insert_with(&mut term_freq, term, 1, |new, old| new + old);
@@ -158,7 +158,7 @@ impl PageNode {
             // for this record, so the content is dropped and the
             // node is reduced to its map facts.
             node.markdown.clear();
-            node.term_freq = hashtrinity::Table::new();
+            node.term_freq = apeiron::map::hashtrinity::Table::new();
             node.total_terms = 0;
         }
         node
@@ -183,15 +183,15 @@ pub struct SearchResult {
 pub struct CrawlIndex<B: FetchBackend + ?Sized> {
     backend: Arc<B>,
     /// Pages keyed by normalized URL — the B face (Map replace).
-    pages: hashtrinity::Table<String, PageNode>,
+    pages: apeiron::map::hashtrinity::Table<String, PageNode>,
     /// Adjacency list — the 4th face (graph, loop-merge `++`).
-    adj: hashtrinity::Table<String, Vec<String>>,
+    adj: apeiron::map::hashtrinity::Table<String, Vec<String>>,
     /// Seen URLs — the NB face (Set).
-    seen: hashtrinity::Table<String, bool>,
+    seen: apeiron::map::hashtrinity::Table<String, bool>,
     /// Inverted index: term → [(page slot, term frequency)], in insertion
     /// order. Built at insert time ([`CrawlIndex::add`] and `crawl`), which is
     /// what turns `search` from a corpus-wide sweep into one hash lookup per
-    /// query term. A plain `HashMap` rather than a `hashtrinity::Table`
+    /// query term. A plain `HashMap` rather than a `apeiron::map::hashtrinity::Table`
     /// because the postings value is a growing `Vec`, and `Table`'s merge face
     /// is for commutative value merges, not ordered append.
     postings: HashMap<String, Vec<(u32, u32)>>,
@@ -228,9 +228,9 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
     pub fn new(backend: Arc<B>) -> Self {
         Self {
             backend,
-            pages: hashtrinity::Table::new(),
-            adj: hashtrinity::Table::new(),
-            seen: hashtrinity::Table::new(),
+            pages: apeiron::map::hashtrinity::Table::new(),
+            adj: apeiron::map::hashtrinity::Table::new(),
+            seen: apeiron::map::hashtrinity::Table::new(),
             postings: HashMap::new(),
             page_lite: Vec::new(),
             slot_of: HashMap::new(),

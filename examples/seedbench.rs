@@ -9,7 +9,7 @@
 //! module). The example talks to webfold for HTML extraction
 //! (`webfold::to_blocks` / `webfold::render`) and to hashtrinity for the
 //! zero-copy layouts (Wire/Ragged/Sections in
-//! `hashtrinity::codec::web`). No new repo dependencies, no serde_json.
+//! `wirefold::codec::web`). No new repo dependencies, no serde_json.
 //!
 //! Usage:
 //!     seedbench <mode> <warc_path> <seed_path> [queries_path]
@@ -33,7 +33,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::time::Instant;
 
-use hashtrinity::codec::web::{Pod, Ragged, Wire};
+use wirefold::codec::web::{Pod, Ragged, Wire};
 
 // ════════════════════════════════════════════════════════════════════════════
 // §0. Fast 64-bit FNV-1a (the crate's existing digest primitive — same one

@@ -9,7 +9,7 @@
 //! 2. For every package, captures `license_id` / `license_title` /
 //!    `license_url` into [`super::source::License`] and the `resources`
 //!    list into [`CkanResource`].
-//! 3. Records `seen` URL dedup against a [`hashtrinity::Table`] (count-
+//! 3. Records `seen` URL dedup against a [`apeiron::map::hashtrinity::Table`] (count-
 //!    face) so a re-run picks up where it left off.
 //! 4. Sends `If-None-Match` / `If-Modified-Since` when the cached
 //!    ETag/Last-Modified on the package URL is fresh (resumable cursor).
@@ -22,7 +22,7 @@
 //!
 //! ## What it explicitly does NOT do
 //!
-//! * No `serde_json`: parsing is `hashtrinity::codec::syntax::parse_surface`
+//! * No `serde_json`: parsing is `wirefold::codec::syntax::parse_surface`
 //!   (`Surface::Json`); output is `render_surface(term, Surface::Json)`
 //!   where JSON is the right shape. The standing rule in AGENTS.md and
 //!   `webfold-exad/AGENTS.md` is *no serde_json in our adapter code*; this
@@ -48,12 +48,12 @@
 use std::time::Duration;
 
 #[cfg(test)]
-use hashtrinity::codec::syntax::render_surface;
+use wirefold::codec::syntax::render_surface;
 
-use hashtrinity::codec::syntax::{
+use wirefold::codec::syntax::{
     parse_surface, Atom, Surface, SyntaxError, SyntaxTerm as Json,
 };
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 use super::portal::{Platform, Portal, PORTALS};
 use super::rights::{RightsError, SourceClaim, SourceRights};

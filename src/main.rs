@@ -1251,7 +1251,7 @@ fn write_capture(
 }
 
 /// `webfold doctor` — build profile, pinned dependency revisions, the git commit this binary was
-/// built from, and the hashtrinity/apeiron SourceId invariant check. Everything printed here was
+/// built from, and the apeiron SourceId invariant check. Everything printed here was
 /// computed by build.rs at compile time and is read out of `env!()` constants: zero filesystem
 /// reads, zero subprocess spawns, zero network calls at runtime — cheap by construction, not by
 /// convention.
@@ -1269,7 +1269,8 @@ fn doctor_cmd(args: &[String]) {
                 "build_profile": profile,
                 "git_head": env!("WEBFOLD_GIT_SHA"),
                 "pinned_deps": {
-                    "hashtrinity": env!("WEBFOLD_PIN_HASHTRINITY"),
+                    "wirefold": env!("WEBFOLD_PIN_WIREFOLD"),
+                    "apeiron": env!("WEBFOLD_PIN_APEIRON"),
                     "superdocuments": env!("WEBFOLD_PIN_SUPERDOCUMENTS"),
                     "transport": env!("WEBFOLD_PIN_TRANSPORT"),
                     "calamine_apeiron": env!("WEBFOLD_PIN_CALAMINE"),
@@ -1282,8 +1283,12 @@ fn doctor_cmd(args: &[String]) {
     println!("webfold v{} ({profile})", env!("CARGO_PKG_VERSION"));
     println!("  git HEAD:                {}", env!("WEBFOLD_GIT_SHA"));
     println!(
-        "  hashtrinity:             {}",
-        env!("WEBFOLD_PIN_HASHTRINITY")
+        "  wirefold:                {}",
+        env!("WEBFOLD_PIN_WIREFOLD")
+    );
+    println!(
+        "  apeiron:                 {}",
+        env!("WEBFOLD_PIN_APEIRON")
     );
     println!(
         "  superdocuments:          {}",
@@ -2330,7 +2335,7 @@ fn gather(target: &str, max: usize) -> Vec<(String, String, String)> {
     if target.starts_with("http") {
         let host = host_of(target);
         let mut frontier = vec![target.to_string()];
-        let mut seen = hashtrinity::Table::new();
+        let mut seen = apeiron::map::hashtrinity::Table::new();
         while let Some(url) = frontier.pop() {
             if out.len() >= max || seen.has(&url) {
                 continue;

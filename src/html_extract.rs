@@ -70,8 +70,8 @@ pub struct Block {
 ///   Append-only accumulator (Count) = `\|new, old\| new + old`           → Template.freq counting
 ///   Adjacency list (Graph)          = `\|new, old\| [new, old].concat()` → links adjacency
 #[inline]
-pub fn insert_with<K: hashtrinity::Coord + Eq, V>(
-    m: &mut hashtrinity::Table<K, V>,
+pub fn insert_with<K: apeiron::map::hashtrinity::Coord + Eq, V>(
+    m: &mut apeiron::map::hashtrinity::Table<K, V>,
     k: K,
     v: V,
     f: impl FnOnce(V, V) -> V,
@@ -1117,7 +1117,7 @@ pub fn resolve(base: &str, href: &str) -> String {
 /// Count merging is commutative and associative.
 #[derive(Default)]
 pub struct Template {
-    pub freq: hashtrinity::Table<u64, u32>,
+    pub freq: apeiron::map::hashtrinity::Table<u64, u32>,
     pub pages: u32,
 }
 
@@ -1127,7 +1127,7 @@ impl Template {
     }
     pub fn fold(&mut self, blocks: &[Block]) {
         self.pages = algebra::template_freq_add(self.pages, 1);
-        let mut seen = hashtrinity::Table::new();
+        let mut seen = apeiron::map::hashtrinity::Table::new();
         for b in blocks {
             if !seen.has(&b.sig) {
                 seen.mark(b.sig);
@@ -1209,7 +1209,7 @@ impl TextChunk {
 /// Pre-indexes text chunks into a table for O(1) random-access slice reads.
 #[derive(Debug, Clone, Default)]
 pub struct ChunkSeed {
-    chunks: hashtrinity::Table<usize, TextChunk>,
+    chunks: apeiron::map::hashtrinity::Table<usize, TextChunk>,
     count: usize,
 }
 

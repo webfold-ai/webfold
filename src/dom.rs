@@ -127,7 +127,7 @@ pub struct Element {
     pub node: Node,
     pub tag_name: String,
     // Attribute key → value map
-    pub attributes: hashtrinity::Table<String, String>,
+    pub attributes: apeiron::map::hashtrinity::Table<String, String>,
     // Class presence set
     pub class_list: HashSet<String>, // LOOP-EXEMPT: .clear()/.remove()
     // namespace URI (Lightpanda's ×127 `.html => "http://www.w3.org/1999/xhtml"`)
@@ -162,7 +162,7 @@ impl Element {
         Self {
             node: Node::new(NodeType::Element, tag),
             tag_name: tag.to_string(),
-            attributes: hashtrinity::Table::new(),
+            attributes: apeiron::map::hashtrinity::Table::new(),
             class_list: HashSet::new(), // LOOP-EXEMPT: .clear()/.remove()
             namespace_uri: ns,
             id: None,
@@ -219,7 +219,7 @@ pub struct Document {
     pub nodes: Vec<Node>,
     pub elements: Vec<Element>,
     // B Map: id → node index
-    pub id_map: hashtrinity::Table<String, usize>,
+    pub id_map: apeiron::map::hashtrinity::Table<String, usize>,
     // Document metadata
     pub title: String,
     pub base_uri: String,
@@ -240,7 +240,7 @@ impl Document {
             node: Node::new(NodeType::Document, "#document"),
             nodes: Vec::new(),
             elements: Vec::new(),
-            id_map: hashtrinity::Table::new(),
+            id_map: apeiron::map::hashtrinity::Table::new(),
             title: String::new(),
             base_uri: base_uri.to_string(),
             character_set: "UTF-8".to_string(),

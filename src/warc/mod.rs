@@ -16,7 +16,7 @@
 //! |---|---|---|
 //! | `write_response(body)` then `read_all(bytes)` → payload bytes equal | `Federation.lean::reseed_round_trip` — broadcast a term to all members of a federation, project back from any one member, identity. The body bytes (the `Term`) round-trip through the wire (`UniverseHom`) losslessly. | `Ptyktos/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |
 //! | O(1) streaming append in `BufWriter` matches full re-scan       | `Market.lean::pop_undoes_push` — streaming ingest equals incremental value of fresh re-scan. The writer's accumulator is the streaming law in substrate form. | `Ptyktos/song/Song/Market.lean` |
-//! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `Ptyktos/hashtrinity` |
+//! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `apeiron::map::hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `Ptyktos/hashtrinity` |
 //! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `Ptyktos/bedrock` |
 //!
 //! `webfold::warc` is the application-level runtime. The substrate

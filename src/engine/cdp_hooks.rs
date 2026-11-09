@@ -1401,7 +1401,7 @@ impl Engine {
             .clone();
         let scripts = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-            page.event_rotors = hashtrinity::Table::new();
+            page.event_rotors = apeiron::map::hashtrinity::Table::new();
             page.timer_rotors.clear();
             while page.event_rx.try_recv().is_ok() {}
             while page.timer_rx.try_recv().is_ok() {}

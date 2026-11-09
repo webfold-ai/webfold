@@ -39,9 +39,9 @@
 //! `seal_frame`/`open_frame`).
 
 use super::{BiStream, BoxFuture, Connection, PeerId, Transport};
-use hashtrinity::crypto::blake3;
-use hashtrinity::crypto::chacha_poly::{chacha20poly1305_decrypt, chacha20poly1305_encrypt};
-use hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, x25519};
+use apeiron::map::hashtrinity::crypto::blake3;
+use apeiron::map::hashtrinity::crypto::chacha_poly::{chacha20poly1305_decrypt, chacha20poly1305_encrypt};
+use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, x25519};
 use std::collections::HashMap;
 use std::io;
 
@@ -124,7 +124,7 @@ pub(super) const X25519_BASEPOINT: [u8; 32] = {
 
 /// Generate a fresh ephemeral X25519 keypair for one handshake. Returns (secret, public).
 pub(super) fn generate_ephemeral_x25519() -> ([u8; 32], [u8; 32]) {
-    let ephemeral_secret_bytes = hashtrinity::crypto::rand_bytes(32);
+    let ephemeral_secret_bytes = apeiron::map::hashtrinity::crypto::rand_bytes(32);
     let mut ephemeral_secret = [0u8; 32];
     ephemeral_secret.copy_from_slice(&ephemeral_secret_bytes);
     let ephemeral_pubkey = x25519(&ephemeral_secret, &X25519_BASEPOINT);
@@ -259,10 +259,10 @@ impl NativeEndpoint {
     /// Generates a fresh Ed25519 keypair for the endpoint identity.
     pub async fn bind(addr: &str) -> io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
-        let secret_key_bytes = hashtrinity::crypto::rand_bytes(32);
+        let secret_key_bytes = apeiron::map::hashtrinity::crypto::rand_bytes(32);
         let mut secret_key = [0u8; 32];
         secret_key.copy_from_slice(&secret_key_bytes);
-        let peer_id = hashtrinity::crypto::ed25519_pubkey(&secret_key);
+        let peer_id = apeiron::map::hashtrinity::crypto::ed25519_pubkey(&secret_key);
         Ok(NativeEndpoint {
             listener: Arc::new(listener),
             peer_id,
@@ -274,7 +274,7 @@ impl NativeEndpoint {
     /// Bind with a specific secret key (for identity recovery / persistence).
     pub async fn bind_with_key(addr: &str, secret_key: [u8; 32]) -> io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
-        let peer_id = hashtrinity::crypto::ed25519_pubkey(&secret_key);
+        let peer_id = apeiron::map::hashtrinity::crypto::ed25519_pubkey(&secret_key);
         Ok(NativeEndpoint {
             listener: Arc::new(listener),
             peer_id,
@@ -603,11 +603,11 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let secret_a = {
-            let b = hashtrinity::crypto::rand_bytes(32);
+            let b = apeiron::map::hashtrinity::crypto::rand_bytes(32);
             let mut s = [0u8; 32]; s.copy_from_slice(&b); s
         };
         let secret_b = {
-            let b = hashtrinity::crypto::rand_bytes(32);
+            let b = apeiron::map::hashtrinity::crypto::rand_bytes(32);
             let mut s = [0u8; 32]; s.copy_from_slice(&b); s
         };
 

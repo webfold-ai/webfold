@@ -125,7 +125,7 @@ impl<R: BufRead> WarcReaderV2<R> {
     }
 
     /// Read up to and including `delim` via the substrate SIMD scan
-    /// (`hashtrinity::tregex::mem::find_literal`). Returns `true` if
+    /// (`apeiron::map::hashtrinity::tregex::mem::find_literal`). Returns `true` if
     /// the delimiter was found, `false` on EOF. The scan reads in 4 KiB
     /// chunks; bytes after the delimiter remain in `carry` for the next read.
     fn find_lf_into(&mut self, delim: &[u8]) -> std::io::Result<bool> {
@@ -173,7 +173,7 @@ impl<R: BufRead> WarcReaderV2<R> {
     /// Read one record. Returns `Ok(None)` at the trailer / EOF.
     pub fn next_record(&mut self) -> Result<Option<ReadRecord>, WarcReadError> {
         // Read the WARC version line. Read up to + including '\n'.
-        // The substrate SIMD path (hashtrinity::tregex::mem::find_literal)
+        // The substrate SIMD path (apeiron::map::hashtrinity::tregex::mem::find_literal)
         // is faster than std's per-byte read_until on the typical 12-byte
         // header. Falls back to scalar on pre-AVX2 hosts automatically.
         //
@@ -331,7 +331,7 @@ pub fn read_all_path(path: &Path) -> Result<Vec<ReadRecord>, WarcReadError> {
 
 // ── Substrate SIMD CRLF/LF scanner ─────────────────────────────────────────
 //
-// `hashtrinity::tregex::mem::find_literal` is the substrate's
+// `apeiron::map::hashtrinity::tregex::mem::find_literal` is the substrate's
 // multi-pattern SIMD byte-search primitive. Auto-selects AVX2 / SSE2
 // per host at runtime (is_x86_feature_detected!). Beats a per-byte loop
 // by 5-10× on data that fits L2. We use it for the CRLF terminator
@@ -342,7 +342,7 @@ pub fn read_all_path(path: &Path) -> Result<Vec<ReadRecord>, WarcReadError> {
 // in song/Song/Market.lean. The SIMD path is the runtime witness;
 // the streaming law is the proof.
 
-use hashtrinity::tregex::simd;
+use apeiron::map::hashtrinity::tregex::simd;
 
 /// Substrate SIMD subsequence search (fallback to scalar on pre-AVX2).
 fn find_subsequence_simd(hay: &[u8], needle: &[u8]) -> Option<usize> {
