@@ -18,8 +18,8 @@ $ webfold scrape https://example.com --json | jq '{bytes_markdown, blocks_conten
 ```
 ```json
 {
-  "bytes_markdown": 209,
-  "blocks_content": 2
+  "bytes_markdown": 156,
+  "blocks_content": 1
 }
 ```
 All progress output (`[scrape] N bytes HTML → ...`) goes to stderr — `--json` puts exactly one

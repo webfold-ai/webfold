@@ -423,7 +423,10 @@ fn main() {
             });
             let base = args.get(3).filter(|s| !s.starts_with("--")).cloned();
             let chunk_size = arg_usize(&args, "--chunk");
-            if args[1] == "scrape" && (src.starts_with("https://") || src.starts_with("http://")) {
+            if args[1] == "scrape"
+                && (src.starts_with("https://") || src.starts_with("http://"))
+                && !arg_present(&args, "--json")
+            {
                 let md = acquisition_cli::scrape(src, &args).unwrap_or_else(|error| {
                     eprintln!("fetch error: {error}");
                     std::process::exit(1)
