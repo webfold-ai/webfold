@@ -26,7 +26,7 @@ async fn main() {
     })
     .await;
     set_destination_policy(DestinationPolicy { loopback: true });
-    let backend: Arc<dyn FetchBackend> = Arc::new(webfold::fetch::native::NativeFetcher::new());
+    let backend: Arc<dyn FetchBackend> = Arc::new(webfold::fetch::native::NativeFetcher::new().with_keep_alive(true));
     let out = std::env::temp_dir().join("webfold-bulk-bench");
     let _ = std::fs::remove_dir_all(&out);
     let options = BulkOptions {

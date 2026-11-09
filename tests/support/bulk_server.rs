@@ -93,7 +93,11 @@ pub async fn spawn(fixture: Fixture) -> SocketAddr {
                         .map(|a| a.to_string())
                         .unwrap_or_default();
                     let reply = if path == "/robots.txt" {
-                        response("200 OK", "text/plain", b"User-agent: *\nAllow: /\n")
+                        response(
+                            "200 OK",
+                            "text/plain",
+                            b"User-agent: *\nDisallow: /docs/3.html\n",
+                        )
                     } else if path == "/sitemap.xml" {
                         let mut xml = String::from("<?xml version=\"1.0\"?><urlset>");
                         for i in 0..fixture.n {

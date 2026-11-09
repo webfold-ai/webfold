@@ -12,7 +12,7 @@ use webfold::fetch::FetchBackend;
 
 fn backend() -> Arc<dyn FetchBackend> {
     set_destination_policy(DestinationPolicy { loopback: true });
-    Arc::new(webfold::fetch::native::NativeFetcher::new())
+    Arc::new(webfold::fetch::native::NativeFetcher::new().with_keep_alive(true))
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -92,5 +92,32 @@ async fn sitemap_to_markdown_files_with_manifest_failures_and_resume() {
     for name in &removed {
         assert!(out.join(name).exists());
     }
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn robots_txt_is_honoured_by_default() {
+    let addr = bulk_server::spawn(bulk_server::Fixture {
+        n: 8,
+        fail_every: 0,
+        empty_every: 0,
+    })
+    .await;
+    let out = std::env::temp_dir().join(format!("webfold-bulk-robots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let backend = backend();
+    let options = BulkOptions {
+        out: out.clone(),
+        concurrency: 4,
+        shuffle_seed: None,
+        ..BulkOptions::default()
+    };
+    let urls = resolve_urls(&backend, &[format!("http://{addr}/sitemap.xml")], &options)
+        .await
+        .unwrap();
+    let summary = run(backend, urls, &options).await.unwrap();
+    assert_eq!(summary.saved, 7, "page 3 is disallowed");
+    let failures = std::fs::read_to_string(out.join("failures.csv")).unwrap();
+    assert!(failures.contains("blocked by robots.txt"), "{failures}");
     let _ = std::fs::remove_dir_all(&out);
 }

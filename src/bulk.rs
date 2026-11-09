@@ -312,7 +312,9 @@ pub async fn run(
         follow_redirects: true,
         max_redirects: 10,
         timeout_ms: options.timeout_ms,
-        rate_limit_ms: options.rate_limit_ms,
+        // robots.txt and the per-host gate engage only when this is above zero, so bulk
+        // always asks for at least 1 ms: robots.txt is honoured on every run.
+        rate_limit_ms: options.rate_limit_ms.max(1),
         ..Default::default()
     };
     let semaphore = Arc::new(tokio::sync::Semaphore::new(options.concurrency.max(1)));
@@ -496,7 +498,7 @@ pub fn cmd(args: &[String]) -> i32 {
         }
     };
     let backend: Arc<dyn FetchBackend> = crate::http_cache::with_http_cache(
-        Arc::new(crate::fetch::native::NativeFetcher::new()),
+        Arc::new(crate::fetch::native::NativeFetcher::new().with_keep_alive(true)),
         http_cache,
     );
     let outcome: Result<BulkSummary, String> = runtime.block_on(async {
