@@ -19,16 +19,7 @@ codegen-units = 1
 [patch."https://github.com/firecrawl/html-extractor"]
 html-extractor = { path = "/tmp/webfold-review-html-extractor/crates/html-extractor" }
 
-[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }
-
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
 ruler = { git = "https://github.com/Ptyktos/ruler" }
 
 [workspace]
-
-# Ptyktos/apeiron no longer exists on GitHub; its history through a2b5093 lives on the
-# `apeiron` branch of Ptyktos/hashtrinity. [patch] entries apply only from this manifest
-# (not from webfold's), so the redirect in ../../Cargo.toml is repeated here.
-[patch."https://github.com/Ptyktos/apeiron"]
-apeiron = { git = "https://github.com/Ptyktos/hashtrinity", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
