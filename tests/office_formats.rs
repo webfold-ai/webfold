@@ -73,3 +73,10 @@ fn docx_and_pptx_use_the_structure_readers() {
     );
     assert!(pptx.contains("**Notes:** Speaker note here"), "{pptx}");
 }
+
+#[test]
+fn rtf_written_by_libreoffice_keeps_its_heading_and_merged_cell() {
+    let md = convert("rich.rtf");
+    assert!(md.starts_with("# Rich Document"), "{md}");
+    assert!(md.contains("| Merged head |  | Third |"), "{md}");
+}
