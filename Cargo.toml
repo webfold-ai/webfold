@@ -204,8 +204,16 @@ superdocuments = { version = "0.9.0",  git = "https://github.com/Ptyktos/superdo
 # superdocuments, wirefold and transport, and two copies would be two incompatible types (E0308).
 # `wirefold` is the serialization crate (codec, syntax surfaces, Error, Validate) built on apeiron.
 apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "d0eda3226193542949306f767d7280404921546f" }
-kleis = { git = "https://github.com/Ptyktos/kleis", rev = "128e66c7e82035cbe0b5797d5aaca164c29a3964", optional = true }
+
 wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "ba9a71284844cd1a7f14ae3b7105ad972aaa9e07", features = ["codec", "syntax"] }
+superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "f55a6cddbd429c1bcd0079f314a26eee07ed490a" }
+# One hashtrinity for superdocuments and this crate, at a revision that exists upstream (hashtrinity
+# main), so `hashtrinity::Table<K, V>` is one type across both. TOTP is `hashtrinity::totp` (the
+# `secrets` feature turns it on). transport and kleis carry their own hashtrinity pin; nothing here
+# passes hashtrinity types across them.
+# kleis lives in the one sangdb repo now (auth/kleis); Ptyktos/kleis is archived.
+kleis = { git = "https://github.com/Ptyktos/sangdb", rev = "8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16", package = "kleis", optional = true }
+hashtrinity = { version = "0.1.0",  git = "https://github.com/Ptyktos/hashtrinity", rev = "f74bc22288faa08625637ee810977cd0064e11e5", features = ["codec", "syntax"] }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
