@@ -112,6 +112,8 @@ WARC & batch:
               (index + canonical extraction + raw HTML per record).
               No rrweb, no MP4; reads from WARC and writes a single HTML.
   batch <dir-of-html-files>
+  bulk  <sitemap-url|urls-file>... --out DIR [--include PREFIX] [--limit n] [--concurrency n] [--resume]
+              a sitemap or URL list -> one .md per page + manifest.csv, failures.csv, summary.json
   capture <url> -o <out.warc|.warc.gz> [--backend native]
               [--tlp RED|AMBER|AMBER+STRICT|GREEN] [--retention-days N]
               [--no-gzip]
@@ -950,6 +952,7 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        "bulk" => std::process::exit(webfold::bulk::cmd(&args)),
         "batch" => {
             let dir = args.get(2).unwrap_or_else(|| {
                 eprintln!("usage: webfold batch <dir-of-html-files>");
