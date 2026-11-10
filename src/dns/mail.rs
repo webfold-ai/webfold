@@ -115,7 +115,7 @@ fn is_mechanism(body: &str, name: &str) -> bool {
 
 /// The value of a `key=value` tag in a record, or `None` when the tag is absent. An empty value
 /// is returned as `Some("")`, which matters for DKIM revocation.
-fn tag_value<'a>(record: &'a str, key: &str) -> Option<&'a str> {
+pub fn tag_value<'a>(record: &'a str, key: &str) -> Option<&'a str> {
     record.split(';').map(str::trim).find_map(|tag| {
         let (k, v) = tag.split_once('=')?;
         k.trim().eq_ignore_ascii_case(key).then(|| v.trim())

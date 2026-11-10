@@ -16,12 +16,18 @@
 //! JSON. The `*_at` functions take an explicit resolver so tests can point them at a local UDP
 //! server; `webfold dns --resolver` exposes the same choice on the command line.
 
+pub mod analysis;
 pub mod audit;
 #[cfg(all(test, feature = "native"))]
 mod fake;
+pub mod gen;
+pub mod keys;
 pub mod mail;
+pub mod probes;
 pub mod report;
 pub mod smtp;
+#[cfg(feature = "native")]
+pub mod spf_expand;
 #[cfg(feature = "native")]
 pub mod tls;
 
@@ -47,14 +53,19 @@ pub struct DnsReport {
 }
 
 #[repr(u16)]
-#[derive(Debug, Clone, Copy)]
-enum RecordType {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordType {
     A = 1,
     Ns = 2,
     Mx = 15,
     Txt = 16,
     Aaaa = 28,
     Caa = 257,
+    Soa = 6,
+    Ptr = 12,
+    Ds = 43,
+    Dnskey = 48,
+    Tlsa = 52,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -128,7 +139,7 @@ fn read_name(buf: &[u8], start: usize) -> Result<(String, usize), String> {
     Ok((labels.join("."), end_pos))
 }
 
-struct Answer {
+pub struct Answer {
     rtype: u16,
     rdata: Vec<u8>,
     /// Absolute offset of `rdata`'s first byte within the whole message — needed to resolve
