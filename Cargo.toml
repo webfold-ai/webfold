@@ -16,6 +16,9 @@ license = "Apache-2.0"
 members = [
     ".",
     "webfold-exad",
+    # transport with the one-write request patch (third_party/transport/PATCH.md); a path dependency, so a git
+    # consumer of webfold gets it too (a [patch] in a dependency is ignored).
+    "third_party/transport",
     # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
     "crates/computer-mobile",
     "crates/computer-android",
@@ -232,7 +235,7 @@ encoding_rs = { version = "0.8", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { version = "0.1.0",  git = "https://github.com/Ptyktos/transport", rev = "30fdaf7f083b957b4d81224aa15150f746c843bb", default-features = false, features = ["native"], optional = true }
+transport = { version = "0.1.0", path = "third_party/transport", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
@@ -384,8 +387,4 @@ assets = [
 [package.metadata.generate-rpm.requires]
 curl = "*"
 gzip = "*"
-# Ptyktos/transport @ 30fdaf7 with one change (third_party/transport/PATCH.md): a request goes out in one write on a
-# TCP_NODELAY socket. Upstream writes every header with its own write_all, which Nagle plus the server's delayed ACK
-# turns into a ~40 ms stall per request. Drop this patch once the pin moves to a transport that has the fix.
-[patch."https://github.com/Ptyktos/transport"]
-transport = { path = "third_party/transport" }
+
