@@ -206,7 +206,6 @@ superdocuments = { version = "0.9.0",  git = "https://github.com/Ptyktos/superdo
 apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "d0eda3226193542949306f767d7280404921546f" }
 
 wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "ba9a71284844cd1a7f14ae3b7105ad972aaa9e07", features = ["codec", "syntax"] }
-superdocuments = { version = "0.8.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "f55a6cddbd429c1bcd0079f314a26eee07ed490a" }
 # One hashtrinity for superdocuments and this crate, at a revision that exists upstream (hashtrinity
 # main), so `hashtrinity::Table<K, V>` is one type across both. TOTP is `hashtrinity::totp` (the
 # `secrets` feature turns it on). transport and kleis carry their own hashtrinity pin; nothing here
