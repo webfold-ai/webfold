@@ -147,9 +147,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # below is not github.com and needs an explicit URL, spelled without `.git`
 # (the `.git` spelling is a second, never-matched source — see the leftover
 # entry, removed).
-allow-git = [
-    "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity",
-]
+allow-git = []
 
 # Substrate crates resolve from git at their pinned revs: Cargo.toml has no
 # [patch] section mapping git-dep fetches to local paths. The GitHub sources
@@ -162,4 +160,6 @@ allow-git = [
 # (`https://github.com/Ptyktos/*`) is the trusted source.
 
 [sources.allow-org]
-github = ["Ptyktos"]
+# Ptyktos: the substrate crates; webfold-ai: wirefold and apeiron (the serialization and table crates every
+# substrate crate shares).
+github = ["Ptyktos", "webfold-ai"]
