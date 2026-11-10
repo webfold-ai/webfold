@@ -37,6 +37,10 @@ pub const CSV_COLUMNS: &[&str] = &[
     "mta_sts_mode",
     "tls_rpt_status",
     "smtp_starttls",
+    "rdap_registrar",
+    "rdap_registered",
+    "rdap_expires",
+    "rdap_status",
     "checked_unix",
     "lookup_errors",
     "notes",
@@ -150,6 +154,19 @@ fn smtp_text(smtp: &Option<Vec<SmtpProbe>>) -> String {
     }
 }
 
+/// An RDAP field for a CSV cell: blank when RDAP was not requested, `unavailable` when the lookup
+/// failed, and otherwise whatever `pick` extracts.
+fn rdap_text(
+    rdap: &Option<Result<crate::whois::RdapDomain, String>>,
+    pick: fn(&crate::whois::RdapDomain) -> String,
+) -> String {
+    match rdap {
+        None => String::new(),
+        Some(Err(_)) => "unavailable".to_string(),
+        Some(Ok(domain)) => pick(domain),
+    }
+}
+
 fn join<I: Iterator<Item = String>>(items: I) -> String {
     items.collect::<Vec<_>>().join("; ")
 }
@@ -209,6 +226,10 @@ fn csv_cells(row: &BulkRow) -> Vec<String> {
                 mta_mode,
                 txt_label(&audit.tls_rpt).to_string(),
                 smtp_text(&audit.smtp),
+                rdap_text(&audit.rdap, |d| d.registrar.clone().unwrap_or_default()),
+                rdap_text(&audit.rdap, |d| d.registered.clone().unwrap_or_default()),
+                rdap_text(&audit.rdap, |d| d.expires.clone().unwrap_or_default()),
+                rdap_text(&audit.rdap, |d| d.status.join(" | ")),
                 audit.checked_unix.to_string(),
                 join(audit.lookup_errors().into_iter()),
                 join(audit.notes().into_iter()),
@@ -310,6 +331,19 @@ fn row_json(row: &BulkRow) -> serde_json::Value {
                 },
             },
             "tls_rpt": txt_json(&audit.tls_rpt),
+            "rdap": match &audit.rdap {
+                None => serde_json::Value::Null,
+                Some(Ok(d)) => serde_json::json!({
+                    "ldh_name": d.ldh_name,
+                    "status": d.status,
+                    "registrar": d.registrar,
+                    "registered": d.registered,
+                    "expires": d.expires,
+                    "last_changed": d.last_changed,
+                    "nameservers": d.nameservers,
+                }),
+                Some(Err(reason)) => serde_json::json!({"error": reason}),
+            },
             "smtp": match &audit.smtp {
                 None => serde_json::Value::Null,
                 Some(probes) => serde_json::Value::Array(probes.iter().map(|p| serde_json::json!({
@@ -451,6 +485,7 @@ mod tests {
                 preference: 10,
                 outcome: SmtpOutcome::NoStarttls,
             }]),
+            rdap: None,
         }
     }
 

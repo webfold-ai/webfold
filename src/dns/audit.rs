@@ -69,6 +69,9 @@ pub struct AuditOptions {
     pub smtp: bool,
     /// Fetch the MTA-STS policy over HTTPS when the DNS record is present.
     pub mta_sts_policy: bool,
+    /// Look up registration data over RDAP. Off by default, because public RDAP services rate-limit
+    /// by IP address (RDAP.org publishes 10 requests per 10 seconds), so a batch slows down.
+    pub rdap: bool,
 }
 
 impl Default for AuditOptions {
@@ -80,6 +83,7 @@ impl Default for AuditOptions {
                 .collect(),
             smtp: true,
             mta_sts_policy: true,
+            rdap: false,
         }
     }
 }
@@ -103,6 +107,8 @@ pub struct DomainAudit {
     pub tls_rpt: TxtStatus,
     /// STARTTLS probes of the primary MX hosts. `None` when probing was not requested.
     pub smtp: Option<Vec<SmtpProbe>>,
+    /// Registration data from RDAP. `None` when RDAP was not requested.
+    pub rdap: Option<Result<crate::whois::RdapDomain, String>>,
 }
 
 impl DomainAudit {
@@ -127,6 +133,9 @@ impl DomainAudit {
         }
         if let TxtStatus::Unavailable(err) = &self.tls_rpt {
             out.push(format!("TLS-RPT: {err}"));
+        }
+        if let Some(Err(err)) = &self.rdap {
+            out.push(format!("RDAP: {err}"));
         }
         out
     }
@@ -381,6 +390,12 @@ pub async fn audit_at(server: SocketAddr, domain: &str, opts: &AuditOptions) -> 
         None
     };
 
+    let rdap = if opts.rdap {
+        Some(crate::whois::rdap_domain(domain).await)
+    } else {
+        None
+    };
+
     DomainAudit {
         domain: domain.to_string(),
         checked_unix: now_unix(),
@@ -394,6 +409,7 @@ pub async fn audit_at(server: SocketAddr, domain: &str, opts: &AuditOptions) -> 
         mta_sts_policy,
         tls_rpt,
         smtp,
+        rdap,
     }
 }
 
@@ -446,6 +462,7 @@ mod tests {
             ],
             smtp: false,
             mta_sts_policy: false,
+            rdap: false,
         }
     }
 

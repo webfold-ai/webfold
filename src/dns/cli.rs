@@ -52,6 +52,9 @@ OPTIONS:
                            not among the selectors checked.
     --no-smtp              skip the port-25 STARTTLS probes
     --no-mta-sts-policy    skip the HTTPS fetch of MTA-STS policy files
+    --rdap                 add registration data (registrar, dates, status) from RDAP. Public
+                           RDAP services rate-limit by IP (RDAP.org: 10 requests per 10 seconds),
+                           so this slows a batch to about one domain per second per registry.
 
 Exit status: 0 when the report is written (lookup errors and invalid input are listed in the
 report, not treated as failure), 1 on a file or write error, 2 on bad usage.
@@ -78,6 +81,7 @@ pub fn run_dns(args: &[String]) -> i32 {
     let mut extra_dkim: Vec<String> = Vec::new();
     let mut smtp = true;
     let mut mta_sts_policy = true;
+    let mut rdap = false;
 
     let mut i = 2; // args[0] is the binary, args[1] is "dns"
     while i < args.len() {
@@ -93,6 +97,10 @@ pub fn run_dns(args: &[String]) -> i32 {
             }
             "--no-mta-sts-policy" => {
                 mta_sts_policy = false;
+                i += 1;
+            }
+            "--rdap" => {
+                rdap = true;
                 i += 1;
             }
             "--file" | "--format" | "--out" | "--concurrency" | "--resolver"
@@ -188,6 +196,7 @@ pub fn run_dns(args: &[String]) -> i32 {
         dkim_selectors,
         smtp,
         mta_sts_policy,
+        rdap,
     };
     let rows = rt.block_on(audit_many(server, domains, concurrency, opts));
 
@@ -281,7 +290,8 @@ webfold dns tools. Tools that query DNS accept --resolver <ip[:port]>.
   fake-email <address>           syntax, and whether the domain can receive mail
   smtp-test <host>               STARTTLS probe of one host on port 25
   deliverability <domain>        audit, plus PTR and DNSBL checks on the primary MX hosts
-  whois <domain>                 WHOIS for a domain (IP WHOIS is not implemented)
+  whois <domain>                 registration data over RDAP (rate-limited per registry), falling
+                                 back to port-43 WHOIS. IP WHOIS is not implemented.
 ";
 
 fn run_tool(name: &str, rest: &[String]) -> i32 {
@@ -1028,6 +1038,35 @@ fn tool_whois(rt: &tokio::runtime::Runtime, rest: &[String]) -> Result<i32, Stri
         );
     }
     let domain = normalize_domain(target)?;
+
+    // RDAP first: structured JSON from the registry, and the same source a bulk --rdap run uses.
+    match rt.block_on(webfold::whois::rdap_domain(&domain)) {
+        Ok(d) => {
+            println!("source: RDAP");
+            println!("registrar: {}", d.registrar.as_deref().unwrap_or("unknown"));
+            println!(
+                "registered: {}",
+                d.registered.as_deref().unwrap_or("unknown")
+            );
+            println!("expires: {}", d.expires.as_deref().unwrap_or("unknown"));
+            println!(
+                "last changed: {}",
+                d.last_changed.as_deref().unwrap_or("unknown")
+            );
+            for ns in &d.nameservers {
+                println!("name server: {ns}");
+            }
+            for s in &d.status {
+                println!("status: {s}");
+            }
+            return Ok(0);
+        }
+        Err(rdap_error) => {
+            println!("RDAP unavailable ({rdap_error}); falling back to port-43 WHOIS");
+        }
+    }
+
+    // Port-43 WHOIS fallback for TLDs without an RDAP server in the IANA bootstrap.
     let r = match rt.block_on(webfold::whois::lookup(&domain)) {
         Ok(r) => r,
         Err(e) => {
@@ -1035,6 +1074,7 @@ fn tool_whois(rt: &tokio::runtime::Runtime, rest: &[String]) -> Result<i32, Stri
             return Ok(1);
         }
     };
+    println!("source: port 43");
     println!("registrar: {}", r.registrar.as_deref().unwrap_or("unknown"));
     println!(
         "created: {}",
