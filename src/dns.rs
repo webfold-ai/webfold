@@ -17,7 +17,13 @@
 //! server; `webfold dns --resolver` exposes the same choice on the command line.
 
 pub mod audit;
+#[cfg(all(test, feature = "native"))]
+mod fake;
+pub mod mail;
 pub mod report;
+pub mod smtp;
+#[cfg(feature = "native")]
+pub mod tls;
 
 #[cfg(feature = "native")]
 use std::net::{IpAddr, SocketAddr};
@@ -48,6 +54,7 @@ enum RecordType {
     Mx = 15,
     Txt = 16,
     Aaaa = 28,
+    Caa = 257,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

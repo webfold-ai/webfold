@@ -1,14 +1,28 @@
-//! Per-domain DNS audit for bulk reports: the apex records from [`super::resolve`] plus the two
-//! mail-policy records that an email-domain review needs. SPF is a `v=spf1` TXT at the apex.
-//! DMARC is a `v=DMARC1` TXT at `_dmarc.<domain>`.
+//! Per-domain audit for bulk reports. It combines the apex records from [`super::resolve`] with
+//! the mail-authentication and transport-policy checks: SPF, DMARC, DKIM, CAA, MTA-STS, TLS-RPT,
+//! and SMTP STARTTLS on the primary MX hosts.
 //!
-//! Missing and failed stay distinct everywhere. "No DMARC record" is [`DmarcStatus::Missing`],
-//! and a DMARC query that timed out or returned SERVFAIL is [`DmarcStatus::Unavailable`]. Without
+//! Missing and failed stay distinct everywhere. "No DMARC record" is [`DmarcStatus::Missing`].
+//! A DMARC query that timed out or returned SERVFAIL is [`DmarcStatus::Unavailable`]. Without
 //! that split a bulk report turns resolver trouble into remediation items.
 
 #[cfg(feature = "native")]
+use std::net::SocketAddr;
+#[cfg(feature = "native")]
+use std::sync::Arc;
+#[cfg(feature = "native")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(feature = "native")]
+use super::mail::{analyse_spf, classify_mta_sts, classify_tls_rpt};
+#[cfg(feature = "native")]
+use super::mail::{caa_lookup_at, dkim_lookup_at, fetch_mta_sts_policy};
+use super::mail::{
+    CaaStatus, DkimStatus, MtaStsPolicy, SpfDetail, TxtStatus, DEFAULT_DKIM_SELECTORS,
+};
+#[cfg(feature = "native")]
+use super::smtp::probe_mx_hosts;
+use super::smtp::{SmtpOutcome, SmtpProbe};
 use super::DnsReport;
 
 /// SPF state at the domain apex, per RFC 7208 §4.5 (one `v=spf1` record is the only valid shape).
@@ -46,6 +60,30 @@ pub struct DmarcRecord {
     pub rua: Option<String>,
 }
 
+/// Which optional probes run. The DNS lookups always run.
+#[derive(Debug, Clone)]
+pub struct AuditOptions {
+    /// DKIM selectors to check. Defaults to [`DEFAULT_DKIM_SELECTORS`].
+    pub dkim_selectors: Vec<String>,
+    /// Connect to the primary MX hosts on port 25 and probe STARTTLS.
+    pub smtp: bool,
+    /// Fetch the MTA-STS policy over HTTPS when the DNS record is present.
+    pub mta_sts_policy: bool,
+}
+
+impl Default for AuditOptions {
+    fn default() -> Self {
+        Self {
+            dkim_selectors: DEFAULT_DKIM_SELECTORS
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            smtp: true,
+            mta_sts_policy: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct DomainAudit {
     pub domain: String,
@@ -53,13 +91,23 @@ pub struct DomainAudit {
     pub checked_unix: u64,
     pub dns: DnsReport,
     pub spf: SpfStatus,
+    /// Detail of the SPF record, when one was found.
+    pub spf_detail: Option<SpfDetail>,
     pub dmarc: DmarcStatus,
+    pub caa: CaaStatus,
+    pub dkim: DkimStatus,
+    /// The `_mta-sts` TXT record.
+    pub mta_sts: TxtStatus,
+    /// The fetched policy. `None` when there is no DNS record or the fetch was not requested.
+    pub mta_sts_policy: Option<Result<MtaStsPolicy, String>>,
+    pub tls_rpt: TxtStatus,
+    /// STARTTLS probes of the primary MX hosts. `None` when probing was not requested.
+    pub smtp: Option<Vec<SmtpProbe>>,
 }
 
 impl DomainAudit {
-    /// Query failures only. This covers the apex record types in [`DnsReport::errors`] and a
-    /// failed DMARC lookup. SPF is not repeated because it is read from the apex TXT set, whose
-    /// failure is already listed there.
+    /// Query failures only. Apex record types come from [`DnsReport::errors`]. The SPF failure is
+    /// already listed there, since SPF is read from the apex TXT set. The rest are listed here.
     pub fn lookup_errors(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .dns
@@ -70,17 +118,55 @@ impl DomainAudit {
         if let DmarcStatus::Unavailable(err) = &self.dmarc {
             out.push(format!("DMARC: {err}"));
         }
+        if let CaaStatus::Unavailable(err) = &self.caa {
+            out.push(format!("CAA: {err}"));
+        }
+        out.extend(self.dkim.errors.iter().cloned());
+        if let TxtStatus::Unavailable(err) = &self.mta_sts {
+            out.push(format!("MTA-STS: {err}"));
+        }
+        if let TxtStatus::Unavailable(err) = &self.tls_rpt {
+            out.push(format!("TLS-RPT: {err}"));
+        }
         out
     }
 
-    /// Findings about records that exist but are wrong. These are not lookup failures.
+    /// Findings about records that exist but are wrong, or about the transport. These are not
+    /// lookup failures. A host that cannot be reached on port 25 is not a finding, so it is left
+    /// out here and shown in the SMTP column.
     pub fn notes(&self) -> Vec<String> {
         let mut out = Vec::new();
         if let SpfStatus::Multiple(count) = self.spf {
             out.push(format!("SPF: {count} records; RFC 7208 allows one"));
         }
+        if let Some(detail) = &self.spf_detail {
+            out.extend(detail.issues.iter().map(|issue| format!("SPF: {issue}")));
+        }
         if let DmarcStatus::Invalid(reason) = &self.dmarc {
             out.push(format!("DMARC: {reason}"));
+        }
+        if let TxtStatus::Invalid(reason) = &self.mta_sts {
+            out.push(format!("MTA-STS: {reason}"));
+        }
+        if let Some(Err(reason)) = &self.mta_sts_policy {
+            out.push(format!("MTA-STS policy: {reason}"));
+        }
+        if let TxtStatus::Invalid(reason) = &self.tls_rpt {
+            out.push(format!("TLS-RPT: {reason}"));
+        }
+        for probe in self.smtp.iter().flatten() {
+            match &probe.outcome {
+                SmtpOutcome::NoStarttls => {
+                    out.push(format!("SMTP {}: STARTTLS not offered", probe.host))
+                }
+                SmtpOutcome::TlsFailed(reason) => {
+                    out.push(format!("SMTP {}: TLS did not verify: {reason}", probe.host))
+                }
+                SmtpOutcome::Protocol(reason) => {
+                    out.push(format!("SMTP {}: protocol error: {reason}", probe.host))
+                }
+                SmtpOutcome::Verified | SmtpOutcome::Unreachable(_) => {}
+            }
         }
         out
     }
@@ -253,58 +339,115 @@ fn now_unix() -> u64 {
 
 /// Audits one already-normalised domain against an explicit resolver.
 #[cfg(feature = "native")]
-pub async fn audit_at(server: std::net::SocketAddr, domain: &str) -> DomainAudit {
+pub async fn audit_at(server: SocketAddr, domain: &str, opts: &AuditOptions) -> DomainAudit {
     let dns = super::resolve_at(server, domain).await;
+
     // SPF is read from the apex TXT set. If that lookup failed, the set is incomplete, so
     // "no SPF record" would be a guess.
     let spf = match dns.errors.iter().find(|(rtype, _)| *rtype == "TXT") {
         Some((_, err)) => SpfStatus::Unavailable(err.clone()),
         None => classify_spf(&dns.txt),
     };
+    let spf_detail = match &spf {
+        SpfStatus::Found(record) => Some(analyse_spf(record)),
+        _ => None,
+    };
+
     let dmarc = match super::txt_at(server, &format!("_dmarc.{domain}")).await {
         Ok(txt) => classify_dmarc(&txt),
         Err(err) => DmarcStatus::Unavailable(err),
     };
+
+    let caa = caa_lookup_at(server, domain).await;
+    let dkim = dkim_lookup_at(server, domain, &opts.dkim_selectors).await;
+
+    let mta_sts = match super::txt_at(server, &format!("_mta-sts.{domain}")).await {
+        Ok(txt) => classify_mta_sts(&txt),
+        Err(err) => TxtStatus::Unavailable(err),
+    };
+    let mta_sts_policy = match (&mta_sts, opts.mta_sts_policy) {
+        (TxtStatus::Found(_), true) => Some(fetch_mta_sts_policy(domain).await),
+        _ => None,
+    };
+
+    let tls_rpt = match super::txt_at(server, &format!("_smtp._tls.{domain}")).await {
+        Ok(txt) => classify_tls_rpt(&txt),
+        Err(err) => TxtStatus::Unavailable(err),
+    };
+
+    let smtp = if opts.smtp {
+        Some(probe_mx_hosts(&dns.mx, 2).await)
+    } else {
+        None
+    };
+
     DomainAudit {
         domain: domain.to_string(),
         checked_unix: now_unix(),
         dns,
         spf,
+        spf_detail,
         dmarc,
+        caa,
+        dkim,
+        mta_sts,
+        mta_sts_policy,
+        tls_rpt,
+        smtp,
     }
 }
 
 /// [`audit_at`] against the system resolver.
 #[cfg(feature = "native")]
-pub async fn audit(domain: &str) -> DomainAudit {
-    audit_at(super::system_resolver(), domain).await
+pub async fn audit(domain: &str, opts: &AuditOptions) -> DomainAudit {
+    audit_at(super::system_resolver(), domain, opts).await
 }
 
 /// Normalises and audits every input, with at most `concurrency` domains in flight. Output keeps
 /// input order, and an input that fails normalisation is reported without any query.
 #[cfg(feature = "native")]
 pub async fn audit_many(
-    server: std::net::SocketAddr,
+    server: SocketAddr,
     inputs: Vec<String>,
     concurrency: usize,
+    opts: AuditOptions,
 ) -> Vec<BulkRow> {
     use futures_util::{stream, StreamExt};
+    let opts = Arc::new(opts);
     stream::iter(inputs)
-        .map(|input| async move {
-            let result = match normalize_domain(&input) {
-                Ok(domain) => Ok(audit_at(server, &domain).await),
-                Err(reason) => Err(reason),
-            };
-            BulkRow { input, result }
+        .map(|input| {
+            let opts = Arc::clone(&opts);
+            async move {
+                let result = match normalize_domain(&input) {
+                    Ok(domain) => Ok(audit_at(server, &domain, &opts).await),
+                    Err(reason) => Err(reason),
+                };
+                BulkRow { input, result }
+            }
         })
         .buffered(concurrency.clamp(1, 64))
         .collect()
         .await
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native"))]
 mod tests {
+    use super::super::fake::{example_zone, spawn_resolver, ZoneReply};
     use super::*;
+
+    /// Options for tests against the fake resolver. The HTTPS policy fetch and the port-25 probes
+    /// would reach the real network, so both are off here.
+    fn offline() -> AuditOptions {
+        AuditOptions {
+            dkim_selectors: vec![
+                "google".to_string(),
+                "old".to_string(),
+                "missing".to_string(),
+            ],
+            smtp: false,
+            mta_sts_policy: false,
+        }
+    }
 
     #[test]
     fn normalize_domain_accepts_names_urls_and_ports() {
@@ -339,7 +482,8 @@ mod tests {
 
     #[test]
     fn domain_inputs_skips_comments_blanks_and_header_and_reads_csv_first_column() {
-        let text = "# client list\ndomain,client\n\nexample.com, Acme\n  \"example.org\" ,x\nbeta.net\t1\n";
+        let text =
+            "# client list\ndomain,client\n\nexample.com, Acme\n  \"example.org\" ,x\nbeta.net\t1\n";
         assert_eq!(
             domain_inputs(text),
             vec!["example.com", "example.org", "beta.net"]
@@ -400,164 +544,28 @@ mod tests {
         assert!(matches!(classify_dmarc(&one_bad), DmarcStatus::Invalid(_)));
     }
 
-    // ── Live-shaped audits against a local UDP resolver ──────────────────────────────────────
-    //
-    // The fake resolver answers from a fixed zone over real UDP on 127.0.0.1, so these tests
-    // run the actual query, wire-parse and classification path without network access.
-
-    #[cfg(feature = "native")]
-    #[derive(Clone)]
-    enum Reply {
-        Records(Vec<(u16, Vec<u8>)>),
-        Rcode(u8),
-    }
-
-    #[cfg(feature = "native")]
-    fn plain_name(name: &str) -> Vec<u8> {
-        let mut out = Vec::new();
-        for label in name.split('.') {
-            out.push(label.len() as u8);
-            out.extend_from_slice(label.as_bytes());
-        }
-        out.push(0);
-        out
-    }
-
-    #[cfg(feature = "native")]
-    fn txt_rdata(s: &str) -> Vec<u8> {
-        let mut out = vec![s.len() as u8];
-        out.extend_from_slice(s.as_bytes());
-        out
-    }
-
-    /// Serves `zone` as `(qname, qtype) -> Reply`. A name that is in the zone with no entry for
-    /// the asked type gets NODATA (NOERROR, no answers). A name not in the zone gets NXDOMAIN.
-    #[cfg(feature = "native")]
-    async fn spawn_resolver(zone: Vec<(&'static str, u16, Reply)>) -> std::net::SocketAddr {
-        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let addr = sock.local_addr().unwrap();
-        tokio::spawn(async move {
-            let mut buf = [0u8; 512];
-            loop {
-                let Ok((n, peer)) = sock.recv_from(&mut buf).await else {
-                    return;
-                };
-                let req = buf[..n].to_vec();
-                // Decode the single question (no compression in queries).
-                let mut pos = 12;
-                let mut labels = Vec::new();
-                while req[pos] != 0 {
-                    let len = req[pos] as usize;
-                    labels.push(String::from_utf8_lossy(&req[pos + 1..pos + 1 + len]).into_owned());
-                    pos += 1 + len;
-                }
-                let qname = labels.join(".");
-                let qtype = u16::from_be_bytes([req[pos + 1], req[pos + 2]]);
-                let question = req[12..pos + 5].to_vec();
-
-                let in_zone = zone.iter().any(|(name, _, _)| *name == qname);
-                let (rcode, answers) = match zone
-                    .iter()
-                    .find(|(name, t, _)| *name == qname && *t == qtype)
-                    .map(|(_, _, reply)| reply.clone())
-                {
-                    Some(Reply::Rcode(code)) => (code, Vec::new()),
-                    Some(Reply::Records(records)) => (0, records),
-                    None if in_zone => (0, Vec::new()),
-                    None => (3, Vec::new()),
-                };
-
-                let mut resp = Vec::new();
-                resp.extend_from_slice(&req[0..2]);
-                resp.extend_from_slice(&(0x8180u16 | rcode as u16).to_be_bytes());
-                resp.extend_from_slice(&1u16.to_be_bytes());
-                resp.extend_from_slice(&(answers.len() as u16).to_be_bytes());
-                resp.extend_from_slice(&[0, 0, 0, 0]);
-                resp.extend_from_slice(&question);
-                for (rtype, rdata) in answers {
-                    resp.extend_from_slice(&[0xC0, 12]); // name = pointer to the question
-                    resp.extend_from_slice(&rtype.to_be_bytes());
-                    resp.extend_from_slice(&1u16.to_be_bytes());
-                    resp.extend_from_slice(&300u32.to_be_bytes());
-                    resp.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
-                    resp.extend_from_slice(&rdata);
-                }
-                let _ = sock.send_to(&resp, peer).await;
-            }
-        });
-        addr
-    }
-
-    #[cfg(feature = "native")]
-    fn example_zone() -> Vec<(&'static str, u16, Reply)> {
-        // MX rdata: preference 10, then the label "mail" followed by a pointer to offset 12,
-        // which is the question's name (example.test). That is the common compressed form, and
-        // it only decodes correctly against the whole message.
-        let mx = [
-            &10u16.to_be_bytes()[..],
-            &[4, b'm', b'a', b'i', b'l', 0xC0, 12][..],
-        ]
-        .concat();
-        vec![
-            (
-                "example.test",
-                1,
-                Reply::Records(vec![(1, vec![192, 0, 2, 1])]),
-            ),
-            (
-                "example.test",
-                28,
-                Reply::Records(vec![(
-                    28,
-                    vec![0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-                )]),
-            ),
-            ("example.test", 15, Reply::Records(vec![(15, mx)])),
-            (
-                "example.test",
-                16,
-                Reply::Records(vec![
-                    (16, txt_rdata("v=spf1 include:_spf.example.test -all")),
-                    (16, txt_rdata("google-site-verification=abc")),
-                ]),
-            ),
-            (
-                "example.test",
-                2,
-                Reply::Records(vec![(2, plain_name("ns1.example.test"))]),
-            ),
-            (
-                "_dmarc.example.test",
-                16,
-                Reply::Records(vec![(
-                    16,
-                    txt_rdata("v=DMARC1; p=reject; sp=quarantine; rua=mailto:dmarc@example.test"),
-                )]),
-            ),
-            (
-                "nodmarc.test",
-                16,
-                Reply::Records(vec![
-                    (16, txt_rdata("v=spf1 -all")),
-                    (16, txt_rdata("v=spf1 +all")),
-                ]),
-            ),
-            ("broken.test", 16, Reply::Rcode(2)),
-            ("_dmarc.broken-dmarc.test", 16, Reply::Rcode(2)),
-            ("broken-dmarc.test", 16, Reply::Records(Vec::new())),
-        ]
-    }
-
-    #[cfg(feature = "native")]
     #[tokio::test]
-    async fn audit_reads_apex_records_spf_and_dmarc_through_the_resolver() {
+    async fn audit_reads_every_dns_backed_check_through_the_resolver() {
         let server = spawn_resolver(example_zone()).await;
-        let audit = audit_at(server, "example.test").await;
+        let audit = audit_at(server, "example.test", &offline()).await;
 
         assert_eq!(audit.dns.a, vec![std::net::Ipv4Addr::new(192, 0, 2, 1)]);
+        assert_eq!(
+            audit.dns.aaaa.len(),
+            1,
+            "AAAA must decode to one 16-byte address"
+        );
         assert_eq!(audit.dns.mx, vec![(10, "mail.example.test".to_string())]);
         assert_eq!(audit.dns.ns, vec!["ns1.example.test".to_string()]);
+
         assert!(matches!(&audit.spf, SpfStatus::Found(r) if r.starts_with("v=spf1 ")));
+        let detail = audit
+            .spf_detail
+            .as_ref()
+            .expect("SPF detail for a found record");
+        assert_eq!(detail.all, Some('-'));
+        assert!(detail.issues.is_empty());
+
         match &audit.dmarc {
             DmarcStatus::Found(rec) => {
                 assert_eq!(rec.policy, "reject");
@@ -565,17 +573,56 @@ mod tests {
             }
             other => panic!("expected DMARC found, got {other:?}"),
         }
-        assert!(audit.lookup_errors().is_empty());
-        assert!(audit.notes().is_empty());
+
+        match &audit.caa {
+            CaaStatus::Found { at, records } => {
+                assert_eq!(at, "example.test");
+                assert_eq!(records[0].tag, "issue");
+                assert_eq!(records[0].value, "letsencrypt.org");
+            }
+            other => panic!("expected CAA found, got {other:?}"),
+        }
+
+        assert!(audit
+            .dkim
+            .found
+            .iter()
+            .any(|k| k.selector == "google" && !k.revoked));
+        assert!(audit
+            .dkim
+            .found
+            .iter()
+            .any(|k| k.selector == "old" && k.revoked));
+        assert_eq!(audit.dkim.selectors_checked, 3);
+
+        assert!(matches!(audit.mta_sts, TxtStatus::Found(_)));
+        assert!(audit.mta_sts_policy.is_none(), "policy fetch was disabled");
+        assert!(matches!(audit.tls_rpt, TxtStatus::Found(_)));
+        assert!(audit.smtp.is_none(), "SMTP probing was disabled");
+
+        assert!(
+            audit.lookup_errors().is_empty(),
+            "got {:?}",
+            audit.lookup_errors()
+        );
+        assert!(audit.notes().is_empty(), "got {:?}", audit.notes());
     }
 
-    #[cfg(feature = "native")]
+    #[tokio::test]
+    async fn caa_climbs_to_the_parent_when_the_name_has_no_record() {
+        let server = spawn_resolver(example_zone()).await;
+        match caa_lookup_at(server, "sub.example.test").await {
+            CaaStatus::Found { at, .. } => assert_eq!(at, "example.test"),
+            other => panic!("expected CAA inherited from the parent, got {other:?}"),
+        }
+    }
+
     #[tokio::test]
     async fn audit_keeps_missing_multiple_and_unavailable_apart() {
         let server = spawn_resolver(example_zone()).await;
 
-        // Two SPF records: a finding, not a lookup error.
-        let multi = audit_at(server, "nodmarc.test").await;
+        // Two SPF records are a finding, not a lookup error.
+        let multi = audit_at(server, "nodmarc.test", &offline()).await;
         assert_eq!(multi.spf, SpfStatus::Multiple(2));
         assert_eq!(
             multi.dmarc,
@@ -583,15 +630,15 @@ mod tests {
             "NXDOMAIN at _dmarc is missing, not an error"
         );
         assert!(multi.lookup_errors().is_empty());
-        assert_eq!(multi.notes().len(), 1);
+        assert!(multi.notes().iter().any(|n| n.contains("2 records")));
 
         // SERVFAIL on the apex TXT: SPF is unknown and the failure is a lookup error.
-        let broken = audit_at(server, "broken.test").await;
+        let broken = audit_at(server, "broken.test", &offline()).await;
         assert!(matches!(broken.spf, SpfStatus::Unavailable(_)));
         assert!(broken.lookup_errors().iter().any(|e| e.starts_with("TXT:")));
 
         // SERVFAIL at _dmarc: DMARC is unknown, not missing.
-        let dmarc_down = audit_at(server, "broken-dmarc.test").await;
+        let dmarc_down = audit_at(server, "broken-dmarc.test", &offline()).await;
         assert!(matches!(dmarc_down.dmarc, DmarcStatus::Unavailable(_)));
         assert!(dmarc_down
             .lookup_errors()
@@ -599,7 +646,19 @@ mod tests {
             .any(|e| e.starts_with("DMARC:")));
     }
 
-    #[cfg(feature = "native")]
+    #[tokio::test]
+    async fn a_failed_mta_sts_lookup_is_unavailable_not_missing() {
+        let mut zone = example_zone();
+        zone.push(("_mta-sts.flaky.test", 16, ZoneReply::Rcode(2)));
+        let server = spawn_resolver(zone).await;
+        let audit = audit_at(server, "flaky.test", &offline()).await;
+        assert!(matches!(audit.mta_sts, TxtStatus::Unavailable(_)));
+        assert!(audit
+            .lookup_errors()
+            .iter()
+            .any(|e| e.starts_with("MTA-STS:")));
+    }
+
     #[tokio::test]
     async fn audit_many_keeps_input_order_and_rejects_bad_input_without_querying() {
         let server = spawn_resolver(example_zone()).await;
@@ -611,6 +670,7 @@ mod tests {
                 "nodmarc.test".to_string(),
             ],
             2,
+            offline(),
         )
         .await;
 

@@ -7,7 +7,7 @@ use std::fs;
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr};
 
-use webfold::dns::audit::{audit_many, domain_inputs};
+use webfold::dns::audit::{audit_many, domain_inputs, AuditOptions};
 use webfold::dns::report::{to_csv, to_json};
 use webfold::dns::system_resolver;
 
@@ -16,20 +16,30 @@ webfold dns — DNS and mail-policy audit for one or many domains
 
 USAGE:
     webfold dns [<domain>...] [--file <path>|-] [--format csv|json] [--out <path>]
-                [--concurrency <n>] [--resolver <ip[:port]>]
+                [--concurrency <n>] [--resolver <ip[:port]>] [--dkim-selector <name>]...
+                [--no-smtp] [--no-mta-sts-policy]
 
-Each domain gets A, AAAA, MX, TXT, NS, SPF (apex TXT) and DMARC (_dmarc TXT) lookups.
+Each domain gets A, AAAA, MX, TXT, NS, SPF (with its all-qualifier and lookup count), DMARC,
+CAA (RFC 8659 tree climb), DKIM (common selectors), MTA-STS (DNS record and HTTPS policy),
+TLS-RPT, and STARTTLS probes of the two primary MX hosts on port 25.
 A record that does not exist is reported as missing. A lookup that failed is reported as
-unavailable and listed in lookup_errors. The two are never merged.
+unavailable and listed in lookup_errors. The two are never merged. Port 25 blocked on your
+network shows as unreachable, not as a finding about the domain.
 
 OPTIONS:
-    --file <path>        domain list: one per line, or CSV with the domain in the first column.
-                         '#' lines and a 'domain' header row are skipped. '-' reads stdin.
-    --format <fmt>       csv (default, spreadsheet-ready) or json (full TXT and MX detail)
-    --out <path>         write the report to a file instead of stdout
-    --concurrency <n>    domains audited in parallel, 1-64 (default 8)
-    --resolver <addr>    resolver to query, as ip or ip:port (default: first nameserver in
-                         /etc/resolv.conf, else 1.1.1.1). Use this for an internal DNS server.
+    --file <path>          domain list: one per line, or CSV with the domain in the first column.
+                           '#' lines and a 'domain' header row are skipped. '-' reads stdin.
+    --format <fmt>         csv (default, spreadsheet-ready) or json (full TXT, MX, SPF, DKIM,
+                           MTA-STS and SMTP detail)
+    --out <path>           write the report to a file instead of stdout
+    --concurrency <n>      domains audited in parallel, 1-64 (default 8)
+    --resolver <addr>      resolver to query, as ip or ip:port (default: first nameserver in
+                           /etc/resolv.conf, else 1.1.1.1). Use this for an internal DNS server.
+    --dkim-selector <name> also check this DKIM selector. Repeatable. The built-in list is always
+                           checked. DKIM selectors cannot be discovered, so not_found means
+                           not among the selectors checked.
+    --no-smtp              skip the port-25 STARTTLS probes
+    --no-mta-sts-policy    skip the HTTPS fetch of MTA-STS policy files
 
 Exit status: 0 when the report is written (lookup errors and invalid input are listed in the
 report, not treated as failure), 1 on a file or write error, 2 on bad usage.
@@ -48,6 +58,9 @@ pub fn run_dns(args: &[String]) -> i32 {
     let mut out: Option<String> = None;
     let mut concurrency = 8usize;
     let mut resolver: Option<SocketAddr> = None;
+    let mut extra_dkim: Vec<String> = Vec::new();
+    let mut smtp = true;
+    let mut mta_sts_policy = true;
 
     let mut i = 2; // args[0] is the binary, args[1] is "dns"
     while i < args.len() {
@@ -57,7 +70,16 @@ pub fn run_dns(args: &[String]) -> i32 {
                 print!("{USAGE}");
                 return 0;
             }
-            "--file" | "--format" | "--out" | "--concurrency" | "--resolver" => {
+            "--no-smtp" => {
+                smtp = false;
+                i += 1;
+            }
+            "--no-mta-sts-policy" => {
+                mta_sts_policy = false;
+                i += 1;
+            }
+            "--file" | "--format" | "--out" | "--concurrency" | "--resolver"
+            | "--dkim-selector" => {
                 let Some(value) = args.get(i + 1) else {
                     eprintln!("webfold dns: {arg} needs a value");
                     return 2;
@@ -77,6 +99,7 @@ pub fn run_dns(args: &[String]) -> i32 {
                         }
                     }
                     "--out" => out = Some(value.clone()),
+                    "--dkim-selector" => extra_dkim.push(value.clone()),
                     "--concurrency" => match value.parse::<usize>() {
                         Ok(n) if (1..=64).contains(&n) => concurrency = n,
                         _ => {
@@ -138,7 +161,18 @@ pub fn run_dns(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let rows = rt.block_on(audit_many(server, domains, concurrency));
+    let mut dkim_selectors = AuditOptions::default().dkim_selectors;
+    for selector in extra_dkim {
+        if !dkim_selectors.contains(&selector) {
+            dkim_selectors.push(selector);
+        }
+    }
+    let opts = AuditOptions {
+        dkim_selectors,
+        smtp,
+        mta_sts_policy,
+    };
+    let rows = rt.block_on(audit_many(server, domains, concurrency, opts));
 
     let invalid = rows.iter().filter(|row| row.result.is_err()).count();
     let with_lookup_errors = rows

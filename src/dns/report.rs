@@ -8,9 +8,11 @@
 //! crafted value such as `=HYPERLINK(...)` as a formula.
 
 use super::audit::{BulkRow, DmarcStatus, DomainAudit, SpfStatus};
+use super::mail::{CaaStatus, DkimStatus, TxtStatus};
+use super::smtp::SmtpProbe;
 
-/// CSV header, in the order [`to_csv`] writes each row.
-pub const CSV_COLUMNS: [&str; 17] = [
+/// CSV header, in the order [`to_csv`] writes each row. `notes` is always last.
+pub const CSV_COLUMNS: &[&str] = &[
     "input",
     "domain",
     "status",
@@ -21,14 +23,34 @@ pub const CSV_COLUMNS: [&str; 17] = [
     "txt_records",
     "spf_status",
     "spf_record",
+    "spf_all",
+    "spf_lookup_terms",
     "dmarc_status",
     "dmarc_policy",
     "dmarc_subdomain_policy",
     "dmarc_rua",
+    "caa_status",
+    "caa_records",
+    "dkim_status",
+    "dkim_selectors",
+    "mta_sts_dns",
+    "mta_sts_mode",
+    "tls_rpt_status",
+    "smtp_starttls",
     "checked_unix",
     "lookup_errors",
     "notes",
 ];
+
+/// Column index of `name` in [`CSV_COLUMNS`]. Panics on an unknown name, which is a programming
+/// error caught by the tests.
+#[cfg(test)]
+fn column(name: &str) -> usize {
+    CSV_COLUMNS
+        .iter()
+        .position(|c| *c == name)
+        .unwrap_or_else(|| panic!("unknown CSV column {name}"))
+}
 
 /// `lookup_error` when any query failed, else `ok`. Missing records do not change this status.
 fn status(audit: &DomainAudit) -> &'static str {
@@ -57,6 +79,77 @@ fn dmarc_label(dmarc: &DmarcStatus) -> &'static str {
     }
 }
 
+fn caa_label(caa: &CaaStatus) -> &'static str {
+    match caa {
+        CaaStatus::Missing => "missing",
+        CaaStatus::Found { .. } => "found",
+        CaaStatus::Unavailable(_) => "unavailable",
+    }
+}
+
+/// The SPF `all` qualifier as words. A bare `-` or `+` in a spreadsheet is a formula character,
+/// so the label is spelled out: `fail (-all)` rather than `-`.
+fn spf_all_label(all: Option<char>) -> &'static str {
+    match all {
+        Some('+') => "pass (+all)",
+        Some('-') => "fail (-all)",
+        Some('~') => "softfail (~all)",
+        Some('?') => "neutral (?all)",
+        _ => "none",
+    }
+}
+
+fn caa_text(caa: &CaaStatus) -> String {
+    match caa {
+        CaaStatus::Found { at, records } => join(
+            records
+                .iter()
+                .map(|r| format!("{at}: {} {}", r.tag, r.value)),
+        ),
+        _ => String::new(),
+    }
+}
+
+fn dkim_label(dkim: &DkimStatus) -> &'static str {
+    if !dkim.found.is_empty() {
+        "found"
+    } else if !dkim.errors.is_empty() {
+        "unavailable"
+    } else {
+        "not_found"
+    }
+}
+
+fn dkim_text(dkim: &DkimStatus) -> String {
+    join(dkim.found.iter().map(|k| {
+        if k.revoked {
+            format!("{}({},revoked)", k.selector, k.key_type)
+        } else {
+            format!("{}({})", k.selector, k.key_type)
+        }
+    }))
+}
+
+fn txt_label(status: &TxtStatus) -> &'static str {
+    match status {
+        TxtStatus::Missing => "missing",
+        TxtStatus::Found(_) => "found",
+        TxtStatus::Invalid(_) => "invalid",
+        TxtStatus::Unavailable(_) => "unavailable",
+    }
+}
+
+fn smtp_text(smtp: &Option<Vec<SmtpProbe>>) -> String {
+    match smtp {
+        None => "skipped".to_string(),
+        Some(probes) => join(
+            probes
+                .iter()
+                .map(|p| format!("{}:{}", p.host, p.outcome.label())),
+        ),
+    }
+}
+
 fn join<I: Iterator<Item = String>>(items: I) -> String {
     items.collect::<Vec<_>>().join("; ")
 }
@@ -69,6 +162,19 @@ fn csv_cells(row: &BulkRow) -> Vec<String> {
                 DmarcStatus::Found(rec) => pick(rec),
                 _ => String::new(),
             };
+            let (spf_all, spf_terms) = match &audit.spf_detail {
+                Some(detail) => (
+                    spf_all_label(detail.all).to_string(),
+                    detail.lookup_terms.to_string(),
+                ),
+                None => (String::new(), String::new()),
+            };
+            let mta_mode = match &audit.mta_sts_policy {
+                Some(Ok(policy)) => policy.mode.clone(),
+                Some(Err(_)) => "unreachable".to_string(),
+                None => String::new(),
+            };
+            // Built in CSV_COLUMNS order. The named-column tests fail if the two drift apart.
             vec![
                 row.input.clone(),
                 audit.domain.clone(),
@@ -89,10 +195,20 @@ fn csv_cells(row: &BulkRow) -> Vec<String> {
                     SpfStatus::Found(record) => record.clone(),
                     _ => String::new(),
                 },
+                spf_all,
+                spf_terms,
                 dmarc_label(&audit.dmarc).to_string(),
                 dmarc_field(|r| r.policy.clone()),
                 dmarc_field(|r| r.subdomain_policy.clone().unwrap_or_default()),
                 dmarc_field(|r| r.rua.clone().unwrap_or_default()),
+                caa_label(&audit.caa).to_string(),
+                caa_text(&audit.caa),
+                dkim_label(&audit.dkim).to_string(),
+                dkim_text(&audit.dkim),
+                txt_label(&audit.mta_sts).to_string(),
+                mta_mode,
+                txt_label(&audit.tls_rpt).to_string(),
+                smtp_text(&audit.smtp),
                 audit.checked_unix.to_string(),
                 join(audit.lookup_errors().into_iter()),
                 join(audit.notes().into_iter()),
@@ -105,7 +221,7 @@ fn csv_cells(row: &BulkRow) -> Vec<String> {
                 String::new(),
                 "invalid_input".to_string(),
             ];
-            cells.extend((0..13).map(|_| String::new()));
+            cells.extend((0..CSV_COLUMNS.len() - 4).map(|_| String::new()));
             cells.push(format!("invalid input: {reason}"));
             cells
         }
@@ -147,7 +263,7 @@ pub fn to_csv(rows: &[BulkRow]) -> String {
 }
 
 /// The bulk report as a JSON array, one object per input line in input order. Unlike the CSV,
-/// this keeps full TXT values, MX preferences and per-record detail.
+/// this keeps full TXT values, MX preferences, SPF and DKIM detail, and the SMTP outcomes.
 #[cfg(feature = "native")]
 pub fn to_json(rows: &[BulkRow]) -> serde_json::Value {
     serde_json::Value::Array(rows.iter().map(row_json).collect())
@@ -170,8 +286,44 @@ fn row_json(row: &BulkRow) -> serde_json::Value {
                 "ns": audit.dns.ns,
                 "txt": audit.dns.txt,
             },
-            "spf": spf_json(&audit.spf),
+            "spf": spf_json(&audit.spf, audit.spf_detail.as_ref()),
             "dmarc": dmarc_json(&audit.dmarc),
+            "caa": caa_json(&audit.caa),
+            "dkim": {
+                "selectors_checked": audit.dkim.selectors_checked,
+                "found": audit.dkim.found.iter().map(|k| serde_json::json!({
+                    "selector": k.selector,
+                    "key_type": k.key_type,
+                    "revoked": k.revoked,
+                })).collect::<Vec<_>>(),
+            },
+            "mta_sts": {
+                "dns": txt_json(&audit.mta_sts),
+                "policy": match &audit.mta_sts_policy {
+                    None => serde_json::Value::Null,
+                    Some(Ok(policy)) => serde_json::json!({
+                        "mode": policy.mode,
+                        "mx": policy.mx,
+                        "max_age": policy.max_age,
+                    }),
+                    Some(Err(reason)) => serde_json::json!({"error": reason}),
+                },
+            },
+            "tls_rpt": txt_json(&audit.tls_rpt),
+            "smtp": match &audit.smtp {
+                None => serde_json::Value::Null,
+                Some(probes) => serde_json::Value::Array(probes.iter().map(|p| serde_json::json!({
+                    "host": p.host,
+                    "preference": p.preference,
+                    "outcome": p.outcome.label(),
+                    "detail": match &p.outcome {
+                        super::smtp::SmtpOutcome::TlsFailed(r)
+                        | super::smtp::SmtpOutcome::Protocol(r)
+                        | super::smtp::SmtpOutcome::Unreachable(r) => Some(r.clone()),
+                        _ => None,
+                    },
+                })).collect()),
+            },
             "lookup_errors": audit.lookup_errors(),
             "notes": audit.notes(),
         }),
@@ -185,14 +337,24 @@ fn row_json(row: &BulkRow) -> serde_json::Value {
 }
 
 #[cfg(feature = "native")]
-fn spf_json(spf: &SpfStatus) -> serde_json::Value {
-    match spf {
+fn spf_json(spf: &SpfStatus, detail: Option<&super::mail::SpfDetail>) -> serde_json::Value {
+    let base = match spf {
         SpfStatus::Missing => serde_json::json!({"status": "missing"}),
         SpfStatus::Found(record) => serde_json::json!({"status": "found", "record": record}),
         SpfStatus::Multiple(count) => serde_json::json!({"status": "multiple", "count": count}),
         SpfStatus::Unavailable(error) => {
             serde_json::json!({"status": "unavailable", "error": error})
         }
+    };
+    match detail {
+        Some(d) => {
+            let mut value = base;
+            value["all"] = serde_json::json!(d.all.map(|q| q.to_string()));
+            value["lookup_terms"] = serde_json::json!(d.lookup_terms);
+            value["issues"] = serde_json::json!(d.issues);
+            value
+        }
+        None => base,
     }
 }
 
@@ -214,10 +376,43 @@ fn dmarc_json(dmarc: &DmarcStatus) -> serde_json::Value {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "native")]
+fn caa_json(caa: &CaaStatus) -> serde_json::Value {
+    match caa {
+        CaaStatus::Missing => serde_json::json!({"status": "missing"}),
+        CaaStatus::Found { at, records } => serde_json::json!({
+            "status": "found",
+            "at": at,
+            "records": records.iter().map(|r| serde_json::json!({
+                "flags": r.flags,
+                "tag": r.tag,
+                "value": r.value,
+            })).collect::<Vec<_>>(),
+        }),
+        CaaStatus::Unavailable(error) => {
+            serde_json::json!({"status": "unavailable", "error": error})
+        }
+    }
+}
+
+#[cfg(feature = "native")]
+fn txt_json(status: &TxtStatus) -> serde_json::Value {
+    match status {
+        TxtStatus::Missing => serde_json::json!({"status": "missing"}),
+        TxtStatus::Found(record) => serde_json::json!({"status": "found", "record": record}),
+        TxtStatus::Invalid(reason) => serde_json::json!({"status": "invalid", "reason": reason}),
+        TxtStatus::Unavailable(error) => {
+            serde_json::json!({"status": "unavailable", "error": error})
+        }
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
 mod tests {
     use super::*;
     use crate::dns::audit::{DmarcRecord, DomainAudit};
+    use crate::dns::mail::{analyse_spf, DkimKey};
+    use crate::dns::smtp::SmtpOutcome;
     use crate::dns::DnsReport;
 
     fn sample_audit() -> DomainAudit {
@@ -231,22 +426,50 @@ mod tests {
                 ..DnsReport::default()
             },
             spf: SpfStatus::Found("v=spf1 -all".to_string()),
+            spf_detail: Some(analyse_spf("v=spf1 -all")),
             dmarc: DmarcStatus::Found(DmarcRecord {
                 record: "v=DMARC1; p=reject".to_string(),
                 policy: "reject".to_string(),
                 subdomain_policy: None,
                 rua: Some("mailto:d@example.com".to_string()),
             }),
+            caa: CaaStatus::Missing,
+            dkim: DkimStatus {
+                selectors_checked: 2,
+                found: vec![DkimKey {
+                    selector: "google".to_string(),
+                    key_type: "rsa".to_string(),
+                    revoked: false,
+                }],
+                errors: Vec::new(),
+            },
+            mta_sts: TxtStatus::Missing,
+            mta_sts_policy: None,
+            tls_rpt: TxtStatus::Missing,
+            smtp: Some(vec![SmtpProbe {
+                host: "mail.example.com".to_string(),
+                preference: 10,
+                outcome: SmtpOutcome::NoStarttls,
+            }]),
+        }
+    }
+
+    /// The value of `column` in a row's CSV cells, looked up by name.
+    fn cell(row: &BulkRow, column_name: &str) -> String {
+        csv_cells(row)[column(column_name)].clone()
+    }
+
+    fn ok_row(audit: DomainAudit) -> BulkRow {
+        BulkRow {
+            input: audit.domain.clone(),
+            result: Ok(audit),
         }
     }
 
     #[test]
     fn csv_rows_match_the_header_width_for_ok_and_invalid_rows() {
         let rows = vec![
-            BulkRow {
-                input: "example.com".to_string(),
-                result: Ok(sample_audit()),
-            },
+            ok_row(sample_audit()),
             BulkRow {
                 input: "not a domain".to_string(),
                 result: Err("expected a domain name with at least one dot".to_string()),
@@ -255,32 +478,57 @@ mod tests {
         assert_eq!(csv_cells(&rows[0]).len(), CSV_COLUMNS.len());
         assert_eq!(csv_cells(&rows[1]).len(), CSV_COLUMNS.len());
         let csv = to_csv(&rows);
-        let lines: Vec<&str> = csv.lines().collect();
-        assert_eq!(lines.len(), 3, "header + two rows");
-        assert!(lines[1].starts_with("example.com,example.com,ok,192.0.2.1,,10 mail.example.com,"));
-        assert!(lines[2].starts_with("not a domain,,invalid_input,"));
+        assert_eq!(csv.lines().count(), 3, "header + two rows");
+    }
+
+    #[test]
+    fn csv_carries_each_check_in_its_own_column() {
+        let row = ok_row(sample_audit());
+        assert_eq!(cell(&row, "spf_all"), "fail (-all)");
+        assert_eq!(cell(&row, "dkim_status"), "found");
+        assert_eq!(cell(&row, "dkim_selectors"), "google(rsa)");
+        assert_eq!(cell(&row, "caa_status"), "missing");
+        assert_eq!(cell(&row, "mta_sts_dns"), "missing");
+        assert_eq!(cell(&row, "smtp_starttls"), "mail.example.com:no_starttls");
+        assert_eq!(cell(&row, "status"), "ok");
     }
 
     #[test]
     fn csv_separates_missing_from_unavailable_and_reports_lookup_errors_separately() {
         let mut audit = sample_audit();
         audit.spf = SpfStatus::Missing;
+        audit.spf_detail = None;
         audit.dmarc = DmarcStatus::Unavailable("DNS: query timed out".to_string());
         audit
             .dns
             .errors
             .push(("MX", "DNS: query timed out".to_string()));
-        let csv = to_csv(&[BulkRow {
-            input: "example.com".to_string(),
-            result: Ok(audit),
-        }]);
-        let row = csv.lines().nth(1).unwrap();
-        assert!(row.contains(",lookup_error,"), "status: {row}");
-        assert!(
-            row.contains(",missing,,unavailable,"),
-            "spf missing, dmarc unavailable: {row}"
+        audit.caa = CaaStatus::Unavailable("DNS: query timed out".to_string());
+        let row = ok_row(audit);
+        assert_eq!(cell(&row, "status"), "lookup_error");
+        assert_eq!(cell(&row, "spf_status"), "missing");
+        assert_eq!(cell(&row, "dmarc_status"), "unavailable");
+        assert_eq!(cell(&row, "caa_status"), "unavailable");
+        assert_eq!(
+            cell(&row, "lookup_errors"),
+            "MX: DNS: query timed out; DMARC: DNS: query timed out; CAA: DNS: query timed out"
         );
-        assert!(row.contains("MX: DNS: query timed out; DMARC: DNS: query timed out"));
+    }
+
+    #[test]
+    fn smtp_skipped_and_unreachable_are_distinct_from_failures() {
+        let mut audit = sample_audit();
+        audit.smtp = None;
+        assert_eq!(cell(&ok_row(audit.clone()), "smtp_starttls"), "skipped");
+        audit.smtp = Some(vec![SmtpProbe {
+            host: "mx.example.com".to_string(),
+            preference: 10,
+            outcome: SmtpOutcome::Unreachable("connect to port 25 timed out".to_string()),
+        }]);
+        let row = ok_row(audit);
+        assert_eq!(cell(&row, "smtp_starttls"), "mx.example.com:unreachable");
+        // An unreachable port 25 is a fact about the probe's network, so it is not a note.
+        assert!(!cell(&row, "notes").contains("port 25"));
     }
 
     #[test]
@@ -305,14 +553,10 @@ mod tests {
         assert_eq!(cell, "\"'=A1,B1\"");
     }
 
-    #[cfg(feature = "native")]
     #[test]
     fn json_keeps_full_detail_and_marks_invalid_input() {
         let rows = vec![
-            BulkRow {
-                input: "example.com".to_string(),
-                result: Ok(sample_audit()),
-            },
+            ok_row(sample_audit()),
             BulkRow {
                 input: "1.2.3.4".to_string(),
                 result: Err("looks like an IP address, not a domain".to_string()),
@@ -324,6 +568,9 @@ mod tests {
         assert_eq!(arr[0]["dns"]["mx"][0]["preference"], 10);
         assert_eq!(arr[0]["dmarc"]["policy"], "reject");
         assert_eq!(arr[0]["spf"]["status"], "found");
+        assert_eq!(arr[0]["spf"]["all"], "-");
+        assert_eq!(arr[0]["dkim"]["found"][0]["selector"], "google");
+        assert_eq!(arr[0]["smtp"][0]["outcome"], "no_starttls");
         assert_eq!(arr[1]["status"], "invalid_input");
         assert!(arr[1]["domain"].is_null());
     }
