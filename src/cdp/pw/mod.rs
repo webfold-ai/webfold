@@ -19,6 +19,8 @@ pub(crate) use live::LiveNote;
 mod sw;
 pub(crate) use sw::{registration_id as sw_registration_id, SwReg};
 mod profile;
+#[allow(dead_code)]
+mod bigint;
 mod builtins;
 mod dom_ops;
 mod eval;
