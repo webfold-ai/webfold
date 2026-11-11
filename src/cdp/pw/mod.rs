@@ -940,7 +940,7 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
                 "description": if u == "-0" { "0" } else { u },
             }),
             None => {
-                let value = if n.fract() == 0.0 && n.abs() < 9e15 {
+                let value = if n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0 {
                     json!(*n as i64)
                 } else {
                     json!(n)

@@ -203,7 +203,8 @@ impl Interp<'_> {
             match kind {
                 "race" => {}
                 "any" => {
-                    let e = self.make_error("Error", "All promises were rejected");
+                    let e = self.make_error("AggregateError", "All promises were rejected");
+                    e.set_own("errors", V::array(vec![]));
                     self.settle_promise(&out, e, true);
                 }
                 _ => self.resolve_promise(&out, V::array(vec![])),
@@ -274,7 +275,9 @@ impl Interp<'_> {
             ("any", false) => {
                 set_result(value);
                 if dec() == 0.0 {
-                    let e = self.make_error("Error", "All promises were rejected");
+                    let e = self.make_error("AggregateError", "All promises were rejected");
+                    let errors = state.own("results").unwrap_or(V::Undef);
+                    e.set_own("errors", errors);
                     self.settle_promise(&promise, e, true);
                 }
             }

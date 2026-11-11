@@ -77,7 +77,29 @@ impl Interp<'_> {
                     .get(idx.max(0.0) as usize)
                     .map_or(V::Undef, |c| V::str(&c.to_string()))
             }
-            "startsWith" => V::Bool(s.starts_with(&sarg(self, &a0)?)),
+            "concat" => {
+                let mut out = s.to_string();
+                for a in args {
+                    out.push_str(&sarg(self, a)?);
+                }
+                V::str(&out)
+            }
+            "startsWith" => {
+                let needle = sarg(self, &a0)?;
+                let pos = match args.get(1) {
+                    Some(v) if !matches!(v, V::Undef) => {
+                        let p = self.to_num(v)?;
+                        if p.is_nan() {
+                            0
+                        } else {
+                            p.clamp(0.0, chars.len() as f64) as usize
+                        }
+                    }
+                    _ => 0,
+                };
+                let tail: String = chars[pos..].iter().collect();
+                V::Bool(tail.starts_with(&needle))
+            }
             "endsWith" => V::Bool(s.ends_with(&sarg(self, &a0)?)),
             "includes" => V::Bool(s.contains(&sarg(self, &a0)?)),
             "indexOf" => {
@@ -349,9 +371,9 @@ impl Interp<'_> {
                     .cloned()
                     .unwrap_or(V::Undef)
             }
-            "keys" => V::array((0..items.len()).map(|i| V::Num(i as f64)).collect()),
-            "values" => V::array(items),
-            "entries" => V::array(
+            "keys" => Self::items_iterator((0..items.len()).map(|i| V::Num(i as f64)).collect()),
+            "values" => Self::items_iterator(items),
+            "entries" => Self::items_iterator(
                 items
                     .into_iter()
                     .enumerate()
@@ -778,6 +800,9 @@ impl Interp<'_> {
             }
             ("Array", "of") => V::array(args.to_vec()),
             ("Number", "isFinite") => V::Bool(matches!(a0, V::Num(n) if n.is_finite())),
+            ("Number", "isSafeInteger") => V::Bool(
+                matches!(a0, V::Num(n) if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0),
+            ),
             ("Number", "isInteger") => {
                 V::Bool(matches!(a0, V::Num(n) if n.is_finite() && n.fract() == 0.0))
             }

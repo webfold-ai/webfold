@@ -197,6 +197,27 @@ impl<'a> Interp<'a> {
         v
     }
 
+    /// `new Error(message, { cause })`, and `new AggregateError(errors, message, { cause })`.
+    pub(super) fn error_construct(&mut self, name: &str, args: &[V]) -> R {
+        let (msg_at, opts_at) = if name == "AggregateError" { (1, 2) } else { (0, 1) };
+        let msg = match args.get(msg_at) {
+            Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+            _ => String::new(),
+        };
+        let e = self.make_error(name, &msg);
+        if let Some(cause) = args.get(opts_at).and_then(|o| o.own("cause")) {
+            e.set_own("cause", cause);
+        }
+        if name == "AggregateError" {
+            let errors = match args.first() {
+                Some(v) if !v.is_nullish() => self.iterate(v)?,
+                _ => vec![],
+            };
+            e.set_own("errors", V::array(errors));
+        }
+        Ok(e)
+    }
+
     pub(super) fn type_error<T>(&self, msg: &str) -> R<T> {
         throw(self, "TypeError", msg)
     }
@@ -1445,7 +1466,13 @@ impl<'a> Interp<'a> {
                     It::Host(h) => self.host_iterate(&h),
                     It::No => {
                         if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
-                            return Ok(items);
+                            // the rest of a materialized iterator: what `next()` has not handed out yet
+                            let pos = match v.own("%gen_pos") {
+                                Some(V::Num(n)) => (n as usize).min(items.len()),
+                                _ => 0,
+                            };
+                            v.set_own("%gen_pos", V::Num(items.len() as f64));
+                            return Ok(items.into_iter().skip(pos).collect());
                         }
                         self.iterate_protocol(v)
                     }

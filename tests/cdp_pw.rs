@@ -1471,3 +1471,58 @@ async fn standard_pseudo_functions_in_a_playwright_css_selector_are_run() {
     assert_eq!(query_count(&mut c, with("body", "has", ".row")).await, json!(1));
     assert_eq!(query_count(&mut c, with("body", "has", ".none")).await, json!(0));
 }
+
+/// Evaluates each expression in the page's own engine and compares its by-value result with the answer Chrome gives.
+async fn expect_chrome_answers(c: &mut Cdp, cases: &[(&str, Value)]) {
+    let mut failures = Vec::new();
+    for (expr, want) in cases {
+        let r = c
+            .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+            .await
+            .expect("evaluate");
+        let got = r["result"]["value"].clone();
+        if got != *want {
+            failures.push(format!("{expr}\n  want {want}\n  got  {got} {}", r["exceptionDetails"]["exception"]["description"]));
+        }
+    }
+    assert!(failures.is_empty(), "differs from Chrome:\n{}", failures.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn string_number_symbol_and_error_builtins_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("'x'.concat(1,2)", json!("x12")),
+            ("'abc'.startsWith('b',1)", json!(true)),
+            ("'abc'.startsWith('a',-5)", json!(true)),
+            ("Number.isSafeInteger(2**53)", json!(false)),
+            ("Number.isSafeInteger(2**53-1)", json!(true)),
+            ("Number.MAX_SAFE_INTEGER", json!(9007199254740991_i64)),
+            ("Symbol('desc').description", json!("desc")),
+            (
+                "(()=>{const o={};const s=Symbol('k');o[s]=1;return [Object.keys(o).length,Object.getOwnPropertySymbols(o).length,o[s]].join()})()",
+                json!("0,1,1"),
+            ),
+            ("(()=>{const e=new Error('outer',{cause:'inner'});return e.cause})()", json!("inner")),
+            ("JSON.stringify(new Date(0))", json!("\"1970-01-01T00:00:00.000Z\"")),
+            ("JSON.stringify({d:new Date(Date.UTC(2010,5,15))})", json!("{\"d\":\"2010-06-15T00:00:00.000Z\"}")),
+            (
+                "(()=>{const e=new AggregateError([1,2],'m');return [e.name,e.message,e.errors.length].join()})()",
+                json!("AggregateError,m,2"),
+            ),
+            (
+                "Promise.any([Promise.reject(1),Promise.reject(2)]).catch(e=>[e.name,e.errors.join()].join())",
+                json!("AggregateError,1,2"),
+            ),
+            ("(()=>{const it=[1,2,3][Symbol.iterator]();it.next();return [...it].join()})()", json!("2,3")),
+            ("(()=>{const it=[1,2,3].values();it.next();return [...it].join()})()", json!("2,3")),
+            (
+                "(()=>{const gen=(function*(){try{yield 1;yield 2}finally{}})();const a=gen.next().value;const b=gen.return(9);return [a,b.value,b.done].join()})()",
+                json!("1,9,true"),
+            ),
+        ],
+    )
+    .await;
+}
