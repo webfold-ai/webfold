@@ -503,7 +503,12 @@ impl Interp<'_> {
         let el_style = self.computed(el);
         for prop in ["color", "display", "font-size", "font-weight", "background-color"] {
             if !props.iter().any(|(k, _)| k == prop) {
-                let v = crate::css::initial::value_of(&el_style, prop).unwrap_or_default();
+                // `display` is not inherited: a pseudo-element without its own is `inline`.
+                let v = if prop == "display" {
+                    "inline".to_string()
+                } else {
+                    crate::css::initial::value_of(&el_style, prop).unwrap_or_default()
+                };
                 let camel = match prop {
                     "font-size" => "fontSize",
                     "font-weight" => "fontWeight",
