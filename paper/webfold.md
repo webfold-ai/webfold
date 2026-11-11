@@ -272,7 +272,7 @@ The corpus is the 54 HTML fixtures from
 Webfold was improved against these fixtures, including quotation and code-fence
 cases. This is a development/regression evaluation, not a held-out test.
 
-The [structured-h2h runner](https://github.com/Ptyktos/webfold-bench/blob/3022c2510fba743360c057e5feda717f5c755182/bench/structured-h2h/src/main.rs)
+The [structured-h2h runner](https://github.com/webfold-ai/webfold-bench/blob/3022c2510fba743360c057e5feda717f5c755182/bench/structured-h2h/src/main.rs)
 invokes Webfold `to_blocks` plus `render(None)` and Rust
 `html_extractor::extract`, with metadata disabled and the same fixture URL.
 It alternates tool order by fixture. Each arm uses two warmups, seven hot

@@ -19,6 +19,10 @@ pub(super) const GLOBALS: &[&str] = &[
     "Set",
     "Map",
     "Error",
+    "AggregateError",
+    "DOMException",
+    "DataView",
+    "EventTarget",
     "TypeError",
     "RangeError",
     "SyntaxError",
@@ -597,6 +601,7 @@ impl Interp<'_> {
         let k = o.kind.borrow();
         match (&*k, name) {
             (Kind::Error, "Error") => true,
+            (Kind::Error, "DOMException") => a.own("%domexc").is_some(),
             (Kind::Error, n) => a
                 .own("name")
                 .is_some_and(|v| matches!(&v, V::Str(s) if &**s == n)),
@@ -705,13 +710,7 @@ impl Interp<'_> {
                 }
                 Ok(V::Obj(Obj::new(Kind::Map(items))))
             }
-            "Error" | "TypeError" | "RangeError" | "SyntaxError" => {
-                let msg = match args.first() {
-                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
-                    _ => String::new(),
-                };
-                Ok(self.make_error(name, &msg))
-            }
+            "Error" | "TypeError" | "RangeError" | "SyntaxError" | "AggregateError" => self.error_construct(name, &args),
             "Array" => match args.as_slice() {
                 [V::Num(n)] => Ok(V::array(vec![V::Undef; self.array_len(*n)?])),
                 _ => Ok(V::array(args)),
@@ -741,10 +740,15 @@ impl Interp<'_> {
             "Date" => self.construct_date(&args),
             n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
             "ArrayBuffer" => {
-                let n = self.to_num(&arg(&args, 0))?;
-                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n))]);
+                let n = self.to_num(&arg(&args, 0))?.max(0.0);
+                // the bytes a DataView reads and writes (zeroed); a buffer too big to hold is size-only
+                let bytes = if n <= (1u32 << 22) as f64 { V::array(vec![V::Num(0.0); n as usize]) } else { V::Undef };
+                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n)), ("%abytes", bytes)]);
                 Ok(b)
             }
+            "DataView" => self.construct_dataview(&args),
+            "EventTarget" => Ok(self.construct_event_target()),
+            "DOMException" => self.construct_dom_exception(&args),
             "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
             "DOMRect" | "DOMRectReadOnly" => self.construct_dom_rect(&args),
             "DOMPoint" | "DOMPointReadOnly" => self.construct_dom_point(&args),
@@ -858,7 +862,7 @@ impl Interp<'_> {
             {
                 self.construct(&V::host(Host::Global(GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Array"))), args)
             }
-            "Error" | "TypeError" | "RangeError" | "SyntaxError" => self.construct(
+            "Error" | "TypeError" | "RangeError" | "SyntaxError" | "AggregateError" => self.construct(
                 &V::host(Host::Global(
                     GLOBALS
                         .iter()
@@ -873,7 +877,12 @@ impl Interp<'_> {
                     let p = self.to_str(&arg(&args, 1))?;
                     Ok(self.pseudo_element_style(i, &p))
                 }
-                Some(i) => Ok(V::host(Host::Style(i))),
+                Some(i) => {
+                    // the computed style: the same host object as `el.style`, marked so it reads computed values
+                    let s = V::host(Host::Style(i));
+                    s.set_own("%computed", V::Bool(true));
+                    Ok(s)
+                }
                 None => self.type_error("getComputedStyle needs an element"),
             },
             "encodeURIComponent" | "encodeURI" | "decodeURIComponent" | "decodeURI" | "escape" | "unescape" | "btoa" | "atob"
@@ -929,6 +938,11 @@ impl Interp<'_> {
                     && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Set(_) | Kind::Map(_))
                 {
                     return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
+                }
+                if key == "description" {
+                    if let Kind::Symbol(_, d) = &*o.kind.borrow() {
+                        return Ok(V::str(d));
+                    }
                 }
                 if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
                     let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
@@ -1024,6 +1038,9 @@ impl Interp<'_> {
                         obj.clone(),
                         Rc::from("%gen_next"),
                     ))));
+                }
+                if obj.own("%gen_items").is_some() && key == "return" {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("return")))));
                 }
                 if obj.own("%domdoc").is_some() && matches!(key, "getElementById" | "querySelector" | "querySelectorAll" | "getElementsByTagName" | "getElementsByClassName") {
                     return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))));
@@ -1128,7 +1145,16 @@ impl Interp<'_> {
 
     // ─────────────────────────────── method dispatch ───────────────────────────────
 
+    /// An array iterator over `items`: a materialized sequence that `next()` and spread walk.
+    pub(super) fn items_iterator(items: Vec<V>) -> V {
+        V::object(vec![("%gen_items", V::array(items)), ("%gen_pos", V::Num(0.0)), ("%tag", V::str("Array Iterator"))])
+    }
+
     pub(super) fn builtin_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if name == super::objects::SYM_ITERATOR && this.is_array() {
+            let items = this.array_items().unwrap_or_default();
+            return Ok(Some(Self::items_iterator(items)));
+        }
         if name == "%iter" {
             let items = match this {
                 V::Str(s) => s.chars().map(|c| V::str(&c.to_string())).collect(),
@@ -1309,6 +1335,8 @@ impl Interp<'_> {
                         Ok(Some(V::Undef))
                     }
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
+                    K::Plain if this.own("%dv").is_some() => self.dataview_method(this, name, args),
+                    K::Plain if this.own("%et").is_some() => self.event_target_method(this, name, args),
                     K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {
                         let s = this.own("%abort_timer").unwrap_or(V::Undef);
@@ -1341,6 +1369,13 @@ impl Interp<'_> {
                         self.poller_method(this, &format!("%poller_{name}"))
                     }
                     K::Plain if name.starts_with("%poller_") => self.poller_method(this, name),
+                    K::Plain if name == "return" && this.own("%gen_items").is_some() => {
+                        // the body has already run to completion (generators are materialized), so `return(v)`
+                        // only ends the sequence: the rest of the items are skipped
+                        let len = this.own("%gen_items").and_then(|i| i.array_items()).map_or(0, |i| i.len());
+                        this.set_own("%gen_pos", V::Num(len as f64));
+                        Ok(Some(V::object(vec![("value", arg(args, 0)), ("done", V::Bool(true))])))
+                    }
                     K::Plain if name == "%gen_next" => {
                         let items = this
                             .own("%gen_items")

@@ -2116,7 +2116,7 @@ pub(crate) fn clone_fragment_element(
 ) -> usize {
     let source = &src.elements[src_idx];
     let new_idx = dst.create_element(&source.tag_name);
-    for (key, value) in &source.attributes {
+    for (key, value) in source.attrs() {
         dst.elements[new_idx].set_attr(key, value);
     }
     dst.elements[new_idx].parse_class_attr();

@@ -569,7 +569,7 @@ pub(in crate::cdp) async fn click_default_action(
             write_doc(session, id, |doc| {
                 if let Some(e) = doc.elements.get_mut(i) {
                     if e.attr("checked").is_some() {
-                        e.attributes.remove(&"checked".to_string());
+                        e.remove_attr("checked");
                     } else {
                         e.set_attr("checked", "");
                     }
@@ -593,7 +593,7 @@ pub(in crate::cdp) async fn click_default_action(
                                 && owner_form(doc, r) == form
                             {
                                 if let Some(e) = doc.elements.get_mut(r) {
-                                    e.attributes.remove(&"checked".to_string());
+                                    e.remove_attr("checked");
                                 }
                             }
                         }
@@ -615,7 +615,7 @@ pub(in crate::cdp) async fn click_default_action(
             write_doc(session, id, |doc| {
                 if let Some(e) = doc.elements.get_mut(d) {
                     if e.attr("open").is_some() {
-                        e.attributes.remove(&"open".to_string());
+                        e.remove_attr("open");
                     } else {
                         e.set_attr("open", "");
                     }
@@ -664,12 +664,12 @@ pub(in crate::cdp) async fn select_option(
             if let Some(e) = doc.elements.get_mut(o) {
                 if o == option {
                     if multiple && e.attr("selected").is_some() {
-                        e.attributes.remove(&"selected".to_string());
+                        e.remove_attr("selected");
                     } else {
                         e.set_attr("selected", "");
                     }
                 } else if !multiple {
-                    e.attributes.remove(&"selected".to_string());
+                    e.remove_attr("selected");
                 }
             }
         }

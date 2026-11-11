@@ -257,7 +257,13 @@ impl Interp<'_> {
 
     fn json_ser(&mut self, holder: &V, key: &str, mut value: V, ctx: &mut Ctx, indent: &str) -> R<Option<String>> {
         if matches!(value, V::Obj(_)) {
-            let to_json = if value.is_array() { V::Undef } else { self.find_data(&value, "toJSON").unwrap_or(V::Undef) };
+            if value.own("%date").is_some() {
+                // a Date serializes through its own toJSON (its ISO string), which is not a data property
+                if let Some(s) = self.date_method(&value, "toJSON", &[])? {
+                    value = s;
+                }
+            }
+            let to_json = if value.is_array() || value.own("%date").is_some() { V::Undef } else { self.find_data(&value, "toJSON").unwrap_or(V::Undef) };
             if to_json.is_function() {
                 value = self.call(&to_json, value.clone(), vec![V::str(key)])?;
             }

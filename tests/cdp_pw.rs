@@ -1471,3 +1471,147 @@ async fn standard_pseudo_functions_in_a_playwright_css_selector_are_run() {
     assert_eq!(query_count(&mut c, with("body", "has", ".row")).await, json!(1));
     assert_eq!(query_count(&mut c, with("body", "has", ".none")).await, json!(0));
 }
+
+/// Evaluates each expression in the page's own engine and compares its by-value result with the answer Chrome gives.
+async fn expect_chrome_answers(c: &mut Cdp, cases: &[(&str, Value)]) {
+    let mut failures = Vec::new();
+    for (expr, want) in cases {
+        let r = c
+            .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+            .await
+            .expect("evaluate");
+        let got = r["result"]["value"].clone();
+        if got != *want {
+            failures.push(format!("{expr}\n  want {want}\n  got  {got} {}", r["exceptionDetails"]["exception"]["description"]));
+        }
+    }
+    assert!(failures.is_empty(), "differs from Chrome:\n{}", failures.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn string_number_symbol_and_error_builtins_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("'x'.concat(1,2)", json!("x12")),
+            ("'abc'.startsWith('b',1)", json!(true)),
+            ("'abc'.startsWith('a',-5)", json!(true)),
+            ("Number.isSafeInteger(2**53)", json!(false)),
+            ("Number.isSafeInteger(2**53-1)", json!(true)),
+            ("Number.MAX_SAFE_INTEGER", json!(9007199254740991_i64)),
+            ("Symbol('desc').description", json!("desc")),
+            (
+                "(()=>{const o={};const s=Symbol('k');o[s]=1;return [Object.keys(o).length,Object.getOwnPropertySymbols(o).length,o[s]].join()})()",
+                json!("0,1,1"),
+            ),
+            ("(()=>{const e=new Error('outer',{cause:'inner'});return e.cause})()", json!("inner")),
+            ("JSON.stringify(new Date(0))", json!("\"1970-01-01T00:00:00.000Z\"")),
+            ("JSON.stringify({d:new Date(Date.UTC(2010,5,15))})", json!("{\"d\":\"2010-06-15T00:00:00.000Z\"}")),
+            (
+                "(()=>{const e=new AggregateError([1,2],'m');return [e.name,e.message,e.errors.length].join()})()",
+                json!("AggregateError,m,2"),
+            ),
+            (
+                "Promise.any([Promise.reject(1),Promise.reject(2)]).catch(e=>[e.name,e.errors.join()].join())",
+                json!("AggregateError,1,2"),
+            ),
+            ("(()=>{const it=[1,2,3][Symbol.iterator]();it.next();return [...it].join()})()", json!("2,3")),
+            ("(()=>{const it=[1,2,3].values();it.next();return [...it].join()})()", json!("2,3")),
+            (
+                "(()=>{const gen=(function*(){try{yield 1;yield 2}finally{}})();const a=gen.next().value;const b=gen.return(9);return [a,b.value,b.done].join()})()",
+                json!("1,9,true"),
+            ),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dataview_eventtarget_and_domexception_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setUint16(0,0x1234);return [dv.getUint8(0),dv.getUint8(1)].join()})()", json!("18,52")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setUint16(0,0x1234,true);return [dv.getUint8(0),dv.getUint8(1)].join()})()", json!("52,18")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(8));dv.setFloat64(0,Math.PI);return dv.getFloat64(0)})()", json!(std::f64::consts::PI)),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setInt32(0,-1);return [dv.getUint32(0),dv.getInt32(0)].join()})()", json!("4294967295,-1")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(2));try{dv.getUint32(0)}catch(e){return e.name}})()", json!("RangeError")),
+            (
+                "(()=>{const ev=new EventTarget();const log=[];ev.addEventListener('go',e=>log.push(e.type),{once:true});ev.dispatchEvent(new Event('go'));ev.dispatchEvent(new Event('go'));return log.join()})()",
+                json!("go"),
+            ),
+            (
+                "(async()=>{const ev=new EventTarget();const p=new Promise(r=>ev.addEventListener('go',e=>r(e.type),{once:true}));ev.dispatchEvent(new Event('go'));return await p})()",
+                json!("go"),
+            ),
+            (
+                "(()=>{const e=new DOMException('boom','AbortError');return [e.name,e.message,e instanceof DOMException,e instanceof Error].join()})()",
+                json!("AbortError,boom,true,true"),
+            ),
+            (
+                "(async()=>{const c=new AbortController();const p=new Promise((_,rej)=>c.signal.addEventListener('abort',()=>rej(new DOMException('a','AbortError'))));c.abort();try{await p}catch(e){return e.name}})()",
+                json!("AbortError"),
+            ),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn let_loops_destructuring_assignment_and_private_in_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const fs=[];for(let i=0;i<3;i++)fs.push(()=>i);return fs.map(f=>f()).join()})()", json!("0,1,2")),
+            ("(()=>{let a=1,b=2;[a,b]=[b,a];return a*10+b})()", json!(21)),
+            ("(()=>{let a=1,b=2;({a,b}={a:b,b:a});return a*10+b})()", json!(21)),
+            ("(()=>{let x,y;({p:x,q:y=5}={p:1});return [x,y].join()})()", json!("1,5")),
+            ("(()=>{let a,r;[a,...r]=[1,2,3];return [a,r.join()].join('|')})()", json!("1|2,3")),
+            ("(()=>{let a,b;[a=7,,b]=[undefined,0,9];return [a,b].join()})()", json!("7,9")),
+            ("(()=>{class A{#p=1;static has(o){return #p in o}};return [A.has(new A()),A.has({})]})()", json!([true, false])),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn class_list_dataset_style_form_data_and_xml_parsing_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const d=document.createElement('div');d.classList.add('a','b');d.classList.remove('a');d.classList.toggle('c');d.classList.toggle('b');return d.className})()", json!("c")),
+            ("(()=>{const d=document.createElement('div');d.classList.add('old');d.classList.replace('old','new');return [d.classList.contains('new'),d.classList.contains('old'),d.classList.length].join()})()", json!("true,false,1")),
+            ("(()=>{const d=document.createElement('div');d.dataset.userId='7';d.dataset.x='';return [d.getAttribute('data-user-id'),Object.keys(d.dataset).join()].join('|')})()", json!("7|userId,x")),
+            ("(()=>{const d=document.createElement('div');d.style.color='red';return [d.style.color,d.getAttribute('style'),d.style.cssText].join('|')})()", json!("red|color: red;|color: red;")),
+            ("(()=>{const d=document.createElement('div');d.style.setProperty('margin-top','4px');d.style.removeProperty('margin-top');return d.style.length})()", json!(0)),
+            ("(()=>{const i=document.createElement('input');i.setAttribute('value','abc');return i.defaultValue})()", json!("abc")),
+            ("(()=>{const f=document.createElement('form');f.innerHTML='<input name=a value=1><input name=b value=2>';return [...new FormData(f)].map(e=>e.join('=')).join('&')})()", json!("a=1&b=2")),
+            ("(()=>{const d=document.createElement('div');const mo=new MutationObserver(()=>{});mo.observe(d,{attributes:true});d.id='q';const n=mo.takeRecords().length;mo.disconnect();return n})()", json!(1)),
+            ("(()=>{const d=new DOMParser().parseFromString('<x-a y=\"1\"/>','text/xml');return d.documentElement.getAttribute('y')})()", json!("1")),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn await_runs_the_jobs_queued_before_it_and_adopts_thenables() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(async()=>{const log=[];Promise.resolve().then(()=>log.push('micro'));log.push('sync');await null;log.push('after-await');return log.join()})()", json!("sync,micro,after-await")),
+            ("(async()=>{const l=[];queueMicrotask(()=>l.push('q'));await null;l.push('a');return l.join()})()", json!("q,a")),
+            ("(async()=>{const thenable={then(res){res(9)}};return await thenable})()", json!(9)),
+            ("new Promise(r=>r({then(res){res(5)}})).then(v=>v)", json!(5)),
+            ("(async()=>{const d=document.createElement('div');const recs=[];const mo=new MutationObserver(r=>recs.push(...r.map(x=>x.type)));mo.observe(d,{childList:true,attributes:true});d.setAttribute('a','1');d.appendChild(document.createElement('i'));await null;mo.disconnect();return recs.join()})()", json!("attributes,childList")),
+            ("(async()=>{async function* g(){try{yield 1;yield 2}finally{}};const it=g();const a=await it.next();const b=await it.return(7);return [a.value,b.value,b.done].join()})()", json!("1,7,true")),
+            ("(()=>{function* g(){yield 1};return Object.prototype.toString.call(g())})()", json!("[object Generator]")),
+            ("(async()=>{const iter=(async function*(){yield 'x'})();return [typeof iter.next, Object.prototype.toString.call(iter)].join()})()", json!("function,[object AsyncGenerator]")),
+        ],
+    )
+    .await;
+}

@@ -533,8 +533,8 @@ That is the harmonization. The rest is the wiring.
   — the canonical index design.
 - [`p5 the benchmark that it works`](https://app.operately.com/tasks/p5-the-benchmark-that-it-GGtFXHltIOp0ovhjIdAEoI)
   — the DoD gate.
-- [`telos`](https://github.com/Ptyktos/telos) — governance + signed events.
-- [`memoryfold`](https://github.com/Ptyktos/memoryfold) — episodic memory + screen + audit.
+- [`telos`](https://github.com/webfold-ai/telos) — governance + signed events.
+- [`memoryfold`](https://github.com/webfold-ai/memoryfold) — episodic memory + screen + audit.
 - [`sangdb`](https://github.com/Ptyktos/sangdb) — 5-face store.
 - [`AT-SPI2-cua`](https://github.com/Ptyktos/AT-SPI2-cua) — desktop capture.
 

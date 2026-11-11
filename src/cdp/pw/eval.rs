@@ -197,6 +197,27 @@ impl<'a> Interp<'a> {
         v
     }
 
+    /// `new Error(message, { cause })`, and `new AggregateError(errors, message, { cause })`.
+    pub(super) fn error_construct(&mut self, name: &str, args: &[V]) -> R {
+        let (msg_at, opts_at) = if name == "AggregateError" { (1, 2) } else { (0, 1) };
+        let msg = match args.get(msg_at) {
+            Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+            _ => String::new(),
+        };
+        let e = self.make_error(name, &msg);
+        if let Some(cause) = args.get(opts_at).and_then(|o| o.own("cause")) {
+            e.set_own("cause", cause);
+        }
+        if name == "AggregateError" {
+            let errors = match args.first() {
+                Some(v) if !v.is_nullish() => self.iterate(v)?,
+                _ => vec![],
+            };
+            e.set_own("errors", V::array(errors));
+        }
+        Ok(e)
+    }
+
     pub(super) fn type_error<T>(&self, msg: &str) -> R<T> {
         throw(self, "TypeError", msg)
     }
@@ -414,7 +435,7 @@ impl<'a> Interp<'a> {
                 body,
             } => {
                 let labels = std::mem::take(&mut self.pending_labels);
-                let inner = Scope::new(Some(scope.clone()));
+                let mut inner = Scope::new(Some(scope.clone()));
                 if let Some(i) = init {
                     self.exec(i, &inner)?;
                 }
@@ -428,6 +449,16 @@ impl<'a> Interp<'a> {
                         Step::Next => {}
                         Step::Break => break,
                         Step::Fail(e) => return Err(e),
+                    }
+                    // `for (let ...)`: each iteration has its own copy of the loop's bindings (CreatePerIterationEnvironment),
+                    // so a closure made in the body keeps the value of its own iteration
+                    let bindings = inner.snapshot();
+                    if !bindings.is_empty() {
+                        let next = Scope::new(Some(scope.clone()));
+                        for (k, v) in bindings {
+                            next.declare(&k, v);
+                        }
+                        inner = next;
                     }
                     if let Some(u) = update {
                         self.eval(u, &inner)?;
@@ -741,9 +772,11 @@ impl<'a> Interp<'a> {
             };
             let items = self.yield_stack.pop().unwrap_or_default();
             ran?;
+            let kind = if def.is_async { "AsyncGenerator" } else { "Generator" };
             return Ok(V::object(vec![
                 ("%gen_items", V::array(items)),
                 ("%gen_pos", V::Num(0.0)),
+                ("%tag", V::str(kind)),
             ]));
         }
         match &def.body {
@@ -851,7 +884,11 @@ impl<'a> Interp<'a> {
                 Ok(V::Num(if *prefix { new } else { n }))
             }
             Expr::Binary(op, l, r) => {
-                let a = self.eval(l, scope)?;
+                // `#field in obj`: a private name is a key, not a variable
+                let a = match &**l {
+                    Expr::Ident(n) if *op == "in" && n.starts_with('#') => V::str(n),
+                    _ => self.eval(l, scope)?,
+                };
                 let b = self.eval(r, scope)?;
                 self.binary(op, &a, &b)
             }
@@ -1444,8 +1481,18 @@ impl<'a> Interp<'a> {
                     It::Pairs(p) => Ok(p.into_iter().map(|(k, x)| V::array(vec![k, x])).collect()),
                     It::Host(h) => self.host_iterate(&h),
                     It::No => {
-                        if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
+                        // a FormData iterates its [name, value] entries
+                        if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
                             return Ok(items);
+                        }
+                        if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
+                            // the rest of a materialized iterator: what `next()` has not handed out yet
+                            let pos = match v.own("%gen_pos") {
+                                Some(V::Num(n)) => (n as usize).min(items.len()),
+                                _ => 0,
+                            };
+                            v.set_own("%gen_pos", V::Num(items.len() as f64));
+                            return Ok(items.into_iter().skip(pos).collect());
                         }
                         self.iterate_protocol(v)
                     }

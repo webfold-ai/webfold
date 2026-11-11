@@ -109,6 +109,6 @@ src/au_l0/asic.rs
 src/lib.rs (added `pub mod au_l0;` gated `#[cfg(feature = "native")]`)
 ```
 
-Branch: `yokoszn/au-l0-open-data-core` (the worktree-isolated branch named per the brief). Per `rules AGENTS.md §6` ("PR against Ptyktos/webfold main ONLY after the gates you can run are green"), **no PR has been opened**; the gates I can run are the static unit tests, and they cannot run on this disk floor. Operator decision: open the PR after `cargo test` confirms on a fuller-disk box.
+Branch: `yokoszn/au-l0-open-data-core` (the worktree-isolated branch named per the brief). Per `rules AGENTS.md §6` ("PR against webfold-ai/webfold main ONLY after the gates you can run are green"), **no PR has been opened**; the gates I can run are the static unit tests, and they cannot run on this disk floor. Operator decision: open the PR after `cargo test` confirms on a fuller-disk box.
 
 End of report.

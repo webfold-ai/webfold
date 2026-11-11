@@ -81,7 +81,7 @@ impl Interp<'_> {
                     }
                     None => self.snapshot(el, subtree),
                 };
-                let t = ObsTarget { el, child_list: flag("childList"), attributes, char_data, subtree, filter, old_value: flag("attributeOldValue"), cd_old: flag("characterDataOldValue"), text, snap };
+                let t = ObsTarget { el, child_list: flag("childList"), attributes, char_data, subtree, filter, old_value: flag("attributeOldValue"), cd_old: flag("characterDataOldValue"), text, snap, consumed: 0 };
                 if let Some(o) = self.w().observers.iter_mut().find(|o| o.id == id) {
                     o.targets.retain(|x| x.el != el);
                     o.targets.push(t);
@@ -92,7 +92,21 @@ impl Interp<'_> {
                 self.w().observers.retain(|o| o.id != id);
                 V::Undef
             }
-            "takeRecords" => V::array(vec![]),
+            "takeRecords" => {
+                // the records this observer has not yet been given, without running its callback
+                let Some(oi) = self.w().observers.iter().position(|o| o.id == id) else { return Ok(Some(V::array(vec![]))) };
+                let log = std::mem::take(&mut self.w().mut_log);
+                let mut records: Vec<V> = Vec::new();
+                let tcount = self.w().observers[oi].targets.len();
+                for ti in 0..tcount {
+                    let start = self.w().observers[oi].targets[ti].consumed.min(log.len());
+                    let got = self.target_records(oi, ti, &log[start..]);
+                    records.extend(got);
+                    self.w().observers[oi].targets[ti].consumed = log.len();
+                }
+                self.w().mut_log = log;
+                V::array(records)
+            }
             _ => return Ok(None),
         }))
     }
@@ -110,115 +124,18 @@ impl Interp<'_> {
             let mut records: Vec<V> = Vec::new();
             let tcount = self.w().observers[oi].targets.len();
             for ti in 0..tcount {
-                let (el, subtree, child_list, attributes, char_data, filter, old_value, cd_old, text) = {
-                    let t = &self.w().observers[oi].targets[ti];
-                    (t.el, t.subtree, t.child_list, t.attributes, t.char_data, t.filter.clone(), t.old_value, t.cd_old, t.text)
-                };
-                let new = match text {
-                    Some(t) => {
-                        let mut s = Snap::default();
-                        if let Some(v) = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten() {
-                            s.texts.insert(t, v);
-                        }
-                        s
-                    }
-                    None => self.snapshot(el, subtree),
-                };
-                let old = std::mem::take(&mut self.w().observers[oi].targets[ti].snap);
-                let in_el = |k: usize| text.is_none() && (k == el || (subtree && (new.elems.contains_key(&k) || old.elems.contains_key(&k))));
-                let (mut attr_done, mut kid_done) = (Vec::new(), Vec::new());
-                for e in &log {
-                    match e {
-                        Logged::Attr(k, name, ov) if attributes && in_el(*k) && filter.as_ref().is_none_or(|f| f.contains(name)) => {
-                            let r = Self::mutation_record("attributes", V::host(Host::Element(*k)), vec![], vec![]);
-                            r.set_own("attributeName", V::str(name));
-                            if old_value {
-                                r.set_own("oldValue", ov.as_ref().map_or(V::Null, |s| V::str(s)));
-                            }
-                            records.push(r);
-                            attr_done.push(*k);
-                        }
-                        Logged::Child(p, add, rem) if child_list && in_el(*p) => {
-                            let r = Self::mutation_record(
-                                "childList",
-                                V::host(Host::Element(*p)),
-                                add.iter().map(Self::node_ref).collect(),
-                                rem.iter().map(Self::node_ref).collect(),
-                            );
-                            records.push(r);
-                            kid_done.push(*p);
-                        }
-                        _ => {}
-                    }
-                }
-                let mut keys: Vec<usize> = new.elems.keys().copied().collect();
-                keys.sort_unstable();
-                for k in keys {
-                    let (nattrs, nkids) = &new.elems[&k];
-                    let Some((oattrs, okids)) = old.elems.get(&k) else { continue };
-                    if attributes && !attr_done.contains(&k) {
-                        let mut names: Vec<&String> = nattrs.iter().map(|(a, _)| a).chain(oattrs.iter().map(|(a, _)| a)).collect();
-                        names.sort();
-                        names.dedup();
-                        for a in names {
-                            if filter.as_ref().is_some_and(|f| !f.contains(a)) {
-                                continue;
-                            }
-                            let ov = oattrs.iter().find(|(x, _)| x == a).map(|(_, v)| v.clone());
-                            let nv = nattrs.iter().find(|(x, _)| x == a).map(|(_, v)| v.clone());
-                            if ov != nv {
-                                let r = Self::mutation_record("attributes", V::host(Host::Element(k)), vec![], vec![]);
-                                r.set_own("attributeName", V::str(a));
-                                if old_value {
-                                    r.set_own("oldValue", ov.map_or(V::Null, |s| V::str(&s)));
-                                }
-                                records.push(r);
-                            }
-                        }
-                    }
-                    if child_list && !kid_done.contains(&k) && okids != nkids {
-                        let added: Vec<V> = nkids.iter().filter(|c| !okids.contains(c)).map(Self::node_ref).collect();
-                        let removed: Vec<V> = okids.iter().filter(|c| !nkids.contains(c)).map(Self::node_ref).collect();
-                        if !added.is_empty() || !removed.is_empty() {
-                            records.push(Self::mutation_record("childList", V::host(Host::Element(k)), added, removed));
-                        }
-                    }
-                }
-                if char_data {
-                    let in_scope = |t: usize| new.texts.contains_key(&t) || old.texts.contains_key(&t);
-                    let mut logged: Vec<usize> = Vec::new();
-                    for (t, ov) in log.iter().filter_map(|e| if let Logged::Char(t, ov) = e { Some((t, ov)) } else { None }) {
-                        if in_scope(*t) {
-                            let r = Self::mutation_record("characterData", V::host(Host::TextNode(*t)), vec![], vec![]);
-                            if cd_old {
-                                r.set_own("oldValue", V::str(ov));
-                            }
-                            records.push(r);
-                            logged.push(*t);
-                        }
-                    }
-                    let mut tk: Vec<usize> = new.texts.keys().copied().collect();
-                    tk.sort_unstable();
-                    for t in tk {
-                        if logged.contains(&t) {
-                            continue;
-                        }
-                        if let Some(ov) = old.texts.get(&t) {
-                            if *ov != new.texts[&t] {
-                                let r = Self::mutation_record("characterData", V::host(Host::TextNode(t)), vec![], vec![]);
-                                if cd_old {
-                                    r.set_own("oldValue", V::str(ov));
-                                }
-                                records.push(r);
-                            }
-                        }
-                    }
-                }
-                self.w().observers[oi].targets[ti].snap = new;
+                let start = self.w().observers[oi].targets[ti].consumed.min(log.len());
+                let got = self.target_records(oi, ti, &log[start..]);
+                records.extend(got);
             }
             if !records.is_empty() {
                 let o = &self.w().observers[oi];
                 deliveries.push((o.cb.clone(), o.handle.clone(), records));
+            }
+        }
+        for o in self.w().observers.iter_mut() {
+            for t in o.targets.iter_mut() {
+                t.consumed = 0;
             }
         }
         let any = !deliveries.is_empty();
@@ -228,6 +145,117 @@ impl Interp<'_> {
             }
         }
         Ok(any)
+    }
+
+    /// The records for one observed target, against `log` (the mutations it has not yet seen); updates the target's snapshot.
+    fn target_records(&mut self, oi: usize, ti: usize, log: &[Logged]) -> Vec<V> {
+        let mut records: Vec<V> = Vec::new();
+        let (el, subtree, child_list, attributes, char_data, filter, old_value, cd_old, text) = {
+            let t = &self.w().observers[oi].targets[ti];
+            (t.el, t.subtree, t.child_list, t.attributes, t.char_data, t.filter.clone(), t.old_value, t.cd_old, t.text)
+        };
+        let new = match text {
+            Some(t) => {
+                let mut s = Snap::default();
+                if let Some(v) = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten() {
+                    s.texts.insert(t, v);
+                }
+                s
+            }
+            None => self.snapshot(el, subtree),
+        };
+        let old = std::mem::take(&mut self.w().observers[oi].targets[ti].snap);
+        let in_el = |k: usize| text.is_none() && (k == el || (subtree && (new.elems.contains_key(&k) || old.elems.contains_key(&k))));
+        let (mut attr_done, mut kid_done) = (Vec::new(), Vec::new());
+        for e in log {
+            match e {
+                Logged::Attr(k, name, ov) if attributes && in_el(*k) && filter.as_ref().is_none_or(|f| f.contains(name)) => {
+                    let r = Self::mutation_record("attributes", V::host(Host::Element(*k)), vec![], vec![]);
+                    r.set_own("attributeName", V::str(name));
+                    if old_value {
+                        r.set_own("oldValue", ov.as_ref().map_or(V::Null, |s| V::str(s)));
+                    }
+                    records.push(r);
+                    attr_done.push(*k);
+                }
+                Logged::Child(p, add, rem) if child_list && in_el(*p) => {
+                    let r = Self::mutation_record(
+                        "childList",
+                        V::host(Host::Element(*p)),
+                        add.iter().map(Self::node_ref).collect(),
+                        rem.iter().map(Self::node_ref).collect(),
+                    );
+                    records.push(r);
+                    kid_done.push(*p);
+                }
+                _ => {}
+            }
+        }
+        let mut keys: Vec<usize> = new.elems.keys().copied().collect();
+        keys.sort_unstable();
+        for k in keys {
+            let (nattrs, nkids) = &new.elems[&k];
+            let Some((oattrs, okids)) = old.elems.get(&k) else { continue };
+            if attributes && !attr_done.contains(&k) {
+                let mut names: Vec<&String> = nattrs.iter().map(|(a, _)| a).chain(oattrs.iter().map(|(a, _)| a)).collect();
+                names.sort();
+                names.dedup();
+                for a in names {
+                    if filter.as_ref().is_some_and(|f| !f.contains(a)) {
+                        continue;
+                    }
+                    let ov = oattrs.iter().find(|(x, _)| x == a).map(|(_, v)| v.clone());
+                    let nv = nattrs.iter().find(|(x, _)| x == a).map(|(_, v)| v.clone());
+                    if ov != nv {
+                        let r = Self::mutation_record("attributes", V::host(Host::Element(k)), vec![], vec![]);
+                        r.set_own("attributeName", V::str(a));
+                        if old_value {
+                            r.set_own("oldValue", ov.map_or(V::Null, |s| V::str(&s)));
+                        }
+                        records.push(r);
+                    }
+                }
+            }
+            if child_list && !kid_done.contains(&k) && okids != nkids {
+                let added: Vec<V> = nkids.iter().filter(|c| !okids.contains(c)).map(Self::node_ref).collect();
+                let removed: Vec<V> = okids.iter().filter(|c| !nkids.contains(c)).map(Self::node_ref).collect();
+                if !added.is_empty() || !removed.is_empty() {
+                    records.push(Self::mutation_record("childList", V::host(Host::Element(k)), added, removed));
+                }
+            }
+        }
+        if char_data {
+            let in_scope = |t: usize| new.texts.contains_key(&t) || old.texts.contains_key(&t);
+            let mut logged: Vec<usize> = Vec::new();
+            for (t, ov) in log.iter().filter_map(|e| if let Logged::Char(t, ov) = e { Some((t, ov)) } else { None }) {
+                if in_scope(*t) {
+                    let r = Self::mutation_record("characterData", V::host(Host::TextNode(*t)), vec![], vec![]);
+                    if cd_old {
+                        r.set_own("oldValue", V::str(ov));
+                    }
+                    records.push(r);
+                    logged.push(*t);
+                }
+            }
+            let mut tk: Vec<usize> = new.texts.keys().copied().collect();
+            tk.sort_unstable();
+            for t in tk {
+                if logged.contains(&t) {
+                    continue;
+                }
+                if let Some(ov) = old.texts.get(&t) {
+                    if *ov != new.texts[&t] {
+                        let r = Self::mutation_record("characterData", V::host(Host::TextNode(t)), vec![], vec![]);
+                        if cd_old {
+                            r.set_own("oldValue", V::str(ov));
+                        }
+                        records.push(r);
+                    }
+                }
+            }
+        }
+        self.w().observers[oi].targets[ti].snap = new;
+        records
     }
 
     fn mutation_record(ty: &str, target: V, added: Vec<V>, removed: Vec<V>) -> V {

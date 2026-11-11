@@ -3,7 +3,7 @@
 This document describes how `webfold fetch` and `webfold scrape` extract the
 body text of an EPUB, whether the EPUB arrives directly or behind an HTML
 viewer page. The substrate is `superdocuments::epub` (see
-`Ptyktos/superdocuments/src/epub.rs`); this document is the *client* half:
+`webfold-ai/superdocuments/src/epub.rs`); this document is the *client* half:
 when the walk kicks in, how it finds the EPUB, and what it falls through
 to when it can't.
 
@@ -208,9 +208,9 @@ from a publisher, and any `*.epub` file a search engine returns.
 
 ## See also
 
-- `Ptyktos/superdocuments/src/epub.rs` — the substrate module.
-- `Ptyktos/superdocuments/docs/EPUB.md` — the substrate's own doc.
-- `Ptyktos/webfold/docs/EXTRACTION-PIPELINE.md` — the HTML extract path
+- `webfold-ai/superdocuments/src/epub.rs` — the substrate module.
+- `webfold-ai/superdocuments/docs/EPUB.md` — the substrate's own doc.
+- `webfold-ai/webfold/docs/EXTRACTION-PIPELINE.md` — the HTML extract path
   the EPUB walk falls through to.
-- `Ptyktos/webfold/bench/dogfood/2026-10-07-voip-regulatory/dogfood-webfold.md`
+- `webfold-ai/webfold/bench/dogfood/2026-10-07-voip-regulatory/dogfood-webfold.md`
   — the originating dogfood record (Gap #1+#2).

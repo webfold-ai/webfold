@@ -786,7 +786,7 @@ pub(super) async fn dom_snapshot_capture(session: &mut Session, params: &Value) 
                 node_name.push(strings.at(&e.tag_name.to_ascii_uppercase()) as i64);
                 node_value.push(-1);
                 let mut attrs = Vec::new();
-                for (k, val) in e.attributes.iter() {
+                for (k, val) in e.attrs() {
                     attrs.push(strings.at(k));
                     attrs.push(strings.at(val));
                 }

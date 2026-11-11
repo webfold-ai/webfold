@@ -154,6 +154,14 @@ impl Interp<'_> {
             }
             return out;
         }
+        if matches!(v.host_kind(), Some(Host::Dataset(_))) {
+            // `el.dataset`: one entry per data-* attribute, under its camelCase name
+            for k in self.own_keys(v, false) {
+                let val = self.get_member(v, &k).unwrap_or(V::Undef);
+                out.push((k, val));
+            }
+            return out;
+        }
         if let V::Obj(o) = v {
             if let Kind::Array(a) = &*o.kind.borrow() {
                 for (i, x) in a.iter().enumerate() {
@@ -347,8 +355,13 @@ impl Interp<'_> {
     /// The property key of a value used as `obj[value]`.
     pub(super) fn to_prop_key(&mut self, v: &V) -> R<String> {
         if let V::Obj(o) = v {
-            if let Kind::Symbol(id, _) = &*o.kind.borrow() {
-                return Ok(format!("@@{id}"));
+            let key = if let Kind::Symbol(id, _) = &*o.kind.borrow() { Some(format!("@@{id}")) } else { None };
+            if let Some(key) = key {
+                // remember the symbol by its key, so `getOwnPropertySymbols` can hand it back
+                if !self.w().symbols.iter().any(|(k, _)| *k == key) {
+                    self.w().symbols.push((key.clone(), v.clone()));
+                }
+                return Ok(key);
             }
         }
         self.to_str(v)
@@ -880,7 +893,14 @@ impl Interp<'_> {
                 out
             }
             "getOwnPropertyNames" => V::array(self.own_keys(&a0, true).into_iter().filter(|k| !is_symbol_key(k)).map(|k| V::str(&k)).collect()),
-            "getOwnPropertySymbols" => V::array(vec![]),
+            "getOwnPropertySymbols" => {
+                // symbol keys are internal to `own_keys`; read the object's own property table for them
+                let keys: Vec<String> = match &a0 {
+                    V::Obj(o) => o.props.borrow().iter().filter(|(k, _)| is_symbol_key(k)).map(|(k, _)| k.to_string()).collect(),
+                    _ => vec![],
+                };
+                V::array(keys.iter().map(|k| self.symbol_for_key(&k["@@".len()..])).collect())
+            }
             "keys" => V::array(self.enumerable_entries(&a0).into_iter().map(|(k, _)| V::str(&k)).collect()),
             "values" => V::array(self.enumerable_entries(&a0).into_iter().map(|(_, v)| v).collect()),
             "entries" => V::array(
@@ -954,7 +974,7 @@ impl Interp<'_> {
             let hk = if let Kind::Host(h) = &*o.kind.borrow() { Some(h.clone()) } else { None };
             match hk {
                 Some(Host::Dataset(i)) => {
-                    let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attributes.iter().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
+                    let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attrs().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
                     keys.extend(attrs.iter().filter_map(|a| super::host::dataset_key(a)));
                 }
                 Some(Host::Storage(local)) => {
@@ -1023,6 +1043,12 @@ impl Interp<'_> {
                 };
                 if tag == "Object" && (v.own("%date").is_some()) {
                     return "[object Date]".into();
+                }
+                // generators and array iterators carry their tag
+                if tag == "Object" {
+                    if let Some(V::Str(t)) = v.own("%tag") {
+                        return format!("[object {t}]");
+                    }
                 }
                 format!("[object {tag}]")
             }
