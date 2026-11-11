@@ -1596,3 +1596,22 @@ async fn class_list_dataset_style_form_data_and_xml_parsing_match_chrome() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn await_runs_the_jobs_queued_before_it_and_adopts_thenables() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(async()=>{const log=[];Promise.resolve().then(()=>log.push('micro'));log.push('sync');await null;log.push('after-await');return log.join()})()", json!("sync,micro,after-await")),
+            ("(async()=>{const l=[];queueMicrotask(()=>l.push('q'));await null;l.push('a');return l.join()})()", json!("q,a")),
+            ("(async()=>{const thenable={then(res){res(9)}};return await thenable})()", json!(9)),
+            ("new Promise(r=>r({then(res){res(5)}})).then(v=>v)", json!(5)),
+            ("(async()=>{const d=document.createElement('div');const recs=[];const mo=new MutationObserver(r=>recs.push(...r.map(x=>x.type)));mo.observe(d,{childList:true,attributes:true});d.setAttribute('a','1');d.appendChild(document.createElement('i'));await null;mo.disconnect();return recs.join()})()", json!("attributes,childList")),
+            ("(async()=>{async function* g(){try{yield 1;yield 2}finally{}};const it=g();const a=await it.next();const b=await it.return(7);return [a.value,b.value,b.done].join()})()", json!("1,7,true")),
+            ("(()=>{function* g(){yield 1};return Object.prototype.toString.call(g())})()", json!("[object Generator]")),
+            ("(async()=>{const iter=(async function*(){yield 'x'})();return [typeof iter.next, Object.prototype.toString.call(iter)].join()})()", json!("function,[object AsyncGenerator]")),
+        ],
+    )
+    .await;
+}

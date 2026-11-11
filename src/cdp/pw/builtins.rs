@@ -1147,7 +1147,7 @@ impl Interp<'_> {
 
     /// An array iterator over `items`: a materialized sequence that `next()` and spread walk.
     pub(super) fn items_iterator(items: Vec<V>) -> V {
-        V::object(vec![("%gen_items", V::array(items)), ("%gen_pos", V::Num(0.0))])
+        V::object(vec![("%gen_items", V::array(items)), ("%gen_pos", V::Num(0.0)), ("%tag", V::str("Array Iterator"))])
     }
 
     pub(super) fn builtin_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {

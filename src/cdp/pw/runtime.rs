@@ -100,6 +100,17 @@ impl Interp<'_> {
             }
             return;
         }
+        if let V::Obj(_) = &v {
+            if let Some(then) = self.find_data(&v, "then").filter(V::is_function) {
+                // NewPromiseResolveThenableJob: `then` is called in a job, with resolving functions for `p`
+                let mk = |mode: &str| {
+                    let holder = V::object(vec![("%pres", p.clone()), ("%mode", V::str(mode))]);
+                    V::Obj(Obj::new(Kind::Bound(holder, std::rc::Rc::from("settle"))))
+                };
+                self.w().jobs.push_back(Job::Call { f: then, this: v.clone(), args: vec![mk("resolve"), mk("reject")] });
+                return;
+            }
+        }
         self.settle_promise(p, v, false);
     }
 
@@ -305,43 +316,49 @@ impl Interp<'_> {
             if budget == 0 {
                 return throw(self, "Error", "microtask queue did not drain");
             }
-            match job {
-                Job::Call { f, this, args } => {
-                    if let Err(Ctl::Throw(e)) = self.call(&f, this, args) {
-                        self.report_uncaught(&e);
-                    }
+            self.run_job(job)?;
+        }
+        Ok(())
+    }
+
+    /// Run one queued job.
+    fn run_job(&mut self, job: Job) -> R<()> {
+        match job {
+            Job::Call { f, this, args } => {
+                if let Err(Ctl::Throw(e)) = self.call(&f, this, args) {
+                    self.report_uncaught(&e);
                 }
-                Job::React { handler, arg, child, rejected } => {
-                    if !handler.is_function() {
-                        if rejected {
-                            self.settle_promise(&child, arg, true);
-                        } else {
-                            self.resolve_promise(&child, arg);
-                        }
-                        continue;
-                    }
-                    match self.call(&handler, V::Undef, vec![arg]) {
-                        Ok(v) => self.resolve_promise(&child, v),
-                        Err(Ctl::Throw(e)) => self.settle_promise(&child, e, true),
-                        Err(other) => return Err(other),
-                    }
-                }
-                Job::Finally { f, arg, child, rejected } => {
-                    if f.is_function() {
-                        match self.call(&f, V::Undef, vec![]) {
-                            Ok(_) => {}
-                            Err(Ctl::Throw(e)) => {
-                                self.settle_promise(&child, e, true);
-                                continue;
-                            }
-                            Err(other) => return Err(other),
-                        }
-                    }
+            }
+            Job::React { handler, arg, child, rejected } => {
+                if !handler.is_function() {
                     if rejected {
                         self.settle_promise(&child, arg, true);
                     } else {
                         self.resolve_promise(&child, arg);
                     }
+                    return Ok(());
+                }
+                match self.call(&handler, V::Undef, vec![arg]) {
+                    Ok(v) => self.resolve_promise(&child, v),
+                    Err(Ctl::Throw(e)) => self.settle_promise(&child, e, true),
+                    Err(other) => return Err(other),
+                }
+            }
+            Job::Finally { f, arg, child, rejected } => {
+                if f.is_function() {
+                    match self.call(&f, V::Undef, vec![]) {
+                        Ok(_) => {}
+                        Err(Ctl::Throw(e)) => {
+                            self.settle_promise(&child, e, true);
+                            return Ok(());
+                        }
+                        Err(other) => return Err(other),
+                    }
+                }
+                if rejected {
+                    self.settle_promise(&child, arg, true);
+                } else {
+                    self.resolve_promise(&child, arg);
                 }
             }
         }
@@ -481,7 +498,27 @@ impl Interp<'_> {
     }
 
     /// `await v`.
+    /// The checkpoint an `await` makes before its continuation: the mutation observers' records, then the jobs that were
+    /// queued before this `await` (a continuation is queued after them, so the jobs they queue come later).
+    fn await_checkpoint(&mut self) -> R<()> {
+        self.scan_mutations()?;
+        for _ in 0..self.w().jobs.len() {
+            let Some(job) = self.w().jobs.pop_front() else { break };
+            self.run_job(job)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn await_value(&mut self, v: V) -> R {
+        self.await_checkpoint()?;
+        // a thenable is adopted through its `then`, as a promise would be
+        let v = if Self::promise_state(&v).is_none() && self.find_data(&v, "then").is_some_and(|t| t.is_function()) {
+            let p = self.new_promise();
+            self.resolve_promise(&p, v);
+            p
+        } else {
+            v
+        };
         let mut guard = 100_000usize;
         loop {
             match Self::promise_state(&v) {

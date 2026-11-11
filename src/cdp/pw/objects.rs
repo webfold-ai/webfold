@@ -1044,6 +1044,12 @@ impl Interp<'_> {
                 if tag == "Object" && (v.own("%date").is_some()) {
                     return "[object Date]".into();
                 }
+                // generators and array iterators carry their tag
+                if tag == "Object" {
+                    if let Some(V::Str(t)) = v.own("%tag") {
+                        return format!("[object {t}]");
+                    }
+                }
                 format!("[object {tag}]")
             }
         }

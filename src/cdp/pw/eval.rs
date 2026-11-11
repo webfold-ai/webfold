@@ -772,9 +772,11 @@ impl<'a> Interp<'a> {
             };
             let items = self.yield_stack.pop().unwrap_or_default();
             ran?;
+            let kind = if def.is_async { "AsyncGenerator" } else { "Generator" };
             return Ok(V::object(vec![
                 ("%gen_items", V::array(items)),
                 ("%gen_pos", V::Num(0.0)),
+                ("%tag", V::str(kind)),
             ]));
         }
         match &def.body {
