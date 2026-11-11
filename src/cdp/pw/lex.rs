@@ -31,6 +31,15 @@ const PUNCTS: &[&str] = &[
     "&", "|", "^", "!", "~", "?", ":", "=", ".",
 ];
 
+/// Whether a script has a BigInt literal (or one malformed, which is a SyntaxError). The lifter's values hold
+/// no BigInt, so such a script must not be handed to it.
+pub(super) fn has_bigint_literal(src: &str) -> bool {
+    match tokenize(src) {
+        Ok(toks) => toks.iter().any(|t| matches!(t.tok, Tok::BigInt(_))),
+        Err(e) => e.starts_with(SYNTAX_ERROR),
+    }
+}
+
 pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
     let chars: Vec<char> = src.chars().collect();
     let mut out: Vec<Token> = Vec::new();

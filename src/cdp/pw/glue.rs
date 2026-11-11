@@ -649,7 +649,9 @@ pub(in crate::cdp) async fn evaluate_native(
     match out.result {
         Err(Failure::Unsupported(m)) => {
             // WEBFOLD_NO_LIFT: report what the interpreter lacks instead of handing the script to the lifter
-            if std::env::var_os("WEBFOLD_NO_LIFT").is_some() {
+            // and a BigInt literal never reaches the lifter, whose integers cannot hold one
+            let bigint = params["expression"].as_str().is_some_and(super::lex::has_bigint_literal);
+            if std::env::var_os("WEBFOLD_NO_LIFT").is_some() || bigint {
                 return Some(failure(session, id, Failure::Thrown("Unsupported".into(), m), &url));
             }
             None

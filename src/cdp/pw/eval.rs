@@ -1248,6 +1248,10 @@ impl<'a> Interp<'a> {
             V::Num(n) => *n,
             V::BigInt(_) => return self.type_error("Cannot convert a BigInt value to a number"),
             V::Str(s) => to_number_str(s),
+            // ToNumber of a Symbol is a TypeError
+            V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => {
+                return self.type_error("Cannot convert a Symbol value to a number")
+            }
             V::Obj(_) => {
                 let p = self.to_primitive(v, "number")?;
                 if matches!(p, V::Obj(_)) {

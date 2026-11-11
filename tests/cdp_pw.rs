@@ -1615,3 +1615,46 @@ async fn await_runs_the_jobs_queued_before_it_and_adopts_thenables() {
     )
     .await;
 }
+
+// ───────────────────────────── BigInt results (phase 2d) ─────────────────────────────
+
+/// Object ids are per-run in both engines, so they are compared by presence only.
+fn without_object_ids(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o.iter_mut() {
+                if k == "objectId" {
+                    *x = json!("<id>");
+                } else {
+                    without_object_ids(x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(without_object_ids),
+        _ => {}
+    }
+}
+
+/// `tests/fixtures/bigint_cdp_chrome.json`: the requests and Chromium 1243's responses for `1n`, `[1n]`,
+/// `({a:1n})` and `BigInt(2)**64n`, each with `returnByValue` true and false. A bigint is a RemoteObject with
+/// `unserializableValue` and `description`; an object that holds a BigInt cannot be returned by value.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bigint_remote_objects_match_chromium() {
+    let captured: Value = serde_json::from_str(include_str!("fixtures/bigint_cdp_chrome.json")).expect("fixture json");
+    let (mut c, _fx) = page().await;
+    for entry in captured.as_array().expect("array of requests") {
+        let params = entry["request"]["params"].clone();
+        let want = &entry["response"];
+        let mut got = match c.page("Runtime.evaluate", params.clone()).await {
+            Ok(r) => json!({"result": r["result"]}),
+            Err(e) => json!({"error": e}),
+        };
+        let mut expect = match want.get("error") {
+            Some(e) => json!({"error": e}),
+            None => json!({"result": want["result"]["result"]}),
+        };
+        without_object_ids(&mut got);
+        without_object_ids(&mut expect);
+        assert_eq!(got, expect, "request {params}");
+    }
+}
