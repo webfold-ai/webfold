@@ -1456,6 +1456,7 @@ impl<'a> Interp<'a> {
                 }
                 let it = match &*o.kind.borrow() {
                     Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
+                    Kind::Typed(t) => It::List(t.items()),
                     Kind::Map(m) => It::Pairs(m.clone()),
                     Kind::Host(h) => It::Host(h.clone()),
                     Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),

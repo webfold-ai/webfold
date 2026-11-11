@@ -120,6 +120,12 @@ pub(super) enum Kind {
     BoundFn(V, V, Vec<V>),
     /// `new Proxy(target, handler)`.
     Proxy(V, V),
+    /// An `ArrayBuffer`: the bytes every view over it shares (see `bytes.rs`).
+    ArrayBuffer(super::bytes::ByteStore),
+    /// A typed array (`Uint8Array` and the rest): an element-typed view over an `ArrayBuffer`.
+    Typed(super::bytes::View),
+    /// A `DataView`: a byte-typed window over an `ArrayBuffer` (its `elem` is `U8`, `len` counts bytes).
+    DataView(super::bytes::View),
 }
 
 impl Obj {
@@ -220,6 +226,8 @@ impl V {
         match self {
             V::Obj(o) => match &*o.kind.borrow() {
                 Kind::Array(a) => Some(a.clone()),
+                // a typed array's elements, read from its buffer (a copy; writes go through `typed_array.rs`)
+                Kind::Typed(view) => Some(view.items()),
                 Kind::Proxy(t, _) => t.array_items(),
                 _ => None,
             },

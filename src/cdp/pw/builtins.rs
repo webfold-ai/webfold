@@ -182,7 +182,7 @@ pub(super) const GLOBALS: &[&str] = &[
 pub(super) const METHODS: &[&str] = &[
     "ok", "err",
     "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
-    "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
+    "toSorted", "toReversed", "toSpliced", "with", "toLocaleString", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
     "match", "matchAll", "query", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
@@ -610,7 +610,9 @@ impl Interp<'_> {
                 .own("name")
                 .is_some_and(|v| matches!(&v, V::Str(s) if &**s == n)),
             (Kind::Array(_), "Array" | "Object") => true,
-            (Kind::Array(_), n) if matches!(a.own("%typed"), Some(V::Str(t)) if &*t == n) => true,
+            (Kind::Typed(v), n) => n == "Object" || v.elem.name() == n,
+            (Kind::DataView(_), n) => n == "DataView" || n == "Object",
+            (Kind::ArrayBuffer(_), n) => n == "ArrayBuffer" || n == "Object",
             (Kind::Set(_), "Set" | "Object") => true,
             (Kind::Map(_), "Map" | "Object") => true,
             (Kind::Regex(..), "RegExp" | "Object") => true,
@@ -747,13 +749,7 @@ impl Interp<'_> {
             }
             "Date" => self.construct_date(&args),
             n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
-            "ArrayBuffer" => {
-                let n = self.to_num(&arg(&args, 0))?.max(0.0);
-                // the bytes a DataView reads and writes (zeroed); a buffer too big to hold is size-only
-                let bytes = if n <= (1u32 << 22) as f64 { V::array(vec![V::Num(0.0); n as usize]) } else { V::Undef };
-                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n)), ("%abytes", bytes)]);
-                Ok(b)
-            }
+            "ArrayBuffer" => self.construct_array_buffer(&args),
             "DataView" => self.construct_dataview(&args),
             "EventTarget" => Ok(self.construct_event_target()),
             "DOMException" => self.construct_dom_exception(&args),
@@ -950,7 +946,7 @@ impl Interp<'_> {
                     None,
                 }
                 if key == super::objects::SYM_ITERATOR
-                    && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Set(_) | Kind::Map(_))
+                    && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Typed(_) | Kind::Set(_) | Kind::Map(_))
                 {
                     return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
                 }
@@ -965,6 +961,9 @@ impl Interp<'_> {
                         Some(p) if p > 0 => self.fn_stack[p - 1].clone(),
                         _ => V::Null,
                     });
+                }
+                if let Some(v) = self.byte_prop(obj, key) {
+                    return Ok(v);
                 }
                 let sp = match &*o.kind.borrow() {
                     Kind::Proxy(t, h) => Special::Proxy(t.clone(), h.clone()),
@@ -996,9 +995,6 @@ impl Interp<'_> {
                         return self.get_member(&t, key);
                     }
                     Special::Arr(Some(v)) => return Ok(v),
-                    Special::Arr(None) if obj.own("%typed").is_some() && self.typed_get(obj, key).is_some() => {
-                        return Ok(self.typed_get(obj, key).unwrap_or(V::Undef));
-                    }
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
                     Special::FuncName => {
@@ -1089,9 +1085,6 @@ impl Interp<'_> {
         let V::Obj(o) = obj else {
             return self.type_error(&format!("Cannot set properties of {}", obj.type_of()));
         };
-        if self.bigint_typed_store(obj, key, &v)? {
-            return Ok(());
-        }
         let host = match &*o.kind.borrow() {
             Kind::Host(h) => Some(h.clone()),
             _ => None,
@@ -1111,6 +1104,11 @@ impl Interp<'_> {
                 return Ok(());
             }
             return self.set_member(&t, key, v);
+        }
+        if let Some(view) = super::typed_array::typed_view(obj) {
+            if self.typed_store(&view, key, &v)? {
+                return Ok(());
+            }
         }
         let is_array = matches!(&*o.kind.borrow(), Kind::Array(_));
         if is_array {
@@ -1184,6 +1182,7 @@ impl Interp<'_> {
             && matches!(this, V::Obj(_))
             && this.host_kind().is_none()
             && !this.is_array()
+            && super::typed_array::typed_view(this).is_none()
             && this.own("%bigint").is_none()
         {
             return Ok(Some(V::str(&self.to_str(this)?)));
@@ -1223,6 +1222,9 @@ impl Interp<'_> {
                 _ => Ok(None),
             },
             V::Obj(o) => {
+                if let Some(r) = self.byte_method(this, name, args)? {
+                    return Ok(Some(r));
+                }
                 enum K {
                     Arr,
                     Set,
@@ -1243,14 +1245,7 @@ impl Interp<'_> {
                     _ => K::Plain,
                 };
                 match k {
-                    K::Arr => {
-                        if this.own("%typed").is_some() {
-                            if let Some(v) = self.typed_method(this, name, args)? {
-                                return Ok(Some(v));
-                            }
-                        }
-                        self.array_method(this, name, args)
-                    }
+                    K::Arr => self.array_method(this, name, args),
                     K::Set => self.set_method(this, name, args),
                     K::Map => self.map_method(this, name, args),
                     K::Regex => self.regex_method(this, name, args),
@@ -1359,7 +1354,6 @@ impl Interp<'_> {
                         Ok(Some(V::Undef))
                     }
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
-                    K::Plain if this.own("%dv").is_some() => self.dataview_method(this, name, args),
                     K::Plain if this.own("%et").is_some() => self.event_target_method(this, name, args),
                     K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {

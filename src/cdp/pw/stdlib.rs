@@ -651,6 +651,9 @@ impl Interp<'_> {
         if super::webobjs::TYPED.contains(&g) {
             return self.typed_static(g, name, args);
         }
+        if g == "ArrayBuffer" && name == "isView" {
+            return Ok(Some(V::Bool(self.is_view_static(&arg(args, 0)))));
+        }
         if g == "indexedDB" {
             return self.idb_factory(name, args);
         }
@@ -780,6 +783,7 @@ impl Interp<'_> {
                     V::Obj(_)
                         if !a0.is_array()
                             && a0.host_kind().is_none()
+                            && super::typed_array::typed_view(&a0).is_none()
                             && !matches!(&a0, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Set(_) | Kind::Map(_))) =>
                     {
                         // array-likes: {length: n}

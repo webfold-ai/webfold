@@ -34,6 +34,9 @@ mod idb;
 mod observers;
 mod remote;
 mod webobjs;
+mod bytes;
+mod typed_array;
+mod array_buffer;
 mod host;
 mod host_methods;
 mod injected;
@@ -212,6 +215,8 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
             }
             let k = match &*o.kind.borrow() {
                 Kind::Array(a) => K::Arr(a.clone()),
+                Kind::Typed(v) => K::Arr(v.items()),
+                Kind::ArrayBuffer(_) | Kind::DataView(_) => K::Other,
                 Kind::Set(a) => K::Set(a.clone()),
                 Kind::Map(a) => K::Map(a.clone()),
                 Kind::Host(h) => K::Host(h.clone()),

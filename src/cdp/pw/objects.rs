@@ -168,6 +168,11 @@ impl Interp<'_> {
                     out.push((i.to_string(), x.clone()));
                 }
             }
+            if let Kind::Typed(t) = &*o.kind.borrow() {
+                for (i, x) in t.items().into_iter().enumerate() {
+                    out.push((i.to_string(), x));
+                }
+            }
             let nonenum: Vec<Rc<str>> = o.nonenum.borrow().clone();
             for (k, x) in o.props.borrow().iter() {
                 if is_internal_key(k) || nonenum.iter().any(|n| n == k) {
@@ -818,6 +823,7 @@ impl Interp<'_> {
                     || o.accessors.borrow().iter().any(|a| &*a.key == key)
                     || match &*o.kind.borrow() {
                         Kind::Array(a) => key == "length" || key.parse::<usize>().is_ok_and(|i| i < a.len()),
+                        Kind::Typed(t) => key.parse::<usize>().is_ok_and(|i| i < t.length()),
                         _ => false,
                     }
             }
@@ -993,6 +999,10 @@ impl Interp<'_> {
                     keys.push("length".into());
                 }
             }
+            // a typed array's indexes are its own keys (its `length` is an accessor on the prototype)
+            if let Kind::Typed(t) = &*o.kind.borrow() {
+                keys.extend((0..t.length()).map(|i| i.to_string()));
+            }
             let nonenum: Vec<Rc<str>> = o.nonenum.borrow().clone();
             for (k, _) in o.props.borrow().iter() {
                 if is_internal_key(k) {
@@ -1029,11 +1039,8 @@ impl Interp<'_> {
             V::Bool(_) => "[object Boolean]".into(),
             V::BigInt(_) => "[object BigInt]".into(),
             V::Obj(_) if v.own("%bigint").is_some() => "[object BigInt]".into(),
-            // a typed array's tag is its constructor's name
-            V::Obj(_) if matches!(v.own("%typed"), Some(V::Str(_))) => match v.own("%typed") {
-                Some(V::Str(k)) => format!("[object {k}]"),
-                _ => "[object Array]".into(),
-            },
+            // a typed array's tag is its constructor's name; a buffer or DataView is tagged by its own name
+            V::Obj(o) if super::array_buffer::byte_tag(o).is_some() => format!("[object {}]", super::array_buffer::byte_tag(o).unwrap_or("Object")),
             V::Obj(o) => {
                 if let Some(Found::Data(V::Str(t))) = self.find_prop(v, SYM_TO_STRING_TAG) {
                     return format!("[object {t}]");
