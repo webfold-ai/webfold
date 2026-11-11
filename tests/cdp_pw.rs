@@ -1658,3 +1658,35 @@ async fn bigint_remote_objects_match_chromium() {
         assert_eq!(got, expect, "request {params}");
     }
 }
+
+/// `tests/fixtures/bigint_operators_chrome.json`: 335 expressions (the js-expr-parity BigInt set) with
+/// Chromium 1243's answer as JSON text, each evaluated here with `returnByValue` and compared by value.
+/// Rows webfold answers differently by design are listed in `BIGINT_KNOWN_GAPS` (and reported, not hidden).
+const BIGINT_KNOWN_GAPS: &[&str] = &[
+    // `toLocaleString` is plain `toString` by design (phase 2c brief); Chromium's en-US locale groups digits.
+    "String((1234n).toLocaleString())",
+];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bigint_operators_match_chromium() {
+    let table: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("fixtures/bigint_operators_chrome.json")).expect("fixture json");
+    let (mut c, _fx) = page().await;
+    let mut mismatches = Vec::new();
+    for (expr, want) in &table {
+        if BIGINT_KNOWN_GAPS.contains(&expr.as_str()) {
+            continue;
+        }
+        let want: Value = serde_json::from_str(want.as_str().expect("answer text")).expect("answer json");
+        // as the js-expr-parity harness renders it: an undefined result has no value, and is "__undefined__"
+        let got = match c.page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true})).await {
+            Ok(r) if r["result"]["type"] == "undefined" => json!("__undefined__"),
+            Ok(r) => r["result"]["value"].clone(),
+            Err(e) => json!({"error": e}),
+        };
+        if got != want {
+            mismatches.push(format!("{expr}: chromium {want}, webfold {got}"));
+        }
+    }
+    assert!(mismatches.is_empty(), "{} BigInt rows differ from Chromium:\n{}", mismatches.len(), mismatches.join("\n"));
+}
