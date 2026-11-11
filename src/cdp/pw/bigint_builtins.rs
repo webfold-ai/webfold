@@ -81,7 +81,20 @@ impl Interp<'_> {
                     Err(e) => return throw(self, "RangeError", &e.to_string()),
                 }
             }
-            "toLocaleString" => V::str(&b.to_string()),
+            "toLocaleString" => {
+                // en-US only: grouping with commas (`1234n` gives "1,234"). `useGrouping: false` is honoured;
+                // other locales and the currency/percent styles are not implemented for BigInt.
+                let opts = args.get(1).cloned().unwrap_or(V::Undef);
+                let grouping = if matches!(opts, V::Obj(_)) {
+                    match self.get_chain(&opts, "useGrouping", &opts)? {
+                        Some(v) if !matches!(v, V::Undef) => v.truthy(),
+                        _ => true,
+                    }
+                } else {
+                    true
+                };
+                V::str(&group_thousands(&b.to_string(), grouping))
+            }
             "valueOf" => V::BigInt(b.clone()),
             _ => return Ok(None),
         }))
@@ -279,5 +292,41 @@ impl Interp<'_> {
         }
         let bits = u64::from_be_bytes(raw.try_into().unwrap_or([0; 8]));
         Ok(Some(bigint_from_bits(signed, bits)))
+    }
+}
+
+/// Insert a comma every three digits of a decimal integer string (a leading `-` is kept).
+fn group_thousands(decimal: &str, grouping: bool) -> String {
+    if !grouping {
+        return decimal.to_string();
+    }
+    let (sign, digits) = match decimal.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", decimal),
+    };
+    let mut out = String::with_capacity(decimal.len() + decimal.len() / 3);
+    out.push_str(sign);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::group_thousands;
+
+    #[test]
+    fn groups_decimal_digits_in_threes() {
+        assert_eq!(group_thousands("0", true), "0");
+        assert_eq!(group_thousands("999", true), "999");
+        assert_eq!(group_thousands("1000", true), "1,000");
+        assert_eq!(group_thousands("1234567", true), "1,234,567");
+        assert_eq!(group_thousands("-1234567", true), "-1,234,567");
+        assert_eq!(group_thousands("-123", true), "-123");
+        assert_eq!(group_thousands("1234567", false), "1234567");
     }
 }
