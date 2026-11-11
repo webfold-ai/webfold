@@ -1558,3 +1558,21 @@ async fn dataview_eventtarget_and_domexception_match_chrome() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn let_loops_destructuring_assignment_and_private_in_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const fs=[];for(let i=0;i<3;i++)fs.push(()=>i);return fs.map(f=>f()).join()})()", json!("0,1,2")),
+            ("(()=>{let a=1,b=2;[a,b]=[b,a];return a*10+b})()", json!(21)),
+            ("(()=>{let a=1,b=2;({a,b}={a:b,b:a});return a*10+b})()", json!(21)),
+            ("(()=>{let x,y;({p:x,q:y=5}={p:1});return [x,y].join()})()", json!("1,5")),
+            ("(()=>{let a,r;[a,...r]=[1,2,3];return [a,r.join()].join('|')})()", json!("1|2,3")),
+            ("(()=>{let a,b;[a=7,,b]=[undefined,0,9];return [a,b].join()})()", json!("7,9")),
+            ("(()=>{class A{#p=1;static has(o){return #p in o}};return [A.has(new A()),A.has({})]})()", json!([true, false])),
+        ],
+    )
+    .await;
+}

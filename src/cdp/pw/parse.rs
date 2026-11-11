@@ -1268,6 +1268,42 @@ fn expr_to_pat(e: Expr) -> P<Pat> {
     match e {
         Expr::Ident(n) => Ok(Pat::Ident(n)),
         m @ Expr::Member { .. } => Ok(Pat::Target(m)),
+        // destructuring assignment: `[a, b] = ...` and `({ a, b: c.d } = ...)`, with `x = default` elements
+        Expr::Array(items) => {
+            let mut elems = Vec::new();
+            let mut rest = None;
+            for item in items {
+                match item {
+                    ArrayItem::Hole => elems.push(None),
+                    ArrayItem::Item(e) => elems.push(Some(expr_to_elem(e)?)),
+                    ArrayItem::Spread(e) => rest = Some(Box::new(expr_to_pat(e)?)),
+                }
+            }
+            Ok(Pat::Array(elems, rest))
+        }
+        Expr::Object(props) => {
+            let mut out = Vec::new();
+            let mut rest = None;
+            for prop in props {
+                match prop {
+                    PropDef::KeyValue(key, value) => {
+                        let (pat, default) = expr_to_elem(value)?;
+                        out.push(ObjPatProp { key, pat, default });
+                    }
+                    PropDef::Spread(Expr::Ident(n)) => rest = Some(n),
+                    _ => return Err("unsupported assignment target".into()),
+                }
+            }
+            Ok(Pat::Object(out, rest))
+        }
         _ => Err("unsupported assignment target".into()),
+    }
+}
+
+/// An element of a destructuring assignment: a target, or a target with a default (`x = 1`).
+fn expr_to_elem(e: Expr) -> P<(Pat, Option<Expr>)> {
+    match e {
+        Expr::Assign { op: "=", target, value } => Ok((*target, Some(*value))),
+        other => Ok((expr_to_pat(other)?, None)),
     }
 }

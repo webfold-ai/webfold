@@ -435,7 +435,7 @@ impl<'a> Interp<'a> {
                 body,
             } => {
                 let labels = std::mem::take(&mut self.pending_labels);
-                let inner = Scope::new(Some(scope.clone()));
+                let mut inner = Scope::new(Some(scope.clone()));
                 if let Some(i) = init {
                     self.exec(i, &inner)?;
                 }
@@ -449,6 +449,16 @@ impl<'a> Interp<'a> {
                         Step::Next => {}
                         Step::Break => break,
                         Step::Fail(e) => return Err(e),
+                    }
+                    // `for (let ...)`: each iteration has its own copy of the loop's bindings (CreatePerIterationEnvironment),
+                    // so a closure made in the body keeps the value of its own iteration
+                    let bindings = inner.snapshot();
+                    if !bindings.is_empty() {
+                        let next = Scope::new(Some(scope.clone()));
+                        for (k, v) in bindings {
+                            next.declare(&k, v);
+                        }
+                        inner = next;
                     }
                     if let Some(u) = update {
                         self.eval(u, &inner)?;
@@ -872,7 +882,11 @@ impl<'a> Interp<'a> {
                 Ok(V::Num(if *prefix { new } else { n }))
             }
             Expr::Binary(op, l, r) => {
-                let a = self.eval(l, scope)?;
+                // `#field in obj`: a private name is a key, not a variable
+                let a = match &**l {
+                    Expr::Ident(n) if *op == "in" && n.starts_with('#') => V::str(n),
+                    _ => self.eval(l, scope)?,
+                };
                 let b = self.eval(r, scope)?;
                 self.binary(op, &a, &b)
             }
