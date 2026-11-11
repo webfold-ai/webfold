@@ -371,6 +371,10 @@ fn unserializable(s: &str) -> Js {
         "Infinity" => Js::Num(f64::INFINITY),
         "-Infinity" => Js::Num(f64::NEG_INFINITY),
         "-0" => Js::Num(-0.0),
+        // a BigInt argument is its decimal text with the `n`
+        s if s.ends_with('n') => {
+            super::bigint::BigInt::parse_js_literal(&s[..s.len() - 1]).map_or(Js::Undef, |b| Js::BigInt(b.to_string()))
+        }
         _ => Js::Undef,
     }
 }

@@ -50,7 +50,7 @@ impl fmt::Display for BigIntError {
         f.write_str(match self {
             BigIntError::DivisionByZero => "Division by zero",
             BigIntError::TooLarge => "Maximum BigInt size exceeded",
-            BigIntError::NegativeExponent => "Exponent must be non-negative",
+            BigIntError::NegativeExponent => "Exponent must be positive",
             BigIntError::InvalidRadix => "toString() radix must be between 2 and 36",
         })
     }

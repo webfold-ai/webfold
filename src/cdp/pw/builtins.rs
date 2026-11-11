@@ -584,7 +584,8 @@ impl Interp<'_> {
                 Ok(program) => self.run_script(&program, &scope),
                 Err(e) => {
                     self.w().script_log.push((src.clone(), false));
-                    super::eval::throw(self, "SyntaxError", &e.to_string())
+                    let msg = e.strip_prefix(super::lex::SYNTAX_ERROR).map_or(e.clone(), str::to_string);
+                    super::eval::throw(self, "SyntaxError", &msg)
                 }
             },
         }

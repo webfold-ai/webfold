@@ -1029,6 +1029,11 @@ impl Interp<'_> {
             V::Bool(_) => "[object Boolean]".into(),
             V::BigInt(_) => "[object BigInt]".into(),
             V::Obj(_) if v.own("%bigint").is_some() => "[object BigInt]".into(),
+            // a typed array's tag is its constructor's name
+            V::Obj(_) if matches!(v.own("%typed"), Some(V::Str(_))) => match v.own("%typed") {
+                Some(V::Str(k)) => format!("[object {k}]"),
+                _ => "[object Array]".into(),
+            },
             V::Obj(o) => {
                 if let Some(Found::Data(V::Str(t))) = self.find_prop(v, SYM_TO_STRING_TAG) {
                     return format!("[object {t}]");

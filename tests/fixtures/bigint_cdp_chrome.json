@@ -147,5 +147,145 @@
     }
    }
   }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "1.5n",
+    "returnByValue": true
+   }
+  },
+  "response": {
+   "id": 1,
+   "result": {
+    "result": {
+     "type": "object",
+     "subtype": "error",
+     "className": "SyntaxError",
+     "description": "SyntaxError: Invalid or unexpected token",
+     "objectId": "769677737210318828.1.1"
+    },
+    "exceptionDetails": {
+     "exceptionId": 1,
+     "text": "Uncaught",
+     "lineNumber": 0,
+     "columnNumber": 0,
+     "scriptId": "3",
+     "exception": {
+      "type": "object",
+      "subtype": "error",
+      "className": "SyntaxError",
+      "description": "SyntaxError: Invalid or unexpected token",
+      "objectId": "769677737210318828.1.2"
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "1.5n",
+    "returnByValue": false
+   }
+  },
+  "response": {
+   "id": 2,
+   "result": {
+    "result": {
+     "type": "object",
+     "subtype": "error",
+     "className": "SyntaxError",
+     "description": "SyntaxError: Invalid or unexpected token",
+     "objectId": "769677737210318828.1.3"
+    },
+    "exceptionDetails": {
+     "exceptionId": 2,
+     "text": "Uncaught",
+     "lineNumber": 0,
+     "columnNumber": 0,
+     "scriptId": "4",
+     "exception": {
+      "type": "object",
+      "subtype": "error",
+      "className": "SyntaxError",
+      "description": "SyntaxError: Invalid or unexpected token",
+      "objectId": "769677737210318828.1.4"
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "01n",
+    "returnByValue": true
+   }
+  },
+  "response": {
+   "id": 3,
+   "result": {
+    "result": {
+     "type": "object",
+     "subtype": "error",
+     "className": "SyntaxError",
+     "description": "SyntaxError: Invalid or unexpected token",
+     "objectId": "769677737210318828.1.5"
+    },
+    "exceptionDetails": {
+     "exceptionId": 3,
+     "text": "Uncaught",
+     "lineNumber": 0,
+     "columnNumber": 0,
+     "scriptId": "5",
+     "exception": {
+      "type": "object",
+      "subtype": "error",
+      "className": "SyntaxError",
+      "description": "SyntaxError: Invalid or unexpected token",
+      "objectId": "769677737210318828.1.6"
+     }
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "01n",
+    "returnByValue": false
+   }
+  },
+  "response": {
+   "id": 4,
+   "result": {
+    "result": {
+     "type": "object",
+     "subtype": "error",
+     "className": "SyntaxError",
+     "description": "SyntaxError: Invalid or unexpected token",
+     "objectId": "769677737210318828.1.7"
+    },
+    "exceptionDetails": {
+     "exceptionId": 4,
+     "text": "Uncaught",
+     "lineNumber": 0,
+     "columnNumber": 0,
+     "scriptId": "6",
+     "exception": {
+      "type": "object",
+      "subtype": "error",
+      "className": "SyntaxError",
+      "description": "SyntaxError: Invalid or unexpected token",
+      "objectId": "769677737210318828.1.8"
+     }
+    }
+   }
+  }
  }
 ]

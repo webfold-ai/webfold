@@ -366,6 +366,10 @@ impl Interp<'_> {
                 if let (Some((_, IVal::Str(kind))), Some((_, IVal::Arr(items)))) =
                     (props.iter().find(|(k, _)| k == "%typed"), props.iter().find(|(k, _)| k == "%items"))
                 {
+                    if super::bigint_builtins::bigint_typed_signed(kind).is_some() {
+                        let vals = items.iter().map(|x| self.ival_to_v(x)).collect();
+                        return self.construct_bigint_typed(kind, &V::array(vals)).unwrap_or(V::Undef);
+                    }
                     let nums: Vec<f64> = items.iter().map(|x| if let IVal::Num(n) = x { *n } else { 0.0 }).collect();
                     return self.typed_array(kind, nums);
                 }

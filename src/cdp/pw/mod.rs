@@ -711,6 +711,9 @@ pub(super) fn parse_wire(v: &Value) -> Js {
     if let Some(r) = o.get("ref").and_then(Value::as_u64) {
         return Js::Ref(r as usize);
     }
+    if let Some(b) = o.get("bi").and_then(Value::as_str) {
+        return bigint::BigInt::parse_js_literal(b).map_or(Js::Undef, |v| Js::BigInt(v.to_string()));
+    }
     if let Some(a) = o.get("a").and_then(Value::as_array) {
         return Js::Array(a.iter().map(|x| parse_wire(x)).collect());
     }
@@ -752,7 +755,7 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
         Js::Ref(id) => json!({"ref": id}),
         Js::Null => json!({"v": "null"}),
         Js::Bool(b) => json!(b),
-        Js::BigInt(s) => json!({"bigint": s}),
+        Js::BigInt(s) => json!({"bi": s}),
         Js::Num(n) => {
             if n.is_nan() {
                 json!({"v": "NaN"})

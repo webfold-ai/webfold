@@ -88,6 +88,11 @@ impl Interp<'_> {
     }
 
     pub(super) fn typed_static(&mut self, kind: &str, name: &str, args: &[V]) -> R<Option<V>> {
+        if super::bigint_builtins::bigint_typed_signed(kind).is_some() {
+            if let Some(v) = self.bigint_typed_static(kind, name, args)? {
+                return Ok(Some(v));
+            }
+        }
         Ok(Some(match name {
             "from" => {
                 let mut out = Vec::new();
@@ -117,6 +122,10 @@ impl Interp<'_> {
                 let v = self.array_method(this, "slice", args)?.unwrap_or(V::Undef);
                 v.set_own("%typed", V::Str(kind));
                 Ok(Some(v))
+            }
+            "set" if super::bigint_builtins::bigint_typed_signed(&kind).is_some() => {
+                let signed = super::bigint_builtins::bigint_typed_signed(&kind).unwrap_or(true);
+                self.bigint_typed_set(this, signed, args).map(Some)
             }
             "set" => {
                 let off = match args.get(1) {
@@ -277,7 +286,10 @@ impl Interp<'_> {
                         for slot in a.iter_mut() {
                             use std::hash::{BuildHasher, Hasher};
                             let r = std::collections::hash_map::RandomState::new().build_hasher().finish();
-                            *slot = V::Num(coerce(&kind, (r % (1 << 32)) as f64));
+                            *slot = match super::bigint_builtins::bigint_typed_signed(&kind) {
+                                Some(signed) => super::bigint_builtins::bigint_from_bits(signed, r),
+                                None => V::Num(coerce(&kind, (r % (1 << 32)) as f64)),
+                            };
                         }
                     }
                 }

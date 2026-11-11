@@ -112,6 +112,17 @@ pub(super) fn bigint_wrapper(b: &Rc<BigInt>) -> V {
     V::object(vec![("%bigint", V::BigInt(b.clone()))])
 }
 
+/// A BigInt reduced to 64 bits, signed or unsigned, as a typed array element holds it.
+fn wrap64(signed: bool, b: &BigInt) -> BigInt {
+    if signed { BigInt::as_int_n(64, b) } else { BigInt::as_uint_n(64, b) }.unwrap_or_default()
+}
+
+/// A 64-bit element value (`bits` read as signed or unsigned) as a BigInt primitive.
+pub(super) fn bigint_from_bits(signed: bool, bits: u64) -> V {
+    let b = if signed { BigInt::from_i64(bits as i64) } else { BigInt::from_u64(bits) };
+    V::BigInt(Rc::new(b))
+}
+
 /// `BigInt64Array` (`Some(true)`) and `BigUint64Array` (`Some(false)`): their element signedness.
 pub(super) fn bigint_typed_signed(kind: &str) -> Option<bool> {
     match kind {
@@ -134,19 +145,66 @@ impl Interp<'_> {
                 out = vec![V::BigInt(Rc::new(BigInt::zero())); len];
             }
             V::Obj(_) if a0.own("%abuf").is_some() => {
-                return Err(super::eval::Ctl::Unsupported(format!("new {kind}(ArrayBuffer)")));
+                // the buffer's bytes, read as little-endian 64-bit elements
+                let Some(bytes) = a0.own("%abytes").and_then(|b| b.array_items()) else {
+                    return Err(super::eval::Ctl::Unsupported(format!("new {kind}(ArrayBuffer) without bytes")));
+                };
+                let raw: Vec<u8> = bytes.iter().map(|b| if let V::Num(n) = b { *n as u8 } else { 0 }).collect();
+                for chunk in raw.chunks_exact(8) {
+                    let bits = u64::from_le_bytes(chunk.try_into().unwrap_or([0; 8]));
+                    out.push(bigint_from_bits(signed, bits));
+                }
             }
             _ => {
                 for v in self.iterate(a0)? {
                     let b = self.to_bigint(&v)?;
-                    let w = if signed { BigInt::as_int_n(64, &b) } else { BigInt::as_uint_n(64, &b) };
-                    out.push(V::BigInt(Rc::new(w.unwrap_or_default())));
+                    out.push(V::BigInt(Rc::new(wrap64(signed, &b))));
                 }
             }
         }
         let a = V::array(out);
         a.set_own("%typed", V::str(kind));
         Ok(a)
+    }
+
+    /// `TypedArray.prototype.set(source, offset)` on a BigInt array: every element is a BigInt wrapped to 64 bits.
+    pub(super) fn bigint_typed_set(&mut self, this: &V, signed: bool, args: &[V]) -> R {
+        let off = match args.get(1) {
+            Some(v) => self.to_num(v)? as usize,
+            None => 0,
+        };
+        let mut vals = Vec::new();
+        for v in self.iterate(&arg(args, 0))? {
+            let b = self.to_bigint(&v)?;
+            vals.push(V::BigInt(Rc::new(wrap64(signed, &b))));
+        }
+        if let V::Obj(o) = this {
+            if let Kind::Array(items) = &mut *o.kind.borrow_mut() {
+                if off + vals.len() > items.len() {
+                    return Err(super::eval::Ctl::Unsupported("set: offset is out of bounds".into()));
+                }
+                for (i, v) in vals.into_iter().enumerate() {
+                    items[off + i] = v;
+                }
+            }
+        }
+        Ok(V::Undef)
+    }
+
+    /// `BigInt64Array.from` / `.of` (and the unsigned kind): the values, converted as the constructor converts them.
+    pub(super) fn bigint_typed_static(&mut self, kind: &str, name: &str, args: &[V]) -> R<Option<V>> {
+        match name {
+            "of" => Ok(Some(self.construct_bigint_typed(kind, &V::array(args.to_vec()))?)),
+            "from" => {
+                let f = arg(args, 1);
+                let mut out = Vec::new();
+                for (i, v) in self.iterate(&arg(args, 0))?.into_iter().enumerate() {
+                    out.push(if f.is_function() { self.call(&f, V::Undef, vec![v, V::Num(i as f64)])? } else { v });
+                }
+                Ok(Some(self.construct_bigint_typed(kind, &V::array(out))?))
+            }
+            _ => Ok(None),
+        }
     }
 
     /// `a[i] = v` on a BigInt64Array or BigUint64Array: `v` must be a BigInt (TypeError otherwise), wrapped to 64
@@ -156,7 +214,7 @@ impl Interp<'_> {
         let Some(signed) = bigint_typed_signed(&kind) else { return Ok(false) };
         let Ok(i) = key.parse::<usize>() else { return Ok(false) };
         let b = self.to_bigint(v)?;
-        let w = if signed { BigInt::as_int_n(64, &b) } else { BigInt::as_uint_n(64, &b) }.unwrap_or_default();
+        let w = wrap64(signed, &b);
         if let V::Obj(o) = obj {
             if let Kind::Array(items) = &mut *o.kind.borrow_mut() {
                 if let Some(slot) = items.get_mut(i) {
@@ -220,7 +278,6 @@ impl Interp<'_> {
             raw.reverse();
         }
         let bits = u64::from_be_bytes(raw.try_into().unwrap_or([0; 8]));
-        let b = if signed { BigInt::from_i64(bits as i64) } else { BigInt::from_u64(bits) };
-        Ok(Some(V::BigInt(Rc::new(b))))
+        Ok(Some(bigint_from_bits(signed, bits)))
     }
 }
