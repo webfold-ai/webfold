@@ -1023,6 +1023,7 @@ impl Interp<'_> {
             V::Num(_) => "[object Number]".into(),
             V::Str(_) => "[object String]".into(),
             V::Bool(_) => "[object Boolean]".into(),
+            V::BigInt(_) => "[object BigInt]".into(),
             V::Obj(o) => {
                 if let Some(Found::Data(V::Str(t))) = self.find_prop(v, SYM_TO_STRING_TAG) {
                     return format!("[object {t}]");

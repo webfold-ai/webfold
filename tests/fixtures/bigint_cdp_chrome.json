@@ -1,0 +1,151 @@
+[
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "1n",
+    "returnByValue": true
+   }
+  },
+  "response": {
+   "id": 1,
+   "result": {
+    "result": {
+     "type": "bigint",
+     "unserializableValue": "1n",
+     "description": "1n"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "1n",
+    "returnByValue": false
+   }
+  },
+  "response": {
+   "id": 2,
+   "result": {
+    "result": {
+     "type": "bigint",
+     "unserializableValue": "1n",
+     "description": "1n"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "[1n]",
+    "returnByValue": true
+   }
+  },
+  "response": {
+   "id": 3,
+   "error": {
+    "code": -32000,
+    "message": "Object couldn't be returned by value"
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "[1n]",
+    "returnByValue": false
+   }
+  },
+  "response": {
+   "id": 4,
+   "result": {
+    "result": {
+     "type": "object",
+     "subtype": "array",
+     "className": "Array",
+     "description": "Array(1)",
+     "objectId": "-2129522799633673190.1.1"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "({a:1n})",
+    "returnByValue": true
+   }
+  },
+  "response": {
+   "id": 5,
+   "error": {
+    "code": -32000,
+    "message": "Object couldn't be returned by value"
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "({a:1n})",
+    "returnByValue": false
+   }
+  },
+  "response": {
+   "id": 6,
+   "result": {
+    "result": {
+     "type": "object",
+     "className": "Object",
+     "description": "Object",
+     "objectId": "-2129522799633673190.1.2"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "BigInt(2)**64n",
+    "returnByValue": true
+   }
+  },
+  "response": {
+   "id": 7,
+   "result": {
+    "result": {
+     "type": "bigint",
+     "unserializableValue": "18446744073709551616n",
+     "description": "18446744073709551616n"
+    }
+   }
+  }
+ },
+ {
+  "request": {
+   "method": "Runtime.evaluate",
+   "params": {
+    "expression": "BigInt(2)**64n",
+    "returnByValue": false
+   }
+  },
+  "response": {
+   "id": 8,
+   "result": {
+    "result": {
+     "type": "bigint",
+     "unserializableValue": "18446744073709551616n",
+     "description": "18446744073709551616n"
+    }
+   }
+  }
+ }
+]

@@ -18,6 +18,8 @@ pub(super) enum IVal {
     Null,
     Bool(bool),
     Num(f64),
+    /// A BigInt primitive: its decimal text.
+    BigInt(String),
     Str(String),
     Date(f64),
     Arr(Vec<IVal>),
@@ -306,6 +308,7 @@ impl Interp<'_> {
             V::Null => IVal::Null,
             V::Bool(b) => IVal::Bool(*b),
             V::Num(n) => IVal::Num(*n),
+            V::BigInt(b) => IVal::BigInt(b.to_string()),
             V::Str(s) => IVal::Str(s.to_string()),
             V::Obj(_) => {
                 if v.is_function() || v.host_kind().is_some() {
@@ -352,6 +355,7 @@ impl Interp<'_> {
             IVal::Null => V::Null,
             IVal::Bool(b) => V::Bool(*b),
             IVal::Num(n) => V::Num(*n),
+            IVal::BigInt(s) => V::BigInt(std::rc::Rc::new(super::bigint::BigInt::parse(s, 10).unwrap_or_default())),
             IVal::Str(s) => V::str(s),
             IVal::Date(ms) => Self::date_object(*ms),
             IVal::Arr(items) => {

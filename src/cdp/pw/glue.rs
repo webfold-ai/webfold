@@ -333,7 +333,7 @@ fn render(
                 Js::Undef => json!({"type": "undefined"}),
                 Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
                 Js::Bool(b) => json!({"type": "boolean", "value": b}),
-                Js::Num(_) | Js::Str(_) => describe(value, ""),
+                Js::Num(_) | Js::BigInt(_) | Js::Str(_) => describe(value, ""),
                 Js::Array(_) | Js::Set(_) => {
                     json!({"type": "object", "subtype": "array", "value": to_plain(value).map_err(|m| (-32000, m))?})
                 }
@@ -344,7 +344,7 @@ fn render(
         }
     } else {
         match value {
-            Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::Str(_) => describe(value, ""),
+            Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::BigInt(_) | Js::Str(_) => describe(value, ""),
             other => {
                 let tag = object_id_for(session, page, other, handle)?;
                 describe(other, &tag)

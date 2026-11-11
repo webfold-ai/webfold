@@ -1,5 +1,6 @@
 //! Runtime values of the interpreted JavaScript subset.
 
+use super::bigint::BigInt;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -9,6 +10,8 @@ pub(super) enum V {
     Null,
     Bool(bool),
     Num(f64),
+    /// A `bigint` primitive.
+    BigInt(Rc<BigInt>),
     Str(Rc<str>),
     Obj(Rc<Obj>),
 }
@@ -160,6 +163,7 @@ impl V {
             V::Undef | V::Null => false,
             V::Bool(b) => *b,
             V::Num(n) => *n != 0.0 && !n.is_nan(),
+            V::BigInt(b) => !b.is_zero(),
             V::Str(s) => !s.is_empty(),
             V::Obj(_) => true,
         }
@@ -259,6 +263,7 @@ impl V {
             V::Null => "object",
             V::Bool(_) => "boolean",
             V::Num(_) => "number",
+            V::BigInt(_) => "bigint",
             V::Str(_) => "string",
             V::Obj(_) if self.is_function() => "function",
             V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => "symbol",
@@ -289,6 +294,7 @@ pub(super) fn strict_eq(a: &V, b: &V) -> bool {
         (V::Undef, V::Undef) | (V::Null, V::Null) => true,
         (V::Bool(x), V::Bool(y)) => x == y,
         (V::Num(x), V::Num(y)) => x == y,
+        (V::BigInt(x), V::BigInt(y)) => x == y,
         (V::Str(x), V::Str(y)) => x == y,
         (V::Obj(x), V::Obj(y)) => {
             if Rc::ptr_eq(x, y) {

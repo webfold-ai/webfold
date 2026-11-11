@@ -1247,6 +1247,7 @@ impl<'a> Interp<'a> {
             V::Null => 0.0,
             V::Bool(b) => f64::from(u8::from(*b)),
             V::Num(n) => *n,
+            V::BigInt(_) => return self.type_error("Cannot convert a BigInt value to a number"),
             V::Str(s) => to_number_str(s),
             V::Obj(_) => {
                 let p = self.to_primitive(v, "number")?;
@@ -1265,6 +1266,7 @@ impl<'a> Interp<'a> {
             V::Null => "null".into(),
             V::Bool(b) => b.to_string(),
             V::Num(n) => num_to_string(*n),
+            V::BigInt(b) => b.to_string(),
             V::Str(s) => s.to_string(),
             V::Obj(o) => {
                 enum K {

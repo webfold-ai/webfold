@@ -74,6 +74,8 @@ pub(crate) enum Js {
     Null,
     Bool(bool),
     Num(f64),
+    /// A `bigint` primitive: its decimal text (`1n` is `"1"`).
+    BigInt(String),
     Str(String),
     Array(Vec<Js>),
     Object(Vec<(String, Js)>),
@@ -192,6 +194,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
         V::Null => Js::Null,
         V::Bool(b) => Js::Bool(*b),
         V::Num(n) => Js::Num(*n),
+        V::BigInt(b) => Js::BigInt(b.to_string()),
         V::Str(s) => Js::Str(s.to_string()),
         V::Obj(o) => {
             enum K {
@@ -281,6 +284,7 @@ fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
         Js::Null => V::Null,
         Js::Bool(b) => V::Bool(*b),
         Js::Num(n) => V::Num(*n),
+        Js::BigInt(s) => V::BigInt(Rc::new(bigint::BigInt::parse(s, 10).unwrap_or_default())),
         Js::Str(s) => V::str(s),
         Js::Array(a) => {
             let o = Obj::new(Kind::Array(Vec::new()));
@@ -741,6 +745,7 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
         Js::Ref(id) => json!({"ref": id}),
         Js::Null => json!({"v": "null"}),
         Js::Bool(b) => json!(b),
+        Js::BigInt(s) => json!({"bigint": s}),
         Js::Num(n) => {
             if n.is_nan() {
                 json!({"v": "NaN"})
@@ -884,6 +889,8 @@ fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
             }
         }
         Js::Bool(b) => Ok(json!(b)),
+        // a BigInt nested in a returned object has no by-value form (V8: "Object couldn't be returned by value")
+        Js::BigInt(_) => Err("Object couldn't be returned by value".to_string()),
         Js::Num(n) => Ok(if n.is_finite() && n.fract() == 0.0 && n.abs() < 9e15 {
             json!(*n as i64)
         } else if n.is_finite() {
@@ -934,6 +941,7 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         Js::Undef => json!({"type": "undefined"}),
         Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
         Js::Bool(b) => json!({"type": "boolean", "value": b}),
+        Js::BigInt(s) => json!({"type": "bigint", "unserializableValue": format!("{s}n"), "description": format!("{s}n")}),
         Js::Num(n) => match unserializable_number(*n) {
             // NaN, the infinities and -0 have no JSON form: CDP's `unserializableValue`
             Some(u) => json!({

@@ -909,6 +909,8 @@ impl Interp<'_> {
                     "undefined"
                 }
             )),
+            // BigInt.prototype members are resolved by the BigInt builtins (step 2c)
+            V::BigInt(_) => Ok(V::Undef),
             V::Str(s) => {
                 if key == "length" {
                     return Ok(V::Num(s.encode_utf16().count() as f64));
