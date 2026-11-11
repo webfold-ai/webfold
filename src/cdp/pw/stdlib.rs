@@ -642,6 +642,9 @@ impl Interp<'_> {
         if g == "Symbol" {
             return self.symbol_static(name, args);
         }
+        if g == "BigInt" {
+            return self.bigint_static(name, args);
+        }
         if g == "JSON" {
             return self.json_static(name, args);
         }

@@ -25,6 +25,7 @@ mod builtins;
 mod dom_ops;
 mod eval;
 mod eval_bigint;
+mod bigint_builtins;
 mod fetchapi;
 pub(in crate::cdp) mod glue;
 mod dom_extra;

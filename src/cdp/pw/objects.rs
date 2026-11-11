@@ -206,6 +206,10 @@ impl Interp<'_> {
     /// `valueOf`/`toString` in the order the hint asks for, user-defined ones first, then the built-in behaviour.
     pub(super) fn to_primitive(&mut self, v: &V, hint: &str) -> R<V> {
         let V::Obj(o) = v else { return Ok(v.clone()) };
+        // `Object(1n)` keeps its BigInt in a hidden slot
+        if let Some(p) = v.own("%bigint") {
+            return Ok(p);
+        }
         enum Tag {
             Host,
             Symbol,

@@ -282,11 +282,9 @@ pub(super) fn num_to_string(n: f64) -> String {
     if n == 0.0 {
         return "0".into();
     }
-    if n.fract() == 0.0 && n.abs() < 1e21 {
-        return format!("{}", n as i128);
-    }
-    let s = format!("{n}");
-    s
+    // Rust's Display gives the shortest round-trip digits, as ECMAScript's Number::toString does
+    // (2^64 is "18446744073709552000", not the exact integer)
+    format!("{n}")
 }
 
 pub(super) fn strict_eq(a: &V, b: &V) -> bool {
