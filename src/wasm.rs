@@ -27,6 +27,7 @@ use crate::substrate::Memory;
 // (see fold/AGENTS.md's own note that this is the sanctioned raw-map case, mirroring
 // `headless::Browser`'s `pages`/`contexts` fields and `flaresolverr::SessionStore`).
 use std::collections::HashMap; // LOOP-EXEMPT: see the doc comment above
+use std::sync::Arc;
 
 const PAGE_SIZE: usize = 65536;
 
@@ -34,6 +35,84 @@ const PAGE_SIZE: usize = 65536;
 /// module's declared `min`) and at every `memory.grow`, so a module that declares no maximum
 /// still cannot grow without bound. A module declaring more is rejected rather than truncated.
 const MAX_MEMORY_PAGES: u32 = 256;
+
+/// Host ceiling on the funcref table, in elements. A module declaring more is rejected at
+/// instantiate: `vec![None; n]` with an attacker-chosen `n` would otherwise abort the process.
+pub const MAX_TABLE_ELEMENTS: u32 = 10_000_000;
+
+/// Host ceiling on locals per function, params excluded. The local-declaration groups carry
+/// a u32 count each, so without this a few bytes could demand billions of locals.
+pub const MAX_LOCALS: u64 = 50_000;
+
+/// Default instruction budget for one exported call (and for `start` during instantiate).
+/// One step is one decoded instruction. Calls from wasm to host functions to wasm share it.
+pub const DEFAULT_MAX_STEPS: u64 = 500_000_000;
+
+/// Maximum nesting of wasm calls (direct, indirect, and the start function). Exceeding it is
+/// a `Depth` error, never a native stack overflow.
+///
+/// Measured in a debug build (`cargo test`): one wasm call level costs about 12.5 KB of native
+/// stack (the interpreter's `run` frame dominates). A 2 MiB thread overflowed (SIGABRT) at 200
+/// levels, and 1000 levels also overflowed; 150 levels fit with about 10% to spare. The cap is
+/// 100 levels (about 1.25 MB, roughly 60% of 2 MiB). Release builds use smaller frames, so
+/// re-measure before raising it. Checked by
+/// `deep_recursion_stops_at_the_depth_cap_on_a_small_stack`.
+pub const MAX_CALL_DEPTH: u32 = 100;
+
+/// Typed failure of the interpreter. The variant tells the caller which contract was broken,
+/// so a JS layer can map it to CompileError / LinkError / RuntimeError. `Display` prints the
+/// inner text unchanged, so the existing `String` error messages stay byte-identical.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WasmError {
+    /// Bytes that are not a valid module, or use a feature this interpreter does not decode.
+    Malformed(String),
+    /// Imports or exports that do not resolve.
+    Link(String),
+    /// A runtime trap: unreachable, divide by zero, out-of-bounds access, bad conversion.
+    Trap(String),
+    /// The instruction budget ran out.
+    Budget,
+    /// The call-depth cap was exceeded.
+    Depth,
+    /// A declared size exceeds a host ceiling.
+    Limit(String),
+    /// A host (import) function returned an error.
+    Host(String),
+}
+
+impl std::fmt::Display for WasmError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WasmError::Malformed(s)
+            | WasmError::Link(s)
+            | WasmError::Trap(s)
+            | WasmError::Limit(s)
+            | WasmError::Host(s) => f.write_str(s),
+            WasmError::Budget => f.write_str("instruction budget exceeded"),
+            WasmError::Depth => f.write_str("call depth limit exceeded"),
+        }
+    }
+}
+
+impl From<WasmError> for String {
+    fn from(e: WasmError) -> String {
+        e.to_string()
+    }
+}
+
+/// Decode-side conversions. Anything built from a plain string while decoding is malformed
+/// input. The execution side builds `WasmError::Trap` explicitly at each site in `Exec`.
+impl From<&str> for WasmError {
+    fn from(s: &str) -> Self {
+        WasmError::Malformed(s.to_string())
+    }
+}
+
+impl From<String> for WasmError {
+    fn from(s: String) -> Self {
+        WasmError::Malformed(s)
+    }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. VALUES + TYPES
@@ -48,28 +127,28 @@ pub enum WasmValue {
 }
 
 impl WasmValue {
-    fn as_i32(self) -> Result<i32, String> {
+    fn as_i32(self) -> Result<i32, WasmError> {
         match self {
             WasmValue::I32(v) => Ok(v),
-            _ => Err("expected i32 on stack".into()),
+            _ => Err(WasmError::Trap("expected i32 on stack".into())),
         }
     }
-    fn as_i64(self) -> Result<i64, String> {
+    fn as_i64(self) -> Result<i64, WasmError> {
         match self {
             WasmValue::I64(v) => Ok(v),
-            _ => Err("expected i64 on stack".into()),
+            _ => Err(WasmError::Trap("expected i64 on stack".into())),
         }
     }
-    fn as_f32(self) -> Result<f32, String> {
+    fn as_f32(self) -> Result<f32, WasmError> {
         match self {
             WasmValue::F32(v) => Ok(v),
-            _ => Err("expected f32 on stack".into()),
+            _ => Err(WasmError::Trap("expected f32 on stack".into())),
         }
     }
-    fn as_f64(self) -> Result<f64, String> {
+    fn as_f64(self) -> Result<f64, WasmError> {
         match self {
             WasmValue::F64(v) => Ok(v),
-            _ => Err("expected f64 on stack".into()),
+            _ => Err(WasmError::Trap("expected f64 on stack".into())),
         }
     }
     fn default_for(t: ValType) -> Self {
@@ -91,13 +170,13 @@ enum ValType {
 }
 
 impl ValType {
-    fn from_byte(b: u8) -> Result<Self, String> {
+    fn from_byte(b: u8) -> Result<Self, WasmError> {
         match b {
             0x7F => Ok(ValType::I32),
             0x7E => Ok(ValType::I64),
             0x7D => Ok(ValType::F32),
             0x7C => Ok(ValType::F64),
-            other => Err(format!("unsupported value type byte 0x{other:02x} (funcref/externref/v128 are not supported)")),
+            other => Err(format!("unsupported value type byte 0x{other:02x} (funcref/externref/v128 are not supported)").into()),
         }
     }
 }
@@ -124,18 +203,31 @@ impl<'a> Reader<'a> {
     fn eof(&self) -> bool {
         self.pos >= self.b.len()
     }
-    fn u8(&mut self) -> Result<u8, String> {
+    /// A count read from the module, validated before it sizes an allocation. Every entry a
+    /// count introduces occupies at least one byte, so a count larger than the bytes left in
+    /// the section is malformed. Capping the pre-allocation by it keeps a 5-byte input from
+    /// reserving gigabytes.
+    fn bounded_count(&self, n: u32) -> Result<usize, WasmError> {
+        let left = self.b.len().saturating_sub(self.pos);
+        if n as usize > left {
+            return Err(WasmError::Malformed(format!(
+                "count {n} exceeds the {left} byte(s) left in its section"
+            )));
+        }
+        Ok(n as usize)
+    }
+    fn u8(&mut self) -> Result<u8, WasmError> {
         let v = *self.b.get(self.pos).ok_or("unexpected end of input")?;
         self.pos += 1;
         Ok(v)
     }
-    fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
+    fn bytes(&mut self, n: usize) -> Result<&'a [u8], WasmError> {
         let end = self.pos.checked_add(n).ok_or("length overflow")?;
         let s = self.b.get(self.pos..end).ok_or("unexpected end of input")?;
         self.pos = end;
         Ok(s)
     }
-    fn leb_u32(&mut self) -> Result<u32, String> {
+    fn leb_u32(&mut self) -> Result<u32, WasmError> {
         let mut result: u32 = 0;
         let mut shift = 0u32;
         loop {
@@ -152,7 +244,7 @@ impl<'a> Reader<'a> {
             }
         }
     }
-    fn leb_i32(&mut self) -> Result<i32, String> {
+    fn leb_i32(&mut self) -> Result<i32, WasmError> {
         let mut result: i64 = 0;
         let mut shift = 0u32;
         loop {
@@ -170,7 +262,7 @@ impl<'a> Reader<'a> {
             }
         }
     }
-    fn leb_i64(&mut self) -> Result<i64, String> {
+    fn leb_i64(&mut self) -> Result<i64, WasmError> {
         let mut result: i64 = 0;
         let mut shift = 0u32;
         loop {
@@ -190,20 +282,21 @@ impl<'a> Reader<'a> {
             }
         }
     }
-    fn f32(&mut self) -> Result<f32, String> {
+    fn f32(&mut self) -> Result<f32, WasmError> {
         let b = self.bytes(4)?;
         Ok(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
-    fn f64(&mut self) -> Result<f64, String> {
+    fn f64(&mut self) -> Result<f64, WasmError> {
         let b = self.bytes(8)?;
         Ok(f64::from_le_bytes([
             b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
         ]))
     }
-    fn name(&mut self) -> Result<String, String> {
+    fn name(&mut self) -> Result<String, WasmError> {
         let n = self.leb_u32()? as usize;
         let b = self.bytes(n)?;
-        String::from_utf8(b.to_vec()).map_err(|e| format!("invalid UTF-8 name: {e}"))
+        String::from_utf8(b.to_vec())
+            .map_err(|e| WasmError::Malformed(format!("invalid UTF-8 name: {e}")))
     }
 }
 
@@ -273,7 +366,9 @@ pub struct Module {
     imports: Vec<ImportEntry>,
     /// Type index per LOCALLY defined function (parallel to `funcs`).
     local_func_types: Vec<u32>,
-    funcs: Vec<FuncBody>,
+    /// `Arc` so a call can hold its body without cloning the code bytes (one clone per call
+    /// would make each step cost O(body size) and keep up to MAX_CALL_DEPTH copies alive).
+    funcs: Vec<Arc<FuncBody>>,
     memory_limits: Option<(u32, Option<u32>)>,
     table_limits: Option<(u32, Option<u32>)>,
     globals: Vec<GlobalDef>,
@@ -293,7 +388,7 @@ impl Module {
             .count()
     }
 
-    fn func_type(&self, func_idx: u32) -> Result<&FuncType, String> {
+    fn func_type(&self, func_idx: u32) -> Result<&FuncType, WasmError> {
         let n_imported = self.imported_func_count();
         let idx = func_idx as usize;
         let type_idx = if idx < n_imported {
@@ -308,19 +403,32 @@ impl Module {
         };
         self.types
             .get(type_idx as usize)
-            .ok_or_else(|| format!("type index {type_idx} out of range"))
+            .ok_or_else(|| WasmError::Malformed(format!("type index {type_idx} out of range")))
     }
 
     /// Parse a WASM binary module (magic + version + sections).
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        Self::parse_typed(bytes).map_err(String::from)
+    }
+
+    /// Typed form of `parse`. Every decoding failure is `Malformed`, except a declared size
+    /// over a host ceiling, which is `Limit`.
+    pub fn parse_typed(bytes: &[u8]) -> Result<Self, WasmError> {
+        Self::decode(bytes).map_err(|e| match e {
+            WasmError::Limit(_) => e,
+            other => WasmError::Malformed(other.to_string()),
+        })
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, WasmError> {
         if bytes.len() < 8 || &bytes[0..4] != b"\0asm" {
             return Err("not a WASM binary (missing \\0asm magic)".into());
         }
         let version = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
         if version != 1 {
-            return Err(format!(
+            return Err(WasmError::Malformed(format!(
                 "unsupported WASM version {version} (only MVP/1 is supported)"
-            ));
+            )));
         }
 
         let mut r = Reader::new(&bytes[8..]);
@@ -348,15 +456,15 @@ impl Module {
                     for _ in 0..count {
                         let form = sr.u8()?;
                         if form != 0x60 {
-                            return Err(format!("expected func type (0x60), got 0x{form:02x}"));
+                            return Err(WasmError::Malformed(format!("expected func type (0x60), got 0x{form:02x}")));
                         }
                         let n_params = sr.leb_u32()?;
-                        let mut params = Vec::with_capacity(n_params as usize);
+                        let mut params = Vec::with_capacity(sr.bounded_count(n_params)?);
                         for _ in 0..n_params {
                             params.push(ValType::from_byte(sr.u8()?)?);
                         }
                         let n_results = sr.leb_u32()?;
-                        let mut results = Vec::with_capacity(n_results as usize);
+                        let mut results = Vec::with_capacity(sr.bounded_count(n_results)?);
                         for _ in 0..n_results {
                             results.push(ValType::from_byte(sr.u8()?)?);
                         }
@@ -380,21 +488,21 @@ impl Module {
                                 });
                             }
                             0x01 => {
-                                return Err(format!(
+                                return Err(WasmError::Malformed(format!(
                                     "imported table '{module}.{name}' is not supported"
-                                ))
+                                )))
                             }
                             0x02 => {
-                                return Err(format!(
+                                return Err(WasmError::Malformed(format!(
                                     "imported memory '{module}.{name}' is not supported"
-                                ))
+                                )))
                             }
                             0x03 => {
-                                return Err(format!(
+                                return Err(WasmError::Malformed(format!(
                                     "imported global '{module}.{name}' is not supported"
-                                ))
+                                )))
                             }
-                            other => return Err(format!("unknown import kind 0x{other:02x}")),
+                            other => return Err(WasmError::Malformed(format!("unknown import kind 0x{other:02x}"))),
                         }
                     }
                 }
@@ -411,7 +519,7 @@ impl Module {
                     for _ in 0..count {
                         let elem_type = sr.u8()?;
                         if elem_type != 0x70 {
-                            return Err(format!("unsupported table element type 0x{elem_type:02x} (only funcref is supported)"));
+                            return Err(WasmError::Malformed(format!("unsupported table element type 0x{elem_type:02x} (only funcref is supported)")));
                         }
                         let (min, max) = read_limits(&mut sr)?;
                         table_limits = Some((min, max));
@@ -447,7 +555,7 @@ impl Module {
                             0x01 => ExportDesc::Table,
                             0x02 => ExportDesc::Memory,
                             0x03 => ExportDesc::Global(idx),
-                            other => return Err(format!("unknown export kind 0x{other:02x}")),
+                            other => return Err(WasmError::Malformed(format!("unknown export kind 0x{other:02x}"))),
                         };
                         exports.put(name, desc);
                     }
@@ -468,7 +576,7 @@ impl Module {
                         }
                         let offset = read_const_expr(&mut sr, ValType::I32)?.as_i32()?;
                         let n = sr.leb_u32()?;
-                        let mut func_indices = Vec::with_capacity(n as usize);
+                        let mut func_indices = Vec::with_capacity(sr.bounded_count(n)?);
                         for _ in 0..n {
                             func_indices.push(sr.leb_u32()?);
                         }
@@ -490,11 +598,18 @@ impl Module {
                         for _ in 0..n_local_decls {
                             let n = br.leb_u32()?;
                             let ty = ValType::from_byte(br.u8()?)?;
+                            // Checked before pushing: `n` is a u32 from the module, so the
+                            // push loop must not run unbounded.
+                            if locals.len() as u64 + n as u64 > MAX_LOCALS {
+                                return Err(WasmError::Limit(format!(
+                                    "function declares more than {MAX_LOCALS} locals"
+                                )));
+                            }
                             for _ in 0..n {
                                 locals.push(ty);
                             }
                         }
-                        let code = body_bytes[br.pos..].to_vec();
+                        let code = body_bytes.get(br.pos..).unwrap_or(&[]).to_vec();
                         code_bodies.push((locals, code));
                     }
                 }
@@ -518,23 +633,23 @@ impl Module {
         }
 
         if code_bodies.len() != local_func_types.len() {
-            return Err(format!(
+            return Err(WasmError::Malformed(format!(
                 "function section declares {} functions but code section has {} bodies",
                 local_func_types.len(),
                 code_bodies.len()
-            ));
+            )));
         }
         let funcs = code_bodies
             .into_iter()
             .map(|(locals, code)| {
                 let jumps = precompute_jumps(&code)?;
-                Ok(FuncBody {
+                Ok(Arc::new(FuncBody {
                     locals,
                     code,
                     jumps,
-                })
+                }))
             })
-            .collect::<Result<Vec<_>, String>>()?;
+            .collect::<Result<Vec<_>, WasmError>>()?;
 
         Ok(Module {
             types,
@@ -552,7 +667,7 @@ impl Module {
     }
 }
 
-fn read_limits(r: &mut Reader) -> Result<(u32, Option<u32>), String> {
+fn read_limits(r: &mut Reader) -> Result<(u32, Option<u32>), WasmError> {
     let flags = r.u8()?;
     let min = r.leb_u32()?;
     let max = if flags & 1 != 0 {
@@ -569,7 +684,7 @@ fn read_limits(r: &mut Reader) -> Result<(u32, Option<u32>), String> {
 /// simple globals) — `global.get`-based init is accepted syntactically but not evaluated (there
 /// is no prior global to reference in the common case this module is used for), and produces a
 /// clear error rather than a wrong silent zero.
-fn read_const_expr(r: &mut Reader, expect: ValType) -> Result<WasmValue, String> {
+fn read_const_expr(r: &mut Reader, expect: ValType) -> Result<WasmValue, WasmError> {
     let op = r.u8()?;
     let v = match (op, expect) {
         (0x41, ValType::I32) => WasmValue::I32(r.leb_i32()?),
@@ -578,9 +693,9 @@ fn read_const_expr(r: &mut Reader, expect: ValType) -> Result<WasmValue, String>
         (0x44, ValType::F64) => WasmValue::F64(r.f64()?),
         (0x23, _) => return Err("global.get in a const expression is not supported".into()),
         (other, _) => {
-            return Err(format!(
+            return Err(WasmError::Malformed(format!(
                 "unsupported const-expr opcode 0x{other:02x} for {expect:?}"
-            ))
+            )))
         }
     };
     let end = r.u8()?;
@@ -595,7 +710,7 @@ fn read_const_expr(r: &mut Reader, expect: ValType) -> Result<WasmValue, String>
 /// when present), so `br`/`br_if`/`br_table` at runtime are O(1) jumps instead of O(code size)
 /// rescans — the cost of the naive approach compounds badly inside a `loop` executed many times,
 /// which is exactly the shape of a proof-of-work-style challenge computation.
-fn precompute_jumps(code: &[u8]) -> Result<apeiron::map::hashtrinity::Table<usize, JumpTarget>, String> {
+fn precompute_jumps(code: &[u8]) -> Result<apeiron::map::hashtrinity::Table<usize, JumpTarget>, WasmError> {
     let mut table = apeiron::map::hashtrinity::Table::new();
     // Stack of (opcode_offset, else_offset_if_seen) for open block/loop/if frames.
     let mut open: Vec<(usize, Option<usize>)> = Vec::new();
@@ -634,21 +749,21 @@ fn precompute_jumps(code: &[u8]) -> Result<apeiron::map::hashtrinity::Table<usiz
     Ok(table)
 }
 
-fn skip_blocktype(r: &mut Reader) -> Result<(), String> {
+fn skip_blocktype(r: &mut Reader) -> Result<(), WasmError> {
     // 0x40 = empty; a single valtype byte = one result; anything else (a signed LEB128 type
     // index into the Type section, per the multi-value proposal) is explicitly unsupported.
     let peek = r.u8()?;
     if peek == 0x40 || ValType::from_byte(peek).is_ok() {
         return Ok(());
     }
-    Err(format!(
+    Err(WasmError::Malformed(format!(
         "multi-value block types are not supported (blocktype byte 0x{peek:02x} is not 0x40 or a simple valtype)"
-    ))
+    )))
 }
 
 /// Advance past `op`'s immediates without executing it — used by the decode-time jump
 /// precomputation pass, which only needs to find block boundaries, not evaluate anything.
-fn skip_immediates(op: u8, r: &mut Reader) -> Result<(), String> {
+fn skip_immediates(op: u8, r: &mut Reader) -> Result<(), WasmError> {
     match op {
         0x0C..=0x0D | 0x10 | 0x20..=0x24 | 0x3F..=0x40 => {
             r.leb_u32()?;
@@ -696,6 +811,13 @@ pub struct Instance {
     table: Vec<Option<u32>>,
     /// Host functions for imports, keyed by "module.name" — resolved once at instantiate time.
     host_fns: HashMap<String, HostFn>, // LOOP-EXEMPT: see import above
+    /// Instructions left in the current top-level call. Refilled from `step_limit` by every
+    /// host-level entry (`call`, `call_typed`, `call_index`), and shared by the wasm calls that
+    /// call makes, including calls that pass through host functions.
+    steps_left: u64,
+    step_limit: u64,
+    /// Nesting depth of wasm calls, capped at `MAX_CALL_DEPTH`.
+    depth: u32,
 }
 
 impl Instance {
@@ -706,28 +828,58 @@ impl Instance {
     /// unused import still instantiates cleanly.
     pub fn instantiate(
         module: Module,
-        mut imports: HashMap<String, HostFn>, // LOOP-EXEMPT: host import table, see import above
+        imports: HashMap<String, HostFn>, // LOOP-EXEMPT: host import table, see import above
     ) -> Result<Self, String> {
+        Self::instantiate_typed(module, imports).map_err(String::from)
+    }
+
+    /// Typed form of `instantiate`, with the default instruction budget.
+    pub fn instantiate_typed(
+        module: Module,
+        imports: HashMap<String, HostFn>, // LOOP-EXEMPT: host import table, see import above
+    ) -> Result<Self, WasmError> {
+        Self::instantiate_with_limit(module, imports, DEFAULT_MAX_STEPS)
+    }
+
+    /// Like `instantiate_typed`, but the start function and every later call run under
+    /// `step_limit` instructions per top-level call (see `set_step_limit`).
+    pub fn instantiate_with_limit(
+        module: Module,
+        mut imports: HashMap<String, HostFn>, // LOOP-EXEMPT: host import table, see import above
+        step_limit: u64,
+    ) -> Result<Self, WasmError> {
         let (mem_min, mem_max) = module.memory_limits.unwrap_or((0, None));
         // Bound the declared limits before allocating: a module's own `min` is attacker-chosen
         // (a few bytes of input can declare gigabytes), so `min` is checked against the host cap
         // and against its declared `max` — the WASM validity rule — rather than trusted.
         let mem_max_pages = mem_max.map(|m| m.min(MAX_MEMORY_PAGES));
         if mem_min > MAX_MEMORY_PAGES {
-            return Err(format!(
+            return Err(WasmError::Limit(format!(
                 "memory min {mem_min} pages exceeds the host limit of {MAX_MEMORY_PAGES} pages"
-            ));
+            )));
         }
         if let Some(max) = mem_max {
             if mem_min > max {
-                return Err(format!(
+                return Err(WasmError::Malformed(format!(
                     "memory min {mem_min} pages exceeds its declared max {max} pages"
-                ));
+                )));
+            }
+        }
+        let (table_min, table_max) = module.table_limits.unwrap_or((0, None));
+        if table_min > MAX_TABLE_ELEMENTS {
+            return Err(WasmError::Limit(format!(
+                "table min {table_min} elements exceeds the host limit of {MAX_TABLE_ELEMENTS} elements"
+            )));
+        }
+        if let Some(max) = table_max {
+            if table_min > max {
+                return Err(WasmError::Malformed(format!(
+                    "table min {table_min} elements exceeds its declared max {max} elements"
+                )));
             }
         }
         let memory = Memory::new(mem_min as usize * PAGE_SIZE);
         let globals = module.globals.iter().map(|g| g.init).collect();
-        let (table_min, _table_max) = module.table_limits.unwrap_or((0, None));
         let mut table = vec![None; table_min as usize];
 
         let mut host_fns = HashMap::new(); // LOOP-EXEMPT: see import above
@@ -745,39 +897,71 @@ impl Instance {
             globals,
             table: Vec::new(),
             host_fns,
+            steps_left: step_limit,
+            step_limit,
+            depth: 0,
         };
 
+        // Element segments: offsets are table indices (an i32 read as unsigned), and a segment
+        // that does not fit the table is a trap, not a silent drop. Every listed function index
+        // is validated here, so `call_indirect` can rely on it.
+        let table_len = table.len();
         for seg in &inst.module.elements {
-            let start = seg.offset as usize;
+            let start = seg.offset as u32 as usize;
             for (i, &f) in seg.func_indices.iter().enumerate() {
-                if let Some(slot) = table.get_mut(start + i) {
-                    *slot = Some(f);
-                }
+                inst.module.func_type(f)?;
+                let slot = start
+                    .checked_add(i)
+                    .and_then(|at| table.get_mut(at))
+                    .ok_or_else(|| {
+                        WasmError::Trap(format!(
+                            "element segment does not fit the {table_len}-element table"
+                        ))
+                    })?;
+                *slot = Some(f);
             }
         }
         inst.table = table;
 
         for seg in &inst.module.data {
-            let start = seg.offset as usize;
+            let start = seg.offset as u32 as usize;
             inst.memory
                 .write(start, &seg.bytes)
-                .ok_or("data segment write out of memory bounds")?;
+                .ok_or_else(|| WasmError::Trap("data segment write out of memory bounds".into()))?;
         }
 
         if let Some(start_idx) = inst.module.start {
-            inst.call_index(start_idx, &[])?;
+            inst.invoke(start_idx, &[])?;
         }
 
         Ok(inst)
     }
 
+    /// Set the instruction budget for each top-level call. Takes effect at the next call.
+    pub fn set_step_limit(&mut self, limit: u64) {
+        self.step_limit = limit;
+    }
+
     pub fn call(&mut self, name: &str, args: &[WasmValue]) -> Result<Vec<WasmValue>, String> {
+        self.call_typed(name, args).map_err(String::from)
+    }
+
+    /// Call an exported function. Refills the instruction budget first.
+    pub fn call_typed(
+        &mut self,
+        name: &str,
+        args: &[WasmValue],
+    ) -> Result<Vec<WasmValue>, WasmError> {
         let idx = match self.module.exports.get(&name.to_string()) {
             Some(ExportDesc::Func(i)) => *i,
-            Some(_) => return Err(format!("export '{name}' is not a function")),
-            None => return Err(format!("no export named '{name}'")),
+            Some(_) => {
+                return Err(WasmError::Link(format!(
+                    "export '{name}' is not a function"
+                )))
+            }
+            None => return Err(WasmError::Link(format!("no export named '{name}'"))),
         };
-        self.call_index(idx, args)
+        self.call_index_typed(idx, args)
     }
 
     /// Read an exported global's current value — some modules communicate a computed result
@@ -799,31 +983,66 @@ impl Instance {
         func_idx: u32,
         args: &[WasmValue],
     ) -> Result<Vec<WasmValue>, String> {
+        self.call_index_typed(func_idx, args).map_err(String::from)
+    }
+
+    /// Call a function by index from the host. Refills the instruction budget first.
+    pub fn call_index_typed(
+        &mut self,
+        func_idx: u32,
+        args: &[WasmValue],
+    ) -> Result<Vec<WasmValue>, WasmError> {
+        self.steps_left = self.step_limit;
+        self.invoke(func_idx, args)
+    }
+
+    /// Every wasm-level call (host entry, `call`, `call_indirect`, start) passes through here.
+    /// It enforces the depth cap and restores the depth on both success and failure.
+    fn invoke(&mut self, func_idx: u32, args: &[WasmValue]) -> Result<Vec<WasmValue>, WasmError> {
+        if self.depth >= MAX_CALL_DEPTH {
+            return Err(WasmError::Depth);
+        }
+        self.depth += 1;
+        let outcome = self.invoke_body(func_idx, args);
+        self.depth -= 1;
+        outcome
+    }
+
+    fn invoke_body(
+        &mut self,
+        func_idx: u32,
+        args: &[WasmValue],
+    ) -> Result<Vec<WasmValue>, WasmError> {
         let n_imported = self.module.imported_func_count();
         let idx = func_idx as usize;
         if idx < n_imported {
-            let imp = &self.module.imports[idx];
+            let imp = self
+                .module
+                .imports
+                .get(idx)
+                .ok_or_else(|| WasmError::Trap(format!("function index {func_idx} out of range")))?;
             let key = format!("{}.{}", imp.module, imp.name);
             let f = self
                 .host_fns
                 .get_mut(&key)
-                .ok_or_else(|| format!("call to unresolved import '{key}'"))?;
-            return f(args);
+                .ok_or_else(|| WasmError::Link(format!("call to unresolved import '{key}'")))?;
+            return f(args).map_err(WasmError::Host);
         }
         let local_idx = idx - n_imported;
         let ty = self.module.func_type(func_idx)?.clone();
         if args.len() != ty.params.len() {
-            return Err(format!(
+            return Err(WasmError::Trap(format!(
                 "function {func_idx} expects {} arg(s), got {}",
                 ty.params.len(),
                 args.len()
-            ));
+            )));
         }
+        // Arc clone: the body is shared with the module, not copied per call.
         let body = self
             .module
             .funcs
             .get(local_idx)
-            .ok_or_else(|| format!("function index {func_idx} out of range"))?
+            .ok_or_else(|| WasmError::Trap(format!("function index {func_idx} out of range")))?
             .clone();
 
         let mut locals: Vec<WasmValue> = args.to_vec();
@@ -844,14 +1063,23 @@ impl Instance {
                 // exactly this many values, but a truncation here is defensive, not a trust
                 // assumption the interpreter silently papers over.
                 if vals.len() < ty.results.len() {
-                    return Err(
+                    return Err(WasmError::Trap(
                         "function fell off the end with fewer values than its result arity".into(),
-                    );
+                    ));
                 }
                 vals.truncate(ty.results.len());
                 Ok(vals)
             }
         }
+    }
+
+    /// Charge one instruction against the budget. Called once per decoded opcode.
+    fn spend_step(&mut self) -> Result<(), WasmError> {
+        if self.steps_left == 0 {
+            return Err(WasmError::Budget);
+        }
+        self.steps_left -= 1;
+        Ok(())
     }
 }
 
@@ -889,10 +1117,10 @@ struct Exec<'a> {
 }
 
 impl<'a> Exec<'a> {
-    fn pop(&mut self) -> Result<WasmValue, String> {
+    fn pop(&mut self) -> Result<WasmValue, WasmError> {
         self.stack
             .pop()
-            .ok_or_else(|| "value stack underflow".to_string())
+            .ok_or_else(|| WasmError::Trap("value stack underflow".into()))
     }
     fn push(&mut self, v: WasmValue) {
         self.stack.push(v);
@@ -902,7 +1130,7 @@ impl<'a> Exec<'a> {
     /// `br_table` against an explicit control-frame stack — the standard way to implement
     /// WASM's structured control flow directly over a byte-offset program without recompiling
     /// it into a tree/graph first.
-    fn run(&mut self, declared_results: usize) -> Result<RunOutcome, String> {
+    fn run(&mut self, declared_results: usize) -> Result<RunOutcome, WasmError> {
         let mut ctrl: Vec<CtrlFrame> = Vec::new();
         loop {
             if self.pc >= self.code.len() {
@@ -910,10 +1138,11 @@ impl<'a> Exec<'a> {
                 let vals = self.stack.split_off(self.stack.len() - n);
                 return Ok(RunOutcome::Fell(vals));
             }
+            self.instance.spend_step()?;
             let op_offset = self.pc;
             let op = self.read_u8()?;
             match op {
-                0x00 => return Err("unreachable".into()),
+                0x00 => return Err(WasmError::Trap("unreachable".into())),
                 0x01 => {} // nop
                 0x02 | 0x03 | 0x04 => {
                     let arity = self.read_blocktype_arity()?;
@@ -925,7 +1154,7 @@ impl<'a> Exec<'a> {
                     let jt = *self
                         .jumps
                         .get(&op_offset)
-                        .ok_or("internal error: missing precomputed jump target")?;
+                        .ok_or(WasmError::Trap("internal error: missing precomputed jump target".into()))?;
                     if kind == CtrlKind::If {
                         let cond = self.pop()?.as_i32()?;
                         ctrl.push(CtrlFrame {
@@ -955,7 +1184,7 @@ impl<'a> Exec<'a> {
                 }
                 0x05 => {
                     // else — only reached by falling out of a taken `if` branch; skip to end
-                    let top = ctrl.last().ok_or("else with no open if")?;
+                    let top = ctrl.last().ok_or(WasmError::Trap("else with no open if".into()))?;
                     self.pc = top.end_pc + 1;
                 }
                 0x0B => {
@@ -980,12 +1209,15 @@ impl<'a> Exec<'a> {
                 }
                 0x0E => {
                     let n = self.read_leb_u32()?;
-                    let mut targets = Vec::with_capacity(n as usize + 1);
+                    let mut targets = Vec::new();
                     for _ in 0..=n {
                         targets.push(self.read_leb_u32()?);
                     }
                     let idx = self.pop()?.as_i32()? as u32;
-                    let depth = *targets.get(idx as usize).unwrap_or(targets.last().unwrap());
+                    let default = *targets.last().ok_or_else(|| {
+                        WasmError::Malformed("br_table with no targets".into())
+                    })?;
+                    let depth = *targets.get(idx as usize).unwrap_or(&default);
                     self.branch(&mut ctrl, depth)?;
                 }
                 0x0F => {
@@ -997,7 +1229,7 @@ impl<'a> Exec<'a> {
                     let idx = self.read_leb_u32()?;
                     let args_n = self.instance.module.func_type(idx)?.params.len();
                     let args = self.take_args(args_n)?;
-                    let results = self.instance.call_index(idx, &args)?;
+                    let results = self.instance.invoke(idx, &args)?;
                     for r in results {
                         self.push(r);
                     }
@@ -1006,27 +1238,27 @@ impl<'a> Exec<'a> {
                     let type_idx = self.read_leb_u32()?;
                     let table_idx = self.read_leb_u32()?;
                     if table_idx != 0 {
-                        return Err("only table index 0 is supported for call_indirect".into());
+                        return Err(WasmError::Trap("only table index 0 is supported for call_indirect".into()));
                     }
-                    let elem = self.pop()?.as_i32()? as usize;
+                    let elem = self.pop()?.as_i32()? as u32 as usize;
                     let func_idx = *self
                         .instance
                         .table
                         .get(elem)
                         .and_then(|s| s.as_ref())
-                        .ok_or("call_indirect: null or out-of-range table element")?;
+                        .ok_or(WasmError::Trap("call_indirect: null or out-of-range table element".into()))?;
                     let expected = self
                         .instance
                         .module
                         .types
                         .get(type_idx as usize)
-                        .ok_or("call_indirect: type index out of range")?;
+                        .ok_or(WasmError::Trap("call_indirect: type index out of range".into()))?;
                     let actual = self.instance.module.func_type(func_idx)?;
                     if actual.params != expected.params || actual.results != expected.results {
-                        return Err("call_indirect: signature mismatch".into());
+                        return Err(WasmError::Trap("call_indirect: signature mismatch".into()));
                     }
                     let args = self.take_args(expected.params.len())?;
-                    let results = self.instance.call_index(func_idx, &args)?;
+                    let results = self.instance.invoke(func_idx, &args)?;
                     for r in results {
                         self.push(r);
                     }
@@ -1042,14 +1274,14 @@ impl<'a> Exec<'a> {
                 }
                 0x20 => {
                     let idx = self.read_leb_u32()? as usize;
-                    let v = *self.locals.get(idx).ok_or("local.get out of range")?;
+                    let v = *self.locals.get(idx).ok_or(WasmError::Trap("local.get out of range".into()))?;
                     self.push(v);
                 }
                 0x21 => {
                     let idx = self.read_leb_u32()? as usize;
                     let v = self.pop()?;
                     if idx >= self.locals.len() {
-                        return Err("local.set out of range".into());
+                        return Err(WasmError::Trap("local.set out of range".into()));
                     }
                     self.locals[idx] = v;
                 }
@@ -1057,7 +1289,7 @@ impl<'a> Exec<'a> {
                     let idx = self.read_leb_u32()? as usize;
                     let v = self.pop()?;
                     if idx >= self.locals.len() {
-                        return Err("local.tee out of range".into());
+                        return Err(WasmError::Trap("local.tee out of range".into()));
                     }
                     self.locals[idx] = v;
                     self.push(v);
@@ -1068,14 +1300,14 @@ impl<'a> Exec<'a> {
                         .instance
                         .globals
                         .get(idx)
-                        .ok_or("global.get out of range")?;
+                        .ok_or(WasmError::Trap("global.get out of range".into()))?;
                     self.push(v);
                 }
                 0x24 => {
                     let idx = self.read_leb_u32()? as usize;
                     let v = self.pop()?;
                     if idx >= self.instance.globals.len() {
-                        return Err("global.set out of range".into());
+                        return Err(WasmError::Trap("global.set out of range".into()));
                     }
                     self.instance.globals[idx] = v;
                 }
@@ -1130,17 +1362,17 @@ impl<'a> Exec<'a> {
                 }
                 0x45..=0xBF => self.exec_numeric_op(op)?,
                 other => {
-                    return Err(format!(
+                    return Err(WasmError::Trap(format!(
                         "unsupported opcode 0x{other:02x} at offset {op_offset}"
-                    ))
+                    )))
                 }
             }
         }
     }
 
-    fn take_args(&mut self, n: usize) -> Result<Vec<WasmValue>, String> {
+    fn take_args(&mut self, n: usize) -> Result<Vec<WasmValue>, WasmError> {
         if self.stack.len() < n {
-            return Err("value stack underflow taking call arguments".into());
+            return Err(WasmError::Trap("value stack underflow taking call arguments".into()));
         }
         Ok(self.stack.split_off(self.stack.len() - n))
     }
@@ -1148,18 +1380,18 @@ impl<'a> Exec<'a> {
     /// `br(depth)`: unwind `depth` control frames, then either re-enter a loop (jump to its
     /// start) or exit a block/if (jump past its `end`) — carrying the target's result arity of
     /// values across the jump and discarding everything the branch skipped past.
-    fn branch(&mut self, ctrl: &mut Vec<CtrlFrame>, depth: u32) -> Result<(), String> {
+    fn branch(&mut self, ctrl: &mut Vec<CtrlFrame>, depth: u32) -> Result<(), WasmError> {
         let target_pos = ctrl
             .len()
             .checked_sub(1 + depth as usize)
-            .ok_or("branch depth exceeds control stack")?;
+            .ok_or(WasmError::Trap("branch depth exceeds control stack".into()))?;
         let carried = if ctrl[target_pos].kind == CtrlKind::Loop {
             0
         } else {
             ctrl[target_pos].arity
         };
         if self.stack.len() < carried {
-            return Err("value stack underflow at branch".into());
+            return Err(WasmError::Trap("value stack underflow at branch".into()));
         }
         let vals = self.stack.split_off(self.stack.len() - carried);
         let target = &ctrl[target_pos];
@@ -1178,15 +1410,15 @@ impl<'a> Exec<'a> {
         Ok(())
     }
 
-    fn read_u8(&mut self) -> Result<u8, String> {
+    fn read_u8(&mut self) -> Result<u8, WasmError> {
         let v = *self
             .code
             .get(self.pc)
-            .ok_or("unexpected end of function body")?;
+            .ok_or(WasmError::Trap("unexpected end of function body".into()))?;
         self.pc += 1;
         Ok(v)
     }
-    fn read_leb_u32(&mut self) -> Result<u32, String> {
+    fn read_leb_u32(&mut self) -> Result<u32, WasmError> {
         let mut r = Reader {
             b: self.code,
             pos: self.pc,
@@ -1195,7 +1427,7 @@ impl<'a> Exec<'a> {
         self.pc = r.pos;
         Ok(v)
     }
-    fn read_leb_i32(&mut self) -> Result<i32, String> {
+    fn read_leb_i32(&mut self) -> Result<i32, WasmError> {
         let mut r = Reader {
             b: self.code,
             pos: self.pc,
@@ -1204,7 +1436,7 @@ impl<'a> Exec<'a> {
         self.pc = r.pos;
         Ok(v)
     }
-    fn read_leb_i64(&mut self) -> Result<i64, String> {
+    fn read_leb_i64(&mut self) -> Result<i64, WasmError> {
         let mut r = Reader {
             b: self.code,
             pos: self.pc,
@@ -1213,7 +1445,7 @@ impl<'a> Exec<'a> {
         self.pc = r.pos;
         Ok(v)
     }
-    fn read_f32(&mut self) -> Result<f32, String> {
+    fn read_f32(&mut self) -> Result<f32, WasmError> {
         let mut r = Reader {
             b: self.code,
             pos: self.pc,
@@ -1222,7 +1454,7 @@ impl<'a> Exec<'a> {
         self.pc = r.pos;
         Ok(v)
     }
-    fn read_f64(&mut self) -> Result<f64, String> {
+    fn read_f64(&mut self) -> Result<f64, WasmError> {
         let mut r = Reader {
             b: self.code,
             pos: self.pc,
@@ -1235,12 +1467,12 @@ impl<'a> Exec<'a> {
     /// `0x40` (empty) or a single valtype byte — the only two blocktype shapes this module
     /// supports (see the module doc); anything else was already rejected at decode time by
     /// `skip_blocktype`, so this just re-reads the same byte to determine 0-vs-1 result arity.
-    fn read_blocktype_arity(&mut self) -> Result<usize, String> {
+    fn read_blocktype_arity(&mut self) -> Result<usize, WasmError> {
         let b = self.read_u8()?;
         Ok(usize::from(b != 0x40))
     }
 
-    fn exec_mem_op(&mut self, op: u8) -> Result<(), String> {
+    fn exec_mem_op(&mut self, op: u8) -> Result<(), WasmError> {
         let _align = self.read_leb_u32()?;
         let offset = self.read_leb_u32()? as usize;
         match op {
@@ -1251,8 +1483,8 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 4)
-                    .ok_or("i32.load out of bounds")?;
-                self.push(WasmValue::I32(i32::from_le_bytes(b.try_into().unwrap())));
+                    .ok_or(WasmError::Trap("i32.load out of bounds".into()))?;
+                self.push(WasmValue::I32(i32::from_le_bytes(le_bytes(b)?)));
             }
             0x29 => {
                 let a = self.mem_addr(offset)?;
@@ -1260,8 +1492,8 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 8)
-                    .ok_or("i64.load out of bounds")?;
-                self.push(WasmValue::I64(i64::from_le_bytes(b.try_into().unwrap())));
+                    .ok_or(WasmError::Trap("i64.load out of bounds".into()))?;
+                self.push(WasmValue::I64(i64::from_le_bytes(le_bytes(b)?)));
             }
             0x2A => {
                 let a = self.mem_addr(offset)?;
@@ -1269,8 +1501,8 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 4)
-                    .ok_or("f32.load out of bounds")?;
-                self.push(WasmValue::F32(f32::from_le_bytes(b.try_into().unwrap())));
+                    .ok_or(WasmError::Trap("f32.load out of bounds".into()))?;
+                self.push(WasmValue::F32(f32::from_le_bytes(le_bytes(b)?)));
             }
             0x2B => {
                 let a = self.mem_addr(offset)?;
@@ -1278,8 +1510,8 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 8)
-                    .ok_or("f64.load out of bounds")?;
-                self.push(WasmValue::F64(f64::from_le_bytes(b.try_into().unwrap())));
+                    .ok_or(WasmError::Trap("f64.load out of bounds".into()))?;
+                self.push(WasmValue::F64(f64::from_le_bytes(le_bytes(b)?)));
             }
             0x2C => {
                 let a = self.mem_addr(offset)?;
@@ -1287,7 +1519,7 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 1)
-                    .ok_or("i32.load8_s out of bounds")?[0] as i8;
+                    .ok_or(WasmError::Trap("i32.load8_s out of bounds".into()))?[0] as i8;
                 self.push(WasmValue::I32(b as i32));
             }
             0x2D => {
@@ -1296,7 +1528,7 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 1)
-                    .ok_or("i32.load8_u out of bounds")?[0];
+                    .ok_or(WasmError::Trap("i32.load8_u out of bounds".into()))?[0];
                 self.push(WasmValue::I32(b as i32));
             }
             0x2E => {
@@ -1305,9 +1537,9 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 2)
-                    .ok_or("i32.load16_s out of bounds")?;
+                    .ok_or(WasmError::Trap("i32.load16_s out of bounds".into()))?;
                 self.push(WasmValue::I32(
-                    i16::from_le_bytes(b.try_into().unwrap()) as i32
+                    i16::from_le_bytes(le_bytes(b)?) as i32
                 ));
             }
             0x2F => {
@@ -1316,9 +1548,9 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 2)
-                    .ok_or("i32.load16_u out of bounds")?;
+                    .ok_or(WasmError::Trap("i32.load16_u out of bounds".into()))?;
                 self.push(WasmValue::I32(
-                    u16::from_le_bytes(b.try_into().unwrap()) as i32
+                    u16::from_le_bytes(le_bytes(b)?) as i32
                 ));
             }
             0x30 => {
@@ -1327,7 +1559,7 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 1)
-                    .ok_or("i64.load8_s out of bounds")?[0] as i8;
+                    .ok_or(WasmError::Trap("i64.load8_s out of bounds".into()))?[0] as i8;
                 self.push(WasmValue::I64(b as i64));
             }
             0x31 => {
@@ -1336,7 +1568,7 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 1)
-                    .ok_or("i64.load8_u out of bounds")?[0];
+                    .ok_or(WasmError::Trap("i64.load8_u out of bounds".into()))?[0];
                 self.push(WasmValue::I64(b as i64));
             }
             0x32 => {
@@ -1345,9 +1577,9 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 2)
-                    .ok_or("i64.load16_s out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.load16_s out of bounds".into()))?;
                 self.push(WasmValue::I64(
-                    i16::from_le_bytes(b.try_into().unwrap()) as i64
+                    i16::from_le_bytes(le_bytes(b)?) as i64
                 ));
             }
             0x33 => {
@@ -1356,9 +1588,9 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 2)
-                    .ok_or("i64.load16_u out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.load16_u out of bounds".into()))?;
                 self.push(WasmValue::I64(
-                    u16::from_le_bytes(b.try_into().unwrap()) as i64
+                    u16::from_le_bytes(le_bytes(b)?) as i64
                 ));
             }
             0x34 => {
@@ -1367,9 +1599,9 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 4)
-                    .ok_or("i64.load32_s out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.load32_s out of bounds".into()))?;
                 self.push(WasmValue::I64(
-                    i32::from_le_bytes(b.try_into().unwrap()) as i64
+                    i32::from_le_bytes(le_bytes(b)?) as i64
                 ));
             }
             0x35 => {
@@ -1378,9 +1610,9 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 4)
-                    .ok_or("i64.load32_u out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.load32_u out of bounds".into()))?;
                 self.push(WasmValue::I64(
-                    u32::from_le_bytes(b.try_into().unwrap()) as i64
+                    u32::from_le_bytes(le_bytes(b)?) as i64
                 ));
             }
             // stores
@@ -1390,7 +1622,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &v.to_le_bytes())
-                    .ok_or("i32.store out of bounds")?;
+                    .ok_or(WasmError::Trap("i32.store out of bounds".into()))?;
             }
             0x37 => {
                 let v = self.pop()?.as_i64()?;
@@ -1398,7 +1630,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &v.to_le_bytes())
-                    .ok_or("i64.store out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.store out of bounds".into()))?;
             }
             0x38 => {
                 let v = self.pop()?.as_f32()?;
@@ -1406,7 +1638,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &v.to_le_bytes())
-                    .ok_or("f32.store out of bounds")?;
+                    .ok_or(WasmError::Trap("f32.store out of bounds".into()))?;
             }
             0x39 => {
                 let v = self.pop()?.as_f64()?;
@@ -1414,7 +1646,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &v.to_le_bytes())
-                    .ok_or("f64.store out of bounds")?;
+                    .ok_or(WasmError::Trap("f64.store out of bounds".into()))?;
             }
             0x3A => {
                 let v = self.pop()?.as_i32()?;
@@ -1422,7 +1654,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &(v as u8).to_le_bytes())
-                    .ok_or("i32.store8 out of bounds")?;
+                    .ok_or(WasmError::Trap("i32.store8 out of bounds".into()))?;
             }
             0x3B => {
                 let v = self.pop()?.as_i32()?;
@@ -1430,7 +1662,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &(v as u16).to_le_bytes())
-                    .ok_or("i32.store16 out of bounds")?;
+                    .ok_or(WasmError::Trap("i32.store16 out of bounds".into()))?;
             }
             0x3C => {
                 let v = self.pop()?.as_i64()?;
@@ -1438,7 +1670,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &(v as u8).to_le_bytes())
-                    .ok_or("i64.store8 out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.store8 out of bounds".into()))?;
             }
             0x3D => {
                 let v = self.pop()?.as_i64()?;
@@ -1446,7 +1678,7 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &(v as u16).to_le_bytes())
-                    .ok_or("i64.store16 out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.store16 out of bounds".into()))?;
             }
             0x3E => {
                 let v = self.pop()?.as_i64()?;
@@ -1454,21 +1686,21 @@ impl<'a> Exec<'a> {
                 self.instance
                     .memory
                     .write(a, &(v as u32).to_le_bytes())
-                    .ok_or("i64.store32 out of bounds")?;
+                    .ok_or(WasmError::Trap("i64.store32 out of bounds".into()))?;
             }
             _ => unreachable!("exec_mem_op called with non-memory opcode"),
         }
         Ok(())
     }
 
-    fn mem_addr(&mut self, static_offset: usize) -> Result<usize, String> {
+    fn mem_addr(&mut self, static_offset: usize) -> Result<usize, WasmError> {
         let base = self.pop()?.as_i32()? as u32 as usize;
         base.checked_add(static_offset)
-            .ok_or_else(|| "memory address overflow".to_string())
+            .ok_or_else(|| WasmError::Trap("memory address overflow".into()))
     }
 
     #[allow(clippy::float_cmp)]
-    fn exec_numeric_op(&mut self, op: u8) -> Result<(), String> {
+    fn exec_numeric_op(&mut self, op: u8) -> Result<(), WasmError> {
         macro_rules! i32_cmp {
             ($f:expr) => {{
                 let b = self.pop()?.as_i32()?;
@@ -1589,15 +1821,15 @@ impl<'a> Exec<'a> {
                 let b = self.pop()?.as_i32()?;
                 let a = self.pop()?.as_i32()?;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
-                self.push(WasmValue::I32(a.checked_div(b).ok_or("i32 div overflow")?));
+                self.push(WasmValue::I32(a.checked_div(b).ok_or(WasmError::Trap("i32 div overflow".into()))?));
             }
             0x6E => {
                 let b = self.pop()?.as_i32()? as u32;
                 let a = self.pop()?.as_i32()? as u32;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
                 self.push(WasmValue::I32((a / b) as i32));
             }
@@ -1605,7 +1837,7 @@ impl<'a> Exec<'a> {
                 let b = self.pop()?.as_i32()?;
                 let a = self.pop()?.as_i32()?;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
                 self.push(WasmValue::I32(a.checked_rem(b).unwrap_or(0)));
             }
@@ -1613,7 +1845,7 @@ impl<'a> Exec<'a> {
                 let b = self.pop()?.as_i32()? as u32;
                 let a = self.pop()?.as_i32()? as u32;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
                 self.push(WasmValue::I32((a % b) as i32));
             }
@@ -1645,15 +1877,15 @@ impl<'a> Exec<'a> {
                 let b = self.pop()?.as_i64()?;
                 let a = self.pop()?.as_i64()?;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
-                self.push(WasmValue::I64(a.checked_div(b).ok_or("i64 div overflow")?));
+                self.push(WasmValue::I64(a.checked_div(b).ok_or(WasmError::Trap("i64 div overflow".into()))?));
             }
             0x80 => {
                 let b = self.pop()?.as_i64()? as u64;
                 let a = self.pop()?.as_i64()? as u64;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
                 self.push(WasmValue::I64((a / b) as i64));
             }
@@ -1661,7 +1893,7 @@ impl<'a> Exec<'a> {
                 let b = self.pop()?.as_i64()?;
                 let a = self.pop()?.as_i64()?;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
                 self.push(WasmValue::I64(a.checked_rem(b).unwrap_or(0)));
             }
@@ -1669,7 +1901,7 @@ impl<'a> Exec<'a> {
                 let b = self.pop()?.as_i64()? as u64;
                 let a = self.pop()?.as_i64()? as u64;
                 if b == 0 {
-                    return Err("integer divide by zero".into());
+                    return Err(WasmError::Trap("integer divide by zero".into()));
                 }
                 self.push(WasmValue::I64((a % b) as i64));
             }
@@ -1760,19 +1992,19 @@ impl<'a> Exec<'a> {
             }
             0xA8 => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I32(a.trunc() as i32));
+                self.push(WasmValue::I32(trunc_checked(a as f64, -2147483648.0, 2147483648.0)? as i32));
             }
             0xA9 => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I32(a.trunc() as u32 as i32));
+                self.push(WasmValue::I32(trunc_checked(a as f64, 0.0, 4294967296.0)? as u32 as i32));
             }
             0xAA => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I32(a.trunc() as i32));
+                self.push(WasmValue::I32(trunc_checked(a, -2147483648.0, 2147483648.0)? as i32));
             }
             0xAB => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I32(a.trunc() as u32 as i32));
+                self.push(WasmValue::I32(trunc_checked(a, 0.0, 4294967296.0)? as u32 as i32));
             }
             0xAC => {
                 let a = self.pop()?.as_i32()?;
@@ -1784,19 +2016,19 @@ impl<'a> Exec<'a> {
             }
             0xAE => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I64(a.trunc() as i64));
+                self.push(WasmValue::I64(trunc_checked(a as f64, -9223372036854775808.0, 9223372036854775808.0)? as i64));
             }
             0xAF => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I64(a.trunc() as u64 as i64));
+                self.push(WasmValue::I64(trunc_checked(a as f64, 0.0, 18446744073709551616.0)? as u64 as i64));
             }
             0xB0 => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I64(a.trunc() as i64));
+                self.push(WasmValue::I64(trunc_checked(a, -9223372036854775808.0, 9223372036854775808.0)? as i64));
             }
             0xB1 => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I64(a.trunc() as u64 as i64));
+                self.push(WasmValue::I64(trunc_checked(a, 0.0, 18446744073709551616.0)? as u64 as i64));
             }
             0xB2 => {
                 let a = self.pop()?.as_i32()?;
@@ -1854,9 +2086,30 @@ impl<'a> Exec<'a> {
                 let a = self.pop()?.as_i64()?;
                 self.push(WasmValue::F64(f64::from_bits(a as u64)));
             }
-            _ => return Err(format!("unsupported numeric opcode 0x{op:02x}")),
+            _ => return Err(WasmError::Trap(format!("unsupported numeric opcode 0x{op:02x}"))),
         }
         Ok(())
+    }
+}
+
+/// Fixed-width view of a memory read. Every caller passes a slice of exactly `N` bytes, so the
+/// error arm is unreachable; it is a trap rather than a panic all the same.
+fn le_bytes<const N: usize>(b: &[u8]) -> Result<[u8; N], WasmError> {
+    b.try_into()
+        .map_err(|_| WasmError::Trap("short memory read".into()))
+}
+
+/// Trapping float-to-integer truncation (spec: NaN and out-of-range inputs trap). Returns the
+/// truncated value when it lies in `[lo, hi_excl)`, where the bounds are exact in f64.
+fn trunc_checked(x: f64, lo: f64, hi_excl: f64) -> Result<f64, WasmError> {
+    if x.is_nan() {
+        return Err(WasmError::Trap("invalid conversion to integer".into()));
+    }
+    let t = x.trunc();
+    if t >= lo && t < hi_excl {
+        Ok(t)
+    } else {
+        Err(WasmError::Trap("integer overflow".into()))
     }
 }
 
