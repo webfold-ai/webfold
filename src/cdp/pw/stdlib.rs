@@ -784,6 +784,7 @@ impl Interp<'_> {
                         if !a0.is_array()
                             && a0.host_kind().is_none()
                             && super::typed_array::typed_view(&a0).is_none()
+                            && a0.own("%gen_items").is_none()
                             && !matches!(&a0, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Set(_) | Kind::Map(_))) =>
                     {
                         // array-likes: {length: n}

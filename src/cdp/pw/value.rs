@@ -1,4 +1,7 @@
 //! Runtime values of the interpreted JavaScript subset.
+//!
+//! `ArrayBuffer`, typed arrays and `DataView` are `Kind::ArrayBuffer`, `Kind::Typed` and `Kind::DataView`; their bytes live
+//! in `bytes.rs` (one store per buffer, shared by every view), and their methods in `typed_array.rs` and `array_buffer.rs`.
 
 use super::bigint::BigInt;
 use std::cell::RefCell;
@@ -290,8 +293,15 @@ pub(super) fn num_to_string(n: f64) -> String {
     if n == 0.0 {
         return "0".into();
     }
-    // Rust's Display gives the shortest round-trip digits, as ECMAScript's Number::toString does
-    // (2^64 is "18446744073709552000", not the exact integer)
+    // ECMAScript switches to exponent form at 1e21 and below 1e-6; inside that range Rust's Display gives the
+    // shortest round-trip digits (2^64 is "18446744073709552000", not the exact integer)
+    let abs = n.abs();
+    if abs >= 1e21 || abs < 1e-6 {
+        let s = format!("{n:e}");
+        let (mantissa, exp) = s.split_once('e').unwrap_or((&s, "0"));
+        let sign = if exp.starts_with('-') { "-" } else { "+" };
+        return format!("{mantissa}e{sign}{}", exp.trim_start_matches('-'));
+    }
     format!("{n}")
 }
 

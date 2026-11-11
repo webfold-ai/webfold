@@ -379,6 +379,17 @@ mod tests {
     }
 
     #[test]
+    fn live_total_cap_refuses_the_buffer_that_would_pass_one_gib() {
+        // four 256 MiB buffers fill the 1 GiB total; the fifth byte is refused until one is dropped
+        let base = ByteStore::live_total();
+        let held: Vec<ByteStore> = (0..4).map(|_| ByteStore::zeroed(MAX_BUFFER_BYTES).expect("within the cap")).collect();
+        assert_eq!(ByteStore::live_total(), base + MAX_LIVE_BYTES - (base - base));
+        assert_eq!(ByteStore::zeroed(1).err(), Some(AllocError));
+        drop(held);
+        assert!(ByteStore::zeroed(1).is_ok());
+    }
+
+    #[test]
     fn store_caps_and_live_total() {
         let before = ByteStore::live_total();
         assert!(ByteStore::zeroed(MAX_BUFFER_BYTES + 1).is_err());

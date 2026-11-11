@@ -263,7 +263,11 @@ impl Interp<'_> {
                     };
                     return Ok(V::str(&Self::date_to_string(ms)));
                 }
-                ("toString", _) => return Ok(V::str(&self.object_tag(v))),
+                ("toString", _) if super::typed_array::typed_view(v).is_some() => {
+                let items = super::typed_array::typed_view(v).map(|t| t.items()).unwrap_or_default();
+                return Ok(V::str(&self.to_str(&V::array(items))?));
+            }
+            ("toString", _) => return Ok(V::str(&self.object_tag(v))),
                 _ => {}
             }
         }
@@ -729,6 +733,15 @@ impl Interp<'_> {
 
     pub(super) fn property_descriptor(&mut self, obj: &V, key: &str) -> R {
         let V::Obj(o) = obj else { return Ok(V::Undef) };
+        if let Some(view) = super::typed_array::typed_view(obj) {
+            return Ok(match super::typed_array::canonical_index(key) {
+                Some(Some(i)) => match view.get(i) {
+                    Some(v) => V::object(vec![("value", v), ("writable", V::Bool(true)), ("enumerable", V::Bool(true)), ("configurable", V::Bool(true))]),
+                    None => V::Undef,
+                },
+                _ => V::Undef,
+            });
+        }
         let enumerable = !o.nonenum.borrow().iter().any(|k| &**k == key);
         let frozen = o.flags.get() & FROZEN != 0;
         if let Some(v) = o.props.borrow().iter().find(|(k, _)| &**k == key).map(|(_, v)| v.clone()) {
@@ -779,6 +792,21 @@ impl Interp<'_> {
     pub(super) fn define_property(&mut self, obj: &V, key: &str, desc: &V) -> R<()> {
         if !matches!(obj, V::Obj(_)) {
             return self.type_error("Object.defineProperty called on non-object");
+        }
+        if let Some(view) = super::typed_array::typed_view(obj) {
+            // an index outside the array cannot be defined (Reflect.defineProperty reports it as false)
+            let out = match super::typed_array::canonical_index(key) {
+                Some(Some(i)) => i >= view.length(),
+                Some(None) => true,
+                None => false,
+            };
+            if out {
+                return self.type_error("Invalid typed array index");
+            }
+            if let Some(v) = desc.own("value") {
+                self.typed_store(&view, key, &v)?;
+            }
+            return Ok(());
         }
         let get = desc.own("get").filter(V::is_function);
         let set = desc.own("set").filter(V::is_function);
@@ -846,6 +874,8 @@ impl Interp<'_> {
                 o
             }
             "getPrototypeOf" => match &a0 {
+                V::Obj(_) if super::typed_array::typed_view(&a0).is_some() => V::host(Host::Global("TypedArray")),
+                _ if matches!(a0.host_kind(), Some(Host::Global(n)) if super::webobjs::TYPED.contains(&n)) => V::host(Host::Global("TypedArray")),
                 V::Obj(o) => {
                     if let Some(p) = o.proto.borrow().clone() {
                         p
@@ -920,6 +950,9 @@ impl Interp<'_> {
                     .collect(),
             ),
             "freeze" | "seal" | "preventExtensions" => {
+                if name == "freeze" && super::typed_array::typed_view(&a0).is_some_and(|v| v.length() > 0) {
+                    return self.type_error("Cannot freeze array buffer views with elements");
+                }
                 if let V::Obj(o) = &a0 {
                     let bit = match name {
                         "freeze" => FROZEN | SEALED | NO_EXT,

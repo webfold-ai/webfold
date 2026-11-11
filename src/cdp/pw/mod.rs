@@ -83,6 +83,8 @@ pub(crate) enum Js {
     BigInt(String),
     Str(String),
     Array(Vec<Js>),
+    /// A typed array: its constructor name and elements.
+    Typed(String, Vec<Js>),
     Object(Vec<(String, Js)>),
     Element(usize),
     /// A text node, by index in the document's node arena.
@@ -204,6 +206,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
         V::Obj(o) => {
             enum K {
                 Arr(Vec<V>),
+                Typed(&'static str, Vec<V>),
                 Set(Vec<V>),
                 Map(Vec<(V, V)>),
                 Host(Host),
@@ -215,7 +218,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
             }
             let k = match &*o.kind.borrow() {
                 Kind::Array(a) => K::Arr(a.clone()),
-                Kind::Typed(v) => K::Arr(v.items()),
+                Kind::Typed(v) => K::Typed(v.elem.name(), v.items()),
                 Kind::ArrayBuffer(_) | Kind::DataView(_) => K::Other,
                 Kind::Set(a) => K::Set(a.clone()),
                 Kind::Map(a) => K::Map(a.clone()),
@@ -228,7 +231,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 Kind::Regex(..) => K::Other,
             };
             // containers are numbered on first visit and referenced afterwards
-            if matches!(k, K::Arr(_) | K::Set(_) | K::Map(_) | K::Plain) {
+            if matches!(k, K::Arr(_) | K::Typed(..) | K::Set(_) | K::Map(_) | K::Plain) {
                 let key = Rc::as_ptr(o);
                 if let Some(id) = st.seen.get(&key) {
                     return Js::Ref(*id);
@@ -238,6 +241,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
             }
             match k {
                 K::Arr(a) => Js::Array(a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
+                K::Typed(name, a) => Js::Typed(name.into(), a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
                 K::Set(a) => Js::Set(a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
                 K::Map(a) => Js::Map(
                     a.iter()
@@ -293,7 +297,7 @@ fn from_js(j: &Js, handles: &[V], table: &mut Vec<V>) -> V {
         Js::Num(n) => V::Num(*n),
         Js::BigInt(s) => V::BigInt(Rc::new(bigint::BigInt::parse(s, 10).unwrap_or_default())),
         Js::Str(s) => V::str(s),
-        Js::Array(a) => {
+        Js::Array(a) | Js::Typed(_, a) => {
             let o = Obj::new(Kind::Array(Vec::new()));
             table.push(V::Obj(o.clone()));
             let items: Vec<V> = a.iter().map(|x| from_js(x, handles, table)).collect();
@@ -779,7 +783,7 @@ pub(super) fn to_wire(j: &Js, next_id: &mut u64, top: bool) -> Option<Value> {
         Js::Document => json!("ref: <Document>"),
         Js::Window => json!("ref: <Window>"),
         Js::Injected | Js::PuppeteerUtil => json!({"o": [], "id": 0}),
-        Js::Array(a) => {
+        Js::Array(a) | Js::Typed(_, a) => {
             *next_id += 1;
             let id = *next_id;
             let items: Vec<Value> = a
@@ -840,7 +844,7 @@ pub(super) fn to_plain(j: &Js) -> Result<Value, String> {
 fn index_containers<'a>(j: &'a Js, st: &mut Plain<'a>) {
     let key: *const Js = j;
     match j {
-        Js::Array(a) | Js::Set(a) => {
+        Js::Array(a) | Js::Set(a) | Js::Typed(_, a) => {
             st.table.push(j);
             st.ids.insert(key, st.table.len());
             a.iter().for_each(|x| index_containers(x, st));
@@ -914,7 +918,7 @@ fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
             Value::Null
         }),
         Js::Str(s) => Ok(json!(s)),
-        Js::Array(a) | Js::Set(a) => a
+        Js::Array(a) | Js::Set(a) | Js::Typed(_, a) => a
             .iter()
             .map(|x| plain(x, st))
             .collect::<Result<Vec<_>, _>>()
@@ -979,6 +983,9 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         }
         Js::Array(a) => {
             json!({"type": "object", "subtype": "array", "className": "Array", "description": format!("Array({})", a.len()), "objectId": tag})
+        }
+        Js::Typed(name, a) => {
+            json!({"type": "object", "subtype": "typedarray", "className": name, "description": format!("{name}({})", a.len()), "objectId": tag})
         }
         Js::Element(_) => {
             json!({"type": "object", "subtype": "node", "className": "HTMLElement", "description": "element", "objectId": tag})

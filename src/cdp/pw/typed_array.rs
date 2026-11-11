@@ -414,11 +414,59 @@ impl Interp<'_> {
                 self.write_items(view, &items)?;
                 this.clone()
             }
+            // callback methods read one element per call (no copy of the whole array up front)
+            "forEach" | "every" | "some" | "find" | "findIndex" => {
+                let f = arg(args, 0);
+                let t = arg(args, 1);
+                for i in 0..len {
+                    let x = view.get(i).unwrap_or(V::Undef);
+                    let r = self.call(
+                        &f,
+                        t.clone(),
+                        vec![x.clone(), V::Num(i as f64), this.clone()],
+                    )?;
+                    match name {
+                        "every" if !r.truthy() => return Ok(Some(V::Bool(false))),
+                        "some" if r.truthy() => return Ok(Some(V::Bool(true))),
+                        "find" if r.truthy() => return Ok(Some(x)),
+                        "findIndex" if r.truthy() => return Ok(Some(V::Num(i as f64))),
+                        _ => {}
+                    }
+                }
+                match name {
+                    "every" => V::Bool(true),
+                    "some" => V::Bool(false),
+                    "findIndex" => V::Num(-1.0),
+                    _ => V::Undef,
+                }
+            }
+            "reduce" => {
+                let f = arg(args, 0);
+                let (mut acc, start) = match args.get(1) {
+                    Some(init) => (init.clone(), 0),
+                    None if len == 0 => {
+                        return self
+                            .type_error("Reduce of empty array with no initial value")
+                            .map(Some)
+                    }
+                    None => (view.get(0).unwrap_or(V::Undef), 1),
+                };
+                for i in start..len {
+                    let x = view.get(i).unwrap_or(V::Undef);
+                    acc = self.call(&f, V::Undef, vec![acc, x, V::Num(i as f64), this.clone()])?;
+                }
+                acc
+            }
             // the read-only methods: run the Array implementation on a copy
             "join" | "toString" | "toLocaleString" | "indexOf" | "lastIndexOf" | "includes"
-            | "forEach" | "reduce" | "reduceRight" | "find" | "findIndex" | "findLast"
-            | "findLastIndex" | "every" | "some" | "at" | "keys" | "values" | "entries" => {
+            | "reduceRight" | "findLast" | "findLastIndex" | "at" | "keys" | "values"
+            | "entries" => {
                 let tmp = V::array(view.items());
+                let name = if name == "toLocaleString" {
+                    "join"
+                } else {
+                    name
+                };
                 return self.array_method(&tmp, name, args);
             }
             _ => return Ok(None),
@@ -455,5 +503,13 @@ fn numeric_order(a: &V, b: &V) -> std::cmp::Ordering {
             }
         },
         _ => Ordering::Equal,
+    }
+}
+
+/// `true` when `key` is an index of the typed array `o` that is in range.
+pub(super) fn is_typed_index(o: &V, key: &str) -> bool {
+    match typed_view(o) {
+        Some(view) => matches!(canonical_index(key), Some(Some(i)) if i < view.length()),
+        None => false,
     }
 }

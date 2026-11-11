@@ -1054,6 +1054,10 @@ impl<'a> Interp<'a> {
             {
                 let o = self.eval(obj, scope)?;
                 let key = self.member_key(prop, *computed, scope)?;
+                // a typed array's elements cannot be deleted
+                if super::typed_array::is_typed_index(&o, &key) {
+                    return Ok(V::Bool(false));
+                }
                 match o.host_kind() {
                     Some(Host::Dataset(i)) => {
                         self.set_attr(i, &super::host::dataset_attr(&key), None);

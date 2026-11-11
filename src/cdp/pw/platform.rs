@@ -800,9 +800,7 @@ impl Interp<'_> {
                         V::str(&format!("data:{ty};base64,{b64}"))
                     }
                     _ => {
-                        let b = V::object(vec![("%abuf", V::Num(bytes.len() as f64))]);
-                        let data = self.bytes_array(&bytes);
-                        b.set_own("%bytes", data);
+                        let b = self.buffer_from_bytes(bytes.clone());
                         b.set_own("byteLength", V::Num(bytes.len() as f64));
                         b
                     }

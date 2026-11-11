@@ -671,7 +671,7 @@ impl Interp<'_> {
             }),
             Host::Global(g) => Ok(match (*g, key) {
                 ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
-                (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView") => super::array_buffer::global_ctor_prop(n, key),
+                (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") => super::array_buffer::global_ctor_prop(n, key),
                 ("Intl", "NumberFormat") => V::host(Host::Global("Intl.NumberFormat")),
                 ("Intl", "DateTimeFormat") => V::host(Host::Global("Intl.DateTimeFormat")),
                 ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
