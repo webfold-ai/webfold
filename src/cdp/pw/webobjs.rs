@@ -6,6 +6,7 @@ use super::value::*;
 
 pub(super) const TYPED: &[&str] = &[
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+    "BigInt64Array", "BigUint64Array",
 ];
 
 fn coerce(kind: &str, n: f64) -> f64 {
@@ -61,6 +62,9 @@ impl Interp<'_> {
 
     pub(super) fn construct_typed(&mut self, kind: &str, args: &[V]) -> R {
         let a0 = arg(args, 0);
+        if super::bigint_builtins::bigint_typed_signed(kind).is_some() {
+            return self.construct_bigint_typed(kind, &a0);
+        }
         let items: Vec<f64> = match &a0 {
             V::Undef => Vec::new(),
             V::Num(n) => vec![0.0; self.array_len(*n)?],
@@ -147,7 +151,7 @@ impl Interp<'_> {
         let per = match &*kind {
             "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
             "Int16Array" | "Uint16Array" => 2.0,
-            "Float64Array" => 8.0,
+            "Float64Array" | "BigInt64Array" | "BigUint64Array" => 8.0,
             _ => 4.0,
         };
         let len = this.array_items().map_or(0, |a| a.len()) as f64;

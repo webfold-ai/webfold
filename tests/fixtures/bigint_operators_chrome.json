@@ -333,5 +333,20 @@
  "(()=>{const {v} = {v: 4n}; return String(v + 1n)})()": "\"5\"",
  "(()=>{const [a,b] = [1n, 2n]; return String(a + b)})()": "\"3\"",
  "(()=>{function g(a, b = 2n) { return String(a + b) } return g(1n)})()": "\"3\"",
- "typeof Object(BigInt(1))": "\"object\""
+ "typeof Object(BigInt(1))": "\"object\"",
+ "String(new BigInt64Array([-1n])[0])": "\"-1\"",
+ "String(new BigUint64Array([-1n])[0])": "\"18446744073709551615\"",
+ "(()=>{try{var a=new BigInt64Array(1); a[0]=1; return 'no'}catch(e){return e.name}})()": "\"TypeError\"",
+ "String(new BigInt64Array(2).length)": "\"2\"",
+ "String(new BigInt64Array(2)[1])": "\"0\"",
+ "String(new BigInt64Array([2n**63n])[0])": "\"-9223372036854775808\"",
+ "String(new BigUint64Array([2n**64n + 5n])[0])": "\"5\"",
+ "typeof new BigInt64Array([1n])[0]": "\"bigint\"",
+ "String(BigInt64Array.BYTES_PER_ELEMENT)": "\"8\"",
+ "String(new BigUint64Array([1n,2n]).byteLength)": "\"16\"",
+ "(()=>{try{return String(new BigInt64Array([1]))}catch(e){return e.name}})()": "\"TypeError\"",
+ "(()=>{const d=new DataView(new ArrayBuffer(8)); d.setBigInt64(0, -2n); return String(d.getBigInt64(0)) + ' ' + String(d.getBigUint64(0))})()": "\"-2 18446744073709551614\"",
+ "(()=>{const d=new DataView(new ArrayBuffer(8)); d.setBigUint64(0, 258n, true); return String(d.getUint8(0)) + ' ' + String(d.getUint8(1)) + ' ' + String(d.getBigUint64(0, true))})()": "\"2 1 258\"",
+ "(()=>{const d=new DataView(new ArrayBuffer(8)); try{ d.getBigInt64(4); return 'no' }catch(e){return e.name}})()": "\"RangeError\"",
+ "(()=>{const d=new DataView(new ArrayBuffer(8)); try{ d.setBigInt64(0, 1); return 'no' }catch(e){return e.name}})()": "\"TypeError\""
 }

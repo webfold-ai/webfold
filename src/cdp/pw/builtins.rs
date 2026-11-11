@@ -141,6 +141,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "Uint32Array",
     "Float32Array",
     "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
     "ArrayBuffer",
     "TextEncoder",
     "TextDecoder",
@@ -1091,6 +1093,9 @@ impl Interp<'_> {
         let V::Obj(o) = obj else {
             return self.type_error(&format!("Cannot set properties of {}", obj.type_of()));
         };
+        if self.bigint_typed_store(obj, key, &v)? {
+            return Ok(());
+        }
         let host = match &*o.kind.borrow() {
             Kind::Host(h) => Some(h.clone()),
             _ => None,

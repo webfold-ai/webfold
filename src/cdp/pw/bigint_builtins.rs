@@ -3,7 +3,7 @@
 use super::bigint::BigInt;
 use super::eval::{throw, Interp, R};
 use super::host::arg;
-use super::value::{num_to_string, V};
+use super::value::{num_to_string, Kind, V};
 use std::rc::Rc;
 
 impl Interp<'_> {
@@ -100,4 +100,117 @@ impl Interp<'_> {
 /// `Object(bigint)`: an object whose hidden `%bigint` slot holds the primitive.
 pub(super) fn bigint_wrapper(b: &Rc<BigInt>) -> V {
     V::object(vec![("%bigint", V::BigInt(b.clone()))])
+}
+
+/// `BigInt64Array` (`Some(true)`) and `BigUint64Array` (`Some(false)`): their element signedness.
+pub(super) fn bigint_typed_signed(kind: &str) -> Option<bool> {
+    match kind {
+        "BigInt64Array" => Some(true),
+        "BigUint64Array" => Some(false),
+        _ => None,
+    }
+}
+
+impl Interp<'_> {
+    /// `new BigInt64Array(length | iterable)` and `BigUint64Array`: each element is a BigInt wrapped to 64 bits.
+    /// Built from an `ArrayBuffer` is not supported (its bytes are numbers here).
+    pub(super) fn construct_bigint_typed(&mut self, kind: &str, a0: &V) -> R {
+        let signed = bigint_typed_signed(kind).unwrap_or(true);
+        let mut out: Vec<V> = Vec::new();
+        match a0 {
+            V::Undef => {}
+            V::Num(n) => {
+                let len = self.array_len(*n)?;
+                out = vec![V::BigInt(Rc::new(BigInt::zero())); len];
+            }
+            V::Obj(_) if a0.own("%abuf").is_some() => {
+                return Err(super::eval::Ctl::Unsupported(format!("new {kind}(ArrayBuffer)")));
+            }
+            _ => {
+                for v in self.iterate(a0)? {
+                    let b = self.to_bigint(&v)?;
+                    let w = if signed { BigInt::as_int_n(64, &b) } else { BigInt::as_uint_n(64, &b) };
+                    out.push(V::BigInt(Rc::new(w.unwrap_or_default())));
+                }
+            }
+        }
+        let a = V::array(out);
+        a.set_own("%typed", V::str(kind));
+        Ok(a)
+    }
+
+    /// `a[i] = v` on a BigInt64Array or BigUint64Array: `v` must be a BigInt (TypeError otherwise), wrapped to 64
+    /// bits; an index past the end is ignored. `Ok(false)` for any other store.
+    pub(super) fn bigint_typed_store(&mut self, obj: &V, key: &str, v: &V) -> R<bool> {
+        let Some(V::Str(kind)) = obj.own("%typed") else { return Ok(false) };
+        let Some(signed) = bigint_typed_signed(&kind) else { return Ok(false) };
+        let Ok(i) = key.parse::<usize>() else { return Ok(false) };
+        let b = self.to_bigint(v)?;
+        let w = if signed { BigInt::as_int_n(64, &b) } else { BigInt::as_uint_n(64, &b) }.unwrap_or_default();
+        if let V::Obj(o) = obj {
+            if let Kind::Array(items) = &mut *o.kind.borrow_mut() {
+                if let Some(slot) = items.get_mut(i) {
+                    *slot = V::BigInt(Rc::new(w));
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// `DataView` `getBigInt64`, `getBigUint64`, `setBigInt64`, `setBigUint64`. `None` for other names.
+    pub(super) fn dataview_bigint(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let (is_set, signed) = match name {
+            "getBigInt64" => (false, true),
+            "getBigUint64" => (false, false),
+            "setBigInt64" => (true, true),
+            "setBigUint64" => (true, false),
+            _ => return Ok(None),
+        };
+        let off = self.to_num(&arg(args, 0))?;
+        let little = arg(args, if is_set { 2 } else { 1 }).truthy();
+        let len = match this.own("byteLength") {
+            Some(V::Num(n)) => n as usize,
+            _ => 0,
+        };
+        if !off.is_finite() || off < 0.0 || off as usize + 8 > len {
+            return throw(self, "RangeError", "Offset is outside the bounds of the DataView").map(Some);
+        }
+        let off = off as usize;
+        let base = match this.own("byteOffset") {
+            Some(V::Num(n)) => n as usize,
+            _ => 0,
+        };
+        let Some(V::Obj(store)) = this.own("buffer").and_then(|b| b.own("%abytes")) else {
+            return self.type_error("DataView has no buffer");
+        };
+        if is_set {
+            let v = self.to_bigint(&arg(args, 1))?;
+            let bits = if signed { v.to_i64_wrapping() as u64 } else { v.to_u64_wrapping() };
+            let mut bytes = bits.to_be_bytes().to_vec();
+            if little {
+                bytes.reverse();
+            }
+            if let Kind::Array(items) = &mut *store.kind.borrow_mut() {
+                for (i, b) in bytes.into_iter().enumerate() {
+                    if let Some(slot) = items.get_mut(base + off + i) {
+                        *slot = V::Num(f64::from(b));
+                    }
+                }
+            }
+            return Ok(Some(V::Undef));
+        }
+        let mut raw: Vec<u8> = match &*store.kind.borrow() {
+            Kind::Array(items) => items[base + off..base + off + 8]
+                .iter()
+                .map(|v| if let V::Num(n) = v { *n as u8 } else { 0 })
+                .collect(),
+            _ => vec![0; 8],
+        };
+        if little {
+            raw.reverse();
+        }
+        let bits = u64::from_be_bytes(raw.try_into().unwrap_or([0; 8]));
+        let b = if signed { BigInt::from_i64(bits as i64) } else { BigInt::from_u64(bits) };
+        Ok(Some(V::BigInt(Rc::new(b))))
+    }
 }
