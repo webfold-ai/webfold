@@ -1054,6 +1054,10 @@ impl<'a> Interp<'a> {
             {
                 let o = self.eval(obj, scope)?;
                 let key = self.member_key(prop, *computed, scope)?;
+                // a typed array's elements cannot be deleted
+                if super::typed_array::is_typed_index(&o, &key) {
+                    return Ok(V::Bool(false));
+                }
                 match o.host_kind() {
                     Some(Host::Dataset(i)) => {
                         self.set_attr(i, &super::host::dataset_attr(&key), None);
@@ -1456,6 +1460,7 @@ impl<'a> Interp<'a> {
                 }
                 let it = match &*o.kind.borrow() {
                     Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
+                    Kind::Typed(t) => It::List(t.items()),
                     Kind::Map(m) => It::Pairs(m.clone()),
                     Kind::Host(h) => It::Host(h.clone()),
                     Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),

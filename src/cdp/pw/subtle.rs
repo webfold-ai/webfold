@@ -283,24 +283,11 @@ impl Interp<'_> {
     }
 
     fn bytes_arg(&mut self, v: &V) -> Vec<u8> {
-        let src = if v.own("%abuf").is_some() { v.own("%bytes").unwrap_or(V::Undef) } else { v.clone() };
-        // DataView / typed array views over a buffer carry it as `buffer`
-        let src = match src.own("buffer") {
-            Some(b) if b.own("%bytes").is_some() && src.own("%typed").is_none() => b.own("%bytes").unwrap_or(src),
-            _ => src,
-        };
-        src.array_items()
-            .unwrap_or_default()
-            .iter()
-            .map(|x| if let V::Num(n) = x { *n as i64 as u8 } else { 0 })
-            .collect()
+        super::webobjs::bytes_of(v)
     }
 
     fn array_buffer(&mut self, bytes: &[u8]) -> V {
-        let b = V::object(vec![("%abuf", V::Num(bytes.len() as f64)), ("byteLength", V::Num(bytes.len() as f64))]);
-        let data = self.bytes_array(bytes);
-        b.set_own("%bytes", data);
-        b
+        self.buffer_from_bytes(bytes.to_vec())
     }
 
     /// `{name: ...}` or a bare name string.

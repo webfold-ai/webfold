@@ -318,6 +318,7 @@ impl Interp<'_> {
             }
             "structuredClone" => {
                 let mut seen: Vec<(*const Obj, V)> = Vec::new();
+                self.transfer_buffers(&arg(&args, 1), &mut seen)?;
                 self.structured_clone(&a0, &mut seen, 0)?
             }
             "isNaN" => V::Bool(self.to_num(&a0)?.is_nan()),
@@ -348,9 +349,14 @@ impl Interp<'_> {
             Err,
             Regex(Rc<super::jsre::JsRegex>, Rc<str>),
             Plain,
+            Buffer(Vec<u8>),
+            View(super::bytes::View, bool),
         }
         let k = match &*o.kind.borrow() {
             Kind::Array(a) => K::Arr(a.clone()),
+            Kind::ArrayBuffer(st) => K::Buffer(st.data.borrow().clone()),
+            Kind::Typed(v) => K::View(v.clone(), false),
+            Kind::DataView(v) => K::View(v.clone(), true),
             Kind::Set(a) => K::Set(a.clone()),
             Kind::Map(a) => K::Map(a.clone()),
             Kind::Error => K::Err,
@@ -359,6 +365,22 @@ impl Interp<'_> {
             _ => return throw(self, "DataCloneError", "The object could not be cloned."),
         };
         match k {
+            K::Buffer(bytes) => {
+                let out = self.buffer_from_bytes(bytes);
+                seen.push((Rc::as_ptr(o), out.clone()));
+                Ok(out)
+            }
+            // a view clones its buffer (once, through `seen`, so views of one buffer stay aliased) and keeps its window
+            K::View(view, is_dv) => {
+                let buf = self.structured_clone(&view.buf, seen, depth + 1)?;
+                let out = if is_dv {
+                    V::Obj(Obj::new(Kind::DataView(super::bytes::View { buf, ..view })))
+                } else {
+                    V::Obj(Obj::new(Kind::Typed(super::bytes::View { buf, ..view })))
+                };
+                seen.push((Rc::as_ptr(o), out.clone()));
+                Ok(out)
+            }
             K::Arr(a) => {
                 let out = V::array(Vec::new());
                 if let V::Obj(oo) = &out {
@@ -368,10 +390,6 @@ impl Interp<'_> {
                         items.push(self.structured_clone(&x, seen, depth + 1)?);
                     }
                     *oo.kind.borrow_mut() = Kind::Array(items);
-                }
-                // a typed array keeps its kind
-                if let Some(t) = V::Obj(o.clone()).own("%typed") {
-                    out.set_own("%typed", t);
                 }
                 Ok(out)
             }

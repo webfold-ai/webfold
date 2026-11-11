@@ -1697,3 +1697,44 @@ async fn bigint_operators_match_chromium() {
     }
     assert!(mismatches.is_empty(), "{} BigInt rows differ from Chromium:\n{}", mismatches.len(), mismatches.join("\n"));
 }
+
+/// The byte store at image scale: a 1024x1024 RGBA buffer (4 MiB) is created, filled, copied, and viewed as a
+/// `Uint32Array`, and a 500,000-element subarray is summed with `reduce`. A JS loop or `reduce` over the whole
+/// 4 Mi elements exceeds the interpreter's step budget, so the sum stops at half a million; the wall time is printed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn four_mib_byte_store_fill_view_copy_and_sum_run_in_seconds() {
+    let (mut c, _fx) = page().await;
+    let expr = "(()=>{const b=new Uint8ClampedArray(4*1024*1024);b.fill(7);const v=new Uint32Array(b.buffer);\
+                const copy=b.slice();copy[0]=1;\
+                return [b.length,b[4194303],v.length,copy.byteLength,b[0],b.subarray(0,500000).reduce((a,x)=>a+x,0)].join()})()";
+    let start = std::time::Instant::now();
+    let r = c
+        .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+        .await
+        .expect("evaluate");
+    let secs = start.elapsed().as_secs_f64();
+    eprintln!("4 MiB fill, view, copy and 500k reduce: {secs:.2}s");
+    assert_eq!(r["result"]["value"], json!("4194304,7,1048576,4194304,7,3500000"), "{r}");
+    assert!(secs < 10.0, "4 MiB fill, view, copy and reduce took {secs:.2}s");
+}
+
+/// A typed array is a `typedarray` RemoteObject named after its constructor, with its length in the description.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn typed_array_remote_objects_match_chrome() {
+    let (mut c, _fx) = page().await;
+    for (expr, class, desc) in [
+        ("new Uint8Array(3)", "Uint8Array", "Uint8Array(3)"),
+        ("new Float64Array([1.5, 2])", "Float64Array", "Float64Array(2)"),
+        ("new BigInt64Array(1)", "BigInt64Array", "BigInt64Array(1)"),
+    ] {
+        let r = c
+            .page("Runtime.evaluate", json!({"expression": expr}))
+            .await
+            .expect("evaluate");
+        let got = &r["result"];
+        assert_eq!(got["type"], json!("object"), "{expr}");
+        assert_eq!(got["subtype"], json!("typedarray"), "{expr}");
+        assert_eq!(got["className"], json!(class), "{expr}");
+        assert_eq!(got["description"], json!(desc), "{expr}");
+    }
+}

@@ -3,45 +3,30 @@
 use super::eval::*;
 use super::host::arg;
 use super::value::*;
+use super::bytes::{Elem, View};
 
 pub(super) const TYPED: &[&str] = &[
     "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
     "BigInt64Array", "BigUint64Array",
 ];
 
-fn coerce(kind: &str, n: f64) -> f64 {
-    let wrap = |bits: u32, signed: bool| -> f64 {
-        if !n.is_finite() {
-            return 0.0;
-        }
-        let m = 2f64.powi(bits as i32);
-        let mut r = n.trunc().rem_euclid(m);
-        if signed && r >= m / 2.0 {
-            r -= m;
-        }
-        r
-    };
-    match kind {
-        "Int8Array" => wrap(8, true),
-        "Uint8Array" => wrap(8, false),
-        "Uint8ClampedArray" => {
-            if n.is_nan() { 0.0 } else { n.clamp(0.0, 255.0).round_ties_even() }
-        }
-        "Int16Array" => wrap(16, true),
-        "Uint16Array" => wrap(16, false),
-        "Int32Array" => wrap(32, true),
-        "Uint32Array" => wrap(32, false),
-        "Float32Array" => f64::from(n as f32),
-        _ => n,
-    }
-}
-
-/// The bytes of a `Blob`/`File`.
+/// The bytes of a `Blob`/`File` (its `%blob` part, a `Uint8Array`).
 pub(super) fn blob_bytes(v: &V) -> Vec<u8> {
     bytes_of(&v.own("%blob").unwrap_or(V::Undef))
 }
 
-fn bytes_of(v: &V) -> Vec<u8> {
+/// The bytes of a `BufferSource`: an `ArrayBuffer`, a typed array or a `DataView` (a copy). A plain array of numbers
+/// gives its numbers as bytes.
+pub(super) fn bytes_of(v: &V) -> Vec<u8> {
+    if let Some(view) = super::typed_array::typed_view(v) {
+        return view.bytes();
+    }
+    if let Some(view) = super::array_buffer::data_view(v) {
+        return view.bytes();
+    }
+    if super::array_buffer::is_array_buffer(v) {
+        return View::with_store(v, |st| st.data.borrow().clone()).unwrap_or_default();
+    }
     v.array_items()
         .unwrap_or_default()
         .iter()
@@ -50,132 +35,10 @@ fn bytes_of(v: &V) -> Vec<u8> {
 }
 
 impl Interp<'_> {
-    pub(super) fn typed_array(&mut self, kind: &str, items: Vec<f64>) -> V {
-        let a = V::array(items.into_iter().map(|n| V::Num(coerce(kind, n))).collect());
-        a.set_own("%typed", V::str(kind));
-        a
-    }
-
+    /// A `Uint8Array` holding a copy of `b`.
     pub(super) fn bytes_array(&mut self, b: &[u8]) -> V {
-        self.typed_array("Uint8Array", b.iter().map(|x| f64::from(*x)).collect())
-    }
-
-    pub(super) fn construct_typed(&mut self, kind: &str, args: &[V]) -> R {
-        let a0 = arg(args, 0);
-        if super::bigint_builtins::bigint_typed_signed(kind).is_some() {
-            return self.construct_bigint_typed(kind, &a0);
-        }
-        let items: Vec<f64> = match &a0 {
-            V::Undef => Vec::new(),
-            V::Num(n) => vec![0.0; self.array_len(*n)?],
-            V::Obj(_) if a0.own("%abuf").is_some() => {
-                let len = a0.own("%abuf").and_then(|v| if let V::Num(n) = v { Some(n as usize) } else { None }).unwrap_or(0);
-                let bytes = match &a0.own("%bytes") {
-                    Some(b) => bytes_of(b),
-                    None => vec![0; len],
-                };
-                bytes.iter().map(|b| f64::from(*b)).collect()
-            }
-            _ => {
-                let mut out = Vec::new();
-                for v in self.iterate(&a0)? {
-                    out.push(self.to_num(&v)?);
-                }
-                out
-            }
-        };
-        Ok(self.typed_array(kind, items))
-    }
-
-    pub(super) fn typed_static(&mut self, kind: &str, name: &str, args: &[V]) -> R<Option<V>> {
-        if super::bigint_builtins::bigint_typed_signed(kind).is_some() {
-            if let Some(v) = self.bigint_typed_static(kind, name, args)? {
-                return Ok(Some(v));
-            }
-        }
-        Ok(Some(match name {
-            "from" => {
-                let mut out = Vec::new();
-                let f = arg(args, 1);
-                for (i, v) in self.iterate(&arg(args, 0))?.into_iter().enumerate() {
-                    let v = if f.is_function() { self.call(&f, V::Undef, vec![v, V::Num(i as f64)])? } else { v };
-                    out.push(self.to_num(&v)?);
-                }
-                self.typed_array(kind, out)
-            }
-            "of" => {
-                let mut out = Vec::new();
-                for v in args {
-                    out.push(self.to_num(v)?);
-                }
-                self.typed_array(kind, out)
-            }
-            _ => return Ok(None),
-        }))
-    }
-
-    /// Methods typed arrays have beyond the array ones.
-    pub(super) fn typed_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(V::Str(kind)) = this.own("%typed") else { return Ok(None) };
-        match name {
-            "subarray" => {
-                let v = self.array_method(this, "slice", args)?.unwrap_or(V::Undef);
-                v.set_own("%typed", V::Str(kind));
-                Ok(Some(v))
-            }
-            "set" if super::bigint_builtins::bigint_typed_signed(&kind).is_some() => {
-                let signed = super::bigint_builtins::bigint_typed_signed(&kind).unwrap_or(true);
-                self.bigint_typed_set(this, signed, args).map(Some)
-            }
-            "set" => {
-                let off = match args.get(1) {
-                    Some(v) => self.to_num(v)? as usize,
-                    None => 0,
-                };
-                let src = self.iterate(&arg(args, 0))?;
-                if let V::Obj(o) = this {
-                    if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
-                        if off + src.len() > a.len() {
-                            return throw(self, "RangeError", "offset is out of bounds").map(Some);
-                        }
-                        for (i, v) in src.iter().enumerate() {
-                            let n = if let V::Num(n) = v { *n } else { f64::NAN };
-                            a[off + i] = V::Num(coerce(&kind, n));
-                        }
-                    }
-                }
-                Ok(Some(V::Undef))
-            }
-            "slice" | "map" | "filter" => {
-                let v = self.array_method(this, name, args)?.unwrap_or(V::Undef);
-                v.set_own("%typed", V::Str(kind));
-                Ok(Some(v))
-            }
-            _ => Ok(None),
-        }
-    }
-
-    pub(super) fn typed_get(&self, this: &V, key: &str) -> Option<V> {
-        let Some(V::Str(kind)) = this.own("%typed") else { return None };
-        let per = match &*kind {
-            "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
-            "Int16Array" | "Uint16Array" => 2.0,
-            "Float64Array" | "BigInt64Array" | "BigUint64Array" => 8.0,
-            _ => 4.0,
-        };
-        let len = this.array_items().map_or(0, |a| a.len()) as f64;
-        match key {
-            "BYTES_PER_ELEMENT" => Some(V::Num(per)),
-            "byteLength" => Some(V::Num(len * per)),
-            "byteOffset" => Some(V::Num(0.0)),
-            "buffer" => {
-                let b = V::object(vec![("%abuf", V::Num(len * per))]);
-                b.set_own("%bytes", this.clone());
-                b.set_own("byteLength", V::Num(len * per));
-                Some(b)
-            }
-            _ => None,
-        }
+        let buf = self.buffer_from_bytes(b.to_vec());
+        self.typed_obj(Elem::U8, buf, 0, b.len())
     }
 
     // ───────────── TextEncoder / TextDecoder / crypto / Blob ─────────────
@@ -218,27 +81,25 @@ impl Interp<'_> {
                 let s = self.to_str(&arg(args, 0))?;
                 let target = arg(args, 1);
                 let (mut read, mut written) = (0usize, 0usize);
-                if let V::Obj(o) = &target {
-                    if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
-                        for ch in s.chars() {
-                            let mut buf = [0u8; 4];
-                            let enc = ch.encode_utf8(&mut buf).as_bytes();
-                            if written + enc.len() > a.len() {
-                                break;
-                            }
-                            for (i, b) in enc.iter().enumerate() {
-                                a[written + i] = V::Num(*b as f64);
-                            }
-                            written += enc.len();
-                            read += ch.len_utf16();
+                if let Some(view) = super::typed_array::typed_view(&target) {
+                    for ch in s.chars() {
+                        let mut buf = [0u8; 4];
+                        let enc = ch.encode_utf8(&mut buf).as_bytes();
+                        if written + enc.len() > view.length() {
+                            break;
                         }
+                        for (i, b) in enc.iter().enumerate() {
+                            view.set_bits(written + i, u64::from(*b));
+                        }
+                        written += enc.len();
+                        read += ch.len_utf16();
                     }
                 }
                 Some(V::object(vec![("read", V::Num(read as f64)), ("written", V::Num(written as f64))]))
             }
             "decode" if this.own("%textdec").is_some() => {
                 let a0 = arg(args, 0);
-                let src = if a0.own("%abuf").is_some() { a0.own("%bytes").unwrap_or(V::Undef) } else { a0 };
+                let src = a0;
                 let stream = arg(args, 1).own("stream").is_some_and(|v| v.truthy());
                 let fatal = this.own("fatal").is_some_and(|v| v.truthy());
                 let ignore_bom = this.own("ignoreBOM").is_some_and(|v| v.truthy());
@@ -280,18 +141,23 @@ impl Interp<'_> {
         Ok(Some(match name {
             "getRandomValues" => {
                 let a0 = arg(args, 0);
-                let Some(V::Str(kind)) = a0.own("%typed") else { return throw(self, "TypeMismatchError", "The data argument must be an integer-type TypedArray").map(Some) };
-                if let V::Obj(o) = &a0 {
-                    if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
-                        for slot in a.iter_mut() {
-                            use std::hash::{BuildHasher, Hasher};
-                            let r = std::collections::hash_map::RandomState::new().build_hasher().finish();
-                            *slot = match super::bigint_builtins::bigint_typed_signed(&kind) {
-                                Some(signed) => super::bigint_builtins::bigint_from_bits(signed, r),
-                                None => V::Num(coerce(&kind, (r % (1 << 32)) as f64)),
-                            };
-                        }
-                    }
+                // integer element types only (the spec's TypeMismatchError otherwise), at most 65536 bytes per call
+                let Some(view) = super::typed_array::typed_view(&a0).filter(|v| !matches!(v.elem, Elem::F32 | Elem::F64 | Elem::U8C)) else {
+                    return throw(self, "TypeMismatchError", "The data argument must be an integer-type TypedArray").map(Some);
+                };
+                let n = view.length() * view.elem.size();
+                if n > 65536 {
+                    return throw(self, "QuotaExceededError", "The ArrayBufferView's byte length exceeds the number of bytes of entropy available").map(Some);
+                }
+                let mut random = Vec::with_capacity(n);
+                while random.len() < n {
+                    use std::hash::{BuildHasher, Hasher};
+                    random.extend(std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes());
+                }
+                for i in 0..view.length() {
+                    let mut chunk = [0u8; 8];
+                    chunk[..view.elem.size()].copy_from_slice(&random[i * view.elem.size()..(i + 1) * view.elem.size()]);
+                    view.set_bits(i, u64::from_le_bytes(chunk));
                 }
                 a0
             }
@@ -318,7 +184,7 @@ impl Interp<'_> {
             for p in self.iterate(&parts)? {
                 if p.own("%blob").is_some() {
                     bytes.extend(bytes_of(&p.own("%blob").unwrap_or(V::Undef)));
-                } else if p.own("%typed").is_some() {
+                } else if super::typed_array::typed_view(&p).is_some() || super::array_buffer::is_array_buffer(&p) || super::array_buffer::data_view(&p).is_some() {
                     bytes.extend(bytes_of(&p));
                 } else {
                     bytes.extend(self.to_str(&p)?.into_bytes());
@@ -350,10 +216,7 @@ impl Interp<'_> {
                 self.promise_resolved(s)
             }
             "arrayBuffer" => {
-                let b = V::object(vec![("%abuf", V::Num(bytes.len() as f64))]);
-                let data = self.bytes_array(&bytes);
-                b.set_own("%bytes", data);
-                b.set_own("byteLength", V::Num(bytes.len() as f64));
+                let b = self.buffer_from_bytes(bytes.clone());
                 self.promise_resolved(b)
             }
             "bytes" => {

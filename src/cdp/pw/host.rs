@@ -671,6 +671,7 @@ impl Interp<'_> {
             }),
             Host::Global(g) => Ok(match (*g, key) {
                 ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
+                (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") => super::array_buffer::global_ctor_prop(n, key),
                 ("Intl", "NumberFormat") => V::host(Host::Global("Intl.NumberFormat")),
                 ("Intl", "DateTimeFormat") => V::host(Host::Global("Intl.DateTimeFormat")),
                 ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
@@ -690,12 +691,9 @@ impl Interp<'_> {
                     _ => V::Undef,
                 },
                 ("crypto", "subtle") => self.make_subtle(),
-                (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => V::Num(match t {
-                    "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
-                    "Int16Array" | "Uint16Array" => 2.0,
-                    "Float64Array" | "BigInt64Array" | "BigUint64Array" => 8.0,
-                    _ => 4.0,
-                }),
+                (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => {
+                    V::Num(super::bytes::Elem::from_name(t).map_or(0.0, |e| e.size() as f64))
+                }
                 ("Number", "MAX_SAFE_INTEGER") => V::Num(9_007_199_254_740_991.0),
                 ("Number", "MIN_SAFE_INTEGER") => V::Num(-9_007_199_254_740_991.0),
                 ("Number", "MAX_VALUE") => V::Num(f64::MAX),

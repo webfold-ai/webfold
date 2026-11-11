@@ -507,9 +507,17 @@ impl Interp<'_> {
     }
 
     pub(super) fn construct_response(&mut self, args: &[V]) -> R {
-        let body = match args.first() {
-            Some(V::Str(s)) => s.to_string(),
-            Some(v) if !v.is_nullish() => self.to_str(v)?,
+        // a BufferSource body keeps its exact bytes (`%bin`); the text form is its lossy UTF-8
+        let bin = match args.first() {
+            Some(v) if super::typed_array::typed_view(v).is_some() || super::array_buffer::is_array_buffer(v) || super::array_buffer::data_view(v).is_some() => {
+                Some(super::webobjs::bytes_of(v))
+            }
+            _ => None,
+        };
+        let body = match (&bin, args.first()) {
+            (Some(b), _) => String::from_utf8_lossy(b).into_owned(),
+            (None, Some(V::Str(s))) => s.to_string(),
+            (None, Some(v)) if !v.is_nullish() => self.to_str(v)?,
             _ => String::new(),
         };
         let init = arg(args, 1);
@@ -525,10 +533,17 @@ impl Interp<'_> {
             url: String::new(),
             status,
             headers,
-            body: body.into_bytes(),
+            body: match &bin {
+                Some(b) => b.clone(),
+                None => body.into_bytes(),
+            },
             redirected: false,
         };
-        Ok(self.make_response(&f))
+        let resp = self.make_response(&f);
+        if let Some(b) = bin {
+            resp.set_own("%bin", self.bytes_array(&b));
+        }
+        Ok(resp)
     }
 
     pub(super) fn response_method(&mut self, this: &V, name: &str) -> R<Option<V>> {
@@ -549,8 +564,16 @@ impl Interp<'_> {
                 Err(other) => return Err(other),
             },
             "arrayBuffer" | "blob" => {
-                let bytes: Vec<V> = body.bytes().map(|b| V::Num(f64::from(b))).collect();
-                let v = V::array(bytes);
+                let bytes = match this.own("%bin") {
+                    Some(b) => super::webobjs::bytes_of(&b),
+                    None => body.into_bytes(),
+                };
+                let v = if name == "blob" {
+                    let part = self.bytes_array(&bytes);
+                    self.construct_blob("Blob", &[V::array(vec![part])])?
+                } else {
+                    self.buffer_from_bytes(bytes)
+                };
                 self.promise_resolved(v)
             }
             "clone" => {

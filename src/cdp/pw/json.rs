@@ -291,7 +291,8 @@ impl Interp<'_> {
                 }
                 ctx.stack.push(ptr);
                 let inner = format!("{indent}{}", ctx.gap);
-                let out = if let Some(items) = value.array_items() {
+                // a typed array serializes as an object of its indexes, not as an array
+                let out = if let Some(items) = value.array_items().filter(|_| super::typed_array::typed_view(&value).is_none()) {
                     let mut parts = Vec::new();
                     for (i, x) in items.into_iter().enumerate() {
                         let s = self.json_ser(&value, &i.to_string(), x, ctx, &inner)?;
