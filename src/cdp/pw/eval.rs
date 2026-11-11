@@ -811,6 +811,7 @@ impl<'a> Interp<'a> {
         self.tick()?;
         match e {
             Expr::Num(n) => Ok(V::Num(*n)),
+            Expr::BigInt(b) => Ok(V::BigInt(b.clone())),
             Expr::Str(s) => Ok(V::Str(s.clone())),
             Expr::Bool(b) => Ok(V::Bool(*b)),
             Expr::Null => Ok(V::Null),
@@ -878,10 +879,9 @@ impl<'a> Interp<'a> {
                 target,
             } => {
                 let old = self.eval(target, scope)?;
-                let n = self.to_num(&old)?;
-                let new = if *inc { n + 1.0 } else { n - 1.0 };
-                self.assign_target(target, V::Num(new), scope)?;
-                Ok(V::Num(if *prefix { new } else { n }))
+                let (n, new) = self.increment(&old, *inc)?;
+                self.assign_target(target, new.clone(), scope)?;
+                Ok(if *prefix { new } else { n })
             }
             Expr::Binary(op, l, r) => {
                 // `#field in obj`: a private name is a key, not a variable
@@ -1079,9 +1079,8 @@ impl<'a> Interp<'a> {
         let v = self.eval(x, scope)?;
         Ok(match op {
             "!" => V::Bool(!v.truthy()),
-            "-" => V::Num(-self.to_num(&v)?),
+            "-" | "~" => self.unary_numeric(op, &v)?,
             "+" => V::Num(self.to_num(&v)?),
-            "~" => V::Num(!(self.to_num(&v)? as i64 as i32) as f64),
             "typeof" => V::str(v.type_of()),
             "void" => V::Undef,
             _ => return Err(Ctl::Unsupported(format!("unary {op}"))),
@@ -1356,32 +1355,10 @@ impl<'a> Interp<'a> {
                     self.check_string_len(x.len() + y.len())?;
                     V::str(&(x + &y))
                 } else {
-                    V::Num(self.to_num(a)? + self.to_num(b)?)
+                    self.numeric_binary("+", a, b)?
                 }
             }
-            "-" => V::Num(self.to_num(a)? - self.to_num(b)?),
-            "*" => V::Num(self.to_num(a)? * self.to_num(b)?),
-            "/" => V::Num(self.to_num(a)? / self.to_num(b)?),
-            "%" => V::Num(self.to_num(a)? % self.to_num(b)?),
-            "**" => V::Num(self.to_num(a)?.powf(self.to_num(b)?)),
-            "&" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) & (self.to_num(b)? as i64 as i32),
-            )),
-            "|" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) | (self.to_num(b)? as i64 as i32),
-            )),
-            "^" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) ^ (self.to_num(b)? as i64 as i32),
-            )),
-            "<<" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32).wrapping_shl(self.to_num(b)? as u32 & 31),
-            )),
-            ">>" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) >> (self.to_num(b)? as u32 & 31),
-            )),
-            ">>>" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as u32) >> (self.to_num(b)? as u32 & 31),
-            )),
+            "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => self.numeric_binary(op, a, b)?,
             "===" => V::Bool(strict_eq(a, b)),
             "!==" => V::Bool(!strict_eq(a, b)),
             "==" => V::Bool(self.loose_eq(a, b)?),
@@ -1396,12 +1373,13 @@ impl<'a> Interp<'a> {
                         _ => x >= y,
                     })
                 } else {
-                    let (x, y) = (self.to_num(a)?, self.to_num(b)?);
-                    V::Bool(match op {
-                        "<" => x < y,
-                        ">" => x > y,
-                        "<=" => x <= y,
-                        _ => x >= y,
+                    let ord = self.compare_numeric(a, b)?;
+                    V::Bool(match (op, ord) {
+                        (_, None) => false,
+                        ("<", Some(o)) => o.is_lt(),
+                        (">", Some(o)) => o.is_gt(),
+                        ("<=", Some(o)) => o.is_le(),
+                        (_, Some(o)) => o.is_ge(),
                     })
                 }
             }
@@ -1452,6 +1430,7 @@ impl<'a> Interp<'a> {
                 }
                 return self.loose_eq(&x, &y);
             }
+            (V::BigInt(_), _) | (_, V::BigInt(_)) => self.bigint_loose_eq(a, b),
             _ => self.to_num(a)? == self.to_num(b)?,
         })
     }

@@ -343,6 +343,8 @@ pub(super) fn to_number_str(s: &str) -> f64 {
 #[derive(Debug, Clone)]
 pub(super) enum Expr {
     Num(f64),
+    /// A BigInt literal.
+    BigInt(Rc<BigInt>),
     Str(Rc<str>),
     Bool(bool),
     Null,

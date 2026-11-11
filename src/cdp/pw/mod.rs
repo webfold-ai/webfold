@@ -24,6 +24,7 @@ mod bigint;
 mod builtins;
 mod dom_ops;
 mod eval;
+mod eval_bigint;
 mod fetchapi;
 pub(in crate::cdp) mod glue;
 mod dom_extra;
@@ -480,8 +481,13 @@ pub(super) fn evaluate(
         let v = match parse::with_tag(tag, || parse::parse_expression(source)) {
             Ok(expr) => it.eval(&expr, &scope)?,
             Err(_) => {
-                let program = parse::with_tag(tag, || parse::parse_program(source))
-                    .map_err(|e| Ctl::Unsupported(format!("cannot parse script: {e}")))?;
+                let program = match parse::with_tag(tag, || parse::parse_program(source)) {
+                    Ok(p) => p,
+                    Err(e) => match e.strip_prefix(lex::SYNTAX_ERROR) {
+                        Some(msg) => return eval::throw(&it, "SyntaxError", msg),
+                        None => return Err(Ctl::Unsupported(format!("cannot parse script: {e}"))),
+                    },
+                };
                 it.run_script(&program, &scope)?
             }
         };

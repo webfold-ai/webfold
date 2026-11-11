@@ -505,6 +505,7 @@ impl Parser {
             Tok::Ident(s) => Ok(PropKey::Name(s.into())),
             Tok::Str(s) => Ok(PropKey::Name(s.into())),
             Tok::Num(n) => Ok(PropKey::Name(super::value::num_to_string(n).into())),
+            Tok::BigInt(s) => Ok(PropKey::Name(s.into())),
             Tok::Punct("[") => {
                 let e = self.assignment()?;
                 self.expect("]")?;
@@ -1037,6 +1038,7 @@ impl Parser {
     fn primary(&mut self) -> P<Expr> {
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
+            Tok::BigInt(s) => Ok(Expr::BigInt(Rc::new(super::bigint::BigInt::parse(&s, 10).unwrap_or_default()))),
             Tok::Str(s) => Ok(Expr::Str(s.into())),
             Tok::Template(s, e, _) => self.template(s, e),
             Tok::Regex(b, f) => Ok(Expr::Regex(b.into(), f.into())),
