@@ -20,6 +20,9 @@ pub(super) const GLOBALS: &[&str] = &[
     "Map",
     "Error",
     "AggregateError",
+    "DOMException",
+    "DataView",
+    "EventTarget",
     "TypeError",
     "RangeError",
     "SyntaxError",
@@ -598,6 +601,7 @@ impl Interp<'_> {
         let k = o.kind.borrow();
         match (&*k, name) {
             (Kind::Error, "Error") => true,
+            (Kind::Error, "DOMException") => a.own("%domexc").is_some(),
             (Kind::Error, n) => a
                 .own("name")
                 .is_some_and(|v| matches!(&v, V::Str(s) if &**s == n)),
@@ -736,10 +740,15 @@ impl Interp<'_> {
             "Date" => self.construct_date(&args),
             n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
             "ArrayBuffer" => {
-                let n = self.to_num(&arg(&args, 0))?;
-                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n))]);
+                let n = self.to_num(&arg(&args, 0))?.max(0.0);
+                // the bytes a DataView reads and writes (zeroed); a buffer too big to hold is size-only
+                let bytes = if n <= (1u32 << 22) as f64 { V::array(vec![V::Num(0.0); n as usize]) } else { V::Undef };
+                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n)), ("%abytes", bytes)]);
                 Ok(b)
             }
+            "DataView" => self.construct_dataview(&args),
+            "EventTarget" => Ok(self.construct_event_target()),
+            "DOMException" => self.construct_dom_exception(&args),
             "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
             "DOMRect" | "DOMRectReadOnly" => self.construct_dom_rect(&args),
             "DOMPoint" | "DOMPointReadOnly" => self.construct_dom_point(&args),
@@ -1321,6 +1330,8 @@ impl Interp<'_> {
                         Ok(Some(V::Undef))
                     }
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
+                    K::Plain if this.own("%dv").is_some() => self.dataview_method(this, name, args),
+                    K::Plain if this.own("%et").is_some() => self.event_target_method(this, name, args),
                     K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {
                         let s = this.own("%abort_timer").unwrap_or(V::Undef);

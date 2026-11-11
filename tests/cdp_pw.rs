@@ -1526,3 +1526,35 @@ async fn string_number_symbol_and_error_builtins_match_chrome() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dataview_eventtarget_and_domexception_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setUint16(0,0x1234);return [dv.getUint8(0),dv.getUint8(1)].join()})()", json!("18,52")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setUint16(0,0x1234,true);return [dv.getUint8(0),dv.getUint8(1)].join()})()", json!("52,18")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(8));dv.setFloat64(0,Math.PI);return dv.getFloat64(0)})()", json!(std::f64::consts::PI)),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setInt32(0,-1);return [dv.getUint32(0),dv.getInt32(0)].join()})()", json!("4294967295,-1")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(2));try{dv.getUint32(0)}catch(e){return e.name}})()", json!("RangeError")),
+            (
+                "(()=>{const ev=new EventTarget();const log=[];ev.addEventListener('go',e=>log.push(e.type),{once:true});ev.dispatchEvent(new Event('go'));ev.dispatchEvent(new Event('go'));return log.join()})()",
+                json!("go"),
+            ),
+            (
+                "(async()=>{const ev=new EventTarget();const p=new Promise(r=>ev.addEventListener('go',e=>r(e.type),{once:true}));ev.dispatchEvent(new Event('go'));return await p})()",
+                json!("go"),
+            ),
+            (
+                "(()=>{const e=new DOMException('boom','AbortError');return [e.name,e.message,e instanceof DOMException,e instanceof Error].join()})()",
+                json!("AbortError,boom,true,true"),
+            ),
+            (
+                "(async()=>{const c=new AbortController();const p=new Promise((_,rej)=>c.signal.addEventListener('abort',()=>rej(new DOMException('a','AbortError'))));c.abort();try{await p}catch(e){return e.name}})()",
+                json!("AbortError"),
+            ),
+        ],
+    )
+    .await;
+}
