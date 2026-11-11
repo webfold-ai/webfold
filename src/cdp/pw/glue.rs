@@ -333,7 +333,7 @@ fn render(
                 Js::Undef => json!({"type": "undefined"}),
                 Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
                 Js::Bool(b) => json!({"type": "boolean", "value": b}),
-                Js::Num(_) | Js::Str(_) => describe(value, ""),
+                Js::Num(_) | Js::BigInt(_) | Js::Str(_) => describe(value, ""),
                 Js::Array(_) | Js::Set(_) => {
                     json!({"type": "object", "subtype": "array", "value": to_plain(value).map_err(|m| (-32000, m))?})
                 }
@@ -344,7 +344,7 @@ fn render(
         }
     } else {
         match value {
-            Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::Str(_) => describe(value, ""),
+            Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::BigInt(_) | Js::Str(_) => describe(value, ""),
             other => {
                 let tag = object_id_for(session, page, other, handle)?;
                 describe(other, &tag)
@@ -371,6 +371,10 @@ fn unserializable(s: &str) -> Js {
         "Infinity" => Js::Num(f64::INFINITY),
         "-Infinity" => Js::Num(f64::NEG_INFINITY),
         "-0" => Js::Num(-0.0),
+        // a BigInt argument is its decimal text with the `n`
+        s if s.ends_with('n') => {
+            super::bigint::BigInt::parse_js_literal(&s[..s.len() - 1]).map_or(Js::Undef, |b| Js::BigInt(b.to_string()))
+        }
         _ => Js::Undef,
     }
 }
@@ -649,7 +653,9 @@ pub(in crate::cdp) async fn evaluate_native(
     match out.result {
         Err(Failure::Unsupported(m)) => {
             // WEBFOLD_NO_LIFT: report what the interpreter lacks instead of handing the script to the lifter
-            if std::env::var_os("WEBFOLD_NO_LIFT").is_some() {
+            // and a BigInt literal never reaches the lifter, whose integers cannot hold one
+            let bigint = params["expression"].as_str().is_some_and(super::lex::has_bigint_literal);
+            if std::env::var_os("WEBFOLD_NO_LIFT").is_some() || bigint {
                 return Some(failure(session, id, Failure::Thrown("Unsupported".into(), m), &url));
             }
             None

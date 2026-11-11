@@ -50,6 +50,7 @@ pub(super) const GLOBALS: &[&str] = &[
     "Document",
     "Function",
     "Symbol",
+    "BigInt",
     "URL",
     "WeakMap",
     "WeakSet",
@@ -140,6 +141,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "Uint32Array",
     "Float32Array",
     "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
     "ArrayBuffer",
     "TextEncoder",
     "TextDecoder",
@@ -581,7 +584,8 @@ impl Interp<'_> {
                 Ok(program) => self.run_script(&program, &scope),
                 Err(e) => {
                     self.w().script_log.push((src.clone(), false));
-                    super::eval::throw(self, "SyntaxError", &e.to_string())
+                    let msg = e.strip_prefix(super::lex::SYNTAX_ERROR).map_or(e.clone(), str::to_string);
+                    super::eval::throw(self, "SyntaxError", &msg)
                 }
             },
         }
@@ -715,7 +719,11 @@ impl Interp<'_> {
                 [V::Num(n)] => Ok(V::array(vec![V::Undef; self.array_len(*n)?])),
                 _ => Ok(V::array(args)),
             },
-            "Object" => Ok(V::object(vec![])),
+            "Object" => Ok(match args.first() {
+                Some(V::BigInt(b)) => super::bigint_builtins::bigint_wrapper(b),
+                _ => V::object(vec![]),
+            }),
+            "BigInt" => self.type_error("BigInt is not a constructor"),
             "RegExp" => {
                 let first = arg(&args, 0);
                 let (src, own_flags) = match first.own("source") {
@@ -838,8 +846,10 @@ impl Interp<'_> {
             "Number" => Ok(V::Num(if args.is_empty() {
                 0.0
             } else {
-                self.to_num(&a)?
+                self.number_value(&a)?
             })),
+            "BigInt" => self.bigint_call(&args),
+            "Object" => self.object_call(&args),
             "Boolean" => Ok(V::Bool(a.truthy())),
             "parseInt" => {
                 let s = self.to_str(&a)?;
@@ -909,6 +919,11 @@ impl Interp<'_> {
                     "undefined"
                 }
             )),
+            // BigInt.prototype methods read as functions bound to the primitive
+            V::BigInt(_) if matches!(key, "toString" | "valueOf" | "toLocaleString") => {
+                Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))))
+            }
+            V::BigInt(_) => Ok(V::Undef),
             V::Str(s) => {
                 if key == "length" {
                     return Ok(V::Num(s.encode_utf16().count() as f64));
@@ -1074,6 +1089,9 @@ impl Interp<'_> {
         let V::Obj(o) = obj else {
             return self.type_error(&format!("Cannot set properties of {}", obj.type_of()));
         };
+        if self.bigint_typed_store(obj, key, &v)? {
+            return Ok(());
+        }
         let host = match &*o.kind.borrow() {
             Kind::Host(h) => Some(h.clone()),
             _ => None,
@@ -1166,6 +1184,7 @@ impl Interp<'_> {
             && matches!(this, V::Obj(_))
             && this.host_kind().is_none()
             && !this.is_array()
+            && this.own("%bigint").is_none()
         {
             return Ok(Some(V::str(&self.to_str(this)?)));
         }
@@ -1197,7 +1216,12 @@ impl Interp<'_> {
         match this {
             V::Str(s) => self.string_method(s, name, args),
             V::Num(n) => self.number_method(*n, name, args),
+            V::BigInt(b) => self.bigint_method(b, name, args),
             V::Bool(b) if name == "toString" => Ok(Some(V::str(&b.to_string()))),
+            V::Obj(_) if this.own("%bigint").is_some() => match this.own("%bigint") {
+                Some(V::BigInt(b)) => self.bigint_method(&b, name, args),
+                _ => Ok(None),
+            },
             V::Obj(o) => {
                 enum K {
                     Arr,

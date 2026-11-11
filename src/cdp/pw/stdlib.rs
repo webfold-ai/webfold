@@ -642,6 +642,9 @@ impl Interp<'_> {
         if g == "Symbol" {
             return self.symbol_static(name, args);
         }
+        if g == "BigInt" {
+            return self.bigint_static(name, args);
+        }
         if g == "JSON" {
             return self.json_static(name, args);
         }
@@ -854,6 +857,7 @@ impl Interp<'_> {
                 "null".into()
             }),
             V::Str(s) => Some(serde_json::to_string(&**s).unwrap_or_else(|_| "\"\"".into())),
+            V::BigInt(_) => return throw(self, "TypeError", "Do not know how to serialize a BigInt"),
             V::Obj(_) if v.is_function() => None,
             V::Obj(_) => {
                 if let Some(items) = v.array_items() {

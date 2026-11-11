@@ -206,6 +206,10 @@ impl Interp<'_> {
     /// `valueOf`/`toString` in the order the hint asks for, user-defined ones first, then the built-in behaviour.
     pub(super) fn to_primitive(&mut self, v: &V, hint: &str) -> R<V> {
         let V::Obj(o) = v else { return Ok(v.clone()) };
+        // `Object(1n)` keeps its BigInt in a hidden slot
+        if let Some(p) = v.own("%bigint") {
+            return Ok(p);
+        }
         enum Tag {
             Host,
             Symbol,
@@ -1023,6 +1027,13 @@ impl Interp<'_> {
             V::Num(_) => "[object Number]".into(),
             V::Str(_) => "[object String]".into(),
             V::Bool(_) => "[object Boolean]".into(),
+            V::BigInt(_) => "[object BigInt]".into(),
+            V::Obj(_) if v.own("%bigint").is_some() => "[object BigInt]".into(),
+            // a typed array's tag is its constructor's name
+            V::Obj(_) if matches!(v.own("%typed"), Some(V::Str(_))) => match v.own("%typed") {
+                Some(V::Str(k)) => format!("[object {k}]"),
+                _ => "[object Array]".into(),
+            },
             V::Obj(o) => {
                 if let Some(Found::Data(V::Str(t))) = self.find_prop(v, SYM_TO_STRING_TAG) {
                     return format!("[object {t}]");

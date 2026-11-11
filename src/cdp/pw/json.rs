@@ -277,6 +277,7 @@ impl Interp<'_> {
             V::Bool(b) => Some(b.to_string()),
             V::Num(n) => Some(if n.is_finite() { num_to_string(*n) } else { "null".into() }),
             V::Str(s) => Some(quote(s)),
+            V::BigInt(_) => return throw(self, "TypeError", "Do not know how to serialize a BigInt").map(|_: V| None),
             V::Obj(o) => {
                 if value.is_function() || matches!(&*o.kind.borrow(), Kind::Symbol(..)) {
                     return Ok(None);

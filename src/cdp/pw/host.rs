@@ -693,7 +693,7 @@ impl Interp<'_> {
                 (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => V::Num(match t {
                     "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
                     "Int16Array" | "Uint16Array" => 2.0,
-                    "Float64Array" => 8.0,
+                    "Float64Array" | "BigInt64Array" | "BigUint64Array" => 8.0,
                     _ => 4.0,
                 }),
                 ("Number", "MAX_SAFE_INTEGER") => V::Num(9_007_199_254_740_991.0),

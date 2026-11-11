@@ -214,6 +214,9 @@ impl Interp<'_> {
 
     /// `DataView.prototype` getters and setters (`getUint16(offset, littleEndian)`, `setFloat64(offset, value, littleEndian)`).
     pub(super) fn dataview_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if matches!(name, "getBigInt64" | "getBigUint64" | "setBigInt64" | "setBigUint64") {
+            return self.dataview_bigint(this, name, args);
+        }
         let Some((size, signed, float)) = dataview_kind(name) else { return Ok(None) };
         let is_set = name.starts_with("set");
         let off = self.to_num(&arg(args, 0))?;

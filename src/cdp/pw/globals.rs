@@ -369,6 +369,10 @@ impl Interp<'_> {
                     }
                     *oo.kind.borrow_mut() = Kind::Array(items);
                 }
+                // a typed array keeps its kind
+                if let Some(t) = V::Obj(o.clone()).own("%typed") {
+                    out.set_own("%typed", t);
+                }
                 Ok(out)
             }
             K::Set(a) => {

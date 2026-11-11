@@ -1165,10 +1165,12 @@ impl<'a> Exec<'a> {
                             end_pc: jt.end,
                         });
                         if cond == 0 {
-                            // false: jump to else (continue there) or straight past end if none
+                            // false: continue into the else arm, or, with no else, land on the
+                            // matching `end` itself. Either way that `end` executes and pops
+                            // this frame; jumping past it would leave the frame behind.
                             match jt.else_ {
                                 Some(else_pc) => self.pc = else_pc + 1,
-                                None => self.pc = jt.end + 1,
+                                None => self.pc = jt.end,
                             }
                         }
                         // true: fall through into the then-branch at the current pc
@@ -1183,9 +1185,10 @@ impl<'a> Exec<'a> {
                     }
                 }
                 0x05 => {
-                    // else — only reached by falling out of a taken `if` branch; skip to end
+                    // else — only reached by falling out of a taken `if` branch. Jump to the
+                    // matching `end` so it executes and pops the `if` frame.
                     let top = ctrl.last().ok_or(WasmError::Trap("else with no open if".into()))?;
-                    self.pc = top.end_pc + 1;
+                    self.pc = top.end_pc;
                 }
                 0x0B => {
                     // end
