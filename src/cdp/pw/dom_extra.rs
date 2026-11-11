@@ -202,7 +202,7 @@ impl Interp<'_> {
         let el = V::host(Host::Element(i));
         self.run_ctor(class, &el, vec![])?;
         let attrs: Vec<(String, String)> = self
-            .with_doc(|d| d.elements.get(i).map(|e| e.attributes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
+            .with_doc(|d| d.elements.get(i).map(|e| e.attrs().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
             .flatten()
             .unwrap_or_default();
         for (k, v) in attrs {

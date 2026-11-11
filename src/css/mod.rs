@@ -1001,6 +1001,21 @@ mod tests {
     }
 
     #[test]
+    fn attributes_serialize_in_source_order() {
+        let mut doc = doc_for(
+            r#"<html><body><input id="inp" type="text" value="" oninput="a()" onchange="b()" data-z="1" data-a="2"></body></html>"#,
+        );
+        let i = doc.get_elements_by_tag_name("input")[0];
+        let names = |d: &Document| -> Vec<String> { d.elements[i].attrs().map(|(k, _)| k.clone()).collect() };
+        assert_eq!(names(&doc), ["id", "type", "value", "oninput", "onchange", "data-z", "data-a"]);
+        // Rewriting a value keeps its place; removing and re-adding moves it to the end.
+        doc.set_attribute(i, "type", Some("search"));
+        doc.set_attribute(i, "id", None);
+        doc.set_attribute(i, "id", Some("again"));
+        assert_eq!(names(&doc), ["type", "value", "oninput", "onchange", "data-z", "data-a", "id"]);
+    }
+
+    #[test]
     fn computed_display_follows_the_user_agent_sheet() {
         let doc = doc_for(
             r#"<html><head><style>.x{display:flex}</style></head><body><div id="d">a<span>b</span></div>

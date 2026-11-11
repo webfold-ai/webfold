@@ -880,7 +880,7 @@ impl Interp<'_> {
                     self.mutate(|d| {
                         if let Some(x) = d.elements.get_mut(e) {
                             if checked && !radio {
-                                x.attributes.remove(&"checked".to_string());
+                                x.remove_attr("checked");
                             } else {
                                 x.set_attr("checked", "");
                             }

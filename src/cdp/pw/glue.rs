@@ -163,7 +163,7 @@ async fn add_deep(session: &mut Session, page: u64, params: &Value, value: &Js, 
             let engine = session.engine.lock().await;
             engine.with_document(page, |d| {
                 d.elements.get(i).map(|e| {
-                    let attrs: serde_json::Map<String, Value> = e.attributes.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+                    let attrs: serde_json::Map<String, Value> = e.attrs().map(|(k, v)| (k.to_string(), json!(v))).collect();
                     json!({
                         "backendNodeId": backend,
                         "loaderId": loader,

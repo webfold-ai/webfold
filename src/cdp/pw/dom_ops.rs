@@ -116,7 +116,7 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
                 let src = &d.elements[e];
                 (
                     src.tag_name.clone(),
-                    src.attributes.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
+                    src.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
                     src.namespace_uri.clone(),
                     src.node.children.clone(),
                 )

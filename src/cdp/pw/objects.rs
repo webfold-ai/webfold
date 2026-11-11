@@ -954,7 +954,7 @@ impl Interp<'_> {
             let hk = if let Kind::Host(h) = &*o.kind.borrow() { Some(h.clone()) } else { None };
             match hk {
                 Some(Host::Dataset(i)) => {
-                    let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attributes.iter().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
+                    let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attrs().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
                     keys.extend(attrs.iter().filter_map(|a| super::host::dataset_key(a)));
                 }
                 Some(Host::Storage(local)) => {
