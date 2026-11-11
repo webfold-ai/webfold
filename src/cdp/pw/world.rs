@@ -116,6 +116,8 @@ pub(super) struct ObsTarget {
     /// Observing a text node directly (its id), rather than an element.
     pub text: Option<usize>,
     pub snap: Snap,
+    /// How many entries of the pending mutation log `takeRecords` has already given out.
+    pub consumed: usize,
 }
 
 pub(super) struct Observer {

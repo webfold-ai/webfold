@@ -1576,3 +1576,23 @@ async fn let_loops_destructuring_assignment_and_private_in_match_chrome() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn class_list_dataset_style_form_data_and_xml_parsing_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const d=document.createElement('div');d.classList.add('a','b');d.classList.remove('a');d.classList.toggle('c');d.classList.toggle('b');return d.className})()", json!("c")),
+            ("(()=>{const d=document.createElement('div');d.classList.add('old');d.classList.replace('old','new');return [d.classList.contains('new'),d.classList.contains('old'),d.classList.length].join()})()", json!("true,false,1")),
+            ("(()=>{const d=document.createElement('div');d.dataset.userId='7';d.dataset.x='';return [d.getAttribute('data-user-id'),Object.keys(d.dataset).join()].join('|')})()", json!("7|userId,x")),
+            ("(()=>{const d=document.createElement('div');d.style.color='red';return [d.style.color,d.getAttribute('style'),d.style.cssText].join('|')})()", json!("red|color: red;|color: red;")),
+            ("(()=>{const d=document.createElement('div');d.style.setProperty('margin-top','4px');d.style.removeProperty('margin-top');return d.style.length})()", json!(0)),
+            ("(()=>{const i=document.createElement('input');i.setAttribute('value','abc');return i.defaultValue})()", json!("abc")),
+            ("(()=>{const f=document.createElement('form');f.innerHTML='<input name=a value=1><input name=b value=2>';return [...new FormData(f)].map(e=>e.join('=')).join('&')})()", json!("a=1&b=2")),
+            ("(()=>{const d=document.createElement('div');const mo=new MutationObserver(()=>{});mo.observe(d,{attributes:true});d.id='q';const n=mo.takeRecords().length;mo.disconnect();return n})()", json!(1)),
+            ("(()=>{const d=new DOMParser().parseFromString('<x-a y=\"1\"/>','text/xml');return d.documentElement.getAttribute('y')})()", json!("1")),
+        ],
+    )
+    .await;
+}

@@ -577,7 +577,7 @@ impl Interp<'_> {
             Host::Navigator if key == "modelContext" => Ok(V::host(Host::ModelContext)),
             Host::Navigator => self.window_get(this, key),
             Host::ModelContext => Ok(V::Undef),
-            Host::Style(i) => {
+            Host::Style(i) if this.own("%computed").is_some() => {
                 let cs = self.computed(*i);
                 if key == "getPropertyValue" || key == "length" {
                     return Ok(if key == "length" {
@@ -596,6 +596,23 @@ impl Interp<'_> {
                     },
                     |v| V::str(&v),
                 ))
+            }
+            Host::Style(i) => {
+                // `el.style` is the element's inline declarations
+                if key == "getPropertyValue" {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))));
+                }
+                if key == "length" {
+                    return Ok(V::Num(self.inline_decls(*i).len() as f64));
+                }
+                if key == "cssText" {
+                    return Ok(V::str(&self.attr(*i, "style").unwrap_or_default()));
+                }
+                let prop = camel_to_kebab(key);
+                if let Some((_, v)) = self.inline_decls(*i).into_iter().find(|(k, _)| *k == prop) {
+                    return Ok(V::str(&v));
+                }
+                Ok(if key.chars().next().is_some_and(char::is_lowercase) { V::str("") } else { V::Undef })
             }
             Host::ClassList(i) => {
                 if key == "length" {
@@ -1042,6 +1059,9 @@ impl Interp<'_> {
             "selected" => attr_bool(self, "selected"),
             "open" => attr_bool(self, "open"),
             "defaultChecked" => attr_bool(self, "checked"),
+            // the `value` attribute (a textarea's default is its text)
+            "defaultValue" if tag == "textarea" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
+            "defaultValue" => V::str(&self.attr(i, "value").unwrap_or_default()),
             "label" if tag == "option" => V::str(&self.attr(i, "label").unwrap_or_else(|| {
                 self.with_doc(|d| text_content(d, i))
                     .unwrap_or_default()
@@ -1458,6 +1478,11 @@ impl Interp<'_> {
                 } else {
                     self.set_attr(i, "value", Some(s));
                 }
+                Ok(())
+            }
+            "defaultValue" if tag == "input" => {
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                self.set_attr(i, "value", Some(s));
                 Ok(())
             }
             "files" if tag == "input" => {

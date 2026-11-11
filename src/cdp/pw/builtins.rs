@@ -877,7 +877,12 @@ impl Interp<'_> {
                     let p = self.to_str(&arg(&args, 1))?;
                     Ok(self.pseudo_element_style(i, &p))
                 }
-                Some(i) => Ok(V::host(Host::Style(i))),
+                Some(i) => {
+                    // the computed style: the same host object as `el.style`, marked so it reads computed values
+                    let s = V::host(Host::Style(i));
+                    s.set_own("%computed", V::Bool(true));
+                    Ok(s)
+                }
                 None => self.type_error("getComputedStyle needs an element"),
             },
             "encodeURIComponent" | "encodeURI" | "decodeURIComponent" | "decodeURI" | "escape" | "unescape" | "btoa" | "atob"

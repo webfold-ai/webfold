@@ -116,9 +116,15 @@ impl Interp<'_> {
                 self.set_inner_html_v(fi, &html);
             }
         }
+        // an XML document's root is its first element, not a wrapper: `<x-a y="1"/>` is the documentElement
+        let root = match frag.element() {
+            Some(fi) if ty.contains("xml") => self.child_elements(fi).first().cloned(),
+            _ => None,
+        };
+        let root = root.unwrap_or_else(|| frag.clone());
         let d = V::object(vec![("%domdoc", frag.clone())]);
         d.set_own("body", frag.clone());
-        d.set_own("documentElement", frag);
+        d.set_own("documentElement", root);
         d.set_own("head", self.create_fragment());
         d.set_own("nodeType", V::Num(9.0));
         d.set_own("contentType", V::str(&ty));

@@ -60,10 +60,14 @@ impl Interp<'_> {
                 self.style_update(*i, &n.to_ascii_lowercase(), None);
                 Ok(Some(V::Undef))
             }
-            Host::Style(i) if name == "getPropertyValue" => {
+            Host::Style(i) if name == "getPropertyValue" && this.own("%computed").is_some() => {
                 let n = self.to_str(&arg(args, 0))?;
                 let cs = self.computed(*i);
                 Ok(Some(V::str(&crate::css::initial::value_of(&cs, &n).unwrap_or_default())))
+            }
+            Host::Style(i) if name == "getPropertyValue" => {
+                let n = self.to_str(&arg(args, 0))?.to_ascii_lowercase();
+                Ok(Some(V::str(&self.inline_decls(*i).into_iter().find(|(k, _)| *k == n).map_or(String::new(), |(_, v)| v))))
             }
             Host::Console => {
                 self.console_call(name, args)?;
@@ -152,21 +156,48 @@ impl Interp<'_> {
         };
         Ok(Some(match name {
             "contains" => V::Bool(classes.contains(&tok)),
-            "add" | "remove" | "toggle" => {
+            // `add(...tokens)` and `remove(...tokens)` take every argument, in order
+            "add" | "remove" => {
+                let mut tokens = Vec::new();
+                for a in args {
+                    tokens.push(self.to_str(a)?);
+                }
+                if name == "add" {
+                    for t in tokens {
+                        if !classes.contains(&t) {
+                            classes.push(t);
+                        }
+                    }
+                } else {
+                    classes.retain(|c| !tokens.contains(c));
+                }
+                self.set_attr(i, "class", Some(classes.join(" ")));
+                V::Undef
+            }
+            "toggle" => {
                 let had = classes.contains(&tok);
-                let want = match name {
-                    "add" => true,
-                    "remove" => false,
-                    _ => args.get(1).map_or(!had, V::truthy),
-                };
+                let want = args.get(1).filter(|v| !matches!(v, V::Undef)).map_or(!had, V::truthy);
                 if want && !had {
                     classes.push(tok);
                 } else if !want {
                     classes.retain(|c| *c != tok);
                 }
-                let joined = classes.join(" ");
-                self.set_attr(i, "class", Some(joined));
+                self.set_attr(i, "class", Some(classes.join(" ")));
                 V::Bool(want)
+            }
+            // `replace(old, new)`: false (and no change) when `old` is absent; otherwise `old` becomes `new`
+            "replace" => {
+                let new = self.to_str(&arg(args, 1))?;
+                if !classes.contains(&tok) {
+                    return Ok(Some(V::Bool(false)));
+                }
+                if classes.contains(&new) {
+                    classes.retain(|c| *c != tok);
+                } else {
+                    classes = classes.into_iter().map(|c| if c == tok { new.clone() } else { c }).collect();
+                }
+                self.set_attr(i, "class", Some(classes.join(" ")));
+                V::Bool(true)
             }
             "item" => {
                 let n = self.to_num(&arg(args, 0))? as usize;

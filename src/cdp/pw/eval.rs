@@ -1479,6 +1479,10 @@ impl<'a> Interp<'a> {
                     It::Pairs(p) => Ok(p.into_iter().map(|(k, x)| V::array(vec![k, x])).collect()),
                     It::Host(h) => self.host_iterate(&h),
                     It::No => {
+                        // a FormData iterates its [name, value] entries
+                        if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
+                            return Ok(items);
+                        }
                         if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
                             // the rest of a materialized iterator: what `next()` has not handed out yet
                             let pos = match v.own("%gen_pos") {

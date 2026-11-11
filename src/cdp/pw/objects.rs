@@ -154,6 +154,14 @@ impl Interp<'_> {
             }
             return out;
         }
+        if matches!(v.host_kind(), Some(Host::Dataset(_))) {
+            // `el.dataset`: one entry per data-* attribute, under its camelCase name
+            for k in self.own_keys(v, false) {
+                let val = self.get_member(v, &k).unwrap_or(V::Undef);
+                out.push((k, val));
+            }
+            return out;
+        }
         if let V::Obj(o) = v {
             if let Kind::Array(a) = &*o.kind.borrow() {
                 for (i, x) in a.iter().enumerate() {
