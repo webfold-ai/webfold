@@ -944,3 +944,230 @@ fn mutated_modules_never_panic() {
     assert!(budget > 0, "no mutant reached the budget: the budget path is untested");
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Control-frame bookkeeping for `if` / `else` / `end`. Every block/loop/if pushes one frame and
+// its `end` pops it, so a false `if` without `else` and a taken `else` arm must both reach their
+// `end` opcode (or pop the frame themselves). Expected values are from V8, the engine inside
+// Chromium, run on these exact bytes (headless Chromium would not start in this sandbox, so the
+// same engine was run through Node 22); each is also what the spec gives.
+
+/// Run `f: () -> i32` built from `code` with the given extra locals, under a step budget that
+/// turns a non-terminating result into `Err(Budget)` instead of hanging the test.
+fn cf_call(code: &[u8], locals: &[u8]) -> Result<Vec<WasmValue>, WasmError> {
+    let bytes = one_func_module(&[], &[I32], locals, code, "f");
+    let module = Module::parse_typed(&bytes).expect("module parses");
+    let mut inst = Instance::instantiate_typed(module, HashMap::new()).expect("instantiates");
+    inst.set_step_limit(100_000);
+    inst.call_typed("f", &[])
+}
+
+#[test]
+fn false_if_without_else_pops_its_frame_before_a_later_br() {
+    // block (result i32)
+    //   i32.const 0 if  i32.const 1 drop  end
+    //   i32.const 7 br 0
+    // end
+    // V8: 7. Before the fix: the false `if` left its frame behind, so `br 0` targeted the `if`
+    // and jumped back after its `end` forever (Budget).
+    let code = [
+        0x02, I32, 0x41, 0x00, 0x04, 0x40, 0x41, 0x01, 0x1A, 0x0B, 0x41, 0x07, 0x0C, 0x00, 0x0B,
+        0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(7)]));
+}
+
+#[test]
+fn taken_then_arm_pops_its_frame_at_else() {
+    // block (result i32)
+    //   i32.const 1 if  i32.const 3 drop  else  i32.const 4 drop  end
+    //   i32.const 7 br 0
+    // end
+    // V8: 7. Before the fix: reaching `else` from a taken then-arm skipped the `end` without
+    // popping, so the same stale-frame loop as above.
+    let code = [
+        0x02, I32, 0x41, 0x01, 0x04, 0x40, 0x41, 0x03, 0x1A, 0x05, 0x41, 0x04, 0x1A, 0x0B, 0x41,
+        0x07, 0x0C, 0x00, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(7)]));
+}
+
+#[test]
+fn br_one_after_a_false_if_targets_the_enclosing_block() {
+    // block (result i32)
+    //   block
+    //     i32.const 0 if end
+    //     i32.const 5 br 1
+    //   end
+    //   i32.const 9
+    // end
+    // V8: 5 (br 1 leaves the outer block with 5). Before the fix the stale `if` frame made
+    // depth 1 the inner block, which returned 9.
+    let code = [
+        0x02, I32, 0x02, 0x40, 0x41, 0x00, 0x04, 0x40, 0x0B, 0x41, 0x05, 0x0C, 0x01, 0x0B, 0x41,
+        0x09, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(5)]));
+}
+
+#[test]
+fn taken_if_with_result_then_br_out_of_block() {
+    // block (result i32)
+    //   i32.const 1 if (result i32) i32.const 6 else i32.const 2 end
+    //   i32.const 3 i32.add br 0
+    // end
+    // V8: 9 (the taken then-arm yields 6, then 6 + 3).
+    let code = [
+        0x02, I32, 0x41, 0x01, 0x04, I32, 0x41, 0x06, 0x05, 0x41, 0x02, 0x0B, 0x41, 0x03, 0x6A,
+        0x0C, 0x00, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(9)]));
+}
+
+#[test]
+fn false_if_with_result_takes_else_arm() {
+    // block (result i32)
+    //   i32.const 0 if (result i32) i32.const 6 else i32.const 2 end
+    //   i32.const 3 i32.add br 0
+    // end
+    // V8: 5 (the else arm yields 2, then 2 + 3).
+    let code = [
+        0x02, I32, 0x41, 0x00, 0x04, I32, 0x41, 0x06, 0x05, 0x41, 0x02, 0x0B, 0x41, 0x03, 0x6A,
+        0x0C, 0x00, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(5)]));
+}
+
+#[test]
+fn br_if_to_outer_label_after_an_untaken_if() {
+    // block (result i32)
+    //   i32.const 42
+    //   block
+    //     i32.const 0 if end
+    //     i32.const 1 br_if 1 drop
+    //   end
+    //   i32.const 9
+    // end
+    // V8: 42 (the br_if is taken, carrying 42 out of the outer block).
+    let code = [
+        0x02, I32, 0x02, 0x40, 0x41, 0x00, 0x04, 0x40, 0x0B, 0x41, 0x2A, 0x41, 0x01, 0x0D, 0x01,
+        0x1A, 0x0B, 0x41, 0x09, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(42)]));
+}
+
+#[test]
+fn br_table_after_an_untaken_if() {
+    // block (result i32)
+    //   block
+    //     block
+    //       i32.const 0 if end
+    //       i32.const 1 br_table 0 1 1     ;; index 1 -> depth 1 (the middle block)
+    //     end
+    //     i32.const 3 drop
+    //   end
+    //   i32.const 9
+    // end
+    // V8: 9.
+    let code = [
+        0x02, I32, 0x02, 0x40, 0x02, 0x40, 0x41, 0x00, 0x04, 0x40, 0x0B, 0x41, 0x01, 0x0E, 0x02,
+        0x00, 0x01, 0x01, 0x0B, 0x41, 0x03, 0x1A, 0x0B, 0x41, 0x09, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(9)]));
+}
+
+#[test]
+fn loop_whose_untaken_if_falls_through_to_br_to_the_loop() {
+    // (local i32 i32) ;; local 0 = acc, local 1 = count
+    // count = 3
+    // block
+    //   loop
+    //     if count == 0 br 1 end
+    //     count -= 1
+    //     if (count & 1) acc += 10 end     ;; false path reaches the br below
+    //     acc += 1
+    //     br 0
+    //   end
+    // end
+    // acc
+    // V8: 13 (passes with count 2, 1, 0 add 1, 11, 1 and the odd pass adds 10).
+    let code = [
+        0x41, 0x03, 0x21, 0x01, 0x02, 0x40, 0x03, 0x40, 0x20, 0x01, 0x45, 0x0D, 0x01, 0x20, 0x01,
+        0x41, 0x01, 0x6B, 0x21, 0x01, 0x20, 0x01, 0x41, 0x01, 0x71, 0x04, 0x40, 0x20, 0x00, 0x41,
+        0x0A, 0x6A, 0x21, 0x00, 0x0B, 0x20, 0x00, 0x41, 0x01, 0x6A, 0x21, 0x00, 0x0C, 0x00, 0x0B,
+        0x0B, 0x20, 0x00, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[I32, I32]), Ok(vec![WasmValue::I32(13)]));
+}
+
+#[test]
+fn nested_untaken_if_then_br_two_levels_out_carries_the_value() {
+    // block (result i32)
+    //   block (result i32)
+    //     i32.const 0 if i32.const 1 drop end
+    //     i32.const 5 i32.const 2 br 1
+    //   end
+    //   i32.const 9 i32.add
+    // end
+    // V8: 2 (br 1 leaves the outer block with 2; the code after the inner block is skipped).
+    let code = [
+        0x02, I32, 0x02, I32, 0x41, 0x00, 0x04, 0x40, 0x41, 0x01, 0x1A, 0x0B, 0x41, 0x05, 0x41,
+        0x02, 0x0C, 0x01, 0x0B, 0x41, 0x09, 0x6A, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(2)]));
+}
+
+#[test]
+fn br_out_of_a_false_if_else_arm_resumes_after_the_if() {
+    // block (result i32)
+    //   i32.const 0 if i32.const 1 drop else i32.const 2 br 0 end
+    //   i32.const 4
+    // end
+    // V8: 4 (the else arm's br 0 targets the if, which carries nothing).
+    let code = [
+        0x02, I32, 0x41, 0x00, 0x04, 0x40, 0x41, 0x01, 0x1A, 0x05, 0x41, 0x02, 0x0C, 0x00, 0x0B,
+        0x41, 0x04, 0x0B, 0x0B,
+    ];
+    assert_eq!(cf_call(&code, &[]), Ok(vec![WasmValue::I32(4)]));
+}
+
+/// Decode a lowercase or uppercase hex string.
+fn decode_hex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).expect("hex byte"))
+        .collect()
+}
+
+#[test]
+fn control_flow_fixture_agrees_with_the_reference_engine() {
+    // tests/fixtures/wasm_cf_cases.json: hand-written and seeded random structured-control-flow
+    // modules (block/loop/if/else, br, br_if, br_table, bounded loops, i32 results), each with
+    // V8's result for the same bytes.
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/wasm_cf_cases.json"))
+            .expect("fixture parses");
+    let cases = fixture["cases"].as_array().expect("cases array");
+    let mut disagreements = Vec::new();
+    for case in cases {
+        let name = case["name"].as_str().expect("name");
+        let expected = case["expected"].as_i64().expect("expected i32") as i32;
+        let bytes = decode_hex(case["hex"].as_str().expect("hex"));
+        let got = Module::parse_typed(&bytes)
+            .and_then(|m| Instance::instantiate_typed(m, HashMap::new()))
+            .and_then(|mut inst| {
+                inst.set_step_limit(10_000_000);
+                inst.call_typed("f", &[])
+            });
+        if got != Ok(vec![WasmValue::I32(expected)]) {
+            disagreements.push(format!("{name}: expected {expected}, got {got:?}"));
+        }
+    }
+    assert!(
+        disagreements.is_empty(),
+        "{} of {} cases disagree:\n{}",
+        disagreements.len(),
+        cases.len(),
+        disagreements.join("\n")
+    );
+}
