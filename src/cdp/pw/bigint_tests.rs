@@ -862,6 +862,11 @@ fn parse_js_literal_trims_all_js_whitespace() {
         n(7)
     );
     assert_eq!(BigInt::parse_js_literal("\u{feff}\u{a0}").unwrap(), n(0));
+    // U+0085 (NEL) is White_Space in Unicode but not in ECMAScript: BigInt("\u0085" + "12") throws.
+    assert!(BigInt::parse_js_literal("\u{85}12").is_err());
+    assert!(BigInt::parse_js_literal("12\u{85}").is_err());
+    // U+2028 and U+2029 are LineTerminators and are trimmed.
+    assert_eq!(BigInt::parse_js_literal("\u{2028}12\u{2029}").unwrap(), n(12));
     // Interior whitespace and U+200B (zero-width space, not White_Space) are still syntax errors.
     assert_eq!(
         BigInt::parse_js_literal("1\u{a0}2"),

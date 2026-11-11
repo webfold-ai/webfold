@@ -522,7 +522,8 @@ impl BigInt {
     /// `0o` and `0b` prefixes are accepted, and decimal takes an optional sign.
     /// No `n` suffix, underscores, fractions or exponents.
     pub fn parse_js_literal(s: &str) -> Result<BigInt, ParseError> {
-        let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+        // ECMAScript WhiteSpace and LineTerminator: Unicode White_Space except U+0085 (NEL), plus U+FEFF.
+        let t = s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}');
         if t.is_empty() {
             return Ok(BigInt::zero());
         }
