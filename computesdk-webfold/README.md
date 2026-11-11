@@ -1,6 +1,6 @@
 # @computesdk/webfold
 
-Single-file ComputeSDK `BrowserProvider` adapter for [webfold](https://github.com/Ptyktos/webfold). Spawns `webfold cdp $PORT` and exposes the resulting WebSocket endpoint as a ComputeSDK session, ready for the `computesdk/benchmarks` browser lane.
+Single-file ComputeSDK `BrowserProvider` adapter for [webfold](https://github.com/webfold-ai/webfold). Spawns `webfold cdp $PORT` and exposes the resulting WebSocket endpoint as a ComputeSDK session, ready for the `computesdk/benchmarks` browser lane.
 
 ## Wire contract
 

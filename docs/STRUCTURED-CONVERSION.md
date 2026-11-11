@@ -34,6 +34,6 @@ the `webfold::document` streaming API is a separate document-conversion route.
 Active benchmark ownership is in
 [`webfold-bench`](https://github.com/webfold-ai/webfold-bench) for acquisition and
 competitive runs, and
-[`superdocuments-bench`](https://github.com/Ptyktos/superdocuments-bench) for
+[`superdocuments-bench`](https://github.com/webfold-ai/superdocuments-bench) for
 conversion. The local `benchmarks/competitive` compatibility subset is
 historical-only; it is not the active benchmark suite.

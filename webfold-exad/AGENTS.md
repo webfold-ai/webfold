@@ -82,7 +82,7 @@ CocoIndex … only the Rust crates may enter the product path").
    §11.10). If a future adapter needs an FFI bridge, the bridge lives in
    its own crate with its own `AGENTS.md` and its own guard, not here.
 
-4. **No new repos.** This crate lives under the existing `Ptyktos/webfold`
+4. **No new repos.** This crate lives under the existing `webfold-ai/webfold`
    repo. Any new repo would have to clear the R7 rule
    ("no forks without a named line forcing one") and the architecture
    doc's §11 resolution that new repos need a documented purpose — neither
