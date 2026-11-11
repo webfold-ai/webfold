@@ -1,7 +1,7 @@
 //! The `BigInt` global, its statics and prototype methods, and the BigInt cases of `Number()` and `Object()`.
 
 use super::bigint::BigInt;
-use super::eval::{throw, Interp, R};
+use super::eval::{throw, Ctl, Interp, R};
 use super::host::arg;
 use super::value::{num_to_string, Kind, V};
 use std::rc::Rc;
@@ -85,6 +85,16 @@ impl Interp<'_> {
             "valueOf" => V::BigInt(b.clone()),
             _ => return Ok(None),
         }))
+    }
+
+    /// `Object(value)` called as a function: an object is itself, a BigInt is a wrapper, nothing is an empty object.
+    pub(super) fn object_call(&self, args: &[V]) -> R {
+        match args.first() {
+            None | Some(V::Undef | V::Null) => Ok(V::object(vec![])),
+            Some(V::Obj(_)) => Ok(args[0].clone()),
+            Some(V::BigInt(b)) => Ok(bigint_wrapper(b)),
+            Some(_) => Err(Ctl::Unsupported("call to Object(...)".into())),
+        }
     }
 
     /// The Number of a value for `Number(x)`: a BigInt converts exactly to the nearest Number, anything

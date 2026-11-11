@@ -848,12 +848,7 @@ impl Interp<'_> {
                 self.number_value(&a)?
             })),
             "BigInt" => self.bigint_call(&args),
-            "Object" => match args.first() {
-                None | Some(V::Undef | V::Null) => Ok(V::object(vec![])),
-                Some(V::Obj(_)) => Ok(a.clone()),
-                Some(V::BigInt(b)) => Ok(super::bigint_builtins::bigint_wrapper(b)),
-                Some(_) => Err(Ctl::Unsupported("call to Object(...)".into())),
-            },
+            "Object" => self.object_call(&args),
             "Boolean" => Ok(V::Bool(a.truthy())),
             "parseInt" => {
                 let s = self.to_str(&a)?;
