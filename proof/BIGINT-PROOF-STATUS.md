@@ -36,25 +36,12 @@ integer `±val mag`; `Trimmed a` = no trailing zero limb. Kernel theorems are in
 | `mul_signed_parts` | `sval r = sval a * sval b` over Z | PROVED | `BigIntSign` `mul_signed_parts_spec` |
 | Knuth D4 `mul_sub` | `u[j..=j+n] -= qhat*v`: `val u' + 2^(32 j) qhat val v = val u + 2^(32 (j+n+1)) borrow`, limbs outside the window unchanged | PROVED (additive spec, `qhat < 2^32`) | `BigIntKnuth` `mul_sub_spec` |
 | Knuth D6 `add_back` | `u[j..=j+n] += v`: `val u' + 2^(32 (j+n+1)) f = val u + 2^(32 j) val v`, `f <= 1`, outside unchanged | PROVED | `BigIntKnuth` `add_back_spec` |
-| `divrem_signed_parts` (`div`/`rem`) | truncating `sval q = Int.tdiv`, `sval r = Int.tmod` of the denoted integers | CONDITIONAL: proved *from* the `divrem_mag` spec as a hypothesis | `BigIntSign` `divrem_signed_parts_of_divrem_mag` |
 | Knuth D3 `qhat_estimate` | for a divisor of `n >= 2` limbs with top limb `>= 2^31` and a window `W < V * 2^32`: `W / V <= qhat <= W / V + 1`, `qhat < 2^32` (Knuth Theorem B + the two-limb test loop) | PROVED | `BigIntQhat` `qhat_estimate_spec` |
-| `divrem_mag` (Knuth D whole) | `val a = val q * val b + val r`, `r < val b`, both trimmed | STATED, NOT PROVED | `BigIntObligations` `divrem_mag_spec` |
+| `divrem_loop` (Knuth D2-D7 loop) | normalised `v` (`n >= 2` limbs, top limb `>= 2^31`), `val u < val v * 2^(32 (m+1))`: returns `(q, u')` with `val u = val q * val v + val u'`, `val u' < val v`; each iteration from `qhat_estimate_spec`, `mul_sub_spec`, `add_back_spec` | PROVED | `BigIntDivrem` `divrem_loop_spec` |
+| `divrem_knuth`, `divrem_ge`, `divrem_one` (normalise, loop, un-normalise) | for trimmed `a >= b > 0`: `val a = val q * val b + val r`, `r < val b`, both trimmed | PROVED | `BigIntDivMag` `divrem_knuth_spec`, `divrem_ge_spec`, `divrem_one_spec` |
+| `divrem_mag` (Knuth D whole) | `0 < val b`: `val a = val q * val b + val r`, `val r < val b`, `q`, `r` trimmed | PROVED (needs `a.len + b.len <= 2^30`) | `BigIntDivMag` `divrem_mag_spec` |
+| `divrem_signed_parts` (`div`/`rem`) | truncating `sval q = Int.tdiv`, `sval r = Int.tmod` of the denoted integers, normalised | PROVED (needs `0 < val b`, `a.len + b.len <= 2^30`) | `BigIntDivMag` `divrem_signed_parts_spec` (the hypothesis-form `BigIntSign` `divrem_signed_parts_of_divrem_mag` is kept as a lemma) |
 | bitwise `&` `\|` `^`, `~`, two's complement (`twos`, `from_twos`, `bitwise`), `as_int_n`/`as_uint_n`, `pow`, `BigInt`-level `shl`/`shr` (sign, `lost_bits`), `parse`/`format`, `to_f64`/`from_f64`, the `MAX_BITS` size checks | | NOT ATTEMPTED (not extracted; tested by the unit tests and the 42,141-vector oracle only) | |
-
-### What is missing for Knuth D, exactly
-
-`divrem_mag` is not proved. The three inner steps are proved: the digit estimate `qhat_estimate`
-(`BigIntQhat`), the multiply-subtract `mul_sub` and the add-back `add_back` (`BigIntKnuth`).
-Missing:
-
-1. The `divrem_loop` invariant (`val u0 = val q * V + val u`, `val u < V * 2^(32 (j+1))`, quotient digits
-   above `j` only) and the single-iteration argument built from the proved steps: the borrow is
-   forced by `qhat = q + 1` because the window limbs above `j+n` stay zero (so the top overflow bit of
-   `mul_sub`/`add_back` is pinned), then `q[j] = qhat as u32` (`Vec::index_mut`).
-2. The wrapper: normalisation (`shl_limbs_spec`, the divisor's top limb `>= 2^31` from `leading_zeros`),
-   the initial invariant `val u0 < V * 2^(32 (m+1))`, the `a < b` and one-limb-divisor early exits
-   (`cmp_mag_spec`, `divrem_small_spec` are proved), and the final `shr_limbs_spec` of the remainder.
-   Until then `divrem_signed_parts_of_divrem_mag` is CONDITIONAL on the `divrem_mag` spec.
 
 ## Axioms
 
@@ -62,7 +49,7 @@ Missing:
 `{propext, Classical.choice, Quot.sound}`. No `sorryAx`, no `Lean.ofReduceBool`/`native_decide`, no
 `axiom` or `opaque` in the extraction (`regen.sh` greps the generated file), no boundary axioms. The
 audit fails closed on any other axiom, on a `sorry` token in a proof file, and on a headline theorem
-that is missing. `BigIntObligations.lean` (the two unproved statements) is outside the audited build.
+that is missing. Every `BigInt*.lean` module is in the audited build; there is no file of unproved statements any more.
 
 ## Assumptions and trust boundary
 
@@ -105,7 +92,9 @@ mutant, whether the Rust tests fail and whether the re-extracted Lean proofs fai
 (no mutation) must pass both, and a planted `sorry` must make `audit.py` fail. Result of the last run:
 see `proof/bigint/CONTROLS-RESULT.md` (reproduced below).
 
-CONTROLS_PLACEHOLDER
+**Stale for Knuth D until re-run.** The result file below was produced before `divrem_mag` was proved: its two Knuth mutants are listed as proof-uncovered. They are re-run (and more added) in a later commit of this PR; do not cite those two rows.
+
+(see `proof/bigint/CONTROLS-RESULT.md`)
 
 ## Commands to re-check
 

@@ -15,7 +15,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 MODULES = [p.stem for p in sorted(HERE.glob("BigInt*.lean"))
-           if p.stem not in ("BigIntObligations",) and not p.stem.startswith("Scratch")]
+           if not p.stem.startswith("Scratch")]
 
 
 SWEEP = """

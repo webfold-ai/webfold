@@ -9,8 +9,9 @@ touched; another agent builds it). For every mutant the script reports, independ
          (the first failing module / theorem is shown; a Lean failure on a kernel the proofs
          cover means the proof, not just the extraction diff, noticed the bug)
 
-A mutant is CAUGHT when rust or lean fails. Mutants of kernels this package does not prove
-(`divrem_*`/Knuth D) can only be caught by the Rust side, and are labelled so. Baseline (no mutation)
+A mutant of a proof-covered kernel counts as CAUGHT only when the Lean build itself fails (an
+extraction failure is inconclusive); a mutant of a kernel the package does not prove (covered=False)
+can only be caught by the Rust side (or any failure), and is labelled so. Baseline (no mutation)
 must pass both, and a planted `sorry` must make audit.py fail. Exit status 0 only if every control
 behaves as expected.
 
@@ -59,12 +60,21 @@ MUTANTS = [
     ("divrem_small_remainder", True,
      "rem = cur % dd;", "rem = cur / dd;",
      "divrem_small updates the remainder with the quotient"),
-    ("knuth_wrong_normalisation", False,
-     "let s = b[b.len() - 1].leading_zeros();", "let s = b[b.len() - 1].leading_zeros() / 2;",
-     "Knuth D normalises by half the needed shift (Knuth D is NOT proved: Rust tests only)"),
-    ("knuth_no_add_back", False,
+    ("knuth_wrong_normalisation", True,
+     "fn norm_shift(top: u32) -> u32 {\n    top.leading_zeros()", "fn norm_shift(top: u32) -> u32 {\n    top.leading_zeros() / 2",
+     "Knuth D normalises by half the needed shift"),
+    ("knuth_no_add_back", True,
      "if borrowed {", "if false {",
-     "Knuth D never adds back (Knuth D is NOT proved: Rust tests only)"),
+     "Knuth D6 never adds back"),
+    ("knuth_qhat_untested", True,
+     "while qhat >= BASE || qhat * vn2 > rhat * BASE + u[j + n - 2] as u64 {", "while qhat >= BASE {",
+     "Knuth D3 drops the two-limb refinement test (qhat may be 2 too large)"),
+    ("knuth_mulsub_carry_dropped", True,
+     "carry = p >> 32;\n        let t = u[i + j]", "carry = 0;\n        let t = u[i + j]",
+     "Knuth D4 mul_sub drops the product carry"),
+    ("knuth_addback_carry_dropped", True,
+     "u[i + j] = sum as u32;\n        c = sum >> 32;", "u[i + j] = sum as u32;\n        c = 0;",
+     "Knuth D6 add_back drops the carry"),
 ]
 
 
@@ -122,6 +132,8 @@ def lean_build(tmp):
         raise SystemExit("controls: tool identity failure\n" + out[-800:])
     if r.returncode == 0:
         return True, "lake build passed"
+    if "== lake ==" not in out:
+        return False, "EXTRACTION failed before Lean ran (inconclusive: not a proof failure)"
     errs = re.findall(r"error: (\S+\.lean):(\d+):\d+: (.{0,90})", out)
     first = f"{errs[0][0]}:{errs[0][1]} {errs[0][2]}" if errs else "failed (no error line)"
     return False, f"FAILED at {first}"
@@ -162,7 +174,8 @@ def main():
             continue
         r = run_mutant(*m)
         results.append(r)
-        caught = (not r[3]) or (not r[5])
+        # a proof-covered mutant must be caught by the PROOF (Lean build fails), not only by the tests
+        caught = (not r[5] and r[6].startswith("FAILED at")) if r[1] else ((not r[3]) or (not r[5]))
         if not caught:
             bad = True
     aud_ok, aud_msg = audit_negative()
@@ -173,12 +186,16 @@ def main():
         if name == "baseline":
             verdict = "OK (both pass)" if rok and lok else "BROKEN BASELINE"
         else:
-            verdict = "CAUGHT" if (not rok or not lok) else "NOT CAUGHT"
+            if covered:
+                verdict = "CAUGHT BY PROOF" if (not lok and lmsg.startswith("FAILED at")) else "NOT CAUGHT BY PROOF"
+            else:
+                verdict = "CAUGHT" if (not rok or not lok) else "NOT CAUGHT"
         lines.append(f"| {name}: {desc} | {'yes' if covered else 'no'} | "
                      f"{'FAIL' if not rok else 'pass'} ({rmsg}) | {'FAIL' if not lok else 'pass'} ({lmsg}) | {verdict} |")
     lines.append(f"\nplanted `sorry` makes audit.py fail: {'yes' if aud_ok else 'NO'}  ({aud_msg})")
     text = "\n".join(lines)
-    (HERE / "CONTROLS-RESULT.md").write_text(text + "\n")
+    # a run restricted to named mutants must not overwrite the full result table
+    (HERE / ("CONTROLS-RESULT.partial.md" if want else "CONTROLS-RESULT.md")).write_text(text + "\n")
     print(text)
     sys.exit(1 if bad else 0)
 
