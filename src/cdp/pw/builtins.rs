@@ -749,8 +749,8 @@ impl Interp<'_> {
             }
             "Date" => self.construct_date(&args),
             n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
-            "ArrayBuffer" => self.construct_array_buffer(&args),
-            "DataView" => self.construct_dataview(&args),
+            "ArrayBuffer" => self.construct_array_buffer(&args), "DataView" => self.construct_dataview(&args),
+            "Number" | "String" | "Boolean" => self.construct_wrapper(name, &args),
             "EventTarget" => Ok(self.construct_event_target()),
             "DOMException" => self.construct_dom_exception(&args),
             "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),

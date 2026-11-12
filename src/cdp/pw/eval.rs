@@ -1202,6 +1202,11 @@ impl<'a> Interp<'a> {
     }
 
     pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
+        // a Number/String/Boolean wrapper's valueOf and toString act on the primitive it holds
+        if matches!(name, "valueOf" | "toString") && matches!(this, V::Obj(o) if super::intrinsics::wrapped(o).is_some()) {
+            let prim = Self::unwrap_primitive(this);
+            return self.call_method(&prim, name, args);
+        }
         if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Proxy(..))) {
             let f = self.get_member(this, name)?;
             if f.is_function() {

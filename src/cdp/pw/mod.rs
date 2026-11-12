@@ -265,9 +265,11 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 }
                 K::Plain => {
                     let props: Vec<(Rc<str>, V)> = o.props.borrow().clone();
+                    let nonenum = o.nonenum.borrow().clone();
                     Js::Object(
                         props
                             .iter()
+                            .filter(|(k, _)| !objects::is_internal_key(k) && !nonenum.iter().any(|n| n == k))
                             .map(|(k, x)| (k.to_string(), to_js(x, depth + 1, st)))
                             .collect(),
                     )

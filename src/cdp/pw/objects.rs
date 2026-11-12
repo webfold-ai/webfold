@@ -282,6 +282,7 @@ impl Interp<'_> {
         let Some(Host::Proto(kind)) = proto.host_kind() else {
             return self.type_error("value is not a function");
         };
+        let receiver = if matches!(kind, "Number" | "String" | "Boolean") { Self::unwrap_primitive(&receiver) } else { receiver };
         if let Some(v) = self.proto_native(kind, name, &receiver, &args)? {
             return Ok(v);
         }

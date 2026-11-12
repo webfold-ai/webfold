@@ -162,6 +162,12 @@ impl Interp<'_> {
             Kind::ArrayBuffer(_) => "ArrayBuffer",
             Kind::Error => "Error",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%date") => "Date",
+            Kind::Plain => match wrapped(o) {
+                Some(V::Num(_)) => "Number",
+                Some(V::Str(_)) => "String",
+                Some(V::Bool(_)) => "Boolean",
+                _ => "Object",
+            },
             _ => "Object",
         }
     }
@@ -329,6 +335,37 @@ impl Interp<'_> {
         }))
     }
 
+    /// `new Number(x)`, `new String(x)`, `new Boolean(x)`: an object holding the primitive (`%prim`), with the
+    /// intrinsic prototype of its type.
+    pub(super) fn construct_wrapper(&mut self, name: &str, args: &[V]) -> R {
+        let a = args.first().cloned().unwrap_or(V::Undef);
+        let prim = match name {
+            "Number" => V::Num(if args.is_empty() {
+                0.0
+            } else {
+                self.to_num(&a)?
+            }),
+            "String" => V::str(&if args.is_empty() {
+                String::new()
+            } else {
+                self.to_str(&a)?
+            }),
+            _ => V::Bool(a.truthy()),
+        };
+        let o = Obj::new(Kind::Plain);
+        o.props.borrow_mut().push((Rc::from("%prim"), prim));
+        o.nonenum.borrow_mut().push(Rc::from("%prim"));
+        Ok(V::Obj(o))
+    }
+
+    /// The primitive a wrapper object holds (`Number`, `String`, `Boolean`), or the value itself.
+    pub(super) fn unwrap_primitive(v: &V) -> V {
+        match v {
+            V::Obj(o) => wrapped(o).unwrap_or_else(|| v.clone()),
+            _ => v.clone(),
+        }
+    }
+
     /// The keys a `for...in` over `v` visits: its enumerable own keys, then those of each prototype on its chain
     /// (a key is listed once, at its nearest definition).
     pub(super) fn for_in_keys(&mut self, v: &V) -> Vec<V> {
@@ -410,4 +447,13 @@ pub(super) fn set_proto_of(o: &Obj, p: V) {
     } else {
         flags & !NULL_PROTO
     });
+}
+
+/// The primitive held by a wrapper object (`%prim`).
+pub(super) fn wrapped(o: &Obj) -> Option<V> {
+    o.props
+        .borrow()
+        .iter()
+        .find(|(k, _)| &**k == "%prim")
+        .map(|(_, v)| v.clone())
 }
