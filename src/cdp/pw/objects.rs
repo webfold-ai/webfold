@@ -120,7 +120,7 @@ impl Interp<'_> {
         let V::Obj(o) = obj else { return Ok(()) };
         Self::note_write(o);
         if key == "__proto__" {
-            *o.proto.borrow_mut() = if matches!(v, V::Obj(_)) { Some(v) } else { None };
+            super::intrinsics::set_proto_of(o, v);
             return Ok(());
         }
         let own_data = o.props.borrow().iter().any(|(k, _)| &**k == key);
@@ -869,7 +869,7 @@ impl Interp<'_> {
             "setPrototypeOf" => {
                 if let V::Obj(o) = &a0 {
                     let p = arg(args, 1);
-                    *o.proto.borrow_mut() = if matches!(p, V::Obj(_)) { Some(p) } else { None };
+                    super::intrinsics::set_proto_of(o, p);
                 }
                 a0
             }

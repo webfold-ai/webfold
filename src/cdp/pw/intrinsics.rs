@@ -79,6 +79,18 @@ impl Interp<'_> {
             for name in ["length", "byteLength", "byteOffset", "buffer"] {
                 self.creation_getter(&obj, &v, name, &format!("%get_{name}"));
             }
+            // %TypedArray%.prototype.toString is Array.prototype.toString, and values is the iterator
+            let array_proto = self.intrinsic_proto("Array");
+            if let Some(Found::Data(ts)) = self.find_prop(&array_proto, "toString") {
+                creation_prop(&obj, "toString", ts);
+            }
+            let values = native(&v, "values");
+            creation_prop(&obj, "values", values.clone());
+            if let Ok(Some(sym)) = self.symbol_static("iterator", &[]) {
+                if let Ok(key) = self.to_prop_key(&sym) {
+                    creation_prop(&obj, &key, values);
+                }
+            }
             if let Ok(Some(sym)) = self.symbol_static("toStringTag", &[]) {
                 if let Ok(key) = self.to_prop_key(&sym) {
                     self.creation_getter(&obj, &v, &key, "%tag");
@@ -171,10 +183,11 @@ impl Interp<'_> {
         if o.flags.get() & NULL_PROTO != 0 {
             return None;
         }
-        let tag = Self::kind_tag(o);
-        if tag == "Object" {
+        // `Object.prototype` itself is the end of every chain
+        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Object"))) {
             return None;
         }
+        let tag = Self::kind_tag(o);
         Some(self.intrinsic_proto(tag))
     }
 
@@ -356,4 +369,21 @@ pub(super) fn bound_name_length(obj: &V, key: &str) -> Option<V> {
     } else {
         V::Num(super::protos::method_length(g, &m))
     })
+}
+
+/// `[[SetPrototypeOf]]` for `Object.setPrototypeOf` and `__proto__ =`: an object becomes the prototype, `null`
+/// gives an object with no prototype (`NULL_PROTO`), and anything else leaves the intrinsic one.
+pub(super) fn set_proto_of(o: &Obj, p: V) {
+    let null = matches!(p, V::Null);
+    *o.proto.borrow_mut() = if matches!(p, V::Obj(_)) {
+        Some(p)
+    } else {
+        None
+    };
+    let flags = o.flags.get();
+    o.flags.set(if null {
+        flags | NULL_PROTO
+    } else {
+        flags & !NULL_PROTO
+    });
 }
