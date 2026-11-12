@@ -1,0 +1,10 @@
+audited constants: 520
+constants depending on axioms []: 12
+constants depending on axioms [Quot.sound,propext]: 70
+constants depending on axioms [propext]: 125
+constants depending on axioms [Classical.choice,Quot.sound,propext]: 313
+webfold_bigint.add_mag_spec: [Classical.choice, Quot.sound, propext]
+webfold_bigint.sub_mag_spec: [Classical.choice, Quot.sound, propext]
+webfold_bigint.trimmed_len_spec: [Classical.choice, Quot.sound, propext]
+webfold_bigint.trim_spec: [Classical.choice, Quot.sound, propext]
+webfold_bigint.cmp_mag_spec: [Classical.choice, Quot.sound, propext]
