@@ -762,8 +762,8 @@ impl Interp<'_> {
             "Function" => self.construct_function(&args),
             n if n.starts_with("Intl.") => self.construct_intl(&n[5..], &args),
             "Proxy" => Ok(V::Obj(Obj::new(Kind::Proxy(arg(&args, 0), arg(&args, 1))))),
-            "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
-            "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
+            "WeakMap" => Ok(super::intrinsics::weak(Kind::Map(Vec::new()))),
+            "WeakSet" => Ok(super::intrinsics::weak(Kind::Set(Vec::new()))),
             "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
             "CSSStyleSheet" => self.construct_stylesheet(&args),
             "DataTransfer" => Ok(self.construct_data_transfer()),
@@ -1003,7 +1003,7 @@ impl Interp<'_> {
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
                     Special::FuncName => {
-                        if let Some(Found::Data(v)) = self.find_prop(obj, "name") {
+                        if let Some(v) = obj.own("name") {
                             return Ok(v);
                         }
                         let n = match &*o.kind.borrow() {

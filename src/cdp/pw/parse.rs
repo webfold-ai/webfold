@@ -25,6 +25,8 @@ pub(super) struct Parser {
     src: Vec<char>,
     pos: usize,
     depth: usize,
+    /// Parsing strict-mode code (a `'use strict'` body, or a class body, and what is nested in them).
+    strict: bool,
 }
 
 type P<T> = Result<T, String>;
@@ -89,6 +91,7 @@ impl Parser {
             src: chars,
             pos: 0,
             depth: 0,
+            strict: false,
         })
     }
 
@@ -612,6 +615,19 @@ impl Parser {
         Ok((params, rest))
     }
 
+    /// The function body block at the cursor, parsed as strict code when it opens with `'use strict'` or is nested in
+    /// strict code. Returns the statements and whether the body is strict.
+    fn strict_block(&mut self) -> P<(Vec<Stmt>, bool)> {
+        let saved = self.strict;
+        if matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Str(s)) if s.as_str() == "use strict") {
+            self.strict = true;
+        }
+        let parsed = self.block();
+        let strict = self.strict;
+        self.strict = saved;
+        Ok((parsed?, strict))
+    }
+
     fn function(&mut self, is_async: bool) -> P<Rc<FuncDef>> {
         let first = if is_async {
             self.pos.saturating_sub(1)
@@ -628,7 +644,8 @@ impl Parser {
             None
         };
         let (params, rest) = self.params()?;
-        let body = Body::Block(self.block()?);
+        let (stmts, strict) = self.strict_block()?;
+        let body = Body::Block(stmts);
         let source = self.source_from(first);
         Ok(Rc::new(FuncDef {
             name,
@@ -640,6 +657,7 @@ impl Parser {
             is_async,
             no_ctor: false,
             source,
+            strict,
         }))
     }
 
@@ -674,8 +692,11 @@ impl Parser {
         rest: Option<Pat>,
     ) -> P<Expr> {
         self.expect("=>")?;
+        let mut strict = self.strict;
         let body = if self.is("{") {
-            Body::Block(self.block()?)
+            let (stmts, st) = self.strict_block()?;
+            strict = st;
+            Body::Block(stmts)
         } else {
             Body::Expr(self.assignment()?)
         };
@@ -691,6 +712,7 @@ impl Parser {
             is_async,
             no_ctor: true,
             source,
+            strict,
         })))
     }
 
@@ -1108,7 +1130,8 @@ impl Parser {
     /// (its name or modifier); the source kept is `function <params and body>` so the method can be re-parsed alone.
     fn method_def(&mut self, first: usize, is_async: bool, generator: bool, no_ctor: bool) -> P<Rc<FuncDef>> {
         let (params, rest) = self.params()?;
-        let body = Body::Block(self.block()?);
+        let (stmts, strict) = self.strict_block()?;
+        let body = Body::Block(stmts);
         let text = self.source_from(first);
         let prefix = match (is_async, generator) {
             (true, true) => "async function* ",
@@ -1131,6 +1154,7 @@ impl Parser {
             is_async,
             no_ctor,
             source: format!("{prefix}{body_src}").into(),
+            strict,
         }))
     }
 
@@ -1190,7 +1214,16 @@ impl Parser {
     }
 
     /// `class Name extends Parent { members }` — the cursor is on `class`.
+    /// A class is strict code throughout.
     fn class_def(&mut self) -> P<Rc<ClassDef>> {
+        let saved = self.strict;
+        self.strict = true;
+        let parsed = self.class_def_body();
+        self.strict = saved;
+        parsed
+    }
+
+    fn class_def_body(&mut self) -> P<Rc<ClassDef>> {
         self.pos += 1;
         let name = match self.peek().clone() {
             Tok::Ident(n) if n != "extends" => {

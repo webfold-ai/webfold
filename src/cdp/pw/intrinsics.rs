@@ -13,6 +13,27 @@ use super::objects::Found;
 use super::value::*;
 use std::rc::Rc;
 
+/// The builtin error types with prototypes of their own (`TypeError.prototype`, ...).
+const ERROR_NAMES: &[&str] = &[
+    "TypeError",
+    "RangeError",
+    "SyntaxError",
+    "ReferenceError",
+    "EvalError",
+    "URIError",
+    "AggregateError",
+];
+
+/// A `WeakMap` or `WeakSet`: the collection kind, marked so that it inherits its own prototype.
+pub(super) fn weak(kind: Kind) -> V {
+    let o = Obj::new(kind);
+    o.props
+        .borrow_mut()
+        .push((Rc::from("%weak"), V::Bool(true)));
+    o.nonenum.borrow_mut().push(Rc::from("%weak"));
+    V::Obj(o)
+}
+
 /// `Object.create(null)` and the like: no `[[Prototype]]`, not even the intrinsic one.
 pub(super) const NULL_PROTO: u8 = 16;
 /// An intrinsic prototype the page has written to (a property set, defined or deleted on it).
@@ -115,10 +136,6 @@ impl Interp<'_> {
             }
         }
         match g {
-            "Function" => {
-                creation_prop(&obj, "name", V::str(""));
-                creation_prop(&obj, "length", V::Num(0.0));
-            }
             "Object" => {
                 let get = native(&v, "%proto_get");
                 let set = native(&v, "%proto_set");
@@ -136,7 +153,21 @@ impl Interp<'_> {
                     }
                 }
             }
-            "Array" | "String" => creation_prop(&obj, "length", V::Num(0.0)),
+            "Array" => {
+                creation_prop(&obj, "length", V::Num(0.0));
+                self.share_builtin(&obj, "values", &["@iterator"]);
+                self.creation_unscopables(&obj);
+            }
+            "String" => {
+                creation_prop(&obj, "length", V::Num(0.0));
+                if let Ok(Some(sym)) = self.symbol_static("iterator", &[]) {
+                    if let Ok(key) = self.to_prop_key(&sym) {
+                        creation_prop(&obj, &key, native(&v, "%iter"));
+                    }
+                }
+            }
+            "Set" => self.share_builtin(&obj, "values", &["keys", "@iterator"]),
+            "Map" => self.share_builtin(&obj, "entries", &["@iterator"]),
             "Error" => creation_prop(&obj, "message", V::str("")),
             "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
             "Symbol" => self.creation_getter(&obj, &v, "description", "%get_description"),
@@ -165,6 +196,65 @@ impl Interp<'_> {
             set: None,
             enumerable: false,
         });
+    }
+
+    /// Makes the prototype's builtin `from` the same function value under the names `to` (`"@iterator"` is
+    /// `Symbol.iterator`), as Chrome has them: `Array.prototype[Symbol.iterator] === Array.prototype.values`.
+    fn share_builtin(&mut self, obj: &Rc<Obj>, from: &str, to: &[&str]) {
+        let Some(f) = obj
+            .props
+            .borrow()
+            .iter()
+            .find(|(k, _)| &**k == from)
+            .map(|(_, v)| v.clone())
+        else {
+            return;
+        };
+        for name in to {
+            let key = if *name == "@iterator" {
+                match self.symbol_static("iterator", &[]) {
+                    Ok(Some(sym)) => match self.to_prop_key(&sym) {
+                        Ok(k) => k,
+                        Err(_) => continue,
+                    },
+                    _ => continue,
+                }
+            } else {
+                name.to_string()
+            };
+            obj.props.borrow_mut().retain(|(k, _)| **k != *key);
+            creation_prop(obj, &key, f.clone());
+        }
+    }
+
+    /// `Array.prototype[Symbol.unscopables]`: the names `with` must not look up on the array.
+    fn creation_unscopables(&mut self, obj: &Rc<Obj>) {
+        let Ok(Some(sym)) = self.symbol_static("unscopables", &[]) else {
+            return;
+        };
+        let Ok(key) = self.to_prop_key(&sym) else {
+            return;
+        };
+        let names = [
+            "at",
+            "copyWithin",
+            "entries",
+            "fill",
+            "find",
+            "findIndex",
+            "findLast",
+            "findLastIndex",
+            "flat",
+            "flatMap",
+            "includes",
+            "keys",
+            "toReversed",
+            "toSorted",
+            "toSpliced",
+            "values",
+        ];
+        let list = V::object(names.iter().map(|n| (*n, V::Bool(true))).collect());
+        creation_prop(obj, &key, list);
     }
 
     /// The builtin constructor (or namespace) `g`, one object per realm.
@@ -199,8 +289,26 @@ impl Interp<'_> {
             Kind::Typed(v) => n_static(v.elem.name()),
             Kind::DataView(_) => "DataView",
             Kind::ArrayBuffer(_) => "ArrayBuffer",
-            Kind::Error => "Error",
+            Kind::Error => {
+                let name = o
+                    .props
+                    .borrow()
+                    .iter()
+                    .find(|(k, _)| &**k == "name")
+                    .map(|(_, v)| v.clone());
+                match name {
+                    Some(V::Str(n)) => ERROR_NAMES
+                        .iter()
+                        .find(|e| **e == &*n)
+                        .copied()
+                        .unwrap_or("Error"),
+                    _ => "Error",
+                }
+            }
+            Kind::Map(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakMap",
+            Kind::Set(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakSet",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%date") => "Date",
+            Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%bigint") => "BigInt",
             Kind::Plain => match wrapped(o) {
                 Some(V::Num(_)) => "Number",
                 Some(V::Str(_)) => "String",
@@ -305,6 +413,39 @@ impl Interp<'_> {
         self.user_proto_lookup(obj, key)
     }
 
+    /// `Symbol.toPrimitive`, then `valueOf` and `toString` (in the order `hint` gives) when the page defined one of them
+    /// on the object's builtin prototype. `None` when no page function applies.
+    pub(super) fn user_to_primitive(&mut self, v: &V, hint: &str) -> R<Option<V>> {
+        if let Some(sym) = self.symbol_static("toPrimitive", &[])? {
+            let key = self.to_prop_key(&sym)?;
+            if let Some(f) = self.user_proto_lookup(v, &key)? {
+                if f.is_function() {
+                    let r = self.call(&f, v.clone(), vec![V::str(hint)])?;
+                    if matches!(r, V::Obj(_)) {
+                        return self.type_error("Cannot convert object to primitive value");
+                    }
+                    return Ok(Some(r));
+                }
+            }
+        }
+        let order = if hint == "string" {
+            ["toString", "valueOf"]
+        } else {
+            ["valueOf", "toString"]
+        };
+        for name in order {
+            if let Some(f) = self.user_proto_lookup(v, name)? {
+                if f.is_function() {
+                    let r = self.call(&f, v.clone(), vec![])?;
+                    if !matches!(r, V::Obj(_)) {
+                        return Ok(Some(r));
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// The intrinsic prototype whose builtin method `key` is inherited by `this` (`None` if there is none).
     pub(super) fn native_holder(&mut self, this: &V, key: &str) -> Option<V> {
         let start = match this {
@@ -333,6 +474,15 @@ impl Interp<'_> {
         args: &[V],
     ) -> R<Option<V>> {
         Ok(Some(match (kind, name) {
+            (_, n)
+                if n.starts_with("%get_")
+                    && matches!(receiver.host_kind(), Some(Host::Proto(_))) =>
+            {
+                return self.type_error(&format!(
+                    "getter {} called on an incompatible receiver",
+                    &n[5..]
+                ));
+            }
             ("Object", "%proto_get") => match self
                 .chain_proto(receiver)
                 .or_else(|| self.primitive_proto(receiver))
@@ -557,5 +707,25 @@ pub(super) fn boxed_prim(v: &V) -> Option<V> {
             Some(Interp::unwrap_primitive(v))
         }
         _ => None,
+    }
+}
+
+impl Interp<'_> {
+    /// The `this` a sloppy-mode function sees: the global object for `undefined` and `null`, and an object for a
+    /// primitive. Strict code gets the value as it was passed.
+    pub(super) fn sloppy_this(&mut self, this: V) -> R<V> {
+        Ok(match &this {
+            V::Undef | V::Null => V::host(Host::Window),
+            V::Num(_) | V::Str(_) | V::Bool(_) => {
+                let name = match &this {
+                    V::Num(_) => "Number",
+                    V::Str(_) => "String",
+                    _ => "Boolean",
+                };
+                self.construct_wrapper(name, std::slice::from_ref(&this))?
+            }
+            V::BigInt(b) => super::bigint_builtins::bigint_wrapper(b),
+            V::Obj(_) => this,
+        })
     }
 }

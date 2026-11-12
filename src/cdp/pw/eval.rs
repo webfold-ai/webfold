@@ -59,6 +59,8 @@ pub(in crate::cdp) struct Env {
 }
 
 pub(super) struct Interp<'a> {
+    /// The running code is strict (the innermost function's or the script's `'use strict'`).
+    pub strict: bool,
     pub engine: &'a mut Engine,
     pub env: Env,
     pub global: ScopeRef,
@@ -167,6 +169,7 @@ impl<'a> Interp<'a> {
         let profiling = world.profile.is_some();
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
         Interp {
+            strict: false,
             engine,
             env,
             global,
@@ -238,9 +241,20 @@ impl<'a> Interp<'a> {
     pub(super) fn bind_pat(&mut self, pat: &Pat, v: V, scope: &ScopeRef, declare: bool) -> R<()> {
         match pat {
             Pat::Ident(n) => {
-                if declare || !scope.assign(n, v.clone()) {
-                    scope.declare(n, v);
+                if declare || scope.assign(n, v.clone()) {
+                    if declare {
+                        scope.declare(n, v);
+                    }
+                    return Ok(());
                 }
+                // an undeclared name: a sloppy write creates it; strict code refuses, and the read-only globals too
+                if self.strict {
+                    if matches!(n.as_ref(), "NaN" | "undefined" | "Infinity") {
+                        return self.type_error(&format!("Cannot assign to read only property '{n}' of object '#<Window>'"));
+                    }
+                    return throw(self, "ReferenceError", &format!("{n} is not defined"));
+                }
+                scope.declare(n, v);
                 Ok(())
             }
             Pat::Target(e) => self.assign_target(e, v, scope),
@@ -674,6 +688,7 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
+        let saved_strict = std::mem::replace(&mut self.strict, def.strict);
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();
         self.call_pos.push(self.cur_pos);
@@ -694,6 +709,7 @@ impl<'a> Interp<'a> {
         self.call_pos.truncate(pos_mark - 1);
         self.fn_stack.pop();
         self.depth -= 1;
+        self.strict = saved_strict;
         if self.dbg_active {
             self.dbg_return()?;
         }
@@ -719,6 +735,7 @@ impl<'a> Interp<'a> {
         let scope = Scope::new(Some(cscope.clone()));
         scope.is_fn.set(true);
         self.scope_stack.push(scope.clone());
+        let this = if def.arrow || def.strict { this } else { self.sloppy_this(this)? };
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
             let arguments = V::array(args.clone());
@@ -1290,6 +1307,9 @@ impl<'a> Interp<'a> {
             V::BigInt(b) => b.to_string(),
             V::Str(s) => s.to_string(),
             V::Obj(o) => {
+                if let Some(r) = self.user_to_primitive(v, "string")? {
+                    return self.to_str(&r);
+                }
                 enum K {
                     Arr(Vec<V>),
                     Err,

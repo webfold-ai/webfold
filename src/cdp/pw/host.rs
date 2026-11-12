@@ -669,6 +669,7 @@ impl Interp<'_> {
                 "isCollapsed" => V::Bool(true),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
+            Host::Global(g) if matches!(*g, "Math" | "JSON") && key == super::objects::SYM_TO_STRING_TAG => Ok(V::str(g)),
             Host::Global(g) => Ok(match (*g, key) {
                 ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
                 (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") => super::array_buffer::global_ctor_prop(n, key),
@@ -720,6 +721,9 @@ impl Interp<'_> {
                     return Ok(v);
                 }
                 let g = *g;
+                if g == "Function" && matches!(key, "name" | "length") {
+                    return Ok(if key == "name" { V::str("") } else { V::Num(0.0) });
+                }
                 Ok(match key {
                     "constructor" => self.intrinsic_ctor(g),
                     k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),

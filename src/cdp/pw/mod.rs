@@ -503,6 +503,8 @@ pub(super) fn evaluate(
                         None => return Err(Ctl::Unsupported(format!("cannot parse script: {e}"))),
                     },
                 };
+                let t = source.trim_start();
+                it.strict = t.starts_with("'use strict'") || t.starts_with("\"use strict\"");
                 it.run_script(&program, &scope)?
             }
         };

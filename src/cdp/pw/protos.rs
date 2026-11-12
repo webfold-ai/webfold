@@ -245,7 +245,7 @@ pub(super) fn method_length(holder: &str, m: &str) -> f64 {
             "at" | "concat" | "every" | "fill" | "filter" | "find" | "findIndex" | "findLast"
             | "findLastIndex" | "flatMap" | "forEach" | "includes" | "indexOf" | "join"
             | "lastIndexOf" | "map" | "reduce" | "reduceRight" | "some" | "sort" | "toSorted"
-            | "unshift",
+            | "push" | "unshift",
         ) => 1.0,
         ("String", "replace" | "replaceAll" | "slice" | "split" | "substring" | "substr") => 2.0,
         (

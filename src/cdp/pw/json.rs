@@ -257,14 +257,15 @@ impl Interp<'_> {
 
     fn json_ser(&mut self, holder: &V, key: &str, mut value: V, ctx: &mut Ctx, indent: &str) -> R<Option<String>> {
         if matches!(value, V::Obj(_)) {
-            if value.own("%date").is_some() {
+            if value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none() {
                 // a Date serializes through its own toJSON (its ISO string), which is not a data property
                 if let Some(s) = self.date_method(&value, "toJSON", &[])? {
                     value = s;
                 }
             }
             let is_symbol = matches!(&value, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)));
-            let to_json = if value.is_array() || value.own("%date").is_some() || is_symbol {
+            let date_builtin = value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none();
+            let to_json = if value.is_array() || date_builtin || is_symbol {
                 V::Undef
             } else {
                 match self.find_data(&value, "toJSON") {

@@ -472,6 +472,8 @@ pub(super) struct FuncDef {
     /// The function's source text as a standalone expression (`function (…) {…}` or an arrow),
     /// so it can be parsed and called again after the call that created it has ended.
     pub source: Rc<str>,
+    /// Strict-mode code (`'use strict'`, a class body, or nested in either).
+    pub strict: bool,
 }
 
 #[derive(Debug)]

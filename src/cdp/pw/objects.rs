@@ -127,6 +127,9 @@ impl Interp<'_> {
         let flags = o.flags.get();
         if own_data {
             if flags & FROZEN != 0 {
+                if self.strict {
+                    return self.type_error(&format!("Cannot assign to read only property '{key}' of object"));
+                }
                 return Ok(());
             }
             obj.set_own(key, v);
@@ -135,10 +138,15 @@ impl Interp<'_> {
         if let Some(Found::Accessor { set, .. }) = self.find_prop(obj, key) {
             if let Some(s) = set {
                 self.call(&s, obj.clone(), vec![v])?;
+            } else if self.strict {
+                return self.type_error(&format!("Cannot set property {key} of #<Object> which has only a getter"));
             }
             return Ok(());
         }
         if flags & (FROZEN | SEALED | NO_EXT) != 0 {
+            if self.strict {
+                return self.type_error(&format!("Cannot add property {key}, object is not extensible"));
+            }
             return Ok(());
         }
         obj.set_own(key, v);
@@ -217,6 +225,10 @@ impl Interp<'_> {
         // `Object(1n)` keeps its BigInt in a hidden slot
         if let Some(p) = v.own("%bigint") {
             return Ok(p);
+        }
+        // the page's Symbol.toPrimitive, valueOf and toString on a builtin prototype
+        if let Some(r) = self.user_to_primitive(v, hint)? {
+            return Ok(r);
         }
         enum Tag {
             Host,
@@ -297,7 +309,7 @@ impl Interp<'_> {
             return Ok(V::Bool(self.has_own(&receiver, &k)));
         }
         // array methods work on any array-like receiver
-        let receiver = if kind == "Array" && !receiver.is_array() && matches!(receiver, V::Obj(_)) {
+        let receiver = if kind == "Array" && !receiver.is_array() && matches!(receiver, V::Obj(_) | V::Str(_)) {
             let len = match self.get_member(&receiver, "length")? {
                 V::Num(n) if n.is_finite() && n >= 0.0 => self.array_len(n)?,
                 _ => 0,
@@ -694,13 +706,13 @@ impl Interp<'_> {
                 return Ok(false);
             }
         }
-        let mut cur = self.proto_of(a);
+        let mut cur = self.chain_proto(a);
         for _ in 0..MAX_CHAIN {
             let Some(c) = cur else { return Ok(false) };
             if strict_eq(&c, &proto) {
                 return Ok(true);
             }
-            cur = self.proto_of(&c);
+            cur = self.chain_proto(&c);
         }
         Ok(false)
     }
@@ -1068,6 +1080,7 @@ impl Interp<'_> {
                 let tag = match &*o.kind.borrow() {
                     _ if wtag.is_some() => wtag.unwrap_or("Object"),
                     Kind::Host(Host::Proto(g @ ("Array" | "Function" | "Number" | "String" | "Boolean"))) => g,
+                    Kind::Host(Host::Global(g @ ("Math" | "JSON"))) => g,
                     Kind::Array(_) => "Array",
                     Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
                     Kind::Error => "Error",
