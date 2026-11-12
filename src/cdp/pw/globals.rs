@@ -334,7 +334,7 @@ impl Interp<'_> {
 
     fn structured_clone(&mut self, v: &V, seen: &mut Vec<(*const Obj, V)>, depth: usize) -> R {
         let V::Obj(o) = v else { return Ok(v.clone()) };
-        if depth > 500 {
+        if depth > 500 || super::stack::low() {
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
         if let Some((_, c)) = seen.iter().find(|(p, _)| *p == Rc::as_ptr(o)) {

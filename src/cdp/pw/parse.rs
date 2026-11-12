@@ -1,6 +1,6 @@
 //! Recursive-descent parser for the interpreted JavaScript subset.
 
-use super::lex::{tokenize, Tok, Token};
+use super::lex::{tokenize, Tok, Token, SYNTAX_ERROR};
 use super::value::*;
 use std::rc::Rc;
 
@@ -31,7 +31,13 @@ pub(super) struct Parser {
 
 type P<T> = Result<T, String>;
 
-const MAX_DEPTH: usize = 200;
+/// How deeply the parser lets syntax nest (parentheses, array and object literals, blocks, functions, unary and
+/// assignment chains): about half as many nested brackets, as every level passes the counter twice. Past it, or when
+/// the native stack is nearly used up, the parse stops with a `SyntaxError`.
+const MAX_DEPTH: usize = 2000;
+/// The longest left-leaning chain the parser builds without recursing (`a+b+c+...`, `a.b.c...`, `f()()()...`): the
+/// evaluator and the destructor of the tree recurse down it.
+const MAX_CHAIN: usize = 5000;
 
 pub(super) fn parse_program(src: &str) -> P<Vec<Stmt>> {
     let mut p = Parser::new(src)?;
@@ -182,8 +188,16 @@ impl Parser {
 
     fn enter(&mut self) -> P<()> {
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            return Err("expression nests too deeply".into());
+        if self.depth > MAX_DEPTH || super::stack::low() {
+            return Err(format!("{SYNTAX_ERROR}Maximum nesting depth of the code exceeded"));
+        }
+        Ok(())
+    }
+
+    /// One more link on a chain that grows to the left.
+    fn chain(&self, n: usize) -> P<()> {
+        if n > MAX_CHAIN {
+            return Err(format!("{SYNTAX_ERROR}Expression chain too long"));
         }
         Ok(())
     }
@@ -797,6 +811,7 @@ impl Parser {
 
     fn binary(&mut self, min: u8) -> P<Expr> {
         let mut left = self.unary()?;
+        let mut links = 0usize;
         loop {
             let op: &'static str = match self.peek() {
                 Tok::Punct(p) => p,
@@ -811,7 +826,12 @@ impl Parser {
                 break;
             }
             self.pos += 1;
-            let rhs = self.binary(if right { prec } else { prec + 1 })?;
+            links += 1;
+            self.chain(links)?;
+            self.enter()?;
+            let rhs = self.binary(if right { prec } else { prec + 1 });
+            self.leave();
+            let rhs = rhs?;
             left = if matches!(op, "&&" | "||" | "??") {
                 Expr::Logical(op, Box::new(left), Box::new(rhs))
             } else {
@@ -932,7 +952,10 @@ impl Parser {
                 return Ok(Expr::NewTarget);
             }
             let mut callee = self.primary()?;
+            let mut links = 0usize;
             loop {
+                links += 1;
+                self.chain(links)?;
                 if self.eat(".") {
                     let n = self.ident()?;
                     callee = Expr::Member {
@@ -964,7 +987,10 @@ impl Parser {
         } else {
             self.primary()?
         };
+        let mut links = 0usize;
         loop {
+            links += 1;
+            self.chain(links)?;
             if self.eat(".") {
                 let n = self.ident()?;
                 e = Expr::Member {

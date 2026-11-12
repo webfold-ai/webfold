@@ -35,6 +35,8 @@ thread_local! {
     static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
     /// Set by the regex engine when it stopped on the deadline; taken by the interpreter right after the call.
     static REGEX_TIMED_OUT: Cell<bool> = const { Cell::new(false) };
+    /// Set by the regex engine when it stopped because the native stack was nearly used up.
+    static REGEX_STACK: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Publish (or clear) the deadline of this thread's run.
@@ -60,4 +62,14 @@ pub(super) fn note_regex_timeout() {
 /// Did the regex engine give up on the deadline since the last call? (Clears the flag.)
 pub(super) fn take_regex_timeout() -> bool {
     REGEX_TIMED_OUT.with(|c| c.replace(false))
+}
+
+/// Note that the regex engine gave up because the native stack was nearly used up.
+pub(super) fn note_regex_stack() {
+    REGEX_STACK.with(|c| c.set(true));
+}
+
+/// Did the regex engine give up on the stack since the last call? (Clears the flag.)
+pub(super) fn take_regex_stack() -> bool {
+    REGEX_STACK.with(|c| c.replace(false))
 }

@@ -197,7 +197,7 @@ pub(super) fn detach_lossy(v: &V) -> Js {
 }
 
 fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
-    if depth > MAX_DETACH_DEPTH {
+    if depth > MAX_DETACH_DEPTH || stack::low() {
         st.too_deep = true;
         return Js::Undef;
     }
@@ -890,7 +890,7 @@ fn plain<'a>(j: &'a Js, st: &mut Plain<'a>) -> Result<Value, String> {
         return Err("Object is too large to return by value".to_string());
     }
     st.budget -= 1;
-    if st.path.len() > MAX_PLAIN_DEPTH {
+    if st.path.len() > MAX_PLAIN_DEPTH || stack::low() {
         return Err("Object reference chain is too long".to_string());
     }
     let container = matches!(j, Js::Array(_) | Js::Set(_) | Js::Map(_) | Js::Object(_));

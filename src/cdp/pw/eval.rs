@@ -16,6 +16,22 @@ pub(super) struct Scope {
 
 pub(super) type ScopeRef = Rc<Scope>;
 
+impl Drop for Scope {
+    /// A scope does not free what it holds recursively (see `value.rs`, "freeing deep structures").
+    fn drop(&mut self) {
+        let mut queued = false;
+        for v in self.vars.get_mut().values_mut() {
+            queued |= doom_value(v);
+        }
+        if let Some(p) = self.parent.as_mut() {
+            queued |= doom_scope(p);
+        }
+        if queued {
+            drain_doomed();
+        }
+    }
+}
+
 pub(super) enum Ctl {
     Throw(V),
     Return(V),
@@ -103,9 +119,35 @@ pub(super) struct Interp<'a> {
     aborted: bool,
     /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
     stack_floor: usize,
+    /// Levels of native recursion on page data in progress (see `MAX_NEST`).
+    nest: usize,
+    /// An exception a builtin could not return at once (the regex engine ran out of stack); thrown when it returns.
+    pub(super) deferred: Option<V>,
+    /// The arrays `toString` is inside of, so a cycle joins as an empty string instead of recursing for ever.
+    join_stack: Vec<*const Obj>,
 }
 
-const MAX_CALL_DEPTH: usize = 120;
+/// The JavaScript call depth at which a call throws `RangeError: Maximum call stack size exceeded` (Chrome's is about
+/// 10,800 frames for a trivial function).
+///
+/// Measured native stack per JavaScript call level (`measure_stack_cost` in `tests/interp_limits.rs`, which lifts this
+/// limit and counts how deep a recursion gets before the stack guard stops it on the 512 MiB entry stack, `stack.rs`):
+///
+/// | shape of the recursion      | debug build  | optimised build |
+/// |-----------------------------|--------------|-----------------|
+/// | `function f(){f()}`         | ~23 KB/level | (see below)     |
+/// | arrow with an argument      | ~32 KB/level |                 |
+/// | method call `this.m()`      | ~26 KB/level |                 |
+/// | through `[1].map(cb)`       | ~43 KB/level |                 |
+/// | through `new C()`           | ~29 KB/level |                 |
+///
+/// The worst shape, 43 KB, times 10,000 levels is 430 MB of the 508 MB below the guard, so 10,000 levels fit with a
+/// margin of about 18% even for the fattest recursion measured in a debug build. A recursion through still fatter
+/// frames is stopped earlier by the guard (`tick`), as a `RangeError` like this limit. The stack is virtual: only the
+/// levels a script really reaches are committed.
+const MAX_CALL_DEPTH: usize = 10_000;
+/// How deep native recursion on page data may go (`toString` of nested arrays, a `JSON` reviver, `flat`).
+pub(super) const MAX_NEST: usize = 5000;
 
 impl Scope {
     pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
@@ -208,7 +250,24 @@ impl<'a> Interp<'a> {
             budget_ms,
             aborted: false,
             stack_floor: super::stack::floor(),
+            nest: 0,
+            deferred: None,
+            join_stack: Vec::new(),
         }
+    }
+
+    /// Enter one level of native recursion on page data; `RangeError` when it is too deep or the stack nearly used up.
+    pub(super) fn nest_enter(&mut self) -> R<()> {
+        self.nest += 1;
+        if self.nest > MAX_NEST || super::stack::low() {
+            self.nest -= 1;
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
+        }
+        Ok(())
+    }
+
+    pub(super) fn nest_leave(&mut self) {
+        self.nest -= 1;
     }
 
     /// Start a fresh budget: a new entry (the next script of a document, the next timer callback) after a run that may
@@ -1331,6 +1390,9 @@ impl<'a> Interp<'a> {
         if self.aborted {
             return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
         }
+        if let Some(e) = self.deferred.take() {
+            return Err(Ctl::Throw(e));
+        }
         match builtin {
             Some(v) => Ok(v),
             None => {
@@ -1408,13 +1470,32 @@ impl<'a> Interp<'a> {
                 };
                 match k {
                     K::Arr(items) => {
+                        // an array that contains itself joins as nothing there; nesting is bounded
+                        let me = Rc::as_ptr(o);
+                        if self.join_stack.contains(&me) {
+                            return Ok(String::new());
+                        }
+                        self.nest_enter()?;
+                        self.join_stack.push(me);
                         let mut parts = Vec::new();
+                        let mut failed = None;
                         for i in &items {
-                            parts.push(if i.is_nullish() {
-                                String::new()
-                            } else {
-                                self.to_str(i)?
-                            });
+                            if i.is_nullish() {
+                                parts.push(String::new());
+                                continue;
+                            }
+                            match self.to_str(i) {
+                                Ok(s) => parts.push(s),
+                                Err(e) => {
+                                    failed = Some(e);
+                                    break;
+                                }
+                            }
+                        }
+                        self.join_stack.pop();
+                        self.nest_leave();
+                        if let Some(e) = failed {
+                            return Err(e);
                         }
                         parts.join(",")
                     }

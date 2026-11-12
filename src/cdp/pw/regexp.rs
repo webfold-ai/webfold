@@ -85,6 +85,12 @@ impl Interp<'_> {
             return None;
         }
         let found = re.exec(chars, start, sticky);
+        if super::budget::take_regex_stack() {
+            super::budget::take_regex_timeout();
+            let e = self.make_error("RangeError", "Maximum call stack size exceeded");
+            self.deferred = Some(e);
+            return None;
+        }
         if super::budget::take_regex_timeout() {
             self.trip_budget();
             return None;

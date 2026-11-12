@@ -462,11 +462,34 @@ impl Interp<'_> {
                 acc
             }
             "flat" => {
+                // `flat(depth)`: the depth is 1 unless given; `Infinity` flattens everything. The walk keeps its own
+                // stack (no native recursion), so a deeply nested or self-containing array is a RangeError, not a crash.
+                let depth = match args.first() {
+                    None | Some(V::Undef) => 1.0,
+                    Some(v) => {
+                        let n = self.to_num(v)?;
+                        if n.is_nan() { 0.0 } else { n }
+                    }
+                };
                 let mut out = Vec::new();
-                for x in items {
-                    match x.array_items() {
-                        Some(inner) => out.extend(inner),
-                        None => out.push(x),
+                let mut path: Vec<std::vec::IntoIter<V>> = vec![items.into_iter()];
+                while let Some(top) = path.last_mut() {
+                    let Some(x) = top.next() else {
+                        path.pop();
+                        continue;
+                    };
+                    let level = (path.len() - 1) as f64;
+                    match x.array_items().filter(|_| x.is_array() && level < depth) {
+                        Some(inner) => {
+                            if path.len() > MAX_NEST || super::stack::low() {
+                                return throw(self, "RangeError", "Maximum call stack size exceeded");
+                            }
+                            path.push(inner.into_iter());
+                        }
+                        None => {
+                            out.push(x);
+                            self.array_len(out.len() as f64)?;
+                        }
                     }
                 }
                 V::array(out)
