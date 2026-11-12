@@ -522,6 +522,8 @@ pub(super) enum Expr {
 
 #[derive(Debug)]
 pub(super) struct ClassDef {
+    /// The class's source text, `class … { … }`.
+    pub source: Rc<str>,
     pub name: Option<Rc<str>>,
     pub parent: Option<Expr>,
     pub ctor: Option<Rc<FuncDef>>,

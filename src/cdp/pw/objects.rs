@@ -611,6 +611,10 @@ impl Interp<'_> {
                 *fo.proto.borrow_mut() = Some(p.clone());
             }
         }
+        // Function.prototype.toString of a class is the class's own source text
+        if let V::Obj(fo) = &f {
+            fo.props.borrow_mut().push((Rc::from("%src"), V::str(&def.source)));
+        }
         if let Some(n) = &def.name {
             super::intrinsics::name_function(&f, n);
             class_scope.declare(n, f.clone());

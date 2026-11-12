@@ -401,6 +401,8 @@ pub(super) fn global_ctor_prop(name: &str, key: &str) -> V {
     match key {
         "name" => V::str(name),
         _ if matches!(name, "ArrayBuffer" | "DataView") => V::Num(1.0),
+        // %TypedArray% takes no arguments; each typed array constructor takes three
+        _ if name == "TypedArray" => V::Num(0.0),
         _ => V::Num(3.0),
     }
 }

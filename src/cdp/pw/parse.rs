@@ -1250,6 +1250,7 @@ impl Parser {
     }
 
     fn class_def_body(&mut self) -> P<Rc<ClassDef>> {
+        let first = self.pos;
         self.pos += 1;
         let name = match self.peek().clone() {
             Tok::Ident(n) if n != "extends" => {
@@ -1321,7 +1322,8 @@ impl Parser {
             }
         }
         self.expect("}")?;
-        Ok(Rc::new(ClassDef { name, parent, ctor, members }))
+        let source = self.source_from(first);
+        Ok(Rc::new(ClassDef { source, name, parent, ctor, members }))
     }
 }
 

@@ -1385,6 +1385,12 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
+        // a method called on a prototype object is that prototype's own native (`Array.prototype.propertyIsEnumerable(...)`)
+        if matches!(this.host_kind(), Some(Host::Proto(_))) {
+            if let Some(holder) = self.native_holder(this, name) {
+                return self.call_proto_method(&holder, name, this.clone(), args);
+            }
+        }
         let builtin = self.builtin_method(this, name, &args)?;
         // a regex that ran out of time inside the builtin stops the run here, not at the next step
         if self.aborted {
@@ -1404,6 +1410,13 @@ impl<'a> Interp<'a> {
                 if this.host_kind().is_some() {
                     let f = self.get_member(this, name)?;
                     if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+                        return self.call(&f, this.clone(), args);
+                    }
+                }
+                // a property holding a function value that the by-name dispatch does not cover (`Function.prototype()`)
+                if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_)))) {
+                    let f = self.get_member(this, name)?;
+                    if f.is_function() {
                         return self.call(&f, this.clone(), args);
                     }
                 }
@@ -1462,7 +1475,7 @@ impl<'a> Interp<'a> {
                     Kind::Array(a) => K::Arr(a.clone()),
                     Kind::Error => K::Err,
                     Kind::Host(h) => K::Host(h.clone()),
-                    Kind::Func(c) => K::Func(c.def.source.clone()),
+                    Kind::Func(c) => K::Func(super::intrinsics::function_source(o, &c.def.source)),
                     Kind::Bound(_, n) => K::Native(format!("function {n}() {{ [native code] }}")),
                     Kind::BoundFn(..) => K::Native("function () { [native code] }".into()),
                     Kind::Symbol(_, d) => K::Sym(d.clone()),
@@ -1608,7 +1621,8 @@ impl<'a> Interp<'a> {
                             || self.find_prop(b, &key).is_some()
                             || b.array_items()
                                 .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
-                            || !matches!(self.get_member(b, &key)?, V::Undef)
+                            // host objects answer for their computed properties; the rest only for their own chain
+                            || (b.host_kind().is_some() && !matches!(self.get_member(b, &key)?, V::Undef))
                     }
                     _ => return self.type_error("Cannot use 'in' operator on a primitive"),
                 })

@@ -37,25 +37,24 @@ integer `±val mag`; `Trimmed a` = no trailing zero limb. Kernel theorems are in
 | Knuth D4 `mul_sub` | `u[j..=j+n] -= qhat*v`: `val u' + 2^(32 j) qhat val v = val u + 2^(32 (j+n+1)) borrow`, limbs outside the window unchanged | PROVED (additive spec, `qhat < 2^32`) | `BigIntKnuth` `mul_sub_spec` |
 | Knuth D6 `add_back` | `u[j..=j+n] += v`: `val u' + 2^(32 (j+n+1)) f = val u + 2^(32 j) val v`, `f <= 1`, outside unchanged | PROVED | `BigIntKnuth` `add_back_spec` |
 | `divrem_signed_parts` (`div`/`rem`) | truncating `sval q = Int.tdiv`, `sval r = Int.tmod` of the denoted integers | CONDITIONAL: proved *from* the `divrem_mag` spec as a hypothesis | `BigIntSign` `divrem_signed_parts_of_divrem_mag` |
-| Knuth D3 `qhat_estimate` | estimate is `q` or `q+1`, below `2^32` (Knuth Theorem B + two-limb test) | STATED, NOT PROVED | `BigIntObligations` `qhat_estimate_spec` |
+| Knuth D3 `qhat_estimate` | for a divisor of `n >= 2` limbs with top limb `>= 2^31` and a window `W < V * 2^32`: `W / V <= qhat <= W / V + 1`, `qhat < 2^32` (Knuth Theorem B + the two-limb test loop) | PROVED | `BigIntQhat` `qhat_estimate_spec` |
 | `divrem_mag` (Knuth D whole) | `val a = val q * val b + val r`, `r < val b`, both trimmed | STATED, NOT PROVED | `BigIntObligations` `divrem_mag_spec` |
 | bitwise `&` `\|` `^`, `~`, two's complement (`twos`, `from_twos`, `bitwise`), `as_int_n`/`as_uint_n`, `pow`, `BigInt`-level `shl`/`shr` (sign, `lost_bits`), `parse`/`format`, `to_f64`/`from_f64`, the `MAX_BITS` size checks | | NOT ATTEMPTED (not extracted; tested by the unit tests and the 42,141-vector oracle only) | |
 
 ### What is missing for Knuth D, exactly
 
-`divrem_mag` is not proved. The loops that touch the dividend window (`mul_sub`, `add_back`) are
-proved. Missing, in order of difficulty:
+`divrem_mag` is not proved. The three inner steps are proved: the digit estimate `qhat_estimate`
+(`BigIntQhat`), the multiply-subtract `mul_sub` and the add-back `add_back` (`BigIntKnuth`).
+Missing:
 
-1. `qhat_estimate_spec`: the pure `Nat` facts (i) `q <= qhat0`, (ii) `qhat0 <= q + 2` when the divisor's top limb
-   is `>= 2^31` (Theorem B), (iii) the invariant `qhat*v1 + rhat = X` and `q <= qhat` of the D3 test loop
-   (`qhat >= B` or `qhat*v2 > rhat*B + u[j+n-2]` implies `q < qhat`), (iv) exit with `qhat <= q + 1` (condition false, or
-   one decrement before the `rhat >= B` break) and `qhat < 2^32`. On paper this is short; it is not in Lean yet.
-2. The `divrem_loop` invariant (`val u0 = val q * V + val u`, `val (u.drop (j+1)) < V`, quotient digits above `j` only)
-   and the conversion from the proved whole-vector additive `mul_sub_spec`/`add_back_spec` to window arithmetic
-   (limbs outside the window are unchanged, hence the window's top overflow bit is forced to equal the borrow).
-3. The wrapper: normalisation (`shl_limbs_spec`, `V` top limb `>= 2^31` from `leading_zeros`), the
-   `a < b` and one-limb-divisor early exits (`cmp_mag_spec`, `divrem_small_spec` are proved), and the final
-   `shr_limbs_spec` of the remainder.
+1. The `divrem_loop` invariant (`val u0 = val q * V + val u`, `val u < V * 2^(32 (j+1))`, quotient digits
+   above `j` only) and the single-iteration argument built from the proved steps: the borrow is
+   forced by `qhat = q + 1` because the window limbs above `j+n` stay zero (so the top overflow bit of
+   `mul_sub`/`add_back` is pinned), then `q[j] = qhat as u32` (`Vec::index_mut`).
+2. The wrapper: normalisation (`shl_limbs_spec`, the divisor's top limb `>= 2^31` from `leading_zeros`),
+   the initial invariant `val u0 < V * 2^(32 (m+1))`, the `a < b` and one-limb-divisor early exits
+   (`cmp_mag_spec`, `divrem_small_spec` are proved), and the final `shr_limbs_spec` of the remainder.
+   Until then `divrem_signed_parts_of_divrem_mag` is CONDITIONAL on the `divrem_mag` spec.
 
 ## Axioms
 

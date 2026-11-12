@@ -504,6 +504,11 @@ impl Interp<'_> {
                 if n.starts_with("%get_")
                     && matches!(receiver.host_kind(), Some(Host::Proto(_))) =>
             {
+                if n == "%get_description" {
+                    return self.type_error(
+                        "Symbol.prototype.description requires that 'this' be a Symbol",
+                    );
+                }
                 return self.type_error(&format!(
                     "getter {} called on an incompatible receiver",
                     &n[5..]
@@ -524,7 +529,20 @@ impl Interp<'_> {
                 }
                 V::Undef
             }
-            ("Symbol" | "Date", "%toPrimitive") => receiver.clone(),
+            ("Symbol", "%toPrimitive") => receiver.clone(),
+            // Date's @@toPrimitive: its number for the "number" hint, else its string form
+            ("Date", "%toPrimitive") => {
+                let hint = match args.first() {
+                    Some(V::Str(h)) => h.to_string(),
+                    _ => "default".to_string(),
+                };
+                let name = if hint == "number" {
+                    "valueOf"
+                } else {
+                    "toString"
+                };
+                self.date_method(receiver, name, &[])?.unwrap_or(V::Undef)
+            }
             ("Function", "%hasInstance") => {
                 V::Bool(self.instance_of(args.first().unwrap_or(&V::Undef), receiver))
             }
@@ -817,4 +835,12 @@ pub(super) fn name_function(f: &V, name: &str) {
     }
     o.props.borrow_mut().push((Rc::from("name"), V::str(name)));
     o.nonenum.borrow_mut().push(Rc::from("name"));
+}
+
+/// The source text of a function: a class's own (`%src`), else the definition's.
+pub(super) fn function_source(o: &Obj, def_source: &Rc<str>) -> Rc<str> {
+    match o.props.borrow().iter().find(|(k, _)| &**k == "%src") {
+        Some((_, V::Str(s))) => s.clone(),
+        _ => def_source.clone(),
+    }
 }
