@@ -632,7 +632,7 @@ rejections. A quality figure for those files is therefore not the CLI's output o
   3. Webfold pins the new superdocuments commit and its `[patch]` is removed.
   4. `cargo check --bins`, `cargo check --lib` and `cargo test --lib` all exit 0 without the patch.
 - **Evidence (head `2c6e211`):**
-  - `Cargo.toml:114` pins `superdocuments` at `rev = "786e8bd"`. The `[patch."https://github.com/Ptyktos/superdocuments"]`
+  - `Cargo.toml:114` pins `superdocuments` at `rev = "786e8bd"`. The `[patch."https://github.com/webfold-ai/superdocuments"]`
     section is at line 249 with the local `apeiron` workaround at line 250, explained at lines 246 to 248
     (`superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`).
   - `src/epub.rs` does not exist in this tree.
@@ -652,7 +652,7 @@ rejections. A quality figure for those files is therefore not the CLI's output o
   3. **Not met.** The pin is `786e8bd` (`Cargo.toml:114`) and the patch is at `Cargo.toml:249`.
   4. **Not met and not run.** `cargo check --release --bins` (exit 0) and `cargo test --release --lib` (exit 0)
      pass **with** the patch. Running without it needs the git dependency fetched.
-- **Owner:** `Ptyktos/superdocuments` (upstream; the EPUB branch `claude/pdf-correctness` needs review and merge),
+- **Owner:** `webfold-ai/superdocuments` (upstream; the EPUB branch `claude/pdf-correctness` needs review and merge),
   then webfold (pin and patch). The gate must include `cargo check --bins` (`docs/BUILD-PATCH-GATE.md`).
 
 ## G13. CI supply-chain checks
@@ -672,7 +672,7 @@ rejections. A quality figure for those files is therefore not the CLI's output o
     "SBOM + Provenance", "Five-Pillar DoD Verification", "cargo audit (rustsec)". No pull request exists
     for `claude/moli-next` (`list_pull_requests` with head `webfold-ai:claude/moli-next`, state all,
     returned none), so there is no current PR head to evidence. Why the earlier rounds could not read
-    this: `gh api repos/Ptyktos/webfold/...` is redirected to a numeric repository path that the proxy
+    this: `gh api repos/webfold-ai/webfold/...` is redirected to a numeric repository path that the proxy
     refuses (HTTP 403), and `gh api repos/webfold-ai/webfold/...` answers that the repository is not
     enabled for this session; `add_repo` for `webfold-ai/webfold` is refused because `ptyktos/webfold`
     is already attached under the same checkout name. The earlier statement that GraphQL was the blocker
@@ -830,7 +830,7 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
     (`git cat-file -t d8dc8ea` fails).
 - **Withdrawn claim:** the earlier "superdocuments failed on 5 PDFs with no readable catalog" came from calling
   `superdocuments::pdf::extract_file` directly, which skips object-stream expansion. That claim stays withdrawn.
-- **Owner:** `Ptyktos/superdocuments` (`src/pdf/`, branch `claude/pdf-correctness` to be reviewed and merged),
+- **Owner:** `webfold-ai/superdocuments` (`src/pdf/`, branch `claude/pdf-correctness` to be reviewed and merged),
   then the pin in webfold. The error-message fix (item 4) is a webfold change in the `webfold pdf` path and can
   be made here.
 

@@ -1,0 +1,13 @@
+# Tool identities for proof/bigint/regen.sh. The release archive is the one apeiron pins
+# (apeiron/proof/bootstrap.sh AENEAS_ARCHIVE_SHA256, release nightly-2026.09.09-505b6ca). Its
+# binaries are NOT the digests apeiron pins in patches/PINS (those are source builds carrying two
+# tool patches, charon-repeat-optional-trait and aeneas-array-repeat, which the BigInt kernels do
+# not need): the digests below are the unmodified release binaries.
+AENEAS_ARCHIVE_URL=https://github.com/AeneasVerif/aeneas/releases/download/nightly-2026.09.09-505b6ca/aeneas-linux-x86_64.tar.gz
+AENEAS_ARCHIVE_SHA256=d5ba53b1370d30866bcd86de5e34abfbadf09e76b3689a7f70f458cd0c133591
+AENEAS_SHA256=22b326476f854e19b52ca5a2acfd953fd186da7694cd10d8d008ed5502f7c46a
+CHARON_SHA256=2603f720f0d26a4c77ae215485e2457029d69504dbd9d318a497ed866f21d4fd
+CHARON_DRIVER_SHA256=428e5331f3a436daef97fb859056cd77453f00eaef1b526d432e42e7b46234cf
+CHARON_RUST_TOOLCHAIN=nightly-2026-08-18
+LEAN_TOOLCHAIN=leanprover/lean4:v4.31.0
+MATHLIB_REV=fabf563a7c95a166b8d7b6efca11c8b4dc9d911f

@@ -19,6 +19,10 @@ pub(super) const GLOBALS: &[&str] = &[
     "Set",
     "Map",
     "Error",
+    "AggregateError",
+    "DOMException",
+    "DataView",
+    "EventTarget",
     "TypeError",
     "RangeError",
     "SyntaxError",
@@ -46,6 +50,7 @@ pub(super) const GLOBALS: &[&str] = &[
     "Document",
     "Function",
     "Symbol",
+    "BigInt",
     "URL",
     "WeakMap",
     "WeakSet",
@@ -134,8 +139,10 @@ pub(super) const GLOBALS: &[&str] = &[
     "Uint16Array",
     "Int32Array",
     "Uint32Array",
-    "Float32Array",
+    "Float32Array", "Float16Array",
     "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
     "ArrayBuffer",
     "TextEncoder",
     "TextDecoder",
@@ -175,7 +182,7 @@ pub(super) const GLOBALS: &[&str] = &[
 pub(super) const METHODS: &[&str] = &[
     "ok", "err",
     "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
-    "toSorted", "toReversed", "toSpliced", "with", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
+    "toSorted", "toReversed", "toSpliced", "with", "toLocaleString", "getInt8", "setInt8", "getUint8", "setUint8", "getInt16", "setInt16", "getUint16", "setUint16", "getInt32", "setInt32", "getUint32", "setUint32", "getFloat16", "setFloat16", "getFloat32", "setFloat32", "getFloat64", "setFloat64", "getBigInt64", "setBigInt64", "getBigUint64", "setBigUint64", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
     "match", "matchAll", "query", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
@@ -499,7 +506,7 @@ impl Interp<'_> {
             "localStorage" => V::host(Host::Storage(true)),
             "sessionStorage" => V::host(Host::Storage(false)),
             _ => match GLOBALS.iter().find(|g| **g == n) {
-                Some(g) => V::host(Host::Global(g)),
+                Some(g) => self.intrinsic_ctor(g),
                 None => {
                     // bare window properties (`innerWidth`, `scrollY`, ...)
                     let w = V::host(Host::Window);
@@ -577,7 +584,8 @@ impl Interp<'_> {
                 Ok(program) => self.run_script(&program, &scope),
                 Err(e) => {
                     self.w().script_log.push((src.clone(), false));
-                    super::eval::throw(self, "SyntaxError", &e.to_string())
+                    let msg = e.strip_prefix(super::lex::SYNTAX_ERROR).map_or(e.clone(), str::to_string);
+                    super::eval::throw(self, "SyntaxError", &msg)
                 }
             },
         }
@@ -597,11 +605,14 @@ impl Interp<'_> {
         let k = o.kind.borrow();
         match (&*k, name) {
             (Kind::Error, "Error") => true,
+            (Kind::Error, "DOMException") => a.own("%domexc").is_some(),
             (Kind::Error, n) => a
                 .own("name")
                 .is_some_and(|v| matches!(&v, V::Str(s) if &**s == n)),
             (Kind::Array(_), "Array" | "Object") => true,
-            (Kind::Array(_), n) if matches!(a.own("%typed"), Some(V::Str(t)) if &*t == n) => true,
+            (Kind::Typed(v), n) => n == "Object" || v.elem.name() == n,
+            (Kind::DataView(_), n) => n == "DataView" || n == "Object",
+            (Kind::ArrayBuffer(_), n) => n == "ArrayBuffer" || n == "Object",
             (Kind::Set(_), "Set" | "Object") => true,
             (Kind::Map(_), "Map" | "Object") => true,
             (Kind::Regex(..), "RegExp" | "Object") => true,
@@ -705,18 +716,16 @@ impl Interp<'_> {
                 }
                 Ok(V::Obj(Obj::new(Kind::Map(items))))
             }
-            "Error" | "TypeError" | "RangeError" | "SyntaxError" => {
-                let msg = match args.first() {
-                    Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
-                    _ => String::new(),
-                };
-                Ok(self.make_error(name, &msg))
-            }
+            "Error" | "TypeError" | "RangeError" | "SyntaxError" | "AggregateError" => self.error_construct(name, &args),
             "Array" => match args.as_slice() {
                 [V::Num(n)] => Ok(V::array(vec![V::Undef; self.array_len(*n)?])),
                 _ => Ok(V::array(args)),
             },
-            "Object" => Ok(V::object(vec![])),
+            "Object" => Ok(match args.first() {
+                Some(V::BigInt(b)) => super::bigint_builtins::bigint_wrapper(b),
+                _ => V::object(vec![]),
+            }),
+            "BigInt" => self.type_error("BigInt is not a constructor"),
             "RegExp" => {
                 let first = arg(&args, 0);
                 let (src, own_flags) = match first.own("source") {
@@ -740,11 +749,10 @@ impl Interp<'_> {
             }
             "Date" => self.construct_date(&args),
             n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
-            "ArrayBuffer" => {
-                let n = self.to_num(&arg(&args, 0))?;
-                let b = V::object(vec![("%abuf", V::Num(n)), ("byteLength", V::Num(n))]);
-                Ok(b)
-            }
+            "ArrayBuffer" => self.construct_array_buffer(&args), "DataView" => self.construct_dataview(&args),
+            "Number" | "String" | "Boolean" => self.construct_wrapper(name, &args),
+            "EventTarget" => Ok(self.construct_event_target()),
+            "DOMException" => self.construct_dom_exception(&args),
             "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
             "DOMRect" | "DOMRectReadOnly" => self.construct_dom_rect(&args),
             "DOMPoint" | "DOMPointReadOnly" => self.construct_dom_point(&args),
@@ -754,8 +762,8 @@ impl Interp<'_> {
             "Function" => self.construct_function(&args),
             n if n.starts_with("Intl.") => self.construct_intl(&n[5..], &args),
             "Proxy" => Ok(V::Obj(Obj::new(Kind::Proxy(arg(&args, 0), arg(&args, 1))))),
-            "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
-            "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
+            "WeakMap" => Ok(super::intrinsics::weak(Kind::Map(Vec::new()))),
+            "WeakSet" => Ok(super::intrinsics::weak(Kind::Set(Vec::new()))),
             "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
             "CSSStyleSheet" => self.construct_stylesheet(&args),
             "DataTransfer" => Ok(self.construct_data_transfer()),
@@ -825,6 +833,9 @@ impl Interp<'_> {
     /// Calling a global as a function: `String(x)`, `Number(x)`, `Boolean(x)`, `parseInt(...)`.
     pub(super) fn call_global(&mut self, name: &str, args: Vec<V>) -> R {
         let a = arg(&args, 0);
+        if super::webobjs::TYPED.contains(&name) || matches!(name, "ArrayBuffer" | "DataView") {
+            return throw(self, "TypeError", &format!("Constructor {name} requires 'new'"));
+        }
         match name {
             "String" => Ok(V::str(&if args.is_empty() {
                 String::new()
@@ -834,8 +845,10 @@ impl Interp<'_> {
             "Number" => Ok(V::Num(if args.is_empty() {
                 0.0
             } else {
-                self.to_num(&a)?
+                self.number_value(&a)?
             })),
+            "BigInt" => self.bigint_call(&args),
+            "Object" => self.object_call(&args),
             "Boolean" => Ok(V::Bool(a.truthy())),
             "parseInt" => {
                 let s = self.to_str(&a)?;
@@ -858,7 +871,7 @@ impl Interp<'_> {
             {
                 self.construct(&V::host(Host::Global(GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Array"))), args)
             }
-            "Error" | "TypeError" | "RangeError" | "SyntaxError" => self.construct(
+            "Error" | "TypeError" | "RangeError" | "SyntaxError" | "AggregateError" => self.construct(
                 &V::host(Host::Global(
                     GLOBALS
                         .iter()
@@ -873,7 +886,12 @@ impl Interp<'_> {
                     let p = self.to_str(&arg(&args, 1))?;
                     Ok(self.pseudo_element_style(i, &p))
                 }
-                Some(i) => Ok(V::host(Host::Style(i))),
+                Some(i) => {
+                    // the computed style: the same host object as `el.style`, marked so it reads computed values
+                    let s = V::host(Host::Style(i));
+                    s.set_own("%computed", V::Bool(true));
+                    Ok(s)
+                }
                 None => self.type_error("getComputedStyle needs an element"),
             },
             "encodeURIComponent" | "encodeURI" | "decodeURIComponent" | "decodeURI" | "escape" | "unescape" | "btoa" | "atob"
@@ -891,6 +909,7 @@ impl Interp<'_> {
     }
 
     pub(super) fn get_member(&mut self, obj: &V, key: &str) -> R {
+        if let Some(v) = self.primitive_user_get(obj, key)? { return Ok(v); }
         match obj {
             V::Undef | V::Null => self.type_error(&format!(
                 "Cannot read properties of {} (reading '{key}')",
@@ -900,6 +919,11 @@ impl Interp<'_> {
                     "undefined"
                 }
             )),
+            // BigInt.prototype methods read as functions bound to the primitive
+            V::BigInt(_) if matches!(key, "toString" | "valueOf" | "toLocaleString") => {
+                Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))))
+            }
+            V::BigInt(_) => Ok(V::Undef),
             V::Str(s) => {
                 if key == "length" {
                     return Ok(V::Num(s.encode_utf16().count() as f64));
@@ -926,16 +950,25 @@ impl Interp<'_> {
                     None,
                 }
                 if key == super::objects::SYM_ITERATOR
-                    && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Set(_) | Kind::Map(_))
+                    && matches!(&*o.kind.borrow(), Kind::Array(_) | Kind::Typed(_) | Kind::Set(_) | Kind::Map(_))
                 {
                     return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
                 }
+                if key == "description" {
+                    if let Kind::Symbol(_, d) = &*o.kind.borrow() {
+                        return Ok(V::str(d));
+                    }
+                }
+                if let Some(v) = self.bound_name_length(obj, key)? { return Ok(v); }
                 if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
                     let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
                     return Ok(match pos {
                         Some(p) if p > 0 => self.fn_stack[p - 1].clone(),
                         _ => V::Null,
                     });
+                }
+                if let Some(v) = self.byte_prop(obj, key) {
+                    return Ok(v);
                 }
                 let sp = match &*o.kind.borrow() {
                     Kind::Proxy(t, h) => Special::Proxy(t.clone(), h.clone()),
@@ -967,13 +1000,10 @@ impl Interp<'_> {
                         return self.get_member(&t, key);
                     }
                     Special::Arr(Some(v)) => return Ok(v),
-                    Special::Arr(None) if obj.own("%typed").is_some() && self.typed_get(obj, key).is_some() => {
-                        return Ok(self.typed_get(obj, key).unwrap_or(V::Undef));
-                    }
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
                     Special::FuncName => {
-                        if let Some(Found::Data(v)) = self.find_prop(obj, "name") {
+                        if let Some(v) = obj.own("name") {
                             return Ok(v);
                         }
                         let n = match &*o.kind.borrow() {
@@ -1014,7 +1044,7 @@ impl Interp<'_> {
                         return Ok(V::Num(c.def.params.iter().take_while(|(_, d)| d.is_none()).count() as f64));
                     }
                 }
-                if let Some(f) = self.proto_ext_lookup(obj, key) {
+                if let Some(f) = self.user_proto_lookup(obj, key)? {
                     return Ok(f);
                 }
                 // generators and pollers are plain data (so they survive in the handle
@@ -1024,6 +1054,9 @@ impl Interp<'_> {
                         obj.clone(),
                         Rc::from("%gen_next"),
                     ))));
+                }
+                if obj.own("%gen_items").is_some() && key == "return" {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("return")))));
                 }
                 if obj.own("%domdoc").is_some() && matches!(key, "getElementById" | "querySelector" | "querySelectorAll" | "getElementsByTagName" | "getElementsByClassName") {
                     return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))));
@@ -1062,6 +1095,7 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some(h) = host {
+            if matches!(h, Host::Proto(_) | Host::Global(_)) { return self.set_prop(obj, key, v); }
             return self.host_set(&h, key, v);
         }
         let proxy = match &*o.kind.borrow() {
@@ -1076,6 +1110,11 @@ impl Interp<'_> {
                 return Ok(());
             }
             return self.set_member(&t, key, v);
+        }
+        if let Some(view) = super::typed_array::typed_view(obj) {
+            if self.typed_store(&view, key, &v)? {
+                return Ok(());
+            }
         }
         let is_array = matches!(&*o.kind.borrow(), Kind::Array(_));
         if is_array {
@@ -1128,7 +1167,16 @@ impl Interp<'_> {
 
     // ─────────────────────────────── method dispatch ───────────────────────────────
 
+    /// An array iterator over `items`: a materialized sequence that `next()` and spread walk.
+    pub(super) fn items_iterator(items: Vec<V>) -> V {
+        V::object(vec![("%gen_items", V::array(items)), ("%gen_pos", V::Num(0.0)), ("%tag", V::str("Array Iterator"))])
+    }
+
     pub(super) fn builtin_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        if name == super::objects::SYM_ITERATOR && this.is_array() {
+            let items = this.array_items().unwrap_or_default();
+            return Ok(Some(Self::items_iterator(items)));
+        }
         if name == "%iter" {
             let items = match this {
                 V::Str(s) => s.chars().map(|c| V::str(&c.to_string())).collect(),
@@ -1140,6 +1188,8 @@ impl Interp<'_> {
             && matches!(this, V::Obj(_))
             && this.host_kind().is_none()
             && !this.is_array()
+            && super::typed_array::typed_view(this).is_none()
+            && this.own("%bigint").is_none()
         {
             return Ok(Some(V::str(&self.to_str(this)?)));
         }
@@ -1171,8 +1221,16 @@ impl Interp<'_> {
         match this {
             V::Str(s) => self.string_method(s, name, args),
             V::Num(n) => self.number_method(*n, name, args),
+            V::BigInt(b) => self.bigint_method(b, name, args),
             V::Bool(b) if name == "toString" => Ok(Some(V::str(&b.to_string()))),
+            V::Obj(_) if this.own("%bigint").is_some() => match this.own("%bigint") {
+                Some(V::BigInt(b)) => self.bigint_method(&b, name, args),
+                _ => Ok(None),
+            },
             V::Obj(o) => {
+                if let Some(r) = self.byte_method(this, name, args)? {
+                    return Ok(Some(r));
+                }
                 enum K {
                     Arr,
                     Set,
@@ -1193,14 +1251,7 @@ impl Interp<'_> {
                     _ => K::Plain,
                 };
                 match k {
-                    K::Arr => {
-                        if this.own("%typed").is_some() {
-                            if let Some(v) = self.typed_method(this, name, args)? {
-                                return Ok(Some(v));
-                            }
-                        }
-                        self.array_method(this, name, args)
-                    }
+                    K::Arr => self.array_method(this, name, args),
                     K::Set => self.set_method(this, name, args),
                     K::Map => self.map_method(this, name, args),
                     K::Regex => self.regex_method(this, name, args),
@@ -1309,6 +1360,7 @@ impl Interp<'_> {
                         Ok(Some(V::Undef))
                     }
                     K::Plain if this.own("%abort_ctl").is_some() || this.own("%signal").is_some() => self.abort_method(this, name, args),
+                    K::Plain if this.own("%et").is_some() => self.event_target_method(this, name, args),
                     K::Plain if this.own("%pres").is_some() => self.promise_settle_fn(this, args),
                     K::Plain if this.own("%abort_timer").is_some() && name == "fire" => {
                         let s = this.own("%abort_timer").unwrap_or(V::Undef);
@@ -1341,6 +1393,13 @@ impl Interp<'_> {
                         self.poller_method(this, &format!("%poller_{name}"))
                     }
                     K::Plain if name.starts_with("%poller_") => self.poller_method(this, name),
+                    K::Plain if name == "return" && this.own("%gen_items").is_some() => {
+                        // the body has already run to completion (generators are materialized), so `return(v)`
+                        // only ends the sequence: the rest of the items are skipped
+                        let len = this.own("%gen_items").and_then(|i| i.array_items()).map_or(0, |i| i.len());
+                        this.set_own("%gen_pos", V::Num(len as f64));
+                        Ok(Some(V::object(vec![("value", arg(args, 0)), ("done", V::Bool(true))])))
+                    }
                     K::Plain if name == "%gen_next" => {
                         let items = this
                             .own("%gen_items")
@@ -1402,7 +1461,7 @@ impl Interp<'_> {
         if matches!(name, "call" | "apply") {
             let rebind = match f {
                 V::Obj(o) => match &*o.kind.borrow() {
-                    Kind::Bound(recv, m) if recv.is_array() || matches!(recv, V::Str(_)) => Some(m.to_string()),
+                    Kind::Bound(recv, m) if (recv.is_array() && recv.host_kind().is_none()) || matches!(recv, V::Str(_)) => Some(m.to_string()),
                     _ => None,
                 },
                 _ => None,

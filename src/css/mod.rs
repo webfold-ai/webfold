@@ -492,13 +492,33 @@ pub fn matches_syntax(syntax: &str, value: &str) -> bool {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// §2. USER-AGENT STYLESHEET — the slice of Chromium's html.css that accessibility needs.
+// §2. USER-AGENT STYLESHEET — the slice of Chromium's html.css that accessibility and
+// `getComputedStyle` need. The `display` rules are computed-style only: layout takes its default
+// boxes from `layout::display_for` and cascades the author sheet without this one.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const UA_CSS: &str = r#"
 [hidden], area, base, datalist, head, link, meta, noembed, noframes, param, rp, script, style,
 template, title { display: none }
 dialog:not([open]) { display: none }
+html, body, address, article, aside, blockquote, center, dd, details, dialog, dir, div, dl, dt,
+fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr, legend,
+listing, main, menu, nav, ol, optgroup, option, p, plaintext, pre, search, section, summary, ul,
+xmp { display: block }
+li { display: list-item }
+table { display: table }
+caption { display: table-caption }
+colgroup { display: table-column-group }
+col { display: table-column }
+thead { display: table-header-group }
+tbody { display: table-row-group }
+tfoot { display: table-footer-group }
+tr { display: table-row }
+td, th { display: table-cell }
+button, input, meter, progress, select, textarea { display: inline-block }
+input[type=hidden] { display: none }
+ruby { display: ruby }
+rt { display: ruby-text }
 h1 { font-size: 2em; font-weight: bold }
 h2 { font-size: 1.5em; font-weight: bold }
 h3 { font-size: 1.17em; font-weight: bold }
@@ -978,6 +998,59 @@ mod tests {
         // source, since cascade order is specificity-then-source, and callers apply
         // sequentially with "last wins".
         assert_eq!(decls.last(), Some(&("color", "red")));
+    }
+
+    #[test]
+    fn attributes_serialize_in_source_order() {
+        let mut doc = doc_for(
+            r#"<html><body><input id="inp" type="text" value="" oninput="a()" onchange="b()" data-z="1" data-a="2"></body></html>"#,
+        );
+        let i = doc.get_elements_by_tag_name("input")[0];
+        let names = |d: &Document| -> Vec<String> { d.elements[i].attrs().map(|(k, _)| k.clone()).collect() };
+        assert_eq!(names(&doc), ["id", "type", "value", "oninput", "onchange", "data-z", "data-a"]);
+        // Rewriting a value keeps its place; removing and re-adding moves it to the end.
+        doc.set_attribute(i, "type", Some("search"));
+        doc.set_attribute(i, "id", None);
+        doc.set_attribute(i, "id", Some("again"));
+        assert_eq!(names(&doc), ["type", "value", "oninput", "onchange", "data-z", "data-a", "id"]);
+    }
+
+    #[test]
+    fn computed_display_follows_the_user_agent_sheet() {
+        let doc = doc_for(
+            r#"<html><head><style>.x{display:flex}</style></head><body><div id="d">a<span>b</span></div>
+            <ul><li>c</li></ul><table><tbody><tr><td>d</td></tr></tbody></table><button>e</button>
+            <input type="hidden"><p hidden>f</p><section class="x">g</section><dialog>h</dialog></body></html>"#,
+        );
+        let sheet = parse_stylesheet(".x{display:flex}");
+        let display = |tag: &str| {
+            let i = doc
+                .elements
+                .iter()
+                .position(|e| e.tag_name.eq_ignore_ascii_case(tag))
+                .unwrap_or_else(|| panic!("no <{tag}> in the fixture"));
+            initial::value_of(&computed_style(&doc, &sheet, i), "display").unwrap_or_default()
+        };
+        for (tag, want) in [
+            ("html", "block"),
+            ("body", "block"),
+            ("div", "block"),
+            ("span", "inline"),
+            ("ul", "block"),
+            ("li", "list-item"),
+            ("table", "table"),
+            ("tbody", "table-row-group"),
+            ("tr", "table-row"),
+            ("td", "table-cell"),
+            ("button", "inline-block"),
+            ("input", "none"),
+            ("p", "none"),
+            ("section", "flex"),
+            ("dialog", "none"),
+            ("head", "none"),
+        ] {
+            assert_eq!(display(tag), want, "<{tag}>");
+        }
     }
 
     #[test]

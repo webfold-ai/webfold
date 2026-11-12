@@ -16,6 +16,22 @@ pub(super) struct Scope {
 
 pub(super) type ScopeRef = Rc<Scope>;
 
+impl Drop for Scope {
+    /// A scope does not free what it holds recursively (see `value.rs`, "freeing deep structures").
+    fn drop(&mut self) {
+        let mut queued = false;
+        for v in self.vars.get_mut().values_mut() {
+            queued |= doom_value(v);
+        }
+        if let Some(p) = self.parent.as_mut() {
+            queued |= doom_scope(p);
+        }
+        if queued {
+            drain_doomed();
+        }
+    }
+}
+
 pub(super) enum Ctl {
     Throw(V),
     Return(V),
@@ -23,6 +39,8 @@ pub(super) enum Ctl {
     Continue(Option<Rc<str>>),
     /// Syntax or a host feature the interpreter does not implement. Never a silent success.
     Unsupported(String),
+    /// The run was stopped by the host (the time budget, see `budget.rs`). Not a JavaScript exception: no `catch` sees it.
+    Abort(&'static str),
 }
 
 pub(super) type R<T = V> = Result<T, Ctl>;
@@ -59,6 +77,8 @@ pub(in crate::cdp) struct Env {
 }
 
 pub(super) struct Interp<'a> {
+    /// The running code is strict (the innermost function's or the script's `'use strict'`).
+    pub strict: bool,
     pub engine: &'a mut Engine,
     pub env: Env,
     pub global: ScopeRef,
@@ -89,10 +109,45 @@ pub(super) struct Interp<'a> {
     pending_labels: Vec<Rc<str>>,
     /// A CPU profile is running: the call stack is sampled as steps go by.
     pub profiling: bool,
+    /// The step count at which the clock is looked at next (`0`: every step, once the run is aborted).
+    next_check: u64,
+    /// The instant this run's budget runs out (`None`: no limit).
+    deadline: Option<std::time::Instant>,
+    /// The budget of one entry, in milliseconds (`0`: no limit).
+    budget_ms: u64,
+    /// The budget ran out: every further step fails at once.
+    aborted: bool,
+    /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
+    stack_floor: usize,
+    /// Levels of native recursion on page data in progress (see `MAX_NEST`).
+    nest: usize,
+    /// An exception a builtin could not return at once (the regex engine ran out of stack); thrown when it returns.
+    pub(super) deferred: Option<V>,
+    /// The arrays `toString` is inside of, so a cycle joins as an empty string instead of recursing for ever.
+    join_stack: Vec<*const Obj>,
 }
 
-const MAX_STEPS: u64 = 3_000_000;
-const MAX_CALL_DEPTH: usize = 120;
+/// The JavaScript call depth at which a call throws `RangeError: Maximum call stack size exceeded` (Chrome's is about
+/// 10,800 frames for a trivial function).
+///
+/// Measured native stack per JavaScript call level (`measure_stack_cost` in `tests/interp_limits.rs`, which lifts this
+/// limit and counts how deep a recursion gets before the stack guard stops it on the 512 MiB entry stack, `stack.rs`):
+///
+/// | shape of the recursion      | debug build  | optimised build |
+/// |-----------------------------|--------------|-----------------|
+/// | `function f(){f()}`         | ~23 KB/level | (see below)     |
+/// | arrow with an argument      | ~32 KB/level |                 |
+/// | method call `this.m()`      | ~26 KB/level |                 |
+/// | through `[1].map(cb)`       | ~43 KB/level |                 |
+/// | through `new C()`           | ~29 KB/level |                 |
+///
+/// The worst shape, 43 KB, times 10,000 levels is 430 MB of the 508 MB below the guard, so 10,000 levels fit with a
+/// margin of about 18% even for the fattest recursion measured in a debug build. A recursion through still fatter
+/// frames is stopped earlier by the guard (`tick`), as a `RangeError` like this limit. The stack is virtual: only the
+/// levels a script really reaches are committed.
+const MAX_CALL_DEPTH: usize = 10_000;
+/// How deep native recursion on page data may go (`toString` of nested arrays, a `JSON` reviver, `flat`).
+pub(super) const MAX_NEST: usize = 5000;
 
 impl Scope {
     pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
@@ -166,7 +221,12 @@ impl<'a> Interp<'a> {
         let global = world.global.clone();
         let profiling = world.profile.is_some();
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
+        super::stack::ensure_guard();
+        let budget_ms = engine.js_budget_ms();
+        let deadline = super::budget::deadline_after(budget_ms);
+        super::budget::set_thread_deadline(deadline);
         Interp {
+            strict: false,
             engine,
             env,
             global,
@@ -185,7 +245,48 @@ impl<'a> Interp<'a> {
             yield_stack: Vec::new(),
             pending_labels: Vec::new(),
             profiling,
+            next_check: super::budget::CHECK_EVERY,
+            deadline,
+            budget_ms,
+            aborted: false,
+            stack_floor: super::stack::floor(),
+            nest: 0,
+            deferred: None,
+            join_stack: Vec::new(),
         }
+    }
+
+    /// Enter one level of native recursion on page data; `RangeError` when it is too deep or the stack nearly used up.
+    pub(super) fn nest_enter(&mut self) -> R<()> {
+        self.nest += 1;
+        if self.nest > MAX_NEST || super::stack::low() {
+            self.nest -= 1;
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
+        }
+        Ok(())
+    }
+
+    pub(super) fn nest_leave(&mut self) {
+        self.nest -= 1;
+    }
+
+    /// Start a fresh budget: a new entry (the next script of a document, the next timer callback) after a run that may
+    /// have used the old one up.
+    pub(super) fn reset_budget(&mut self) {
+        self.deadline = super::budget::deadline_after(self.budget_ms);
+        super::budget::set_thread_deadline(self.deadline);
+        self.aborted = false;
+        self.next_check = self.steps + super::budget::CHECK_EVERY;
+    }
+
+    pub(super) fn aborted(&self) -> bool {
+        self.aborted
+    }
+
+    /// Stop the run: this step and every later one fails with `Ctl::Abort` until the budget is reset.
+    pub(super) fn trip_budget(&mut self) {
+        self.aborted = true;
+        self.next_check = 0;
     }
 
     pub(super) fn make_error(&self, name: &str, msg: &str) -> V {
@@ -197,19 +298,59 @@ impl<'a> Interp<'a> {
         v
     }
 
+    /// `new Error(message, { cause })`, and `new AggregateError(errors, message, { cause })`.
+    pub(super) fn error_construct(&mut self, name: &str, args: &[V]) -> R {
+        let (msg_at, opts_at) = if name == "AggregateError" { (1, 2) } else { (0, 1) };
+        let msg = match args.get(msg_at) {
+            Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+            _ => String::new(),
+        };
+        let e = self.make_error(name, &msg);
+        if let Some(cause) = args.get(opts_at).and_then(|o| o.own("cause")) {
+            e.set_own("cause", cause);
+        }
+        if name == "AggregateError" {
+            let errors = match args.first() {
+                Some(v) if !v.is_nullish() => self.iterate(v)?,
+                _ => vec![],
+            };
+            e.set_own("errors", V::array(errors));
+        }
+        Ok(e)
+    }
+
     pub(super) fn type_error<T>(&self, msg: &str) -> R<T> {
         throw(self, "TypeError", msg)
     }
 
+    /// One step of the evaluator: the step counter (kept for the CPU profiler) and, every `CHECK_EVERY` steps, the clock.
+    #[inline]
     fn tick(&mut self) -> R<()> {
         self.steps += 1;
         if self.profiling {
             self.profile_tick();
         }
-        if self.steps > MAX_STEPS {
-            return throw(self, "Error", "script exceeded the interpreter step budget");
+        if self.steps >= self.next_check {
+            return self.slow_tick();
+        }
+        // the native stack: a deep recursion ends in a RangeError, never in a crash
+        if super::stack::sp() < self.stack_floor {
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
         Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn slow_tick(&mut self) -> R<()> {
+        if !self.aborted {
+            self.next_check = self.steps + super::budget::CHECK_EVERY;
+            match self.deadline {
+                Some(d) if std::time::Instant::now() >= d => self.trip_budget(),
+                _ => return Ok(()),
+            }
+        }
+        Err(Ctl::Abort(super::budget::ABORT_MESSAGE))
     }
 
     // ─────────────────────────────── bindings ───────────────────────────────
@@ -217,9 +358,20 @@ impl<'a> Interp<'a> {
     pub(super) fn bind_pat(&mut self, pat: &Pat, v: V, scope: &ScopeRef, declare: bool) -> R<()> {
         match pat {
             Pat::Ident(n) => {
-                if declare || !scope.assign(n, v.clone()) {
-                    scope.declare(n, v);
+                if declare || scope.assign(n, v.clone()) {
+                    if declare {
+                        scope.declare(n, v);
+                    }
+                    return Ok(());
                 }
+                // an undeclared name: a sloppy write creates it; strict code refuses, and the read-only globals too
+                if self.strict {
+                    if matches!(n.as_ref(), "NaN" | "undefined" | "Infinity") {
+                        return self.type_error(&format!("Cannot assign to read only property '{n}' of object '#<Window>'"));
+                    }
+                    return throw(self, "ReferenceError", &format!("{n} is not defined"));
+                }
+                scope.declare(n, v);
                 Ok(())
             }
             Pat::Target(e) => self.assign_target(e, v, scope),
@@ -414,7 +566,7 @@ impl<'a> Interp<'a> {
                 body,
             } => {
                 let labels = std::mem::take(&mut self.pending_labels);
-                let inner = Scope::new(Some(scope.clone()));
+                let mut inner = Scope::new(Some(scope.clone()));
                 if let Some(i) = init {
                     self.exec(i, &inner)?;
                 }
@@ -428,6 +580,16 @@ impl<'a> Interp<'a> {
                         Step::Next => {}
                         Step::Break => break,
                         Step::Fail(e) => return Err(e),
+                    }
+                    // `for (let ...)`: each iteration has its own copy of the loop's bindings (CreatePerIterationEnvironment),
+                    // so a closure made in the body keeps the value of its own iteration
+                    let bindings = inner.snapshot();
+                    if !bindings.is_empty() {
+                        let next = Scope::new(Some(scope.clone()));
+                        for (k, v) in bindings {
+                            next.declare(&k, v);
+                        }
+                        inner = next;
                     }
                     if let Some(u) = update {
                         self.eval(u, &inner)?;
@@ -445,10 +607,7 @@ impl<'a> Interp<'a> {
                 let labels = std::mem::take(&mut self.pending_labels);
                 let it = self.eval(iter, scope)?;
                 let items = if *is_in {
-                    self.own_entries(&it)
-                        .into_iter()
-                        .map(|(k, _)| V::str(&k))
-                        .collect()
+                    self.for_in_keys(&it)
                 } else {
                     self.iterate(&it)?
                 };
@@ -592,6 +751,10 @@ impl<'a> Interp<'a> {
         let V::Obj(o) = f else {
             return self.type_error("value is not a function");
         };
+        // `Function.prototype` is itself callable and returns undefined
+        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function"))) {
+            return Ok(V::Undef);
+        }
         enum Target {
             Closure(Rc<FuncDef>, ScopeRef, V),
             Bound(V, Rc<str>),
@@ -646,6 +809,7 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
+        let saved_strict = std::mem::replace(&mut self.strict, def.strict);
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();
         self.call_pos.push(self.cur_pos);
@@ -666,6 +830,7 @@ impl<'a> Interp<'a> {
         self.call_pos.truncate(pos_mark - 1);
         self.fn_stack.pop();
         self.depth -= 1;
+        self.strict = saved_strict;
         if self.dbg_active {
             self.dbg_return()?;
         }
@@ -691,6 +856,7 @@ impl<'a> Interp<'a> {
         let scope = Scope::new(Some(cscope.clone()));
         scope.is_fn.set(true);
         self.scope_stack.push(scope.clone());
+        let this = if def.arrow || def.strict { this } else { self.sloppy_this(this)? };
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
             let arguments = V::array(args.clone());
@@ -741,9 +907,11 @@ impl<'a> Interp<'a> {
             };
             let items = self.yield_stack.pop().unwrap_or_default();
             ran?;
+            let kind = if def.is_async { "AsyncGenerator" } else { "Generator" };
             return Ok(V::object(vec![
                 ("%gen_items", V::array(items)),
                 ("%gen_pos", V::Num(0.0)),
+                ("%tag", V::str(kind)),
             ]));
         }
         match &def.body {
@@ -778,6 +946,7 @@ impl<'a> Interp<'a> {
         self.tick()?;
         match e {
             Expr::Num(n) => Ok(V::Num(*n)),
+            Expr::BigInt(b) => Ok(V::BigInt(b.clone())),
             Expr::Str(s) => Ok(V::Str(s.clone())),
             Expr::Bool(b) => Ok(V::Bool(*b)),
             Expr::Null => Ok(V::Null),
@@ -813,6 +982,10 @@ impl<'a> Interp<'a> {
                                 }
                             };
                             let v = self.eval(ve, scope)?;
+                            // a function written as the value takes the property's name (`{ m() {} }.m.name`)
+                            if matches!(ve, Expr::Func(d) if d.name.is_none()) {
+                                super::intrinsics::name_function(&v, &key);
+                            }
                             o.set_own(&key, v);
                         }
                         PropDef::Spread(se) => {
@@ -831,6 +1004,12 @@ impl<'a> Interp<'a> {
                             };
                             let g = get.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
                             let st = set.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
+                            if let Some(g) = &g {
+                                super::intrinsics::name_function(g, &format!("get {k}"));
+                            }
+                            if let Some(s) = &st {
+                                super::intrinsics::name_function(s, &format!("set {k}"));
+                            }
                             self.define_accessor(&o, &k, g, st, true);
                         }
                     }
@@ -845,13 +1024,16 @@ impl<'a> Interp<'a> {
                 target,
             } => {
                 let old = self.eval(target, scope)?;
-                let n = self.to_num(&old)?;
-                let new = if *inc { n + 1.0 } else { n - 1.0 };
-                self.assign_target(target, V::Num(new), scope)?;
-                Ok(V::Num(if *prefix { new } else { n }))
+                let (n, new) = self.increment(&old, *inc)?;
+                self.assign_target(target, new.clone(), scope)?;
+                Ok(if *prefix { new } else { n })
             }
             Expr::Binary(op, l, r) => {
-                let a = self.eval(l, scope)?;
+                // `#field in obj`: a private name is a key, not a variable
+                let a = match &**l {
+                    Expr::Ident(n) if *op == "in" && n.starts_with('#') => V::str(n),
+                    _ => self.eval(l, scope)?,
+                };
                 let b = self.eval(r, scope)?;
                 self.binary(op, &a, &b)
             }
@@ -1017,6 +1199,10 @@ impl<'a> Interp<'a> {
             {
                 let o = self.eval(obj, scope)?;
                 let key = self.member_key(prop, *computed, scope)?;
+                // a typed array's elements cannot be deleted
+                if super::typed_array::is_typed_index(&o, &key) {
+                    return Ok(V::Bool(false));
+                }
                 match o.host_kind() {
                     Some(Host::Dataset(i)) => {
                         self.set_attr(i, &super::host::dataset_attr(&key), None);
@@ -1042,9 +1228,8 @@ impl<'a> Interp<'a> {
         let v = self.eval(x, scope)?;
         Ok(match op {
             "!" => V::Bool(!v.truthy()),
-            "-" => V::Num(-self.to_num(&v)?),
+            "-" | "~" => self.unary_numeric(op, &v)?,
             "+" => V::Num(self.to_num(&v)?),
-            "~" => V::Num(!(self.to_num(&v)? as i64 as i32) as f64),
             "typeof" => V::str(v.type_of()),
             "void" => V::Undef,
             _ => return Err(Ctl::Unsupported(format!("unary {op}"))),
@@ -1165,6 +1350,11 @@ impl<'a> Interp<'a> {
     }
 
     pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
+        // a Number/String/Boolean wrapper's valueOf and toString act on the primitive it holds
+        if matches!(name, "valueOf" | "toString") && super::intrinsics::boxed_prim(this).is_some() {
+            let prim = Self::unwrap_primitive(this);
+            return self.call_method(&prim, name, args);
+        }
         if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Proxy(..))) {
             let f = self.get_member(this, name)?;
             if f.is_function() {
@@ -1172,9 +1362,20 @@ impl<'a> Interp<'a> {
             }
             return self.type_error(&format!("{name} is not a function"));
         }
+        // a method the page put on a builtin prototype (`String.prototype.shout = ...`)
+        if !matches!(this, V::Obj(_)) {
+            if let Some(f) = self.user_proto_lookup(this, name)? {
+                if f.is_function() {
+                    return self.call(&f, this.clone(), args);
+                }
+            }
+        }
         if matches!(this, V::Obj(_)) && this.host_kind().is_none() {
             match self.find_prop(this, name) {
-                Some(Found::Data(f)) if f.is_function() => return self.call(&f, this.clone(), args),
+                // a builtin left in place is dispatched by name below (the fast path)
+                Some(Found::Data(f)) if f.is_function() && !super::intrinsics::is_native(&f) => {
+                    return self.call(&f, this.clone(), args)
+                }
                 Some(Found::Accessor { get: Some(g), .. }) => {
                     let f = self.call(&g, this.clone(), vec![])?;
                     if f.is_function() {
@@ -1184,16 +1385,38 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        match self.builtin_method(this, name, &args)? {
+        // a method called on a prototype object is that prototype's own native (`Array.prototype.propertyIsEnumerable(...)`)
+        if matches!(this.host_kind(), Some(Host::Proto(_))) {
+            if let Some(holder) = self.native_holder(this, name) {
+                return self.call_proto_method(&holder, name, this.clone(), args);
+            }
+        }
+        let builtin = self.builtin_method(this, name, &args)?;
+        // a regex that ran out of time inside the builtin stops the run here, not at the next step
+        if self.aborted {
+            return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
+        }
+        if let Some(e) = self.deferred.take() {
+            return Err(Ctl::Throw(e));
+        }
+        match builtin {
             Some(v) => Ok(v),
             None => {
-                if let Some(f) = self.proto_ext_lookup(this, name) {
-                    return self.call(&f, this.clone(), args);
+                // a builtin the by-name dispatch does not cover: its intrinsic prototype runs it on `this`
+                if let Some(holder) = self.native_holder(this, name) {
+                    return self.call_proto_method(&holder, name, this.clone(), args);
                 }
                 // `window.go()` for a global the page defined, `el.handler()` for an expando
                 if this.host_kind().is_some() {
                     let f = self.get_member(this, name)?;
                     if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+                        return self.call(&f, this.clone(), args);
+                    }
+                }
+                // a property holding a function value that the by-name dispatch does not cover (`Function.prototype()`)
+                if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_)))) {
+                    let f = self.get_member(this, name)?;
+                    if f.is_function() {
                         return self.call(&f, this.clone(), args);
                     }
                 }
@@ -1210,7 +1433,12 @@ impl<'a> Interp<'a> {
             V::Null => 0.0,
             V::Bool(b) => f64::from(u8::from(*b)),
             V::Num(n) => *n,
+            V::BigInt(_) => return self.type_error("Cannot convert a BigInt value to a number"),
             V::Str(s) => to_number_str(s),
+            // ToNumber of a Symbol is a TypeError
+            V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => {
+                return self.type_error("Cannot convert a Symbol value to a number")
+            }
             V::Obj(_) => {
                 let p = self.to_primitive(v, "number")?;
                 if matches!(p, V::Obj(_)) {
@@ -1228,8 +1456,12 @@ impl<'a> Interp<'a> {
             V::Null => "null".into(),
             V::Bool(b) => b.to_string(),
             V::Num(n) => num_to_string(*n),
+            V::BigInt(b) => b.to_string(),
             V::Str(s) => s.to_string(),
             V::Obj(o) => {
+                if let Some(r) = self.user_to_primitive(v, "string")? {
+                    return self.to_str(&r);
+                }
                 enum K {
                     Arr(Vec<V>),
                     Err,
@@ -1243,7 +1475,7 @@ impl<'a> Interp<'a> {
                     Kind::Array(a) => K::Arr(a.clone()),
                     Kind::Error => K::Err,
                     Kind::Host(h) => K::Host(h.clone()),
-                    Kind::Func(c) => K::Func(c.def.source.clone()),
+                    Kind::Func(c) => K::Func(super::intrinsics::function_source(o, &c.def.source)),
                     Kind::Bound(_, n) => K::Native(format!("function {n}() {{ [native code] }}")),
                     Kind::BoundFn(..) => K::Native("function () { [native code] }".into()),
                     Kind::Symbol(_, d) => K::Sym(d.clone()),
@@ -1251,13 +1483,32 @@ impl<'a> Interp<'a> {
                 };
                 match k {
                     K::Arr(items) => {
+                        // an array that contains itself joins as nothing there; nesting is bounded
+                        let me = Rc::as_ptr(o);
+                        if self.join_stack.contains(&me) {
+                            return Ok(String::new());
+                        }
+                        self.nest_enter()?;
+                        self.join_stack.push(me);
                         let mut parts = Vec::new();
+                        let mut failed = None;
                         for i in &items {
-                            parts.push(if i.is_nullish() {
-                                String::new()
-                            } else {
-                                self.to_str(i)?
-                            });
+                            if i.is_nullish() {
+                                parts.push(String::new());
+                                continue;
+                            }
+                            match self.to_str(i) {
+                                Ok(s) => parts.push(s),
+                                Err(e) => {
+                                    failed = Some(e);
+                                    break;
+                                }
+                            }
+                        }
+                        self.join_stack.pop();
+                        self.nest_leave();
+                        if let Some(e) = failed {
+                            return Err(e);
                         }
                         parts.join(",")
                     }
@@ -1317,32 +1568,10 @@ impl<'a> Interp<'a> {
                     self.check_string_len(x.len() + y.len())?;
                     V::str(&(x + &y))
                 } else {
-                    V::Num(self.to_num(a)? + self.to_num(b)?)
+                    self.numeric_binary("+", a, b)?
                 }
             }
-            "-" => V::Num(self.to_num(a)? - self.to_num(b)?),
-            "*" => V::Num(self.to_num(a)? * self.to_num(b)?),
-            "/" => V::Num(self.to_num(a)? / self.to_num(b)?),
-            "%" => V::Num(self.to_num(a)? % self.to_num(b)?),
-            "**" => V::Num(self.to_num(a)?.powf(self.to_num(b)?)),
-            "&" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) & (self.to_num(b)? as i64 as i32),
-            )),
-            "|" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) | (self.to_num(b)? as i64 as i32),
-            )),
-            "^" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) ^ (self.to_num(b)? as i64 as i32),
-            )),
-            "<<" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32).wrapping_shl(self.to_num(b)? as u32 & 31),
-            )),
-            ">>" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as i32) >> (self.to_num(b)? as u32 & 31),
-            )),
-            ">>>" => V::Num(f64::from(
-                (self.to_num(a)? as i64 as u32) >> (self.to_num(b)? as u32 & 31),
-            )),
+            "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => self.numeric_binary(op, a, b)?,
             "===" => V::Bool(strict_eq(a, b)),
             "!==" => V::Bool(!strict_eq(a, b)),
             "==" => V::Bool(self.loose_eq(a, b)?),
@@ -1357,16 +1586,17 @@ impl<'a> Interp<'a> {
                         _ => x >= y,
                     })
                 } else {
-                    let (x, y) = (self.to_num(a)?, self.to_num(b)?);
-                    V::Bool(match op {
-                        "<" => x < y,
-                        ">" => x > y,
-                        "<=" => x <= y,
-                        _ => x >= y,
+                    let ord = self.compare_numeric(a, b)?;
+                    V::Bool(match (op, ord) {
+                        (_, None) => false,
+                        ("<", Some(o)) => o.is_lt(),
+                        (">", Some(o)) => o.is_gt(),
+                        ("<=", Some(o)) => o.is_le(),
+                        (_, Some(o)) => o.is_ge(),
                     })
                 }
             }
-            "instanceof" => V::Bool(self.instance_of(a, b)),
+            "instanceof" => V::Bool(self.instanceof_op(a, b)?),
             "in" => {
                 let _key = self.to_str(a)?;
                 let key = self.to_prop_key(a)?;
@@ -1391,7 +1621,8 @@ impl<'a> Interp<'a> {
                             || self.find_prop(b, &key).is_some()
                             || b.array_items()
                                 .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
-                            || !matches!(self.get_member(b, &key)?, V::Undef)
+                            // host objects answer for their computed properties; the rest only for their own chain
+                            || (b.host_kind().is_some() && !matches!(self.get_member(b, &key)?, V::Undef))
                     }
                     _ => return self.type_error("Cannot use 'in' operator on a primitive"),
                 })
@@ -1413,6 +1644,7 @@ impl<'a> Interp<'a> {
                 }
                 return self.loose_eq(&x, &y);
             }
+            (V::BigInt(_), _) | (_, V::BigInt(_)) => self.bigint_loose_eq(a, b),
             _ => self.to_num(a)? == self.to_num(b)?,
         })
     }
@@ -1434,6 +1666,7 @@ impl<'a> Interp<'a> {
                 }
                 let it = match &*o.kind.borrow() {
                     Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
+                    Kind::Typed(t) => It::List(t.items()),
                     Kind::Map(m) => It::Pairs(m.clone()),
                     Kind::Host(h) => It::Host(h.clone()),
                     Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),
@@ -1444,8 +1677,18 @@ impl<'a> Interp<'a> {
                     It::Pairs(p) => Ok(p.into_iter().map(|(k, x)| V::array(vec![k, x])).collect()),
                     It::Host(h) => self.host_iterate(&h),
                     It::No => {
-                        if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
+                        // a FormData iterates its [name, value] entries
+                        if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
                             return Ok(items);
+                        }
+                        if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
+                            // the rest of a materialized iterator: what `next()` has not handed out yet
+                            let pos = match v.own("%gen_pos") {
+                                Some(V::Num(n)) => (n as usize).min(items.len()),
+                                _ => 0,
+                            };
+                            v.set_own("%gen_pos", V::Num(items.len() as f64));
+                            return Ok(items.into_iter().skip(pos).collect());
                         }
                         self.iterate_protocol(v)
                     }
@@ -1458,6 +1701,7 @@ impl<'a> Interp<'a> {
 
 impl Drop for Interp<'_> {
     fn drop(&mut self) {
+        super::budget::set_thread_deadline(None);
         if let Some(world) = self.world.take() {
             self.engine
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));

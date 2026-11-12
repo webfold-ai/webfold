@@ -18,6 +18,8 @@ pub(super) enum IVal {
     Null,
     Bool(bool),
     Num(f64),
+    /// A BigInt primitive: its decimal text.
+    BigInt(String),
     Str(String),
     Date(f64),
     Arr(Vec<IVal>),
@@ -306,6 +308,7 @@ impl Interp<'_> {
             V::Null => IVal::Null,
             V::Bool(b) => IVal::Bool(*b),
             V::Num(n) => IVal::Num(*n),
+            V::BigInt(b) => IVal::BigInt(b.to_string()),
             V::Str(s) => IVal::Str(s.to_string()),
             V::Obj(_) => {
                 if v.is_function() || v.host_kind().is_some() {
@@ -314,19 +317,18 @@ impl Interp<'_> {
                 if let Some(V::Num(ms)) = v.own("%date") {
                     return Ok(IVal::Date(ms));
                 }
+                if let Some(b) = super::array_buffer::byte_to_ival(v) {
+                    return Ok(b);
+                }
                 if let Some(items) = v.array_items() {
                     let mut out = Vec::with_capacity(items.len());
                     for x in &items {
                         out.push(self.v_to_ival(x, depth + 1)?);
                     }
-                    // a typed array keeps its kind
-                    if let Some(V::Str(kind)) = v.own("%typed") {
-                        return Ok(IVal::Obj(vec![("%typed".into(), IVal::Str(kind.to_string())), ("%items".into(), IVal::Arr(out))]));
-                    }
                     return Ok(IVal::Arr(out));
                 }
-                // Blob, File and ArrayBuffer keep their internal parts too
-                if v.own("%blob").is_some() || v.own("%abuf").is_some() {
+                // Blob and File keep their internal parts too
+                if v.own("%blob").is_some() {
                     let raw: Vec<(String, V)> = match v {
                         V::Obj(o) => o.props.borrow().iter().map(|(k, x)| (k.to_string(), x.clone())).collect(),
                         _ => Vec::new(),
@@ -352,6 +354,7 @@ impl Interp<'_> {
             IVal::Null => V::Null,
             IVal::Bool(b) => V::Bool(*b),
             IVal::Num(n) => V::Num(*n),
+            IVal::BigInt(s) => V::BigInt(std::rc::Rc::new(super::bigint::BigInt::parse(s, 10).unwrap_or_default())),
             IVal::Str(s) => V::str(s),
             IVal::Date(ms) => Self::date_object(*ms),
             IVal::Arr(items) => {
@@ -359,11 +362,8 @@ impl Interp<'_> {
                 V::array(items)
             }
             IVal::Obj(props) => {
-                if let (Some((_, IVal::Str(kind))), Some((_, IVal::Arr(items)))) =
-                    (props.iter().find(|(k, _)| k == "%typed"), props.iter().find(|(k, _)| k == "%items"))
-                {
-                    let nums: Vec<f64> = items.iter().map(|x| if let IVal::Num(n) = x { *n } else { 0.0 }).collect();
-                    return self.typed_array(kind, nums);
+                if let Some(v) = super::array_buffer::byte_from_ival(props) {
+                    return v;
                 }
                 let o = V::object(vec![]);
                 for (k, x) in props {

@@ -3875,7 +3875,7 @@
          "o": [
           {
            "k": "log",
-           "v": "  locator resolved to <input id=\"inp\" value=\"abc\" type=\"text\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
+           "v": "  locator resolved to <input id=\"inp\" type=\"text\" value=\"abc\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
           },
           {
            "k": "success",
@@ -5843,7 +5843,7 @@
       "result": {
        "result": {
         "type": "string",
-        "value": "<!DOCTYPE html><html><head><title>Webfold Parity</title></head><body><h1 id=\"title\">Hello Webflow</h1><button onclick=\"document.getElementById('out').textContent='clicked'\" id=\"btn\">Click</button><p id=\"out\">unclicked</p><input onchange=\"document.getElementById('ev2').textContent='change-fired'\" value=\"\" id=\"inp\" oninput=\"document.getElementById('ev').textContent='input-fired'\" type=\"text\"><p id=\"ev\">no-input-event</p><p id=\"ev2\">no-change-event</p><input id=\"chk\" type=\"checkbox\"><select id=\"sel\"><option value=\"a\">A</option><option value=\"b\">B</option></select><form method=\"get\" id=\"f\" action=\"/submitted.html\"><input value=\"x\" name=\"name\" id=\"name\"><button id=\"go\" type=\"submit\">Go</button></form><div style=\"display:none\" id=\"hidden\">hidden</div><a href=\"https://example.com\" id=\"lnk\">link</a><ul><li class=\"row\">a</li><li class=\"row\">b</li><li class=\"row\">c</li></ul></body></html>"
+        "value": "<!DOCTYPE html><html><head><title>Webfold Parity</title></head><body><h1 id=\"title\">Hello Webflow</h1><button id=\"btn\" onclick=\"document.getElementById('out').textContent='clicked'\">Click</button><p id=\"out\">unclicked</p><input id=\"inp\" type=\"text\" value=\"\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"><p id=\"ev\">no-input-event</p><p id=\"ev2\">no-change-event</p><input id=\"chk\" type=\"checkbox\"><select id=\"sel\"><option value=\"a\">A</option><option value=\"b\">B</option></select><form id=\"f\" action=\"/submitted.html\" method=\"get\"><input id=\"name\" name=\"name\" value=\"x\"><button id=\"go\" type=\"submit\">Go</button></form><div id=\"hidden\" style=\"display:none\">hidden</div><a id=\"lnk\" href=\"https://example.com\">link</a><ul><li class=\"row\">a</li><li class=\"row\">b</li><li class=\"row\">c</li></ul></body></html>"
        }
       }
      }
@@ -6224,59 +6224,6 @@
        "result": {
         "type": "string",
         "value": "Hello Webflow"
-       }
-      }
-     }
-    },
-    {
-     "request": {
-      "method": "Runtime.callFunctionOn",
-      "params": {
-       "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
-       "objectId": "wf-utilityScript",
-       "arguments": [
-        {
-         "objectId": "wf-utilityScript"
-        },
-        {
-         "value": true
-        },
-        {
-         "value": true
-        },
-        {
-         "value": "(injected, e) => \"JSHandle@\" + injected.previewNode(e)"
-        },
-        {
-         "value": 2
-        },
-        {
-         "value": {
-          "h": 0
-         }
-        },
-        {
-         "value": {
-          "h": 1
-         }
-        },
-        {
-         "objectId": "wf-injected"
-        },
-        {
-         "objectId": "node:5"
-        }
-       ],
-       "returnByValue": true,
-       "awaitPromise": true,
-       "userGesture": true
-      }
-     },
-     "response": {
-      "result": {
-       "result": {
-        "type": "string",
-        "value": "JSHandle@<h1 id=\"title\">Hello Webflow</h1>"
        }
       }
      }
@@ -6930,59 +6877,6 @@
        "result": {
         "type": "string",
         "value": "Hello Webflow"
-       }
-      }
-     }
-    },
-    {
-     "request": {
-      "method": "Runtime.callFunctionOn",
-      "params": {
-       "functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)",
-       "objectId": "wf-utilityScript",
-       "arguments": [
-        {
-         "objectId": "wf-utilityScript"
-        },
-        {
-         "value": true
-        },
-        {
-         "value": true
-        },
-        {
-         "value": "(injected, e) => \"JSHandle@\" + injected.previewNode(e)"
-        },
-        {
-         "value": 2
-        },
-        {
-         "value": {
-          "h": 0
-         }
-        },
-        {
-         "value": {
-          "h": 1
-         }
-        },
-        {
-         "objectId": "wf-injected"
-        },
-        {
-         "objectId": "node:6"
-        }
-       ],
-       "returnByValue": true,
-       "awaitPromise": true,
-       "userGesture": true
-      }
-     },
-     "response": {
-      "result": {
-       "result": {
-        "type": "string",
-        "value": "JSHandle@<h1 id=\"title\">Hello Webflow</h1>"
        }
       }
      }
@@ -7675,10 +7569,10 @@
       "result": {
        "node": {
         "backendNodeId": 1,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 1,
         "nodeName": "#document",
@@ -7995,10 +7889,10 @@
       "result": {
        "node": {
         "backendNodeId": 3,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 3,
         "nodeName": "#document",
@@ -8629,10 +8523,10 @@
       "result": {
        "node": {
         "backendNodeId": 7,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 7,
         "nodeName": "#document",
@@ -8811,10 +8705,10 @@
       "result": {
        "node": {
         "attributes": [
-         "onclick",
-         "document.getElementById('out').textContent='clicked'",
          "id",
-         "btn"
+         "btn",
+         "onclick",
+         "document.getElementById('out').textContent='clicked'"
         ],
         "backendNodeId": 8,
         "childNodeCount": 1,
@@ -8868,10 +8762,10 @@
       "result": {
        "node": {
         "attributes": [
-         "onclick",
-         "document.getElementById('out').textContent='clicked'",
          "id",
-         "btn"
+         "btn",
+         "onclick",
+         "document.getElementById('out').textContent='clicked'"
         ],
         "backendNodeId": 8,
         "childNodeCount": 1,
@@ -9002,10 +8896,10 @@
       "result": {
        "node": {
         "backendNodeId": 9,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 9,
         "nodeName": "#document",
@@ -9184,10 +9078,10 @@
       "result": {
        "node": {
         "attributes": [
-         "onclick",
-         "document.getElementById('out').textContent='clicked'",
          "id",
-         "btn"
+         "btn",
+         "onclick",
+         "document.getElementById('out').textContent='clicked'"
         ],
         "backendNodeId": 10,
         "childNodeCount": 1,
@@ -9241,10 +9135,10 @@
       "result": {
        "node": {
         "attributes": [
-         "onclick",
-         "document.getElementById('out').textContent='clicked'",
          "id",
-         "btn"
+         "btn",
+         "onclick",
+         "document.getElementById('out').textContent='clicked'"
         ],
         "backendNodeId": 10,
         "childNodeCount": 1,
@@ -9659,10 +9553,10 @@
       "result": {
        "node": {
         "backendNodeId": 12,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 12,
         "nodeName": "#document",
@@ -9841,16 +9735,16 @@
       "result": {
        "node": {
         "attributes": [
-         "onchange",
-         "document.getElementById('ev2').textContent='change-fired'",
-         "value",
-         "",
          "id",
          "inp",
+         "type",
+         "text",
+         "value",
+         "",
          "oninput",
          "document.getElementById('ev').textContent='input-fired'",
-         "type",
-         "text"
+         "onchange",
+         "document.getElementById('ev2').textContent='change-fired'"
         ],
         "backendNodeId": 13,
         "childNodeCount": 0,
@@ -9904,16 +9798,16 @@
       "result": {
        "node": {
         "attributes": [
-         "onchange",
-         "document.getElementById('ev2').textContent='change-fired'",
-         "value",
-         "",
          "id",
          "inp",
+         "type",
+         "text",
+         "value",
+         "",
          "oninput",
          "document.getElementById('ev').textContent='input-fired'",
-         "type",
-         "text"
+         "onchange",
+         "document.getElementById('ev2').textContent='change-fired'"
         ],
         "backendNodeId": 13,
         "childNodeCount": 0,
@@ -10106,16 +10000,16 @@
       "result": {
        "node": {
         "attributes": [
-         "onchange",
-         "document.getElementById('ev2').textContent='change-fired'",
-         "value",
-         "hi",
          "id",
          "inp",
+         "type",
+         "text",
+         "value",
+         "hi",
          "oninput",
          "document.getElementById('ev').textContent='input-fired'",
-         "type",
-         "text"
+         "onchange",
+         "document.getElementById('ev2').textContent='change-fired'"
         ],
         "backendNodeId": 13,
         "childNodeCount": 0,
@@ -10233,7 +10127,7 @@
       "result": {
        "result": {
         "type": "string",
-        "value": "<!DOCTYPE html><html><head><title>Webfold Parity</title></head><body><h1 id=\"title\">Hello Webflow</h1><button onclick=\"document.getElementById('out').textContent='clicked'\" id=\"btn\">Click</button><p id=\"out\">unclicked</p><input onchange=\"document.getElementById('ev2').textContent='change-fired'\" value=\"\" id=\"inp\" oninput=\"document.getElementById('ev').textContent='input-fired'\" type=\"text\"><p id=\"ev\">no-input-event</p><p id=\"ev2\">no-change-event</p><input id=\"chk\" type=\"checkbox\"><select id=\"sel\"><option value=\"a\">A</option><option value=\"b\">B</option></select><form method=\"get\" id=\"f\" action=\"/submitted.html\"><input value=\"x\" name=\"name\" id=\"name\"><button id=\"go\" type=\"submit\">Go</button></form><div style=\"display:none\" id=\"hidden\">hidden</div><a href=\"https://example.com\" id=\"lnk\">link</a><ul><li class=\"row\">a</li><li class=\"row\">b</li><li class=\"row\">c</li></ul></body></html>"
+        "value": "<!DOCTYPE html><html><head><title>Webfold Parity</title></head><body><h1 id=\"title\">Hello Webflow</h1><button id=\"btn\" onclick=\"document.getElementById('out').textContent='clicked'\">Click</button><p id=\"out\">unclicked</p><input id=\"inp\" type=\"text\" value=\"\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"><p id=\"ev\">no-input-event</p><p id=\"ev2\">no-change-event</p><input id=\"chk\" type=\"checkbox\"><select id=\"sel\"><option value=\"a\">A</option><option value=\"b\">B</option></select><form id=\"f\" action=\"/submitted.html\" method=\"get\"><input id=\"name\" name=\"name\" value=\"x\"><button id=\"go\" type=\"submit\">Go</button></form><div id=\"hidden\" style=\"display:none\">hidden</div><a id=\"lnk\" href=\"https://example.com\">link</a><ul><li class=\"row\">a</li><li class=\"row\">b</li><li class=\"row\">c</li></ul></body></html>"
        }
       }
      }
@@ -10633,10 +10527,10 @@
       "result": {
        "node": {
         "backendNodeId": 15,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 15,
         "nodeName": "#document",
@@ -11365,10 +11259,10 @@
       "result": {
        "node": {
         "backendNodeId": 19,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 19,
         "nodeName": "#document",
@@ -11871,10 +11765,10 @@
       "result": {
        "node": {
         "backendNodeId": 21,
-        "baseURL": "http://127.0.0.1:45271/test.html",
+        "baseURL": "http://127.0.0.1:41391/test.html",
         "childNodeCount": 2,
         "compatibilityMode": "NoQuirksMode",
-        "documentURL": "http://127.0.0.1:45271/test.html",
+        "documentURL": "http://127.0.0.1:41391/test.html",
         "localName": "",
         "nodeId": 21,
         "nodeName": "#document",
@@ -12053,10 +11947,10 @@
       "result": {
        "node": {
         "attributes": [
-         "onclick",
-         "document.getElementById('out').textContent='clicked'",
          "id",
-         "btn"
+         "btn",
+         "onclick",
+         "document.getElementById('out').textContent='clicked'"
         ],
         "backendNodeId": 22,
         "childNodeCount": 1,

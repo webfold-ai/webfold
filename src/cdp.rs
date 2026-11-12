@@ -69,6 +69,8 @@ mod target;
 mod tests;
 
 pub use caps::capabilities_json;
+/// The wall-clock budget of page script (`Engine::set_js_budget_ms`, `WEBFOLD_JS_BUDGET_MS`).
+pub use pw::budget as js_budget;
 #[cfg(feature = "secrets")]
 pub use login::{LoginCredential, LoginOpts};
 use cookies::*;

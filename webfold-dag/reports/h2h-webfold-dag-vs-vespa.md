@@ -3,7 +3,7 @@
 > **Worktree:** `citation-graph` · **Branch:** `docs-webfold-dag-v3`
 > **Operately task:** `h2h-vs-vespa`
 > **Date:** 2026-10-10
-> **Pinned source:** Ptyktos/webfold main `f064039` + `webfold-dag/blog/01-trichotomy-collapse.md` (the
+> **Pinned source:** webfold-ai/webfold main `f064039` + `webfold-dag/blog/01-trichotomy-collapse.md` (the
 > trichotomy-collapse engine face the trichotomy-collapse numbers below come from).
 > **Pinned peer:** Vespa 8.x (Apache-2.0; proton document store + attribute-strict schema
 > + parent/child docs + ONNX runtime). Search-path internals: `proton::search`,

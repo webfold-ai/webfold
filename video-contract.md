@@ -19,7 +19,7 @@ GATE:       git diff --check, rustfmt --check, and safe in-memory validation pas
 2. **Current Screenpipe Engine Reality**: Screenpipe currently implements desktop screen capture (`screenpipe-screen`), audio capture (`screenpipe-audio`), local OCR, and SQLite indexing. Screenpipe **does not** currently have a verified QUIC listener, WebRTC listener, or bodycam ingestion path. No speculative adapters for Apierion or ModelFold have been fabricated.
 3. **Ptyktos Standalone Remote Realities**:
    - `Ptyktos/bedrock`: Resolves at commit `1b95df0a`.
-   - `Ptyktos/transcode`: GitHub `main` at revision `d8dc8ea` is currently manifest-only; standalone edge codec integration requires a restored source pin.
+   - `webfold-ai/transcode`: GitHub `main` at revision `d8dc8ea` is currently manifest-only; standalone edge codec integration requires a restored source pin.
    - `Apierion` and `ModelFold`: No standalone remote is resolvable from the authenticated GitHub view. Monorepo checkouts and local worktrees cannot be substituted for missing standalone repositories.
 4. **Active Environmental Constraints**:
    - Host disk space is at critical capacity (~251 MiB free in root/target partition). Large workspace builds, `cargo test`, `cargo check`, `cargo bench`, and clippy are strictly blocked until disk space is restored.

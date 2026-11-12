@@ -212,6 +212,7 @@ impl Interp<'_> {
             "log1p" => x.ln_1p(),
             "hypot" => nums.iter().map(|n| n * n).sum::<f64>().sqrt(),
             "fround" => f64::from(x as f32),
+            "f16round" => super::f16::f16round(x),
             "clz32" => f64::from((x as i64 as u32).leading_zeros()),
             "imul" => f64::from((x as i64 as i32).wrapping_mul(y as i64 as i32)),
             _ => return Ok(None),
@@ -318,6 +319,7 @@ impl Interp<'_> {
             }
             "structuredClone" => {
                 let mut seen: Vec<(*const Obj, V)> = Vec::new();
+                self.transfer_buffers(&arg(&args, 1), &mut seen)?;
                 self.structured_clone(&a0, &mut seen, 0)?
             }
             "isNaN" => V::Bool(self.to_num(&a0)?.is_nan()),
@@ -332,7 +334,7 @@ impl Interp<'_> {
 
     fn structured_clone(&mut self, v: &V, seen: &mut Vec<(*const Obj, V)>, depth: usize) -> R {
         let V::Obj(o) = v else { return Ok(v.clone()) };
-        if depth > 500 {
+        if depth > 500 || super::stack::low() {
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
         if let Some((_, c)) = seen.iter().find(|(p, _)| *p == Rc::as_ptr(o)) {
@@ -348,9 +350,14 @@ impl Interp<'_> {
             Err,
             Regex(Rc<super::jsre::JsRegex>, Rc<str>),
             Plain,
+            Buffer(Vec<u8>),
+            View(super::bytes::View, bool),
         }
         let k = match &*o.kind.borrow() {
             Kind::Array(a) => K::Arr(a.clone()),
+            Kind::ArrayBuffer(st) => K::Buffer(st.data.borrow().clone()),
+            Kind::Typed(v) => K::View(v.clone(), false),
+            Kind::DataView(v) => K::View(v.clone(), true),
             Kind::Set(a) => K::Set(a.clone()),
             Kind::Map(a) => K::Map(a.clone()),
             Kind::Error => K::Err,
@@ -359,6 +366,22 @@ impl Interp<'_> {
             _ => return throw(self, "DataCloneError", "The object could not be cloned."),
         };
         match k {
+            K::Buffer(bytes) => {
+                let out = self.buffer_from_bytes(bytes);
+                seen.push((Rc::as_ptr(o), out.clone()));
+                Ok(out)
+            }
+            // a view clones its buffer (once, through `seen`, so views of one buffer stay aliased) and keeps its window
+            K::View(view, is_dv) => {
+                let buf = self.structured_clone(&view.buf, seen, depth + 1)?;
+                let out = if is_dv {
+                    V::Obj(Obj::new(Kind::DataView(super::bytes::View { buf, ..view })))
+                } else {
+                    V::Obj(Obj::new(Kind::Typed(super::bytes::View { buf, ..view })))
+                };
+                seen.push((Rc::as_ptr(o), out.clone()));
+                Ok(out)
+            }
             K::Arr(a) => {
                 let out = V::array(Vec::new());
                 if let V::Obj(oo) = &out {

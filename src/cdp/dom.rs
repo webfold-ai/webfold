@@ -136,7 +136,7 @@ fn node_json(
                 obj.insert("localName".into(), json!(el.tag_name.to_ascii_lowercase()));
                 obj.insert("nodeValue".into(), json!(""));
                 let mut attrs: Vec<Value> = Vec::new();
-                for (k, v) in el.attributes.iter() {
+                for (k, v) in el.attrs() {
                     attrs.push(json!(k));
                     attrs.push(json!(v));
                 }
@@ -479,7 +479,7 @@ pub(super) async fn dom_get_attributes(
 ) -> Result<Value, Err> {
     let (page, idx) = element_param(session, params)?;
     let attrs = on_document(session, page, |doc, _| {
-        doc.elements.get(idx).map(|el| el.attributes.iter().flat_map(|(k, v)| [json!(k), json!(v)]).collect::<Vec<Value>>())
+        doc.elements.get(idx).map(|el| el.attrs().flat_map(|(k, v)| [json!(k), json!(v)]).collect::<Vec<Value>>())
     })
     .await?
     .ok_or_else(no_node)?;

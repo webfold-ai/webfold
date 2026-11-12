@@ -165,7 +165,7 @@ the anti-loop and contamination-avoidance discipline in `AGENTS.md`.
 5.1 The universal-translation layer for SPA rendering is `webfold`'s
 `Engine::evaluate` (`webfold/src/engine.rs`, `Engine::evaluate(page_id, js) -> Result<Value, String>`),
 maintained by Lucas 'Paperboy' Rose-Winters and shipped in
-`Ptyktos/webfold` main. `webfold-view`'s L2 reaches it through the
+`webfold-ai/webfold` main. `webfold-view`'s L2 reaches it through the
 UT-seam (`src/l2_ut_seam.rs`); it does not reimplement the interpreter
 behind the seam.
 
@@ -233,7 +233,7 @@ to fill a gap; an implementer MUST measure it and record the grade.
 |---|---|
 | Host application | The application embedding `webfold-view`. Owns the process `webfold-view` runs inside. |
 | Host-embedding API | `webfold-view`'s L4 public surface. |
-| UT-seam | The interface boundary to `webfold`'s `Engine::evaluate` (the universal-translation layer for SPA rendering, `Ptyktos/webfold` main, maintained by Lucas 'Paperboy' Rose-Winters). `webfold-view` owns the trait (`src/l2_ut_seam.rs`); the webfold-backed implementation wraps `Engine::evaluate` and reads back via `Engine::page_document`. Not an internal API. |
+| UT-seam | The interface boundary to `webfold`'s `Engine::evaluate` (the universal-translation layer for SPA rendering, `webfold-ai/webfold` main, maintained by Lucas 'Paperboy' Rose-Winters). `webfold-view` owns the trait (`src/l2_ut_seam.rs`); the webfold-backed implementation wraps `Engine::evaluate` and reads back via `Engine::page_document`. Not an internal API. |
 | Cleanroom | Built from public specifications and measured behavior, never from a competitor's source. |
 | Reference specification | Public documentation plus independently measured black-box behavior. Not source code. |
 | `DocumentGraph` | `superdocuments`'s provenance model: per-region provenance, source labels, reading order. `webfold-view` consumes it; `webfold-view` does not redefine it. |

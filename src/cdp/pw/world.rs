@@ -116,6 +116,8 @@ pub(super) struct ObsTarget {
     /// Observing a text node directly (its id), rather than an element.
     pub text: Option<usize>,
     pub snap: Snap,
+    /// How many entries of the pending mutation log `takeRecords` has already given out.
+    pub consumed: usize,
 }
 
 pub(super) struct Observer {
@@ -190,7 +192,9 @@ pub(crate) struct World {
     /// `Symbol.for` registry.
     pub(super) symbol_registry: Vec<(String, V)>,
     /// `Array.prototype.x = ...` and the like: `(constructor name, key, value)`.
-    pub(super) proto_ext: Vec<(&'static str, Rc<str>, V)>,
+    /// The realm's `X.prototype` objects and builtin constructors (see `intrinsics.rs`), created once.
+    pub(super) intrinsic_protos: Vec<(&'static str, V)>,
+    pub(super) intrinsic_ctors: Vec<(&'static str, V)>,
     pub(super) observers: Vec<Observer>,
     /// `(text node, previous data)` for each character-data edit since the last checkpoint.
     pub(super) mut_log: Vec<Logged>,
@@ -239,7 +243,8 @@ impl World {
             handle_seq: 0,
             symbols: Vec::new(),
             symbol_registry: Vec::new(),
-            proto_ext: Vec::new(),
+            intrinsic_protos: Vec::new(),
+            intrinsic_ctors: Vec::new(),
             observers: Vec::new(),
             mut_log: Vec::new(),
             dom_log: Vec::new(),

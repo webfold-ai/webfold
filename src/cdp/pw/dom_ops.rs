@@ -116,7 +116,7 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
                 let src = &d.elements[e];
                 (
                     src.tag_name.clone(),
-                    src.attributes.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
+                    src.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
                     src.namespace_uri.clone(),
                     src.node.children.clone(),
                 )
@@ -631,15 +631,20 @@ impl Interp<'_> {
         Ok(())
     }
 
-    pub(super) fn style_update(&mut self, i: usize, prop: &str, value: Option<String>) {
-        let cur = self.attr(i, "style").unwrap_or_default();
-        let mut decls: Vec<(String, String)> = cur
+    /// The declarations of the element's `style` attribute, in order: what `el.style` reads.
+    pub(super) fn inline_decls(&self, i: usize) -> Vec<(String, String)> {
+        self.attr(i, "style")
+            .unwrap_or_default()
             .split(';')
             .filter_map(|d| {
                 let (k, v) = d.split_once(':')?;
                 Some((k.trim().to_ascii_lowercase(), v.trim().to_string()))
             })
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn style_update(&mut self, i: usize, prop: &str, value: Option<String>) {
+        let mut decls = self.inline_decls(i);
         decls.retain(|(k, _)| k != prop);
         if let Some(v) = value {
             decls.push((prop.to_string(), v));

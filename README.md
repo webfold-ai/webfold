@@ -134,7 +134,7 @@ unverified hosted CI setup.
 
 - HTML scanning, Markdown blocks, link resolution and per-page signature counting.
 - Embedded hydration-data extraction on thin pages.
-- Webfold-owned HTML extraction and Markdown rendering; structured document conversion delegates to [superdocuments](https://github.com/Ptyktos/superdocuments), with a local legacy XLS adapter. See [document routes and limits](docs/STRUCTURED-CONVERSION.md).
+- Webfold-owned HTML extraction and Markdown rendering; structured document conversion delegates to [superdocuments](https://github.com/webfold-ai/superdocuments), with a local legacy XLS adapter. See [document routes and limits](docs/STRUCTURED-CONVERSION.md).
 - Native fetching, crawl/index operations, SERP normalisation, MCP tools, WARC capture/replay and JSONL/Parquet/Iceberg sinks. Landlock sandboxing is available as an opt-in. The Tor/Arti adapter is isolated in the standalone optional `integrations/` package; it is outside the root workspace and remains unvalidated because its pinned source is inaccessible here.
 - The embedded view engine (`webfold::view`, `webfold view <url>`): acquisition, conversion and a structured-surface query API over the converted document, with its benches in `view-bench/` (specs in [docs/view](docs/view/SPEC.md)). Default feature `view`.
 - The OSINT faces (`webfold osint ip|phone|username|sites|calibrate`, `webfold::osint`) behind the collection policy in [docs/ee/EE-SCOPE.md](docs/ee/EE-SCOPE.md). Default feature `osint`. These were the separate `webfold-ee` and `webfold-view` crates; they are now ordinary features of this crate, with their history kept in `git log -- src/osint src/view`.
@@ -189,7 +189,7 @@ independent 1,200-page evaluation has collected zero pages under its protocol.
 Webfold owns HTML extraction and rendering, URL acquisition, crawling,
 browser/CDP workflows, SERP and search interfaces, WARC capture/replay, and the
 CLI/MCP integration. Structured document conversion delegates to the pinned
-[superdocuments](https://github.com/Ptyktos/superdocuments) dependency, except
+[superdocuments](https://github.com/webfold-ai/superdocuments) dependency, except
 legacy XLS which uses Webfold's Calamine adapter. The PDF CLI uses the pinned
 in-process Superdocuments parser and OCR fallback. Before parsing, the CLI
 expands bounded direct `/ObjStm` members using the existing Flate decoder; this
@@ -203,7 +203,7 @@ been validated because its pinned source is inaccessible in this environment.
 Benchmark ownership is separate: web acquisition and competitive runs are in
 [webfold-bench](https://github.com/webfold-ai/webfold-bench), while conversion
 quality/latency belongs in
-[superdocuments-bench](https://github.com/Ptyktos/superdocuments-bench). The
+[superdocuments-bench](https://github.com/webfold-ai/superdocuments-bench). The
 local competitive directory at benchmarks/competitive/ is a historical-only
 compatibility subset, not the active benchmark suite. Pre-merge receipts and
 metrics remain tied to their original source pins.
