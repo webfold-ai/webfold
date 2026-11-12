@@ -1138,4 +1138,66 @@ def bigint.divrem_mag
         let v4 ← bigint.trim s10
         ok (v3, v4)
 
+/-- [webfold_bigint::bigint::norm_parts]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 525:0-529:1 -/
+def bigint.norm_parts
+  (neg : Bool) (mag : Slice Std.U32) :
+  Result (Bool × (alloc.vec.Vec Std.U32))
+  := do
+  let m ← bigint.trim mag
+  if neg
+  then let i := alloc.vec.Vec.len m
+       ok (i != 0#usize, m)
+  else ok (false, m)
+
+/-- [webfold_bigint::bigint::add_signed_parts]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 532:0-540:1 -/
+def bigint.add_signed_parts
+  (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
+  Result (Bool × (alloc.vec.Vec Std.U32))
+  := do
+  if an = bn
+  then
+    let v ← bigint.add_mag am bm
+    let s := alloc.vec.Vec.deref v
+    bigint.norm_parts an s
+  else
+    let o ← bigint.cmp_mag am bm
+    match o with
+    | Ordering.lt =>
+      let v ← bigint.sub_mag bm am
+      let s := alloc.vec.Vec.deref v
+      bigint.norm_parts bn s
+    | Ordering.eq =>
+      let v ← bigint.sub_mag am bm
+      let s := alloc.vec.Vec.deref v
+      bigint.norm_parts an s
+    | Ordering.gt =>
+      let v ← bigint.sub_mag am bm
+      let s := alloc.vec.Vec.deref v
+      bigint.norm_parts an s
+
+/-- [webfold_bigint::bigint::mul_signed_parts]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 543:0-545:1 -/
+def bigint.mul_signed_parts
+  (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
+  Result (Bool × (alloc.vec.Vec Std.U32))
+  := do
+  let v ← bigint.mul_mag am bm
+  let s := alloc.vec.Vec.deref v
+  bigint.norm_parts (an != bn) s
+
+/-- [webfold_bigint::bigint::divrem_signed_parts]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 549:0-559:1 -/
+def bigint.divrem_signed_parts
+  (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
+  Result (Bool × (alloc.vec.Vec Std.U32) × Bool × (alloc.vec.Vec Std.U32))
+  := do
+  let (q, r) ← bigint.divrem_mag am bm
+  let s := alloc.vec.Vec.deref q
+  let (qn, qm) ← bigint.norm_parts (an != bn) s
+  let s1 := alloc.vec.Vec.deref r
+  let (rn, rm) ← bigint.norm_parts an s1
+  ok (qn, qm, rn, rm)
+
 end webfold_bigint

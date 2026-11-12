@@ -48,7 +48,7 @@ echo "== source digests =="
 sha256sum "$ROOT/src/cdp/pw/bigint.rs" "$ROOT/proof/extract_bigint/lib.rs" "$ROOT/proof/extract_bigint/Cargo.toml"
 
 # The extracted kernels (Charon --start-from roots). Order is irrelevant to the output.
-KERNELS="min_usize max_usize trimmed_len trim limb zeros concat limbs_range cmp_mag add_mag_raw add_mag sub_mag_raw
+KERNELS="norm_parts add_signed_parts mul_signed_parts divrem_signed_parts min_usize max_usize trimmed_len trim limb zeros concat limbs_range cmp_mag add_mag_raw add_mag sub_mag_raw
  sub_mag mul_row mul_school mul_small_add shift_limbs mul_mag shl_limbs shl_mag shr_limbs shr_mag
  divrem_small qhat_estimate mul_sub add_back divrem_loop divrem_mag"
 ROOTS=()
