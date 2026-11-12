@@ -141,6 +141,37 @@ pub(super) fn methods_of(g: &str) -> &'static [&'static str] {
         "RegExp" => &["exec", "test", "toString"],
         "Error" => &["toString"],
         "ArrayBuffer" => &["slice"],
+        "TypedArray" => &[
+            "at",
+            "copyWithin",
+            "entries",
+            "every",
+            "fill",
+            "filter",
+            "find",
+            "findIndex",
+            "findLast",
+            "findLastIndex",
+            "forEach",
+            "includes",
+            "indexOf",
+            "join",
+            "keys",
+            "lastIndexOf",
+            "map",
+            "reduce",
+            "reduceRight",
+            "reverse",
+            "set",
+            "slice",
+            "some",
+            "sort",
+            "subarray",
+            "toLocaleString",
+            "toReversed",
+            "toSorted",
+            "with",
+        ],
         "DataView" => &[
             "getBigInt64",
             "getBigUint64",
@@ -179,8 +210,8 @@ pub(super) fn ctor_length(g: &str) -> Option<f64> {
         "RegExp" | "Proxy" => 2.0,
         "Symbol" | "Map" | "Set" | "WeakMap" | "WeakSet" | "TypedArray" => 0.0,
         "Uint8Array" | "Int8Array" | "Uint8ClampedArray" | "Int16Array" | "Uint16Array"
-        | "Int32Array" | "Uint32Array" | "Float16Array" | "Float32Array" | "Float64Array" | "BigInt64Array"
-        | "BigUint64Array" => 3.0,
+        | "Int32Array" | "Uint32Array" | "Float16Array" | "Float32Array" | "Float64Array"
+        | "BigInt64Array" | "BigUint64Array" => 3.0,
         _ => return None,
     })
 }
@@ -214,7 +245,7 @@ pub(super) fn method_length(holder: &str, m: &str) -> f64 {
             "at" | "concat" | "every" | "fill" | "filter" | "find" | "findIndex" | "findLast"
             | "findLastIndex" | "flatMap" | "forEach" | "includes" | "indexOf" | "join"
             | "lastIndexOf" | "map" | "reduce" | "reduceRight" | "some" | "sort" | "toSorted"
-            | "unshift",
+            | "push" | "unshift",
         ) => 1.0,
         ("String", "replace" | "replaceAll" | "slice" | "split" | "substring" | "substr") => 2.0,
         (
@@ -228,5 +259,39 @@ pub(super) fn method_length(holder: &str, m: &str) -> f64 {
         ("Uint8Array" | "TypedArray", "set") => 1.0,
         ("Uint8Array" | "TypedArray", "subarray") => 2.0,
         _ => 0.0,
+    }
+}
+
+/// The own static names of a builtin constructor or namespace (`Array.from`, `Math.max`, ...).
+pub(super) fn statics_of(g: &str) -> &'static [&'static str] {
+    match g {
+        "Array" => &["from", "isArray", "of", "prototype"],
+        "Object" => &[
+            "assign",
+            "create",
+            "defineProperty",
+            "freeze",
+            "getPrototypeOf",
+            "keys",
+            "prototype",
+        ],
+        "Math" => &[
+            "abs", "ceil", "floor", "max", "min", "pow", "random", "round", "sqrt", "PI", "E",
+        ],
+        "JSON" => &["parse", "stringify"],
+        "Promise" => &[
+            "all",
+            "allSettled",
+            "any",
+            "race",
+            "reject",
+            "resolve",
+            "prototype",
+        ],
+        "Symbol" => &["for", "keyFor", "iterator", "prototype"],
+        "Uint8Array" | "Float64Array" | "Int8Array" | "Uint16Array" | "Int16Array"
+        | "Uint32Array" | "Int32Array" | "Float32Array" | "Uint8ClampedArray" | "BigInt64Array"
+        | "BigUint64Array" => &["from", "of", "prototype", "BYTES_PER_ELEMENT"],
+        _ => &[],
     }
 }

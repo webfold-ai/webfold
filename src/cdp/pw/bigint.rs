@@ -257,20 +257,36 @@ fn shift_limbs(z: &[u32], k: usize) -> Vec<u32> {
     concat(zeros(k), z)
 }
 
+fn min_usize(a: usize, b: usize) -> usize {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn max_usize(a: usize, b: usize) -> usize {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
 fn mul_mag(a_in: &[u32], b_in: &[u32]) -> Vec<u32> {
     let a = trim(a_in);
     let b = trim(b_in);
     if a.len() == 0 || b.len() == 0 {
         return Vec::new();
     }
-    let shorter = if a.len() < b.len() { a.len() } else { b.len() };
+    let shorter = min_usize(a.len(), b.len());
     if shorter < KARATSUBA_THRESHOLD {
         return mul_school(&a, &b);
     }
-    let longer = if a.len() > b.len() { a.len() } else { b.len() };
+    let longer = max_usize(a.len(), b.len());
     let m = longer / 2;
-    let ma = if m < a.len() { m } else { a.len() };
-    let mb = if m < b.len() { m } else { b.len() };
+    let ma = min_usize(m, a.len());
+    let mb = min_usize(m, b.len());
     let a0 = limbs_range(&a, 0, ma);
     let a1 = limbs_range(&a, ma, a.len());
     let b0 = limbs_range(&b, 0, mb);
@@ -498,6 +514,48 @@ fn digit_value(b: u8, radix: u32) -> Option<u32> {
         _ => return None,
     };
     (d < radix).then_some(d)
+}
+
+// ---------------------------------------------------------------------------
+// Sign-magnitude kernels: `(negative, magnitude)` pairs. The public operations below are these
+// plus the size checks, so `proof/bigint/` proves the code that runs.
+// ---------------------------------------------------------------------------
+
+/// Normal form of a sign-magnitude pair: trimmed magnitude, and zero is never negative.
+fn norm_parts(neg: bool, mag: &[u32]) -> (bool, Vec<u32>) {
+    let m = trim(mag);
+    let neg = neg && m.len() != 0;
+    (neg, m)
+}
+
+/// `(an, am) + (bn, bm)` as a normalised pair (no size bound).
+fn add_signed_parts(an: bool, am: &[u32], bn: bool, bm: &[u32]) -> (bool, Vec<u32>) {
+    if an == bn {
+        norm_parts(an, &add_mag(am, bm))
+    } else if let Ordering::Less = cmp_mag(am, bm) {
+        norm_parts(bn, &sub_mag(bm, am))
+    } else {
+        norm_parts(an, &sub_mag(am, bm))
+    }
+}
+
+/// `(an, am) * (bn, bm)` as a normalised pair (no size bound).
+fn mul_signed_parts(an: bool, am: &[u32], bn: bool, bm: &[u32]) -> (bool, Vec<u32>) {
+    norm_parts(an != bn, &mul_mag(am, bm))
+}
+
+/// Truncated division of `(an, am)` by `(bn, bm)` (`bm != 0`): `(q_neg, q_mag, r_neg, r_mag)`,
+/// the quotient rounded toward zero and the remainder taking the sign of the dividend.
+fn divrem_signed_parts(
+    an: bool,
+    am: &[u32],
+    bn: bool,
+    bm: &[u32],
+) -> (bool, Vec<u32>, bool, Vec<u32>) {
+    let (q, r) = divrem_mag(am, bm);
+    let (qn, qm) = norm_parts(an != bn, &q);
+    let (rn, rm) = norm_parts(an, &r);
+    (qn, qm, rn, rm)
 }
 
 // ---------------------------------------------------------------------------
@@ -831,14 +889,8 @@ impl BigInt {
     }
 
     fn add_signed(an: bool, am: &[u32], bn: bool, bm: &[u32]) -> Result<BigInt, BigIntError> {
-        let r = if an == bn {
-            BigInt::from_parts(an, add_mag(am, bm))
-        } else if cmp_mag(am, bm) == Ordering::Less {
-            BigInt::from_parts(bn, sub_mag(bm, am))
-        } else {
-            BigInt::from_parts(an, sub_mag(am, bm))
-        };
-        BigInt::bounded(r)
+        let (neg, mag) = add_signed_parts(an, am, bn, bm);
+        BigInt::bounded(BigInt { neg, mag })
     }
 
     /// `self + other`.
@@ -856,8 +908,8 @@ impl BigInt {
         if self.bit_length().saturating_add(other.bit_length()) > MAX_BITS + 1 {
             return Err(BigIntError::TooLarge);
         }
-        let mag = mul_mag(&self.mag, &other.mag);
-        BigInt::bounded(BigInt::from_parts(self.neg != other.neg, mag))
+        let (neg, mag) = mul_signed_parts(self.neg, &self.mag, other.neg, &other.mag);
+        BigInt::bounded(BigInt { neg, mag })
     }
 
     /// `self / other`, truncated toward zero.
@@ -865,8 +917,8 @@ impl BigInt {
         if other.is_zero() {
             return Err(BigIntError::DivisionByZero);
         }
-        let (q, _) = divrem_mag(&self.mag, &other.mag);
-        Ok(BigInt::from_parts(self.neg != other.neg, q))
+        let (neg, mag, _, _) = divrem_signed_parts(self.neg, &self.mag, other.neg, &other.mag);
+        Ok(BigInt { neg, mag })
     }
 
     /// `self % other`; the sign follows the dividend.
@@ -874,8 +926,8 @@ impl BigInt {
         if other.is_zero() {
             return Err(BigIntError::DivisionByZero);
         }
-        let (_, r) = divrem_mag(&self.mag, &other.mag);
-        Ok(BigInt::from_parts(self.neg, r))
+        let (_, _, neg, mag) = divrem_signed_parts(self.neg, &self.mag, other.neg, &other.mag);
+        Ok(BigInt { neg, mag })
     }
 
     /// `-self`.

@@ -27,6 +27,18 @@ theorem KARATSUBA_THRESHOLD_val : bigint.KARATSUBA_THRESHOLD.val = 32 := by
   · have h' : ¬ i.val < a.val.length := by scalar_tac
     simp [lm, h']
 
+@[step] theorem min_usize_spec (a b : Std.Usize) :
+    bigint.min_usize a b ⦃ r => r.val = min a.val b.val ⦄ := by
+  unfold bigint.min_usize
+  step*
+  all_goals (first | omega | scalar_tac)
+
+@[step] theorem max_usize_spec (a b : Std.Usize) :
+    bigint.max_usize a b ⦃ r => r.val = max a.val b.val ⦄ := by
+  unfold bigint.max_usize
+  step*
+  all_goals (first | omega | scalar_tac)
+
 /-! ### `trimmed_len` -/
 
 theorem trimmed_len_loop_spec (v : Slice Std.U32) (n : Std.Usize)
@@ -112,6 +124,15 @@ theorem trim_loop_spec (v : Slice Std.U32) (n : Std.Usize) (out : alloc.vec.Vec 
     rw [hr, lm_take _ _ _ (by omega)]
     exact n_post2 hpos
 
+/-- `trim` without the existential: same value, no longer, no trailing zero limb. -/
+theorem trim_spec' (v : Slice Std.U32) :
+    bigint.trim v ⦃ r => r.val.length ≤ v.length ∧ val r.val = val v.val ∧ Trimmed r.val ⦄ := by
+  have := trim_spec v
+  refine WP.spec_mono this ?_
+  rintro r ⟨k, hk, hr, hv, hT⟩
+  refine ⟨?_, hv, hT⟩
+  rw [hr]; simp
+
 /-! ### `zeros`, `concat`, `limbs_range` -/
 
 @[step] theorem zeros_spec (n : Std.Usize) :
@@ -177,11 +198,16 @@ theorem limbs_range_loop_spec (a : Slice Std.U32) (hi : Std.Usize) (out : alloc.
 /-- Wrapper: `limbs_range a lo hi` is `a[lo..hi]`. -/
 @[step] theorem limbs_range_spec (a : Slice Std.U32) (lo hi : Std.Usize)
     (hhi : hi.val ≤ a.length) (hlo : lo.val ≤ hi.val) :
-    bigint.limbs_range a lo hi ⦃ r => r.val = (a.val.take hi.val).drop lo.val ⦄ := by
+    bigint.limbs_range a lo hi ⦃ r =>
+      r.val = (a.val.take hi.val).drop lo.val ∧ r.val.length = hi.val - lo.val ⦄ := by
   unfold bigint.limbs_range
   have := limbs_range_loop_spec a hi (alloc.vec.Vec.new Std.U32) lo lo.val hhi hlo
     (by simp [alloc.vec.Vec.new]) le_rfl
-  simpa using this
+  refine WP.spec_mono this ?_
+  intro r hr
+  refine ⟨hr, ?_⟩
+  have hh : hi.val ≤ a.val.length := hhi
+  rw [hr]; simp; omega
 
 /-! ### `cmp_mag` -/
 

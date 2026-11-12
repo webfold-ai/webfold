@@ -4,6 +4,7 @@
 #   proof/bigint/regen.sh            re-extract, overwrite BigIntGen.lean, build, audit
 #   proof/bigint/regen.sh --check    fail if BigIntGen.lean is stale w.r.t. the Rust, then build+audit
 #   proof/bigint/regen.sh --extract-only   extract and check drift without running Lean
+#   proof/bigint/regen.sh --no-audit       re-extract, overwrite, build, skip the axiom audit
 #
 # Environment (defaults are the layout `proof/bigint/README.md` describes):
 #   AENEAS_HOME  unpacked Aeneas release (aeneas, charon, charon-driver, backends/lean)
@@ -15,7 +16,9 @@ set -euo pipefail
 HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="$(cd -- "$HERE/../.." && pwd)"
 MODE="${1:-write}"
-case "$MODE" in write|--check|--extract-only) ;; *) echo "usage: $0 [--check|--extract-only]" >&2; exit 2;; esac
+NO_AUDIT=0
+if [ "${2:-}" = "--no-audit" ] || [ "$MODE" = "--no-audit" ]; then NO_AUDIT=1; [ "$MODE" = "--no-audit" ] && MODE=write; fi
+case "$MODE" in write|--check|--extract-only) ;; *) echo "usage: $0 [--check|--extract-only|--no-audit]" >&2; exit 2;; esac
 
 AENEAS_HOME="${AENEAS_HOME:-/home/user/proof-tools/aeneas-release}"
 LEAN_HOME="${LEAN_HOME:-/home/user/proof-tools/lean-4.31.0}"
@@ -45,7 +48,7 @@ echo "== source digests =="
 sha256sum "$ROOT/src/cdp/pw/bigint.rs" "$ROOT/proof/extract_bigint/lib.rs" "$ROOT/proof/extract_bigint/Cargo.toml"
 
 # The extracted kernels (Charon --start-from roots). Order is irrelevant to the output.
-KERNELS="trimmed_len trim limb zeros concat limbs_range cmp_mag add_mag_raw add_mag sub_mag_raw
+KERNELS="norm_parts add_signed_parts mul_signed_parts divrem_signed_parts min_usize max_usize trimmed_len trim limb zeros concat limbs_range cmp_mag add_mag_raw add_mag sub_mag_raw
  sub_mag mul_row mul_school mul_small_add shift_limbs mul_mag shl_limbs shl_mag shr_limbs shr_mag
  divrem_small qhat_estimate mul_sub add_back divrem_loop divrem_mag"
 ROOTS=()
@@ -76,5 +79,9 @@ cd "$HERE"
 ln -sfn "$AENEAS_HOME/backends/lean" aeneas-backend
 [ -e .lake ] || ln -s "$BIGINT_LAKE_DIR" .lake
 lake build
+echo "== unproved obligations (BigIntObligations.lean: must elaborate, every theorem ends in sorry) =="
+lake env lean BigIntObligations.lean 2>&1 | tee "$TMP/obl.out" | grep -E "error" && fail "BigIntObligations.lean does not elaborate"
+echo "unproved obligations still open: $(grep -c 'declaration uses' "$TMP/obl.out")"
+if [ "$NO_AUDIT" = 1 ]; then exit 0; fi
 echo "== axiom audit =="
 python3 "$HERE/audit.py"

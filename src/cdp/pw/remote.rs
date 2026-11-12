@@ -265,14 +265,16 @@ impl Interp<'_> {
 
 /// Deliver queued `postMessage` calls to their windows. `env_for` builds the environment of a target page.
 pub(in crate::cdp) fn deliver_messages(engine: &mut crate::engine::Engine, env_for: &dyn Fn(&crate::engine::Engine, u64) -> Option<Env>) -> bool {
-    let queued = engine.take_messages();
-    let any = !queued.is_empty();
-    for (target, msg) in queued {
-        let Some(env) = env_for(engine, target) else { continue };
-        let mut it = Interp::new(engine, env);
-        if let Err(Ctl::Throw(e)) = it.deliver_message(msg) {
-            it.report_uncaught(&e);
+    super::stack::on_big_stack(|| {
+        let queued = engine.take_messages();
+        let any = !queued.is_empty();
+        for (target, msg) in queued {
+            let Some(env) = env_for(engine, target) else { continue };
+            let mut it = Interp::new(engine, env);
+            if let Err(Ctl::Throw(e)) = it.deliver_message(msg) {
+                it.report_uncaught(&e);
+            }
         }
-    }
-    any
+        any
+    })
 }

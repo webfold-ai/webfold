@@ -16,6 +16,22 @@ pub(super) struct Scope {
 
 pub(super) type ScopeRef = Rc<Scope>;
 
+impl Drop for Scope {
+    /// A scope does not free what it holds recursively (see `value.rs`, "freeing deep structures").
+    fn drop(&mut self) {
+        let mut queued = false;
+        for v in self.vars.get_mut().values_mut() {
+            queued |= doom_value(v);
+        }
+        if let Some(p) = self.parent.as_mut() {
+            queued |= doom_scope(p);
+        }
+        if queued {
+            drain_doomed();
+        }
+    }
+}
+
 pub(super) enum Ctl {
     Throw(V),
     Return(V),
@@ -23,6 +39,8 @@ pub(super) enum Ctl {
     Continue(Option<Rc<str>>),
     /// Syntax or a host feature the interpreter does not implement. Never a silent success.
     Unsupported(String),
+    /// The run was stopped by the host (the time budget, see `budget.rs`). Not a JavaScript exception: no `catch` sees it.
+    Abort(&'static str),
 }
 
 pub(super) type R<T = V> = Result<T, Ctl>;
@@ -59,6 +77,8 @@ pub(in crate::cdp) struct Env {
 }
 
 pub(super) struct Interp<'a> {
+    /// The running code is strict (the innermost function's or the script's `'use strict'`).
+    pub strict: bool,
     pub engine: &'a mut Engine,
     pub env: Env,
     pub global: ScopeRef,
@@ -89,10 +109,45 @@ pub(super) struct Interp<'a> {
     pending_labels: Vec<Rc<str>>,
     /// A CPU profile is running: the call stack is sampled as steps go by.
     pub profiling: bool,
+    /// The step count at which the clock is looked at next (`0`: every step, once the run is aborted).
+    next_check: u64,
+    /// The instant this run's budget runs out (`None`: no limit).
+    deadline: Option<std::time::Instant>,
+    /// The budget of one entry, in milliseconds (`0`: no limit).
+    budget_ms: u64,
+    /// The budget ran out: every further step fails at once.
+    aborted: bool,
+    /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
+    stack_floor: usize,
+    /// Levels of native recursion on page data in progress (see `MAX_NEST`).
+    nest: usize,
+    /// An exception a builtin could not return at once (the regex engine ran out of stack); thrown when it returns.
+    pub(super) deferred: Option<V>,
+    /// The arrays `toString` is inside of, so a cycle joins as an empty string instead of recursing for ever.
+    join_stack: Vec<*const Obj>,
 }
 
-const MAX_STEPS: u64 = 3_000_000;
-const MAX_CALL_DEPTH: usize = 120;
+/// The JavaScript call depth at which a call throws `RangeError: Maximum call stack size exceeded` (Chrome's is about
+/// 10,800 frames for a trivial function).
+///
+/// Measured native stack per JavaScript call level (`measure_stack_cost` in `tests/interp_limits.rs`, which lifts this
+/// limit and counts how deep a recursion gets before the stack guard stops it on the 512 MiB entry stack, `stack.rs`):
+///
+/// | shape of the recursion      | debug build  | optimised build |
+/// |-----------------------------|--------------|-----------------|
+/// | `function f(){f()}`         | ~23 KB/level | (see below)     |
+/// | arrow with an argument      | ~32 KB/level |                 |
+/// | method call `this.m()`      | ~26 KB/level |                 |
+/// | through `[1].map(cb)`       | ~43 KB/level |                 |
+/// | through `new C()`           | ~29 KB/level |                 |
+///
+/// The worst shape, 43 KB, times 10,000 levels is 430 MB of the 508 MB below the guard, so 10,000 levels fit with a
+/// margin of about 18% even for the fattest recursion measured in a debug build. A recursion through still fatter
+/// frames is stopped earlier by the guard (`tick`), as a `RangeError` like this limit. The stack is virtual: only the
+/// levels a script really reaches are committed.
+const MAX_CALL_DEPTH: usize = 10_000;
+/// How deep native recursion on page data may go (`toString` of nested arrays, a `JSON` reviver, `flat`).
+pub(super) const MAX_NEST: usize = 5000;
 
 impl Scope {
     pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
@@ -166,7 +221,12 @@ impl<'a> Interp<'a> {
         let global = world.global.clone();
         let profiling = world.profile.is_some();
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
+        super::stack::ensure_guard();
+        let budget_ms = engine.js_budget_ms();
+        let deadline = super::budget::deadline_after(budget_ms);
+        super::budget::set_thread_deadline(deadline);
         Interp {
+            strict: false,
             engine,
             env,
             global,
@@ -185,7 +245,48 @@ impl<'a> Interp<'a> {
             yield_stack: Vec::new(),
             pending_labels: Vec::new(),
             profiling,
+            next_check: super::budget::CHECK_EVERY,
+            deadline,
+            budget_ms,
+            aborted: false,
+            stack_floor: super::stack::floor(),
+            nest: 0,
+            deferred: None,
+            join_stack: Vec::new(),
         }
+    }
+
+    /// Enter one level of native recursion on page data; `RangeError` when it is too deep or the stack nearly used up.
+    pub(super) fn nest_enter(&mut self) -> R<()> {
+        self.nest += 1;
+        if self.nest > MAX_NEST || super::stack::low() {
+            self.nest -= 1;
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
+        }
+        Ok(())
+    }
+
+    pub(super) fn nest_leave(&mut self) {
+        self.nest -= 1;
+    }
+
+    /// Start a fresh budget: a new entry (the next script of a document, the next timer callback) after a run that may
+    /// have used the old one up.
+    pub(super) fn reset_budget(&mut self) {
+        self.deadline = super::budget::deadline_after(self.budget_ms);
+        super::budget::set_thread_deadline(self.deadline);
+        self.aborted = false;
+        self.next_check = self.steps + super::budget::CHECK_EVERY;
+    }
+
+    pub(super) fn aborted(&self) -> bool {
+        self.aborted
+    }
+
+    /// Stop the run: this step and every later one fails with `Ctl::Abort` until the budget is reset.
+    pub(super) fn trip_budget(&mut self) {
+        self.aborted = true;
+        self.next_check = 0;
     }
 
     pub(super) fn make_error(&self, name: &str, msg: &str) -> V {
@@ -222,15 +323,34 @@ impl<'a> Interp<'a> {
         throw(self, "TypeError", msg)
     }
 
+    /// One step of the evaluator: the step counter (kept for the CPU profiler) and, every `CHECK_EVERY` steps, the clock.
+    #[inline]
     fn tick(&mut self) -> R<()> {
         self.steps += 1;
         if self.profiling {
             self.profile_tick();
         }
-        if self.steps > MAX_STEPS {
-            return throw(self, "Error", "script exceeded the interpreter step budget");
+        if self.steps >= self.next_check {
+            return self.slow_tick();
+        }
+        // the native stack: a deep recursion ends in a RangeError, never in a crash
+        if super::stack::sp() < self.stack_floor {
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
         Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn slow_tick(&mut self) -> R<()> {
+        if !self.aborted {
+            self.next_check = self.steps + super::budget::CHECK_EVERY;
+            match self.deadline {
+                Some(d) if std::time::Instant::now() >= d => self.trip_budget(),
+                _ => return Ok(()),
+            }
+        }
+        Err(Ctl::Abort(super::budget::ABORT_MESSAGE))
     }
 
     // ─────────────────────────────── bindings ───────────────────────────────
@@ -238,9 +358,20 @@ impl<'a> Interp<'a> {
     pub(super) fn bind_pat(&mut self, pat: &Pat, v: V, scope: &ScopeRef, declare: bool) -> R<()> {
         match pat {
             Pat::Ident(n) => {
-                if declare || !scope.assign(n, v.clone()) {
-                    scope.declare(n, v);
+                if declare || scope.assign(n, v.clone()) {
+                    if declare {
+                        scope.declare(n, v);
+                    }
+                    return Ok(());
                 }
+                // an undeclared name: a sloppy write creates it; strict code refuses, and the read-only globals too
+                if self.strict {
+                    if matches!(n.as_ref(), "NaN" | "undefined" | "Infinity") {
+                        return self.type_error(&format!("Cannot assign to read only property '{n}' of object '#<Window>'"));
+                    }
+                    return throw(self, "ReferenceError", &format!("{n} is not defined"));
+                }
+                scope.declare(n, v);
                 Ok(())
             }
             Pat::Target(e) => self.assign_target(e, v, scope),
@@ -620,6 +751,10 @@ impl<'a> Interp<'a> {
         let V::Obj(o) = f else {
             return self.type_error("value is not a function");
         };
+        // `Function.prototype` is itself callable and returns undefined
+        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function"))) {
+            return Ok(V::Undef);
+        }
         enum Target {
             Closure(Rc<FuncDef>, ScopeRef, V),
             Bound(V, Rc<str>),
@@ -674,6 +809,7 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
+        let saved_strict = std::mem::replace(&mut self.strict, def.strict);
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();
         self.call_pos.push(self.cur_pos);
@@ -694,6 +830,7 @@ impl<'a> Interp<'a> {
         self.call_pos.truncate(pos_mark - 1);
         self.fn_stack.pop();
         self.depth -= 1;
+        self.strict = saved_strict;
         if self.dbg_active {
             self.dbg_return()?;
         }
@@ -719,6 +856,7 @@ impl<'a> Interp<'a> {
         let scope = Scope::new(Some(cscope.clone()));
         scope.is_fn.set(true);
         self.scope_stack.push(scope.clone());
+        let this = if def.arrow || def.strict { this } else { self.sloppy_this(this)? };
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
             let arguments = V::array(args.clone());
@@ -844,6 +982,10 @@ impl<'a> Interp<'a> {
                                 }
                             };
                             let v = self.eval(ve, scope)?;
+                            // a function written as the value takes the property's name (`{ m() {} }.m.name`)
+                            if matches!(ve, Expr::Func(d) if d.name.is_none()) {
+                                super::intrinsics::name_function(&v, &key);
+                            }
                             o.set_own(&key, v);
                         }
                         PropDef::Spread(se) => {
@@ -862,6 +1004,12 @@ impl<'a> Interp<'a> {
                             };
                             let g = get.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
                             let st = set.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
+                            if let Some(g) = &g {
+                                super::intrinsics::name_function(g, &format!("get {k}"));
+                            }
+                            if let Some(s) = &st {
+                                super::intrinsics::name_function(s, &format!("set {k}"));
+                            }
                             self.define_accessor(&o, &k, g, st, true);
                         }
                     }
@@ -1202,6 +1350,11 @@ impl<'a> Interp<'a> {
     }
 
     pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
+        // a Number/String/Boolean wrapper's valueOf and toString act on the primitive it holds
+        if matches!(name, "valueOf" | "toString") && super::intrinsics::boxed_prim(this).is_some() {
+            let prim = Self::unwrap_primitive(this);
+            return self.call_method(&prim, name, args);
+        }
         if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Proxy(..))) {
             let f = self.get_member(this, name)?;
             if f.is_function() {
@@ -1232,7 +1385,21 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        match self.builtin_method(this, name, &args)? {
+        // a method called on a prototype object is that prototype's own native (`Array.prototype.propertyIsEnumerable(...)`)
+        if matches!(this.host_kind(), Some(Host::Proto(_))) {
+            if let Some(holder) = self.native_holder(this, name) {
+                return self.call_proto_method(&holder, name, this.clone(), args);
+            }
+        }
+        let builtin = self.builtin_method(this, name, &args)?;
+        // a regex that ran out of time inside the builtin stops the run here, not at the next step
+        if self.aborted {
+            return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
+        }
+        if let Some(e) = self.deferred.take() {
+            return Err(Ctl::Throw(e));
+        }
+        match builtin {
             Some(v) => Ok(v),
             None => {
                 // a builtin the by-name dispatch does not cover: its intrinsic prototype runs it on `this`
@@ -1243,6 +1410,13 @@ impl<'a> Interp<'a> {
                 if this.host_kind().is_some() {
                     let f = self.get_member(this, name)?;
                     if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+                        return self.call(&f, this.clone(), args);
+                    }
+                }
+                // a property holding a function value that the by-name dispatch does not cover (`Function.prototype()`)
+                if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_)))) {
+                    let f = self.get_member(this, name)?;
+                    if f.is_function() {
                         return self.call(&f, this.clone(), args);
                     }
                 }
@@ -1285,6 +1459,9 @@ impl<'a> Interp<'a> {
             V::BigInt(b) => b.to_string(),
             V::Str(s) => s.to_string(),
             V::Obj(o) => {
+                if let Some(r) = self.user_to_primitive(v, "string")? {
+                    return self.to_str(&r);
+                }
                 enum K {
                     Arr(Vec<V>),
                     Err,
@@ -1298,7 +1475,7 @@ impl<'a> Interp<'a> {
                     Kind::Array(a) => K::Arr(a.clone()),
                     Kind::Error => K::Err,
                     Kind::Host(h) => K::Host(h.clone()),
-                    Kind::Func(c) => K::Func(c.def.source.clone()),
+                    Kind::Func(c) => K::Func(super::intrinsics::function_source(o, &c.def.source)),
                     Kind::Bound(_, n) => K::Native(format!("function {n}() {{ [native code] }}")),
                     Kind::BoundFn(..) => K::Native("function () { [native code] }".into()),
                     Kind::Symbol(_, d) => K::Sym(d.clone()),
@@ -1306,13 +1483,32 @@ impl<'a> Interp<'a> {
                 };
                 match k {
                     K::Arr(items) => {
+                        // an array that contains itself joins as nothing there; nesting is bounded
+                        let me = Rc::as_ptr(o);
+                        if self.join_stack.contains(&me) {
+                            return Ok(String::new());
+                        }
+                        self.nest_enter()?;
+                        self.join_stack.push(me);
                         let mut parts = Vec::new();
+                        let mut failed = None;
                         for i in &items {
-                            parts.push(if i.is_nullish() {
-                                String::new()
-                            } else {
-                                self.to_str(i)?
-                            });
+                            if i.is_nullish() {
+                                parts.push(String::new());
+                                continue;
+                            }
+                            match self.to_str(i) {
+                                Ok(s) => parts.push(s),
+                                Err(e) => {
+                                    failed = Some(e);
+                                    break;
+                                }
+                            }
+                        }
+                        self.join_stack.pop();
+                        self.nest_leave();
+                        if let Some(e) = failed {
+                            return Err(e);
                         }
                         parts.join(",")
                     }
@@ -1400,7 +1596,7 @@ impl<'a> Interp<'a> {
                     })
                 }
             }
-            "instanceof" => V::Bool(self.instance_of(a, b)),
+            "instanceof" => V::Bool(self.instanceof_op(a, b)?),
             "in" => {
                 let _key = self.to_str(a)?;
                 let key = self.to_prop_key(a)?;
@@ -1425,7 +1621,8 @@ impl<'a> Interp<'a> {
                             || self.find_prop(b, &key).is_some()
                             || b.array_items()
                                 .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
-                            || !matches!(self.get_member(b, &key)?, V::Undef)
+                            // host objects answer for their computed properties; the rest only for their own chain
+                            || (b.host_kind().is_some() && !matches!(self.get_member(b, &key)?, V::Undef))
                     }
                     _ => return self.type_error("Cannot use 'in' operator on a primitive"),
                 })
@@ -1504,6 +1701,7 @@ impl<'a> Interp<'a> {
 
 impl Drop for Interp<'_> {
     fn drop(&mut self) {
+        super::budget::set_thread_deadline(None);
         if let Some(world) = self.world.take() {
             self.engine
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));

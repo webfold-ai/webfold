@@ -749,8 +749,8 @@ impl Interp<'_> {
             }
             "Date" => self.construct_date(&args),
             n if super::webobjs::TYPED.contains(&n) => self.construct_typed(n, &args),
-            "ArrayBuffer" => self.construct_array_buffer(&args),
-            "DataView" => self.construct_dataview(&args),
+            "ArrayBuffer" => self.construct_array_buffer(&args), "DataView" => self.construct_dataview(&args),
+            "Number" | "String" | "Boolean" => self.construct_wrapper(name, &args),
             "EventTarget" => Ok(self.construct_event_target()),
             "DOMException" => self.construct_dom_exception(&args),
             "TextEncoder" | "TextDecoder" => self.construct_text_codec(name, &args),
@@ -762,8 +762,8 @@ impl Interp<'_> {
             "Function" => self.construct_function(&args),
             n if n.starts_with("Intl.") => self.construct_intl(&n[5..], &args),
             "Proxy" => Ok(V::Obj(Obj::new(Kind::Proxy(arg(&args, 0), arg(&args, 1))))),
-            "WeakMap" => Ok(V::Obj(Obj::new(Kind::Map(Vec::new())))),
-            "WeakSet" => Ok(V::Obj(Obj::new(Kind::Set(Vec::new())))),
+            "WeakMap" => Ok(super::intrinsics::weak(Kind::Map(Vec::new()))),
+            "WeakSet" => Ok(super::intrinsics::weak(Kind::Set(Vec::new()))),
             "WeakRef" => Ok(V::object(vec![("%weakref", arg(&args, 0))])),
             "CSSStyleSheet" => self.construct_stylesheet(&args),
             "DataTransfer" => Ok(self.construct_data_transfer()),
@@ -959,7 +959,7 @@ impl Interp<'_> {
                         return Ok(V::str(d));
                     }
                 }
-                if let Some(v) = super::intrinsics::bound_name_length(obj, key) { return Ok(v); }
+                if let Some(v) = self.bound_name_length(obj, key)? { return Ok(v); }
                 if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
                     let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
                     return Ok(match pos {
@@ -1003,7 +1003,7 @@ impl Interp<'_> {
                     Special::Size(n) => return Ok(V::Num(n as f64)),
                     Special::Host(h) => return self.host_get(&h, obj, key),
                     Special::FuncName => {
-                        if let Some(Found::Data(v)) = self.find_prop(obj, "name") {
+                        if let Some(v) = obj.own("name") {
                             return Ok(v);
                         }
                         let n = match &*o.kind.borrow() {
@@ -1095,7 +1095,7 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some(h) = host {
-            if matches!(h, Host::Proto(_)) { return self.set_prop(obj, key, v); }
+            if matches!(h, Host::Proto(_) | Host::Global(_)) { return self.set_prop(obj, key, v); }
             return self.host_set(&h, key, v);
         }
         let proxy = match &*o.kind.borrow() {
@@ -1461,7 +1461,7 @@ impl Interp<'_> {
         if matches!(name, "call" | "apply") {
             let rebind = match f {
                 V::Obj(o) => match &*o.kind.borrow() {
-                    Kind::Bound(recv, m) if recv.is_array() || matches!(recv, V::Str(_)) => Some(m.to_string()),
+                    Kind::Bound(recv, m) if (recv.is_array() && recv.host_kind().is_none()) || matches!(recv, V::Str(_)) => Some(m.to_string()),
                     _ => None,
                 },
                 _ => None,

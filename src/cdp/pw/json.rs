@@ -5,9 +5,16 @@ use super::host::arg;
 use super::value::*;
 use std::rc::Rc;
 
+/// How deeply `JSON.parse` and `JSON.stringify` follow nested arrays and objects. Past it they throw a `RangeError`
+/// (as Chrome's `JSON.stringify` does on very deep data), and so they do when the native stack is nearly used up.
+pub(super) const MAX_JSON_DEPTH: usize = 5000;
+
 struct P<'a> {
     c: &'a [char],
     i: usize,
+    depth: usize,
+    /// The input nests deeper than `MAX_JSON_DEPTH`: a `RangeError`, not a `SyntaxError`.
+    too_deep: bool,
 }
 
 impl P<'_> {
@@ -25,6 +32,17 @@ impl P<'_> {
     }
 
     fn value(&mut self) -> Result<V, String> {
+        self.depth += 1;
+        if self.depth > MAX_JSON_DEPTH || super::stack::low() {
+            self.too_deep = true;
+            return Err("Maximum call stack size exceeded".to_string());
+        }
+        let r = self.value_inner();
+        self.depth -= 1;
+        r
+    }
+
+    fn value_inner(&mut self) -> Result<V, String> {
         self.ws();
         let Some(&ch) = self.c.get(self.i) else { return Err(self.err()) };
         match ch {
@@ -192,9 +210,10 @@ struct Ctx {
 impl Interp<'_> {
     pub(super) fn json_parse(&mut self, text: &str, reviver: &V) -> R {
         let chars: Vec<char> = text.chars().collect();
-        let mut p = P { c: &chars, i: 0 };
+        let mut p = P { c: &chars, i: 0, depth: 0, too_deep: false };
         let v = match p.value() {
             Ok(v) => v,
+            Err(e) if p.too_deep => return throw(self, "RangeError", &e),
             Err(e) => return throw(self, "SyntaxError", &e),
         };
         p.ws();
@@ -211,6 +230,13 @@ impl Interp<'_> {
     }
 
     fn revive_json(&mut self, holder: &V, key: &str, reviver: &V) -> R {
+        self.nest_enter()?;
+        let r = self.revive_json_inner(holder, key, reviver);
+        self.nest_leave();
+        r
+    }
+
+    fn revive_json_inner(&mut self, holder: &V, key: &str, reviver: &V) -> R {
         let val = self.get_member(holder, key)?;
         if matches!(val, V::Obj(_)) {
             let keys: Vec<String> = if val.is_array() {
@@ -257,13 +283,15 @@ impl Interp<'_> {
 
     fn json_ser(&mut self, holder: &V, key: &str, mut value: V, ctx: &mut Ctx, indent: &str) -> R<Option<String>> {
         if matches!(value, V::Obj(_)) {
-            if value.own("%date").is_some() {
+            if value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none() {
                 // a Date serializes through its own toJSON (its ISO string), which is not a data property
                 if let Some(s) = self.date_method(&value, "toJSON", &[])? {
                     value = s;
                 }
             }
-            let to_json = if value.is_array() || value.own("%date").is_some() {
+            let is_symbol = matches!(&value, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)));
+            let date_builtin = value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none();
+            let to_json = if value.is_array() || date_builtin || is_symbol {
                 V::Undef
             } else {
                 match self.find_data(&value, "toJSON") {
@@ -299,7 +327,7 @@ impl Interp<'_> {
                 if ctx.stack.contains(&ptr) {
                     return throw(self, "TypeError", "Converting circular structure to JSON").map(|_: V| None);
                 }
-                if ctx.stack.len() > 200 {
+                if ctx.stack.len() > MAX_JSON_DEPTH || super::stack::low() {
                     return throw(self, "RangeError", "Maximum call stack size exceeded").map(|_: V| None);
                 }
                 ctx.stack.push(ptr);

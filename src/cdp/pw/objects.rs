@@ -126,7 +126,10 @@ impl Interp<'_> {
         let own_data = o.props.borrow().iter().any(|(k, _)| &**k == key);
         let flags = o.flags.get();
         if own_data {
-            if flags & FROZEN != 0 {
+            if flags & FROZEN != 0 || o.readonly.borrow().iter().any(|k| &**k == key) {
+                if self.strict {
+                    return self.type_error(&format!("Cannot assign to read only property '{key}' of object"));
+                }
                 return Ok(());
             }
             obj.set_own(key, v);
@@ -135,10 +138,15 @@ impl Interp<'_> {
         if let Some(Found::Accessor { set, .. }) = self.find_prop(obj, key) {
             if let Some(s) = set {
                 self.call(&s, obj.clone(), vec![v])?;
+            } else if self.strict {
+                return self.type_error(&format!("Cannot set property {key} of #<Object> which has only a getter"));
             }
             return Ok(());
         }
         if flags & (FROZEN | SEALED | NO_EXT) != 0 {
+            if self.strict {
+                return self.type_error(&format!("Cannot add property {key}, object is not extensible"));
+            }
             return Ok(());
         }
         obj.set_own(key, v);
@@ -218,6 +226,10 @@ impl Interp<'_> {
         if let Some(p) = v.own("%bigint") {
             return Ok(p);
         }
+        // the page's Symbol.toPrimitive, valueOf and toString on a builtin prototype
+        if let Some(r) = self.user_to_primitive(v, hint)? {
+            return Ok(r);
+        }
         enum Tag {
             Host,
             Symbol,
@@ -270,6 +282,9 @@ impl Interp<'_> {
                 let items = super::typed_array::typed_view(v).map(|t| t.items()).unwrap_or_default();
                 return Ok(V::str(&self.to_str(&V::array(items))?));
             }
+            ("toString", _) if self.chain_proto(v).is_none() && matches!(tag, Tag::Plain) => {
+                return self.type_error("Cannot convert object to primitive value")
+            }
             ("toString", _) => return Ok(V::str(&self.object_tag(v))),
                 _ => {}
             }
@@ -282,6 +297,7 @@ impl Interp<'_> {
         let Some(Host::Proto(kind)) = proto.host_kind() else {
             return self.type_error("value is not a function");
         };
+        let receiver = if matches!(kind, "Number" | "String" | "Boolean") { Self::unwrap_primitive(&receiver) } else { receiver };
         if let Some(v) = self.proto_native(kind, name, &receiver, &args)? {
             return Ok(v);
         }
@@ -293,7 +309,7 @@ impl Interp<'_> {
             return Ok(V::Bool(self.has_own(&receiver, &k)));
         }
         // array methods work on any array-like receiver
-        let receiver = if kind == "Array" && !receiver.is_array() && matches!(receiver, V::Obj(_)) {
+        let receiver = if kind == "Array" && !receiver.is_array() && matches!(receiver, V::Obj(_) | V::Str(_)) {
             let len = match self.get_member(&receiver, "length")? {
                 V::Num(n) if n.is_finite() && n >= 0.0 => self.array_len(n)?,
                 _ => 0,
@@ -595,7 +611,12 @@ impl Interp<'_> {
                 *fo.proto.borrow_mut() = Some(p.clone());
             }
         }
+        // Function.prototype.toString of a class is the class's own source text
+        if let V::Obj(fo) = &f {
+            fo.props.borrow_mut().push((Rc::from("%src"), V::str(&def.source)));
+        }
         if let Some(n) = &def.name {
+            super::intrinsics::name_function(&f, n);
             class_scope.declare(n, f.clone());
         }
         for m in &def.members {
@@ -610,14 +631,17 @@ impl Interp<'_> {
             match &m.kind {
                 MemberKind::Method(d) => {
                     let mf = self.make_method(d.clone(), &class_scope, &target);
+                    super::intrinsics::name_function(&mf, &key);
                     self.define_data(&target, &key, mf, false);
                 }
                 MemberKind::Getter(d) => {
                     let g = self.make_method(d.clone(), &class_scope, &target);
+                    super::intrinsics::name_function(&g, &format!("get {key}"));
                     self.define_accessor(&target, &key, Some(g), None, false);
                 }
                 MemberKind::Setter(d) => {
                     let s = self.make_method(d.clone(), &class_scope, &target);
+                    super::intrinsics::name_function(&s, &format!("set {key}"));
                     self.define_accessor(&target, &key, None, Some(s), false);
                 }
                 MemberKind::Field(init) => {
@@ -690,13 +714,13 @@ impl Interp<'_> {
                 return Ok(false);
             }
         }
-        let mut cur = self.proto_of(a);
+        let mut cur = self.chain_proto(a);
         for _ in 0..MAX_CHAIN {
             let Some(c) = cur else { return Ok(false) };
             if strict_eq(&c, &proto) {
                 return Ok(true);
             }
-            cur = self.proto_of(&c);
+            cur = self.chain_proto(&c);
         }
         Ok(false)
     }
@@ -718,6 +742,20 @@ impl Interp<'_> {
 
     pub(super) fn property_descriptor(&mut self, obj: &V, key: &str) -> R {
         let V::Obj(o) = obj else { return Ok(V::Undef) };
+        // typed-array constructors and prototypes: BYTES_PER_ELEMENT is fixed; the Array and String prototypes' length
+        if key == "BYTES_PER_ELEMENT" && matches!(obj.host_kind(), Some(Host::Global(g) | Host::Proto(g)) if super::intrinsics::TYPED_NAMES.contains(&g)) {
+            let v = self.get_member(obj, key)?;
+            return Ok(V::object(vec![("value", v), ("writable", V::Bool(false)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(false))]));
+        }
+        if key == "length" && matches!(obj.host_kind(), Some(Host::Proto("Array" | "String"))) {
+            let v = self.get_member(obj, key)?;
+            return Ok(V::object(vec![("value", v), ("writable", V::Bool(true)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(false))]));
+        }
+        // a function's own `name` and `length`: not writable or enumerable, configurable
+        if matches!(key, "name" | "length") && obj.is_function() && !o.props.borrow().iter().any(|(k, _)| &**k == key) {
+            let v = self.get_member(obj, key)?;
+            return Ok(V::object(vec![("value", v), ("writable", V::Bool(false)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(true))]));
+        }
         if let Some(view) = super::typed_array::typed_view(obj) {
             return Ok(match super::typed_array::canonical_index(key) {
                 Some(Some(i)) => match view.get(i) {
@@ -730,11 +768,12 @@ impl Interp<'_> {
         let enumerable = !o.nonenum.borrow().iter().any(|k| &**k == key);
         let frozen = o.flags.get() & FROZEN != 0;
         if let Some(v) = o.props.borrow().iter().find(|(k, _)| &**k == key).map(|(_, v)| v.clone()) {
+            let readonly = o.readonly.borrow().iter().any(|k| &**k == key);
             return Ok(V::object(vec![
                 ("value", v),
-                ("writable", V::Bool(!frozen)),
+                ("writable", V::Bool(!frozen && !readonly)),
                 ("enumerable", V::Bool(enumerable)),
-                ("configurable", V::Bool(o.flags.get() & (FROZEN | SEALED) == 0)),
+                ("configurable", V::Bool(o.flags.get() & (FROZEN | SEALED) == 0 && !o.nonconfig.borrow().iter().any(|k| &**k == key))),
             ]));
         }
         let acc = o
@@ -814,6 +853,29 @@ impl Interp<'_> {
                 enumerable
             };
             self.define_data(obj, key, v, enumerable);
+            if let V::Obj(o) = obj {
+                let readonly = o.readonly.borrow().iter().any(|k| &**k == key);
+                let writable = match desc.own("writable") {
+                    Some(w) => w.truthy(),
+                    None => existed && !readonly,
+                };
+                let nonconfig = o.nonconfig.borrow().iter().any(|k| &**k == key);
+                let configurable = match desc.own("configurable") {
+                    Some(c) => c.truthy(),
+                    None => existed && !nonconfig,
+                };
+                let mut nc = o.nonconfig.borrow_mut();
+                nc.retain(|k| &**k != key);
+                if !configurable {
+                    nc.push(Rc::from(key));
+                }
+                drop(nc);
+                let mut ro = o.readonly.borrow_mut();
+                ro.retain(|k| &**k != key);
+                if !writable {
+                    ro.push(Rc::from(key));
+                }
+            }
         } else if existed {
             // only attributes change
             if let (V::Obj(o), Some(en)) = (obj, desc.own("enumerable")) {
@@ -833,6 +895,7 @@ impl Interp<'_> {
         match obj {
             V::Obj(o) => {
                 o.props.borrow().iter().any(|(k, _)| &**k == key)
+                    || (matches!(key, "name" | "length") && matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function"))))
                     || o.accessors.borrow().iter().any(|a| &*a.key == key)
                     || match &*o.kind.borrow() {
                         Kind::Array(a) => key == "length" || key.parse::<usize>().is_ok_and(|i| i < a.len()),
@@ -979,6 +1042,13 @@ impl Interp<'_> {
         }
         if let V::Obj(o) = obj {
             let hk = if let Kind::Host(h) = &*o.kind.borrow() { Some(h.clone()) } else { None };
+            if all {
+                match &hk {
+                    Some(Host::Global(g)) => keys.extend(super::protos::statics_of(g).iter().map(|s| s.to_string())),
+                    Some(Host::Proto(_)) => keys.extend(o.accessors.borrow().iter().map(|a| a.key.to_string())),
+                    _ => {}
+                }
+            }
             match hk {
                 Some(Host::Dataset(i)) => {
                     let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attrs().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
@@ -1042,7 +1112,15 @@ impl Interp<'_> {
                 if let Some(Found::Data(V::Str(t))) = self.find_prop(v, SYM_TO_STRING_TAG) {
                     return format!("[object {t}]");
                 }
+                let wtag = super::intrinsics::wrapped(o).map(|p| match p {
+                    V::Num(_) => "Number",
+                    V::Str(_) => "String",
+                    _ => "Boolean",
+                });
                 let tag = match &*o.kind.borrow() {
+                    _ if wtag.is_some() => wtag.unwrap_or("Object"),
+                    Kind::Host(Host::Proto(g @ ("Array" | "Function" | "Number" | "String" | "Boolean"))) => g,
+                    Kind::Host(Host::Global(g @ ("Math" | "JSON"))) => g,
                     Kind::Array(_) => "Array",
                     Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
                     Kind::Error => "Error",

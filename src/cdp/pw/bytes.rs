@@ -21,6 +21,17 @@ thread_local! {
     static LIVE: Cell<usize> = const { Cell::new(0) };
 }
 
+/// This thread's live total. An entry that runs on a helper thread (`stack::on_big_stack`) starts from its caller's
+/// total and hands its own back when it ends, so the count follows the script across the hop.
+pub(super) fn live_now() -> usize {
+    LIVE.with(Cell::get)
+}
+
+/// Set this thread's live total (see [`live_now`]).
+pub(super) fn set_live_now(n: usize) {
+    LIVE.with(|c| c.set(n));
+}
+
 /// The bytes of one `ArrayBuffer`. `detached` is set by `transfer()` and by a structured-clone transfer; a detached
 /// buffer has no bytes and its views have length 0.
 pub(super) struct ByteStore {
@@ -61,7 +72,7 @@ impl ByteStore {
     /// Detach: give up the bytes (for a transfer). The live total drops by their length.
     pub(super) fn take(&self) -> Vec<u8> {
         let bytes = std::mem::take(&mut *self.data.borrow_mut());
-        LIVE.with(|c| c.set(c.get() - bytes.len()));
+        LIVE.with(|c| c.set(c.get().saturating_sub(bytes.len())));
         self.detached.set(true);
         bytes
     }
@@ -76,7 +87,7 @@ impl ByteStore {
 impl Drop for ByteStore {
     fn drop(&mut self) {
         let n = self.data.get_mut().len();
-        LIVE.with(|c| c.set(c.get() - n));
+        LIVE.with(|c| c.set(c.get().saturating_sub(n)));
     }
 }
 

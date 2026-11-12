@@ -78,6 +78,26 @@ impl Interp<'_> {
         arr
     }
 
+    /// `JsRegex::exec` under the run's time budget: a pattern that runs past the deadline (a catastrophic backtrack) stops
+    /// the run, and every later step of it fails with `Ctl::Abort`.
+    pub(super) fn rx_exec(&mut self, re: &JsRegex, chars: &[char], start: usize, sticky: bool) -> Option<Caps> {
+        if self.aborted() {
+            return None;
+        }
+        let found = re.exec(chars, start, sticky);
+        if super::budget::take_regex_stack() {
+            super::budget::take_regex_timeout();
+            let e = self.make_error("RangeError", "Maximum call stack size exceeded");
+            self.deferred = Some(e);
+            return None;
+        }
+        if super::budget::take_regex_timeout() {
+            self.trip_budget();
+            return None;
+        }
+        found
+    }
+
     fn last_index(&mut self, rx: &V) -> usize {
         match rx.own("lastIndex") {
             Some(V::Num(n)) if n.is_finite() && n > 0.0 => n as usize,
@@ -95,7 +115,7 @@ impl Interp<'_> {
             rx.set_own("lastIndex", V::Num(0.0));
             return Ok(V::Null);
         }
-        match re.exec(&chars, start, sticky) {
+        match self.rx_exec(&re, &chars, start, sticky) {
             Some(caps) => {
                 if global || sticky {
                     let end = caps[0].map_or(0, |(_, e)| e);
@@ -136,7 +156,7 @@ impl Interp<'_> {
         let mut out = Vec::new();
         let mut at = 0;
         while at <= chars.len() {
-            let Some(caps) = re.exec(chars, at, sticky) else { break };
+            let Some(caps) = self.rx_exec(re, chars, at, sticky) else { break };
             let (s, e) = caps[0].unwrap_or((at, at));
             at = if e == s { e + 1 } else { e };
             out.push(caps);
@@ -313,8 +333,8 @@ impl Interp<'_> {
         let Some((re, flags)) = Self::regex_of(&rx) else { return Ok(None) };
         let chars: Vec<char> = s.chars().collect();
         Ok(Some(match name {
-            "search" => re
-                .exec(&chars, 0, false)
+            "search" => self
+                .rx_exec(&re, &chars, 0, false)
                 .map_or(V::Num(-1.0), |c| V::Num(c[0].map_or(0, |(a, _)| a) as f64)),
             "match" if flags.contains('g') => {
                 let ms = self.all_matches(&re, &chars, true, flags.contains('y'));
@@ -325,7 +345,7 @@ impl Interp<'_> {
                     V::array(ms.iter().map(|c| c[0].map_or(V::Undef, |(a, b)| V::str(&slice(&chars, a, b)))).collect())
                 }
             }
-            "match" => match re.exec(&chars, 0, flags.contains('y')) {
+            "match" => match self.rx_exec(&re, &chars, 0, flags.contains('y')) {
                 Some(c) => self.caps_value(&re, &chars, s, &c),
                 None => V::Null,
             },
@@ -349,7 +369,7 @@ impl Interp<'_> {
             return Ok(V::array(out));
         }
         if chars.is_empty() {
-            if re.exec(&chars, 0, true).is_none() {
+            if self.rx_exec(&re, &chars, 0, true).is_none() {
                 out.push(V::Str(s.clone()));
             }
             return Ok(V::array(out));
@@ -357,7 +377,7 @@ impl Interp<'_> {
         let mut p = 0;
         let mut q = 0;
         while q < chars.len() {
-            match re.exec(&chars, q, true) {
+            match self.rx_exec(&re, &chars, q, true) {
                 None => q += 1,
                 Some(caps) => {
                     let e = caps[0].map_or(q, |(_, e)| e).min(chars.len());
