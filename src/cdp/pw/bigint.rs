@@ -290,7 +290,8 @@ fn shl_limbs(x: &[u32], s: u32) -> Vec<u32> {
     let mut i = 0usize;
     while i < x.len() {
         let t = (x[i] as u64) << s;
-        out.push(t as u32 | carry);
+        // The low `s` bits of `t as u32` are zero and `carry < 2^s`, so `+` equals `|` and cannot overflow.
+        out.push(t as u32 + carry);
         carry = (t >> 32) as u32;
         i += 1;
     }
@@ -310,7 +311,8 @@ fn shr_limbs(x: &[u32], start: usize, s: u32) -> Vec<u32> {
     let mut i = start;
     while i < x.len() {
         let hi = limb(x, i + 1) as u64;
-        out.push((((x[i] as u64) >> s) | (hi << (32 - s))) as u32);
+        // The two terms occupy disjoint bit ranges, so `+` equals `|`.
+        out.push((((x[i] as u64) >> s) + (hi << (32 - s))) as u32);
         i += 1;
     }
     out
@@ -333,7 +335,7 @@ fn divrem_small(a: &[u32], d: u32) -> (Vec<u32>, u32) {
     let mut i = a.len();
     while i > 0 {
         i -= 1;
-        let cur = (rem << 32) | a[i] as u64;
+        let cur = rem * BASE + a[i] as u64;
         q[i] = (cur / dd) as u32;
         rem = cur % dd;
     }
@@ -343,10 +345,10 @@ fn divrem_small(a: &[u32], d: u32) -> (Vec<u32>, u32) {
 /// Estimates the quotient digit for `u[j..=j+n]` against the top two limbs `vn1`, `vn2` of the
 /// normalised divisor (Knuth D3), tightening it while the two-limb test refutes it.
 fn qhat_estimate(u: &[u32], vn1: u64, vn2: u64, j: usize, n: usize) -> u64 {
-    let num = ((u[j + n] as u64) << 32) | u[j + n - 1] as u64;
+    let num = (u[j + n] as u64) * BASE + u[j + n - 1] as u64;
     let mut qhat = num / vn1;
     let mut rhat = num % vn1;
-    while qhat >= BASE || qhat * vn2 > ((rhat << 32) | u[j + n - 2] as u64) {
+    while qhat >= BASE || qhat * vn2 > rhat * BASE + u[j + n - 2] as u64 {
         qhat -= 1;
         rhat += vn1;
         if rhat >= BASE {
@@ -365,7 +367,7 @@ fn mul_sub(mut u: Vec<u32>, v: &[u32], qhat: u64, j: usize, n: usize) -> (Vec<u3
     while i < n {
         let p = qhat * v[i] as u64 + carry;
         carry = p >> 32;
-        let t = u[i + j] as u64 + BASE - (p & 0xffff_ffff) - borrow;
+        let t = u[i + j] as u64 + BASE - p % BASE - borrow;
         u[i + j] = t as u32;
         borrow = if t >= BASE { 0 } else { 1 };
         i += 1;

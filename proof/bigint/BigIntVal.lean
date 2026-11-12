@@ -11,6 +11,8 @@ kernel theorems in `BigIntProofs.lean`.
 
 namespace webfold_bigint
 
+theorem u32_lt (x : Std.U32) : x.val < 2 ^ 32 := by have := x.hmax; scalar_tac
+
 /-- Value of a little-endian limb list. -/
 def val : List Std.U32 → Nat
   | [] => 0
@@ -230,5 +232,46 @@ theorem sub_step_b (P ak y c vo ap bp t : Nat) (ht : t + y + c = ak + 2 ^ 32)
       _ = P * (ak + 2 ^ 32) := by rw [ht]
       _ = P * ak + P * 2 ^ 32 := by ring
   rw [hm]; nlinarith
+
+theorem val_eq_zero_iff_aux (l : List Std.U32) (h : val l = 0) : ∀ i (hi : i < l.length), (l[i]).val = 0 := by
+  induction l with
+  | nil => intro i hi; simp at hi
+  | cons x xs ih =>
+    intro i hi
+    simp only [val_cons] at h
+    have hx : x.val = 0 := by omega
+    have hxs : val xs = 0 := by
+      have : 2 ^ 32 * val xs = 0 := by omega
+      simpa using this
+    cases i with
+    | zero => simpa using hx
+    | succ i => simpa using ih hxs i (by simpa using hi)
+
+/-- Above the value's bit width every limb is zero. -/
+theorem lm_zero_of_val_lt (l : List Std.U32) (k j : Nat) (h : val l < 2 ^ (32 * k)) (hj : k ≤ j) :
+    lm l j = 0 := by
+  by_cases hjl : j < l.length
+  · have hkl : k ≤ l.length := by omega
+    have hs := val_split l k hkl
+    have htk := val_take_of_lt l k h
+    have hz : val (l.drop k) = 0 := by
+      have hpos : 0 < 2 ^ (32 * k) := by positivity
+      rw [htk] at hs
+      have : 2 ^ (32 * k) * val (l.drop k) = 0 := by omega
+      simpa using this
+    have hjk : j - k < (l.drop k).length := by simp; omega
+    have := val_eq_zero_iff_aux _ hz (j - k) hjk
+    rw [lm_of_lt _ _ hjl]
+    simpa [List.getElem_drop, show k + (j - k) = j by omega] using this
+  · exact lm_of_ge _ _ (by omega)
+
+theorem lm_set_ne (l : List Std.U32) (p q : Nat) (x : Std.U32) (h : q ≠ p) :
+    lm (l.set p x) q = lm l q := by
+  by_cases hq : q < l.length
+  · have hq' : q < (l.set p x).length := by simpa using hq
+    rw [lm_of_lt _ _ hq', lm_of_lt _ _ hq]
+    simp [List.getElem_set_ne (Ne.symm h)]
+  · have hq' : ¬ q < (l.set p x).length := by simpa using hq
+    rw [lm_of_ge _ _ (by omega), lm_of_ge _ _ (by omega)]
 
 end webfold_bigint

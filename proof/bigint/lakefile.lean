@@ -13,4 +13,4 @@ require aeneas from "aeneas-backend"
 
 @[default_target]
 lean_lib BigIntProofs where
-  roots := #[`BigIntGen, `BigIntVal, `BigIntBasic, `BigIntAddSub]
+  roots := #[`BigIntGen, `BigIntVal, `BigIntBasic, `BigIntAddSub, `BigIntMul]
