@@ -245,6 +245,32 @@ impl Interp<'_> {
     }
 
     pub(super) fn array_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        // the methods that change the array in place work on it where it is: copying its elements first made `push`
+        // cost the length of the array, so filling an array with `push` was quadratic
+        if matches!(name, "push" | "pop" | "shift" | "unshift") {
+            if let V::Obj(o) = this {
+                if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                    return Ok(Some(match name {
+                        "push" => {
+                            a.extend(args.iter().cloned());
+                            V::Num(a.len() as f64)
+                        }
+                        "pop" => a.pop().unwrap_or(V::Undef),
+                        "shift" => {
+                            if a.is_empty() {
+                                V::Undef
+                            } else {
+                                a.remove(0)
+                            }
+                        }
+                        _ => {
+                            a.splice(0..0, args.iter().cloned());
+                            V::Num(a.len() as f64)
+                        }
+                    }));
+                }
+            }
+        }
         let items = this.array_items().unwrap_or_default();
         let a0 = arg(args, 0);
         let cb = |me: &mut Self, f: &V, i: usize, x: &V| -> R {

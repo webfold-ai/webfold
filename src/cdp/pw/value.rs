@@ -470,6 +470,36 @@ pub(super) fn to_number_str(s: &str) -> f64 {
 
 // ───────────────────────── syntax tree of the interpreted subset ─────────────────────────
 
+/// An identifier in the source, with the place its binding was found last time (see `Scope::lookup_id`).
+#[derive(Debug, Clone)]
+pub(super) struct Ident {
+    pub name: Rc<str>,
+    /// `hops << 16 | index` of the binding found by the last lookup (`u32::MAX`: none yet): how many scopes up, and
+    /// which slot of that scope's frame. Only a hint: it is checked against the name before it is used.
+    pub slot: std::cell::Cell<u32>,
+}
+
+impl Ident {
+    pub(super) const UNRESOLVED: u32 = u32::MAX;
+
+    pub(super) fn new(name: Rc<str>) -> Ident {
+        Ident { name, slot: std::cell::Cell::new(Self::UNRESOLVED) }
+    }
+}
+
+impl std::fmt::Display for Ident {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
+impl std::ops::Deref for Ident {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.name
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) enum Expr {
     Num(f64),
@@ -480,7 +510,7 @@ pub(super) enum Expr {
     Null,
     Undefined,
     This,
-    Ident(Rc<str>),
+    Ident(Ident),
     Template(Vec<Rc<str>>, Vec<Expr>),
     Regex(Rc<str>, Rc<str>),
     Array(Vec<ArrayItem>),
@@ -587,6 +617,10 @@ pub(super) struct FuncDef {
     /// The function's source text as a standalone expression (`function (…) {…}` or an arrow),
     /// so it can be parsed and called again after the call that created it has ended.
     pub source: Rc<str>,
+    /// The body mentions `arguments`: only then does a call build the `arguments` object.
+    pub uses_arguments: bool,
+    /// The names `var` declares in the body, collected on the first call (every call used to walk the whole body).
+    pub hoisted: std::cell::OnceCell<Vec<Rc<str>>>,
     /// Strict-mode code (`'use strict'`, a class body, or nested in either).
     pub strict: bool,
 }
@@ -599,7 +633,7 @@ pub(super) enum Body {
 
 #[derive(Debug, Clone)]
 pub(super) enum Pat {
-    Ident(Rc<str>),
+    Ident(Ident),
     Object(Vec<ObjPatProp>, Option<Rc<str>>),
     Array(Vec<Option<(Pat, Option<Expr>)>>, Option<Box<Pat>>),
     /// An assignment target that is not a binding (`a.b`, `a[b]`).

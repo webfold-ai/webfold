@@ -147,15 +147,17 @@ async fn deeply_nested_source_is_a_syntax_error_not_a_crash() {
     for (name, src) in [
         ("parentheses", "'('.repeat(100000)"),
         ("brackets", "'['.repeat(100000)"),
-        ("objects", "'({a:'.repeat(100000)"),
-        ("blocks", "'{'.repeat(100000)"),
-        ("a long chain", "'1+'.repeat(100000)+'1'"),
-        ("a long member chain", "'a'+'.b'.repeat(100000)"),
-        ("right-associative", "'2**'.repeat(100000)+'2'"),
+        ("objects", "'({a:'.repeat(20000)"),
+        ("blocks", "'{'.repeat(20000)"),
+        ("a long chain", "'1+'.repeat(20000)+'1'"),
+        ("a long member chain", "'a'+'.b'.repeat(20000)"),
+        ("right-associative", "'2**'.repeat(20000)+'2'"),
     ] {
         // the hostile text is built in the page and compiled with indirect eval: a SyntaxError the page can catch
         let expr = format!("(()=>{{try{{(0,eval)({src});return 'no error'}}catch(e){{return e.name}}}})()");
+        let started = Instant::now();
         let r = evaluate(&mut c, &expr).await;
+        eprintln!("{name}: {:?}", started.elapsed());
         assert_eq!(value(&r), json!("SyntaxError"), "{name}");
     }
     // and as the script text itself

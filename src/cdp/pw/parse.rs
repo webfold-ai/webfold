@@ -1,6 +1,7 @@
 //! Recursive-descent parser for the interpreted JavaScript subset.
 
 use super::lex::{tokenize, Tok, Token, SYNTAX_ERROR};
+use super::vars::intern;
 use super::value::*;
 use std::rc::Rc;
 
@@ -25,6 +26,8 @@ pub(super) struct Parser {
     src: Vec<char>,
     pos: usize,
     depth: usize,
+    /// For each opening bracket token, the token that closes it (see `arrow_ahead`).
+    closers: std::cell::OnceCell<Vec<usize>>,
     /// Parsing strict-mode code (a `'use strict'` body, or a class body, and what is nested in them).
     strict: bool,
 }
@@ -99,8 +102,15 @@ impl Parser {
             src: chars,
             pos: 0,
             depth: 0,
+            closers: std::cell::OnceCell::new(),
             strict: false,
         })
+    }
+
+    /// Does the code from token `first` to the cursor mention `arguments` (in a nested function too: a safe over-count)?
+    fn mentions_arguments(&self, first: usize) -> bool {
+        let end = self.pos.min(self.toks.len());
+        self.toks[first.min(end)..end].iter().any(|t| matches!(&t.tok, Tok::Ident(s) if s == "arguments"))
     }
 
     /// The source text from token `first` through the last consumed token.
@@ -183,7 +193,7 @@ impl Parser {
 
     fn ident(&mut self) -> P<Rc<str>> {
         match self.next() {
-            Tok::Ident(s) => Ok(s.into()),
+            Tok::Ident(s) => Ok(intern(&s)),
             other => Err(format!("expected identifier, found {other:?}")),
         }
     }
@@ -557,7 +567,7 @@ impl Parser {
                     let pat = if self.eat(":") {
                         self.pattern()?
                     } else if let Some(n) = shorthand {
-                        Pat::Ident(n.into())
+                        Pat::Ident(Ident::new(intern(&n)))
                     } else {
                         return Err("bad object pattern".into());
                     };
@@ -602,7 +612,7 @@ impl Parser {
             self.expect("]")?;
             return Ok(Pat::Array(elems, rest));
         }
-        Ok(Pat::Ident(self.ident()?))
+        Ok(Pat::Ident(Ident::new(self.ident()?)))
     }
 
     // ───────────────────────────── functions ─────────────────────────────
@@ -673,32 +683,36 @@ impl Parser {
             is_async,
             no_ctor: false,
             source,
+            uses_arguments: self.mentions_arguments(first),
+            hoisted: Default::default(),
             strict,
         }))
     }
 
     /// Is the `(` at the cursor the start of an arrow function's parameter list?
     fn arrow_ahead(&self) -> bool {
-        let mut depth = 0usize;
-        let mut i = self.pos;
-        while i < self.toks.len() {
-            match &self.toks[i].tok {
-                Tok::Punct("(" | "[" | "{") => depth += 1,
-                Tok::Punct(")" | "]" | "}") => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return matches!(
-                            self.toks.get(i + 1).map(|t| &t.tok),
-                            Some(Tok::Punct("=>"))
-                        );
+        // the closing bracket of every opening one, worked out once: scanning on to find it at each `(` made deeply
+        // nested parentheses quadratic
+        let closers = self.closers.get_or_init(|| {
+            let mut out = vec![usize::MAX; self.toks.len()];
+            let mut open = Vec::new();
+            for (i, t) in self.toks.iter().enumerate() {
+                match &t.tok {
+                    Tok::Punct("(" | "[" | "{") => open.push(i),
+                    Tok::Punct(")" | "]" | "}") => {
+                        if let Some(o) = open.pop() {
+                            out[o] = i;
+                        }
                     }
+                    _ => {}
                 }
-                Tok::Eof => return false,
-                _ => {}
             }
-            i += 1;
+            out
+        });
+        match closers.get(self.pos) {
+            Some(&c) if c != usize::MAX => matches!(self.toks.get(c + 1).map(|t| &t.tok), Some(Tok::Punct("=>"))),
+            _ => false,
         }
-        false
     }
 
     fn arrow_body(
@@ -728,6 +742,8 @@ impl Parser {
             is_async,
             no_ctor: true,
             source,
+            uses_arguments: false,
+            hoisted: Default::default(),
             strict,
         })))
     }
@@ -761,7 +777,7 @@ impl Parser {
                 Tok::Ident(k) if k != "function" && matches!(self.peek_at(2), Tok::Punct("=>")) => {
                     self.pos += 1;
                     let n = self.ident()?;
-                    return self.arrow_body(first, vec![(Pat::Ident(n), None)], None);
+                    return self.arrow_body(first, vec![(Pat::Ident(Ident::new(n)), None)], None);
                 }
                 Tok::Punct("(") => {
                     self.pos += 1;
@@ -777,7 +793,7 @@ impl Parser {
         if let Tok::Ident(n) = self.peek().clone() {
             if matches!(self.peek_at(1), Tok::Punct("=>")) {
                 self.pos += 1;
-                return self.arrow_body(first, vec![(Pat::Ident(n.into()), None)], None);
+                return self.arrow_body(first, vec![(Pat::Ident(Ident::new(intern(&n))), None)], None);
             }
         }
         if self.is("(") && self.arrow_ahead() {
@@ -1148,7 +1164,7 @@ impl Parser {
                         Err("`super` keyword unexpected here".into())
                     }
                 }
-                _ => Ok(Expr::Ident(id.into())),
+                _ => Ok(Expr::Ident(Ident::new(intern(&id)))),
             },
             other => Err(format!("unexpected token {other:?}")),
         }
@@ -1182,6 +1198,8 @@ impl Parser {
             is_async,
             no_ctor,
             source: format!("{prefix}{body_src}").into(),
+            uses_arguments: self.mentions_arguments(first),
+            hoisted: Default::default(),
             strict,
         }))
     }
@@ -1228,7 +1246,7 @@ impl Parser {
                     props.push(PropDef::KeyValue(key, Expr::Func(def)));
                 } else if let Some(n) = shorthand {
                     // `{ a = 1 }` (a destructuring default) is read by the pattern parser, not here
-                    props.push(PropDef::KeyValue(key, Expr::Ident(n.into())));
+                    props.push(PropDef::KeyValue(key, Expr::Ident(Ident::new(intern(&n)))));
                 } else {
                     return Err("bad object literal".into());
                 }
@@ -1355,7 +1373,7 @@ fn expr_to_pat(e: Expr) -> P<Pat> {
                         let (pat, default) = expr_to_elem(value)?;
                         out.push(ObjPatProp { key, pat, default });
                     }
-                    PropDef::Spread(Expr::Ident(n)) => rest = Some(n),
+                    PropDef::Spread(Expr::Ident(n)) => rest = Some(n.name),
                     _ => return Err("unsupported assignment target".into()),
                 }
             }
@@ -1370,5 +1388,32 @@ fn expr_to_elem(e: Expr) -> P<(Pat, Option<Expr>)> {
     match e {
         Expr::Assign { op: "=", target, value } => Ok((*target, Some(*value))),
         other => Ok((expr_to_pat(other)?, None)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hostile nesting stops with a `SyntaxError`, and quickly: no parse step is quadratic in the nesting.
+    #[test]
+    fn deeply_nested_source_stops_with_a_syntax_error() {
+        for (name, src) in [
+            ("parentheses", "(".repeat(100_000)),
+            ("brackets", "[".repeat(100_000)),
+            ("objects", "({a:".repeat(100_000)),
+            ("blocks", "{".repeat(100_000)),
+            ("a long chain", format!("{}1", "1+".repeat(100_000))),
+            ("a long member chain", format!("a{}", ".b".repeat(100_000))),
+            ("right-associative", format!("{}2", "2**".repeat(100_000))),
+        ] {
+            let started = std::time::Instant::now();
+            let as_expr = parse_expression(&src);
+            let as_program = parse_program(&src);
+            eprintln!("{name}: {:?}", started.elapsed());
+            assert!(as_expr.is_err(), "{name} parsed as an expression");
+            let e = as_program.err().unwrap_or_else(|| panic!("{name} parsed as a program"));
+            assert!(e.starts_with(SYNTAX_ERROR), "{name}: {e}");
+        }
     }
 }

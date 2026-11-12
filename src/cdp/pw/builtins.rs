@@ -1090,6 +1090,15 @@ impl Interp<'_> {
         let V::Obj(o) = obj else {
             return self.type_error(&format!("Cannot set properties of {}", obj.type_of()));
         };
+        // an own, writable data property of a plain object: the value is replaced where it is
+        if o.flags.get() & (FROZEN | SEALED | NO_EXT) == 0 && key != "__proto__" && matches!(&*o.kind.borrow(), Kind::Plain) {
+            if o.readonly.borrow().is_empty() {
+                if let Some(slot) = o.props.borrow_mut().iter_mut().find(|(k, _)| &**k == key) {
+                    slot.1 = v;
+                    return Ok(());
+                }
+            }
+        }
         let host = match &*o.kind.borrow() {
             Kind::Host(h) => Some(h.clone()),
             _ => None,
