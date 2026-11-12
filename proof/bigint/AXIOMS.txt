@@ -1,8 +1,8 @@
-audited constants: 1019
-constants depending on axioms []: 26
-constants depending on axioms [Quot.sound,propext]: 160
-constants depending on axioms [propext]: 258
-constants depending on axioms [Classical.choice,Quot.sound,propext]: 575
+audited constants: 1174
+constants depending on axioms []: 31
+constants depending on axioms [Quot.sound,propext]: 183
+constants depending on axioms [propext]: 293
+constants depending on axioms [Classical.choice,Quot.sound,propext]: 667
 webfold_bigint.add_mag_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.sub_mag_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.trimmed_len_spec: [Classical.choice, Quot.sound, propext]
@@ -11,6 +11,8 @@ webfold_bigint.cmp_mag_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.divrem_small_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.mul_mag_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.karatsuba_eq_schoolbook: [Classical.choice, Quot.sound, propext]
+webfold_bigint.mul_sub_spec: [Classical.choice, Quot.sound, propext]
+webfold_bigint.add_back_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.mul_school_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.mul_small_add_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.shift_limbs_spec: [Classical.choice, Quot.sound, propext]
@@ -21,3 +23,4 @@ webfold_bigint.shr_mag_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.norm_parts_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.add_signed_parts_spec: [Classical.choice, Quot.sound, propext]
 webfold_bigint.mul_signed_parts_spec: [Classical.choice, Quot.sound, propext]
+webfold_bigint.divrem_signed_parts_of_divrem_mag: [Classical.choice, Quot.sound, propext]

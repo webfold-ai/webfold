@@ -94,4 +94,44 @@ def sval (neg : Bool) (mag : List Std.U32) : Int :=
   rw [r_post]; simp only [deref_val]
   cases an <;> cases bn <;> simp [sval, v_post]
 
+theorem tdiv_nat (A B : Nat) : Int.tdiv (A : Int) (B : Int) = ((A / B : Nat) : Int) := rfl
+theorem tmod_nat (A B : Nat) : Int.tmod (A : Int) (B : Int) = ((A % B : Nat) : Int) := rfl
+
+/-- Signed truncated quotient and remainder from the magnitude quotient and remainder. -/
+theorem sval_tdiv_tmod (an bn : Bool) (A B Q R : Nat) (hB : 0 < B) (hA : A = Q * B + R)
+    (hR : R < B) :
+    (if (an != bn) = true then -(Q : Int) else (Q : Int)) =
+      Int.tdiv (if an = true then -(A : Int) else (A : Int)) (if bn = true then -(B : Int) else (B : Int)) ∧
+    (if an = true then -(R : Int) else (R : Int)) =
+      Int.tmod (if an = true then -(A : Int) else (A : Int)) (if bn = true then -(B : Int) else (B : Int)) := by
+  have hQ : Q = A / B := by
+    rw [hA, Nat.add_comm, Nat.add_mul_div_right _ _ hB, Nat.div_eq_of_lt hR]; simp
+  have hR' : R = A % B := by
+    rw [hA, Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hR]
+  subst hQ; subst hR'
+  cases an <;> cases bn <;>
+    simp [Int.neg_tdiv, Int.tdiv_neg, Int.neg_tmod, Int.tmod_neg, tdiv_nat, tmod_nat]
+
+/-- Truncated division on sign-magnitude pairs: `(Int.tdiv, Int.tmod)` of the denoted integers.
+CONDITIONAL: the magnitude division `divrem_mag` is a hypothesis (`hdm`), because Knuth algorithm D
+itself is not proved in this package (see `BIGINT-PROOF-STATUS.md`). -/
+-- HEADLINE webfold_bigint.divrem_signed_parts_of_divrem_mag
+theorem divrem_signed_parts_of_divrem_mag (an : Bool) (am : Slice Std.U32) (bn : Bool)
+    (bm : Slice Std.U32) (hb : 0 < val bm.val)
+    (hdm : bigint.divrem_mag am bm ⦃ r =>
+      val am.val = val r.1.val * val bm.val + val r.2.val ∧ val r.2.val < val bm.val ⦄) :
+    bigint.divrem_signed_parts an am bn bm ⦃ r =>
+      sval r.1 r.2.1.val = Int.tdiv (sval an am.val) (sval bn bm.val) ∧
+      sval r.2.2.1 r.2.2.2.val = Int.tmod (sval an am.val) (sval bn bm.val) ∧
+      Trimmed r.2.1.val ∧ Trimmed r.2.2.2.val ∧
+      (r.1 = true → r.2.1.val ≠ []) ∧ (r.2.2.1 = true → r.2.2.2.val ≠ []) ⦄ := by
+  unfold bigint.divrem_signed_parts
+  step with hdm
+  step*
+  simp only [deref_val] at qn_post rn_post
+  have h := sval_tdiv_tmod an bn (val am.val) (val bm.val) (val q.val) (val r.val) hb q_post q_post1
+  refine ⟨?_, ?_, qn_post1, rn_post1, qn_post2, rn_post2⟩
+  · rw [qn_post]; simpa [sval] using h.1
+  · rw [rn_post]; simpa [sval] using h.2
+
 end webfold_bigint
