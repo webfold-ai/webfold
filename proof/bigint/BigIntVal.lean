@@ -11,6 +11,10 @@ kernel theorems in `BigIntProofs.lean`.
 
 namespace webfold_bigint
 
+theorem U64_size_eq : U64.size = 2 ^ 64 := by scalar_tac
+theorem U64_max_eq : U64.max = 2 ^ 64 - 1 := by scalar_tac
+theorem U32_max_eq : U32.max = 2 ^ 32 - 1 := by scalar_tac
+
 theorem u32_lt (x : Std.U32) : x.val < 2 ^ 32 := by have := x.hmax; scalar_tac
 
 /-- Value of a little-endian limb list. -/
@@ -273,5 +277,94 @@ theorem lm_set_ne (l : List Std.U32) (p q : Nat) (x : Std.U32) (h : q ≠ p) :
     simp [List.getElem_set_ne (Ne.symm h)]
   · have hq' : ¬ q < (l.set p x).length := by simpa using hq
     rw [lm_of_ge _ _ (by omega), lm_of_ge _ _ (by omega)]
+
+theorem val_drop_succ (x : List Std.U32) (i : Nat) :
+    val (x.drop i) = lm x i + 2 ^ 32 * val (x.drop (i + 1)) := by
+  by_cases h : i < x.length
+  · rw [List.drop_eq_getElem_cons h, val_cons, lm_of_lt _ _ h]
+  · have h1 : x.drop i = [] := List.drop_of_length_le (by omega)
+    have h2 : x.drop (i + 1) = [] := List.drop_of_length_le (by omega)
+    rw [h1, h2, lm_of_ge _ _ (by omega)]; simp
+
+/-- Right-shift word identity: the shifted limb is `xi / 2^s + (x1 % 2^s) * 2^(32 - s)`. -/
+theorem shr_step (xi x1 W s : Nat) (hs : s < 32) :
+    (xi + 2 ^ 32 * (x1 + 2 ^ 32 * W)) / 2 ^ s =
+      (xi / 2 ^ s + (x1 % 2 ^ s) * 2 ^ (32 - s)) + 2 ^ 32 * ((x1 + 2 ^ 32 * W) / 2 ^ s) := by
+  have hB : 2 ^ 32 = 2 ^ s * 2 ^ (32 - s) := by rw [← pow_add]; congr 1; omega
+  generalize hd : 2 ^ s = d at *
+  generalize he : 2 ^ (32 - s) = e at *
+  have hdpos : 0 < d := by rw [← hd]; positivity
+  rw [hB]
+  have h1 : ∀ a W' : Nat, (a + d * e * W') / d = a / d + e * W' := by
+    intro a W'
+    rw [show d * e * W' = d * (e * W') by ring, Nat.add_mul_div_left _ _ hdpos]
+  rw [h1, h1]
+  have hx1 : x1 = d * (x1 / d) + x1 % d := (Nat.div_add_mod x1 d).symm
+  have hmul : e * (x1 + d * e * W) = d * e * (x1 / d) + e * (x1 % d) + d * e * (e * W) := by
+    conv_lhs => rw [hx1]
+    ring
+  rw [hmul]
+  ring
+
+theorem shl_t_val (xv s : Nat) (hs : s < 32) (hx : xv < 2 ^ 32) :
+    (xv <<< s) % 2 ^ 64 = xv * 2 ^ s := by
+  rw [Nat.shiftLeft_eq]
+  apply Nat.mod_eq_of_lt
+  calc xv * 2 ^ s < 2 ^ 32 * 2 ^ s := Nat.mul_lt_mul_of_pos_right hx (by positivity)
+    _ ≤ 2 ^ 32 * 2 ^ 31 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega))
+    _ < 2 ^ 64 := by norm_num
+
+theorem shl_lo_add (xv s c : Nat) (hs : s < 32) (hc : c < 2 ^ s) :
+    xv * 2 ^ s % 2 ^ 32 + c < 2 ^ 32 := by
+  have hB : 2 ^ 32 = 2 ^ s * 2 ^ (32 - s) := by rw [← pow_add]; congr 1; omega
+  generalize hd : 2 ^ s = d at *
+  generalize he : 2 ^ (32 - s) = e at *
+  rw [hB, Nat.mul_comm xv d, Nat.mul_mod_mul_left]
+  have hdpos : 0 < d := by rw [← hd]; positivity
+  have hepos : 0 < e := by rw [← he]; positivity
+  have : xv % e < e := Nat.mod_lt _ hepos
+  nlinarith
+
+theorem shl_hi_lt (xv s : Nat) (hs : s < 32) (hx : xv < 2 ^ 32) :
+    xv * 2 ^ s / 2 ^ 32 < 2 ^ s := by
+  have hB : 2 ^ 32 = 2 ^ s * 2 ^ (32 - s) := by rw [← pow_add]; congr 1; omega
+  generalize hd : 2 ^ s = d at *
+  generalize he : 2 ^ (32 - s) = e at *
+  have hdpos : 0 < d := by rw [← hd]; positivity
+  have hepos : 0 < e := by rw [← he]; positivity
+  rw [hB, Nat.mul_comm xv d, Nat.mul_div_mul_left _ _ hdpos]
+  rw [Nat.div_lt_iff_lt_mul hepos]
+  rw [hB] at hx; linarith
+
+theorem shr_limb_val (xi x1 s : Nat) (hs : s < 32) (hxi : xi < 2 ^ 32) (hx1 : x1 < 2 ^ 32) :
+    xi / 2 ^ s + x1 * 2 ^ (32 - s) < 2 ^ 64 ∧
+    (xi / 2 ^ s + x1 * 2 ^ (32 - s)) % 2 ^ 32 = xi / 2 ^ s + (x1 % 2 ^ s) * 2 ^ (32 - s) ∧
+    xi / 2 ^ s + (x1 % 2 ^ s) * 2 ^ (32 - s) < 2 ^ 32 := by
+  have hB : 2 ^ 32 = 2 ^ s * 2 ^ (32 - s) := by rw [← pow_add]; congr 1; omega
+  have hB64 : 2 ^ 64 = 2 ^ 32 * 2 ^ 32 := by norm_num
+  generalize hd : 2 ^ s = d at *
+  generalize he : 2 ^ (32 - s) = e at *
+  have hdpos : 0 < d := by rw [← hd]; positivity
+  have hepos : 0 < e := by rw [← he]; positivity
+  have h1 : xi / d < e := by
+    rw [Nat.div_lt_iff_lt_mul hdpos]; rw [hB] at hxi; linarith
+  have h2 : x1 % d < d := Nat.mod_lt _ hdpos
+  have h3 : xi / d + (x1 % d) * e < d * e := by nlinarith
+  have hx1' : x1 = d * (x1 / d) + x1 % d := (Nat.div_add_mod x1 d).symm
+  have h4 : xi / d + x1 * e = (xi / d + (x1 % d) * e) + 2 ^ 32 * (x1 / d) := by
+    rw [hB]; conv_lhs => rw [hx1']
+    ring
+  have h3' : xi / d + (x1 % d) * e < 2 ^ 32 := by rw [hB]; exact h3
+  refine ⟨?_, ?_, h3'⟩
+  · rw [h4, hB64]
+    have hq : x1 / d + 1 ≤ 2 ^ 32 := lt_of_le_of_lt (Nat.div_le_self _ _) hx1
+    nlinarith
+  · rw [h4, Nat.add_mul_mod_self_left]
+    exact Nat.mod_eq_of_lt h3'
+
+theorem lm_replicate_zero (n j : Nat) : lm (List.replicate n (0#u32)) j = 0 := by
+  by_cases h : j < n
+  · rw [lm_of_lt _ _ (by simpa using h)]; simp
+  · exact lm_of_ge _ _ (by simp; omega)
 
 end webfold_bigint
