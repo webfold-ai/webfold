@@ -14,6 +14,8 @@
 
 pub(crate) use world::DomEv;
 mod debug;
+pub mod budget;
+mod stack;
 mod live;
 pub(crate) use live::LiveNote;
 mod sw;
@@ -408,6 +410,8 @@ fn outcome_failure(it: &mut Interp<'_>, c: Ctl) -> Failure {
             Failure::Thrown(name, message)
         }
         Ctl::Unsupported(m) => Failure::Unsupported(m),
+        // what Chrome reports for a script it terminated: an uncaught error
+        Ctl::Abort(m) => Failure::Thrown("Error".to_string(), m.to_string()),
         Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => Failure::Unsupported("stray control flow".into()),
     }
 }
@@ -436,47 +440,49 @@ pub(super) fn run(
     handles: &[Arg],
     opts: &RunOpts<'_>,
 ) -> RunOut {
-    let mut it = Interp::new(engine, env);
-    it.begin_call(opts);
-    let resolved: Result<(Vec<V>, V, Vec<V>), Failure> = (|| {
-        let mut handle_vs = Vec::new();
-        for h in handles {
-            handle_vs.push(it.arg_value(h, &[])?);
-        }
-        let this_v = it.arg_value(this, &handle_vs)?;
-        let mut argv = Vec::new();
-        for a in args {
-            argv.push(it.arg_value(a, &handle_vs)?);
-        }
-        Ok((handle_vs, this_v, argv))
-    })();
-    let (_handle_vs, this_v, argv) = match resolved {
-        Ok(x) => x,
-        Err(f) => {
-            let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-            return RunOut { result: Err(f), handle: None, effects, pending: None };
-        }
-    };
-    let outcome = (|| -> eval::R {
-        let expr = parse::parse_expression(source)
-            .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
-        let scope = Scope::new(Some(it.global.clone()));
-        let f = it.eval(&expr, &scope)?;
-        if !f.is_function() {
-            return Err(Ctl::Unsupported("the expression is not a function".into()));
-        }
-        let r = it.call(&f, this_v.clone(), argv.clone())?;
-        let r = if opts.await_promise { it.settle_r(r)? } else { r };
-        it.drain_jobs()?;
-        Ok(r)
-    })();
-    let pending = match &outcome {
-        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
-        _ => None,
-    };
-    let (result, handle) = finish(&mut it, outcome, opts);
-    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-    RunOut { result, handle, effects, pending }
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        it.begin_call(opts);
+        let resolved: Result<(Vec<V>, V, Vec<V>), Failure> = (|| {
+            let mut handle_vs = Vec::new();
+            for h in handles {
+                handle_vs.push(it.arg_value(h, &[])?);
+            }
+            let this_v = it.arg_value(this, &handle_vs)?;
+            let mut argv = Vec::new();
+            for a in args {
+                argv.push(it.arg_value(a, &handle_vs)?);
+            }
+            Ok((handle_vs, this_v, argv))
+        })();
+        let (_handle_vs, this_v, argv) = match resolved {
+            Ok(x) => x,
+            Err(f) => {
+                let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+                return RunOut { result: Err(f), handle: None, effects, pending: None };
+            }
+        };
+        let outcome = (|| -> eval::R {
+            let expr = parse::parse_expression(source)
+                .map_err(|e| Ctl::Unsupported(format!("cannot parse function: {e}")))?;
+            let scope = Scope::new(Some(it.global.clone()));
+            let f = it.eval(&expr, &scope)?;
+            if !f.is_function() {
+                return Err(Ctl::Unsupported("the expression is not a function".into()));
+            }
+            let r = it.call(&f, this_v.clone(), argv.clone())?;
+            let r = if opts.await_promise { it.settle_r(r)? } else { r };
+            it.drain_jobs()?;
+            Ok(r)
+        })();
+        let pending = match &outcome {
+            Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+            _ => None,
+        };
+        let (result, handle) = finish(&mut it, outcome, opts);
+        let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+        RunOut { result, handle, effects, pending }
+    })
 }
 
 /// Evaluate `source` as a page script, as `Runtime.evaluate` does: one expression, or a statement list whose last expression
@@ -487,62 +493,66 @@ pub(super) fn evaluate(
     source: &str,
     opts: &RunOpts<'_>,
 ) -> RunOut {
-    let mut it = Interp::new(engine, env);
-    it.begin_call(opts);
-    let scope = it.global.clone();
-    // a debugger client asked for positions: this script's statements carry its tag and their lines
-    let tag = std::mem::take(&mut it.w().dbg.script_tag);
-    let outcome = (|| -> eval::R {
-        let v = match parse::with_tag(tag, || parse::parse_expression(source)) {
-            Ok(expr) => it.eval(&expr, &scope)?,
-            Err(_) => {
-                let program = match parse::with_tag(tag, || parse::parse_program(source)) {
-                    Ok(p) => p,
-                    Err(e) => match e.strip_prefix(lex::SYNTAX_ERROR) {
-                        Some(msg) => return eval::throw(&it, "SyntaxError", msg),
-                        None => return Err(Ctl::Unsupported(format!("cannot parse script: {e}"))),
-                    },
-                };
-                let t = source.trim_start();
-                it.strict = t.starts_with("'use strict'") || t.starts_with("\"use strict\"");
-                it.run_script(&program, &scope)?
-            }
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        it.begin_call(opts);
+        let scope = it.global.clone();
+        // a debugger client asked for positions: this script's statements carry its tag and their lines
+        let tag = std::mem::take(&mut it.w().dbg.script_tag);
+        let outcome = (|| -> eval::R {
+            let v = match parse::with_tag(tag, || parse::parse_expression(source)) {
+                Ok(expr) => it.eval(&expr, &scope)?,
+                Err(_) => {
+                    let program = match parse::with_tag(tag, || parse::parse_program(source)) {
+                        Ok(p) => p,
+                        Err(e) => match e.strip_prefix(lex::SYNTAX_ERROR) {
+                            Some(msg) => return eval::throw(&it, "SyntaxError", msg),
+                            None => return Err(Ctl::Unsupported(format!("cannot parse script: {e}"))),
+                        },
+                    };
+                    let t = source.trim_start();
+                    it.strict = t.starts_with("'use strict'") || t.starts_with("\"use strict\"");
+                    it.run_script(&program, &scope)?
+                }
+            };
+            let v = if opts.await_promise { it.settle_r(v)? } else { v };
+            it.drain_jobs()?;
+            Ok(v)
+        })();
+        let pending = match &outcome {
+            Ok(v) if opts.await_promise && Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+            _ => None,
         };
-        let v = if opts.await_promise { it.settle_r(v)? } else { v };
-        it.drain_jobs()?;
-        Ok(v)
-    })();
-    let pending = match &outcome {
-        Ok(v) if opts.await_promise && Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
-        _ => None,
-    };
-    let (result, handle) = finish(&mut it, outcome, opts);
-    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-    RunOut { result, handle, effects, pending }
+        let (result, handle) = finish(&mut it, outcome, opts);
+        let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+        RunOut { result, handle, effects, pending }
+    })
 }
 
 /// `Runtime.awaitPromise`: the held value, settled (a promise runs the loop until it settles).
 pub(super) fn await_held(engine: &mut Engine, env: Env, id: &str, opts: &RunOpts<'_>) -> RunOut {
-    let mut it = Interp::new(engine, env);
-    let outcome = (|| -> eval::R {
-        let v = it.w().handles.get(id).map(|h| h.value.clone()).ok_or(Ctl::Unsupported("\u{2}gone".into()))?;
-        let v = it.await_value(v)?;
-        it.drain_jobs()?;
-        Ok(v)
-    })();
-    if let Err(Ctl::Unsupported(m)) = &outcome {
-        if m == "\u{2}gone" {
-            let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-            return RunOut { result: Err(Failure::Gone), handle: None, effects, pending: None };
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        let outcome = (|| -> eval::R {
+            let v = it.w().handles.get(id).map(|h| h.value.clone()).ok_or(Ctl::Unsupported("\u{2}gone".into()))?;
+            let v = it.await_value(v)?;
+            it.drain_jobs()?;
+            Ok(v)
+        })();
+        if let Err(Ctl::Unsupported(m)) = &outcome {
+            if m == "\u{2}gone" {
+                let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+                return RunOut { result: Err(Failure::Gone), handle: None, effects, pending: None };
+            }
         }
-    }
-    let pending = match &outcome {
-        Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
-        _ => None,
-    };
-    let (result, handle) = finish(&mut it, outcome, opts);
-    let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-    RunOut { result, handle, effects, pending }
+        let pending = match &outcome {
+            Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+            _ => None,
+        };
+        let (result, handle) = finish(&mut it, outcome, opts);
+        let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
+        RunOut { result, handle, effects, pending }
+    })
 }
 
 /// Is the held promise `id` still pending?
@@ -564,40 +574,42 @@ pub(super) struct PropOut {
 
 /// The own properties of a held object: array elements and `length`, object properties, `Map`/`Set` entries.
 pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<&str>) -> Result<Vec<PropOut>, Failure> {
-    let mut it = Interp::new(engine, env);
-    let Some(v) = it.w().handles.get(id).map(|h| h.value.clone()) else {
-        return Err(Failure::Gone);
-    };
-    let mut out = Vec::new();
-    let mut push = |it: &mut Interp<'_>, name: String, x: V, enumerable: bool| {
-        let handle = wants_handle(&x).then(|| it.store_handle(&x, group));
-        out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable, accessor: None });
-    };
-    if let Some(items) = v.array_items() {
-        for (i, x) in items.iter().enumerate() {
-            push(&mut it, i.to_string(), x.clone(), true);
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        let Some(v) = it.w().handles.get(id).map(|h| h.value.clone()) else {
+            return Err(Failure::Gone);
+        };
+        let mut out = Vec::new();
+        let mut push = |it: &mut Interp<'_>, name: String, x: V, enumerable: bool| {
+            let handle = wants_handle(&x).then(|| it.store_handle(&x, group));
+            out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable, accessor: None });
+        };
+        if let Some(items) = v.array_items() {
+            for (i, x) in items.iter().enumerate() {
+                push(&mut it, i.to_string(), x.clone(), true);
+            }
+            push(&mut it, "length".to_string(), V::Num(items.len() as f64), false);
         }
-        push(&mut it, "length".to_string(), V::Num(items.len() as f64), false);
-    }
-    let entries = it.own_entries(&v);
-    let is_array = v.is_array();
-    for (k, x) in entries {
-        if is_array && k.parse::<usize>().is_ok() {
-            continue;
+        let entries = it.own_entries(&v);
+        let is_array = v.is_array();
+        for (k, x) in entries {
+            if is_array && k.parse::<usize>().is_ok() {
+                continue;
+            }
+            push(&mut it, k, x, true);
         }
-        push(&mut it, k, x, true);
-    }
-    drop(push);
-    if let V::Obj(o) = &v {
-        let accessors: Vec<(String, Option<V>, Option<V>, bool)> =
-            o.accessors.borrow().iter().map(|a| (a.key.to_string(), a.get.clone(), a.set.clone(), a.enumerable)).collect();
-        for (name, get, set, enumerable) in accessors {
-            let get = get.map(|f| it.store_handle(&f, group));
-            let set = set.map(|f| it.store_handle(&f, group));
-            out.push(PropOut { name, value: Js::Undef, handle: None, enumerable, accessor: Some((get, set)) });
+        drop(push);
+        if let V::Obj(o) = &v {
+            let accessors: Vec<(String, Option<V>, Option<V>, bool)> =
+                o.accessors.borrow().iter().map(|a| (a.key.to_string(), a.get.clone(), a.set.clone(), a.enumerable)).collect();
+            for (name, get, set, enumerable) in accessors {
+                let get = get.map(|f| it.store_handle(&f, group));
+                let set = set.map(|f| it.store_handle(&f, group));
+                out.push(PropOut { name, value: Js::Undef, handle: None, enumerable, accessor: Some((get, set)) });
+            }
         }
-    }
-    Ok(out)
+        Ok(out)
+    })
 }
 
 /// One registered event listener of a held target, for `DOMDebugger.getEventListeners`.
@@ -1143,71 +1155,78 @@ fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
             format!("Uncaught {t}")
         }
         Ctl::Unsupported(m) => format!("Uncaught webfold: {m}"),
+        Ctl::Abort(m) => format!("Uncaught Error: {m}"),
         Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => "Uncaught SyntaxError: illegal control flow".to_string(),
     }
 }
 
 /// Run a document's scripts in the page's world, then fire `DOMContentLoaded` and `load` at its listeners.
 pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[String], tags: &[u32]) -> (Vec<ScriptOutcome>, Effects) {
-    let page = env.page;
-    let mut it = Interp::new(engine, env);
-    let scope = it.global.clone();
-    let mut out = Vec::new();
-    for (n, src) in scripts.iter().enumerate() {
-        let tag = tags.get(n).copied().unwrap_or(0);
-        let program = match parse::with_tag(tag, || parse::parse_program(src)) {
-            Ok(p) => p,
-            Err(_) => {
-                out.push(ScriptOutcome::Unparsed);
-                continue;
+    stack::on_big_stack(|| {
+        let page = env.page;
+        let mut it = Interp::new(engine, env);
+        let scope = it.global.clone();
+        let mut out = Vec::new();
+        for (n, src) in scripts.iter().enumerate() {
+            let tag = tags.get(n).copied().unwrap_or(0);
+            let program = match parse::with_tag(tag, || parse::parse_program(src)) {
+                Ok(p) => p,
+                Err(_) => {
+                    out.push(ScriptOutcome::Unparsed);
+                    continue;
+                }
+            };
+            // each script of the document is an entry of its own, with its own budget
+            it.reset_budget();
+            let r = it.run_script(&program, &scope).map(|_| ()).and_then(|()| it.drain_jobs());
+            match r {
+                Ok(()) => out.push(ScriptOutcome::Ran),
+                Err(c) => {
+                    let m = failure_text(&mut it, c);
+                    it.engine.report_script_error(page, m.clone());
+                    out.push(ScriptOutcome::Failed(m));
+                }
             }
-        };
-        let r = it.run_script(&program, &scope).map(|_| ()).and_then(|()| it.drain_jobs());
-        match r {
-            Ok(()) => out.push(ScriptOutcome::Ran),
-            Err(c) => {
+        }
+        it.engine.set_loading(page, false);
+        for (tgt, ty) in [
+            (world::Tgt::Document, "readystatechange"),
+            (world::Tgt::Document, "DOMContentLoaded"),
+            (world::Tgt::Window, "load"),
+        ] {
+            let ev = it.make_event(ty, ty == "DOMContentLoaded", false, vec![]);
+            if let Err(c) = it.dispatch_event_world(tgt, &ev).and_then(|_| it.drain_jobs()) {
                 let m = failure_text(&mut it, c);
-                it.engine.report_script_error(page, m.clone());
-                out.push(ScriptOutcome::Failed(m));
+                it.engine.report_script_error(page, m);
             }
         }
-    }
-    it.engine.set_loading(page, false);
-    for (tgt, ty) in [
-        (world::Tgt::Document, "readystatechange"),
-        (world::Tgt::Document, "DOMContentLoaded"),
-        (world::Tgt::Window, "load"),
-    ] {
-        let ev = it.make_event(ty, ty == "DOMContentLoaded", false, vec![]);
-        if let Err(c) = it.dispatch_event_world(tgt, &ev).and_then(|_| it.drain_jobs()) {
-            let m = failure_text(&mut it, c);
-            it.engine.report_script_error(page, m);
-        }
-    }
-    let fx = Effects {
-        scroll: it.scroll_request,
-        selected_all: it.selection_request,
-    };
-    (out, fx)
+        let fx = Effects {
+            scroll: it.scroll_request,
+            selected_all: it.selection_request,
+        };
+        (out, fx)
+    })
 }
 
 /// Run the timers and microtasks that are due. Returns the effects and whether timers remain.
 pub(in crate::cdp) fn pump(engine: &mut Engine, env: Env) -> (Effects, bool) {
-    let page = env.page;
-    let mut it = Interp::new(engine, env);
-    let more = match it.run_due_timers() {
-        Ok(next) => next.is_some(),
-        Err(c) => {
-            let m = failure_text(&mut it, c);
-            it.engine.report_script_error(page, m);
-            false
-        }
-    };
-    let fx = Effects {
-        scroll: it.scroll_request,
-        selected_all: it.selection_request,
-    };
-    (fx, more)
+    stack::on_big_stack(|| {
+        let page = env.page;
+        let mut it = Interp::new(engine, env);
+        let more = match it.run_due_timers() {
+            Ok(next) => next.is_some(),
+            Err(c) => {
+                let m = failure_text(&mut it, c);
+                it.engine.report_script_error(page, m);
+                false
+            }
+        };
+        let fx = Effects {
+            scroll: it.scroll_request,
+            selected_all: it.selection_request,
+        };
+        (fx, more)
+    })
 }
 
 /// `Engine::dispatch_dom_event` for the CDP server: the page's script listeners run now, in the page's world.
@@ -1250,82 +1269,86 @@ fn run_dispatch(
     fields: &[(String, crate::substrate::Value)],
     replay: bool,
 ) -> bool {
-    use crate::substrate::Value as S;
-    let env = page_env(engine, page);
-    let mut it = Interp::new(engine, env);
-    it.can_suspend = true;
-    {
-        let w = it.w();
-        w.dialog_cursor = 0;
-        if !replay {
-            w.dialog_log.clear();
-        }
-    }
-    let extra: Vec<(String, V)> = fields
-        .iter()
-        .map(|(k, v)| {
-            let v = match v {
-                S::Num(n) => V::Num(*n as f64),
-                S::Str(s) => V::str(s),
-                S::Bool(b) => V::Bool(*b),
-                S::Null => V::Null,
-                _ => V::Undef,
-            };
-            (k.clone(), v)
-        })
-        .collect();
-    let ev = it.make_event(name, bubbles, true, extra);
-    ev.set_own("isTrusted", V::Bool(true));
-    match it
-        .dispatch_event_world(world::Tgt::Element(element), &ev)
-        .and_then(|ok| it.drain_jobs().map(|()| ok))
-    {
-        Ok(ok) => {
+    stack::on_big_stack(|| {
+        use crate::substrate::Value as S;
+        let env = page_env(engine, page);
+        let mut it = Interp::new(engine, env);
+        it.can_suspend = true;
+        {
             let w = it.w();
-            w.dialog_log.clear();
-            w.resume = None;
-            ok
+            w.dialog_cursor = 0;
+            if !replay {
+                w.dialog_log.clear();
+            }
         }
-        Err(Ctl::Unsupported(m)) if m == runtime::DIALOG_SUSPEND => {
-            it.w().resume = Some(world::Resume {
-                element,
-                name: name.to_string(),
-                bubbles,
-                fields: fields.to_vec(),
-            });
-            true
+        let extra: Vec<(String, V)> = fields
+            .iter()
+            .map(|(k, v)| {
+                let v = match v {
+                    S::Num(n) => V::Num(*n as f64),
+                    S::Str(s) => V::str(s),
+                    S::Bool(b) => V::Bool(*b),
+                    S::Null => V::Null,
+                    _ => V::Undef,
+                };
+                (k.clone(), v)
+            })
+            .collect();
+        let ev = it.make_event(name, bubbles, true, extra);
+        ev.set_own("isTrusted", V::Bool(true));
+        match it
+            .dispatch_event_world(world::Tgt::Element(element), &ev)
+            .and_then(|ok| it.drain_jobs().map(|()| ok))
+        {
+            Ok(ok) => {
+                let w = it.w();
+                w.dialog_log.clear();
+                w.resume = None;
+                ok
+            }
+            Err(Ctl::Unsupported(m)) if m == runtime::DIALOG_SUSPEND => {
+                it.w().resume = Some(world::Resume {
+                    element,
+                    name: name.to_string(),
+                    bubbles,
+                    fields: fields.to_vec(),
+                });
+                true
+            }
+            Err(c) => {
+                let m = failure_text(&mut it, c);
+                it.engine.report_script_error(page, m);
+                true
+            }
         }
-        Err(c) => {
-            let m = failure_text(&mut it, c);
-            it.engine.report_script_error(page, m);
-            true
-        }
-    }
+    })
 }
 
 /// A history traversal that stayed in the document: `popstate` (with the entry's state) and, when only the fragment
 /// moved, `hashchange`.
 pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usize, old: &str, new: &str) {
-    let env = page_env(engine, page);
-    let mut it = Interp::new(engine, env);
-    let state = it.get_expando(&world::Tgt::Window, &format!("__hs:{entry}")).unwrap_or(V::Null);
-    it.set_expando(world::Tgt::Window, "%history_state", state.clone());
-    let pop = it.make_event("popstate", true, false, vec![("state".to_string(), state)]);
-    let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
-    let mut result = it.dispatch_event_world(world::Tgt::Window, &pop).map(|_| ());
-    if result.is_ok() && strip(old) == strip(new) && old != new {
-        let hc = it.make_event(
-            "hashchange",
-            false,
-            false,
-            vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))],
-        );
-        result = it.dispatch_event_world(world::Tgt::Window, &hc).map(|_| ());
-    }
-    if let Err(c) = result.and_then(|()| it.drain_jobs()) {
-        let m = failure_text(&mut it, c);
-        it.engine.report_script_error(page, m);
-    }
+    stack::on_big_stack(|| {
+        let env = page_env(engine, page);
+        let mut it = Interp::new(engine, env);
+        let state = it.get_expando(&world::Tgt::Window, &format!("__hs:{entry}")).unwrap_or(V::Null);
+        it.set_expando(world::Tgt::Window, "%history_state", state.clone());
+        let pop = it.make_event("popstate", true, false, vec![("state".to_string(), state)]);
+        let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
+        let mut result = it.dispatch_event_world(world::Tgt::Window, &pop).map(|_| ());
+        if result.is_ok() && strip(old) == strip(new) && old != new {
+            let hc = it.make_event(
+                "hashchange",
+                false,
+                false,
+                vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))],
+            );
+            result = it.dispatch_event_world(world::Tgt::Window, &hc).map(|_| ());
+        }
+        if let Err(c) = result.and_then(|()| it.drain_jobs()) {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+        }
+    })
 }
 
 /// The files chosen on file input `el`: `(name, type, bytes)`.
@@ -1348,36 +1371,42 @@ pub(crate) fn input_file_payloads(engine: &mut Engine, page: u64, el: usize) -> 
 
 /// `DOM.setFileInputFiles`: choose `paths` on file input `el` and raise `input` and `change` in the page's world.
 pub(crate) fn set_input_files_from_paths(engine: &mut Engine, page: u64, el: usize, paths: &[String]) -> Result<(), String> {
-    let env = page_env(engine, page);
-    let mut it = Interp::new(engine, env);
-    let list = V::array(paths.iter().map(|p| V::str(p)).collect());
-    let r = it.set_input_files_from_payloads(el, &list).and_then(|()| it.drain_jobs());
-    r.map_err(|c| failure_text(&mut it, c))
+    stack::on_big_stack(|| {
+        let env = page_env(engine, page);
+        let mut it = Interp::new(engine, env);
+        let list = V::array(paths.iter().map(|p| V::str(p)).collect());
+        let r = it.set_input_files_from_payloads(el, &list).and_then(|()| it.drain_jobs());
+        r.map_err(|c| failure_text(&mut it, c))
+    })
 }
 
 /// A link click or script landed on another fragment of the current document: add the history entry and raise `hashchange`.
 pub(crate) fn fragment_navigation(engine: &mut Engine, page: u64, old: &str, new: &str) {
-    engine.push_same_document_entry(page, new);
-    engine.note(page, crate::engine::PageNote::WithinDocument(new.to_string(), "fragment"));
-    let env = page_env(engine, page);
-    let mut it = Interp::new(engine, env);
-    let hc = it.make_event("hashchange", false, false, vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))]);
-    if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &hc).and_then(|_| it.drain_jobs()) {
-        let m = failure_text(&mut it, c);
-        it.engine.report_script_error(page, m);
-    }
+    stack::on_big_stack(|| {
+        engine.push_same_document_entry(page, new);
+        engine.note(page, crate::engine::PageNote::WithinDocument(new.to_string(), "fragment"));
+        let env = page_env(engine, page);
+        let mut it = Interp::new(engine, env);
+        let hc = it.make_event("hashchange", false, false, vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))]);
+        if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &hc).and_then(|_| it.drain_jobs()) {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+        }
+    })
 }
 
 /// A window event raised by the engine (`focus`, `blur`): the page's script listeners run now.
 pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &str) {
-    let env = page_env(engine, page);
-    let mut it = Interp::new(engine, env);
-    let ev = it.make_event(name, false, false, vec![]);
-    ev.set_own("isTrusted", V::Bool(true));
-    if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
-        let m = failure_text(&mut it, c);
-        it.engine.report_script_error(page, m);
-    }
+    stack::on_big_stack(|| {
+        let env = page_env(engine, page);
+        let mut it = Interp::new(engine, env);
+        let ev = it.make_event(name, false, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
+            let m = failure_text(&mut it, c);
+            it.engine.report_script_error(page, m);
+        }
+    })
 }
 
 /// `Debugger.enable` / `disable` / `pause` / `setSkipAllPauses` on a page's interpreter.
@@ -1408,13 +1437,15 @@ pub(in crate::cdp) fn debug_control(engine: &mut Engine, env: Env, op: &str, fla
 
 /// Dispatch a worker event from the `ServiceWorker` domain (`push`, `sync`, `periodicsync`) in registration `idx`, on page `env.page`.
 pub(in crate::cdp) fn sw_event(engine: &mut Engine, env: Env, idx: usize, kind: &str, fields: Vec<(&str, Js)>) -> Result<(), String> {
-    let mut it = Interp::new(engine, env);
-    let fields: Vec<(&str, V)> = fields.into_iter().map(|(k, j)| (k, from_js(&j, &[], &mut Vec::new()))).collect();
-    match it.sw_dispatch_event(idx, kind, fields) {
-        Ok(()) => Ok(()),
-        Err(Ctl::Throw(e)) => Err(it.to_str(&e).unwrap_or_else(|_| "the worker's event handler threw".to_string())),
-        Err(_) => Err("the worker could not run the event".to_string()),
-    }
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        let fields: Vec<(&str, V)> = fields.into_iter().map(|(k, j)| (k, from_js(&j, &[], &mut Vec::new()))).collect();
+        match it.sw_dispatch_event(idx, kind, fields) {
+            Ok(()) => Ok(()),
+            Err(Ctl::Throw(e)) => Err(it.to_str(&e).unwrap_or_else(|_| "the worker's event handler threw".to_string())),
+            Err(_) => Err("the worker could not run the event".to_string()),
+        }
+    })
 }
 
 /// Whether `src` is a script the interpreter can parse (an expression or a statement list).
@@ -1462,15 +1493,17 @@ pub(in crate::cdp) fn paused_body(engine: &mut Engine, env: Env, token: u64) -> 
 
 /// Apply the client's decision to a request page script has paused at `Fetch.requestPaused`.
 pub(in crate::cdp) fn settle_paused(engine: &mut Engine, env: Env, token: u64, decision: PausedDecision) -> bool {
-    let mut it = Interp::new(engine, env);
-    match it.settle_paused_request(token, decision) {
-        Ok(found) => found,
-        Err(Ctl::Throw(e)) => {
-            it.report_uncaught(&e);
-            true
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        match it.settle_paused_request(token, decision) {
+            Ok(found) => found,
+            Err(Ctl::Throw(e)) => {
+                it.report_uncaught(&e);
+                true
+            }
+            Err(_) => true,
         }
-        Err(_) => true,
-    }
+    })
 }
 
 /// Deliver the queued `postMessage` calls to their windows. `true` if there were any.

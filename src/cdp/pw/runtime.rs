@@ -439,6 +439,10 @@ impl Interp<'_> {
                 return Ok(());
             }
             Err(Ctl::Throw(e)) => self.report_uncaught(&e),
+            Err(Ctl::Abort(m)) => {
+                let e = self.make_error("Error", m);
+                self.report_uncaught(&e);
+            }
             _ => {
                 if suspendable {
                     self.w().dialog_log.clear();
@@ -461,6 +465,9 @@ impl Interp<'_> {
             if due > self.w().now() {
                 return Ok(Some(due));
             }
+            // each timer callback is an entry of its own, with its own budget (a nested wait is not: it spends the
+            // budget of the run that waits)
+            self.reset_budget();
             self.fire_timer(i)?;
         }
         let now = self.w().now();

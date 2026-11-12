@@ -446,6 +446,12 @@ impl<'a> Matcher<'a> {
         if self.steps > MAX_STEPS {
             return false;
         }
+        // the run's wall-clock deadline, looked at every few thousand steps (see budget.rs)
+        if self.steps % super::budget::CHECK_EVERY == 0 && super::budget::thread_deadline_passed() {
+            self.steps = MAX_STEPS + 1;
+            super::budget::note_regex_timeout();
+            return false;
+        }
         match node {
             Node::Empty => k(self, pos, caps),
             Node::Char(_) | Node::Any | Node::Class(..) => match self.input.get(pos) {
@@ -669,6 +675,8 @@ impl JsRegex {
                 return Some(caps);
             }
             if m.steps > MAX_STEPS {
+                // out of steps (or past the deadline, which has said so already): not a silent "no match"
+                super::budget::note_regex_timeout();
                 return None;
             }
         }

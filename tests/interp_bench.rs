@@ -36,7 +36,7 @@ const BENCHES: &[Bench] = &[
     Bench {
         name: "c: array push and index, 1e6",
         setup: "",
-        run: "(()=>{const a=[];for(let i=0;i<1e6;i++){a.push(i)}let s=0;for(let i=0;i<1e6;i++){s+=a[i]}return s})()",
+        run: "(()=>{const a=[];for(let i=0;i<N;i++){a.push(i)}let s=0;for(let i=0;i<N;i++){s+=a[i]}return s})()",
         expect: 499_999_500_000.0,
     },
     Bench {
@@ -59,7 +59,7 @@ const BENCHES: &[Bench] = &[
     },
     Bench {
         name: "g: arr.reduce over 500k",
-        setup: "globalThis.big=[];for(let i=0;i<500000;i++){big.push(1)};big.length",
+        setup: "globalThis.big=new Array(500000).fill(1);big.length",
         run: "big.reduce((a,x)=>a+x,0)",
         expect: 500_000.0,
     },
@@ -91,10 +91,14 @@ async fn interpreter_micro_benchmarks() {
         if !b.setup.is_empty() {
             evaluate(&mut c, b.setup).await;
         }
+        // `N` in a script is the element count of the array benchmark: 1e6, or `BENCH_N` for a run on slow code
+        let n: u64 = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+        let run = b.run.replace('N', &n.to_string());
+        let expect = if b.name.starts_with("c:") { (n * (n - 1) / 2) as f64 } else { b.expect };
         let start = std::time::Instant::now();
-        let v = evaluate(&mut c, b.run).await;
+        let v = evaluate(&mut c, &run).await;
         let ms = start.elapsed().as_secs_f64() * 1000.0;
-        assert_eq!(v.as_f64(), Some(b.expect), "{}: {v}", b.name);
-        eprintln!("BENCH {:<42} {:>9.1} ms", b.name, ms);
+        assert_eq!(v.as_f64(), Some(expect), "{}: {v}", b.name);
+        eprintln!("BENCH {:<42} {:>9.1} ms{}", b.name, ms, if b.name.starts_with("c:") { format!("  (n = {n})") } else { String::new() });
     }
 }

@@ -23,6 +23,8 @@ pub(super) enum Ctl {
     Continue(Option<Rc<str>>),
     /// Syntax or a host feature the interpreter does not implement. Never a silent success.
     Unsupported(String),
+    /// The run was stopped by the host (the time budget, see `budget.rs`). Not a JavaScript exception: no `catch` sees it.
+    Abort(&'static str),
 }
 
 pub(super) type R<T = V> = Result<T, Ctl>;
@@ -91,9 +93,18 @@ pub(super) struct Interp<'a> {
     pending_labels: Vec<Rc<str>>,
     /// A CPU profile is running: the call stack is sampled as steps go by.
     pub profiling: bool,
+    /// The step count at which the clock is looked at next (`0`: every step, once the run is aborted).
+    next_check: u64,
+    /// The instant this run's budget runs out (`None`: no limit).
+    deadline: Option<std::time::Instant>,
+    /// The budget of one entry, in milliseconds (`0`: no limit).
+    budget_ms: u64,
+    /// The budget ran out: every further step fails at once.
+    aborted: bool,
+    /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
+    stack_floor: usize,
 }
 
-const MAX_STEPS: u64 = 3_000_000;
 const MAX_CALL_DEPTH: usize = 120;
 
 impl Scope {
@@ -168,6 +179,10 @@ impl<'a> Interp<'a> {
         let global = world.global.clone();
         let profiling = world.profile.is_some();
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
+        super::stack::ensure_guard();
+        let budget_ms = engine.js_budget_ms();
+        let deadline = super::budget::deadline_after(budget_ms);
+        super::budget::set_thread_deadline(deadline);
         Interp {
             strict: false,
             engine,
@@ -188,7 +203,31 @@ impl<'a> Interp<'a> {
             yield_stack: Vec::new(),
             pending_labels: Vec::new(),
             profiling,
+            next_check: super::budget::CHECK_EVERY,
+            deadline,
+            budget_ms,
+            aborted: false,
+            stack_floor: super::stack::floor(),
         }
+    }
+
+    /// Start a fresh budget: a new entry (the next script of a document, the next timer callback) after a run that may
+    /// have used the old one up.
+    pub(super) fn reset_budget(&mut self) {
+        self.deadline = super::budget::deadline_after(self.budget_ms);
+        super::budget::set_thread_deadline(self.deadline);
+        self.aborted = false;
+        self.next_check = self.steps + super::budget::CHECK_EVERY;
+    }
+
+    pub(super) fn aborted(&self) -> bool {
+        self.aborted
+    }
+
+    /// Stop the run: this step and every later one fails with `Ctl::Abort` until the budget is reset.
+    pub(super) fn trip_budget(&mut self) {
+        self.aborted = true;
+        self.next_check = 0;
     }
 
     pub(super) fn make_error(&self, name: &str, msg: &str) -> V {
@@ -225,15 +264,34 @@ impl<'a> Interp<'a> {
         throw(self, "TypeError", msg)
     }
 
+    /// One step of the evaluator: the step counter (kept for the CPU profiler) and, every `CHECK_EVERY` steps, the clock.
+    #[inline]
     fn tick(&mut self) -> R<()> {
         self.steps += 1;
         if self.profiling {
             self.profile_tick();
         }
-        if self.steps > MAX_STEPS {
-            return throw(self, "Error", "script exceeded the interpreter step budget");
+        if self.steps >= self.next_check {
+            return self.slow_tick();
+        }
+        // the native stack: a deep recursion ends in a RangeError, never in a crash
+        if super::stack::sp() < self.stack_floor {
+            return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
         Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn slow_tick(&mut self) -> R<()> {
+        if !self.aborted {
+            self.next_check = self.steps + super::budget::CHECK_EVERY;
+            match self.deadline {
+                Some(d) if std::time::Instant::now() >= d => self.trip_budget(),
+                _ => return Ok(()),
+            }
+        }
+        Err(Ctl::Abort(super::budget::ABORT_MESSAGE))
     }
 
     // ─────────────────────────────── bindings ───────────────────────────────
@@ -1258,7 +1316,12 @@ impl<'a> Interp<'a> {
                 _ => {}
             }
         }
-        match self.builtin_method(this, name, &args)? {
+        let builtin = self.builtin_method(this, name, &args)?;
+        // a regex that ran out of time inside the builtin stops the run here, not at the next step
+        if self.aborted {
+            return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
+        }
+        match builtin {
             Some(v) => Ok(v),
             None => {
                 // a builtin the by-name dispatch does not cover: its intrinsic prototype runs it on `this`
@@ -1533,6 +1596,7 @@ impl<'a> Interp<'a> {
 
 impl Drop for Interp<'_> {
     fn drop(&mut self) {
+        super::budget::set_thread_deadline(None);
         if let Some(world) = self.world.take() {
             self.engine
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));

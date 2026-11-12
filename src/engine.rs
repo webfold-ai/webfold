@@ -81,6 +81,8 @@ pub struct Engine {
     inbox: Vec<(u64, crate::cdp::PendingMessage)>,
     /// `indexedDB` of every origin.
     idb: crate::cdp::IdbData,
+    /// The wall-clock budget of one entry into page script, in milliseconds (`0`: none). See `cdp/pw/budget.rs`.
+    js_budget_ms: u64,
 }
 
 /// `localStorage` of every origin: origin → key → value.
@@ -108,7 +110,20 @@ impl Engine {
             frame_requests: Vec::new(),
             inbox: Vec::new(),
             idb: Default::default(),
+            js_budget_ms: crate::cdp::js_budget::initial_budget_ms(),
         }
+    }
+
+    /// The wall-clock budget of one entry into page script (an evaluation, a script, a timer or event callback, a
+    /// microtask drain), in milliseconds; `0` means no limit. Starts at 30 s, or at `WEBFOLD_JS_BUDGET_MS`.
+    pub fn js_budget_ms(&self) -> u64 {
+        self.js_budget_ms
+    }
+
+    /// Set the budget (see [`Engine::js_budget_ms`]). A script that runs past it is aborted with the error
+    /// "Script execution budget exceeded", which page code cannot catch; the page stays usable.
+    pub fn set_js_budget_ms(&mut self, ms: u64) {
+        self.js_budget_ms = ms;
     }
 
     /// `localStorage` of every origin, pages' live copies included. Opaque origins (`null`, empty) are not storage a
