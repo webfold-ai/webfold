@@ -20,7 +20,6 @@ pub const MAX_BITS: u64 = 1 << 20;
 const KARATSUBA_THRESHOLD: usize = 32;
 
 const BASE: u64 = 4_294_967_296; // 2^32
-const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 /// An arbitrary-precision integer.
 ///
@@ -527,14 +526,158 @@ fn chunk_for(radix: u32) -> (u32, usize) {
     (p as u32, k)
 }
 
+/// Value of the ASCII digit `b` (`0-9`, `a-z`, `A-Z`) if it is below `radix`.
 fn digit_value(b: u8, radix: u32) -> Option<u32> {
-    let d = match b {
-        b'0'..=b'9' => (b - b'0') as u32,
-        b'a'..=b'z' => (b - b'a') as u32 + 10,
-        b'A'..=b'Z' => (b - b'A') as u32 + 10,
-        _ => return None,
+    let d = if b >= b'0' && b <= b'9' {
+        (b - b'0') as u32
+    } else if b >= b'a' && b <= b'z' {
+        (b - b'a') as u32 + 10
+    } else if b >= b'A' && b <= b'Z' {
+        (b - b'A') as u32 + 10
+    } else {
+        return None;
     };
-    (d < radix).then_some(d)
+    if d < radix {
+        Some(d)
+    } else {
+        None
+    }
+}
+
+/// The lowercase ASCII character of the digit value `d < 36`.
+fn digit_char(d: u32) -> u8 {
+    if d < 10 {
+        b'0' + d as u8
+    } else {
+        b'a' + (d - 10) as u8
+    }
+}
+
+/// True when every byte is a digit below `radix`.
+fn digits_valid(bytes: &[u8], radix: u32) -> bool {
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if digit_value(bytes[i], radix).is_none() {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Number of leading `b'0'` bytes.
+fn zero_prefix(bytes: &[u8]) -> usize {
+    let mut i = 0usize;
+    while i < bytes.len() && bytes[i] == b'0' {
+        i += 1;
+    }
+    i
+}
+
+/// Outcome of [`parse_mag`].
+enum MagParse {
+    Ok(Vec<u32>),
+    Syntax,
+    TooLarge,
+}
+
+/// `(value, radix^take)` of the digits `bytes[pos..pos + take]`; `None` on a byte that is not a digit.
+fn group_value(bytes: &[u8], pos: usize, take: usize, radix: u32) -> Option<(u32, u32)> {
+    let mut val = 0u32;
+    let mut scale = 1u32;
+    let mut i = 0usize;
+    while i < take {
+        match digit_value(bytes[pos + i], radix) {
+            None => return None,
+            Some(d) => {
+                val = val * radix + d;
+                scale *= radix;
+            }
+        }
+        i += 1;
+    }
+    Some((val, scale))
+}
+
+/// The magnitude of the big-endian digit string `bytes` in `radix`, read in groups of `k` digits
+/// (`radix^k <= u32::MAX`, the first group takes the remainder), as `mag = mag * radix^take + group`.
+/// `TooLarge` as soon as the magnitude exceeds `cap_bits` bits of limb storage; `Syntax` on a byte
+/// that is not a digit below `radix`.
+fn parse_mag(bytes: &[u8], radix: u32, k: usize, cap_bits: u64) -> MagParse {
+    let mut mag: Vec<u32> = Vec::new();
+    let r = bytes.len() % k;
+    let first = if r == 0 { k } else { r };
+    let mut pos = 0usize;
+    let mut take = first;
+    while pos < bytes.len() {
+        if pos + take > bytes.len() {
+            return MagParse::Syntax;
+        }
+        let (val, scale) = match group_value(bytes, pos, take, radix) {
+            None => return MagParse::Syntax,
+            Some(vs) => vs,
+        };
+        mag = mul_small_add(&mag, scale, val);
+        if mag.len() as u64 * 32 > cap_bits {
+            return MagParse::TooLarge;
+        }
+        pos += take;
+        take = k;
+    }
+    MagParse::Ok(mag)
+}
+
+/// Little-endian base-`chunk` groups of `mag` (`chunk >= 2`): `mag = sum groups[i] * chunk^i`.
+fn to_groups(mag: &[u32], chunk: u32) -> Vec<u32> {
+    let mut m: Vec<u32> = trim(mag);
+    let mut groups: Vec<u32> = Vec::new();
+    while m.len() != 0 {
+        let (q, r) = divrem_small(&m, chunk);
+        m = q;
+        groups.push(r);
+    }
+    groups
+}
+
+/// Appends the `k` digits of `g` in `radix` to `out`, least significant first (zero padded).
+fn push_group_digits(mut out: Vec<u8>, g: u32, radix: u32, k: usize) -> Vec<u8> {
+    let mut x = g;
+    let mut i = 0usize;
+    while i < k {
+        out.push(digit_char(x % radix));
+        x /= radix;
+        i += 1;
+    }
+    out
+}
+
+/// Least-significant-first, zero-padded digits of every group, concatenated.
+fn groups_digits_le(groups: &[u32], radix: u32, k: usize) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut i = 0usize;
+    while i < groups.len() {
+        out = push_group_digits(out, groups[i], radix, k);
+        i += 1;
+    }
+    out
+}
+
+/// The digits of `mag` in a radix that is not a power of two, most significant first, no leading
+/// zero (`mag` nonzero gives at least one digit; zero gives none).
+fn format_digits(mag: &[u32], radix: u32) -> Vec<u8> {
+    let (chunk, k) = chunk_for(radix);
+    let groups = to_groups(mag, chunk);
+    let le = groups_digits_le(&groups, radix, k);
+    let mut n = le.len();
+    while n > 0 && le[n - 1] == b'0' {
+        n -= 1;
+    }
+    let mut out: Vec<u8> = Vec::new();
+    while n > 0 {
+        n -= 1;
+        out.push(le[n]);
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -582,6 +725,19 @@ fn divrem_signed_parts(
 // ---------------------------------------------------------------------------
 // Public API.
 // ---------------------------------------------------------------------------
+
+/// Ordering of two normalised sign-magnitude pairs.
+fn cmp_signed_parts(an: bool, am: &[u32], bn: bool, bm: &[u32]) -> Ordering {
+    if !an && bn {
+        Ordering::Greater
+    } else if an && !bn {
+        Ordering::Less
+    } else if !an {
+        cmp_mag(am, bm)
+    } else {
+        cmp_mag(bm, am)
+    }
+}
 
 impl BigInt {
     fn from_parts(neg: bool, mag: Vec<u32>) -> BigInt {
@@ -670,11 +826,11 @@ impl BigInt {
         }
         let all = digits.as_bytes();
         // Validate every digit first (linear), so bad input is always a SyntaxError.
-        if all.iter().any(|&b| digit_value(b, radix).is_none()) {
+        if !digits_valid(all, radix) {
             return Err(ParseError::Syntax);
         }
         // Leading zeros do not change the value; drop them before the size bound.
-        let start = all.iter().position(|&b| b != b'0').unwrap_or(all.len());
+        let start = zero_prefix(all);
         let bytes = &all[start..];
         // n significant digits give a value of at least radix^(n-1), so bail out
         // before the quadratic conversion when that alone exceeds MAX_BITS.
@@ -683,31 +839,12 @@ impl BigInt {
         {
             return Err(ParseError::TooLarge);
         }
-        let (chunk, k) = chunk_for(radix);
-        let first = match bytes.len() % k {
-            0 => k,
-            r => r,
+        let (_chunk, k) = chunk_for(radix);
+        let mag = match parse_mag(bytes, radix, k, MAX_BITS + 32) {
+            MagParse::Ok(m) => m,
+            MagParse::Syntax => return Err(ParseError::Syntax),
+            MagParse::TooLarge => return Err(ParseError::TooLarge),
         };
-        let mut mag: Vec<u32> = Vec::new();
-        let mut pos = 0usize;
-        let mut take = first;
-        while pos < bytes.len() {
-            let group = bytes.get(pos..pos + take).ok_or(ParseError::Syntax)?;
-            let mut val = 0u32;
-            let mut scale = 1u32;
-            for &b in group {
-                let d = digit_value(b, radix).ok_or(ParseError::Syntax)?;
-                val = val * radix + d;
-                scale *= radix;
-            }
-            debug_assert!(scale <= chunk);
-            mag = mul_small_add(&mag, scale, val);
-            if mag.len() as u64 * 32 > MAX_BITS + 32 {
-                return Err(ParseError::TooLarge);
-            }
-            pos += take;
-            take = k;
-        }
         let r = BigInt::from_parts(neg, mag);
         if r.bit_length() > MAX_BITS {
             return Err(ParseError::TooLarge);
@@ -765,39 +902,15 @@ impl BigInt {
             }
             for d in (0..count).rev() {
                 let v = take64(&self.mag, d * per) & ((1u64 << per) - 1);
-                out.push(DIGITS[v as usize]);
+                out.push(digit_char(v as u32));
             }
             return String::from_utf8(out).unwrap_or_default();
         }
-        let (chunk, k) = chunk_for(radix);
-        let mut mag = self.mag.clone();
-        let mut groups: Vec<u32> = Vec::new();
-        while !mag.is_empty() {
-            let (q, r) = divrem_small(&mag, chunk);
-            mag = q;
-            groups.push(r);
-        }
-        let mut digits: Vec<u8> = Vec::with_capacity(groups.len() * k + 1);
+        let mut digits: Vec<u8> = Vec::new();
         if self.neg {
             digits.push(b'-');
         }
-        let mut group_digits: Vec<u8> = Vec::with_capacity(k);
-        for (idx, &g) in groups.iter().rev().enumerate() {
-            group_digits.clear();
-            let mut x = g;
-            for _ in 0..k {
-                group_digits.push(DIGITS[(x % radix) as usize]);
-                x /= radix;
-            }
-            group_digits.reverse();
-            if idx == 0 {
-                // Strip padding from the most significant group (it is nonzero).
-                let start = group_digits.iter().position(|&c| c != b'0').unwrap_or(0);
-                digits.extend_from_slice(&group_digits[start..]);
-            } else {
-                digits.extend_from_slice(&group_digits);
-            }
-        }
+        digits.extend_from_slice(&format_digits(&self.mag, radix));
         // ASCII by construction.
         String::from_utf8(digits).unwrap_or_default()
     }
@@ -1163,12 +1276,7 @@ impl BigInt {
     /// Exact ordering of two integers.
     #[allow(clippy::should_implement_trait)]
     pub fn cmp(&self, other: &BigInt) -> Ordering {
-        match (self.neg, other.neg) {
-            (false, true) => Ordering::Greater,
-            (true, false) => Ordering::Less,
-            (false, false) => cmp_mag(&self.mag, &other.mag),
-            (true, true) => cmp_mag(&other.mag, &self.mag),
-        }
+        cmp_signed_parts(self.neg, &self.mag, other.neg, &other.mag)
     }
 
     /// Exact comparison with an `f64`, as JS `<`, `>` and `==` do.

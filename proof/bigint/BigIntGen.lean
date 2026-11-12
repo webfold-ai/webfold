@@ -27,7 +27,7 @@ def bigint.KARATSUBA_THRESHOLD : Std.Usize := 32#usize
 @[global_simps, irreducible] def bigint.BASE : Std.U64 := 4294967296#u64
 
 /-- [webfold_bigint::bigint::trimmed_len]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 92:4-94:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 91:4-93:5 -/
 @[rust_loop_body]
 def bigint.trimmed_len_loop.body
   (v : Slice Std.U32) (n : Std.Usize) :
@@ -43,7 +43,7 @@ def bigint.trimmed_len_loop.body
   else ok (done n)
 
 /-- [webfold_bigint::bigint::trimmed_len]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 92:4-94:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 91:4-93:5 -/
 @[rust_loop]
 def bigint.trimmed_len_loop
   (v : Slice Std.U32) (n : Std.Usize) : Result Std.Usize := do
@@ -52,13 +52,13 @@ def bigint.trimmed_len_loop
     n
 
 /-- [webfold_bigint::bigint::trimmed_len]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 90:0-96:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 89:0-95:1 -/
 def bigint.trimmed_len (v : Slice Std.U32) : Result Std.Usize := do
   let n := Slice.len v
   bigint.trimmed_len_loop v n
 
 /-- [webfold_bigint::bigint::trim]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 103:4-106:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 102:4-105:5 -/
 @[rust_loop_body]
 def bigint.trim_loop.body
   (v : Slice Std.U32) (n : Std.Usize) (out : alloc.vec.Vec Std.U32)
@@ -75,7 +75,7 @@ def bigint.trim_loop.body
   else ok (done out)
 
 /-- [webfold_bigint::bigint::trim]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 103:4-106:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 102:4-105:5 -/
 @[rust_loop]
 def bigint.trim_loop
   (v : Slice Std.U32) (n : Std.Usize) (out : alloc.vec.Vec Std.U32)
@@ -87,13 +87,13 @@ def bigint.trim_loop
     (out, i)
 
 /-- [webfold_bigint::bigint::trim]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 99:0-108:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 98:0-107:1 -/
 def bigint.trim (v : Slice Std.U32) : Result (alloc.vec.Vec Std.U32) := do
   let n ← bigint.trimmed_len v
   bigint.trim_loop v n (alloc.vec.Vec.new Std.U32) 0#usize
 
 /-- [webfold_bigint::bigint::limb]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 111:0-117:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 110:0-116:1 -/
 def bigint.limb (a : Slice Std.U32) (i : Std.Usize) : Result Std.U32 := do
   let i1 := Slice.len a
   if i < i1
@@ -101,12 +101,12 @@ def bigint.limb (a : Slice Std.U32) (i : Std.Usize) : Result Std.U32 := do
   else ok 0#u32
 
 /-- [webfold_bigint::bigint::zeros]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 120:0-122:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 119:0-121:1 -/
 def bigint.zeros (n : Std.Usize) : Result (alloc.vec.Vec Std.U32) := do
   alloc.vec.from_elem core.clone.CloneU32 0#u32 n
 
 /-- [webfold_bigint::bigint::concat]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 127:4-130:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 126:4-129:5 -/
 @[rust_loop_body]
 def bigint.concat_loop.body
   (t : Slice Std.U32) (out : alloc.vec.Vec Std.U32) (i : Std.Usize) :
@@ -123,7 +123,7 @@ def bigint.concat_loop.body
   else ok (done out)
 
 /-- [webfold_bigint::bigint::concat]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 127:4-130:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 126:4-129:5 -/
 @[rust_loop]
 def bigint.concat_loop
   (out : alloc.vec.Vec Std.U32) (t : Slice Std.U32) (i : Std.Usize) :
@@ -134,7 +134,7 @@ def bigint.concat_loop
     (out, i)
 
 /-- [webfold_bigint::bigint::concat]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 125:0-132:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 124:0-131:1 -/
 @[reducible]
 def bigint.concat
   (out : alloc.vec.Vec Std.U32) (t : Slice Std.U32) :
@@ -143,7 +143,7 @@ def bigint.concat
   bigint.concat_loop out t 0#usize
 
 /-- [webfold_bigint::bigint::limbs_range]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 138:4-141:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 137:4-140:5 -/
 @[rust_loop_body]
 def bigint.limbs_range_loop.body
   (a : Slice Std.U32) (hi : Std.Usize) (out : alloc.vec.Vec Std.U32)
@@ -160,7 +160,7 @@ def bigint.limbs_range_loop.body
   else ok (done out)
 
 /-- [webfold_bigint::bigint::limbs_range]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 138:4-141:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 137:4-140:5 -/
 @[rust_loop]
 def bigint.limbs_range_loop
   (a : Slice Std.U32) (hi : Std.Usize) (out : alloc.vec.Vec Std.U32)
@@ -172,7 +172,7 @@ def bigint.limbs_range_loop
     (out, i)
 
 /-- [webfold_bigint::bigint::limbs_range]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 135:0-143:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 134:0-142:1 -/
 @[reducible]
 def bigint.limbs_range
   (a : Slice Std.U32) (lo : Std.Usize) (hi : Std.Usize) :
@@ -181,7 +181,7 @@ def bigint.limbs_range
   bigint.limbs_range_loop a hi (alloc.vec.Vec.new Std.U32) lo
 
 /-- [webfold_bigint::bigint::cmp_mag]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 157:4-159:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 156:4-158:5 -/
 @[rust_loop_body]
 def bigint.cmp_mag_loop.body
   (a : Slice Std.U32) (b : Slice Std.U32) (i : Std.Usize) :
@@ -198,7 +198,7 @@ def bigint.cmp_mag_loop.body
   else ok (done i)
 
 /-- [webfold_bigint::bigint::cmp_mag]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 157:4-159:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 156:4-158:5 -/
 @[rust_loop]
 def bigint.cmp_mag_loop
   (a : Slice Std.U32) (b : Slice Std.U32) (i : Std.Usize) :
@@ -209,7 +209,7 @@ def bigint.cmp_mag_loop
     i
 
 /-- [webfold_bigint::bigint::cmp_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 146:0-167:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 145:0-166:1 -/
 def bigint.cmp_mag
   (a : Slice Std.U32) (b : Slice Std.U32) : Result Ordering := do
   let la ← bigint.trimmed_len a
@@ -232,7 +232,7 @@ def bigint.cmp_mag
         else ok Ordering.gt
 
 /-- [webfold_bigint::bigint::add_mag_raw]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 175:4-180:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 174:4-179:5 -/
 @[rust_loop_body]
 def bigint.add_mag_raw_loop.body
   (a : Slice Std.U32) (b : Slice Std.U32) (n : Std.Usize)
@@ -256,7 +256,7 @@ def bigint.add_mag_raw_loop.body
   else ok (done (out, carry))
 
 /-- [webfold_bigint::bigint::add_mag_raw]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 175:4-180:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 174:4-179:5 -/
 @[rust_loop]
 def bigint.add_mag_raw_loop
   (a : Slice Std.U32) (b : Slice Std.U32) (n : Std.Usize)
@@ -269,7 +269,7 @@ def bigint.add_mag_raw_loop
     (out, carry, i)
 
 /-- [webfold_bigint::bigint::add_mag_raw]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 170:0-185:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 169:0-184:1 -/
 def bigint.add_mag_raw
   (a : Slice Std.U32) (b : Slice Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -287,7 +287,7 @@ def bigint.add_mag_raw
   else ok out
 
 /-- [webfold_bigint::bigint::add_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 187:0-189:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 186:0-188:1 -/
 def bigint.add_mag
   (a : Slice Std.U32) (b : Slice Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -297,7 +297,7 @@ def bigint.add_mag
   bigint.trim s
 
 /-- [webfold_bigint::bigint::sub_mag_raw]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 196:4-202:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 195:4-201:5 -/
 @[rust_loop_body]
 def bigint.sub_mag_raw_loop.body
   (a : Slice Std.U32) (b : Slice Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -325,7 +325,7 @@ def bigint.sub_mag_raw_loop.body
   else ok (done out)
 
 /-- [webfold_bigint::bigint::sub_mag_raw]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 196:4-202:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 195:4-201:5 -/
 @[rust_loop]
 def bigint.sub_mag_raw_loop
   (a : Slice Std.U32) (b : Slice Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -338,7 +338,7 @@ def bigint.sub_mag_raw_loop
     (out, borrow, i)
 
 /-- [webfold_bigint::bigint::sub_mag_raw]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 192:0-204:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 191:0-203:1 -/
 @[reducible]
 def bigint.sub_mag_raw
   (a : Slice Std.U32) (b : Slice Std.U32) :
@@ -347,7 +347,7 @@ def bigint.sub_mag_raw
   bigint.sub_mag_raw_loop a b (alloc.vec.Vec.new Std.U32) 0#u64 0#usize
 
 /-- [webfold_bigint::bigint::sub_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 207:0-209:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 206:0-208:1 -/
 def bigint.sub_mag
   (a : Slice Std.U32) (b : Slice Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -357,7 +357,7 @@ def bigint.sub_mag
   bigint.trim s
 
 /-- [webfold_bigint::bigint::mul_row]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 217:4-222:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 216:4-221:5 -/
 @[rust_loop_body]
 def bigint.mul_row_loop.body
   (b : Slice Std.U32) (i : Std.Usize) (x : Std.U64)
@@ -389,7 +389,7 @@ def bigint.mul_row_loop.body
   else ok (done (out, carry))
 
 /-- [webfold_bigint::bigint::mul_row]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 217:4-222:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 216:4-221:5 -/
 @[rust_loop]
 def bigint.mul_row_loop
   (out : alloc.vec.Vec Std.U32) (b : Slice Std.U32) (i : Std.Usize)
@@ -401,7 +401,7 @@ def bigint.mul_row_loop
     (out, carry, j)
 
 /-- [webfold_bigint::bigint::mul_row]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 213:0-225:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 212:0-224:1 -/
 def bigint.mul_row
   (out : alloc.vec.Vec Std.U32) (xi : Std.U32) (b : Slice Std.U32)
   (i : Std.Usize) :
@@ -418,7 +418,7 @@ def bigint.mul_row
   ok (index_mut_back i3)
 
 /-- [webfold_bigint::bigint::mul_school]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 231:4-234:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 230:4-233:5 -/
 @[rust_loop_body]
 def bigint.mul_school_loop.body
   (a : Slice Std.U32) (b : Slice Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -436,7 +436,7 @@ def bigint.mul_school_loop.body
   else ok (done out)
 
 /-- [webfold_bigint::bigint::mul_school]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 231:4-234:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 230:4-233:5 -/
 @[rust_loop]
 def bigint.mul_school_loop
   (a : Slice Std.U32) (b : Slice Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -448,7 +448,7 @@ def bigint.mul_school_loop
     (out, i)
 
 /-- [webfold_bigint::bigint::mul_school]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 228:0-236:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 227:0-235:1 -/
 def bigint.mul_school
   (a : Slice Std.U32) (b : Slice Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -462,7 +462,7 @@ def bigint.mul_school
   bigint.trim s
 
 /-- [webfold_bigint::bigint::mul_small_add]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 243:4-248:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 242:4-247:5 -/
 @[rust_loop_body]
 def bigint.mul_small_add_loop.body
   (a : Slice Std.U32) (m : Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -486,7 +486,7 @@ def bigint.mul_small_add_loop.body
   else ok (done (out, carry))
 
 /-- [webfold_bigint::bigint::mul_small_add]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 243:4-248:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 242:4-247:5 -/
 @[rust_loop]
 def bigint.mul_small_add_loop
   (a : Slice Std.U32) (m : Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -499,7 +499,7 @@ def bigint.mul_small_add_loop
     (out, carry, i)
 
 /-- [webfold_bigint::bigint::mul_small_add]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 239:0-253:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 238:0-252:1 -/
 def bigint.mul_small_add
   (a : Slice Std.U32) (m : Std.U32) (add : Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -513,28 +513,28 @@ def bigint.mul_small_add
   else ok out
 
 /-- [webfold_bigint::bigint::shift_limbs]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 256:0-258:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 255:0-257:1 -/
 def bigint.shift_limbs
   (z : Slice Std.U32) (k : Std.Usize) : Result (alloc.vec.Vec Std.U32) := do
   let v ← bigint.zeros k
   bigint.concat v z
 
 /-- [webfold_bigint::bigint::min_usize]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 260:0-266:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 259:0-265:1 -/
 def bigint.min_usize (a : Std.Usize) (b : Std.Usize) : Result Std.Usize := do
   if a < b
   then ok a
   else ok b
 
 /-- [webfold_bigint::bigint::max_usize]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 268:0-274:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 267:0-273:1 -/
 def bigint.max_usize (a : Std.Usize) (b : Std.Usize) : Result Std.Usize := do
   if a > b
   then ok a
   else ok b
 
 /-- [webfold_bigint::bigint::mul_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 276:0-300:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 275:0-299:1 -/
 def bigint.mul_mag
   (a_in : Slice Std.U32) (b_in : Slice Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -611,7 +611,7 @@ def bigint.mul_mag
 partial_fixpoint
 
 /-- [webfold_bigint::bigint::shl_limbs]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 307:4-313:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 306:4-312:5 -/
 @[rust_loop_body]
 def bigint.shl_limbs_loop.body
   (x : Slice Std.U32) (s : Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -635,7 +635,7 @@ def bigint.shl_limbs_loop.body
   else ok (done (out, carry))
 
 /-- [webfold_bigint::bigint::shl_limbs]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 307:4-313:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 306:4-312:5 -/
 @[rust_loop]
 def bigint.shl_limbs_loop
   (x : Slice Std.U32) (s : Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -647,7 +647,7 @@ def bigint.shl_limbs_loop
     (out, carry, i)
 
 /-- [webfold_bigint::bigint::shl_limbs]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 303:0-316:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 302:0-315:1 -/
 def bigint.shl_limbs
   (x : Slice Std.U32) (s : Std.U32) : Result (alloc.vec.Vec Std.U32) := do
   let (out, carry) ←
@@ -655,7 +655,7 @@ def bigint.shl_limbs
   alloc.vec.Vec.push out carry
 
 /-- [webfold_bigint::bigint::shl_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 319:0-321:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 318:0-320:1 -/
 def bigint.shl_mag
   (x : Slice Std.U32) (limbs : Std.Usize) (bits : Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -666,7 +666,7 @@ def bigint.shl_mag
   bigint.concat v s
 
 /-- [webfold_bigint::bigint::shr_limbs]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 328:4-333:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 327:4-332:5 -/
 @[rust_loop_body]
 def bigint.shr_limbs_loop.body
   (x : Slice Std.U32) (s : Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -692,7 +692,7 @@ def bigint.shr_limbs_loop.body
   else ok (done out)
 
 /-- [webfold_bigint::bigint::shr_limbs]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 328:4-333:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 327:4-332:5 -/
 @[rust_loop]
 def bigint.shr_limbs_loop
   (x : Slice Std.U32) (s : Std.U32) (out : alloc.vec.Vec Std.U32)
@@ -704,7 +704,7 @@ def bigint.shr_limbs_loop
     (out, i)
 
 /-- [webfold_bigint::bigint::shr_limbs]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 325:0-335:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 324:0-334:1 -/
 @[reducible]
 def bigint.shr_limbs
   (x : Slice Std.U32) (start : Std.Usize) (s : Std.U32) :
@@ -713,7 +713,7 @@ def bigint.shr_limbs
   bigint.shr_limbs_loop x s (alloc.vec.Vec.new Std.U32) start
 
 /-- [webfold_bigint::bigint::shr_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 338:0-340:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 337:0-339:1 -/
 def bigint.shr_mag
   (x : Slice Std.U32) (limbs : Std.Usize) (bits : Std.U32) :
   Result (alloc.vec.Vec Std.U32)
@@ -721,7 +721,7 @@ def bigint.shr_mag
   bigint.shr_limbs x limbs bits
 
 /-- [webfold_bigint::bigint::divrem_small]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 352:4-357:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 351:4-356:5 -/
 @[rust_loop_body]
 def bigint.divrem_small_loop.body
   (a : Slice Std.U32) (dd : Std.U64) (q : alloc.vec.Vec Std.U32)
@@ -747,7 +747,7 @@ def bigint.divrem_small_loop.body
   else ok (done (q, rem))
 
 /-- [webfold_bigint::bigint::divrem_small]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 352:4-357:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 351:4-356:5 -/
 @[rust_loop]
 def bigint.divrem_small_loop
   (a : Slice Std.U32) (dd : Std.U64) (q : alloc.vec.Vec Std.U32)
@@ -759,7 +759,7 @@ def bigint.divrem_small_loop
     (q, rem, i)
 
 /-- [webfold_bigint::bigint::divrem_small]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 344:0-359:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 343:0-358:1 -/
 def bigint.divrem_small
   (a : Slice Std.U32) (d : Std.U32) :
   Result ((alloc.vec.Vec Std.U32) × Std.U32)
@@ -779,7 +779,7 @@ def bigint.divrem_small
     ok (v, i2)
 
 /-- [webfold_bigint::bigint::qhat_estimate]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 367:4-373:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 366:4-372:5 -/
 @[rust_loop_body]
 def bigint.qhat_estimate_loop.body
   (u : Slice Std.U32) (vn1 : Std.U64) (vn2 : Std.U64) (j : Std.Usize)
@@ -811,7 +811,7 @@ def bigint.qhat_estimate_loop.body
     else ok (done qhat)
 
 /-- [webfold_bigint::bigint::qhat_estimate]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 367:4-373:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 366:4-372:5 -/
 @[rust_loop]
 def bigint.qhat_estimate_loop
   (u : Slice Std.U32) (vn1 : Std.U64) (vn2 : Std.U64) (j : Std.Usize)
@@ -824,7 +824,7 @@ def bigint.qhat_estimate_loop
     (qhat, rhat)
 
 /-- [webfold_bigint::bigint::qhat_estimate]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 363:0-375:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 362:0-374:1 -/
 def bigint.qhat_estimate
   (u : Slice Std.U32) (vn1 : Std.U64) (vn2 : Std.U64) (j : Std.Usize)
   (n : Std.Usize) :
@@ -843,7 +843,7 @@ def bigint.qhat_estimate
   bigint.qhat_estimate_loop u vn1 vn2 j n qhat rhat
 
 /-- [webfold_bigint::bigint::mul_sub]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 383:4-390:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 382:4-389:5 -/
 @[rust_loop_body]
 def bigint.mul_sub_loop.body
   (v : Slice Std.U32) (qhat : Std.U64) (j : Std.Usize) (n : Std.Usize)
@@ -882,7 +882,7 @@ def bigint.mul_sub_loop.body
   else ok (done (u, borrow, carry))
 
 /-- [webfold_bigint::bigint::mul_sub]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 383:4-390:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 382:4-389:5 -/
 @[rust_loop]
 def bigint.mul_sub_loop
   (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (qhat : Std.U64)
@@ -896,7 +896,7 @@ def bigint.mul_sub_loop
     (u, borrow, carry, i)
 
 /-- [webfold_bigint::bigint::mul_sub]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 379:0-394:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 378:0-393:1 -/
 def bigint.mul_sub
   (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (qhat : Std.U64)
   (j : Std.Usize) (n : Std.Usize) :
@@ -919,7 +919,7 @@ def bigint.mul_sub
   ok (u2, t < bigint.BASE)
 
 /-- [webfold_bigint::bigint::add_back]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 400:4-405:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 399:4-404:5 -/
 @[rust_loop_body]
 def bigint.add_back_loop.body
   (v : Slice Std.U32) (j : Std.Usize) (n : Std.Usize)
@@ -948,7 +948,7 @@ def bigint.add_back_loop.body
   else ok (done (u, c))
 
 /-- [webfold_bigint::bigint::add_back]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 400:4-405:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 399:4-404:5 -/
 @[rust_loop]
 def bigint.add_back_loop
   (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (j : Std.Usize)
@@ -960,7 +960,7 @@ def bigint.add_back_loop
     (u, c, i)
 
 /-- [webfold_bigint::bigint::add_back]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 397:0-408:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 396:0-407:1 -/
 def bigint.add_back
   (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (j : Std.Usize)
   (n : Std.Usize) :
@@ -979,7 +979,7 @@ def bigint.add_back
   ok (index_mut_back i4)
 
 /-- [webfold_bigint::bigint::divrem_loop]: loop body 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 416:4-427:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 415:4-426:5 -/
 @[rust_loop_body]
 def bigint.divrem_loop_loop.body
   (v : Slice Std.U32) (n : Std.Usize) (vn1 : Std.U64) (vn2 : Std.U64)
@@ -1010,7 +1010,7 @@ def bigint.divrem_loop_loop.body
   else ok (done (q, u))
 
 /-- [webfold_bigint::bigint::divrem_loop]: loop 0:
-    Source: '../../src/cdp/pw/bigint.rs', lines 416:4-427:5 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 415:4-426:5 -/
 @[rust_loop]
 def bigint.divrem_loop_loop
   (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (n : Std.Usize)
@@ -1022,7 +1022,7 @@ def bigint.divrem_loop_loop
     (u, q, j)
 
 /-- [webfold_bigint::bigint::divrem_loop]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 411:0-429:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 410:0-428:1 -/
 def bigint.divrem_loop
   (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (n : Std.Usize)
   (m : Std.Usize) :
@@ -1039,7 +1039,7 @@ def bigint.divrem_loop
   bigint.divrem_loop_loop u v n q vn1 vn2 i
 
 /-- [webfold_bigint::bigint::divrem_one]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 432:0-439:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 431:0-438:1 -/
 def bigint.divrem_one
   (a : Slice Std.U32) (d : Std.U32) :
   Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
@@ -1051,12 +1051,12 @@ def bigint.divrem_one
   else ok (q, alloc.vec.Vec.new Std.U32)
 
 /-- [webfold_bigint::bigint::norm_shift]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 442:0-444:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 441:0-443:1 -/
 def bigint.norm_shift (top : Std.U32) : Result Std.U32 := do
   ok (core.num.U32.leading_zeros top)
 
 /-- [webfold_bigint::bigint::divrem_knuth]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 447:0-456:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 446:0-455:1 -/
 def bigint.divrem_knuth
   (a : Slice Std.U32) (b : Slice Std.U32) :
   Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
@@ -1085,7 +1085,7 @@ def bigint.divrem_knuth
   ok (v3, v4)
 
 /-- [webfold_bigint::bigint::divrem_ge]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 459:0-465:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 458:0-464:1 -/
 def bigint.divrem_ge
   (a : Slice Std.U32) (b : Slice Std.U32) :
   Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
@@ -1097,7 +1097,7 @@ def bigint.divrem_ge
   else bigint.divrem_knuth a b
 
 /-- [webfold_bigint::bigint::divrem_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 469:0-479:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 468:0-478:1 -/
 def bigint.divrem_mag
   (a_in : Slice Std.U32) (b_in : Slice Std.U32) :
   Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
@@ -1122,8 +1122,512 @@ def bigint.divrem_mag
       let s3 := alloc.vec.Vec.deref b
       bigint.divrem_ge s2 s3
 
+/-- [webfold_bigint::bigint::chunk_for]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 522:4-525:5 -/
+@[rust_loop_body]
+def bigint.chunk_for_loop.body
+  (radix : Std.U32) (k : Std.Usize) (p : Std.U64) :
+  Result (ControlFlow (Std.Usize × Std.U64) (Std.Usize × Std.U64))
+  := do
+  let i ← lift (UScalar.cast .U64 radix)
+  let i1 ← p * i
+  let i2 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+  if i1 <= i2
+  then
+    let i3 ← lift (UScalar.cast .U64 radix)
+    let p1 ← p * i3
+    let k1 ← k + 1#usize
+    ok (cont (k1, p1))
+  else ok (done (k, p))
+
+/-- [webfold_bigint::bigint::chunk_for]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 522:4-525:5 -/
+@[rust_loop]
+def bigint.chunk_for_loop
+  (radix : Std.U32) (k : Std.Usize) (p : Std.U64) :
+  Result (Std.Usize × Std.U64)
+  := do
+  loop
+    (fun (k1, p1) => bigint.chunk_for_loop.body radix k1 p1)
+    (k, p)
+
+/-- [webfold_bigint::bigint::chunk_for]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 519:0-527:1 -/
+def bigint.chunk_for (radix : Std.U32) : Result (Std.U32 × Std.Usize) := do
+  let (k, p) ← bigint.chunk_for_loop radix 0#usize 1#u64
+  let i ← lift (UScalar.cast .U32 p)
+  ok (i, k)
+
+/-- [webfold_bigint::bigint::digit_value]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 530:0-545:1 -/
+def bigint.digit_value
+  (b : Std.U8) (radix : Std.U32) : Result (Option Std.U32) := do
+  if b >= 48#u8
+  then
+    if b <= 57#u8
+    then
+      let i ← b - 48#u8
+      let d ← lift (UScalar.cast .U32 i)
+      if d < radix
+      then ok (some d)
+      else ok none
+    else
+      if b >= 97#u8
+      then
+        if b <= 122#u8
+        then
+          let i ← b - 97#u8
+          let i1 ← lift (UScalar.cast .U32 i)
+          let d ← i1 + 10#u32
+          if d < radix
+          then ok (some d)
+          else ok none
+        else
+          if b >= 65#u8
+          then
+            if b <= 90#u8
+            then
+              let i ← b - 65#u8
+              let i1 ← lift (UScalar.cast .U32 i)
+              let d ← i1 + 10#u32
+              if d < radix
+              then ok (some d)
+              else ok none
+            else ok none
+          else ok none
+      else
+        if b >= 65#u8
+        then
+          if b <= 90#u8
+          then
+            let i ← b - 65#u8
+            let i1 ← lift (UScalar.cast .U32 i)
+            let d ← i1 + 10#u32
+            if d < radix
+            then ok (some d)
+            else ok none
+          else ok none
+        else ok none
+  else
+    if b >= 97#u8
+    then
+      if b <= 122#u8
+      then
+        let i ← b - 97#u8
+        let i1 ← lift (UScalar.cast .U32 i)
+        let d ← i1 + 10#u32
+        if d < radix
+        then ok (some d)
+        else ok none
+      else
+        if b >= 65#u8
+        then
+          if b <= 90#u8
+          then
+            let i ← b - 65#u8
+            let i1 ← lift (UScalar.cast .U32 i)
+            let d ← i1 + 10#u32
+            if d < radix
+            then ok (some d)
+            else ok none
+          else ok none
+        else ok none
+    else
+      if b >= 65#u8
+      then
+        if b <= 90#u8
+        then
+          let i ← b - 65#u8
+          let i1 ← lift (UScalar.cast .U32 i)
+          let d ← i1 + 10#u32
+          if d < radix
+          then ok (some d)
+          else ok none
+        else ok none
+      else ok none
+
+/-- [webfold_bigint::bigint::digit_char]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 548:0-554:1 -/
+def bigint.digit_char (d : Std.U32) : Result Std.U8 := do
+  if d < 10#u32
+  then let i ← lift (UScalar.cast .U8 d)
+       48#u8 + i
+  else let i ← d - 10#u32
+       let i1 ← lift (UScalar.cast .U8 i)
+       97#u8 + i1
+
+/-- [webfold_bigint::bigint::digits_valid]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 559:4-566:1 -/
+@[rust_loop_body]
+def bigint.digits_valid_loop.body
+  (bytes : Slice Std.U8) (radix : Std.U32) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i1 := Slice.len bytes
+  if i < i1
+  then
+    let i2 ← Slice.index_usize bytes i
+    let o ← bigint.digit_value i2 radix
+    let b := core.option.Option.is_none o
+    if b
+    then ok (done false)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done true)
+
+/-- [webfold_bigint::bigint::digits_valid]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 559:4-566:1 -/
+@[rust_loop]
+def bigint.digits_valid_loop
+  (bytes : Slice Std.U8) (radix : Std.U32) (i : Std.Usize) : Result Bool := do
+  loop
+    (fun i1 => bigint.digits_valid_loop.body bytes radix i1)
+    i
+
+/-- [webfold_bigint::bigint::digits_valid]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 557:0-566:1 -/
+@[reducible]
+def bigint.digits_valid
+  (bytes : Slice Std.U8) (radix : Std.U32) : Result Bool := do
+  bigint.digits_valid_loop bytes radix 0#usize
+
+/-- [webfold_bigint::bigint::zero_prefix]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 571:4-573:5 -/
+@[rust_loop_body]
+def bigint.zero_prefix_loop.body
+  (bytes : Slice Std.U8) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i1 := Slice.len bytes
+  if i < i1
+  then
+    let i2 ← Slice.index_usize bytes i
+    if i2 = 48#u8
+    then let i3 ← i + 1#usize
+         ok (cont i3)
+    else ok (done i)
+  else ok (done i)
+
+/-- [webfold_bigint::bigint::zero_prefix]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 571:4-573:5 -/
+@[rust_loop]
+def bigint.zero_prefix_loop
+  (bytes : Slice Std.U8) (i : Std.Usize) : Result Std.Usize := do
+  loop
+    (fun i1 => bigint.zero_prefix_loop.body bytes i1)
+    i
+
+/-- [webfold_bigint::bigint::zero_prefix]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 569:0-575:1 -/
+@[reducible]
+def bigint.zero_prefix (bytes : Slice Std.U8) : Result Std.Usize := do
+  bigint.zero_prefix_loop bytes 0#usize
+
+/-- [webfold_bigint::bigint::MagParse]
+    Source: '../../src/cdp/pw/bigint.rs', lines 578:0-582:1 -/
+@[discriminant isize]
+inductive bigint.MagParse where
+| Ok : alloc.vec.Vec Std.U32 → bigint.MagParse
+| Syntax : bigint.MagParse
+| TooLarge : bigint.MagParse
+
+/-- [webfold_bigint::bigint::group_value]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 589:4-600:1 -/
+@[rust_loop_body]
+def bigint.group_value_loop.body
+  (bytes : Slice Std.U8) (pos : Std.Usize) (take : Std.Usize) (radix : Std.U32)
+  (val : Std.U32) (scale : Std.U32) (i : Std.Usize) :
+  Result (ControlFlow (Std.U32 × Std.U32 × Std.Usize) (Option (Std.U32 ×
+    Std.U32)))
+  := do
+  if i < take
+  then
+    let i1 ← pos + i
+    let i2 ← Slice.index_usize bytes i1
+    let o ← bigint.digit_value i2 radix
+    match o with
+    | none => ok (done none)
+    | some d =>
+      let i3 ← val * radix
+      let val1 ← i3 + d
+      let scale1 ← scale * radix
+      let i4 ← i + 1#usize
+      ok (cont (val1, scale1, i4))
+  else ok (done (some (val, scale)))
+
+/-- [webfold_bigint::bigint::group_value]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 589:4-600:1 -/
+@[rust_loop]
+def bigint.group_value_loop
+  (bytes : Slice Std.U8) (pos : Std.Usize) (take : Std.Usize) (radix : Std.U32)
+  (val : Std.U32) (scale : Std.U32) (i : Std.Usize) :
+  Result (Option (Std.U32 × Std.U32))
+  := do
+  loop
+    (fun (val1, scale1, i1) => bigint.group_value_loop.body bytes pos take
+      radix val1 scale1 i1)
+    (val, scale, i)
+
+/-- [webfold_bigint::bigint::group_value]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 585:0-600:1 -/
+@[reducible]
+def bigint.group_value
+  (bytes : Slice Std.U8) (pos : Std.Usize) (take : Std.Usize) (radix : Std.U32)
+  :
+  Result (Option (Std.U32 × Std.U32))
+  := do
+  bigint.group_value_loop bytes pos take radix 0#u32 1#u32 0#usize
+
+/-- [webfold_bigint::bigint::parse_mag]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 612:4-628:1 -/
+@[rust_loop_body]
+def bigint.parse_mag_loop.body
+  (bytes : Slice Std.U8) (radix : Std.U32) (k : Std.Usize) (cap_bits : Std.U64)
+  (mag : alloc.vec.Vec Std.U32) (pos : Std.Usize) (take : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U32) × Std.Usize × Std.Usize)
+    bigint.MagParse)
+  := do
+  let i := Slice.len bytes
+  if pos < i
+  then
+    let i1 ← pos + take
+    let i2 := Slice.len bytes
+    if i1 > i2
+    then ok (done bigint.MagParse.Syntax)
+    else
+      let o ← bigint.group_value bytes pos take radix
+      match o with
+      | none => ok (done bigint.MagParse.Syntax)
+      | some vs =>
+        let (val, scale) := vs
+        let s := alloc.vec.Vec.deref mag
+        let mag1 ← bigint.mul_small_add s scale val
+        let i3 := alloc.vec.Vec.len mag1
+        let i4 ← lift (UScalar.cast .U64 i3)
+        let i5 ← i4 * 32#u64
+        if i5 > cap_bits
+        then ok (done bigint.MagParse.TooLarge)
+        else ok (cont (mag1, i1, k))
+  else ok (done (bigint.MagParse.Ok mag))
+
+/-- [webfold_bigint::bigint::parse_mag]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 612:4-628:1 -/
+@[rust_loop]
+def bigint.parse_mag_loop
+  (bytes : Slice Std.U8) (radix : Std.U32) (k : Std.Usize) (cap_bits : Std.U64)
+  (mag : alloc.vec.Vec Std.U32) (pos : Std.Usize) (take : Std.Usize) :
+  Result bigint.MagParse
+  := do
+  loop
+    (fun (mag1, pos1, take1) => bigint.parse_mag_loop.body bytes radix k
+      cap_bits mag1 pos1 take1)
+    (mag, pos, take)
+
+/-- [webfold_bigint::bigint::parse_mag]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 606:0-628:1 -/
+def bigint.parse_mag
+  (bytes : Slice Std.U8) (radix : Std.U32) (k : Std.Usize) (cap_bits : Std.U64)
+  :
+  Result bigint.MagParse
+  := do
+  let i := Slice.len bytes
+  let r ← i % k
+  let take ← if r = 0#usize
+               then ok k
+               else ok r
+  bigint.parse_mag_loop bytes radix k cap_bits (alloc.vec.Vec.new Std.U32)
+    0#usize take
+
+/-- [webfold_bigint::bigint::to_groups]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 634:4-638:5 -/
+@[rust_loop_body]
+def bigint.to_groups_loop.body
+  (chunk : Std.U32) (m : alloc.vec.Vec Std.U32)
+  (groups : alloc.vec.Vec Std.U32) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
+    (alloc.vec.Vec Std.U32))
+  := do
+  let i := alloc.vec.Vec.len m
+  if i != 0#usize
+  then
+    let s := alloc.vec.Vec.deref m
+    let (q, r) ← bigint.divrem_small s chunk
+    let groups1 ← alloc.vec.Vec.push groups r
+    ok (cont (q, groups1))
+  else ok (done groups)
+
+/-- [webfold_bigint::bigint::to_groups]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 634:4-638:5 -/
+@[rust_loop]
+def bigint.to_groups_loop
+  (chunk : Std.U32) (m : alloc.vec.Vec Std.U32)
+  (groups : alloc.vec.Vec Std.U32) :
+  Result (alloc.vec.Vec Std.U32)
+  := do
+  loop
+    (fun (m1, groups1) => bigint.to_groups_loop.body chunk m1 groups1)
+    (m, groups)
+
+/-- [webfold_bigint::bigint::to_groups]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 631:0-640:1 -/
+def bigint.to_groups
+  (mag : Slice Std.U32) (chunk : Std.U32) :
+  Result (alloc.vec.Vec Std.U32)
+  := do
+  let m ← bigint.trim mag
+  bigint.to_groups_loop chunk m (alloc.vec.Vec.new Std.U32)
+
+/-- [webfold_bigint::bigint::push_group_digits]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 646:4-650:5 -/
+@[rust_loop_body]
+def bigint.push_group_digits_loop.body
+  (radix : Std.U32) (k : Std.Usize) (out : alloc.vec.Vec Std.U8) (x : Std.U32)
+  (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.U32 × Std.Usize)
+    (alloc.vec.Vec Std.U8))
+  := do
+  if i < k
+  then
+    let i1 ← x % radix
+    let i2 ← bigint.digit_char i1
+    let out1 ← alloc.vec.Vec.push out i2
+    let x1 ← x / radix
+    let i3 ← i + 1#usize
+    ok (cont (out1, x1, i3))
+  else ok (done out)
+
+/-- [webfold_bigint::bigint::push_group_digits]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 646:4-650:5 -/
+@[rust_loop]
+def bigint.push_group_digits_loop
+  (out : alloc.vec.Vec Std.U8) (radix : Std.U32) (k : Std.Usize) (x : Std.U32)
+  (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, x1, i1) => bigint.push_group_digits_loop.body radix k out1 x1
+      i1)
+    (out, x, i)
+
+/-- [webfold_bigint::bigint::push_group_digits]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 643:0-652:1 -/
+@[reducible]
+def bigint.push_group_digits
+  (out : alloc.vec.Vec Std.U8) (g : Std.U32) (radix : Std.U32) (k : Std.Usize)
+  :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  bigint.push_group_digits_loop out radix k g 0#usize
+
+/-- [webfold_bigint::bigint::groups_digits_le]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 658:4-661:5 -/
+@[rust_loop_body]
+def bigint.groups_digits_le_loop.body
+  (groups : Slice Std.U32) (radix : Std.U32) (k : Std.Usize)
+  (out : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec Std.U8) × Std.Usize) (alloc.vec.Vec
+    Std.U8))
+  := do
+  let i1 := Slice.len groups
+  if i < i1
+  then
+    let i2 ← Slice.index_usize groups i
+    let out1 ← bigint.push_group_digits out i2 radix k
+    let i3 ← i + 1#usize
+    ok (cont (out1, i3))
+  else ok (done out)
+
+/-- [webfold_bigint::bigint::groups_digits_le]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 658:4-661:5 -/
+@[rust_loop]
+def bigint.groups_digits_le_loop
+  (groups : Slice Std.U32) (radix : Std.U32) (k : Std.Usize)
+  (out : alloc.vec.Vec Std.U8) (i : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (out1, i1) => bigint.groups_digits_le_loop.body groups radix k out1
+      i1)
+    (out, i)
+
+/-- [webfold_bigint::bigint::groups_digits_le]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 655:0-663:1 -/
+@[reducible]
+def bigint.groups_digits_le
+  (groups : Slice Std.U32) (radix : Std.U32) (k : Std.Usize) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  bigint.groups_digits_le_loop groups radix k (alloc.vec.Vec.new Std.U8)
+    0#usize
+
+/-- [webfold_bigint::bigint::format_digits]: loop body 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 672:4-674:5 -/
+@[rust_loop_body]
+def bigint.format_digits_loop0.body
+  (le : alloc.vec.Vec Std.U8) (n : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  if n > 0#usize
+  then
+    let i ← n - 1#usize
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8) le i
+    if i1 = 48#u8
+    then ok (cont i)
+    else ok (done n)
+  else ok (done n)
+
+/-- [webfold_bigint::bigint::format_digits]: loop 0:
+    Source: '../../src/cdp/pw/bigint.rs', lines 672:4-674:5 -/
+@[rust_loop]
+def bigint.format_digits_loop0
+  (le : alloc.vec.Vec Std.U8) (n : Std.Usize) : Result Std.Usize := do
+  loop
+    (fun n1 => bigint.format_digits_loop0.body le n1)
+    n
+
+/-- [webfold_bigint::bigint::format_digits]: loop body 1:
+    Source: '../../src/cdp/pw/bigint.rs', lines 676:4-679:5 -/
+@[rust_loop_body]
+def bigint.format_digits_loop1.body
+  (le : alloc.vec.Vec Std.U8) (n : Std.Usize) (out : alloc.vec.Vec Std.U8) :
+  Result (ControlFlow (Std.Usize × (alloc.vec.Vec Std.U8)) (alloc.vec.Vec
+    Std.U8))
+  := do
+  if n > 0#usize
+  then
+    let n1 ← n - 1#usize
+    let i ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U8) le n1
+    let out1 ← alloc.vec.Vec.push out i
+    ok (cont (n1, out1))
+  else ok (done out)
+
+/-- [webfold_bigint::bigint::format_digits]: loop 1:
+    Source: '../../src/cdp/pw/bigint.rs', lines 676:4-679:5 -/
+@[rust_loop]
+def bigint.format_digits_loop1
+  (le : alloc.vec.Vec Std.U8) (n : Std.Usize) (out : alloc.vec.Vec Std.U8) :
+  Result (alloc.vec.Vec Std.U8)
+  := do
+  loop
+    (fun (n1, out1) => bigint.format_digits_loop1.body le n1 out1)
+    (n, out)
+
+/-- [webfold_bigint::bigint::format_digits]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 667:0-681:1 -/
+def bigint.format_digits
+  (mag : Slice Std.U32) (radix : Std.U32) : Result (alloc.vec.Vec Std.U8) := do
+  let (chunk, k) ← bigint.chunk_for radix
+  let groups ← bigint.to_groups mag chunk
+  let s := alloc.vec.Vec.deref groups
+  let le ← bigint.groups_digits_le s radix k
+  let n := alloc.vec.Vec.len le
+  let n1 ← bigint.format_digits_loop0 le n
+  bigint.format_digits_loop1 le n1 (alloc.vec.Vec.new Std.U8)
+
 /-- [webfold_bigint::bigint::norm_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 546:0-550:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 689:0-693:1 -/
 def bigint.norm_parts
   (neg : Bool) (mag : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32))
@@ -1135,7 +1639,7 @@ def bigint.norm_parts
   else ok (false, m)
 
 /-- [webfold_bigint::bigint::add_signed_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 553:0-561:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 696:0-704:1 -/
 def bigint.add_signed_parts
   (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32))
@@ -1162,7 +1666,7 @@ def bigint.add_signed_parts
       bigint.norm_parts an s
 
 /-- [webfold_bigint::bigint::mul_signed_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 564:0-566:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 707:0-709:1 -/
 def bigint.mul_signed_parts
   (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32))
@@ -1172,7 +1676,7 @@ def bigint.mul_signed_parts
   bigint.norm_parts (an != bn) s
 
 /-- [webfold_bigint::bigint::divrem_signed_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 570:0-580:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 713:0-723:1 -/
 def bigint.divrem_signed_parts
   (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32) × Bool × (alloc.vec.Vec Std.U32))
@@ -1183,5 +1687,19 @@ def bigint.divrem_signed_parts
   let s1 := alloc.vec.Vec.deref r
   let (rn, rm) ← bigint.norm_parts an s1
   ok (qn, qm, rn, rm)
+
+/-- [webfold_bigint::bigint::cmp_signed_parts]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 730:0-740:1 -/
+def bigint.cmp_signed_parts
+  (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
+  Result Ordering
+  := do
+  if an
+  then if bn
+       then bigint.cmp_mag bm am
+       else ok Ordering.lt
+  else if bn
+       then ok Ordering.gt
+       else bigint.cmp_mag am bm
 
 end webfold_bigint
