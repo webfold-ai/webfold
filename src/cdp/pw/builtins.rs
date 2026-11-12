@@ -506,7 +506,7 @@ impl Interp<'_> {
             "localStorage" => V::host(Host::Storage(true)),
             "sessionStorage" => V::host(Host::Storage(false)),
             _ => match GLOBALS.iter().find(|g| **g == n) {
-                Some(g) => V::host(Host::Global(g)),
+                Some(g) => self.intrinsic_ctor(g),
                 None => {
                     // bare window properties (`innerWidth`, `scrollY`, ...)
                     let w = V::host(Host::Window);
@@ -1093,6 +1093,9 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some(h) = host {
+            if matches!(h, Host::Proto(_)) {
+                return self.set_prop(obj, key, v);
+            }
             return self.host_set(&h, key, v);
         }
         let proxy = match &*o.kind.borrow() {

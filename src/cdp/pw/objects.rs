@@ -295,10 +295,14 @@ impl Interp<'_> {
             },
             _ => return None,
         };
-        let w = self.w();
         for k in kinds {
-            if let Some((_, _, f)) = w.proto_ext.iter().rev().find(|(c, n, _)| c == k && &**n == key) {
-                return Some(f.clone());
+            let p = self.intrinsic_proto(k);
+            if let Some(Found::Data(f)) = self.find_prop(&p, key) {
+                // the builtin's own methods are dispatched by name (`builtin_method`); only what the page added
+                let native = matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Bound(h, _) if h.same_obj(&p)));
+                if !native {
+                    return Some(f);
+                }
             }
         }
         None
@@ -890,16 +894,16 @@ impl Interp<'_> {
                             Kind::Promise(_) => "Promise",
                             _ => "Object",
                         };
-                        if matches!(&*o.kind.borrow(), Kind::Plain) && o.flags.get() & NO_EXT != 0 && o.proto.borrow().is_none() && false {
+                        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Object"))) {
                             V::Null
                         } else {
-                            V::host(Host::Proto(tag))
+                            self.intrinsic_proto(tag)
                         }
                     }
                 }
-                V::Str(_) => V::host(Host::Proto("String")),
-                V::Num(_) => V::host(Host::Proto("Number")),
-                V::Bool(_) => V::host(Host::Proto("Boolean")),
+                V::Str(_) => self.intrinsic_proto("String"),
+                V::Num(_) => self.intrinsic_proto("Number"),
+                V::Bool(_) => self.intrinsic_proto("Boolean"),
                 _ => return self.type_error("Cannot convert undefined or null to object").map(Some),
             },
             "setPrototypeOf" => {
