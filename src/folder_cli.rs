@@ -86,8 +86,12 @@ fn lexical(root: &Path, query: &str, n: usize, args: &[String]) -> Result<Vec<Hi
     if present(args, "--stats") {
         let (rss, hwm) = memory_kb().unwrap_or((0, 0));
         eprintln!(
-            "stats: open {:.2} ms, query {:.2} ms, passages {}, index {} KB, VmRSS {} KB, VmHWM {} KB",
+            "stats: open {:.2} ms (walk {:.2}, read {:.2}, serialize {:.2}, save {:.2}), query {:.2} ms, passages {}, index {} KB, VmRSS {} KB, VmHWM {} KB",
             opened.as_secs_f64() * 1e3,
+            engine.times().walk,
+            engine.times().read,
+            engine.times().serialize,
+            engine.times().save,
             (total - opened).as_secs_f64() * 1e3,
             engine.passages(),
             engine.bytes() / 1024,

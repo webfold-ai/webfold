@@ -79,7 +79,8 @@ pub(crate) fn walk(root: &Path) -> Result<Vec<Walked>, String> {
 /// Call `f(position, token)` for every searchable token of `text`: maximal runs of alphanumeric characters,
 /// lower-cased, of two or more characters. Positions count every run, so a dropped one-character run still occupies
 /// a position and an exact phrase is measured in the text's own words. `pos` carries on across calls (lines).
-pub(crate) fn for_each_token(text: &str, pos: &mut u32, mut f: impl FnMut(u32, String)) {
+pub(crate) fn for_each_token(text: &str, pos: &mut u32, mut f: impl FnMut(u32, &str)) {
+    let mut lower = String::new();
     for run in text.split(|c: char| !c.is_alphanumeric()) {
         if run.is_empty() {
             continue;
@@ -87,46 +88,84 @@ pub(crate) fn for_each_token(text: &str, pos: &mut u32, mut f: impl FnMut(u32, S
         let p = *pos;
         *pos += 1;
         if run.chars().nth(1).is_some() {
-            f(p, run.to_lowercase());
+            lower.clear();
+            if run.is_ascii() {
+                lower.extend(run.bytes().map(|b| b.to_ascii_lowercase() as char));
+            } else {
+                lower.push_str(&run.to_lowercase());
+            }
+            f(p, &lower);
         }
     }
 }
 
-/// One passage of one file: its line range, its length in searchable tokens, its snippet and, per term (sorted), the
-/// positions the term occurs at.
+/// A fast, non-cryptographic hasher for the index's term maps (keys are the folder's own words, not attacker-chosen
+/// hash-flooding material that matters here: the worst case is a slower build of one's own folder).
+#[derive(Default)]
+pub(crate) struct TermHasher(u64);
+
+impl std::hash::Hasher for TermHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+pub(crate) type TermMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<TermHasher>>;
+
+/// One passage of one file: its line range, its length in searchable tokens, its snippet, and its terms: for each
+/// distinct word (an index into the file's [`FileData::words`]) the slice of `positions` where it occurs.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ChunkData {
     pub first_line: u32,
     pub last_line: u32,
     pub len: u32,
     pub snippet: String,
-    pub terms: Vec<(String, Vec<u32>)>,
+    /// `(word, start, count)`: positions `positions[start..start + count]`, ascending.
+    pub terms: Vec<(u32, u32, u32)>,
+    pub positions: Vec<u32>,
 }
 
-/// One indexed file.
+/// One indexed file. Words are interned per file so a passage holds numbers, not a string per word.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FileData {
     pub rel: String,
     pub size: u64,
     pub mtime: u128,
+    pub words: Vec<String>,
     pub chunks: Vec<ChunkData>,
 }
 
 /// Read and tokenise one file into [`WINDOW`]-line passages. A file that cannot be read as UTF-8 has no passages.
 pub(crate) fn read_file(w: &Walked) -> FileData {
     let mut chunks = Vec::new();
+    let mut words: Vec<String> = Vec::new();
     if let Ok(text) = fs::read_to_string(&w.path) {
+        let mut ids: TermMap<String, u32> = TermMap::default();
         let lines: Vec<&str> = text.lines().collect();
+        let mut toks: Vec<(u32, u32)> = Vec::new();
         for (i, chunk) in lines.chunks(WINDOW).enumerate() {
-            let mut terms: HashMap<String, Vec<u32>> = HashMap::new();
-            let (mut pos, mut len) = (0u32, 0u32);
+            toks.clear();
+            let mut pos = 0u32;
             for line in chunk {
                 for_each_token(line, &mut pos, |p, t| {
-                    len += 1;
-                    terms.entry(t).or_default().push(p);
+                    let id = match ids.get(t) {
+                        Some(&id) => id,
+                        None => {
+                            let id = words.len() as u32;
+                            words.push(t.to_string());
+                            ids.insert(t.to_string(), id);
+                            id
+                        }
+                    };
+                    toks.push((id, p));
                 });
             }
-            if len == 0 {
+            if toks.is_empty() {
                 continue;
             }
             let snippet = chunk
@@ -134,14 +173,22 @@ pub(crate) fn read_file(w: &Walked) -> FileData {
                 .find(|l| !l.trim().is_empty())
                 .map(|l| l.trim().chars().take(160).collect())
                 .unwrap_or_default();
-            let mut terms: Vec<_> = terms.into_iter().collect();
-            terms.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+            let len = toks.len() as u32;
+            toks.sort_unstable();
+            let mut terms: Vec<(u32, u32, u32)> = Vec::new();
+            for (k, &(id, _)) in toks.iter().enumerate() {
+                match terms.last_mut() {
+                    Some(t) if t.0 == id => t.2 += 1,
+                    _ => terms.push((id, k as u32, 1)),
+                }
+            }
             chunks.push(ChunkData {
                 first_line: (i * WINDOW + 1) as u32,
                 last_line: (i * WINDOW + chunk.len()) as u32,
                 len,
                 snippet,
                 terms,
+                positions: toks.iter().map(|t| t.1).collect(),
             });
         }
     }
@@ -149,6 +196,7 @@ pub(crate) fn read_file(w: &Walked) -> FileData {
         rel: w.rel.clone(),
         size: w.size,
         mtime: w.mtime,
+        words,
         chunks,
     }
 }
@@ -197,6 +245,8 @@ fn decode_files(old: &Reader<'_>, keep: &[usize]) -> Result<HashMap<usize, FileD
         want[f] = true;
     }
     let mut files: HashMap<usize, FileData> = HashMap::new();
+    // Per kept file: old dictionary entry -> the file's word number.
+    let mut word_of: HashMap<usize, TermMap<usize, u32>> = HashMap::new();
     for &f in keep {
         let rec = old.file(f);
         let mut chunks = Vec::with_capacity(rec.n_chunks as usize);
@@ -208,6 +258,7 @@ fn decode_files(old: &Reader<'_>, keep: &[usize]) -> Result<HashMap<usize, FileD
                 len: rc.len,
                 snippet: old.str_at(rc.snip_off, rc.snip_len).to_string(),
                 terms: Vec::new(),
+                positions: Vec::new(),
             });
         }
         files.insert(
@@ -216,25 +267,35 @@ fn decode_files(old: &Reader<'_>, keep: &[usize]) -> Result<HashMap<usize, FileD
                 rel: old.str_at(rec.path_off, rec.path_len).to_string(),
                 size: rec.size,
                 mtime: rec.mtime,
+                words: Vec::new(),
                 chunks,
             },
         );
+        word_of.insert(f, TermMap::default());
     }
     for t in 0..old.n_terms {
         let (term, rec) = old.term_at(t);
-        let postings = old.postings(&rec)?;
-        for (doc, positions) in postings {
+        for (doc, positions) in old.postings(&rec)? {
             let c = old.chunk(doc as usize);
-            if !want.get(c.file as usize).copied().unwrap_or(false) {
+            let f = c.file as usize;
+            if !want.get(f).copied().unwrap_or(false) {
                 continue;
             }
-            let file = files.get_mut(&(c.file as usize)).ok_or("corrupt index")?;
-            let first = old.file(c.file as usize).first_chunk;
+            let file = files.get_mut(&f).ok_or("corrupt index")?;
+            let ids = word_of.get_mut(&f).ok_or("corrupt index")?;
+            let id = *ids.entry(t).or_insert_with(|| {
+                file.words.push(term.to_string());
+                (file.words.len() - 1) as u32
+            });
+            let first = old.file(f).first_chunk;
             let chunk = file
                 .chunks
                 .get_mut((doc - first) as usize)
                 .ok_or("corrupt index")?;
-            chunk.terms.push((term.to_string(), positions));
+            chunk
+                .terms
+                .push((id, chunk.positions.len() as u32, positions.len() as u32));
+            chunk.positions.extend_from_slice(&positions);
         }
     }
     Ok(files)

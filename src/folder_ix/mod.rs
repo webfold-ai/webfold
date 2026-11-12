@@ -27,10 +27,10 @@ mod rank;
 pub mod serve;
 
 use crate::folder::Hit;
-use std::collections::BTreeMap;
 use std::fs;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub(crate) use build::{walk, Walked};
 
@@ -343,7 +343,9 @@ fn serialize(files: &[build::FileData]) -> Result<Vec<u8>, String> {
     };
     let mut file_tab = Vec::with_capacity(files.len() * FILE_REC);
     let mut chunk_tab = Vec::new();
-    let mut postings: BTreeMap<&str, Vec<(u32, &[u32])>> = BTreeMap::new();
+    // Term -> its postings, found through a hash map and sorted once at the end (a BTreeMap per occurrence is slower).
+    let mut ids: build::TermMap<&str, usize> = build::TermMap::default();
+    let mut postings: Vec<(&str, Vec<(u32, &[u32])>)> = Vec::new();
     let (mut n_chunks, mut total_len) = (0u32, 0u64);
     for (fi, f) in files.iter().enumerate() {
         let (po, pl) = push_str(&f.rel)?;
@@ -357,21 +359,34 @@ fn serialize(files: &[build::FileData]) -> Result<Vec<u8>, String> {
             &mut file_tab,
             u32::try_from(f.chunks.len()).map_err(|_| too_big())?,
         );
+        // This file's words, as indexes into the folder-wide term list.
+        let gid: Vec<usize> = f
+            .words
+            .iter()
+            .map(|w| {
+                *ids.entry(w.as_str()).or_insert_with(|| {
+                    postings.push((w.as_str(), Vec::new()));
+                    postings.len() - 1
+                })
+            })
+            .collect();
         for c in &f.chunks {
             let (so, sl) = push_str(&c.snippet)?;
             for v in [c.first_line, c.last_line, c.len, so, sl, fi as u32] {
                 put_u32(&mut chunk_tab, v);
             }
-            for (t, positions) in &c.terms {
-                postings
-                    .entry(t.as_str())
-                    .or_default()
-                    .push((n_chunks, positions.as_slice()));
+            for &(w, start, count) in &c.terms {
+                let positions = c
+                    .positions
+                    .get(start as usize..(start + count) as usize)
+                    .ok_or("internal: bad term range")?;
+                postings[gid[w as usize]].1.push((n_chunks, positions));
             }
             total_len += u64::from(c.len);
             n_chunks = n_chunks.checked_add(1).ok_or_else(too_big)?;
         }
     }
+    postings.sort_unstable_by(|a, b| a.0.cmp(b.0));
     let (mut dict, mut docs, mut pos) = (Vec::new(), Vec::new(), Vec::new());
     for (term, list) in &postings {
         let (to, tl) = push_str(term)?;
@@ -418,12 +433,26 @@ fn serialize(files: &[build::FileData]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Where the time of the last (re)build went, in milliseconds. All zero when the saved index was still fresh.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct BuildTimes {
+    pub walk: f64,
+    pub read: f64,
+    pub serialize: f64,
+    pub save: f64,
+}
+
 /// A saved index of one folder, ready to answer queries.
 pub struct Engine {
     root: PathBuf,
     cache: Option<PathBuf>,
     data: Data,
     stats: RefreshStats,
+    times: BuildTimes,
+}
+
+fn ms(t: Instant) -> f64 {
+    t.elapsed().as_secs_f64() * 1e3
 }
 
 /// Where the saved index of `root` lives (`$WEBFOLD_CACHE_DIR`, `$XDG_CACHE_HOME/webfold`, `~/.cache/webfold`).
@@ -453,6 +482,7 @@ impl Engine {
     /// Open the index of `root`: map the saved one when it still describes the folder, otherwise bring it up to date
     /// (re-reading only changed files) and save it. With `use_cache` false nothing is read from or written to disk.
     pub fn open(root: &Path, use_cache: bool) -> Result<Engine, String> {
+        let t0 = Instant::now();
         let walked = build::walk(root)?;
         let cache = if use_cache { cache_path(root) } else { None };
         let data = cache
@@ -464,7 +494,9 @@ impl Engine {
             cache,
             data,
             stats: RefreshStats::default(),
+            times: BuildTimes::default(),
         };
+        e.times.walk = ms(t0);
         e.update(&walked)?;
         Ok(e)
     }
@@ -478,6 +510,11 @@ impl Engine {
     }
 
     fn update(&mut self, walked: &[Walked]) -> Result<(), String> {
+        let walk = self.times.walk;
+        self.times = BuildTimes {
+            walk,
+            ..BuildTimes::default()
+        };
         let reader = Reader::new(&self.data);
         if reader.as_ref().is_some_and(|r| is_fresh(r, walked)) {
             self.stats = RefreshStats {
@@ -487,17 +524,28 @@ impl Engine {
             return Ok(());
         }
         // An old index that cannot be decoded is not an error: start from nothing.
+        let t = Instant::now();
         let (files, stats) = build::assemble(reader.as_ref(), walked)
             .or_else(|_| build::assemble(None, walked))?;
+        self.times.read = ms(t);
+        let t = Instant::now();
         let bytes = serialize(&files)?;
         drop(files);
+        self.times.serialize = ms(t);
+        let t = Instant::now();
         self.data = Data::Owned(Vec::new());
         self.data = match self.cache.as_deref() {
             Some(p) if save(p, &bytes) => Data::map(p).unwrap_or(Data::Owned(bytes)),
             _ => Data::Owned(bytes),
         };
+        self.times.save = ms(t);
         self.stats = stats;
         Ok(())
+    }
+
+    /// Where the time of the last (re)build went.
+    pub fn times(&self) -> BuildTimes {
+        self.times
     }
 
     /// What the last open or refresh did.

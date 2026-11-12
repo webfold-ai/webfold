@@ -10,12 +10,30 @@ use super::build::for_each_token;
 use super::{read_positions, skip_varints, Reader, TermRec};
 use crate::postings::{bm25_idf, bm25_tf_norm, Bm25Params};
 
-/// Weight of the aligned-words boost, in units of the summed idf of the aligned words.
-const ALIGN_WEIGHT: f32 = 2.0;
-/// Weight of the proximity boost for passages holding every query word.
-const PROX_WEIGHT: f32 = 1.0;
+/// How much the positional evidence adds to BM25.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Weights {
+    /// Aligned-words boost, in units of the summed idf of the aligned words.
+    pub align: f32,
+    /// Proximity boost for passages holding every query word, in units of the summed idf of the words.
+    pub prox: f32,
+}
+
+impl Weights {
+    pub const DEFAULT: Weights = Weights {
+        align: 2.0,
+        prox: 2.0,
+    };
+    /// No positional evidence: plain BM25 (the control the tests rank against).
+    #[cfg(test)]
+    pub const BM25_ONLY: Weights = Weights {
+        align: 0.0,
+        prox: 0.0,
+    };
+}
+
 /// Extra tokens between the query words at which the proximity boost has halved.
-const PROX_HALF_GAP: f32 = 6.0;
+const PROX_HALF_GAP: f32 = 12.0;
 /// Passages (best by BM25, among those holding at least two query words) whose positions are examined.
 const TOP_CANDIDATES: usize = 256;
 /// Cap on how many all-words passages are examined beyond the top ones.
@@ -32,13 +50,22 @@ struct QTerm {
 
 /// The best `n` `(passage, score)` pairs for `query`, best first (ties by passage order).
 pub(crate) fn search(r: &Reader<'_>, query: &str, n: usize) -> Result<Vec<(u32, f32)>, String> {
+    search_weighted(r, query, n, Weights::DEFAULT)
+}
+
+pub(crate) fn search_weighted(
+    r: &Reader<'_>,
+    query: &str,
+    n: usize,
+    w: Weights,
+) -> Result<Vec<(u32, f32)>, String> {
     // Distinct query words with the positions they have in the query.
     let mut words: Vec<(String, Vec<u32>)> = Vec::new();
     let mut pos = 0u32;
     for_each_token(query, &mut pos, |p, t| {
-        match words.iter_mut().find(|(w, _)| *w == t) {
+        match words.iter_mut().find(|(w, _)| w == t) {
             Some((_, ps)) => ps.push(p),
-            None => words.push((t, vec![p])),
+            None => words.push((t.to_string(), vec![p])),
         }
     });
     if words.is_empty() {
@@ -80,7 +107,7 @@ pub(crate) fn search(r: &Reader<'_>, query: &str, n: usize) -> Result<Vec<(u32, 
     }
 
     if terms.len() >= 2 {
-        boost(r, &terms, &mut scores, &count, &touched)?;
+        boost(r, &terms, &mut scores, &count, &touched, w)?;
     }
 
     let mut ranked: Vec<(u32, f32)> = touched.iter().map(|&d| (d, scores[d as usize])).collect();
@@ -100,6 +127,7 @@ fn boost(
     scores: &mut [f32],
     count: &[u8],
     touched: &[u32],
+    w: Weights,
 ) -> Result<(), String> {
     let all = terms.len().min(255) as u8;
     let mut multi: Vec<u32> = touched
@@ -167,9 +195,9 @@ fn boost(
                 }
             }
         }
-        let mut add = ALIGN_WEIGHT * aligned(terms, &lists);
+        let mut add = w.align * aligned(terms, &lists);
         if lists.len() == terms.len() {
-            add += PROX_WEIGHT * idf_sum * proximity(&lists);
+            add += w.prox * idf_sum * proximity(&lists);
         }
         scores[d as usize] += add;
     }
