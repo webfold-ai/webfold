@@ -276,6 +276,12 @@ fn ocr_options_from_env() -> superdocuments::pdf::OcrOptions {
     o
 }
 
+/// `WEBFOLD_PDF_NO_OCR` set to anything but `0` or empty (`webfold pdf --no-ocr`): return the native text
+/// layer only and never fall back to Tesseract, even for pages with no selectable text.
+fn pdf_native_only() -> bool {
+    std::env::var("WEBFOLD_PDF_NO_OCR").is_ok_and(|v| !v.is_empty() && v != "0")
+}
+
 pub(super) fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
     let legacy_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -299,12 +305,15 @@ pub(super) fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
         let mut bytes = Vec::new();
         file.take(superdocuments::pdf::MAX_PDF_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
+        let native_only = pdf_native_only();
         let expanded = match crate::pdf_objstm::expand_object_streams(&bytes) {
             Ok(expanded) => expanded,
+            Err(_) if native_only => return superdocuments::pdf::extract_markdown(&bytes),
             Err(_) => return superdocuments::pdf::extract_file_with_ocr_options(path, &ocr_options_from_env()),
         };
         match superdocuments::pdf::extract_markdown(&expanded) {
-            Ok(markdown) if has_readable_text(&markdown) => Ok(markdown),
+            Ok(markdown) if native_only || has_readable_text(&markdown) => Ok(markdown),
+            Err(error) if native_only => Err(error),
             Ok(_) | Err(_) => superdocuments::pdf::extract_file_with_ocr_options(path, &ocr_options_from_env()),
         }
     }
