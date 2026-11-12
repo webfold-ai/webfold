@@ -279,6 +279,13 @@ impl Interp<'_> {
                 V::Obj(o) => V::str(Self::kind_tag(o)),
                 _ => V::Undef,
             },
+            // a builtin getter on a prototype object itself (`Symbol.prototype.description`) has no receiver value
+            (_, n)
+                if n.starts_with("%get_")
+                    && matches!(receiver.host_kind(), Some(Host::Proto(_))) =>
+            {
+                V::Undef
+            }
             (_, n) if n.starts_with("%get_") => self.get_member(receiver, &n[5..])?,
             ("Object", "valueOf")
             | ("Number", "valueOf")
