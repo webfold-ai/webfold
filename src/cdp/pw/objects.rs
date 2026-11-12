@@ -57,7 +57,7 @@ impl Interp<'_> {
             if let Some(a) = o.accessors.borrow().iter().find(|a| &*a.key == key) {
                 return Some(Found::Accessor { get: a.get.clone(), set: a.set.clone() });
             }
-            let next = o.proto.borrow().clone();
+            let next = self.chain_proto(&cur);
             match next {
                 Some(p @ V::Obj(_)) => cur = p,
                 _ => return None,
@@ -85,6 +85,7 @@ impl Interp<'_> {
 
     pub(super) fn define_data(&mut self, obj: &V, key: &str, v: V, enumerable: bool) {
         let V::Obj(o) = obj else { return };
+        Self::note_write(o);
         o.accessors.borrow_mut().retain(|a| &*a.key != key);
         obj.set_own(key, v);
         let mut ne = o.nonenum.borrow_mut();
@@ -97,6 +98,7 @@ impl Interp<'_> {
 
     pub(super) fn define_accessor(&mut self, obj: &V, key: &str, get: Option<V>, set: Option<V>, enumerable: bool) {
         let V::Obj(o) = obj else { return };
+        Self::note_write(o);
         o.props.borrow_mut().retain(|(k, _)| &**k != key);
         let mut acc = o.accessors.borrow_mut();
         if let Some(a) = acc.iter_mut().find(|a| &*a.key == key) {
@@ -116,6 +118,7 @@ impl Interp<'_> {
     /// unless the object is frozen or cannot be extended.
     pub(super) fn set_prop(&mut self, obj: &V, key: &str, v: V) -> R<()> {
         let V::Obj(o) = obj else { return Ok(()) };
+        Self::note_write(o);
         if key == "__proto__" {
             *o.proto.borrow_mut() = if matches!(v, V::Obj(_)) { Some(v) } else { None };
             return Ok(());
@@ -274,45 +277,14 @@ impl Interp<'_> {
         self.type_error("Cannot convert object to primitive value")
     }
 
-    /// A method added to a built-in prototype by the page (`Array.prototype.last = ...`) that applies to `this`.
-    pub(super) fn proto_ext_lookup(&mut self, this: &V, key: &str) -> Option<V> {
-        let kinds: &[&str] = match this {
-            V::Str(_) => &["String", "Object"],
-            V::Num(_) => &["Number", "Object"],
-            V::Bool(_) => &["Boolean", "Object"],
-            V::Obj(o) => match &*o.kind.borrow() {
-                Kind::Array(_) => &["Array", "Object"],
-                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => &["Function", "Object"],
-                Kind::Set(_) => &["Set", "Object"],
-                Kind::Map(_) => &["Map", "Object"],
-                Kind::Regex(..) => &["RegExp", "Object"],
-                Kind::Promise(_) => &["Promise", "Object"],
-                Kind::Error => &["Error", "Object"],
-                Kind::Host(Host::Element(_)) => &["Element", "HTMLElement", "Node", "Object"],
-                Kind::Host(Host::Document) => &["Document", "Node", "Object"],
-                Kind::Host(Host::Window) => &["Window", "Object"],
-                _ => &["Object"],
-            },
-            _ => return None,
-        };
-        for k in kinds {
-            let p = self.intrinsic_proto(k);
-            if let Some(Found::Data(f)) = self.find_prop(&p, key) {
-                // the builtin's own methods are dispatched by name (`builtin_method`); only what the page added
-                let native = matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Bound(h, _) if h.same_obj(&p)));
-                if !native {
-                    return Some(f);
-                }
-            }
-        }
-        None
-    }
-
     /// `Proto.method.call(receiver, ...)`: the built-in method of `proto` run on `receiver`.
     pub(super) fn call_proto_method(&mut self, proto: &V, name: &str, receiver: V, args: Vec<V>) -> R {
         let Some(Host::Proto(kind)) = proto.host_kind() else {
             return self.type_error("value is not a function");
         };
+        if let Some(v) = self.proto_native(kind, name, &receiver, &args)? {
+            return Ok(v);
+        }
         if kind == "Object" && name == "toString" {
             return Ok(V::str(&self.object_tag(&receiver)));
         }
@@ -334,7 +306,16 @@ impl Interp<'_> {
         } else {
             receiver
         };
-        self.call_method(&receiver, name, args)
+        if let Some(v) = self.builtin_method(&receiver, name, &args)? {
+            return Ok(v);
+        }
+        if receiver.host_kind().is_some() {
+            let f = self.get_member(&receiver, name)?;
+            if f.is_function() {
+                return self.call(&f, receiver, args);
+            }
+        }
+        self.type_error(&format!("{name} is not a function"))
     }
 
     // ───────────────────────────── symbols ─────────────────────────────
@@ -870,6 +851,9 @@ impl Interp<'_> {
             "create" => {
                 let proto = if matches!(a0, V::Obj(_)) { Some(a0.clone()) } else { None };
                 let o = self.object_with_proto(proto);
+                if let (V::Obj(ob), V::Null) = (&o, &a0) {
+                    ob.flags.set(ob.flags.get() | super::intrinsics::NULL_PROTO);
+                }
                 if let Some(props) = args.get(1).filter(|p| matches!(p, V::Obj(_))) {
                     for (k, d) in self.enumerable_entries(props) {
                         self.define_property(&o, &k, &d)?;
@@ -878,33 +862,9 @@ impl Interp<'_> {
                 o
             }
             "getPrototypeOf" => match &a0 {
-                V::Obj(_) if super::typed_array::typed_view(&a0).is_some() => V::host(Host::Global("TypedArray")),
-                _ if matches!(a0.host_kind(), Some(Host::Global(n)) if super::webobjs::TYPED.contains(&n)) => V::host(Host::Global("TypedArray")),
-                V::Obj(o) => {
-                    if let Some(p) = o.proto.borrow().clone() {
-                        p
-                    } else {
-                        let tag = match &*o.kind.borrow() {
-                            Kind::Array(_) => "Array",
-                            Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
-                            Kind::Set(_) => "Set",
-                            Kind::Map(_) => "Map",
-                            Kind::Error => "Error",
-                            Kind::Regex(..) => "RegExp",
-                            Kind::Promise(_) => "Promise",
-                            _ => "Object",
-                        };
-                        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Object"))) {
-                            V::Null
-                        } else {
-                            self.intrinsic_proto(tag)
-                        }
-                    }
-                }
-                V::Str(_) => self.intrinsic_proto("String"),
-                V::Num(_) => self.intrinsic_proto("Number"),
-                V::Bool(_) => self.intrinsic_proto("Boolean"),
-                _ => return self.type_error("Cannot convert undefined or null to object").map(Some),
+                V::Undef | V::Null => return self.type_error("Cannot convert undefined or null to object").map(Some),
+                V::Obj(_) => self.chain_proto(&a0).unwrap_or(V::Null),
+                prim => self.primitive_proto(prim).unwrap_or(V::Null),
             },
             "setPrototypeOf" => {
                 if let V::Obj(o) = &a0 {

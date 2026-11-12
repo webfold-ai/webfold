@@ -706,6 +706,10 @@ impl Interp<'_> {
                 ("Node", "DOCUMENT_FRAGMENT_NODE") => V::Num(11.0),
                 ("Number", "MIN_VALUE") => V::Num(5e-324),
                 (g, "prototype") => self.intrinsic_proto(g),
+                (g, "name") if super::protos::ctor_length(g).is_some() => V::str(g),
+                (g, "length") if super::protos::ctor_length(g).is_some() => {
+                    V::Num(super::protos::ctor_length(g).unwrap_or(0.0))
+                }
                 ("Symbol", k) if matches!(k, "iterator" | "asyncIterator" | "toPrimitive" | "toStringTag" | "hasInstance" | "species" | "isConcatSpreadable" | "unscopables" | "match" | "replace" | "search" | "split") => {
                     self.symbol_static(k, &[])?.unwrap_or(V::Undef)
                 }

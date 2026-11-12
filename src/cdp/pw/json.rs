@@ -263,9 +263,22 @@ impl Interp<'_> {
                     value = s;
                 }
             }
-            let to_json = if value.is_array() || value.own("%date").is_some() { V::Undef } else { self.find_data(&value, "toJSON").unwrap_or(V::Undef) };
+            let to_json = if value.is_array() || value.own("%date").is_some() {
+                V::Undef
+            } else {
+                match self.find_data(&value, "toJSON") {
+                    Some(f) => f,
+                    None => self.user_proto_lookup(&value, "toJSON")?.unwrap_or(V::Undef),
+                }
+            };
             if to_json.is_function() {
                 value = self.call(&to_json, value.clone(), vec![V::str(key)])?;
+            }
+        } else if matches!(value, V::BigInt(_)) {
+            if let Some(f) = self.user_proto_lookup(&value, "toJSON")? {
+                if f.is_function() {
+                    value = self.call(&f, value.clone(), vec![V::str(key)])?;
+                }
             }
         }
         if let Some(f) = ctx.replacer_fn.clone() {

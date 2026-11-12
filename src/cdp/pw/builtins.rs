@@ -909,6 +909,7 @@ impl Interp<'_> {
     }
 
     pub(super) fn get_member(&mut self, obj: &V, key: &str) -> R {
+        if let Some(v) = self.primitive_user_get(obj, key)? { return Ok(v); }
         match obj {
             V::Undef | V::Null => self.type_error(&format!(
                 "Cannot read properties of {} (reading '{key}')",
@@ -958,6 +959,7 @@ impl Interp<'_> {
                         return Ok(V::str(d));
                     }
                 }
+                if let Some(v) = super::intrinsics::bound_name_length(obj, key) { return Ok(v); }
                 if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
                     let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
                     return Ok(match pos {
@@ -1042,7 +1044,7 @@ impl Interp<'_> {
                         return Ok(V::Num(c.def.params.iter().take_while(|(_, d)| d.is_none()).count() as f64));
                     }
                 }
-                if let Some(f) = self.proto_ext_lookup(obj, key) {
+                if let Some(f) = self.user_proto_lookup(obj, key)? {
                     return Ok(f);
                 }
                 // generators and pollers are plain data (so they survive in the handle
@@ -1093,9 +1095,7 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some(h) = host {
-            if matches!(h, Host::Proto(_)) {
-                return self.set_prop(obj, key, v);
-            }
+            if matches!(h, Host::Proto(_)) { return self.set_prop(obj, key, v); }
             return self.host_set(&h, key, v);
         }
         let proxy = match &*o.kind.borrow() {
