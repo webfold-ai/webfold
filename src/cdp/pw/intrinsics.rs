@@ -76,25 +76,40 @@ impl Interp<'_> {
         }
         if g == "TypedArray" {
             for name in ["length", "byteLength", "byteOffset", "buffer"] {
-                let getter = native(&v, &format!("%get_{name}"));
-                obj.accessors.borrow_mut().push(Accessor {
-                    key: Rc::from(name),
-                    get: Some(getter),
-                    set: None,
-                    enumerable: false,
-                });
+                self.creation_getter(&obj, &v, name, &format!("%get_{name}"));
+            }
+            if let Ok(Some(sym)) = self.symbol_static("toStringTag", &[]) {
+                if let Ok(key) = self.to_prop_key(&sym) {
+                    self.creation_getter(&obj, &v, &key, "%tag");
+                }
             }
         }
-        if let Some(n) = TYPED_NAMES.iter().position(|t| *t == g) {
-            creation_prop(
-                &obj,
-                "BYTES_PER_ELEMENT",
-                V::Num([1, 1, 1, 2, 2, 4, 4, 4, 8, 8, 8][n] as f64),
-            );
+        match g {
+            "Error" => creation_prop(&obj, "message", V::str("")),
+            "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
+            "Symbol" => self.creation_getter(&obj, &v, "description", "%get_description"),
+            _ => {}
+        }
+        if parent_of(g) == Some("Error") {
+            creation_prop(&obj, "name", V::str(g));
+            creation_prop(&obj, "message", V::str(""));
+        } else if g == "Error" {
+            creation_prop(&obj, "name", V::str("Error"));
         }
         let ctor = self.intrinsic_ctor(g);
         creation_prop(&obj, "constructor", ctor);
         v
+    }
+
+    /// An accessor on a prototype at creation: `key` reads through the native `native_name` of `holder`.
+    fn creation_getter(&mut self, obj: &Rc<Obj>, holder: &V, key: &str, native_name: &str) {
+        let getter = native(holder, native_name);
+        obj.accessors.borrow_mut().push(Accessor {
+            key: Rc::from(key),
+            get: Some(getter),
+            set: None,
+            enumerable: false,
+        });
     }
 
     /// The builtin constructor (or namespace) `g`, one object per realm.
@@ -256,6 +271,10 @@ impl Interp<'_> {
         args: &[V],
     ) -> R<Option<V>> {
         Ok(Some(match (kind, name) {
+            (_, "%tag") => match receiver {
+                V::Obj(o) => V::str(Self::kind_tag(o)),
+                _ => V::Undef,
+            },
             (_, n) if n.starts_with("%get_") => self.get_member(receiver, &n[5..])?,
             ("Object", "valueOf")
             | ("Number", "valueOf")
