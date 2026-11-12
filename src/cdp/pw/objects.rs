@@ -702,14 +702,14 @@ impl Interp<'_> {
     }
 
     /// Does `v`'s prototype chain pass through the built-in prototype `name` (a class that extends `Error`, ...)?
-    pub(super) fn chain_has_builtin(&self, v: &V, name: &str) -> bool {
-        let mut cur = self.proto_of(v);
+    pub(super) fn chain_has_builtin(&mut self, v: &V, name: &str) -> bool {
+        let mut cur = self.chain_proto(v);
         for _ in 0..MAX_CHAIN {
             let Some(c) = cur else { return false };
             if matches!(c.host_kind(), Some(Host::Proto(n)) if n == name) {
                 return true;
             }
-            cur = self.proto_of(&c);
+            cur = self.chain_proto(&c);
         }
         false
     }

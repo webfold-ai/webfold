@@ -139,7 +139,7 @@ pub(super) const GLOBALS: &[&str] = &[
     "Uint16Array",
     "Int32Array",
     "Uint32Array",
-    "Float32Array",
+    "Float32Array", "Float16Array",
     "Float64Array",
     "BigInt64Array",
     "BigUint64Array",
@@ -182,7 +182,7 @@ pub(super) const GLOBALS: &[&str] = &[
 pub(super) const METHODS: &[&str] = &[
     "ok", "err",
     "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
-    "toSorted", "toReversed", "toSpliced", "with", "toLocaleString", "getInt8", "setInt8", "getUint8", "setUint8", "getInt16", "setInt16", "getUint16", "setUint16", "getInt32", "setInt32", "getUint32", "setUint32", "getFloat32", "setFloat32", "getFloat64", "setFloat64", "getBigInt64", "setBigInt64", "getBigUint64", "setBigUint64", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
+    "toSorted", "toReversed", "toSpliced", "with", "toLocaleString", "getInt8", "setInt8", "getUint8", "setUint8", "getInt16", "setInt16", "getUint16", "setUint16", "getInt32", "setInt32", "getUint32", "setUint32", "getFloat16", "setFloat16", "getFloat32", "setFloat32", "getFloat64", "setFloat64", "getBigInt64", "setBigInt64", "getBigUint64", "setBigUint64", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
     "match", "matchAll", "query", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",

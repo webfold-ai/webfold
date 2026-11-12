@@ -6,7 +6,7 @@ use super::value::*;
 use super::bytes::{Elem, View};
 
 pub(super) const TYPED: &[&str] = &[
-    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "Float16Array",
     "BigInt64Array", "BigUint64Array",
 ];
 

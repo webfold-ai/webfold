@@ -144,6 +144,7 @@ pub(super) fn methods_of(g: &str) -> &'static [&'static str] {
         "DataView" => &[
             "getBigInt64",
             "getBigUint64",
+            "getFloat16",
             "getFloat32",
             "getFloat64",
             "getInt16",
@@ -154,6 +155,7 @@ pub(super) fn methods_of(g: &str) -> &'static [&'static str] {
             "getUint8",
             "setBigInt64",
             "setBigUint64",
+            "setFloat16",
             "setFloat32",
             "setFloat64",
             "setInt16",
@@ -177,7 +179,7 @@ pub(super) fn ctor_length(g: &str) -> Option<f64> {
         "RegExp" | "Proxy" => 2.0,
         "Symbol" | "Map" | "Set" | "WeakMap" | "WeakSet" | "TypedArray" => 0.0,
         "Uint8Array" | "Int8Array" | "Uint8ClampedArray" | "Int16Array" | "Uint16Array"
-        | "Int32Array" | "Uint32Array" | "Float32Array" | "Float64Array" | "BigInt64Array"
+        | "Int32Array" | "Uint32Array" | "Float16Array" | "Float32Array" | "Float64Array" | "BigInt64Array"
         | "BigUint64Array" => 3.0,
         _ => return None,
     })
@@ -187,6 +189,9 @@ pub(super) fn ctor_length(g: &str) -> Option<f64> {
 pub(super) fn method_length(holder: &str, m: &str) -> f64 {
     match (holder, m) {
         ("Math", "max" | "min" | "hypot" | "pow" | "atan2" | "imul") => 2.0,
+        ("Math", "f16round" | "fround") => 1.0,
+        ("DataView", m) if m.starts_with("get") => 1.0,
+        ("DataView", m) if m.starts_with("set") => 2.0,
         ("JSON", "stringify") => 3.0,
         ("JSON", "parse") => 2.0,
         ("Object", "keys" | "getPrototypeOf" | "freeze") => 1.0,

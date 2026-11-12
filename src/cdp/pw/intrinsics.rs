@@ -26,6 +26,7 @@ pub(super) const TYPED_NAMES: &[&str] = &[
     "Uint16Array",
     "Int32Array",
     "Uint32Array",
+    "Float16Array",
     "Float32Array",
     "Float64Array",
     "BigInt64Array",
@@ -89,6 +90,9 @@ impl Interp<'_> {
             "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
             "Symbol" => self.creation_getter(&obj, &v, "description", "%get_description"),
             _ => {}
+        }
+        if let Some(elem) = super::bytes::Elem::from_name(g) {
+            creation_prop(&obj, "BYTES_PER_ELEMENT", V::Num(elem.size() as f64));
         }
         if parent_of(g) == Some("Error") {
             creation_prop(&obj, "name", V::str(g));

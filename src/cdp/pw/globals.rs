@@ -212,6 +212,7 @@ impl Interp<'_> {
             "log1p" => x.ln_1p(),
             "hypot" => nums.iter().map(|n| n * n).sum::<f64>().sqrt(),
             "fround" => f64::from(x as f32),
+            "f16round" => super::f16::f16round(x),
             "clz32" => f64::from((x as i64 as u32).leading_zeros()),
             "imul" => f64::from((x as i64 as i32).wrapping_mul(y as i64 as i32)),
             _ => return Ok(None),
