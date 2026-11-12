@@ -367,4 +367,66 @@ theorem lm_replicate_zero (n j : Nat) : lm (List.replicate n (0#u32)) j = 0 := b
   · rw [lm_of_lt _ _ (by simpa using h)]; simp
   · exact lm_of_ge _ _ (by simp; omega)
 
+/-- A trimmed limb list whose value is below `2^(32 k)` has at most `k` limbs. -/
+theorem len_le_of_trimmed (r : List Std.U32) (k : Nat) (hT : Trimmed r) (h : val r < 2 ^ (32 * k)) :
+    r.length ≤ k := by
+  by_cases hp : 0 < r.length
+  · have := trimmed_ge r hT hp
+    by_contra hk
+    have h2 : 2 ^ (32 * k) ≤ 2 ^ (32 * (r.length - 1)) :=
+      Nat.pow_le_pow_right (by norm_num) (by omega)
+    omega
+  · omega
+
+theorem len_of_prod (r x y : List Std.U32) (hT : Trimmed r) (hv : val r = val x * val y) :
+    r.length ≤ x.length + y.length := by
+  apply len_le_of_trimmed r _ hT
+  rw [hv, show 32 * (x.length + y.length) = 32 * x.length + 32 * y.length by ring, pow_add]
+  exact Nat.mul_lt_mul'' (val_lt x) (val_lt y)
+
+theorem trimmed_cons_tail (x : Std.U32) (xs : List Std.U32) (hT : Trimmed (x :: xs)) : Trimmed xs := by
+  intro hp
+  have := hT (by simp)
+  simp only [List.length_cons, Nat.add_sub_cancel] at this
+  have hl : lm (x :: xs) xs.length = lm xs (xs.length - 1) := by
+    obtain ⟨k, hk⟩ : ∃ k, xs.length = k + 1 := ⟨xs.length - 1, by omega⟩
+    rw [hk]
+    simp [lm]
+  rw [hl] at this
+  exact this
+
+/-- A trimmed list is determined by its value. -/
+theorem trimmed_unique (x y : List Std.U32) (hx : Trimmed x) (hy : Trimmed y) (h : val x = val y) :
+    x = y := by
+  induction x generalizing y with
+  | nil =>
+    cases y with
+    | nil => rfl
+    | cons b ys =>
+      exfalso
+      have hz : val (b :: ys) = 0 := by simpa using h.symm
+      have hne := hy (by simp)
+      have := val_eq_zero_iff_aux _ hz (ys.length) (by simp)
+      rw [lm_of_lt _ _ (by simp)] at hne
+      simp at hne this
+      exact hne (by simpa [List.getLast_eq_getElem] using this)
+  | cons a xs ih =>
+    cases y with
+    | nil =>
+      exfalso
+      have hz : val (a :: xs) = 0 := by simpa using h
+      have hne := hx (by simp)
+      have := val_eq_zero_iff_aux _ hz (xs.length) (by simp)
+      rw [lm_of_lt _ _ (by simp)] at hne
+      simp at hne this
+      exact hne (by simpa [List.getLast_eq_getElem] using this)
+    | cons b ys =>
+      simp only [val_cons] at h
+      have ha := u32_lt a
+      have hb := u32_lt b
+      have hab : a.val = b.val := by omega
+      have hxy : val xs = val ys := by omega
+      have := ih ys (trimmed_cons_tail _ _ hx) (trimmed_cons_tail _ _ hy) hxy
+      rw [this, UScalar.eq_of_val_eq hab]
+
 end webfold_bigint

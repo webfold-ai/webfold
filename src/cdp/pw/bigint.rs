@@ -257,20 +257,36 @@ fn shift_limbs(z: &[u32], k: usize) -> Vec<u32> {
     concat(zeros(k), z)
 }
 
+fn min_usize(a: usize, b: usize) -> usize {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn max_usize(a: usize, b: usize) -> usize {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
 fn mul_mag(a_in: &[u32], b_in: &[u32]) -> Vec<u32> {
     let a = trim(a_in);
     let b = trim(b_in);
     if a.len() == 0 || b.len() == 0 {
         return Vec::new();
     }
-    let shorter = if a.len() < b.len() { a.len() } else { b.len() };
+    let shorter = min_usize(a.len(), b.len());
     if shorter < KARATSUBA_THRESHOLD {
         return mul_school(&a, &b);
     }
-    let longer = if a.len() > b.len() { a.len() } else { b.len() };
+    let longer = max_usize(a.len(), b.len());
     let m = longer / 2;
-    let ma = if m < a.len() { m } else { a.len() };
-    let mb = if m < b.len() { m } else { b.len() };
+    let ma = min_usize(m, a.len());
+    let mb = min_usize(m, b.len());
     let a0 = limbs_range(&a, 0, ma);
     let a1 = limbs_range(&a, ma, a.len());
     let b0 = limbs_range(&b, 0, mb);

@@ -118,12 +118,27 @@ theorem add_mag_raw_tail (a b : Slice Std.U32) (n : Std.Usize)
 /-- `add_mag a b` terminates with `val r = val a + val b` and no trailing zero limb. -/
 @[step] theorem add_mag_spec (a b : Slice Std.U32)
     (ha : a.length < Std.Usize.max) (hb : b.length < Std.Usize.max) :
-    bigint.add_mag a b ⦃ r => val r.val = val a.val + val b.val ∧ Trimmed r.val ⦄ := by
+    bigint.add_mag a b ⦃ r => val r.val = val a.val + val b.val ∧ Trimmed r.val ∧
+      r.val.length ≤ max a.length b.length + 1 ⦄ := by
   unfold bigint.add_mag
   step*
   rename_i x
   rw [deref_val] at r_post2
-  exact ⟨r_post2.trans v_post, r_post3⟩
+  have hv : val x.val = val a.val + val b.val := r_post2.trans v_post
+  refine ⟨hv, r_post3, ?_⟩
+  apply len_le_of_trimmed _ _ r_post3
+  rw [hv]
+  have h1 := val_lt a.val
+  have h2 := val_lt b.val
+  have hpa : 2 ^ (32 * a.val.length) ≤ 2 ^ (32 * (max a.length b.length)) :=
+    Nat.pow_le_pow_right (by norm_num) (by have : a.val.length ≤ max a.length b.length := le_max_left _ _; omega)
+  have hpb : 2 ^ (32 * b.val.length) ≤ 2 ^ (32 * (max a.length b.length)) :=
+    Nat.pow_le_pow_right (by norm_num) (by have : b.val.length ≤ max a.length b.length := le_max_right _ _; omega)
+  have : 2 ^ (32 * (max a.length b.length + 1)) = 2 ^ (32 * (max a.length b.length)) * 2 ^ 32 := by
+    rw [← pow_add]; ring_nf
+  rw [this]
+  have hge : 2 ≤ 2 ^ 32 := by norm_num
+  nlinarith
 
 /-! ### Subtraction -/
 
@@ -217,11 +232,16 @@ theorem sub_mag_raw_loop_spec (a b : Slice Std.U32) (out : alloc.vec.Vec Std.U32
 /-- `sub_mag a b` (for `val b ≤ val a`) has `val r + val b = val a` and no trailing zero limb. -/
 @[step] theorem sub_mag_spec (a b : Slice Std.U32) (ha : a.length < Std.Usize.max)
     (hle : val b.val ≤ val a.val) :
-    bigint.sub_mag a b ⦃ r => val r.val + val b.val = val a.val ∧ Trimmed r.val ⦄ := by
+    bigint.sub_mag a b ⦃ r => val r.val + val b.val = val a.val ∧ Trimmed r.val ∧
+      r.val.length ≤ a.length ⦄ := by
   unfold bigint.sub_mag
   step*
   rename_i x
   rw [deref_val] at r_post2
-  exact ⟨by rw [r_post2]; exact v_post1, r_post3⟩
+  refine ⟨by rw [r_post2]; exact v_post1, r_post3, ?_⟩
+  have h1 := congrArg List.length r_post1
+  simp at h1
+  have h2 : v.val.length = a.length := v_post
+  omega
 
 end webfold_bigint
