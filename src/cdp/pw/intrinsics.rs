@@ -166,20 +166,23 @@ impl Interp<'_> {
                     }
                 }
             }
-            "Set" => self.share_builtin(&obj, "values", &["keys", "@iterator"]),
-            "Symbol" | "Date" => {
-                if let Ok(Some(sym)) = self.symbol_static("toPrimitive", &[]) {
-                    if let Ok(key) = self.to_prop_key(&sym) {
-                        creation_prop(&obj, &key, native(&v, "%toPrimitive"));
-                        obj.readonly.borrow_mut().push(Rc::from(key.as_str()));
-                    }
-                }
+            "Set" => {
+                self.share_builtin(&obj, "values", &["keys", "@iterator"]);
+                self.creation_getter(&obj, &v, "size", "%get_size");
             }
-            "Map" => self.share_builtin(&obj, "entries", &["@iterator"]),
-            "Error" => creation_prop(&obj, "message", V::str("")),
-            "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
-            "Symbol" => self.creation_getter(&obj, &v, "description", "%get_description"),
+            "Symbol" => {
+                self.creation_getter(&obj, &v, "description", "%get_description");
+                self.creation_to_primitive(&obj, &v);
+            }
+            "Date" => self.creation_to_primitive(&obj, &v),
+            "Map" => {
+                self.share_builtin(&obj, "entries", &["@iterator"]);
+                self.creation_getter(&obj, &v, "size", "%get_size");
+            }
             _ => {}
+        }
+        if g == "Error" {
+            creation_prop(&obj, "message", V::str(""));
         }
         if let Some(elem) = super::bytes::Elem::from_name(g) {
             creation_prop(&obj, "BYTES_PER_ELEMENT", V::Num(elem.size() as f64));
@@ -235,6 +238,16 @@ impl Interp<'_> {
         }
     }
 
+    /// `@@toPrimitive` of Date and Symbol: a native, and not writable.
+    fn creation_to_primitive(&mut self, obj: &Rc<Obj>, v: &V) {
+        if let Ok(Some(sym)) = self.symbol_static("toPrimitive", &[]) {
+            if let Ok(key) = self.to_prop_key(&sym) {
+                creation_prop(obj, &key, native(v, "%toPrimitive"));
+                obj.readonly.borrow_mut().push(Rc::from(key.as_str()));
+            }
+        }
+    }
+
     /// `Array.prototype[Symbol.unscopables]`: the names `with` must not look up on the array.
     fn creation_unscopables(&mut self, obj: &Rc<Obj>) {
         let Ok(Some(sym)) = self.symbol_static("unscopables", &[]) else {
@@ -287,6 +300,8 @@ impl Interp<'_> {
             };
         }
         match &*o.kind.borrow() {
+            Kind::Map(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakMap",
+            Kind::Set(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakSet",
             Kind::Array(_) => "Array",
             Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
             Kind::Set(_) => "Set",
@@ -313,8 +328,6 @@ impl Interp<'_> {
                     _ => "Error",
                 }
             }
-            Kind::Map(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakMap",
-            Kind::Set(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakSet",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%date") => "Date",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%bigint") => "BigInt",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%sym") => "Symbol",
