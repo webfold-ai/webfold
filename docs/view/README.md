@@ -1,8 +1,8 @@
 # webfold-view
 
 An in-process, embeddable Rust crate that lets a host application acquire a
-document with [`webfold`](https://github.com/Ptyktos/webfold), convert it with
-[`superdocuments`](https://github.com/Ptyktos/superdocuments), and read a
+document with [`webfold`](https://github.com/webfold-ai/webfold), convert it with
+[`superdocuments`](https://github.com/webfold-ai/superdocuments), and read a
 structured view of it, without shipping a browser. Built on Ptyktos primitives
 (`apeiron`, `hashtrinity`, `superdocuments`, `webfold`). Not a standalone
 browser. Not a Chromium embed: no CEF, no Electron.

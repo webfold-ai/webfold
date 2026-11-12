@@ -1,0 +1,104 @@
+//! Micro-benchmarks of the page interpreter. They are `#[ignore]`d (they take seconds and measure, they do not
+//! assert speed); run them with
+//!
+//! ```text
+//! cargo test --test interp_bench -- --ignored --nocapture
+//! ```
+//!
+//! Every benchmark prints its wall time in milliseconds and checks its result, so a faster but wrong interpreter fails.
+//! The script runs through `Runtime.evaluate` on a blank page; setup that is not being measured runs first, in a
+//! separate evaluation.
+
+mod common;
+use common::*;
+use serde_json::json;
+
+struct Bench {
+    name: &'static str,
+    setup: &'static str,
+    run: &'static str,
+    expect: f64,
+}
+
+const BENCHES: &[Bench] = &[
+    Bench {
+        name: "a: for loop, s+=i, 1e6",
+        setup: "",
+        run: "(()=>{let s=0;for(let i=0;i<1e6;i++){s+=i}return s})()",
+        expect: 499_999_500_000.0,
+    },
+    Bench {
+        name: "b: loop calling f(i), 1e6",
+        setup: "",
+        run: "(()=>{function f(x){return x+1}let s=0;for(let i=0;i<1e6;i++){s+=f(i)}return s})()",
+        expect: 500_000_500_000.0,
+    },
+    Bench {
+        name: "c: array push and index, 1e6",
+        setup: "",
+        run: "(()=>{const a=[];for(let i=0;i<N;i++){a.push(i)}let s=0;for(let i=0;i<N;i++){s+=a[i]}return s})()",
+        expect: 499_999_500_000.0,
+    },
+    Bench {
+        name: "d: string concat, 100k",
+        setup: "",
+        run: "(()=>{let s='';for(let i=0;i<100000;i++){s+='x'}return s.length})()",
+        expect: 100_000.0,
+    },
+    Bench {
+        name: "e: object property get and set, 1e6",
+        setup: "",
+        run: "(()=>{const o={a:1,b:2};let s=0;for(let i=0;i<1e6;i++){o.a=i;s+=o.b}return s})()",
+        expect: 2_000_000.0,
+    },
+    Bench {
+        name: "f: recursive fib(25)",
+        setup: "",
+        run: "(()=>{function fib(n){return n<2?n:fib(n-1)+fib(n-2)}return fib(25)})()",
+        expect: 75_025.0,
+    },
+    Bench {
+        name: "g: arr.reduce over 500k",
+        setup: "globalThis.big=new Array(500000).fill(1);big.length",
+        run: "big.reduce((a,x)=>a+x,0)",
+        expect: 500_000.0,
+    },
+];
+
+async fn evaluate(c: &mut Cdp, expr: &str) -> serde_json::Value {
+    let r = c
+        .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true}))
+        .await
+        .expect("evaluate");
+    assert!(r.get("exceptionDetails").is_none(), "{expr}: {r}");
+    r["result"]["value"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "benchmark: prints milliseconds"]
+async fn interpreter_micro_benchmarks() {
+    let addr = start_server().await;
+    let mut c = Cdp::with_page(addr).await;
+    c.page("Runtime.enable", json!({})).await.expect("enable");
+    // warm up: the first evaluation builds the page's world
+    evaluate(&mut c, "1+1").await;
+    let only = std::env::var("BENCH_ONLY").ok();
+    eprintln!("---- interpreter benchmarks (ms, wall) ----");
+    for b in BENCHES {
+        if only.as_deref().is_some_and(|o| !b.name.starts_with(o)) {
+            continue;
+        }
+        if !b.setup.is_empty() {
+            evaluate(&mut c, b.setup).await;
+        }
+        // `N` in a script is the element count of the array benchmark: 1e6, or `BENCH_N` for a run on slow code
+        let n: u64 = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+        let run = b.run.replace('N', &n.to_string());
+        let expect = if b.name.starts_with("c:") { (n * (n - 1) / 2) as f64 } else { b.expect };
+        let start = std::time::Instant::now();
+        let v = evaluate(&mut c, &run).await;
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(v.as_f64(), Some(expect), "{}: {v}", b.name);
+        eprintln!("BENCH {:<42} {:>9.1} ms{}", b.name, ms, if b.name.starts_with("c:") { format!("  (n = {n})") } else { String::new() });
+    }
+}

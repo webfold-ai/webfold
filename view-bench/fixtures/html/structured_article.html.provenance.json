@@ -2,7 +2,7 @@
   "id": "html/structured_article",
   "kind": "synthetic/hand-authored",
   "authored_by": "webfold-view maintainers",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "source": "hand-authored; shaped to exercise the layout fold's heading/body/list/code-block sequences",
   "date_collected": "2026-09-30",
   "size_bytes": 0,

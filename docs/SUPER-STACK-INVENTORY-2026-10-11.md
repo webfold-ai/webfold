@@ -243,12 +243,12 @@ benchmark DoD (p5 the benchmark that proves it works).
 
 | Face | Where it lives | File paths |
 |---|---|---|
-| Web extraction | `webfold` | [`webfold/src/extract.rs`](https://github.com/Ptyktos/webfold/blob/main/src/extract.rs), [`webfold/src/engine.rs`](https://github.com/Ptyktos/webfold/blob/main/src/engine.rs), [`webfold/src/citation/`](https://github.com/Ptyktos/webfold/tree/main/src/citation) |
-| Headless browser | `webfold` | [`webfold/src/headless.rs`](https://github.com/Ptyktos/webfold/blob/main/src/headless.rs) |
-| WARC + capture | `webfold` | [`webfold/src/warc/`](https://github.com/Ptyktos/webfold/tree/main/src/warc) |
-| Claim ledger (audit-trail claims) | `webfold` | [`webfold/src/claim_ledger.rs`](https://github.com/Ptyktos/webfold/blob/main/src/claim_ledger.rs) |
-| Residential proxy | `webfold` | [`webfold/src/residential_proxy.rs`](https://github.com/Ptyktos/webfold/blob/main/src/residential_proxy.rs), [`webfold/src/residential_session.rs`](https://github.com/Ptyktos/webfold/blob/main/src/residential_session.rs) |
-| Bot identity | `webfold` | [`webfold/src/identity.rs`](https://github.com/Ptyktos/webfold/blob/main/src/identity.rs) |
+| Web extraction | `webfold` | [`webfold/src/extract.rs`](https://github.com/webfold-ai/webfold/blob/main/src/extract.rs), [`webfold/src/engine.rs`](https://github.com/webfold-ai/webfold/blob/main/src/engine.rs), [`webfold/src/citation/`](https://github.com/webfold-ai/webfold/tree/main/src/citation) |
+| Headless browser | `webfold` | [`webfold/src/headless.rs`](https://github.com/webfold-ai/webfold/blob/main/src/headless.rs) |
+| WARC + capture | `webfold` | [`webfold/src/warc/`](https://github.com/webfold-ai/webfold/tree/main/src/warc) |
+| Claim ledger (audit-trail claims) | `webfold` | [`webfold/src/claim_ledger.rs`](https://github.com/webfold-ai/webfold/blob/main/src/claim_ledger.rs) |
+| Residential proxy | `webfold` | [`webfold/src/residential_proxy.rs`](https://github.com/webfold-ai/webfold/blob/main/src/residential_proxy.rs), [`webfold/src/residential_session.rs`](https://github.com/webfold-ai/webfold/blob/main/src/residential_session.rs) |
+| Bot identity | `webfold` | [`webfold/src/identity.rs`](https://github.com/webfold-ai/webfold/blob/main/src/identity.rs) |
 | AT-SPI2-cua (desktop) | `AT-SPI2-cua` | [`AT-SPI2-cua/`](https://github.com/Ptyktos/AT-SPI2-cua) |
 | Five-face store (row/column/posting/vector/edge) | `sangdb` (and `iotadb`/`lorelake` for the IOT/lake side) | [`sangdb/src/lib.rs`](https://github.com/Ptyktos/sangdb/blob/main/src/lib.rs), [`iotadb/`](https://github.com/Ptyktos/iotadb), [`lorelake/`](https://github.com/Ptyktos/lorelake) |
 | Posting index (BM25, prefix range) | `sangdb` | [`sangdb/src/lib.rs:439,445,711,735`](https://github.com/Ptyktos/sangdb/blob/main/src/lib.rs) |
@@ -257,17 +257,17 @@ benchmark DoD (p5 the benchmark that proves it works).
 | Column face (declarative deps, MRL) | `sangdb` | [`sangdb/src/`](https://github.com/Ptyktos/sangdb/tree/main/src) |
 | Partitioned column (per-tenant / per-workspace) | `sangdb` | [`sangdb/src/partition.rs`](https://github.com/Ptyktos/sangdb/blob/main/src/partition.rs) |
 | UniversalDB driver (kvlog AOF) | `sangdb` (sangdb-bench measured 6-20x vs RocksDB) | [`sangdb-bench/`](https://github.com/Ptyktos/sangdb-bench) |
-| Memory / episodic recall | `memoryfold` | [`memoryfold/src/auto/rrsi.rs`](https://github.com/Ptyktos/memoryfold/blob/main/src/auto/rrsi.rs), [`memoryfold/src/room.rs`](https://github.com/Ptyktos/memoryfold/blob/main/src/room.rs) |
-| Session / usage rollup | `memoryfold` | [`memoryfold/src/usage_rollup.rs`](https://github.com/Ptyktos/memoryfold/blob/main/src/usage_rollup.rs), [`memoryfold/src/session_log.rs`](https://github.com/Ptyktos/memoryfold/blob/main/src/session_log.rs) |
+| Memory / episodic recall | `memoryfold` | [`memoryfold/src/auto/rrsi.rs`](https://github.com/webfold-ai/memoryfold/blob/main/src/auto/rrsi.rs), [`memoryfold/src/room.rs`](https://github.com/webfold-ai/memoryfold/blob/main/src/room.rs) |
+| Session / usage rollup | `memoryfold` | [`memoryfold/src/usage_rollup.rs`](https://github.com/webfold-ai/memoryfold/blob/main/src/usage_rollup.rs), [`memoryfold/src/session_log.rs`](https://github.com/webfold-ai/memoryfold/blob/main/src/session_log.rs) |
 | Embedding (lexical, neural, MRL) | `modelfold` | [`modelfold/src/text_embed.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/text_embed.rs), [`modelfold/src/text.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/text.rs) |
 | Spectral (cone-fraction, MRL) | `modelfold` | [`modelfold/src/spectral.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/spectral.rs) |
 | RotorLM / countLM (rerank, decide) | `modelfold` | [`modelfold/src/rotorlm.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/rotorlm.rs), [`modelfold/src/countlm.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/countlm.rs) |
-| Governance / signed events | `telos` | [`telos/`](https://github.com/Ptyktos/telos) |
-| Receipt audit | `telos` | [`telos/`](https://github.com/Ptyktos/telos) |
+| Governance / signed events | `telos` | [`telos/`](https://github.com/webfold-ai/telos) |
+| Receipt audit | `telos` | [`telos/`](https://github.com/webfold-ai/telos) |
 | Provenance + content hash | `hashtrinity` | [`hashtrinity/`](https://github.com/Ptyktos/hashtrinity) |
 | Deterministic transport (Workers) | `transport` | [`transport/`](https://github.com/Ptyktos/transport) |
 | Knowledge graph (LightRAG) | `webfold_graph` (new) + `sangdb` edge face | new code PR #11 |
-| MCP server (stdio) | `webfold-mcp` (binary) | [`webfold/src/bin/webfold_mcp.rs`](https://github.com/Ptyktos/webfold/blob/main/src/bin/webfold_mcp.rs) |
+| MCP server (stdio) | `webfold-mcp` (binary) | [`webfold/src/bin/webfold_mcp.rs`](https://github.com/webfold-ai/webfold/blob/main/src/bin/webfold_mcp.rs) |
 
 The "exposed through webfold" column above is the work the
 super-stack sequence ships. The substrate already has the
@@ -369,3 +369,28 @@ without trust).
 sequencing; #1, #3, #4, #5, #7, #8, #9, #10, #11, #12, #13, #14
 in the active backlog. SDKs (#15–#22) and benchmark (#25) queued
 behind the substrate wiring.
+
+## Status update, 2026-11-11
+
+Checked against `git log` of `webfold-ai/webfold` (682 commits, 2026-09-12 onward; the history before that
+is in the `fold` monorepo) and the sibling repos. This section supersedes the 2026-10-11 status above.
+
+**Landed in webfold since the map was written** (commit subjects, not re-run):
+`rrf` (#82, super-stack PR 12), public `Postings`/BM25 API (#83), `webfold gain` (#84, the `xerj gain`
+row), `webfold report` (#87/#88), local folder search with BM25, regex and embeddings plus MCP `osint` and
+`view` (#111), `bulk` (a sitemap or URL list in, one Markdown file per page out), `youtube` and `arxiv`
+subcommands, WebMCP form tools, and a computer-use workspace (`crates/computer-*`, headless container exec).
+
+**Not verified as landed** (no matching commit subject found): objstore target (PR 1), `citation_def` (2),
+`corpus_clone_index` (3), `agent_init` (4), `webfold_brain` (5), `webfold_feedback` (6), `webfold_label` (8),
+hybrid query and streaming (9, 10), the knowledge graph (11), `matryoshka_embed` (13; sangdb has MRL
+benchmark results, see `iotadb/bench-results/`), gRPC (14), and the per-language SDKs (15-22; one
+`webfold-sdk` repo exists with TypeScript, Python and Rust).
+
+**Substrate changes that affect the map above:**
+- `hashtrinity` is no longer a webfold dependency (2026-11-09); `wirefold` (wire format, codec, text
+  surfaces) and `apeiron` replace it. See `web-agents-marketing/docs/roadmap/HASHTRINITY-RISK-AUDIT-2026-11-06.md`.
+- `memoryfold` is discontinued; its code lives in the `Ptyktos/iotadb` repo (package name `sangdb`), and
+  `webfold/src/doctree/` was ported from it.
+- `iotadb` and `sangdb` are the same engine: the repo is `Ptyktos/iotadb`, the Cargo package is `sangdb`.
+- The org links above that read `Ptyktos/webfold` now live at `webfold-ai/webfold`.

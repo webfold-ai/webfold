@@ -77,7 +77,29 @@ impl Interp<'_> {
                     .get(idx.max(0.0) as usize)
                     .map_or(V::Undef, |c| V::str(&c.to_string()))
             }
-            "startsWith" => V::Bool(s.starts_with(&sarg(self, &a0)?)),
+            "concat" => {
+                let mut out = s.to_string();
+                for a in args {
+                    out.push_str(&sarg(self, a)?);
+                }
+                V::str(&out)
+            }
+            "startsWith" => {
+                let needle = sarg(self, &a0)?;
+                let pos = match args.get(1) {
+                    Some(v) if !matches!(v, V::Undef) => {
+                        let p = self.to_num(v)?;
+                        if p.is_nan() {
+                            0
+                        } else {
+                            p.clamp(0.0, chars.len() as f64) as usize
+                        }
+                    }
+                    _ => 0,
+                };
+                let tail: String = chars[pos..].iter().collect();
+                V::Bool(tail.starts_with(&needle))
+            }
             "endsWith" => V::Bool(s.ends_with(&sarg(self, &a0)?)),
             "includes" => V::Bool(s.contains(&sarg(self, &a0)?)),
             "indexOf" => {
@@ -349,9 +371,9 @@ impl Interp<'_> {
                     .cloned()
                     .unwrap_or(V::Undef)
             }
-            "keys" => V::array((0..items.len()).map(|i| V::Num(i as f64)).collect()),
-            "values" => V::array(items),
-            "entries" => V::array(
+            "keys" => Self::items_iterator((0..items.len()).map(|i| V::Num(i as f64)).collect()),
+            "values" => Self::items_iterator(items),
+            "entries" => Self::items_iterator(
                 items
                     .into_iter()
                     .enumerate()
@@ -440,11 +462,34 @@ impl Interp<'_> {
                 acc
             }
             "flat" => {
+                // `flat(depth)`: the depth is 1 unless given; `Infinity` flattens everything. The walk keeps its own
+                // stack (no native recursion), so a deeply nested or self-containing array is a RangeError, not a crash.
+                let depth = match args.first() {
+                    None | Some(V::Undef) => 1.0,
+                    Some(v) => {
+                        let n = self.to_num(v)?;
+                        if n.is_nan() { 0.0 } else { n }
+                    }
+                };
                 let mut out = Vec::new();
-                for x in items {
-                    match x.array_items() {
-                        Some(inner) => out.extend(inner),
-                        None => out.push(x),
+                let mut path: Vec<std::vec::IntoIter<V>> = vec![items.into_iter()];
+                while let Some(top) = path.last_mut() {
+                    let Some(x) = top.next() else {
+                        path.pop();
+                        continue;
+                    };
+                    let level = (path.len() - 1) as f64;
+                    match x.array_items().filter(|_| x.is_array() && level < depth) {
+                        Some(inner) => {
+                            if path.len() > MAX_NEST || super::stack::low() {
+                                return throw(self, "RangeError", "Maximum call stack size exceeded");
+                            }
+                            path.push(inner.into_iter());
+                        }
+                        None => {
+                            out.push(x);
+                            self.array_len(out.len() as f64)?;
+                        }
                     }
                 }
                 V::array(out)
@@ -620,11 +665,17 @@ impl Interp<'_> {
         if g == "Symbol" {
             return self.symbol_static(name, args);
         }
+        if g == "BigInt" {
+            return self.bigint_static(name, args);
+        }
         if g == "JSON" {
             return self.json_static(name, args);
         }
         if super::webobjs::TYPED.contains(&g) {
             return self.typed_static(g, name, args);
+        }
+        if g == "ArrayBuffer" && name == "isView" {
+            return Ok(Some(V::Bool(self.is_view_static(&arg(args, 0)))));
         }
         if g == "indexedDB" {
             return self.idb_factory(name, args);
@@ -755,6 +806,8 @@ impl Interp<'_> {
                     V::Obj(_)
                         if !a0.is_array()
                             && a0.host_kind().is_none()
+                            && super::typed_array::typed_view(&a0).is_none()
+                            && a0.own("%gen_items").is_none()
                             && !matches!(&a0, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Set(_) | Kind::Map(_))) =>
                     {
                         // array-likes: {length: n}
@@ -778,6 +831,9 @@ impl Interp<'_> {
             }
             ("Array", "of") => V::array(args.to_vec()),
             ("Number", "isFinite") => V::Bool(matches!(a0, V::Num(n) if n.is_finite())),
+            ("Number", "isSafeInteger") => V::Bool(
+                matches!(a0, V::Num(n) if n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0),
+            ),
             ("Number", "isInteger") => {
                 V::Bool(matches!(a0, V::Num(n) if n.is_finite() && n.fract() == 0.0))
             }
@@ -829,6 +885,7 @@ impl Interp<'_> {
                 "null".into()
             }),
             V::Str(s) => Some(serde_json::to_string(&**s).unwrap_or_else(|_| "\"\"".into())),
+            V::BigInt(_) => return throw(self, "TypeError", "Do not know how to serialize a BigInt"),
             V::Obj(_) if v.is_function() => None,
             V::Obj(_) => {
                 if let Some(items) = v.array_items() {

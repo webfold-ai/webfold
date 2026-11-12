@@ -128,6 +128,11 @@ pub struct Element {
     pub tag_name: String,
     // Attribute key → value map
     pub attributes: apeiron::map::hashtrinity::Table<String, String>,
+    /// Attribute names in the order they were first set (source order for parsed markup). The
+    /// table iterates in hash order; serialization and attribute enumeration use this, as
+    /// browsers do. Read through [`Element::attrs`]; write through [`Element::set_attr`] and
+    /// [`Element::remove_attr`].
+    pub attr_order: Vec<String>,
     // Class presence set
     pub class_list: HashSet<String>, // LOOP-EXEMPT: .clear()/.remove()
     // namespace URI (Lightpanda's ×127 `.html => "http://www.w3.org/1999/xhtml"`)
@@ -163,6 +168,7 @@ impl Element {
             node: Node::new(NodeType::Element, tag),
             tag_name: tag.to_string(),
             attributes: apeiron::map::hashtrinity::Table::new(),
+            attr_order: Vec::new(),
             class_list: HashSet::new(), // LOOP-EXEMPT: .clear()/.remove()
             namespace_uri: ns,
             id: None,
@@ -175,7 +181,25 @@ impl Element {
         if key == "id" {
             self.id = Some(value.to_string());
         }
-        self.attributes.put(key.to_string(), value.to_string());
+        let name = key.to_string();
+        if self.attributes.get(&name).is_none() {
+            self.attr_order.retain(|k| k != key);
+            self.attr_order.push(name.clone());
+        }
+        self.attributes.put(name, value.to_string());
+    }
+
+    /// Remove an attribute; `true` if it was present.
+    pub fn remove_attr(&mut self, key: &str) -> bool {
+        self.attr_order.retain(|k| k != key);
+        self.attributes.remove(&key.to_string()).is_some()
+    }
+
+    /// The attributes in the order they were first set.
+    pub fn attrs(&self) -> impl Iterator<Item = (&String, &String)> + '_ {
+        self.attr_order
+            .iter()
+            .filter_map(move |k| self.attributes.get(k).map(|v| (k, v)))
     }
 
     // Attribute map lookup
@@ -275,7 +299,7 @@ impl Document {
         match value {
             Some(v) => el.set_attr(name, v),
             None => {
-                el.attributes.remove(&name.to_string());
+                el.remove_attr(name);
             }
         }
         if name == "class" {
@@ -507,7 +531,7 @@ impl Document {
         };
         out.push('<');
         out.push_str(&el.tag_name);
-        for (k, v) in el.attributes.iter() {
+        for (k, v) in el.attrs() {
             out.push(' ');
             out.push_str(&k);
             out.push_str("=\"");

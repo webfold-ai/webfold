@@ -2,7 +2,7 @@
   "id": "html/minimal",
   "kind": "synthetic/hand-authored",
   "authored_by": "webfold-view maintainers",
-  "license": "FSL-1.1-ALv2",
+  "license": "Apache-2.0",
   "source": "hand-authored; see bench/fixtures/README.md for the canonical source",
   "date_collected": "2026-09-30",
   "size_bytes": 0,

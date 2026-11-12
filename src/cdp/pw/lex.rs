@@ -3,6 +3,8 @@
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Tok {
     Num(f64),
+    /// A BigInt literal (`1n`, `0xffn`, `0o7n`, `0b11n`): its decimal text, without the `n`.
+    BigInt(String),
     Str(String),
     /// Template literal: the cooked string chunks, the source of each `${}` expression, and the raw string chunks.
     Template(Vec<String>, Vec<String>, Vec<String>),
@@ -28,6 +30,15 @@ const PUNCTS: &[&str] = &[
     "<<", ">>", "**", "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%",
     "&", "|", "^", "!", "~", "?", ":", "=", ".",
 ];
+
+/// Whether a script has a BigInt literal (or one malformed, which is a SyntaxError). The lifter's values hold
+/// no BigInt, so such a script must not be handed to it.
+pub(super) fn has_bigint_literal(src: &str) -> bool {
+    match tokenize(src) {
+        Ok(toks) => toks.iter().any(|t| matches!(t.tok, Tok::BigInt(_))),
+        Err(e) => e.starts_with(SYNTAX_ERROR),
+    }
+}
 
 pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
     let chars: Vec<char> = src.chars().collect();
@@ -66,9 +77,19 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
         let tok = if c.is_ascii_digit()
             || (c == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit))
         {
-            let (n, j) = read_number(&chars, i)?;
-            i = j;
-            Tok::Num(n)
+            if let Some(lit) = read_bigint(&chars, i) {
+                let (text, j) = lit?;
+                i = j;
+                Tok::BigInt(text)
+            } else {
+                let (n, j) = read_number(&chars, i)?;
+                if chars.get(j) == Some(&'n') {
+                    // `1.5n`, `1e3n`: a BigInt literal is an integer
+                    return Err(format!("{SYNTAX_ERROR}Invalid or unexpected token"));
+                }
+                i = j;
+                Tok::Num(n)
+            }
         } else if c == '"' || c == '\'' {
             let (s, j) = read_string(&chars, i)?;
             i = j;
@@ -118,7 +139,7 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
 fn regex_allowed(prev: Option<&Token>) -> bool {
     match prev.map(|t| &t.tok) {
         None => true,
-        Some(Tok::Num(_) | Tok::Str(_) | Tok::Template(..) | Tok::Regex(..)) => false,
+        Some(Tok::Num(_) | Tok::BigInt(_) | Tok::Str(_) | Tok::Template(..) | Tok::Regex(..)) => false,
         Some(Tok::Ident(s)) => matches!(
             s.as_str(),
             "return"
@@ -134,6 +155,42 @@ fn regex_allowed(prev: Option<&Token>) -> bool {
         ),
         Some(Tok::Punct(p)) => !matches!(*p, ")" | "]" | "}"),
         Some(Tok::Eof) => true,
+    }
+}
+
+/// Prefix of a lexer error that is a JavaScript `SyntaxError` (the evaluator throws it as one; other
+/// lexer errors leave the script to the fallback path).
+pub(super) const SYNTAX_ERROR: &str = "SyntaxError:";
+
+/// A BigInt literal at `start`: `Some(Ok((decimal text, index after the n)))`. `None` when the
+/// characters are not an integer followed by `n` (the number reader handles them). `Some(Err)` for an
+/// `n` suffix on a malformed integer (`01n`, `1_n`, `0bn`).
+fn read_bigint(chars: &[char], start: usize) -> Option<Result<(String, usize), String>> {
+    let (radix, body) = match (chars[start], chars.get(start + 1)) {
+        ('0', Some('x' | 'X')) => (16, start + 2),
+        ('0', Some('o' | 'O')) => (8, start + 2),
+        ('0', Some('b' | 'B')) => (2, start + 2),
+        _ => (10, start),
+    };
+    let mut j = body;
+    while j < chars.len() && (chars[j] == '_' || chars[j].is_digit(radix)) {
+        j += 1;
+    }
+    if chars.get(j) != Some(&'n') {
+        return None;
+    }
+    let raw = &chars[body..j];
+    let bad = || Some(Err(format!("{SYNTAX_ERROR}Invalid or unexpected token")));
+    if raw.is_empty() || raw[0] == '_' || raw[raw.len() - 1] == '_' || raw.windows(2).any(|w| w[0] == '_' && w[1] == '_') {
+        return bad();
+    }
+    if radix == 10 && raw.len() > 1 && raw[0] == '0' {
+        return bad(); // legacy octal and leading zeros are not BigInt literals
+    }
+    let digits: String = raw.iter().filter(|c| **c != '_').collect();
+    match super::bigint::BigInt::parse(&digits, radix) {
+        Ok(v) => Some(Ok((v.to_string(), j + 1))),
+        Err(_) => bad(),
     }
 }
 

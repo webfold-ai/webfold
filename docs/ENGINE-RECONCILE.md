@@ -16,7 +16,7 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 | qwalk | history only | cited in sangdb (`src/ontology/store/mod.rs`), sdirstat `MAINTAINERS.md`; no standalone repo or crate found |
 | cwalk | **not found** | no file, commit or doc in hashtrinity, fold, sangdb, memoryfold, sdirstat or webfold mentions it |
 | sangdb | `Ptyktos/sangdb` | store; has `lex_bm25.rs`, `vector.rs`, `mrl.rs`, `matryoshka.rs`, `lsh.rs`, `graph_vec.rs`, `ontology/` |
-| memoryfold | `Ptyktos/memoryfold` | `doctree`, `pyramid`, `journal`, `session_log`, `codegraph_index`, `git_history`, `qa` |
+| memoryfold | `webfold-ai/memoryfold` | `doctree`, `pyramid`, `journal`, `session_log`, `codegraph_index`, `git_history`, `qa` |
 | webfold | this repo | `postings` (BM25), `crawl_index`, `rrf`, `doctree`, `search/`, `corpus/`, MCP server, WARC |
 | sdirstat | `Ptyktos/sdirstat` | standalone, zero dependencies, own walker; MIT OR Apache-2.0 |
 

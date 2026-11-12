@@ -87,10 +87,9 @@ allow = [
     "CC0-1.0",
     "OpenSSL",
     "Unlicense",
-    "FSL-1.1-ALv2", # Functional Source License — Ptyktos substrate (memoryfold,
-                    # modelfold, etc.) is FSL-1.1-Apache-2.0. After 2 years
-                    # each FSL release converts to Apache-2.0; safe to ship
-                    # Ptyktos substrate as binaries while still under FSL.
+    "FSL-1.1-ALv2", # Legacy: older pinned revisions of the Ptyktos substrate (modelfold,
+                    # memoryfold, the engine) were FSL-1.1-ALv2 before the Apache-2.0
+                    # relicense of 2026-11. Remove once no pinned revision predates it.
 ]
 confidence-threshold = 0.93
 
@@ -147,9 +146,7 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # below is not github.com and needs an explicit URL, spelled without `.git`
 # (the `.git` spelling is a second, never-matched source — see the leftover
 # entry, removed).
-allow-git = [
-    "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity",
-]
+allow-git = []
 
 # Substrate crates resolve from git at their pinned revs: Cargo.toml has no
 # [patch] section mapping git-dep fetches to local paths. The GitHub sources
@@ -162,4 +159,6 @@ allow-git = [
 # (`https://github.com/Ptyktos/*`) is the trusted source.
 
 [sources.allow-org]
-github = ["Ptyktos"]
+# Ptyktos: the substrate crates; webfold-ai: wirefold and apeiron (the serialization and table crates every
+# substrate crate shares).
+github = ["Ptyktos", "webfold-ai"]

@@ -1,5 +1,9 @@
 //! Runtime values of the interpreted JavaScript subset.
+//!
+//! `ArrayBuffer`, typed arrays and `DataView` are `Kind::ArrayBuffer`, `Kind::Typed` and `Kind::DataView`; their bytes live
+//! in `bytes.rs` (one store per buffer, shared by every view), and their methods in `typed_array.rs` and `array_buffer.rs`.
 
+use super::bigint::BigInt;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -9,11 +13,18 @@ pub(super) enum V {
     Null,
     Bool(bool),
     Num(f64),
+    /// A `bigint` primitive.
+    BigInt(Rc<BigInt>),
     Str(Rc<str>),
     Obj(Rc<Obj>),
 }
 
 pub(super) struct Obj {
+    /// Own data or accessor properties defined without `configurable: true` (`Object.defineProperty`).
+    pub nonconfig: RefCell<Vec<Rc<str>>>,
+    /// Own data properties that are not writable (`Object.defineProperty` without `writable`, and the
+    /// builtin prototypes' read-only members).
+    pub readonly: RefCell<Vec<Rc<str>>>,
     pub kind: RefCell<Kind>,
     pub props: RefCell<Vec<(Rc<str>, V)>>,
     /// `[[Prototype]]` when it is an object; `None` is `Object.prototype` (or `null` for `Object.create(null)`).
@@ -117,11 +128,118 @@ pub(super) enum Kind {
     BoundFn(V, V, Vec<V>),
     /// `new Proxy(target, handler)`.
     Proxy(V, V),
+    /// An `ArrayBuffer`: the bytes every view over it shares (see `bytes.rs`).
+    ArrayBuffer(super::bytes::ByteStore),
+    /// A typed array (`Uint8Array` and the rest): an element-typed view over an `ArrayBuffer`.
+    Typed(super::bytes::View),
+    /// A `DataView`: a byte-typed window over an `ArrayBuffer` (its `elem` is `U8`, `len` counts bytes).
+    DataView(super::bytes::View),
+}
+
+// ───────────────────────── freeing deep structures ─────────────────────────
+//
+// A page can build a structure a million levels deep (`for (...) a = [a]`). Freeing it the ordinary way recurses once per
+// level on the native stack of whatever thread drops it, and a server thread has 2 MiB. So an `Obj` (and a `Scope`, see
+// `eval.rs`) does not let its fields drop recursively: it moves the objects and scopes it holds onto a per-thread list,
+// and the outermost drop frees that list in a loop. The cost per object is one scan of its fields.
+
+pub(super) enum Doomed {
+    V(V),
+    Scope(super::eval::ScopeRef),
+}
+
+thread_local! {
+    static DOOMED: RefCell<Vec<Doomed>> = const { RefCell::new(Vec::new()) };
+    static DRAINING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static EMPTY_SCOPE: super::eval::ScopeRef = super::eval::Scope::new(None);
+}
+
+/// Put an object held in `v` on the list of things to free, leaving `undefined` behind. Returns whether it did.
+pub(super) fn doom_value(v: &mut V) -> bool {
+    if !matches!(v, V::Obj(_)) {
+        return false;
+    }
+    let taken = std::mem::replace(v, V::Undef);
+    DOOMED.try_with(|q| q.borrow_mut().push(Doomed::V(taken))).is_ok()
+}
+
+/// Put the scope in `s` on the list (a shared empty scope stays behind). Returns whether it did.
+pub(super) fn doom_scope(s: &mut super::eval::ScopeRef) -> bool {
+    let Ok(empty) = EMPTY_SCOPE.try_with(Rc::clone) else { return false };
+    let taken = std::mem::replace(s, empty);
+    DOOMED.try_with(|q| q.borrow_mut().push(Doomed::Scope(taken))).is_ok()
+}
+
+/// Free what is on the list, in a loop. Called by every drop that queued something; a drop that runs inside the loop
+/// only queues its own children and returns, so the recursion is one level deep however deep the structure is.
+pub(super) fn drain_doomed() {
+    if DRAINING.try_with(|d| d.replace(true)).unwrap_or(true) {
+        return;
+    }
+    while let Ok(Some(next)) = DOOMED.try_with(|q| q.borrow_mut().pop()) {
+        drop(next);
+    }
+    let _ = DRAINING.try_with(|d| d.set(false));
+}
+
+impl Drop for Obj {
+    fn drop(&mut self) {
+        let mut queued = false;
+        for (_, v) in self.props.get_mut().iter_mut() {
+            queued |= doom_value(v);
+        }
+        for a in self.accessors.get_mut().iter_mut() {
+            for v in [&mut a.get, &mut a.set].into_iter().flatten() {
+                queued |= doom_value(v);
+            }
+        }
+        if let Some(p) = self.proto.get_mut().as_mut() {
+            queued |= doom_value(p);
+        }
+        match self.kind.get_mut() {
+            Kind::Array(items) | Kind::Set(items) => {
+                for v in items.iter_mut() {
+                    queued |= doom_value(v);
+                }
+            }
+            Kind::Map(pairs) => {
+                for (k, v) in pairs.iter_mut() {
+                    queued |= doom_value(k);
+                    queued |= doom_value(v);
+                }
+            }
+            Kind::Func(c) => {
+                queued |= doom_value(&mut c.this);
+                if let Some(h) = c.home.as_mut() {
+                    queued |= doom_value(h);
+                }
+                queued |= doom_scope(&mut c.scope);
+            }
+            Kind::Bound(v, _) | Kind::Promise(v) => queued |= doom_value(v),
+            Kind::BoundFn(f, t, args) => {
+                queued |= doom_value(f);
+                queued |= doom_value(t);
+                for v in args.iter_mut() {
+                    queued |= doom_value(v);
+                }
+            }
+            Kind::Proxy(t, h) => {
+                queued |= doom_value(t);
+                queued |= doom_value(h);
+            }
+            _ => {}
+        }
+        if queued {
+            drain_doomed();
+        }
+    }
 }
 
 impl Obj {
     pub(super) fn new(kind: Kind) -> Rc<Obj> {
         Rc::new(Obj {
+            nonconfig: RefCell::new(Vec::new()),
+            readonly: RefCell::new(Vec::new()),
             kind: RefCell::new(kind),
             props: RefCell::new(Vec::new()),
             proto: RefCell::new(None),
@@ -160,6 +278,7 @@ impl V {
             V::Undef | V::Null => false,
             V::Bool(b) => *b,
             V::Num(n) => *n != 0.0 && !n.is_nan(),
+            V::BigInt(b) => !b.is_zero(),
             V::Str(s) => !s.is_empty(),
             V::Obj(_) => true,
         }
@@ -187,7 +306,8 @@ impl V {
             V::Obj(o) => matches!(
                 &*o.kind.borrow(),
                 Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..)
-            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
+            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function")))
+                || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
             _ => false,
         }
     }
@@ -199,7 +319,7 @@ impl V {
     pub(super) fn is_array(&self) -> bool {
         match self {
             V::Obj(o) => match &*o.kind.borrow() {
-                Kind::Array(_) => true,
+                Kind::Array(_) | Kind::Host(Host::Proto("Array")) => true,
                 Kind::Proxy(t, _) => t.is_array(),
                 _ => false,
             },
@@ -216,6 +336,8 @@ impl V {
         match self {
             V::Obj(o) => match &*o.kind.borrow() {
                 Kind::Array(a) => Some(a.clone()),
+                // a typed array's elements, read from its buffer (a copy; writes go through `typed_array.rs`)
+                Kind::Typed(view) => Some(view.items()),
                 Kind::Proxy(t, _) => t.array_items(),
                 _ => None,
             },
@@ -259,6 +381,7 @@ impl V {
             V::Null => "object",
             V::Bool(_) => "boolean",
             V::Num(_) => "number",
+            V::BigInt(_) => "bigint",
             V::Str(_) => "string",
             V::Obj(_) if self.is_function() => "function",
             V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => "symbol",
@@ -277,11 +400,16 @@ pub(super) fn num_to_string(n: f64) -> String {
     if n == 0.0 {
         return "0".into();
     }
-    if n.fract() == 0.0 && n.abs() < 1e21 {
-        return format!("{}", n as i128);
+    // ECMAScript switches to exponent form at 1e21 and below 1e-6; inside that range Rust's Display gives the
+    // shortest round-trip digits (2^64 is "18446744073709552000", not the exact integer)
+    let abs = n.abs();
+    if abs >= 1e21 || abs < 1e-6 {
+        let s = format!("{n:e}");
+        let (mantissa, exp) = s.split_once('e').unwrap_or((&s, "0"));
+        let sign = if exp.starts_with('-') { "-" } else { "+" };
+        return format!("{mantissa}e{sign}{}", exp.trim_start_matches('-'));
     }
-    let s = format!("{n}");
-    s
+    format!("{n}")
 }
 
 pub(super) fn strict_eq(a: &V, b: &V) -> bool {
@@ -289,6 +417,7 @@ pub(super) fn strict_eq(a: &V, b: &V) -> bool {
         (V::Undef, V::Undef) | (V::Null, V::Null) => true,
         (V::Bool(x), V::Bool(y)) => x == y,
         (V::Num(x), V::Num(y)) => x == y,
+        (V::BigInt(x), V::BigInt(y)) => x == y,
         (V::Str(x), V::Str(y)) => x == y,
         (V::Obj(x), V::Obj(y)) => {
             if Rc::ptr_eq(x, y) {
@@ -337,6 +466,8 @@ pub(super) fn to_number_str(s: &str) -> f64 {
 #[derive(Debug, Clone)]
 pub(super) enum Expr {
     Num(f64),
+    /// A BigInt literal.
+    BigInt(Rc<BigInt>),
     Str(Rc<str>),
     Bool(bool),
     Null,
@@ -391,6 +522,8 @@ pub(super) enum Expr {
 
 #[derive(Debug)]
 pub(super) struct ClassDef {
+    /// The class's source text, `class … { … }`.
+    pub source: Rc<str>,
     pub name: Option<Rc<str>>,
     pub parent: Option<Expr>,
     pub ctor: Option<Rc<FuncDef>>,
@@ -447,6 +580,8 @@ pub(super) struct FuncDef {
     /// The function's source text as a standalone expression (`function (…) {…}` or an arrow),
     /// so it can be parsed and called again after the call that created it has ended.
     pub source: Rc<str>,
+    /// Strict-mode code (`'use strict'`, a class body, or nested in either).
+    pub strict: bool,
 }
 
 #[derive(Debug)]

@@ -3,7 +3,7 @@
 > **Worktree:** `citation-graph` · **Branch:** `docs-webfold-dag-v3`
 > **Operately task:** `h2h-vs-quickwit`
 > **Date:** 2026-10-10
-> **Pinned source:** Ptyktos/webfold main `f064039` + `webfold-dag/blog/01-trichotomy-collapse.md` (the
+> **Pinned source:** webfold-ai/webfold main `f064039` + `webfold-dag/blog/01-trichotomy-collapse.md` (the
 > trichotomy-collapse engine face the trichotomy-collapse numbers below come from).
 > **Pinned peer:** Quickwit 0.9.x (Apache-2.0, Rust), `quickwit-search` crate, hotcache + S3 range
 > reads via `rust-s3`. Search-path internals: `QuickwitSplit::search`, `tantivy` column-stride

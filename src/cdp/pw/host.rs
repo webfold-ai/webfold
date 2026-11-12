@@ -577,7 +577,7 @@ impl Interp<'_> {
             Host::Navigator if key == "modelContext" => Ok(V::host(Host::ModelContext)),
             Host::Navigator => self.window_get(this, key),
             Host::ModelContext => Ok(V::Undef),
-            Host::Style(i) => {
+            Host::Style(i) if this.own("%computed").is_some() => {
                 let cs = self.computed(*i);
                 if key == "getPropertyValue" || key == "length" {
                     return Ok(if key == "length" {
@@ -596,6 +596,23 @@ impl Interp<'_> {
                     },
                     |v| V::str(&v),
                 ))
+            }
+            Host::Style(i) => {
+                // `el.style` is the element's inline declarations
+                if key == "getPropertyValue" {
+                    return Ok(V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))));
+                }
+                if key == "length" {
+                    return Ok(V::Num(self.inline_decls(*i).len() as f64));
+                }
+                if key == "cssText" {
+                    return Ok(V::str(&self.attr(*i, "style").unwrap_or_default()));
+                }
+                let prop = camel_to_kebab(key);
+                if let Some((_, v)) = self.inline_decls(*i).into_iter().find(|(k, _)| *k == prop) {
+                    return Ok(V::str(&v));
+                }
+                Ok(if key.chars().next().is_some_and(char::is_lowercase) { V::str("") } else { V::Undef })
             }
             Host::ClassList(i) => {
                 if key == "length" {
@@ -652,8 +669,12 @@ impl Interp<'_> {
                 "isCollapsed" => V::Bool(true),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
+            Host::Global(g) if matches!(*g, "Math" | "JSON") && key == super::objects::SYM_TO_STRING_TAG => Ok(V::str(g)),
+            // a property the page assigned to a namespace or constructor (`Math.mine = ...`)
+            Host::Global(_) if this.own(key).is_some() => Ok(this.own(key).unwrap_or(V::Undef)),
             Host::Global(g) => Ok(match (*g, key) {
                 ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
+                (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") => super::array_buffer::global_ctor_prop(n, key),
                 ("Intl", "NumberFormat") => V::host(Host::Global("Intl.NumberFormat")),
                 ("Intl", "DateTimeFormat") => V::host(Host::Global("Intl.DateTimeFormat")),
                 ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
@@ -673,12 +694,9 @@ impl Interp<'_> {
                     _ => V::Undef,
                 },
                 ("crypto", "subtle") => self.make_subtle(),
-                (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => V::Num(match t {
-                    "Int8Array" | "Uint8Array" | "Uint8ClampedArray" => 1.0,
-                    "Int16Array" | "Uint16Array" => 2.0,
-                    "Float64Array" => 8.0,
-                    _ => 4.0,
-                }),
+                (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => {
+                    V::Num(super::bytes::Elem::from_name(t).map_or(0.0, |e| e.size() as f64))
+                }
                 ("Number", "MAX_SAFE_INTEGER") => V::Num(9_007_199_254_740_991.0),
                 ("Number", "MIN_SAFE_INTEGER") => V::Num(-9_007_199_254_740_991.0),
                 ("Number", "MAX_VALUE") => V::Num(f64::MAX),
@@ -690,17 +708,30 @@ impl Interp<'_> {
                 ("Node", "DOCUMENT_NODE") => V::Num(9.0),
                 ("Node", "DOCUMENT_FRAGMENT_NODE") => V::Num(11.0),
                 ("Number", "MIN_VALUE") => V::Num(5e-324),
-                (g, "prototype") => V::host(Host::Proto(g)),
+                (g, "prototype") => self.intrinsic_proto(g),
+                (g, "name") if super::protos::ctor_length(g).is_some() => V::str(g),
+                (g, "length") if super::protos::ctor_length(g).is_some() => {
+                    V::Num(super::protos::ctor_length(g).unwrap_or(0.0))
+                }
                 ("Symbol", k) if matches!(k, "iterator" | "asyncIterator" | "toPrimitive" | "toStringTag" | "hasInstance" | "species" | "isConcatSpreadable" | "unscopables" | "match" | "replace" | "search" | "split") => {
                     self.symbol_static(k, &[])?.unwrap_or(V::Undef)
                 }
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
-            Host::Proto(g) => Ok(match key {
-                "constructor" => V::host(Host::Global(g)),
-                k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
-                k => self.w().proto_ext.iter().rev().find(|(c, n, _)| c == g && &**n == k).map_or(V::Undef, |(_, _, f)| f.clone()),
-            }),
+            Host::Proto(g) => {
+                if let Some(v) = self.get_chain(this, key, this)? {
+                    return Ok(v);
+                }
+                let g = *g;
+                if g == "Function" && matches!(key, "name" | "length") {
+                    return Ok(if key == "name" { V::str("") } else { V::Num(0.0) });
+                }
+                Ok(match key {
+                    "constructor" => self.intrinsic_ctor(g),
+                    k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
+                    _ => V::Undef,
+                })
+            }
             Host::Storage(local) => self.storage_get(*local, this, key),
             Host::Dataset(i) => Ok(self.attr(*i, &dataset_attr(key)).map_or(V::Undef, |v| V::str(&v))),
             Host::History => self.history_get(this, key),
@@ -945,9 +976,10 @@ impl Interp<'_> {
             "performance" | "navigator" | "history" | "screen" => this.clone(),
             "innerHTML" => V::Undef,
             name if self.global.lookup(name).is_some() => self.global.lookup(name).unwrap_or(V::Undef),
-            name if super::builtins::GLOBALS.contains(&name) => V::host(Host::Global(
-                super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object"),
-            )),
+            name if super::builtins::GLOBALS.contains(&name) => {
+                let g = super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object");
+                self.intrinsic_ctor(g)
+            }
             name if name.starts_with("on") && name.len() > 2 && !name.starts_with("__") => {
                 self.handler_property(&super::world::Tgt::Window, &name[2..])
             }
@@ -1042,6 +1074,9 @@ impl Interp<'_> {
             "selected" => attr_bool(self, "selected"),
             "open" => attr_bool(self, "open"),
             "defaultChecked" => attr_bool(self, "checked"),
+            // the `value` attribute (a textarea's default is its text)
+            "defaultValue" if tag == "textarea" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
+            "defaultValue" => V::str(&self.attr(i, "value").unwrap_or_default()),
             "label" if tag == "option" => V::str(&self.attr(i, "label").unwrap_or_else(|| {
                 self.with_doc(|d| text_content(d, i))
                     .unwrap_or_default()
@@ -1373,10 +1408,8 @@ impl Interp<'_> {
                 self.set_attr(*i, &dataset_attr(key), Some(s));
                 Ok(())
             }
-            Host::Proto(g) => {
-                self.w().proto_ext.push((g, Rc::from(key), v));
-                Ok(())
-            }
+            // `X.prototype[key] = v` is an ordinary write on the prototype object (see `set_member`)
+            Host::Proto(_) => Ok(()),
             Host::Location => self.location_set(key, v),
             Host::Document if key.starts_with("on") && key.len() > 2 => {
                 self.set_handler_property(super::world::Tgt::Document, &key[2..], v);
@@ -1458,6 +1491,11 @@ impl Interp<'_> {
                 } else {
                     self.set_attr(i, "value", Some(s));
                 }
+                Ok(())
+            }
+            "defaultValue" if tag == "input" => {
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                self.set_attr(i, "value", Some(s));
                 Ok(())
             }
             "files" if tag == "input" => {

@@ -165,3 +165,91 @@ impl Interp<'_> {
         Ok(Some(V::Undef))
     }
 }
+
+impl Interp<'_> {
+    pub(super) fn construct_event_target(&mut self) -> V {
+        V::object(vec![("%et", V::Bool(true))])
+    }
+
+    /// `addEventListener(type, fn, { once })`, `removeEventListener`, `dispatchEvent(event)` on an `EventTarget`.
+    pub(super) fn event_target_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+        let listeners = |t: &V| t.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+        match name {
+            "addEventListener" => {
+                let ty = self.to_str(&arg(args, 0))?;
+                let f = arg(args, 1);
+                if f.is_nullish() {
+                    return Ok(Some(V::Undef));
+                }
+                let once = matches!(args.get(2), Some(o @ V::Obj(_)) if o.own("once").is_some_and(|v| v.truthy()));
+                let mut ls = listeners(this);
+                let same = |l: &V| {
+                    let v = l.array_items().unwrap_or_default();
+                    matches!(v.first(), Some(V::Str(t)) if **t == *ty) && v.get(1).is_some_and(|g| strict_eq(g, &f))
+                };
+                if !ls.iter().any(same) {
+                    ls.push(V::array(vec![V::str(&ty), f, V::Bool(once)]));
+                    this.set_own("%ls", V::array(ls));
+                }
+                Ok(Some(V::Undef))
+            }
+            "removeEventListener" => {
+                let ty = self.to_str(&arg(args, 0))?;
+                let f = arg(args, 1);
+                let ls: Vec<V> = listeners(this)
+                    .into_iter()
+                    .filter(|l| {
+                        let v = l.array_items().unwrap_or_default();
+                        !(matches!(v.first(), Some(V::Str(t)) if **t == *ty) && v.get(1).is_some_and(|g| strict_eq(g, &f)))
+                    })
+                    .collect();
+                this.set_own("%ls", V::array(ls));
+                Ok(Some(V::Undef))
+            }
+            "dispatchEvent" => {
+                let ev = arg(args, 0);
+                let ty = match ev.own("type") {
+                    Some(V::Str(s)) => s.to_string(),
+                    _ => return self.type_error("Failed to execute 'dispatchEvent': parameter 1 is not of type 'Event'.").map(Some),
+                };
+                ev.set_own("target", this.clone());
+                ev.set_own("currentTarget", this.clone());
+                let mut ls = listeners(this);
+                let hits: Vec<V> = ls
+                    .iter()
+                    .filter(|l| matches!(l.array_items().unwrap_or_default().first(), Some(V::Str(t)) if **t == *ty))
+                    .cloned()
+                    .collect();
+                // `once` listeners are removed before they run, as the spec does
+                ls.retain(|l| {
+                    let v = l.array_items().unwrap_or_default();
+                    !(matches!(v.first(), Some(V::Str(t)) if **t == *ty) && v.get(2).is_some_and(|o| o.truthy()))
+                });
+                this.set_own("%ls", V::array(ls));
+                for l in hits {
+                    let f = l.array_items().and_then(|v| v.get(1).cloned()).unwrap_or(V::Undef);
+                    if let Err(Ctl::Throw(e)) = self.call(&f, this.clone(), vec![ev.clone()]) {
+                        self.report_uncaught(&e);
+                    }
+                }
+                Ok(Some(V::Bool(!ev.own("defaultPrevented").is_some_and(|v| v.truthy()))))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `new DOMException(message?, name?)`: an error whose name is `name` (default `Error`).
+    pub(super) fn construct_dom_exception(&mut self, args: &[V]) -> R {
+        let msg = match args.first() {
+            Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+            _ => String::new(),
+        };
+        let name = match args.get(1) {
+            Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
+            _ => "Error".to_string(),
+        };
+        let e = self.make_error(&name, &msg);
+        e.set_own("%domexc", V::Bool(true));
+        Ok(e)
+    }
+}

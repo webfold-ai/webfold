@@ -1471,3 +1471,270 @@ async fn standard_pseudo_functions_in_a_playwright_css_selector_are_run() {
     assert_eq!(query_count(&mut c, with("body", "has", ".row")).await, json!(1));
     assert_eq!(query_count(&mut c, with("body", "has", ".none")).await, json!(0));
 }
+
+/// Evaluates each expression in the page's own engine and compares its by-value result with the answer Chrome gives.
+async fn expect_chrome_answers(c: &mut Cdp, cases: &[(&str, Value)]) {
+    let mut failures = Vec::new();
+    for (expr, want) in cases {
+        let r = c
+            .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+            .await
+            .expect("evaluate");
+        let got = r["result"]["value"].clone();
+        if got != *want {
+            failures.push(format!("{expr}\n  want {want}\n  got  {got} {}", r["exceptionDetails"]["exception"]["description"]));
+        }
+    }
+    assert!(failures.is_empty(), "differs from Chrome:\n{}", failures.join("\n"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn string_number_symbol_and_error_builtins_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("'x'.concat(1,2)", json!("x12")),
+            ("'abc'.startsWith('b',1)", json!(true)),
+            ("'abc'.startsWith('a',-5)", json!(true)),
+            ("Number.isSafeInteger(2**53)", json!(false)),
+            ("Number.isSafeInteger(2**53-1)", json!(true)),
+            ("Number.MAX_SAFE_INTEGER", json!(9007199254740991_i64)),
+            ("Symbol('desc').description", json!("desc")),
+            (
+                "(()=>{const o={};const s=Symbol('k');o[s]=1;return [Object.keys(o).length,Object.getOwnPropertySymbols(o).length,o[s]].join()})()",
+                json!("0,1,1"),
+            ),
+            ("(()=>{const e=new Error('outer',{cause:'inner'});return e.cause})()", json!("inner")),
+            ("JSON.stringify(new Date(0))", json!("\"1970-01-01T00:00:00.000Z\"")),
+            ("JSON.stringify({d:new Date(Date.UTC(2010,5,15))})", json!("{\"d\":\"2010-06-15T00:00:00.000Z\"}")),
+            (
+                "(()=>{const e=new AggregateError([1,2],'m');return [e.name,e.message,e.errors.length].join()})()",
+                json!("AggregateError,m,2"),
+            ),
+            (
+                "Promise.any([Promise.reject(1),Promise.reject(2)]).catch(e=>[e.name,e.errors.join()].join())",
+                json!("AggregateError,1,2"),
+            ),
+            ("(()=>{const it=[1,2,3][Symbol.iterator]();it.next();return [...it].join()})()", json!("2,3")),
+            ("(()=>{const it=[1,2,3].values();it.next();return [...it].join()})()", json!("2,3")),
+            (
+                "(()=>{const gen=(function*(){try{yield 1;yield 2}finally{}})();const a=gen.next().value;const b=gen.return(9);return [a,b.value,b.done].join()})()",
+                json!("1,9,true"),
+            ),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dataview_eventtarget_and_domexception_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setUint16(0,0x1234);return [dv.getUint8(0),dv.getUint8(1)].join()})()", json!("18,52")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setUint16(0,0x1234,true);return [dv.getUint8(0),dv.getUint8(1)].join()})()", json!("52,18")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(8));dv.setFloat64(0,Math.PI);return dv.getFloat64(0)})()", json!(std::f64::consts::PI)),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(4));dv.setInt32(0,-1);return [dv.getUint32(0),dv.getInt32(0)].join()})()", json!("4294967295,-1")),
+            ("(()=>{const dv=new DataView(new ArrayBuffer(2));try{dv.getUint32(0)}catch(e){return e.name}})()", json!("RangeError")),
+            (
+                "(()=>{const ev=new EventTarget();const log=[];ev.addEventListener('go',e=>log.push(e.type),{once:true});ev.dispatchEvent(new Event('go'));ev.dispatchEvent(new Event('go'));return log.join()})()",
+                json!("go"),
+            ),
+            (
+                "(async()=>{const ev=new EventTarget();const p=new Promise(r=>ev.addEventListener('go',e=>r(e.type),{once:true}));ev.dispatchEvent(new Event('go'));return await p})()",
+                json!("go"),
+            ),
+            (
+                "(()=>{const e=new DOMException('boom','AbortError');return [e.name,e.message,e instanceof DOMException,e instanceof Error].join()})()",
+                json!("AbortError,boom,true,true"),
+            ),
+            (
+                "(async()=>{const c=new AbortController();const p=new Promise((_,rej)=>c.signal.addEventListener('abort',()=>rej(new DOMException('a','AbortError'))));c.abort();try{await p}catch(e){return e.name}})()",
+                json!("AbortError"),
+            ),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn let_loops_destructuring_assignment_and_private_in_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const fs=[];for(let i=0;i<3;i++)fs.push(()=>i);return fs.map(f=>f()).join()})()", json!("0,1,2")),
+            ("(()=>{let a=1,b=2;[a,b]=[b,a];return a*10+b})()", json!(21)),
+            ("(()=>{let a=1,b=2;({a,b}={a:b,b:a});return a*10+b})()", json!(21)),
+            ("(()=>{let x,y;({p:x,q:y=5}={p:1});return [x,y].join()})()", json!("1,5")),
+            ("(()=>{let a,r;[a,...r]=[1,2,3];return [a,r.join()].join('|')})()", json!("1|2,3")),
+            ("(()=>{let a,b;[a=7,,b]=[undefined,0,9];return [a,b].join()})()", json!("7,9")),
+            ("(()=>{class A{#p=1;static has(o){return #p in o}};return [A.has(new A()),A.has({})]})()", json!([true, false])),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn class_list_dataset_style_form_data_and_xml_parsing_match_chrome() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(()=>{const d=document.createElement('div');d.classList.add('a','b');d.classList.remove('a');d.classList.toggle('c');d.classList.toggle('b');return d.className})()", json!("c")),
+            ("(()=>{const d=document.createElement('div');d.classList.add('old');d.classList.replace('old','new');return [d.classList.contains('new'),d.classList.contains('old'),d.classList.length].join()})()", json!("true,false,1")),
+            ("(()=>{const d=document.createElement('div');d.dataset.userId='7';d.dataset.x='';return [d.getAttribute('data-user-id'),Object.keys(d.dataset).join()].join('|')})()", json!("7|userId,x")),
+            ("(()=>{const d=document.createElement('div');d.style.color='red';return [d.style.color,d.getAttribute('style'),d.style.cssText].join('|')})()", json!("red|color: red;|color: red;")),
+            ("(()=>{const d=document.createElement('div');d.style.setProperty('margin-top','4px');d.style.removeProperty('margin-top');return d.style.length})()", json!(0)),
+            ("(()=>{const i=document.createElement('input');i.setAttribute('value','abc');return i.defaultValue})()", json!("abc")),
+            ("(()=>{const f=document.createElement('form');f.innerHTML='<input name=a value=1><input name=b value=2>';return [...new FormData(f)].map(e=>e.join('=')).join('&')})()", json!("a=1&b=2")),
+            ("(()=>{const d=document.createElement('div');const mo=new MutationObserver(()=>{});mo.observe(d,{attributes:true});d.id='q';const n=mo.takeRecords().length;mo.disconnect();return n})()", json!(1)),
+            ("(()=>{const d=new DOMParser().parseFromString('<x-a y=\"1\"/>','text/xml');return d.documentElement.getAttribute('y')})()", json!("1")),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn await_runs_the_jobs_queued_before_it_and_adopts_thenables() {
+    let (mut c, _fx) = page().await;
+    expect_chrome_answers(
+        &mut c,
+        &[
+            ("(async()=>{const log=[];Promise.resolve().then(()=>log.push('micro'));log.push('sync');await null;log.push('after-await');return log.join()})()", json!("sync,micro,after-await")),
+            ("(async()=>{const l=[];queueMicrotask(()=>l.push('q'));await null;l.push('a');return l.join()})()", json!("q,a")),
+            ("(async()=>{const thenable={then(res){res(9)}};return await thenable})()", json!(9)),
+            ("new Promise(r=>r({then(res){res(5)}})).then(v=>v)", json!(5)),
+            ("(async()=>{const d=document.createElement('div');const recs=[];const mo=new MutationObserver(r=>recs.push(...r.map(x=>x.type)));mo.observe(d,{childList:true,attributes:true});d.setAttribute('a','1');d.appendChild(document.createElement('i'));await null;mo.disconnect();return recs.join()})()", json!("attributes,childList")),
+            ("(async()=>{async function* g(){try{yield 1;yield 2}finally{}};const it=g();const a=await it.next();const b=await it.return(7);return [a.value,b.value,b.done].join()})()", json!("1,7,true")),
+            ("(()=>{function* g(){yield 1};return Object.prototype.toString.call(g())})()", json!("[object Generator]")),
+            ("(async()=>{const iter=(async function*(){yield 'x'})();return [typeof iter.next, Object.prototype.toString.call(iter)].join()})()", json!("function,[object AsyncGenerator]")),
+        ],
+    )
+    .await;
+}
+
+// ───────────────────────────── BigInt results (phase 2d) ─────────────────────────────
+
+/// `objectId` is dropped before comparing: it is per-run in both engines, and Chromium also gives a by-value
+/// thrown Error an `objectId` that webfold does not (a general gap, not specific to BigInt).
+fn without_object_ids(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            o.remove("objectId");
+            for (_, x) in o.iter_mut() {
+                without_object_ids(x);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(without_object_ids),
+        _ => {}
+    }
+}
+
+/// `tests/fixtures/bigint_cdp_chrome.json`: the requests and Chromium 1243's responses for `1n`, `[1n]`,
+/// `({a:1n})` and `BigInt(2)**64n`, each with `returnByValue` true and false. A bigint is a RemoteObject with
+/// `unserializableValue` and `description`; an object that holds a BigInt cannot be returned by value.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bigint_remote_objects_match_chromium() {
+    let captured: Value = serde_json::from_str(include_str!("fixtures/bigint_cdp_chrome.json")).expect("fixture json");
+    let (mut c, _fx) = page().await;
+    for entry in captured.as_array().expect("array of requests") {
+        let params = entry["request"]["params"].clone();
+        let want = &entry["response"];
+        // the RemoteObject, and the exception's description when the evaluation threw
+        let mut got = match c.page("Runtime.evaluate", params.clone()).await {
+            Ok(r) => json!({"result": r["result"], "exception": r["exceptionDetails"]["exception"]["description"]}),
+            Err(e) => json!({"error": e}),
+        };
+        let mut expect = match want.get("error") {
+            Some(e) => json!({"error": e}),
+            None => json!({
+                "result": want["result"]["result"],
+                "exception": want["result"]["exceptionDetails"]["exception"]["description"],
+            }),
+        };
+        without_object_ids(&mut got);
+        without_object_ids(&mut expect);
+        assert_eq!(got, expect, "request {params}");
+    }
+}
+
+/// `tests/fixtures/bigint_operators_chrome.json`: 335 expressions (the js-expr-parity BigInt set) with
+/// Chromium 1243's answer as JSON text, each evaluated here with `returnByValue` and compared by value.
+/// Rows webfold answers differently by design are listed in `BIGINT_KNOWN_GAPS` (and reported, not hidden).
+const BIGINT_KNOWN_GAPS: &[&str] = &[
+    // `toLocaleString` is plain `toString` by design (phase 2c brief); Chromium's en-US locale groups digits.
+    "String((1234n).toLocaleString())",
+    // assigning to a builtin prototype (`BigInt.prototype.toJSON = ...`) is not supported, so JSON.stringify
+    // does not see the user's toJSON
+    "(()=>{try{BigInt.prototype.toJSON = function(){return this.toString()}; return JSON.stringify({a:1n})}catch(e){return 'E:'+e.name}})()",
+    // builtin functions have no `name` / `length` properties here (a general gap, not BigInt-specific)
+    "(()=>{try{return String(BigInt.name)+String(BigInt.length)}catch(e){return 'E:'+e.name}})()",
+];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bigint_operators_match_chromium() {
+    let table: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("fixtures/bigint_operators_chrome.json")).expect("fixture json");
+    let (mut c, _fx) = page().await;
+    let mut mismatches = Vec::new();
+    for (expr, want) in &table {
+        if BIGINT_KNOWN_GAPS.contains(&expr.as_str()) {
+            continue;
+        }
+        let want: Value = serde_json::from_str(want.as_str().expect("answer text")).expect("answer json");
+        // as the js-expr-parity harness renders it: an undefined result has no value, and is "__undefined__"
+        let got = match c.page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true})).await {
+            Ok(r) if r["result"]["type"] == "undefined" => json!("__undefined__"),
+            Ok(r) => r["result"]["value"].clone(),
+            Err(e) => json!({"error": e}),
+        };
+        if got != want {
+            mismatches.push(format!("{expr}: chromium {want}, webfold {got}"));
+        }
+    }
+    assert!(mismatches.is_empty(), "{} BigInt rows differ from Chromium:\n{}", mismatches.len(), mismatches.join("\n"));
+}
+
+/// The byte store at image scale: a 1024x1024 RGBA buffer (4 MiB) is created, filled, copied, and viewed as a
+/// `Uint32Array`, and a 500,000-element subarray is summed with `reduce`. A JS loop or `reduce` over the whole
+/// 4 Mi elements exceeds the interpreter's step budget, so the sum stops at half a million; the wall time is printed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn four_mib_byte_store_fill_view_copy_and_sum_run_in_seconds() {
+    let (mut c, _fx) = page().await;
+    let expr = "(()=>{const b=new Uint8ClampedArray(4*1024*1024);b.fill(7);const v=new Uint32Array(b.buffer);\
+                const copy=b.slice();copy[0]=1;\
+                return [b.length,b[4194303],v.length,copy.byteLength,b[0],b.subarray(0,500000).reduce((a,x)=>a+x,0)].join()})()";
+    let start = std::time::Instant::now();
+    let r = c
+        .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+        .await
+        .expect("evaluate");
+    let secs = start.elapsed().as_secs_f64();
+    eprintln!("4 MiB fill, view, copy and 500k reduce: {secs:.2}s");
+    assert_eq!(r["result"]["value"], json!("4194304,7,1048576,4194304,7,3500000"), "{r}");
+    assert!(secs < 10.0, "4 MiB fill, view, copy and reduce took {secs:.2}s");
+}
+
+/// A typed array is a `typedarray` RemoteObject named after its constructor, with its length in the description.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn typed_array_remote_objects_match_chrome() {
+    let (mut c, _fx) = page().await;
+    for (expr, class, desc) in [
+        ("new Uint8Array(3)", "Uint8Array", "Uint8Array(3)"),
+        ("new Float64Array([1.5, 2])", "Float64Array", "Float64Array(2)"),
+        ("new BigInt64Array(1)", "BigInt64Array", "BigInt64Array(1)"),
+    ] {
+        let r = c
+            .page("Runtime.evaluate", json!({"expression": expr}))
+            .await
+            .expect("evaluate");
+        let got = &r["result"];
+        assert_eq!(got["type"], json!("object"), "{expr}");
+        assert_eq!(got["subtype"], json!("typedarray"), "{expr}");
+        assert_eq!(got["className"], json!(class), "{expr}");
+        assert_eq!(got["description"], json!(desc), "{expr}");
+    }
+}

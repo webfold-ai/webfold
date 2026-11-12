@@ -1,0 +1,20 @@
+{
+ "new Float16Array(3)": {
+  "className": "Float16Array",
+  "description": "Float16Array(3)",
+  "subtype": "typedarray",
+  "type": "object"
+ },
+ "new Float16Array([1.5, -0])": {
+  "className": "Float16Array",
+  "description": "Float16Array(2)",
+  "subtype": "typedarray",
+  "type": "object"
+ },
+ "new Float64Array(2)": {
+  "className": "Float64Array",
+  "description": "Float64Array(2)",
+  "subtype": "typedarray",
+  "type": "object"
+ }
+}

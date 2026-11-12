@@ -344,7 +344,7 @@ the way `webfold`'s does:
 ## 9 · Incoming Dependency: the UT-seam
 
 The universal-translation layer for SPA rendering is `webfold`'s
-`Engine::evaluate` (`Ptyktos/webfold`, maintained by Lucas 'Paperboy'
+`Engine::evaluate` (`webfold-ai/webfold`, maintained by Lucas 'Paperboy'
 Rose-Winters, shipped in `webfold` main). `webfold-view`'s L2 reaches it
 through the UT-seam — an interface boundary (`src/l2_ut_seam.rs`'s
 `trait UtSeam`), not an internal API. `webfold-view` MUST NOT depend on

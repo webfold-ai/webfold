@@ -1,6 +1,6 @@
 //! Recursive-descent parser for the interpreted JavaScript subset.
 
-use super::lex::{tokenize, Tok, Token};
+use super::lex::{tokenize, Tok, Token, SYNTAX_ERROR};
 use super::value::*;
 use std::rc::Rc;
 
@@ -25,11 +25,19 @@ pub(super) struct Parser {
     src: Vec<char>,
     pos: usize,
     depth: usize,
+    /// Parsing strict-mode code (a `'use strict'` body, or a class body, and what is nested in them).
+    strict: bool,
 }
 
 type P<T> = Result<T, String>;
 
-const MAX_DEPTH: usize = 200;
+/// How deeply the parser lets syntax nest (parentheses, array and object literals, blocks, functions, unary and
+/// assignment chains): about half as many nested brackets, as every level passes the counter twice. Past it, or when
+/// the native stack is nearly used up, the parse stops with a `SyntaxError`.
+const MAX_DEPTH: usize = 2000;
+/// The longest left-leaning chain the parser builds without recursing (`a+b+c+...`, `a.b.c...`, `f()()()...`): the
+/// evaluator and the destructor of the tree recurse down it.
+const MAX_CHAIN: usize = 5000;
 
 pub(super) fn parse_program(src: &str) -> P<Vec<Stmt>> {
     let mut p = Parser::new(src)?;
@@ -89,6 +97,7 @@ impl Parser {
             src: chars,
             pos: 0,
             depth: 0,
+            strict: false,
         })
     }
 
@@ -179,8 +188,16 @@ impl Parser {
 
     fn enter(&mut self) -> P<()> {
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            return Err("expression nests too deeply".into());
+        if self.depth > MAX_DEPTH || super::stack::low() {
+            return Err(format!("{SYNTAX_ERROR}Maximum nesting depth of the code exceeded"));
+        }
+        Ok(())
+    }
+
+    /// One more link on a chain that grows to the left.
+    fn chain(&self, n: usize) -> P<()> {
+        if n > MAX_CHAIN {
+            return Err(format!("{SYNTAX_ERROR}Expression chain too long"));
         }
         Ok(())
     }
@@ -505,6 +522,7 @@ impl Parser {
             Tok::Ident(s) => Ok(PropKey::Name(s.into())),
             Tok::Str(s) => Ok(PropKey::Name(s.into())),
             Tok::Num(n) => Ok(PropKey::Name(super::value::num_to_string(n).into())),
+            Tok::BigInt(s) => Ok(PropKey::Name(s.into())),
             Tok::Punct("[") => {
                 let e = self.assignment()?;
                 self.expect("]")?;
@@ -611,6 +629,19 @@ impl Parser {
         Ok((params, rest))
     }
 
+    /// The function body block at the cursor, parsed as strict code when it opens with `'use strict'` or is nested in
+    /// strict code. Returns the statements and whether the body is strict.
+    fn strict_block(&mut self) -> P<(Vec<Stmt>, bool)> {
+        let saved = self.strict;
+        if matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Str(s)) if s.as_str() == "use strict") {
+            self.strict = true;
+        }
+        let parsed = self.block();
+        let strict = self.strict;
+        self.strict = saved;
+        Ok((parsed?, strict))
+    }
+
     fn function(&mut self, is_async: bool) -> P<Rc<FuncDef>> {
         let first = if is_async {
             self.pos.saturating_sub(1)
@@ -627,7 +658,8 @@ impl Parser {
             None
         };
         let (params, rest) = self.params()?;
-        let body = Body::Block(self.block()?);
+        let (stmts, strict) = self.strict_block()?;
+        let body = Body::Block(stmts);
         let source = self.source_from(first);
         Ok(Rc::new(FuncDef {
             name,
@@ -639,6 +671,7 @@ impl Parser {
             is_async,
             no_ctor: false,
             source,
+            strict,
         }))
     }
 
@@ -673,8 +706,11 @@ impl Parser {
         rest: Option<Pat>,
     ) -> P<Expr> {
         self.expect("=>")?;
+        let mut strict = self.strict;
         let body = if self.is("{") {
-            Body::Block(self.block()?)
+            let (stmts, st) = self.strict_block()?;
+            strict = st;
+            Body::Block(stmts)
         } else {
             Body::Expr(self.assignment()?)
         };
@@ -690,6 +726,7 @@ impl Parser {
             is_async,
             no_ctor: true,
             source,
+            strict,
         })))
     }
 
@@ -774,6 +811,7 @@ impl Parser {
 
     fn binary(&mut self, min: u8) -> P<Expr> {
         let mut left = self.unary()?;
+        let mut links = 0usize;
         loop {
             let op: &'static str = match self.peek() {
                 Tok::Punct(p) => p,
@@ -788,7 +826,12 @@ impl Parser {
                 break;
             }
             self.pos += 1;
-            let rhs = self.binary(if right { prec } else { prec + 1 })?;
+            links += 1;
+            self.chain(links)?;
+            self.enter()?;
+            let rhs = self.binary(if right { prec } else { prec + 1 });
+            self.leave();
+            let rhs = rhs?;
             left = if matches!(op, "&&" | "||" | "??") {
                 Expr::Logical(op, Box::new(left), Box::new(rhs))
             } else {
@@ -909,7 +952,10 @@ impl Parser {
                 return Ok(Expr::NewTarget);
             }
             let mut callee = self.primary()?;
+            let mut links = 0usize;
             loop {
+                links += 1;
+                self.chain(links)?;
                 if self.eat(".") {
                     let n = self.ident()?;
                     callee = Expr::Member {
@@ -941,7 +987,10 @@ impl Parser {
         } else {
             self.primary()?
         };
+        let mut links = 0usize;
         loop {
+            links += 1;
+            self.chain(links)?;
             if self.eat(".") {
                 let n = self.ident()?;
                 e = Expr::Member {
@@ -1037,6 +1086,7 @@ impl Parser {
     fn primary(&mut self) -> P<Expr> {
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
+            Tok::BigInt(s) => Ok(Expr::BigInt(Rc::new(super::bigint::BigInt::parse(&s, 10).unwrap_or_default()))),
             Tok::Str(s) => Ok(Expr::Str(s.into())),
             Tok::Template(s, e, _) => self.template(s, e),
             Tok::Regex(b, f) => Ok(Expr::Regex(b.into(), f.into())),
@@ -1106,7 +1156,8 @@ impl Parser {
     /// (its name or modifier); the source kept is `function <params and body>` so the method can be re-parsed alone.
     fn method_def(&mut self, first: usize, is_async: bool, generator: bool, no_ctor: bool) -> P<Rc<FuncDef>> {
         let (params, rest) = self.params()?;
-        let body = Body::Block(self.block()?);
+        let (stmts, strict) = self.strict_block()?;
+        let body = Body::Block(stmts);
         let text = self.source_from(first);
         let prefix = match (is_async, generator) {
             (true, true) => "async function* ",
@@ -1129,6 +1180,7 @@ impl Parser {
             is_async,
             no_ctor,
             source: format!("{prefix}{body_src}").into(),
+            strict,
         }))
     }
 
@@ -1188,7 +1240,17 @@ impl Parser {
     }
 
     /// `class Name extends Parent { members }` — the cursor is on `class`.
+    /// A class is strict code throughout.
     fn class_def(&mut self) -> P<Rc<ClassDef>> {
+        let saved = self.strict;
+        self.strict = true;
+        let parsed = self.class_def_body();
+        self.strict = saved;
+        parsed
+    }
+
+    fn class_def_body(&mut self) -> P<Rc<ClassDef>> {
+        let first = self.pos;
         self.pos += 1;
         let name = match self.peek().clone() {
             Tok::Ident(n) if n != "extends" => {
@@ -1260,7 +1322,8 @@ impl Parser {
             }
         }
         self.expect("}")?;
-        Ok(Rc::new(ClassDef { name, parent, ctor, members }))
+        let source = self.source_from(first);
+        Ok(Rc::new(ClassDef { source, name, parent, ctor, members }))
     }
 }
 
@@ -1268,6 +1331,42 @@ fn expr_to_pat(e: Expr) -> P<Pat> {
     match e {
         Expr::Ident(n) => Ok(Pat::Ident(n)),
         m @ Expr::Member { .. } => Ok(Pat::Target(m)),
+        // destructuring assignment: `[a, b] = ...` and `({ a, b: c.d } = ...)`, with `x = default` elements
+        Expr::Array(items) => {
+            let mut elems = Vec::new();
+            let mut rest = None;
+            for item in items {
+                match item {
+                    ArrayItem::Hole => elems.push(None),
+                    ArrayItem::Item(e) => elems.push(Some(expr_to_elem(e)?)),
+                    ArrayItem::Spread(e) => rest = Some(Box::new(expr_to_pat(e)?)),
+                }
+            }
+            Ok(Pat::Array(elems, rest))
+        }
+        Expr::Object(props) => {
+            let mut out = Vec::new();
+            let mut rest = None;
+            for prop in props {
+                match prop {
+                    PropDef::KeyValue(key, value) => {
+                        let (pat, default) = expr_to_elem(value)?;
+                        out.push(ObjPatProp { key, pat, default });
+                    }
+                    PropDef::Spread(Expr::Ident(n)) => rest = Some(n),
+                    _ => return Err("unsupported assignment target".into()),
+                }
+            }
+            Ok(Pat::Object(out, rest))
+        }
         _ => Err("unsupported assignment target".into()),
+    }
+}
+
+/// An element of a destructuring assignment: a target, or a target with a default (`x = 1`).
+fn expr_to_elem(e: Expr) -> P<(Pat, Option<Expr>)> {
+    match e {
+        Expr::Assign { op: "=", target, value } => Ok((*target, Some(*value))),
+        other => Ok((expr_to_pat(other)?, None)),
     }
 }

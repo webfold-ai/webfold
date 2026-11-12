@@ -13,41 +13,40 @@
   inputs = {
     # The build layer, pinned by revision (flake.lock carries the narHash; Nix refuses any other
     # tree). This is the head of hosting-runtime branch claude/tas-nix-git-inputs-per-rev
-    # (hosting-runtime#73, stacked on #71: a "<url>#<rev>" gitInputs key, which the two hashtrinity
-    # revs below need). NOT merged: after the squash merge this rev may be unreachable. Re-pin to the merge commit
+    # (hosting-runtime#73, stacked on #71: a "<url>#<rev>" gitInputs key). NOT merged: after the squash merge this rev
+    # may be unreachable. Re-pin to the merge commit
     # (docs/NIX.md, "Re-pinning"). Private repository: locked from a trusted checkout, builders get
     # the tree from the signed cache by narHash.
     tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b55ee121bef91ab494841349173268819e052543&shallow=1";
 
-    # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock).
-    # Ptyktos/apeiron is gone; its history lives on the `apeiron` branch of Ptyktos/hashtrinity.
-    # Cargo.lock therefore names hashtrinity at two revs (this one and `hashtrinity` below).
+    # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock). One apeiron and one
+    # wirefold for the whole graph; transport is a path member (third_party/transport), not an input.
     apeiron = {
-      url = "git+https://github.com/Ptyktos/hashtrinity?ref=apeiron&rev=255ca3018a0f06300153d905cb19b37ea548bb56&shallow=1";
+      url = "git+https://github.com/webfold-ai/apeiron?rev=d0eda3226193542949306f767d7280404921546f&shallow=1";
       flake = false;
     };
-    hashtrinity = {
-      url = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0&shallow=1";
+    wirefold = {
+      url = "git+https://github.com/webfold-ai/wirefold?rev=ba9a71284844cd1a7f14ae3b7105ad972aaa9e07&shallow=1";
       flake = false;
     };
     relayfold = {
-      url = "git+https://github.com/Ptyktos/relayfold?rev=39538daedeccd5933e022f9929ae5d9586d129f6&shallow=1";
+      url = "git+https://github.com/Ptyktos/relayfold?rev=b50b9e198f41fa9f2c2a7c86cc5dc14ad97e41e4&shallow=1";
       flake = false;
     };
     ruler = {
       url = "git+https://github.com/Ptyktos/ruler?rev=bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673&shallow=1";
       flake = false;
     };
+    sangdb = {
+      url = "git+https://github.com/Ptyktos/sangdb?rev=8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16&shallow=1";
+      flake = false;
+    };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=e0fb9a808ce7eca632d840365a6332f7dd571681&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=2aaec131c9d2fa011b6013e35014eec3e553e53f&shallow=1";
       flake = false;
     };
     transcode = {
       url = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
-      flake = false;
-    };
-    transport = {
-      url = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6&shallow=1";
       flake = false;
     };
   };
@@ -56,23 +55,6 @@
     { self, tas-nix, ... }@inputs:
     let
       pkgs = tas-nix.inputs.nixpkgs.legacyPackages.x86_64-linux;
-
-      # TEMPORARY workaround for tas-nix defect 02 (docs/NIX.md, "Known limits"): hashtrinity_derive
-      # does `#[path = "../../src/proc_masq.rs"]`, but Crane vendors each crate of a git checkout
-      # alone, so the file is missing in the sandbox. The same tree with that file also inside the
-      # crate and the path made local. Same rev (the lib checks it against Cargo.lock); the pinned
-      # narHash is still of the untouched input. Delete this when the tas-nix pin carries the fix.
-      hashtrinity =
-        (pkgs.runCommand "hashtrinity-vendorable" { } ''
-          cp -r ${inputs.hashtrinity} $out
-          chmod -R u+w $out
-          cp $out/src/proc_masq.rs $out/hashtrinity_derive/src/proc_masq.rs
-          substituteInPlace $out/hashtrinity_derive/src/lib.rs \
-            --replace-fail '#[path = "../../src/proc_masq.rs"]' '#[path = "proc_masq.rs"]'
-        '')
-        // {
-          inherit (inputs.hashtrinity) rev;
-        };
 
       licence = "Apache-2.0";
     in
@@ -97,14 +79,13 @@
         # The repository's own policy (valid TOML; sources.allow-org covers the Ptyktos git inputs).
         denyConfig = ./deny.toml;
         gitInputs = {
-          # The lock names hashtrinity at two revs (main, and its `apeiron` branch): key the second by rev.
-          "https://github.com/Ptyktos/hashtrinity" = hashtrinity;
-          "https://github.com/Ptyktos/hashtrinity#255ca3018a0f06300153d905cb19b37ea548bb56" = inputs.apeiron;
+          "https://github.com/webfold-ai/apeiron" = inputs.apeiron;
+          "https://github.com/webfold-ai/wirefold" = inputs.wirefold;
           "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
           "https://github.com/Ptyktos/ruler" = inputs.ruler;
+          "https://github.com/Ptyktos/sangdb" = inputs.sangdb;
           "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
           "https://github.com/Ptyktos/transcode" = inputs.transcode;
-          "https://github.com/Ptyktos/transport" = inputs.transport;
         };
         # The lib's default licence label is the platform's AGPL; webfold's LICENSE is Apache-2.0.
         # The images carry curl (src/headless.rs and the proxy path shell out to it) and the system CA

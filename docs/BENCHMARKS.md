@@ -8,10 +8,10 @@ Benchmark, review and dataset evidence no longer lives in this repository. It mo
 
 Other bench repositories:
 
-- superdocuments-bench: https://github.com/Ptyktos/superdocuments-bench
+- superdocuments-bench: https://github.com/webfold-ai/superdocuments-bench
 - sangdb-bench: https://github.com/Ptyktos/sangdb-bench
 - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench
-- memorybench: https://github.com/Ptyktos/memorybench
+- memorybench: https://github.com/webfold-ai/memorybench
 - spbench: https://github.com/Ptyktos/spbench
 
 Tests and gates that read these paths need them present at the repository root. Run
