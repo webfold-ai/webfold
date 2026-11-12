@@ -64,6 +64,8 @@ pub mod engine;
 pub mod fetch;
 pub mod fold;
 #[cfg(feature = "native")]
+pub mod folder_cli; // the `webfold folder-search` command: one-shot, regex, semantic and `serve`
+pub mod folder_ix; // the saved, memory-mapped, positional index behind folder search, and its `serve` loop
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;

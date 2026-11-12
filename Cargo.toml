@@ -192,6 +192,8 @@ path = "src/lib.rs"
 
 [dependencies]
 memchr = "2"
+# src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
+memmap2 = "0.9"
 # UAX #9 bidi reordering and UAX #14 line-break opportunities for the vector text layout
 # (src/layout/bidi.rs, src/layout/inline.rs). Pure Rust, no unsafe, no host data.
 unicode-bidi = "0.3.18"
@@ -324,8 +326,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # a transitive dep via `native`; pinning the same `0.24` here keeps the build offline.
 tokio-tungstenite = { version = "0.24" }
 futures-util = { version = "0.3" }
-# examples/seedbench.rs maps the search seed file read-only.
-memmap2 = "0.9"
 
 # Unlike apeiron, a transitive dep (framefold, pulled in via superdocuments) still declares
 # `ruler` against the gitlab mirror, which isn't fetchable with current creds (same class as the
