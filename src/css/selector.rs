@@ -142,6 +142,9 @@ pub enum PseudoClass {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Compound {
     pub type_name: Option<String>,
+    /// The type selector as written: an element outside the HTML namespace (SVG, MathML, XML) matches it exactly,
+    /// while `type_name` (lower-cased) serves HTML elements and the rule index.
+    pub type_raw: Option<String>,
     pub universal: bool,
     pub id: Option<String>,
     pub classes: Vec<String>,
@@ -380,6 +383,7 @@ fn parse_compound(s: &str, i: &mut usize) -> Option<Compound> {
     } else if *i < n && (b[*i].is_ascii_alphabetic() || b[*i] == b'_' || b[*i] >= 0x80) {
         let name = read_ident(s, i);
         c.type_name = Some(name.to_ascii_lowercase());
+        c.type_raw = Some(name);
         any = true;
     }
     while *i < n {
@@ -471,7 +475,8 @@ fn parse_attr(inner: &str) -> Option<AttrSelector> {
     while i < b.len() && (is_ident_byte(b[i]) || b[i] == b':' || b[i] == b'\\') {
         i += 1;
     }
-    let name = inner[..i].to_ascii_lowercase();
+    // as written: matched in lower case on an HTML element, exactly on an SVG, MathML or XML one
+    let name = inner[..i].to_string();
     if name.is_empty() {
         return None;
     }
@@ -997,7 +1002,14 @@ fn has_relative(doc: &Document, el: usize, comb: Combinator, sel: &Selector, ms:
 }
 
 fn attr_matches(doc: &Document, el: usize, a: &AttrSelector) -> bool {
-    let Some(raw) = doc.elements.get(el).and_then(|e| e.attr(&a.name)) else {
+    let Some(e) = doc.elements.get(el) else { return false };
+    let Some(raw) = (if e.xml {
+        e.attr(&a.name)
+    } else {
+        // names are matched case-insensitively in an HTML document, but an SVG element keeps `viewBox`
+        e.attr(&a.name.to_ascii_lowercase())
+            .or_else(|| e.attrs().find(|(k, _)| k.eq_ignore_ascii_case(&a.name)).and_then(|(k, _)| e.attr(k)))
+    }) else {
         return false;
     };
     if a.op == AttrOp::Exists {
@@ -1024,7 +1036,14 @@ fn compound_matches_with(doc: &Document, el_idx: usize, c: &Compound, ms: &Match
         return false;
     };
     if let Some(ref t) = c.type_name {
-        if !el.tag_name.eq_ignore_ascii_case(t) {
+        // an HTML document matches type names case-insensitively whatever the element's namespace (`foreignobject`
+        // finds `<foreignObject>`); an XML document is exact
+        let ok = if el.xml {
+            c.type_raw.as_deref().is_some_and(|raw| raw == el.local_name())
+        } else {
+            el.local_name().eq_ignore_ascii_case(t)
+        };
+        if !ok {
             return false;
         }
     }

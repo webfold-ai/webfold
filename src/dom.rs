@@ -139,7 +139,17 @@ pub struct Element {
     pub namespace_uri: Option<String>,
     pub id: Option<String>,
     pub inner_html: String,
+    /// Made by an XML parse (`DOMParser` with an XML type): names keep their case and an element
+    /// without children serializes as `<name/>`.
+    pub xml: bool,
 }
+
+pub const HTML_NS: &str = "http://www.w3.org/1999/xhtml";
+pub const SVG_NS: &str = "http://www.w3.org/2000/svg";
+pub const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
+pub const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
+pub const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+pub const XMLNS_NS: &str = "http://www.w3.org/2000/xmlns/";
 
 /// NAMESPACE_MAP — the ×127 declarations from Element.zig, collapsed to the
 /// small set of URI prefixes actually used (html, mathml, svg, xlink, xml, xmlns).
@@ -173,6 +183,29 @@ impl Element {
             namespace_uri: ns,
             id: None,
             inner_html: String::new(),
+            xml: false,
+        }
+    }
+
+    /// An element in the HTML namespace: its name is ASCII-lowercased by the parser, upper-cased by `tagName`, and
+    /// compared case-insensitively by selectors, `getAttribute` and `getElementsByTagName`.
+    pub fn is_html(&self) -> bool {
+        !self.xml && self.namespace_uri.as_deref().is_none_or(|n| n == HTML_NS)
+    }
+
+    /// The part of the qualified name after the prefix (`rect` for `svg:rect`; an HTML name has no prefix).
+    pub fn local_name(&self) -> &str {
+        match self.tag_name.split_once(':') {
+            Some((_, l)) if !self.is_html() => l,
+            _ => &self.tag_name,
+        }
+    }
+
+    /// The prefix of the qualified name, if it has one.
+    pub fn prefix(&self) -> Option<&str> {
+        match self.tag_name.split_once(':') {
+            Some((p, _)) if !self.is_html() => Some(p),
+            _ => None,
         }
     }
 
@@ -441,7 +474,8 @@ impl Document {
         let mut out = Vec::new();
         if let Some(root) = self.document_element {
             self.walk_children(root, &mut |idx, el| {
-                if el.tag_name.eq_ignore_ascii_case(tag) {
+                // an HTML element matches ignoring case, an SVG/MathML/XML one by its exact qualified name
+                if if el.is_html() { el.tag_name.eq_ignore_ascii_case(tag) } else { el.tag_name == tag } {
                     out.push(idx);
                 }
             });
@@ -543,8 +577,12 @@ impl Document {
             escape_html_attr(el.id.as_deref().unwrap_or(""), out);
             out.push('"');
         }
+        if el.xml && el.node.children.is_empty() {
+            out.push_str("/>");
+            return;
+        }
         out.push('>');
-        if is_void_tag(el.tag_name.as_bytes()) {
+        if el.is_html() && is_void_tag(el.tag_name.as_bytes()) {
             return;
         }
         self.write_children(el, is_raw_text_tag(&el.tag_name), out);
@@ -663,4 +701,72 @@ pub fn decode_html_entities(s: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Foreign content (HTML parsing of `<svg>` and `<math>`): the spec's adjustment tables
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// "Adjust SVG tag names": the tokenizer lowercases every tag name, these get their camel case back.
+pub fn svg_tag_adjust(lower: &str) -> &str {
+    const T: &[&str] = &[
+        "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform", "clipPath", "feBlend",
+        "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap",
+        "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage",
+        "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile",
+        "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath",
+    ];
+    T.iter().find(|n| n.eq_ignore_ascii_case(lower)).copied().unwrap_or(lower)
+}
+
+/// "Adjust SVG attributes" (and MathML's `definitionURL`): the lowercased attribute name with its camel case restored.
+pub fn foreign_attr_adjust<'a>(ns: &str, lower: &'a str) -> &'a str {
+    const SVG: &[&str] = &[
+        "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode", "clipPathUnits", "diffuseConstant", "edgeMode",
+        "filterUnits", "glyphRef", "gradientTransform", "gradientUnits", "kernelMatrix", "kernelUnitLength", "keyPoints", "keySplines",
+        "keyTimes", "lengthAdjust", "limitingConeAngle", "markerHeight", "markerUnits", "markerWidth", "maskContentUnits", "maskUnits",
+        "numOctaves", "pathLength", "patternContentUnits", "patternTransform", "patternUnits", "pointsAtX", "pointsAtY", "pointsAtZ",
+        "preserveAlpha", "preserveAspectRatio", "primitiveUnits", "refX", "refY", "repeatCount", "repeatDur", "requiredExtensions",
+        "requiredFeatures", "specularConstant", "specularExponent", "spreadMethod", "startOffset", "stdDeviation", "stitchTiles",
+        "surfaceScale", "systemLanguage", "tableValues", "targetX", "targetY", "textLength", "viewBox", "viewTarget", "xChannelSelector",
+        "yChannelSelector", "zoomAndPan",
+    ];
+    if ns == SVG_NS {
+        SVG.iter().find(|n| n.eq_ignore_ascii_case(lower)).copied().unwrap_or(lower)
+    } else if ns == MATHML_NS && lower == "definitionurl" {
+        "definitionURL"
+    } else {
+        lower
+    }
+}
+
+/// The start tags that leave foreign content ("in foreign content" rules): the element is made in HTML, after the open
+/// foreign elements are popped. `font` only with a `color`, `face` or `size` attribute (`font_attrs`).
+pub fn breaks_out_of_foreign(tag: &str, font_attrs: bool) -> bool {
+    matches!(
+        tag,
+        "b" | "big" | "blockquote" | "body" | "br" | "center" | "code" | "dd" | "div" | "dl" | "dt" | "em" | "embed" | "h1" | "h2"
+            | "h3" | "h4" | "h5" | "h6" | "head" | "hr" | "i" | "img" | "li" | "listing" | "menu" | "meta" | "nobr" | "ol" | "p"
+            | "pre" | "ruby" | "s" | "small" | "span" | "strong" | "strike" | "sub" | "sup" | "table" | "tt" | "u" | "ul" | "var"
+    ) || (tag == "font" && font_attrs)
+}
+
+impl Element {
+    /// An HTML integration point (children are parsed as HTML): SVG `foreignObject`/`desc`/`title`, MathML
+    /// `annotation-xml` with an HTML `encoding`.
+    pub fn is_html_integration_point(&self) -> bool {
+        match self.namespace_uri.as_deref() {
+            Some(SVG_NS) => matches!(self.tag_name.as_str(), "foreignObject" | "desc" | "title"),
+            Some(MATHML_NS) => {
+                self.tag_name == "annotation-xml"
+                    && self.attr("encoding").is_some_and(|e| e.eq_ignore_ascii_case("text/html") || e.eq_ignore_ascii_case("application/xhtml+xml"))
+            }
+            _ => false,
+        }
+    }
+
+    /// A MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`).
+    pub fn is_mathml_text_integration_point(&self) -> bool {
+        self.namespace_uri.as_deref() == Some(MATHML_NS) && matches!(self.tag_name.as_str(), "mi" | "mo" | "mn" | "ms" | "mtext")
+    }
 }

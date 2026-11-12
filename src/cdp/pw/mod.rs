@@ -34,6 +34,7 @@ mod bigint_builtins;
 mod fetchapi;
 pub(in crate::cdp) mod glue;
 mod dom_extra;
+mod dom_ns;
 mod globals;
 mod idb;
 mod observers;

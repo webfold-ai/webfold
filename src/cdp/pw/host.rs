@@ -23,6 +23,11 @@ const ELEMENT_METHODS: &[&str] = &[
     "hasAttributes",
     "setAttribute",
     "removeAttribute",
+    "getAttributeNS",
+    "hasAttributeNS",
+    "setAttributeNS",
+    "removeAttributeNS",
+    "getElementsByTagNameNS",
     "querySelector",
     "querySelectorAll",
     "getElementsByTagName",
@@ -79,6 +84,7 @@ const DOCUMENT_METHODS: &[&str] = &[
     "querySelector",
     "querySelectorAll",
     "getElementsByTagName",
+    "getElementsByTagNameNS",
     "getElementsByClassName",
     "elementFromPoint",
     "elementsFromPoint",
@@ -1024,8 +1030,22 @@ impl Interp<'_> {
         let attr_str = |me: &Self, n: &str| V::str(&me.attr(i, n).unwrap_or_default());
         Ok(match key {
             "nodeType" => V::Num(1.0),
-            "tagName" | "nodeName" => V::str(&tag.to_ascii_uppercase()),
-            "localName" => V::str(&tag),
+            "tagName" | "nodeName" => V::str(&self.qualified_name(i)),
+            "localName" => V::str(&self.with_doc(|d| d.elements.get(i).map(|e| e.local_name().to_string())).flatten().unwrap_or(tag.clone())),
+            "ownerSVGElement" if !self.with_doc(|d| d.elements.get(i).is_some_and(|e| e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS))).unwrap_or(false) => V::Undef,
+            "ownerSVGElement" => {
+                let mut cur = self.parent_of(i);
+                let mut found = V::Null;
+                while let Some(p) = cur {
+                    if self.with_doc(|d| d.elements.get(p).is_some_and(|e| e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS) && e.tag_name == "svg")).unwrap_or(false) {
+                        found = self.elem(p);
+                        break;
+                    }
+                    cur = self.parent_of(p);
+                }
+                found
+            }
+            "prefix" => self.with_doc(|d| d.elements.get(i).and_then(|e| e.prefix().map(str::to_string))).flatten().map_or(V::Null, |p| V::str(&p)),
             "id" => attr_str(self, "id"),
             "className" => attr_str(self, "class"),
             "name" => attr_str(self, "name"),
@@ -1094,12 +1114,15 @@ impl Interp<'_> {
                 V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default())
             }
             "isConnected" => V::Bool(self.is_connected(i)),
-            "namespaceURI" => V::str(
-                &self
-                    .with_doc(|d| d.elements.get(i).and_then(|e| e.namespace_uri.clone()))
-                    .flatten()
-                    .unwrap_or_else(|| "http://www.w3.org/1999/xhtml".to_string()),
-            ),
+            "namespaceURI" => {
+                let (ns, xml) = self.with_doc(|d| d.elements.get(i).map(|e| (e.namespace_uri.clone(), e.xml))).flatten().unwrap_or((None, false));
+                match (ns, xml) {
+                    (Some(ns), _) if ns.is_empty() => V::Null,
+                    (Some(ns), _) => V::str(&ns),
+                    (None, true) => V::Null,
+                    (None, false) => V::str("http://www.w3.org/1999/xhtml"),
+                }
+            }
             "isContentEditable" => V::Bool(matches!(
                 self.attr(i, "contenteditable").as_deref(),
                 Some("" | "true" | "plaintext-only")
@@ -1229,17 +1252,12 @@ impl Interp<'_> {
                 let items = self
                     .with_doc(|d| {
                         d.elements.get(i).map(|e| {
-                            e.attributes
-                                .iter()
-                                .map(|(k, v)| {
-                                    V::object(vec![("name", V::str(&k)), ("value", V::str(&v))])
-                                })
-                                .collect::<Vec<_>>()
+                            e.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>()
                         })
                     })
                     .flatten()
                     .unwrap_or_default();
-                V::array(items)
+                V::array(items.iter().map(|(k, v)| self.attr_object(i, k, v)).collect())
             }
             "dataset" => V::host(Host::Dataset(i)),
             "offsetWidth" | "clientWidth" | "scrollWidth" | "offsetHeight" | "clientHeight"

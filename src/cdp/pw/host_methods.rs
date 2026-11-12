@@ -485,14 +485,15 @@ impl Interp<'_> {
                         .collect(),
                 )
             }
+            "getElementsByTagNameNS" => {
+                let n = self.to_str(&a0)?;
+                let local = self.to_str(&arg(args, 1))?;
+                let found = self.elements_by_ns(None, &n, &local);
+                V::array(found.into_iter().map(|i| self.elem(i)).collect())
+            }
             "getElementsByTagName" => {
                 let t = self.to_str(&a0)?;
-                let list = if t == "*" {
-                    self.query(None, "*", true)?
-                } else {
-                    self.with_doc(|d| d.get_elements_by_tag_name(&t))
-                        .unwrap_or_default()
-                };
+                let list = self.elements_by_tag(None, &t);
                 V::array(list.into_iter().map(|i| self.elem(i)).collect())
             }
             "getElementsByClassName" => {
@@ -593,10 +594,14 @@ impl Interp<'_> {
         if let Some(v) = self.element_dom_method(i, this, name, args)? {
             return Ok(Some(v));
         }
+        if let Some(v) = self.element_ns_method(i, name, args)? {
+            return Ok(Some(v));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "getAttributeNode" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 match self.attr(i, &n) {
                     Some(v) => V::object(vec![
                         ("name", V::str(&n)),
@@ -611,20 +616,19 @@ impl Interp<'_> {
                 }
             }
             "getAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 self.attr(i, &n).map_or(V::Null, |v| V::str(&v))
             }
             "hasAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 V::Bool(self.attr(i, &n).is_some())
             }
             "getAttributeNames" => V::array(
                 self.with_doc(|d| {
                     d.elements.get(i).map(|e| {
-                        e.attributes
-                            .iter()
-                            .map(|(k, _)| V::str(&k))
-                            .collect::<Vec<_>>()
+                        e.attrs().map(|(k, _)| V::str(k)).collect::<Vec<_>>()
                     })
                 })
                 .flatten()
@@ -639,13 +643,15 @@ impl Interp<'_> {
                 .unwrap_or(false),
             ),
             "setAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 let v = self.to_str(&arg(args, 1))?;
                 self.set_attr(i, &n, Some(v));
                 V::Undef
             }
             "removeAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 self.set_attr(i, &n, None);
                 V::Undef
             }
@@ -666,12 +672,8 @@ impl Interp<'_> {
             }
             "getElementsByTagName" => {
                 let t = self.to_str(&a0)?;
-                V::array(
-                    self.query(Some(i), &t, true)?
-                        .into_iter()
-                        .map(|e| self.elem(e))
-                        .collect(),
-                )
+                let list = self.elements_by_tag(Some(i), &t);
+                V::array(list.into_iter().map(|e| self.elem(e)).collect())
             }
             "matches" => {
                 let css = self.to_str(&a0)?;

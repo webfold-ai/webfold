@@ -112,13 +112,14 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
             ChildRef::Text(n)
         }
         ChildRef::Element(e) => {
-            let (tag, attrs, ns, kids) = {
+            let (tag, attrs, ns, kids, xml) = {
                 let src = &d.elements[e];
                 (
                     src.tag_name.clone(),
                     src.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
                     src.namespace_uri.clone(),
                     src.node.children.clone(),
+                    src.xml,
                 )
             };
             let n = d.create_element(&tag);
@@ -126,6 +127,7 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
                 let el = &mut d.elements[n];
                 el.node.connected = false;
                 el.namespace_uri = ns;
+                el.xml = xml;
                 for (k, v) in &attrs {
                     el.set_attr(k, v);
                 }
@@ -568,7 +570,8 @@ impl Interp<'_> {
             "getAnimations" => self.element_animations(i),
             "computedStyleMap" => self.computed_style_map(i),
             "toggleAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 let has = self.attr(i, &n).is_some();
                 let want = args.get(1).map_or(!has, V::truthy);
                 self.set_attr(i, &n, if want { Some(String::new()) } else { None });
@@ -583,8 +586,8 @@ impl Interp<'_> {
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "createElement" | "createElementNS" => {
-                let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0 })?;
-                let el = self.create_element_node(&tag);
+                let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0.clone() })?;
+                let el = if name == "createElementNS" { self.create_element_ns(&a0, &tag) } else { self.create_element_node(&tag) };
                 if let Some(Host::Element(i)) = el.host_kind() {
                     self.ce_upgrade_if_defined(i)?;
                 }
