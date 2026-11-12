@@ -139,7 +139,7 @@ pub(super) const GLOBALS: &[&str] = &[
     "Uint16Array",
     "Int32Array",
     "Uint32Array",
-    "Float32Array",
+    "Float32Array", "Float16Array",
     "Float64Array",
     "BigInt64Array",
     "BigUint64Array",
@@ -182,7 +182,7 @@ pub(super) const GLOBALS: &[&str] = &[
 pub(super) const METHODS: &[&str] = &[
     "ok", "err",
     "readAsText", "readAsDataURL", "readAsArrayBuffer", "readAsBinaryString", "setDragImage", "clearData", "getData", "setData",
-    "toSorted", "toReversed", "toSpliced", "with", "toLocaleString", "getInt8", "setInt8", "getUint8", "setUint8", "getInt16", "setInt16", "getUint16", "setUint16", "getInt32", "setInt32", "getUint32", "setUint32", "getFloat32", "setFloat32", "getFloat64", "setFloat64", "getBigInt64", "setBigInt64", "getBigUint64", "setBigUint64", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
+    "toSorted", "toReversed", "toSpliced", "with", "toLocaleString", "getInt8", "setInt8", "getUint8", "setUint8", "getInt16", "setInt16", "getUint16", "setUint16", "getInt32", "setInt32", "getUint32", "setUint32", "getFloat16", "setFloat16", "getFloat32", "setFloat32", "getFloat64", "setFloat64", "getBigInt64", "setBigInt64", "getBigUint64", "setBigUint64", "findLastIndex", "reduceRight", "copyWithin", "union", "intersection", "difference", "symmetricDifference", "isSubsetOf", "isSupersetOf", "isDisjointFrom", "withResolvers", "groupBy", "settle", "toWellFormed", "canParse",
     "createHTMLDocument", "hasFeature",
     "timeout", "any", "throwIfAborted",
     "match", "matchAll", "query", "put", "writeText", "readText", "read", "write", "replaceSync", "replace", "insertRule", "deleteRule", "getAll", "play", "pause", "finish", "cancel", "reverse", "updatePlaybackRate", "commitStyles", "persist", "requestClose", "registerProperty",
@@ -506,7 +506,7 @@ impl Interp<'_> {
             "localStorage" => V::host(Host::Storage(true)),
             "sessionStorage" => V::host(Host::Storage(false)),
             _ => match GLOBALS.iter().find(|g| **g == n) {
-                Some(g) => V::host(Host::Global(g)),
+                Some(g) => self.intrinsic_ctor(g),
                 None => {
                     // bare window properties (`innerWidth`, `scrollY`, ...)
                     let w = V::host(Host::Window);
@@ -909,6 +909,7 @@ impl Interp<'_> {
     }
 
     pub(super) fn get_member(&mut self, obj: &V, key: &str) -> R {
+        if let Some(v) = self.primitive_user_get(obj, key)? { return Ok(v); }
         match obj {
             V::Undef | V::Null => self.type_error(&format!(
                 "Cannot read properties of {} (reading '{key}')",
@@ -958,6 +959,7 @@ impl Interp<'_> {
                         return Ok(V::str(d));
                     }
                 }
+                if let Some(v) = super::intrinsics::bound_name_length(obj, key) { return Ok(v); }
                 if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
                     let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
                     return Ok(match pos {
@@ -1042,7 +1044,7 @@ impl Interp<'_> {
                         return Ok(V::Num(c.def.params.iter().take_while(|(_, d)| d.is_none()).count() as f64));
                     }
                 }
-                if let Some(f) = self.proto_ext_lookup(obj, key) {
+                if let Some(f) = self.user_proto_lookup(obj, key)? {
                     return Ok(f);
                 }
                 // generators and pollers are plain data (so they survive in the handle
@@ -1093,6 +1095,7 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some(h) = host {
+            if matches!(h, Host::Proto(_)) { return self.set_prop(obj, key, v); }
             return self.host_set(&h, key, v);
         }
         let proxy = match &*o.kind.borrow() {

@@ -90,13 +90,14 @@ pub(super) enum Elem {
     U16,
     I32,
     U32,
+    F16,
     F32,
     F64,
     BI64,
     BU64,
 }
 
-pub(super) const ELEMS: [Elem; 11] = [
+pub(super) const ELEMS: [Elem; 12] = [
     Elem::I8,
     Elem::U8,
     Elem::U8C,
@@ -104,6 +105,7 @@ pub(super) const ELEMS: [Elem; 11] = [
     Elem::U16,
     Elem::I32,
     Elem::U32,
+    Elem::F16,
     Elem::F32,
     Elem::F64,
     Elem::BI64,
@@ -121,6 +123,7 @@ impl Elem {
             Elem::U16 => "Uint16Array",
             Elem::I32 => "Int32Array",
             Elem::U32 => "Uint32Array",
+            Elem::F16 => "Float16Array",
             Elem::F32 => "Float32Array",
             Elem::F64 => "Float64Array",
             Elem::BI64 => "BigInt64Array",
@@ -136,7 +139,7 @@ impl Elem {
     pub(super) fn size(self) -> usize {
         match self {
             Elem::I8 | Elem::U8 | Elem::U8C => 1,
-            Elem::I16 | Elem::U16 => 2,
+            Elem::I16 | Elem::U16 | Elem::F16 => 2,
             Elem::I32 | Elem::U32 | Elem::F32 => 4,
             Elem::F64 | Elem::BI64 | Elem::BU64 => 8,
         }
@@ -166,6 +169,7 @@ impl Elem {
                     n.clamp(0.0, 255.0).round_ties_even() as u64
                 }
             }
+            Elem::F16 => u64::from(super::f16::f64_to_f16_bits(n)),
             Elem::F32 => u64::from((n as f32).to_bits()),
             Elem::F64 => n.to_bits(),
             // BigInt elements take a BigInt, never a Number; see `bits_of_big`.
@@ -193,6 +197,7 @@ impl Elem {
             Elem::U8 | Elem::U8C => V::Num(f64::from(masked as u8)),
             Elem::U16 => V::Num(f64::from(masked as u16)),
             Elem::U32 => V::Num(f64::from(masked as u32)),
+            Elem::F16 => V::Num(super::f16::f16_bits_to_f64(masked as u16)),
             Elem::F32 => V::Num(f64::from(f32::from_bits(masked as u32))),
             Elem::F64 => V::Num(f64::from_bits(masked)),
             Elem::BI64 => V::BigInt(std::rc::Rc::new(BigInt::from_i64(masked as i64))),

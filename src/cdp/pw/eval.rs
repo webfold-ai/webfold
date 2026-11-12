@@ -476,10 +476,7 @@ impl<'a> Interp<'a> {
                 let labels = std::mem::take(&mut self.pending_labels);
                 let it = self.eval(iter, scope)?;
                 let items = if *is_in {
-                    self.own_entries(&it)
-                        .into_iter()
-                        .map(|(k, _)| V::str(&k))
-                        .collect()
+                    self.for_in_keys(&it)
                 } else {
                     self.iterate(&it)?
                 };
@@ -1212,9 +1209,20 @@ impl<'a> Interp<'a> {
             }
             return self.type_error(&format!("{name} is not a function"));
         }
+        // a method the page put on a builtin prototype (`String.prototype.shout = ...`)
+        if !matches!(this, V::Obj(_)) {
+            if let Some(f) = self.user_proto_lookup(this, name)? {
+                if f.is_function() {
+                    return self.call(&f, this.clone(), args);
+                }
+            }
+        }
         if matches!(this, V::Obj(_)) && this.host_kind().is_none() {
             match self.find_prop(this, name) {
-                Some(Found::Data(f)) if f.is_function() => return self.call(&f, this.clone(), args),
+                // a builtin left in place is dispatched by name below (the fast path)
+                Some(Found::Data(f)) if f.is_function() && !super::intrinsics::is_native(&f) => {
+                    return self.call(&f, this.clone(), args)
+                }
                 Some(Found::Accessor { get: Some(g), .. }) => {
                     let f = self.call(&g, this.clone(), vec![])?;
                     if f.is_function() {
@@ -1227,8 +1235,9 @@ impl<'a> Interp<'a> {
         match self.builtin_method(this, name, &args)? {
             Some(v) => Ok(v),
             None => {
-                if let Some(f) = self.proto_ext_lookup(this, name) {
-                    return self.call(&f, this.clone(), args);
+                // a builtin the by-name dispatch does not cover: its intrinsic prototype runs it on `this`
+                if let Some(holder) = self.native_holder(this, name) {
+                    return self.call_proto_method(&holder, name, this.clone(), args);
                 }
                 // `window.go()` for a global the page defined, `el.handler()` for an expando
                 if this.host_kind().is_some() {

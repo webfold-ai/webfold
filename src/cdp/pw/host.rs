@@ -705,17 +705,27 @@ impl Interp<'_> {
                 ("Node", "DOCUMENT_NODE") => V::Num(9.0),
                 ("Node", "DOCUMENT_FRAGMENT_NODE") => V::Num(11.0),
                 ("Number", "MIN_VALUE") => V::Num(5e-324),
-                (g, "prototype") => V::host(Host::Proto(g)),
+                (g, "prototype") => self.intrinsic_proto(g),
+                (g, "name") if super::protos::ctor_length(g).is_some() => V::str(g),
+                (g, "length") if super::protos::ctor_length(g).is_some() => {
+                    V::Num(super::protos::ctor_length(g).unwrap_or(0.0))
+                }
                 ("Symbol", k) if matches!(k, "iterator" | "asyncIterator" | "toPrimitive" | "toStringTag" | "hasInstance" | "species" | "isConcatSpreadable" | "unscopables" | "match" | "replace" | "search" | "split") => {
                     self.symbol_static(k, &[])?.unwrap_or(V::Undef)
                 }
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
-            Host::Proto(g) => Ok(match key {
-                "constructor" => V::host(Host::Global(g)),
-                k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
-                k => self.w().proto_ext.iter().rev().find(|(c, n, _)| c == g && &**n == k).map_or(V::Undef, |(_, _, f)| f.clone()),
-            }),
+            Host::Proto(g) => {
+                if let Some(v) = self.get_chain(this, key, this)? {
+                    return Ok(v);
+                }
+                let g = *g;
+                Ok(match key {
+                    "constructor" => self.intrinsic_ctor(g),
+                    k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
+                    _ => V::Undef,
+                })
+            }
             Host::Storage(local) => self.storage_get(*local, this, key),
             Host::Dataset(i) => Ok(self.attr(*i, &dataset_attr(key)).map_or(V::Undef, |v| V::str(&v))),
             Host::History => self.history_get(this, key),
@@ -960,9 +970,10 @@ impl Interp<'_> {
             "performance" | "navigator" | "history" | "screen" => this.clone(),
             "innerHTML" => V::Undef,
             name if self.global.lookup(name).is_some() => self.global.lookup(name).unwrap_or(V::Undef),
-            name if super::builtins::GLOBALS.contains(&name) => V::host(Host::Global(
-                super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object"),
-            )),
+            name if super::builtins::GLOBALS.contains(&name) => {
+                let g = super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object");
+                self.intrinsic_ctor(g)
+            }
             name if name.starts_with("on") && name.len() > 2 && !name.starts_with("__") => {
                 self.handler_property(&super::world::Tgt::Window, &name[2..])
             }
@@ -1391,10 +1402,8 @@ impl Interp<'_> {
                 self.set_attr(*i, &dataset_attr(key), Some(s));
                 Ok(())
             }
-            Host::Proto(g) => {
-                self.w().proto_ext.push((g, Rc::from(key), v));
-                Ok(())
-            }
+            // `X.prototype[key] = v` is an ordinary write on the prototype object (see `set_member`)
+            Host::Proto(_) => Ok(()),
             Host::Location => self.location_set(key, v),
             Host::Document if key.starts_with("on") && key.len() > 2 => {
                 self.set_handler_property(super::world::Tgt::Document, &key[2..], v);

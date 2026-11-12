@@ -20,6 +20,7 @@ fn dataview_elem(name: &str) -> Option<Elem> {
         "Uint16" => Elem::U16,
         "Int32" => Elem::I32,
         "Uint32" => Elem::U32,
+        "Float16" => Elem::F16,
         "Float32" => Elem::F32,
         "Float64" => Elem::F64,
         "BigInt64" => Elem::BI64,

@@ -22,6 +22,9 @@ mod profile;
 #[allow(dead_code)]
 mod bigint;
 mod builtins;
+mod f16;
+mod intrinsics;
+mod protos;
 mod dom_ops;
 mod eval;
 mod eval_bigint;

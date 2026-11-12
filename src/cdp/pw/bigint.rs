@@ -19,7 +19,7 @@ pub const MAX_BITS: u64 = 1 << 20;
 /// Limb count (of the smaller operand) at which multiplication switches to Karatsuba.
 const KARATSUBA_THRESHOLD: usize = 32;
 
-const BASE: u64 = 1 << 32;
+const BASE: u64 = 4_294_967_296; // 2^32
 const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 /// An arbitrary-precision integer.
@@ -81,231 +81,364 @@ impl fmt::Display for ParseError {
 // Magnitude helpers (little-endian u32 limbs).
 // ---------------------------------------------------------------------------
 
-fn trim(v: &mut Vec<u32>) {
-    while v.last() == Some(&0) {
-        v.pop();
-    }
-}
+// The kernels below are written as small pure functions over `&[u32]` / `Vec<u32>` with index
+// loops and no iterator adaptors or closures. That shape is deliberate: `proof/extract_bigint`
+// includes this very file, Charon/Aeneas translate it to Lean, and `proof/bigint/` proves the
+// kernels against `val a = sum a[i] * 2^(32 i)`. See `proof/BIGINT-PROOF-STATUS.md`.
 
-fn trimmed(v: &[u32]) -> &[u32] {
+/// Number of limbs of `v` once trailing zero limbs are dropped.
+fn trimmed_len(v: &[u32]) -> usize {
     let mut n = v.len();
     while n > 0 && v[n - 1] == 0 {
         n -= 1;
     }
-    &v[..n]
+    n
 }
 
+/// Copy of `v` without trailing zero limbs.
+fn trim(v: &[u32]) -> Vec<u32> {
+    let n = trimmed_len(v);
+    let mut out: Vec<u32> = Vec::new();
+    let mut i = 0usize;
+    while i < n {
+        out.push(v[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Limb `i` of `a`, reading zero past the end.
+fn limb(a: &[u32], i: usize) -> u32 {
+    if i < a.len() {
+        a[i]
+    } else {
+        0
+    }
+}
+
+/// `n` zero limbs.
+fn zeros(n: usize) -> Vec<u32> {
+    vec![0u32; n]
+}
+
+/// `out` followed by the limbs of `t`.
+fn concat(mut out: Vec<u32>, t: &[u32]) -> Vec<u32> {
+    let mut i = 0usize;
+    while i < t.len() {
+        out.push(t[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Copy of the limbs `lo..hi` of `a` (`lo <= hi <= a.len()`).
+fn limbs_range(a: &[u32], lo: usize, hi: usize) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut i = lo;
+    while i < hi {
+        out.push(a[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Compares the values of two limb vectors (trailing zero limbs are ignored).
 fn cmp_mag(a: &[u32], b: &[u32]) -> Ordering {
-    let a = trimmed(a);
-    let b = trimmed(b);
-    a.len().cmp(&b.len()).then_with(|| {
-        for (x, y) in a.iter().rev().zip(b.iter().rev()) {
-            match x.cmp(y) {
-                Ordering::Equal => {}
-                other => return other,
-            }
-        }
+    let la = trimmed_len(a);
+    let lb = trimmed_len(b);
+    if la < lb {
+        return Ordering::Less;
+    }
+    if la > lb {
+        return Ordering::Greater;
+    }
+    // Scan down from the top while the limbs agree.
+    let mut i = la;
+    while i > 0 && a[i - 1] == b[i - 1] {
+        i -= 1;
+    }
+    if i == 0 {
         Ordering::Equal
-    })
+    } else if a[i - 1] < b[i - 1] {
+        Ordering::Less
+    } else {
+        Ordering::Greater
+    }
 }
 
-fn add_mag(a: &[u32], b: &[u32]) -> Vec<u32> {
-    let (long, short) = if a.len() >= b.len() { (a, b) } else { (b, a) };
-    let mut out = Vec::with_capacity(long.len() + 1);
+/// `a + b` without trimming: `max(a.len(), b.len())` limbs plus a final carry limb when nonzero.
+fn add_mag_raw(a: &[u32], b: &[u32]) -> Vec<u32> {
+    let n = if a.len() >= b.len() { a.len() } else { b.len() };
+    let mut out: Vec<u32> = Vec::new();
     let mut carry = 0u64;
-    for (i, &x) in long.iter().enumerate() {
-        let y = short.get(i).copied().unwrap_or(0);
-        let s = x as u64 + y as u64 + carry;
+    let mut i = 0usize;
+    while i < n {
+        let s = limb(a, i) as u64 + limb(b, i) as u64 + carry;
         out.push(s as u32);
         carry = s >> 32;
+        i += 1;
     }
     if carry != 0 {
         out.push(carry as u32);
     }
-    trim(&mut out);
+    out
+}
+
+fn add_mag(a: &[u32], b: &[u32]) -> Vec<u32> {
+    trim(&add_mag_raw(a, b))
+}
+
+/// `a - b` without trimming, `a.len()` limbs. Callers guarantee `|a| >= |b|`.
+fn sub_mag_raw(a: &[u32], b: &[u32]) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut borrow = 0u64;
+    let mut i = 0usize;
+    while i < a.len() {
+        // `a[i] + 2^32 - b[i] - borrow` never underflows (`b[i] + borrow <= 2^32`).
+        let t = a[i] as u64 + BASE - limb(b, i) as u64 - borrow;
+        out.push(t as u32);
+        borrow = if t >= BASE { 0 } else { 1 };
+        i += 1;
+    }
     out
 }
 
 /// `a - b` for `|a| >= |b|`. Callers guarantee the ordering.
 fn sub_mag(a: &[u32], b: &[u32]) -> Vec<u32> {
-    let mut out = Vec::with_capacity(a.len());
-    let mut borrow = 0i64;
-    for (i, &x) in a.iter().enumerate() {
-        let y = b.get(i).copied().unwrap_or(0) as i64;
-        let mut d = x as i64 - y - borrow;
-        if d < 0 {
-            d += 1i64 << 32;
-            borrow = 1;
-        } else {
-            borrow = 0;
-        }
-        out.push(d as u32);
+    trim(&sub_mag_raw(a, b))
+}
+
+/// Adds `x[i] * y` to row `i` of `out` (`out[i + j] += x_i * b[j]`, propagating the carry into
+/// `out[i + b.len()]`). `out` has room for it: `out.len() > i + b.len()`.
+fn mul_row(mut out: Vec<u32>, xi: u32, b: &[u32], i: usize) -> Vec<u32> {
+    let x = xi as u64;
+    let mut carry = 0u64;
+    let mut j = 0usize;
+    while j < b.len() {
+        let t = x * (b[j] as u64) + out[i + j] as u64 + carry;
+        out[i + j] = t as u32;
+        carry = t >> 32;
+        j += 1;
     }
-    trim(&mut out);
+    out[i + b.len()] = carry as u32;
     out
 }
 
-/// Adds `x << (32 * offset)` into `out`, propagating carries.
-fn add_into(out: &mut [u32], x: &[u32], offset: usize) {
-    let mut carry = 0u64;
+/// Schoolbook product of two limb vectors, trimmed.
+fn mul_school(a: &[u32], b: &[u32]) -> Vec<u32> {
+    let mut out = zeros(a.len() + b.len());
     let mut i = 0usize;
-    while i < x.len() || carry != 0 {
-        let idx = offset + i;
-        if idx >= out.len() {
-            break;
-        }
-        let t = out[idx] as u64 + x.get(i).copied().unwrap_or(0) as u64 + carry;
-        out[idx] = t as u32;
+    while i < a.len() {
+        out = mul_row(out, a[i], b, i);
+        i += 1;
+    }
+    trim(&out)
+}
+
+/// `a * m + add` for a single limb `m` and a single limb `add`, without trimming.
+fn mul_small_add(a: &[u32], m: u32, add: u32) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut carry = add as u64;
+    let mut i = 0usize;
+    while i < a.len() {
+        let t = a[i] as u64 * m as u64 + carry;
+        out.push(t as u32);
         carry = t >> 32;
         i += 1;
     }
-}
-
-fn mul_school(a: &[u32], b: &[u32]) -> Vec<u32> {
-    let mut out = vec![0u32; a.len() + b.len()];
-    for (i, &x) in a.iter().enumerate() {
-        if x == 0 {
-            continue;
-        }
-        let mut carry = 0u64;
-        for (j, &y) in b.iter().enumerate() {
-            let t = x as u64 * y as u64 + out[i + j] as u64 + carry;
-            out[i + j] = t as u32;
-            carry = t >> 32;
-        }
-        out[i + b.len()] = carry as u32;
+    if carry != 0 {
+        out.push(carry as u32);
     }
-    trim(&mut out);
     out
 }
 
-fn mul_mag(a: &[u32], b: &[u32]) -> Vec<u32> {
-    let a = trimmed(a);
-    let b = trimmed(b);
-    if a.is_empty() || b.is_empty() {
+/// `z * 2^(32 * k)`: `k` zero limbs below `z`.
+fn shift_limbs(z: &[u32], k: usize) -> Vec<u32> {
+    concat(zeros(k), z)
+}
+
+fn mul_mag(a_in: &[u32], b_in: &[u32]) -> Vec<u32> {
+    let a = trim(a_in);
+    let b = trim(b_in);
+    if a.len() == 0 || b.len() == 0 {
         return Vec::new();
     }
-    if a.len().min(b.len()) < KARATSUBA_THRESHOLD {
-        return mul_school(a, b);
+    let shorter = if a.len() < b.len() { a.len() } else { b.len() };
+    if shorter < KARATSUBA_THRESHOLD {
+        return mul_school(&a, &b);
     }
-    let m = a.len().max(b.len()) / 2;
-    let (a0, a1) = a.split_at(m.min(a.len()));
-    let (b0, b1) = b.split_at(m.min(b.len()));
-    let z0 = mul_mag(a0, b0);
-    let z2 = mul_mag(a1, b1);
-    let z1_full = mul_mag(&add_mag(a0, a1), &add_mag(b0, b1));
+    let longer = if a.len() > b.len() { a.len() } else { b.len() };
+    let m = longer / 2;
+    let ma = if m < a.len() { m } else { a.len() };
+    let mb = if m < b.len() { m } else { b.len() };
+    let a0 = limbs_range(&a, 0, ma);
+    let a1 = limbs_range(&a, ma, a.len());
+    let b0 = limbs_range(&b, 0, mb);
+    let b1 = limbs_range(&b, mb, b.len());
+    let z0 = mul_mag(&a0, &b0);
+    let z2 = mul_mag(&a1, &b1);
+    let z1_full = mul_mag(&add_mag(&a0, &a1), &add_mag(&b0, &b1));
     let z1 = sub_mag(&sub_mag(&z1_full, &z0), &z2);
-    let mut out = vec![0u32; a.len() + b.len() + 1];
-    add_into(&mut out, &z0, 0);
-    add_into(&mut out, &z1, m);
-    add_into(&mut out, &z2, 2 * m);
-    trim(&mut out);
-    out
+    let sum = add_mag(&z0, &shift_limbs(&z1, m));
+    add_mag(&sum, &shift_limbs(&z2, 2 * m))
 }
 
 /// Shifts left by `s` bits (`s < 32`); the result has one extra limb.
 fn shl_limbs(x: &[u32], s: u32) -> Vec<u32> {
-    let mut out = vec![0u32; x.len() + 1];
+    let mut out: Vec<u32> = Vec::new();
     let mut carry = 0u32;
-    for (i, &limb) in x.iter().enumerate() {
-        let t = (limb as u64) << s;
-        out[i] = t as u32 | carry;
+    let mut i = 0usize;
+    while i < x.len() {
+        let t = (x[i] as u64) << s;
+        // The low `s` bits of `t as u32` are zero and `carry < 2^s`, so `+` equals `|` and cannot overflow.
+        out.push(t as u32 + carry);
         carry = (t >> 32) as u32;
+        i += 1;
     }
-    out[x.len()] = carry;
+    out.push(carry);
     out
 }
 
-/// Shifts right by `s` bits (`s < 32`); the result has the same length.
-fn shr_limbs(x: &[u32], s: u32) -> Vec<u32> {
-    (0..x.len())
-        .map(|i| {
-            let hi = x.get(i + 1).copied().unwrap_or(0) as u64;
-            (((x[i] as u64) >> s) | (hi << (32 - s))) as u32
-        })
-        .collect()
+/// `x * 2^(32 * limbs + bits)` (`bits < 32`), without trimming.
+fn shl_mag(x: &[u32], limbs: usize, bits: u32) -> Vec<u32> {
+    concat(zeros(limbs), &shl_limbs(x, bits))
 }
 
-/// Divides `v` in place by `d`, returning the remainder. `v` stays trimmed.
-fn div_small_in_place(v: &mut Vec<u32>, d: u32) -> u32 {
+/// Shifts right by `s` bits (`s < 32`) after dropping the lowest `start` limbs
+/// (`start <= x.len()`); the result has `x.len() - start` limbs.
+fn shr_limbs(x: &[u32], start: usize, s: u32) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut i = start;
+    while i < x.len() {
+        let hi = limb(x, i + 1) as u64;
+        // The two terms occupy disjoint bit ranges, so `+` equals `|`.
+        out.push((((x[i] as u64) >> s) + (hi << (32 - s))) as u32);
+        i += 1;
+    }
+    out
+}
+
+/// `floor(x / 2^(32 * limbs + bits))` (`bits < 32`, `limbs <= x.len()`), without trimming.
+fn shr_mag(x: &[u32], limbs: usize, bits: u32) -> Vec<u32> {
+    shr_limbs(x, limbs, bits)
+}
+
+/// Divides `a` by the single limb `d`: `(quotient, remainder)`, the quotient trimmed.
+/// `d == 0` is never passed in; it returns `(a, 0)` defensively.
+fn divrem_small(a: &[u32], d: u32) -> (Vec<u32>, u32) {
     if d == 0 {
-        return 0;
+        return (trim(a), 0);
     }
-    let d = d as u64;
+    let dd = d as u64;
+    let mut q = zeros(a.len());
     let mut rem = 0u64;
-    for limb in v.iter_mut().rev() {
-        let cur = (rem << 32) | *limb as u64;
-        *limb = (cur / d) as u32;
-        rem = cur % d;
+    let mut i = a.len();
+    while i > 0 {
+        i -= 1;
+        let cur = rem * BASE + a[i] as u64;
+        q[i] = (cur / dd) as u32;
+        rem = cur % dd;
     }
-    trim(v);
-    rem as u32
+    (trim(&q), rem as u32)
+}
+
+/// Estimates the quotient digit for `u[j..=j+n]` against the top two limbs `vn1`, `vn2` of the
+/// normalised divisor (Knuth D3), tightening it while the two-limb test refutes it.
+fn qhat_estimate(u: &[u32], vn1: u64, vn2: u64, j: usize, n: usize) -> u64 {
+    let num = (u[j + n] as u64) * BASE + u[j + n - 1] as u64;
+    let mut qhat = num / vn1;
+    let mut rhat = num % vn1;
+    while qhat >= BASE || qhat * vn2 > rhat * BASE + u[j + n - 2] as u64 {
+        qhat -= 1;
+        rhat += vn1;
+        if rhat >= BASE {
+            break;
+        }
+    }
+    qhat
+}
+
+/// Knuth D4: subtracts `qhat * v` from `u[j..=j+n]`. Returns the updated `u` and whether the
+/// subtraction borrowed out of the top limb (`qhat` was one too large).
+fn mul_sub(mut u: Vec<u32>, v: &[u32], qhat: u64, j: usize, n: usize) -> (Vec<u32>, bool) {
+    let mut borrow = 0u64;
+    let mut carry = 0u64;
+    let mut i = 0usize;
+    while i < n {
+        let p = qhat * v[i] as u64 + carry;
+        carry = p >> 32;
+        let t = u[i + j] as u64 + BASE - p % BASE - borrow;
+        u[i + j] = t as u32;
+        borrow = if t >= BASE { 0 } else { 1 };
+        i += 1;
+    }
+    let t = u[j + n] as u64 + BASE - carry - borrow;
+    u[j + n] = t as u32;
+    (u, t < BASE)
+}
+
+/// Knuth D6: adds `v` back into `u[j..=j+n]`, discarding the carry out of the top limb.
+fn add_back(mut u: Vec<u32>, v: &[u32], j: usize, n: usize) -> Vec<u32> {
+    let mut c = 0u64;
+    let mut i = 0usize;
+    while i < n {
+        let sum = u[i + j] as u64 + v[i] as u64 + c;
+        u[i + j] = sum as u32;
+        c = sum >> 32;
+        i += 1;
+    }
+    u[j + n] = (u[j + n] as u64 + c) as u32;
+    u
+}
+
+/// The main loop of Knuth D: fills the quotient digits `q[0..=m]` from the top, updating `u`.
+fn divrem_loop(mut u: Vec<u32>, v: &[u32], n: usize, m: usize) -> (Vec<u32>, Vec<u32>) {
+    let mut q = zeros(m + 1);
+    let vn1 = v[n - 1] as u64;
+    let vn2 = v[n - 2] as u64;
+    let mut j = m + 1;
+    while j > 0 {
+        j -= 1;
+        let mut qhat = qhat_estimate(&u, vn1, vn2, j, n);
+        let (u2, borrowed) = mul_sub(u, v, qhat, j, n);
+        u = u2;
+        if borrowed {
+            // Add back: qhat was one too large.
+            qhat -= 1;
+            u = add_back(u, v, j, n);
+        }
+        q[j] = qhat as u32;
+    }
+    (q, u)
 }
 
 /// Knuth algorithm D. Returns `(quotient, remainder)` of magnitudes.
 /// `b == 0` is never passed in; it returns `(0, a)` defensively.
-#[allow(clippy::needless_range_loop)]
-fn divrem_mag(a: &[u32], b: &[u32]) -> (Vec<u32>, Vec<u32>) {
-    let a = trimmed(a);
-    let b = trimmed(b);
-    if b.is_empty() || cmp_mag(a, b) == Ordering::Less {
-        return (Vec::new(), a.to_vec());
+fn divrem_mag(a_in: &[u32], b_in: &[u32]) -> (Vec<u32>, Vec<u32>) {
+    let a = trim(a_in);
+    let b = trim(b_in);
+    if b.len() == 0 {
+        return (Vec::new(), a);
+    }
+    if let Ordering::Less = cmp_mag(&a, &b) {
+        return (Vec::new(), a);
     }
     if b.len() == 1 {
-        let mut q = a.to_vec();
-        let r = div_small_in_place(&mut q, b[0]);
-        let r = if r == 0 { Vec::new() } else { vec![r] };
-        return (q, r);
+        let (q, r) = divrem_small(&a, b[0]);
+        let mut rv: Vec<u32> = Vec::new();
+        if r != 0 {
+            rv.push(r);
+        }
+        return (q, rv);
     }
     let s = b[b.len() - 1].leading_zeros();
-    let mut v = shl_limbs(b, s);
-    trim(&mut v);
+    let v = trim(&shl_limbs(&b, s));
     let n = v.len();
-    let mut u = shl_limbs(a, s);
+    let u = shl_limbs(&a, s);
     let m = a.len() - n;
-    let mut q = vec![0u32; m + 1];
-    let vn1 = v[n - 1] as u64;
-    let vn2 = v[n - 2] as u64;
-    for j in (0..=m).rev() {
-        let num = ((u[j + n] as u64) << 32) | u[j + n - 1] as u64;
-        let mut qhat = num / vn1;
-        let mut rhat = num % vn1;
-        while qhat >= BASE || qhat * vn2 > ((rhat << 32) | u[j + n - 2] as u64) {
-            qhat -= 1;
-            rhat += vn1;
-            if rhat >= BASE {
-                break;
-            }
-        }
-        // Multiply and subtract qhat * v from u[j..=j+n].
-        let mut borrow = 0i64;
-        let mut carry = 0u64;
-        for i in 0..n {
-            let p = qhat * v[i] as u64 + carry;
-            carry = p >> 32;
-            let t = u[i + j] as i64 - (p & 0xffff_ffff) as i64 - borrow;
-            u[i + j] = t as u32;
-            borrow = i64::from(t < 0);
-        }
-        let t = u[j + n] as i64 - carry as i64 - borrow;
-        u[j + n] = t as u32;
-        if t < 0 {
-            // Add back: qhat was one too large.
-            qhat -= 1;
-            let mut c = 0u64;
-            for i in 0..n {
-                let sum = u[i + j] as u64 + v[i] as u64 + c;
-                u[i + j] = sum as u32;
-                c = sum >> 32;
-            }
-            u[j + n] = (u[j + n] as u64 + c) as u32;
-        }
-        q[j] = qhat as u32;
-    }
-    let mut r = shr_limbs(&u[..n], s);
-    trim(&mut r);
-    trim(&mut q);
-    (q, r)
+    let (q, u) = divrem_loop(u, &v, n, m);
+    let r = shr_limbs(&limbs_range(&u, 0, n), 0, s);
+    (trim(&q), trim(&r))
 }
 
 /// Bits of `mag` at positions `pos..pos+64`, as a little-endian u64.
@@ -367,25 +500,13 @@ fn digit_value(b: u8, radix: u32) -> Option<u32> {
     (d < radix).then_some(d)
 }
 
-fn mul_small_add(v: &mut Vec<u32>, m: u32, add: u32) {
-    let mut carry = add as u64;
-    for x in v.iter_mut() {
-        let t = *x as u64 * m as u64 + carry;
-        *x = t as u32;
-        carry = t >> 32;
-    }
-    if carry != 0 {
-        v.push(carry as u32);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Public API.
 // ---------------------------------------------------------------------------
 
 impl BigInt {
-    fn from_parts(neg: bool, mut mag: Vec<u32>) -> BigInt {
-        trim(&mut mag);
+    fn from_parts(neg: bool, mag: Vec<u32>) -> BigInt {
+        let mag = trim(&mag);
         let neg = neg && !mag.is_empty();
         BigInt { neg, mag }
     }
@@ -501,14 +622,13 @@ impl BigInt {
                 scale *= radix;
             }
             debug_assert!(scale <= chunk);
-            mul_small_add(&mut mag, scale, val);
+            mag = mul_small_add(&mag, scale, val);
             if mag.len() as u64 * 32 > MAX_BITS + 32 {
                 return Err(ParseError::TooLarge);
             }
             pos += take;
             take = k;
         }
-        trim(&mut mag);
         let r = BigInt::from_parts(neg, mag);
         if r.bit_length() > MAX_BITS {
             return Err(ParseError::TooLarge);
@@ -574,7 +694,9 @@ impl BigInt {
         let mut mag = self.mag.clone();
         let mut groups: Vec<u32> = Vec::new();
         while !mag.is_empty() {
-            groups.push(div_small_in_place(&mut mag, chunk));
+            let (q, r) = divrem_small(&mag, chunk);
+            mag = q;
+            groups.push(r);
         }
         let mut digits: Vec<u8> = Vec::with_capacity(groups.len() * k + 1);
         if self.neg {
@@ -848,9 +970,7 @@ impl BigInt {
         }
         let limbs = (n / 32) as usize;
         let bits = (n % 32) as u32;
-        let mut out = vec![0u32; limbs];
-        out.extend(shl_limbs(&self.mag, bits));
-        Ok(BigInt::from_parts(self.neg, out))
+        Ok(BigInt::from_parts(self.neg, shl_mag(&self.mag, limbs, bits)))
     }
 
     fn shr_u64(&self, n: u64) -> BigInt {
@@ -867,7 +987,7 @@ impl BigInt {
         let limbs = (n / 32) as usize;
         let bits = (n % 32) as u32;
         // n < bit_length, so limbs < mag.len().
-        let mut mag = shr_limbs(&self.mag[limbs..], bits);
+        let mut mag = shr_mag(&self.mag, limbs, bits);
         if self.neg && lost_bits(&self.mag, n) {
             // Floor for negatives: round the magnitude up.
             mag = add_mag(&mag, &[1]);

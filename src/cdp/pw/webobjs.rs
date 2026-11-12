@@ -6,7 +6,7 @@ use super::value::*;
 use super::bytes::{Elem, View};
 
 pub(super) const TYPED: &[&str] = &[
-    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array",
+    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "Float16Array",
     "BigInt64Array", "BigUint64Array",
 ];
 
@@ -142,7 +142,7 @@ impl Interp<'_> {
             "getRandomValues" => {
                 let a0 = arg(args, 0);
                 // integer element types only (the spec's TypeMismatchError otherwise), at most 65536 bytes per call
-                let Some(view) = super::typed_array::typed_view(&a0).filter(|v| !matches!(v.elem, Elem::F32 | Elem::F64 | Elem::U8C)) else {
+                let Some(view) = super::typed_array::typed_view(&a0).filter(|v| !matches!(v.elem, Elem::F16 | Elem::F32 | Elem::F64 | Elem::U8C)) else {
                     return throw(self, "TypeMismatchError", "The data argument must be an integer-type TypedArray").map(Some);
                 };
                 let n = view.length() * view.elem.size();

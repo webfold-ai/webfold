@@ -1,0 +1,413 @@
+//! The realm's builtin intrinsics: each builtin constructor and each `X.prototype` is one object,
+//! created on first use and shared, so `X.prototype === Object.getPrototypeOf(x)` and
+//! `X.prototype.constructor === X` hold. A prototype's own properties are its native methods
+//! (`Kind::Bound` on the prototype, dispatched by `call_proto_method`) plus anything the page
+//! assigned or defined; its `[[Prototype]]` is its parent intrinsic (`Object.prototype` at the root).
+//!
+//! An instance without an explicit `[[Prototype]]` inherits from the intrinsic of its kind
+//! (`chain_proto`). A prototype the page has written to carries `DIRTY`; a call on a value whose chain
+//! has no dirty prototype takes the native fast path (`builtin_method`), so ordinary calls are unchanged.
+
+use super::eval::*;
+use super::objects::Found;
+use super::value::*;
+use std::rc::Rc;
+
+/// `Object.create(null)` and the like: no `[[Prototype]]`, not even the intrinsic one.
+pub(super) const NULL_PROTO: u8 = 16;
+/// An intrinsic prototype the page has written to (a property set, defined or deleted on it).
+pub(super) const DIRTY: u8 = 32;
+
+pub(super) const TYPED_NAMES: &[&str] = &[
+    "Int8Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "Int16Array",
+    "Uint16Array",
+    "Int32Array",
+    "Uint32Array",
+    "Float16Array",
+    "Float32Array",
+    "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
+];
+
+/// The parent of the intrinsic prototype `g` in the `[[Prototype]]` chain (`None` for `Object.prototype`).
+pub(super) fn parent_of(g: &str) -> Option<&'static str> {
+    match g {
+        "Object" => None,
+        "TypeError" | "RangeError" | "SyntaxError" | "ReferenceError" | "EvalError"
+        | "URIError" | "AggregateError" => Some("Error"),
+        "TypedArray" => Some("Object"),
+        g if TYPED_NAMES.contains(&g) => Some("TypedArray"),
+        "HTMLElement" => Some("Element"),
+        "Element" | "Document" | "Window" => Some("Node"),
+        "Node" => Some("Object"),
+        _ => Some("Object"),
+    }
+}
+
+fn native(holder: &V, name: &str) -> V {
+    V::Obj(Obj::new(Kind::Bound(holder.clone(), Rc::from(name))))
+}
+
+/// An own, non-enumerable property written at creation (no dirty mark).
+fn creation_prop(obj: &Rc<Obj>, key: &str, v: V) {
+    obj.props.borrow_mut().push((Rc::from(key), v));
+    obj.nonenum.borrow_mut().push(Rc::from(key));
+}
+
+impl Interp<'_> {
+    /// `X.prototype` for the builtin `g`.
+    pub(super) fn intrinsic_proto(&mut self, g: &'static str) -> V {
+        if let Some((_, v)) = self.w().intrinsic_protos.iter().find(|(k, _)| *k == g) {
+            return v.clone();
+        }
+        let obj = Obj::new(Kind::Host(Host::Proto(g)));
+        let v = V::Obj(obj.clone());
+        // cache before recursing: `constructor` leads back here
+        self.w().intrinsic_protos.push((g, v.clone()));
+        if let Some(pn) = parent_of(g) {
+            let parent = self.intrinsic_proto(pn);
+            *obj.proto.borrow_mut() = Some(parent);
+        }
+        for m in super::protos::methods_of(g) {
+            creation_prop(&obj, m, native(&v, m));
+        }
+        if g == "TypedArray" {
+            for name in ["length", "byteLength", "byteOffset", "buffer"] {
+                self.creation_getter(&obj, &v, name, &format!("%get_{name}"));
+            }
+            // %TypedArray%.prototype.toString is Array.prototype.toString, and values is the iterator
+            let array_proto = self.intrinsic_proto("Array");
+            if let Some(Found::Data(ts)) = self.find_prop(&array_proto, "toString") {
+                creation_prop(&obj, "toString", ts);
+            }
+            let values = native(&v, "values");
+            creation_prop(&obj, "values", values.clone());
+            if let Ok(Some(sym)) = self.symbol_static("iterator", &[]) {
+                if let Ok(key) = self.to_prop_key(&sym) {
+                    creation_prop(&obj, &key, values);
+                }
+            }
+            if let Ok(Some(sym)) = self.symbol_static("toStringTag", &[]) {
+                if let Ok(key) = self.to_prop_key(&sym) {
+                    self.creation_getter(&obj, &v, &key, "%tag");
+                }
+            }
+        }
+        match g {
+            "Error" => creation_prop(&obj, "message", V::str("")),
+            "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
+            "Symbol" => self.creation_getter(&obj, &v, "description", "%get_description"),
+            _ => {}
+        }
+        if let Some(elem) = super::bytes::Elem::from_name(g) {
+            creation_prop(&obj, "BYTES_PER_ELEMENT", V::Num(elem.size() as f64));
+        }
+        if parent_of(g) == Some("Error") {
+            creation_prop(&obj, "name", V::str(g));
+            creation_prop(&obj, "message", V::str(""));
+        } else if g == "Error" {
+            creation_prop(&obj, "name", V::str("Error"));
+        }
+        let ctor = self.intrinsic_ctor(g);
+        creation_prop(&obj, "constructor", ctor);
+        v
+    }
+
+    /// An accessor on a prototype at creation: `key` reads through the native `native_name` of `holder`.
+    fn creation_getter(&mut self, obj: &Rc<Obj>, holder: &V, key: &str, native_name: &str) {
+        let getter = native(holder, native_name);
+        obj.accessors.borrow_mut().push(Accessor {
+            key: Rc::from(key),
+            get: Some(getter),
+            set: None,
+            enumerable: false,
+        });
+    }
+
+    /// The builtin constructor (or namespace) `g`, one object per realm.
+    pub(super) fn intrinsic_ctor(&mut self, g: &'static str) -> V {
+        if let Some((_, v)) = self.w().intrinsic_ctors.iter().find(|(k, _)| *k == g) {
+            return v.clone();
+        }
+        let v = V::host(Host::Global(g));
+        self.w().intrinsic_ctors.push((g, v.clone()));
+        v
+    }
+
+    /// The intrinsic that `v`'s kind inherits from when it has no explicit `[[Prototype]]`.
+    pub(super) fn kind_tag(o: &Obj) -> &'static str {
+        if let Kind::Host(h) = &*o.kind.borrow() {
+            return match h {
+                Host::Element(_) => "HTMLElement",
+                Host::Document => "Document",
+                Host::Window => "Window",
+                Host::Proto(_) | Host::Global(_) => "Object",
+                _ => "Object",
+            };
+        }
+        match &*o.kind.borrow() {
+            Kind::Array(_) => "Array",
+            Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
+            Kind::Set(_) => "Set",
+            Kind::Map(_) => "Map",
+            Kind::Regex(..) => "RegExp",
+            Kind::Promise(_) => "Promise",
+            Kind::Symbol(..) => "Symbol",
+            Kind::Typed(v) => n_static(v.elem.name()),
+            Kind::DataView(_) => "DataView",
+            Kind::ArrayBuffer(_) => "ArrayBuffer",
+            Kind::Error => "Error",
+            Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%date") => "Date",
+            _ => "Object",
+        }
+    }
+
+    /// `[[GetPrototypeOf]]` for an object: its explicit prototype, else its kind's intrinsic (`None` for `null`
+    /// and for `Object.prototype`).
+    pub(super) fn chain_proto(&mut self, v: &V) -> Option<V> {
+        let V::Obj(o) = v else { return None };
+        if let Some(p) = o.proto.borrow().clone() {
+            return Some(p);
+        }
+        let global = match &*o.kind.borrow() {
+            Kind::Host(Host::Global(g)) => Some(*g),
+            _ => None,
+        };
+        if let Some(g) = global {
+            return Some(self.ctor_parent(g));
+        }
+        if o.flags.get() & NULL_PROTO != 0 {
+            return None;
+        }
+        // `Object.prototype` itself is the end of every chain
+        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Object"))) {
+            return None;
+        }
+        let tag = Self::kind_tag(o);
+        Some(self.intrinsic_proto(tag))
+    }
+
+    /// `[[Prototype]]` of a builtin constructor or namespace: `Function.prototype`, the parent constructor
+    /// (`%TypedArray%`, `Error`), or `Object.prototype` for a namespace object like `Math`.
+    fn ctor_parent(&mut self, g: &'static str) -> V {
+        match g {
+            "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements"
+            | "NodeFilter" | "indexedDB" => self.intrinsic_proto("Object"),
+            g if TYPED_NAMES.contains(&g) => self.intrinsic_ctor("TypedArray"),
+            "TypeError" | "RangeError" | "SyntaxError" | "ReferenceError" | "EvalError"
+            | "URIError" | "AggregateError" => self.intrinsic_ctor("Error"),
+            _ => self.intrinsic_proto("Function"),
+        }
+    }
+
+    /// The intrinsic prototype of a primitive's type.
+    pub(super) fn primitive_proto(&mut self, v: &V) -> Option<V> {
+        let tag = match v {
+            V::Str(_) => "String",
+            V::Num(_) => "Number",
+            V::Bool(_) => "Boolean",
+            V::BigInt(_) => "BigInt",
+            _ => return None,
+        };
+        Some(self.intrinsic_proto(tag))
+    }
+
+    /// True when a prototype on the chain of `v` has been written to (so the page may override a builtin).
+    fn chain_has_dirty(&mut self, start: Option<V>) -> bool {
+        let mut cur = start;
+        while let Some(c) = cur {
+            let V::Obj(o) = &c else { return false };
+            if o.flags.get() & DIRTY != 0 {
+                return true;
+            }
+            cur = self.chain_proto(&c);
+        }
+        false
+    }
+
+    /// A method or value the page put on a builtin prototype that `this` inherits (not a native method).
+    /// Only consulted when some prototype on the chain is dirty.
+    pub(super) fn user_proto_lookup(&mut self, this: &V, key: &str) -> R<Option<V>> {
+        let start = match this {
+            V::Obj(_) => self.chain_proto(this),
+            V::Undef | V::Null => return Ok(None),
+            prim => self.primitive_proto(prim),
+        };
+        if !self.chain_has_dirty(start.clone()) {
+            return Ok(None);
+        }
+        let Some(start) = start else { return Ok(None) };
+        match self.find_prop(&start, key) {
+            // a builtin method left in place is dispatched by name (the fast path)
+            Some(Found::Data(f)) if is_native(&f) => Ok(None),
+            Some(Found::Data(f)) => Ok(Some(f)),
+            Some(Found::Accessor { get: Some(g), .. }) => {
+                Ok(Some(self.call(&g, this.clone(), vec![])?))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// A page-set value on the prototype of a primitive (`'x'.kk`), read before the builtin methods.
+    pub(super) fn primitive_user_get(&mut self, obj: &V, key: &str) -> R<Option<V>> {
+        if matches!(obj, V::Obj(_) | V::Undef | V::Null) || key == "length" {
+            return Ok(None);
+        }
+        self.user_proto_lookup(obj, key)
+    }
+
+    /// The intrinsic prototype whose builtin method `key` is inherited by `this` (`None` if there is none).
+    pub(super) fn native_holder(&mut self, this: &V, key: &str) -> Option<V> {
+        let start = match this {
+            V::Obj(_) => self.chain_proto(this),
+            V::Undef | V::Null => None,
+            prim => self.primitive_proto(prim),
+        }?;
+        match self.find_prop(&start, key)? {
+            Found::Data(V::Obj(o)) => match &*o.kind.borrow() {
+                Kind::Bound(h, _) if matches!(h.host_kind(), Some(Host::Proto(_))) => {
+                    Some(h.clone())
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The natives of a builtin prototype that the by-name dispatch does not cover, run on `receiver`.
+    /// `None` when `kind.name` is not one of them.
+    pub(super) fn proto_native(
+        &mut self,
+        kind: &str,
+        name: &str,
+        receiver: &V,
+        args: &[V],
+    ) -> R<Option<V>> {
+        Ok(Some(match (kind, name) {
+            (_, "%tag") => match receiver {
+                V::Obj(o) => V::str(Self::kind_tag(o)),
+                _ => V::Undef,
+            },
+            // a builtin getter on a prototype object itself (`Symbol.prototype.description`) has no receiver value
+            (_, n)
+                if n.starts_with("%get_")
+                    && matches!(receiver.host_kind(), Some(Host::Proto(_))) =>
+            {
+                V::Undef
+            }
+            (_, n) if n.starts_with("%get_") => self.get_member(receiver, &n[5..])?,
+            ("Object", "valueOf")
+            | ("Number", "valueOf")
+            | ("String", "valueOf")
+            | ("Symbol", "valueOf") => receiver.clone(),
+            ("Boolean", "valueOf") => receiver.clone(),
+            ("Boolean", "toString") => V::str(if receiver.truthy() { "true" } else { "false" }),
+            ("Object", "toLocaleString") => self.call_method(receiver, "toString", vec![])?,
+            ("Object", "propertyIsEnumerable") => {
+                let key = self.to_prop_key(&args.first().cloned().unwrap_or(V::Undef))?;
+                let nonenum =
+                    matches!(receiver, V::Obj(o) if o.nonenum.borrow().iter().any(|x| **x == *key));
+                V::Bool(self.has_own(receiver, &key) && !nonenum)
+            }
+            ("Object", "isPrototypeOf") => {
+                let mut cur = args.first().cloned().unwrap_or(V::Undef);
+                let mut found = false;
+                while let Some(p) = self.chain_proto(&cur) {
+                    if p.same_obj(receiver) {
+                        found = true;
+                        break;
+                    }
+                    cur = p;
+                }
+                V::Bool(found)
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// The keys a `for...in` over `v` visits: its enumerable own keys, then those of each prototype on its chain
+    /// (a key is listed once, at its nearest definition).
+    pub(super) fn for_in_keys(&mut self, v: &V) -> Vec<V> {
+        let mut keys: Vec<String> = Vec::new();
+        let mut cur = Some(v.clone());
+        let mut first = true;
+        while let Some(c) = cur {
+            for (k, _) in self.own_entries(&c) {
+                if !keys.contains(&k) {
+                    keys.push(k);
+                }
+            }
+            cur = match &c {
+                V::Obj(_) => self.chain_proto(&c),
+                V::Str(_) | V::Num(_) | V::Bool(_) | V::BigInt(_) if first => {
+                    self.primitive_proto(&c)
+                }
+                _ => None,
+            };
+            first = false;
+        }
+        keys.iter().map(|k| V::str(k)).collect()
+    }
+
+    /// Records a write to an intrinsic prototype, so builtins it overrides are looked up on the page's value.
+    pub(super) fn note_write(o: &Obj) {
+        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto(_))) {
+            o.flags.set(o.flags.get() | DIRTY);
+        }
+    }
+}
+
+/// A builtin method left in place on an intrinsic prototype (`Kind::Bound` on a `Host::Proto`).
+pub(super) fn is_native(f: &V) -> bool {
+    matches!(f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Bound(h, _) if matches!(h.host_kind(), Some(Host::Proto(_)))))
+}
+
+/// `kind_tag` names are static; the typed-array element names are a fixed list.
+fn n_static(n: &str) -> &'static str {
+    TYPED_NAMES
+        .iter()
+        .find(|t| **t == n)
+        .copied()
+        .unwrap_or("Object")
+}
+
+/// `name` and `length` of a builtin method value (`Array.prototype.push`, `Math.max`), `None` for other keys.
+pub(super) fn bound_name_length(obj: &V, key: &str) -> Option<V> {
+    if !matches!(key, "name" | "length") {
+        return None;
+    }
+    let V::Obj(o) = obj else { return None };
+    let (holder, m) = match &*o.kind.borrow() {
+        Kind::Bound(h, m) => (h.host_kind(), m.clone()),
+        _ => return None,
+    };
+    let (Some(Host::Proto(g) | Host::Global(g))) = holder else {
+        return None;
+    };
+    Some(if key == "name" {
+        V::str(&m)
+    } else {
+        V::Num(super::protos::method_length(g, &m))
+    })
+}
+
+/// `[[SetPrototypeOf]]` for `Object.setPrototypeOf` and `__proto__ =`: an object becomes the prototype, `null`
+/// gives an object with no prototype (`NULL_PROTO`), and anything else leaves the intrinsic one.
+pub(super) fn set_proto_of(o: &Obj, p: V) {
+    let null = matches!(p, V::Null);
+    *o.proto.borrow_mut() = if matches!(p, V::Obj(_)) {
+        Some(p)
+    } else {
+        None
+    };
+    let flags = o.flags.get();
+    o.flags.set(if null {
+        flags | NULL_PROTO
+    } else {
+        flags & !NULL_PROTO
+    });
+}
