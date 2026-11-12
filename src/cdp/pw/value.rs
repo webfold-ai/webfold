@@ -139,9 +139,13 @@ pub(super) enum Kind {
 // ───────────────────────── freeing deep structures ─────────────────────────
 //
 // A page can build a structure a million levels deep (`for (...) a = [a]`). Freeing it the ordinary way recurses once per
-// level on the native stack of whatever thread drops it, and a server thread has 2 MiB. So an `Obj` (and a `Scope`, see
-// `eval.rs`) does not let its fields drop recursively: it moves the objects and scopes it holds onto a per-thread list,
-// and the outermost drop frees that list in a loop. The cost per object is one scan of its fields.
+// level on the native stack of whatever thread drops it, and a server thread has 2 MiB. So `Obj` and `Scope` free their
+// fields themselves, counting the levels of drop in progress: up to `DROP_LEVELS` the fields are dropped right here
+// (the common case: one thread-local read and write), past it the objects and scopes they hold go on a per-thread list
+// that the outermost drop empties in a loop, so the native recursion is `DROP_LEVELS` deep however deep the structure.
+
+/// Levels of `Drop` that recurse natively before the rest is deferred.
+const DROP_LEVELS: u32 = 64;
 
 pub(super) enum Doomed {
     V(V),
@@ -149,89 +153,92 @@ pub(super) enum Doomed {
 }
 
 thread_local! {
+    /// Levels of `Obj`/`Scope` drop in progress on this thread (1 while the list is being emptied).
+    static DROP_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static DOOMED: RefCell<Vec<Doomed>> = const { RefCell::new(Vec::new()) };
-    static DRAINING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static EMPTY_SCOPE: super::eval::ScopeRef = super::eval::Scope::new(None);
 }
 
-/// Put an object held in `v` on the list of things to free, leaving `undefined` behind. Returns whether it did.
-pub(super) fn doom_value(v: &mut V) -> bool {
-    if !matches!(v, V::Obj(_)) {
-        return false;
+/// Enter a drop: `Some(depth)` to drop the fields here, `None` when too deep (the caller defers them instead).
+#[inline]
+pub(super) fn drop_enter() -> Option<u32> {
+    DROP_DEPTH
+        .try_with(|d| {
+            let n = d.get();
+            (n < DROP_LEVELS).then(|| {
+                d.set(n + 1);
+                n
+            })
+        })
+        .ok()
+        .flatten()
+}
+
+/// Leave a drop entered at depth `n`; the outermost one empties the list.
+#[inline]
+pub(super) fn drop_leave(n: u32) {
+    let _ = DROP_DEPTH.try_with(|d| d.set(n));
+    if n == 0 {
+        drain_doomed();
     }
-    let taken = std::mem::replace(v, V::Undef);
-    DOOMED.try_with(|q| q.borrow_mut().push(Doomed::V(taken))).is_ok()
 }
 
-/// Put the scope in `s` on the list (a shared empty scope stays behind). Returns whether it did.
-pub(super) fn doom_scope(s: &mut super::eval::ScopeRef) -> bool {
-    let Ok(empty) = EMPTY_SCOPE.try_with(Rc::clone) else { return false };
-    let taken = std::mem::replace(s, empty);
-    DOOMED.try_with(|q| q.borrow_mut().push(Doomed::Scope(taken))).is_ok()
+/// Put what a too-deep drop holds on the list.
+pub(super) fn defer_values(items: impl IntoIterator<Item = Doomed>) {
+    let _ = DOOMED.try_with(|q| q.borrow_mut().extend(items));
 }
 
-/// Free what is on the list, in a loop. Called by every drop that queued something; a drop that runs inside the loop
-/// only queues its own children and returns, so the recursion is one level deep however deep the structure is.
-pub(super) fn drain_doomed() {
-    if DRAINING.try_with(|d| d.replace(true)).unwrap_or(true) {
+fn drain_doomed() {
+    // quick exit: nothing was deferred
+    if DOOMED.try_with(|q| q.borrow().is_empty()).unwrap_or(true) {
         return;
     }
+    let _ = DROP_DEPTH.try_with(|d| d.set(1));
     while let Ok(Some(next)) = DOOMED.try_with(|q| q.borrow_mut().pop()) {
         drop(next);
     }
-    let _ = DRAINING.try_with(|d| d.set(false));
+    let _ = DROP_DEPTH.try_with(|d| d.set(0));
 }
 
 impl Drop for Obj {
     fn drop(&mut self) {
-        let mut queued = false;
-        for (_, v) in self.props.get_mut().iter_mut() {
-            queued |= doom_value(v);
-        }
-        for a in self.accessors.get_mut().iter_mut() {
-            for v in [&mut a.get, &mut a.set].into_iter().flatten() {
-                queued |= doom_value(v);
+        let Some(level) = drop_enter() else {
+            // too deep to recurse: everything this object holds goes on the list
+            let mut held = Vec::new();
+            for (_, v) in std::mem::take(self.props.get_mut()) {
+                held.push(Doomed::V(v));
             }
-        }
-        if let Some(p) = self.proto.get_mut().as_mut() {
-            queued |= doom_value(p);
-        }
-        match self.kind.get_mut() {
-            Kind::Array(items) | Kind::Set(items) => {
-                for v in items.iter_mut() {
-                    queued |= doom_value(v);
+            for a in std::mem::take(self.accessors.get_mut()) {
+                held.extend([a.get, a.set].into_iter().flatten().map(Doomed::V));
+            }
+            held.extend(self.proto.get_mut().take().map(Doomed::V));
+            match std::mem::replace(self.kind.get_mut(), Kind::Plain) {
+                Kind::Array(items) | Kind::Set(items) => held.extend(items.into_iter().map(Doomed::V)),
+                Kind::Map(pairs) => held.extend(pairs.into_iter().flat_map(|(k, v)| [Doomed::V(k), Doomed::V(v)])),
+                Kind::Func(c) => {
+                    held.push(Doomed::V(c.this));
+                    held.extend(c.home.map(Doomed::V));
+                    held.push(Doomed::Scope(c.scope));
                 }
-            }
-            Kind::Map(pairs) => {
-                for (k, v) in pairs.iter_mut() {
-                    queued |= doom_value(k);
-                    queued |= doom_value(v);
+                Kind::Bound(v, _) | Kind::Promise(v) => held.push(Doomed::V(v)),
+                Kind::BoundFn(f, t, args) => {
+                    held.push(Doomed::V(f));
+                    held.push(Doomed::V(t));
+                    held.extend(args.into_iter().map(Doomed::V));
                 }
-            }
-            Kind::Func(c) => {
-                queued |= doom_value(&mut c.this);
-                if let Some(h) = c.home.as_mut() {
-                    queued |= doom_value(h);
+                Kind::Proxy(t, h) => {
+                    held.push(Doomed::V(t));
+                    held.push(Doomed::V(h));
                 }
-                queued |= doom_scope(&mut c.scope);
+                _ => {}
             }
-            Kind::Bound(v, _) | Kind::Promise(v) => queued |= doom_value(v),
-            Kind::BoundFn(f, t, args) => {
-                queued |= doom_value(f);
-                queued |= doom_value(t);
-                for v in args.iter_mut() {
-                    queued |= doom_value(v);
-                }
-            }
-            Kind::Proxy(t, h) => {
-                queued |= doom_value(t);
-                queued |= doom_value(h);
-            }
-            _ => {}
-        }
-        if queued {
-            drain_doomed();
-        }
+            defer_values(held);
+            return;
+        };
+        drop(std::mem::take(self.props.get_mut()));
+        drop(std::mem::take(self.accessors.get_mut()));
+        drop(self.proto.get_mut().take());
+        drop(std::mem::replace(self.kind.get_mut(), Kind::Plain));
+        drop_leave(level);
     }
 }
 

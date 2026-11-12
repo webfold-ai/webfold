@@ -16,6 +16,7 @@ pub(crate) use world::DomEv;
 mod debug;
 pub mod budget;
 mod stack;
+mod vars;
 mod live;
 pub(crate) use live::LiveNote;
 mod sw;
@@ -418,6 +419,7 @@ fn outcome_failure(it: &mut Interp<'_>, c: Ctl) -> Failure {
 
 /// Finish a run: the value as plain data, and the object id it is kept under if the client will want one.
 fn finish(it: &mut Interp<'_>, outcome: eval::R, opts: &RunOpts<'_>) -> (Result<Js, Failure>, Option<String>) {
+    let outcome = it.stopped_outcome(outcome);
     match outcome {
         Ok(v) => {
             let handle = (opts.want_handle && wants_handle(&v)).then(|| it.store_handle(&v, opts.group));
@@ -1194,6 +1196,8 @@ pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[Stri
             (world::Tgt::Document, "DOMContentLoaded"),
             (world::Tgt::Window, "load"),
         ] {
+            // each of the three events is an entry of its own, with its own budget
+            it.reset_budget();
             let ev = it.make_event(ty, ty == "DOMContentLoaded", false, vec![]);
             if let Err(c) = it.dispatch_event_world(tgt, &ev).and_then(|_| it.drain_jobs()) {
                 let m = failure_text(&mut it, c);

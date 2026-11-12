@@ -85,6 +85,8 @@ const ASSIGN_OPS: &[&str] = &[
 
 impl Parser {
     fn new(src: &str) -> P<Self> {
+        // a parse can run where no entry set the stack guard up (`script_parses`): make sure there is one
+        super::stack::ensure_guard();
         let chars: Vec<char> = src.chars().collect();
         let line_starts = if TAG.with(|t| t.get()) != 0 {
             std::iter::once(0).chain(chars.iter().enumerate().filter(|(_, c)| **c == '\n').map(|(i, _)| i + 1)).collect()

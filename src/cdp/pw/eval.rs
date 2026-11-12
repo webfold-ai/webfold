@@ -3,12 +3,12 @@
 use super::objects::Found;
 use super::value::*;
 use crate::engine::Engine;
+use super::vars::Vars;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 pub(super) struct Scope {
-    vars: RefCell<HashMap<Rc<str>, V>>,
+    vars: RefCell<Vars>,
     parent: Option<ScopeRef>,
     /// A function (or global) scope: where `var` declarations land.
     pub(super) is_fn: std::cell::Cell<bool>,
@@ -17,17 +17,22 @@ pub(super) struct Scope {
 pub(super) type ScopeRef = Rc<Scope>;
 
 impl Drop for Scope {
-    /// A scope does not free what it holds recursively (see `value.rs`, "freeing deep structures").
+    /// A scope does not free what it holds recursively without a bound (see `value.rs`, "freeing deep structures").
     fn drop(&mut self) {
-        let mut queued = false;
-        for v in self.vars.get_mut().values_mut() {
-            queued |= doom_value(v);
-        }
-        if let Some(p) = self.parent.as_mut() {
-            queued |= doom_scope(p);
-        }
-        if queued {
-            drain_doomed();
+        let vars = std::mem::take(self.vars.get_mut());
+        let parent = self.parent.take();
+        match drop_enter() {
+            Some(level) => {
+                drop(vars);
+                drop(parent);
+                drop_leave(level);
+            }
+            None => defer_values(
+                vars.into_values()
+                    .into_iter()
+                    .map(Doomed::V)
+                    .chain(parent.map(Doomed::Scope)),
+            ),
         }
     }
 }
@@ -113,6 +118,8 @@ pub(super) struct Interp<'a> {
     next_check: u64,
     /// The instant this run's budget runs out (`None`: no limit).
     deadline: Option<std::time::Instant>,
+    /// The deadline of the run this one is nested in (an interpreter for another window), put back when this one ends.
+    outer_deadline: Option<std::time::Instant>,
     /// The budget of one entry, in milliseconds (`0`: no limit).
     budget_ms: u64,
     /// The budget ran out: every further step fails at once.
@@ -152,7 +159,7 @@ pub(super) const MAX_NEST: usize = 5000;
 impl Scope {
     pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
         Rc::new(Scope {
-            vars: RefCell::new(HashMap::new()),
+            vars: RefCell::new(Vars::default()),
             parent,
             is_fn: std::cell::Cell::new(false),
         })
@@ -173,16 +180,16 @@ impl Scope {
     }
 
     pub(super) fn has_own(&self, name: &str) -> bool {
-        self.vars.borrow().contains_key(name)
+        self.vars.borrow().has(name)
     }
 
     pub(super) fn declare(&self, name: &str, v: V) {
-        self.vars.borrow_mut().insert(Rc::from(name), v);
+        self.vars.borrow_mut().set(name, v);
     }
 
     /// The bindings declared directly in this scope.
     pub(super) fn snapshot(&self) -> Vec<(Rc<str>, V)> {
-        self.vars.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.vars.borrow().entries()
     }
 
     pub(super) fn lookup(&self, name: &str) -> Option<V> {
@@ -224,6 +231,7 @@ impl<'a> Interp<'a> {
         super::stack::ensure_guard();
         let budget_ms = engine.js_budget_ms();
         let deadline = super::budget::deadline_after(budget_ms);
+        let outer_deadline = super::budget::thread_deadline();
         super::budget::set_thread_deadline(deadline);
         Interp {
             strict: false,
@@ -247,6 +255,7 @@ impl<'a> Interp<'a> {
             profiling,
             next_check: super::budget::CHECK_EVERY,
             deadline,
+            outer_deadline,
             budget_ms,
             aborted: false,
             stack_floor: super::stack::floor(),
@@ -281,6 +290,20 @@ impl<'a> Interp<'a> {
 
     pub(super) fn aborted(&self) -> bool {
         self.aborted
+    }
+
+    /// An outcome that is `Ok` although the run was stopped inside a builtin (a regex past the deadline or the stack)
+    /// is the stop, not the value.
+    pub(super) fn stopped_outcome(&mut self, outcome: R) -> R {
+        if outcome.is_ok() {
+            if self.aborted {
+                return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
+            }
+            if let Some(e) = self.deferred.take() {
+                return Err(Ctl::Throw(e));
+            }
+        }
+        outcome
     }
 
     /// Stop the run: this step and every later one fails with `Ctl::Abort` until the budget is reset.
@@ -1701,7 +1724,7 @@ impl<'a> Interp<'a> {
 
 impl Drop for Interp<'_> {
     fn drop(&mut self) {
-        super::budget::set_thread_deadline(None);
+        super::budget::set_thread_deadline(self.outer_deadline);
         if let Some(world) = self.world.take() {
             self.engine
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));

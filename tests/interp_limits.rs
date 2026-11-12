@@ -264,3 +264,28 @@ async fn measure_stack_cost() {
         eprintln!("STACK {shape:<28} depth {depth:>9.0}  ~{:>7.0} bytes per level", stack / depth.max(1.0));
     }
 }
+
+/// A script that runs out of its budget does not take the document's later events with it: the next entries start
+/// fresh budgets, so a load listener registered by an earlier script still runs, and the timers after an endless one do.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_aborted_script_does_not_stop_the_load_event_or_later_timers() {
+    let html = "<!doctype html><html><body><script>window.addEventListener('load',()=>{window.loaded=1});\
+                setTimeout(()=>{for(;;){}},0);setTimeout(()=>{window.second=1},1);document.title='first'</script>\
+                <script>for(;;){}</script><script>window.third=1</script></body></html>";
+    let fx = fixture(vec![("/p", "text/html", html.to_string())]);
+    let mut c = page_with_budget(300).await;
+    c.page("Page.enable", json!({})).await.expect("enable");
+    c.page("Page.navigate", json!({"url": fx.url("/p")})).await.expect("navigate");
+    // let the timers come due, one budget at a time
+    for _ in 0..40 {
+        let r = evaluate(&mut c, "window.second===1").await;
+        if r["result"]["value"] == json!(true) {
+            break;
+        }
+        c.settle(100).await;
+    }
+    for (what, expr) in [("load listener", "window.loaded"), ("script after the endless one", "window.third"), ("timer after the endless timer", "window.second")] {
+        let r = evaluate(&mut c, expr).await;
+        assert_eq!(value(&r), json!(1), "{what}: {r}");
+    }
+}

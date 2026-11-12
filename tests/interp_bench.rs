@@ -65,6 +65,23 @@ const BENCHES: &[Bench] = &[
     },
 ];
 
+/// CPU time of this process in milliseconds: it does not grow when the machine is busy with other work, as wall time does.
+fn cpu_ms() -> f64 {
+    #[repr(C)]
+    struct Timespec {
+        sec: i64,
+        nsec: i64,
+    }
+    extern "C" {
+        fn clock_gettime(clock: i32, ts: *mut Timespec) -> i32;
+    }
+    const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
+    let mut ts = Timespec { sec: 0, nsec: 0 };
+    // SAFETY: `ts` is a valid `timespec` for the call to fill.
+    unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
+    ts.sec as f64 * 1000.0 + ts.nsec as f64 / 1e6
+}
+
 async fn evaluate(c: &mut Cdp, expr: &str) -> serde_json::Value {
     let r = c
         .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true}))
@@ -95,10 +112,10 @@ async fn interpreter_micro_benchmarks() {
         let n: u64 = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
         let run = b.run.replace('N', &n.to_string());
         let expect = if b.name.starts_with("c:") { (n * (n - 1) / 2) as f64 } else { b.expect };
-        let start = std::time::Instant::now();
+        let (start, cpu_start) = (std::time::Instant::now(), cpu_ms());
         let v = evaluate(&mut c, &run).await;
-        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let (ms, cpu) = (start.elapsed().as_secs_f64() * 1000.0, cpu_ms() - cpu_start);
         assert_eq!(v.as_f64(), Some(expect), "{}: {v}", b.name);
-        eprintln!("BENCH {:<42} {:>9.1} ms{}", b.name, ms, if b.name.starts_with("c:") { format!("  (n = {n})") } else { String::new() });
+        eprintln!("BENCH {:<42} {:>9.1} cpu-ms {:>9.1} wall-ms{}", b.name, cpu, ms, if b.name.starts_with("c:") { format!("  (n = {n})") } else { String::new() });
     }
 }

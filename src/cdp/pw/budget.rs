@@ -44,6 +44,11 @@ pub(super) fn set_thread_deadline(d: Option<Instant>) {
     DEADLINE.with(|c| c.set(d));
 }
 
+/// The deadline published for this thread's run, if any.
+pub(super) fn thread_deadline() -> Option<Instant> {
+    DEADLINE.with(Cell::get)
+}
+
 /// The deadline in `ms` milliseconds from now (`None` for `0`: no limit).
 pub(super) fn deadline_after(ms: u64) -> Option<Instant> {
     (ms != 0).then(|| Instant::now() + Duration::from_millis(ms))
