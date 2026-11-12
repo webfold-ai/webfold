@@ -428,7 +428,43 @@ fn divrem_loop(mut u: Vec<u32>, v: &[u32], n: usize, m: usize) -> (Vec<u32>, Vec
     (q, u)
 }
 
-/// Knuth algorithm D. Returns `(quotient, remainder)` of magnitudes.
+/// `a / d` and `a % d` for a single nonzero limb `d`, the remainder as a magnitude.
+fn divrem_one(a: &[u32], d: u32) -> (Vec<u32>, Vec<u32>) {
+    let (q, r) = divrem_small(a, d);
+    let mut rv: Vec<u32> = Vec::new();
+    if r != 0 {
+        rv.push(r);
+    }
+    (q, rv)
+}
+
+/// The normalisation shift of Knuth D: the number of leading zero bits of the divisor's top limb.
+fn norm_shift(top: u32) -> u32 {
+    top.leading_zeros()
+}
+
+/// Knuth algorithm D proper: `a >= b`, both trimmed, `b` of at least two limbs.
+fn divrem_knuth(a: &[u32], b: &[u32]) -> (Vec<u32>, Vec<u32>) {
+    let s = norm_shift(b[b.len() - 1]);
+    let v = trim(&shl_limbs(b, s));
+    let n = v.len();
+    let u = shl_limbs(a, s);
+    let m = a.len() - n;
+    let (q, u) = divrem_loop(u, &v, n, m);
+    let r = shr_limbs(&limbs_range(&u, 0, n), 0, s);
+    (trim(&q), trim(&r))
+}
+
+/// `a >= b`, `b` trimmed and nonzero.
+fn divrem_ge(a: &[u32], b: &[u32]) -> (Vec<u32>, Vec<u32>) {
+    if b.len() == 1 {
+        divrem_one(a, b[0])
+    } else {
+        divrem_knuth(a, b)
+    }
+}
+
+/// Divides magnitudes: `(quotient, remainder)`.
 /// `b == 0` is never passed in; it returns `(0, a)` defensively.
 fn divrem_mag(a_in: &[u32], b_in: &[u32]) -> (Vec<u32>, Vec<u32>) {
     let a = trim(a_in);
@@ -439,22 +475,7 @@ fn divrem_mag(a_in: &[u32], b_in: &[u32]) -> (Vec<u32>, Vec<u32>) {
     if let Ordering::Less = cmp_mag(&a, &b) {
         return (Vec::new(), a);
     }
-    if b.len() == 1 {
-        let (q, r) = divrem_small(&a, b[0]);
-        let mut rv: Vec<u32> = Vec::new();
-        if r != 0 {
-            rv.push(r);
-        }
-        return (q, rv);
-    }
-    let s = b[b.len() - 1].leading_zeros();
-    let v = trim(&shl_limbs(&b, s));
-    let n = v.len();
-    let u = shl_limbs(&a, s);
-    let m = a.len() - n;
-    let (q, u) = divrem_loop(u, &v, n, m);
-    let r = shr_limbs(&limbs_range(&u, 0, n), 0, s);
-    (trim(&q), trim(&r))
+    divrem_ge(&a, &b)
 }
 
 /// Bits of `mag` at positions `pos..pos+64`, as a little-endian u64.

@@ -1038,8 +1038,66 @@ def bigint.divrem_loop
   let vn2 ← lift (UScalar.cast .U64 i4)
   bigint.divrem_loop_loop u v n q vn1 vn2 i
 
+/-- [webfold_bigint::bigint::divrem_one]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 432:0-439:1 -/
+def bigint.divrem_one
+  (a : Slice Std.U32) (d : Std.U32) :
+  Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
+  := do
+  let (q, r) ← bigint.divrem_small a d
+  if r != 0#u32
+  then let rv ← alloc.vec.Vec.push (alloc.vec.Vec.new Std.U32) r
+       ok (q, rv)
+  else ok (q, alloc.vec.Vec.new Std.U32)
+
+/-- [webfold_bigint::bigint::norm_shift]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 442:0-444:1 -/
+def bigint.norm_shift (top : Std.U32) : Result Std.U32 := do
+  ok (core.num.U32.leading_zeros top)
+
+/-- [webfold_bigint::bigint::divrem_knuth]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 447:0-456:1 -/
+def bigint.divrem_knuth
+  (a : Slice Std.U32) (b : Slice Std.U32) :
+  Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
+  := do
+  let i := Slice.len b
+  let i1 ← i - 1#usize
+  let i2 ← Slice.index_usize b i1
+  let s ← bigint.norm_shift i2
+  let v ← bigint.shl_limbs b s
+  let s1 := alloc.vec.Vec.deref v
+  let v1 ← bigint.trim s1
+  let n := alloc.vec.Vec.len v1
+  let u ← bigint.shl_limbs a s
+  let i3 := Slice.len a
+  let m ← i3 - n
+  let s2 := alloc.vec.Vec.deref v1
+  let (q, u1) ← bigint.divrem_loop u s2 n m
+  let s3 := alloc.vec.Vec.deref u1
+  let v2 ← bigint.limbs_range s3 0#usize n
+  let s4 := alloc.vec.Vec.deref v2
+  let r ← bigint.shr_limbs s4 0#usize s
+  let s5 := alloc.vec.Vec.deref q
+  let v3 ← bigint.trim s5
+  let s6 := alloc.vec.Vec.deref r
+  let v4 ← bigint.trim s6
+  ok (v3, v4)
+
+/-- [webfold_bigint::bigint::divrem_ge]:
+    Source: '../../src/cdp/pw/bigint.rs', lines 459:0-465:1 -/
+def bigint.divrem_ge
+  (a : Slice Std.U32) (b : Slice Std.U32) :
+  Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
+  := do
+  let i := Slice.len b
+  if i = 1#usize
+  then let i1 ← Slice.index_usize b 0#usize
+       bigint.divrem_one a i1
+  else bigint.divrem_knuth a b
+
 /-- [webfold_bigint::bigint::divrem_mag]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 433:0-458:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 469:0-479:1 -/
 def bigint.divrem_mag
   (a_in : Slice Std.U32) (b_in : Slice Std.U32) :
   Result ((alloc.vec.Vec Std.U32) × (alloc.vec.Vec Std.U32))
@@ -1056,90 +1114,16 @@ def bigint.divrem_mag
     match o with
     | Ordering.lt => ok (alloc.vec.Vec.new Std.U32, a)
     | Ordering.eq =>
-      let i1 := alloc.vec.Vec.len b
-      if i1 = 1#usize
-      then
-        let s2 := alloc.vec.Vec.deref a
-        let i2 ←
-          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) b
-            0#usize
-        let (q, r) ← bigint.divrem_small s2 i2
-        if r != 0#u32
-        then
-          let rv ← alloc.vec.Vec.push (alloc.vec.Vec.new Std.U32) r
-          ok (q, rv)
-        else ok (q, alloc.vec.Vec.new Std.U32)
-      else
-        let i2 := alloc.vec.Vec.len b
-        let i3 ← i2 - 1#usize
-        let i4 ←
-          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) b
-            i3
-        let s2 ← lift (core.num.U32.leading_zeros i4)
-        let s3 := alloc.vec.Vec.deref b
-        let v ← bigint.shl_limbs s3 s2
-        let s4 := alloc.vec.Vec.deref v
-        let v1 ← bigint.trim s4
-        let n := alloc.vec.Vec.len v1
-        let s5 := alloc.vec.Vec.deref a
-        let u ← bigint.shl_limbs s5 s2
-        let i5 := alloc.vec.Vec.len a
-        let m ← i5 - n
-        let s6 := alloc.vec.Vec.deref v1
-        let (q, u1) ← bigint.divrem_loop u s6 n m
-        let s7 := alloc.vec.Vec.deref u1
-        let v2 ← bigint.limbs_range s7 0#usize n
-        let s8 := alloc.vec.Vec.deref v2
-        let r ← bigint.shr_limbs s8 0#usize s2
-        let s9 := alloc.vec.Vec.deref q
-        let v3 ← bigint.trim s9
-        let s10 := alloc.vec.Vec.deref r
-        let v4 ← bigint.trim s10
-        ok (v3, v4)
+      let s2 := alloc.vec.Vec.deref a
+      let s3 := alloc.vec.Vec.deref b
+      bigint.divrem_ge s2 s3
     | Ordering.gt =>
-      let i1 := alloc.vec.Vec.len b
-      if i1 = 1#usize
-      then
-        let s2 := alloc.vec.Vec.deref a
-        let i2 ←
-          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) b
-            0#usize
-        let (q, r) ← bigint.divrem_small s2 i2
-        if r != 0#u32
-        then
-          let rv ← alloc.vec.Vec.push (alloc.vec.Vec.new Std.U32) r
-          ok (q, rv)
-        else ok (q, alloc.vec.Vec.new Std.U32)
-      else
-        let i2 := alloc.vec.Vec.len b
-        let i3 ← i2 - 1#usize
-        let i4 ←
-          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.U32) b
-            i3
-        let s2 ← lift (core.num.U32.leading_zeros i4)
-        let s3 := alloc.vec.Vec.deref b
-        let v ← bigint.shl_limbs s3 s2
-        let s4 := alloc.vec.Vec.deref v
-        let v1 ← bigint.trim s4
-        let n := alloc.vec.Vec.len v1
-        let s5 := alloc.vec.Vec.deref a
-        let u ← bigint.shl_limbs s5 s2
-        let i5 := alloc.vec.Vec.len a
-        let m ← i5 - n
-        let s6 := alloc.vec.Vec.deref v1
-        let (q, u1) ← bigint.divrem_loop u s6 n m
-        let s7 := alloc.vec.Vec.deref u1
-        let v2 ← bigint.limbs_range s7 0#usize n
-        let s8 := alloc.vec.Vec.deref v2
-        let r ← bigint.shr_limbs s8 0#usize s2
-        let s9 := alloc.vec.Vec.deref q
-        let v3 ← bigint.trim s9
-        let s10 := alloc.vec.Vec.deref r
-        let v4 ← bigint.trim s10
-        ok (v3, v4)
+      let s2 := alloc.vec.Vec.deref a
+      let s3 := alloc.vec.Vec.deref b
+      bigint.divrem_ge s2 s3
 
 /-- [webfold_bigint::bigint::norm_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 525:0-529:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 546:0-550:1 -/
 def bigint.norm_parts
   (neg : Bool) (mag : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32))
@@ -1151,7 +1135,7 @@ def bigint.norm_parts
   else ok (false, m)
 
 /-- [webfold_bigint::bigint::add_signed_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 532:0-540:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 553:0-561:1 -/
 def bigint.add_signed_parts
   (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32))
@@ -1178,7 +1162,7 @@ def bigint.add_signed_parts
       bigint.norm_parts an s
 
 /-- [webfold_bigint::bigint::mul_signed_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 543:0-545:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 564:0-566:1 -/
 def bigint.mul_signed_parts
   (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32))
@@ -1188,7 +1172,7 @@ def bigint.mul_signed_parts
   bigint.norm_parts (an != bn) s
 
 /-- [webfold_bigint::bigint::divrem_signed_parts]:
-    Source: '../../src/cdp/pw/bigint.rs', lines 549:0-559:1 -/
+    Source: '../../src/cdp/pw/bigint.rs', lines 570:0-580:1 -/
 def bigint.divrem_signed_parts
   (an : Bool) (am : Slice Std.U32) (bn : Bool) (bm : Slice Std.U32) :
   Result (Bool × (alloc.vec.Vec Std.U32) × Bool × (alloc.vec.Vec Std.U32))
