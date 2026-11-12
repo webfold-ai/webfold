@@ -156,7 +156,13 @@ impl Containment {
         let ordinary_form = eqi(tag, b"form") && !is_aspnet_form(attrs);
         let drop = DropTag::from_tag(tag);
         let content_header = tag == b"header" && (self.main != 0 || self.article != 0);
+        // A callout inside the document body (role="note", or a documentation framework's
+        // admonition class) is part of the page's content, not complementary chrome.
+        let body_callout = tag == b"aside"
+            && (self.main != 0 || self.article != 0)
+            && is_content_callout(attrs, &class);
         let transparent = content_header
+            || body_callout
             || tag == b"figure"
             || (tag == b"button" && preserve_button_label)
             || (pre && tag == b"button")
@@ -217,6 +223,16 @@ impl Containment {
         }
         Some(code_line)
     }
+}
+
+/// `<aside role="note">` or an aside carrying a documentation callout class (admonition, callout,
+/// starlight-aside): the framework's way of marking a note, tip or warning inside the article.
+fn is_content_callout(attrs: &[u8], class: &str) -> bool {
+    attr_val(attrs, b"role").eq_ignore_ascii_case("note")
+        || class.split_ascii_whitespace().any(|c| {
+            let c = c.to_ascii_lowercase();
+            c == "admonition" || c == "callout" || c.starts_with("starlight-aside")
+        })
 }
 
 fn is_form_control(tag: &[u8]) -> bool {
@@ -629,7 +645,9 @@ pub(super) fn handle_close(w: &mut Walk, tag: &[u8]) {
         return;
     }
     if w.pre_depth > 0 && w.tables.is_empty() && tag != b"pre" {
-        if code_line {
+        // A block `div` inside `<pre>` is a line of code (editors that wrap each line in a div
+        // emit no newline text between them); do not double a newline the source already has.
+        if code_line || (tag == b"div" && !w.cur.is_empty() && !w.cur.ends_with('\n')) {
             w.cur.push('\n');
         }
         return;
