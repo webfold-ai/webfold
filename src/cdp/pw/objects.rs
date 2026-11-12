@@ -51,7 +51,7 @@ impl Interp<'_> {
         let mut cur = obj.clone();
         for _ in 0..MAX_CHAIN {
             let V::Obj(o) = &cur else { return None };
-            if let Some(v) = o.props.borrow().iter().find(|(k, _)| &**k == key).map(|(_, v)| v.clone()) {
+            if let Some(v) = o.get_own(key) {
                 return Some(Found::Data(v));
             }
             if let Some(a) = o.accessors.borrow().iter().find(|a| &*a.key == key) {
@@ -99,7 +99,7 @@ impl Interp<'_> {
     pub(super) fn define_accessor(&mut self, obj: &V, key: &str, get: Option<V>, set: Option<V>, enumerable: bool) {
         let V::Obj(o) = obj else { return };
         Self::note_write(o);
-        o.props.borrow_mut().retain(|(k, _)| &**k != key);
+        o.remove_prop(key);
         let mut acc = o.accessors.borrow_mut();
         if let Some(a) = acc.iter_mut().find(|a| &*a.key == key) {
             if get.is_some() {
@@ -123,7 +123,7 @@ impl Interp<'_> {
             super::intrinsics::set_proto_of(o, v);
             return Ok(());
         }
-        let own_data = o.props.borrow().iter().any(|(k, _)| &**k == key);
+        let own_data = o.has_own_data(key);
         let flags = o.flags.get();
         if own_data {
             if flags & FROZEN != 0 || o.readonly.borrow().iter().any(|k| &**k == key) {

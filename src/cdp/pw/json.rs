@@ -248,7 +248,7 @@ impl Interp<'_> {
                 let nv = self.revive_json(&val, &k, reviver)?;
                 if matches!(nv, V::Undef) {
                     if let V::Obj(o) = &val {
-                        o.props.borrow_mut().retain(|(pk, _)| **pk != *k);
+                        o.remove_prop(&k);
                     }
                 } else {
                     self.set_member(&val, &k, nv)?;

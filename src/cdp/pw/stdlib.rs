@@ -51,31 +51,32 @@ impl Interp<'_> {
 
     pub(super) fn string_method(&mut self, s: &Rc<str>, name: &str, args: &[V]) -> R<Option<V>> {
         let a0 = arg(args, 0);
-        let chars: Vec<char> = s.chars().collect();
+        // an ASCII string is indexed by byte, with nothing copied (see `strfast.rs`); any other is split into characters
+        let ascii = super::strfast::is_ascii(s);
+        let chars: Vec<char> = if ascii { Vec::new() } else { s.chars().collect() };
+        let clen = if ascii { s.len() } else { chars.len() };
+        let char_at = |i: usize| -> Option<char> {
+            if ascii {
+                s.as_bytes().get(i).map(|b| char::from(*b))
+            } else {
+                chars.get(i).copied()
+            }
+        };
         let sarg = |me: &mut Self, v: &V| me.to_str(v);
         Ok(Some(match name {
             "toString" | "valueOf" | "toJSON" => V::Str(s.clone()),
             "charAt" => {
                 let i = self.to_num(&a0)?;
-                V::str(
-                    &chars
-                        .get(i.max(0.0) as usize)
-                        .map(char::to_string)
-                        .unwrap_or_default(),
-                )
+                V::str(&char_at(i.max(0.0) as usize).map(String::from).unwrap_or_default())
             }
             "charCodeAt" | "codePointAt" => {
                 let i = self.to_num(&a0)?;
-                chars
-                    .get(i.max(0.0) as usize)
-                    .map_or(V::Num(f64::NAN), |c| V::Num(f64::from(*c as u32)))
+                char_at(i.max(0.0) as usize).map_or(V::Num(f64::NAN), |c| V::Num(f64::from(c as u32)))
             }
             "at" => {
                 let i = self.to_num(&a0)?;
-                let idx = if i < 0.0 { chars.len() as f64 + i } else { i };
-                chars
-                    .get(idx.max(0.0) as usize)
-                    .map_or(V::Undef, |c| V::str(&c.to_string()))
+                let idx = if i < 0.0 { clen as f64 + i } else { i };
+                char_at(idx.max(0.0) as usize).map_or(V::Undef, |c| V::str(&c.to_string()))
             }
             "concat" => {
                 let mut out = s.to_string();
@@ -92,13 +93,12 @@ impl Interp<'_> {
                         if p.is_nan() {
                             0
                         } else {
-                            p.clamp(0.0, chars.len() as f64) as usize
+                            p.clamp(0.0, clen as f64) as usize
                         }
                     }
                     _ => 0,
                 };
-                let tail: String = chars[pos..].iter().collect();
-                V::Bool(tail.starts_with(&needle))
+                V::Bool(if ascii { s[pos..].starts_with(&needle) } else { chars[pos..].iter().collect::<String>().starts_with(&needle) })
             }
             "endsWith" => V::Bool(s.ends_with(&sarg(self, &a0)?)),
             "includes" => V::Bool(s.contains(&sarg(self, &a0)?)),
@@ -106,14 +106,14 @@ impl Interp<'_> {
                 let needle = sarg(self, &a0)?;
                 V::Num(
                     s.find(&needle)
-                        .map_or(-1.0, |b| s[..b].chars().count() as f64),
+                        .map_or(-1.0, |b| if ascii { b as f64 } else { s[..b].chars().count() as f64 }),
                 )
             }
             "lastIndexOf" => {
                 let needle = sarg(self, &a0)?;
                 V::Num(
                     s.rfind(&needle)
-                        .map_or(-1.0, |b| s[..b].chars().count() as f64),
+                        .map_or(-1.0, |b| if ascii { b as f64 } else { s[..b].chars().count() as f64 }),
                 )
             }
             "trim" => V::str(s.trim()),
@@ -122,7 +122,7 @@ impl Interp<'_> {
             "toLowerCase" | "toLocaleLowerCase" => V::str(&s.to_lowercase()),
             "toUpperCase" | "toLocaleUpperCase" => V::str(&s.to_uppercase()),
             "slice" | "substring" | "substr" => {
-                let len = chars.len();
+                let len = clen;
                 let (start, end) = if name == "slice" {
                     let st = index_arg(self.to_num(&a0)?, len);
                     let en = match args.get(1) {
@@ -153,7 +153,7 @@ impl Interp<'_> {
                     (st, (st + n).min(len))
                 };
                 V::str(&if start < end {
-                    chars[start..end].iter().collect::<String>()
+                    if ascii { s[start..end].to_string() } else { chars[start..end].iter().collect::<String>() }
                 } else {
                     String::new()
                 })
@@ -171,7 +171,7 @@ impl Interp<'_> {
                     other => {
                         let sep = self.to_str(other)?;
                         if sep.is_empty() {
-                            chars.iter().map(char::to_string).collect()
+                            s.chars().map(String::from).collect()
                         } else {
                             s.split(sep.as_str()).map(ToString::to_string).collect()
                         }
@@ -189,7 +189,7 @@ impl Interp<'_> {
                     return throw(self, "RangeError", "Invalid count value").map(Some);
                 }
                 if n > 0.0
-                    && (n as usize).saturating_mul(chars.len()) > super::builtins::MAX_STRING_LEN
+                    && (n as usize).saturating_mul(clen) > super::builtins::MAX_STRING_LEN
                 {
                     return throw(self, "RangeError", "Invalid string length").map(Some);
                 }
@@ -205,7 +205,7 @@ impl Interp<'_> {
                     Some(f) => self.to_str(f)?,
                     None => " ".into(),
                 };
-                let cur = chars.len();
+                let cur = clen;
                 if target <= cur || fill.is_empty() {
                     V::Str(s.clone())
                 } else {
@@ -583,33 +583,15 @@ impl Interp<'_> {
     pub(super) fn set_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
         let a0 = arg(args, 0);
         let V::Obj(o) = this else { return Ok(None) };
+        // the point operations work on the entries where they are (and by hash past a few of them): no copy
+        if let Some(v) = super::hindex::set_point(o, this, name, &a0) {
+            return Ok(Some(v));
+        }
         let snapshot = match &*o.kind.borrow() {
             Kind::Set(a) => a.clone(),
             _ => return Ok(None),
         };
         Ok(Some(match name {
-            "has" => V::Bool(snapshot.iter().any(|x| same_value_zero(x, &a0))),
-            "add" => {
-                if !snapshot.iter().any(|x| same_value_zero(x, &a0)) {
-                    if let Kind::Set(a) = &mut *o.kind.borrow_mut() {
-                        a.push(a0);
-                    }
-                }
-                this.clone()
-            }
-            "delete" => {
-                let had = snapshot.iter().any(|x| same_value_zero(x, &a0));
-                if let Kind::Set(a) = &mut *o.kind.borrow_mut() {
-                    a.retain(|x| !same_value_zero(x, &a0));
-                }
-                V::Bool(had)
-            }
-            "clear" => {
-                if let Kind::Set(a) = &mut *o.kind.borrow_mut() {
-                    a.clear();
-                }
-                V::Undef
-            }
             "values" | "keys" => V::array(snapshot),
             "entries" => V::array(
                 snapshot
@@ -630,39 +612,14 @@ impl Interp<'_> {
     pub(super) fn map_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
         let a0 = arg(args, 0);
         let V::Obj(o) = this else { return Ok(None) };
+        if let Some(v) = super::hindex::map_point(o, this, name, &a0, args.get(1)) {
+            return Ok(Some(v));
+        }
         let snapshot = match &*o.kind.borrow() {
             Kind::Map(a) => a.clone(),
             _ => return Ok(None),
         };
         Ok(Some(match name {
-            "has" => V::Bool(snapshot.iter().any(|(k, _)| same_value_zero(k, &a0))),
-            "get" => snapshot
-                .iter()
-                .find(|(k, _)| same_value_zero(k, &a0))
-                .map_or(V::Undef, |(_, v)| v.clone()),
-            "set" => {
-                if let Kind::Map(m) = &mut *o.kind.borrow_mut() {
-                    let v = arg(args, 1);
-                    match m.iter_mut().find(|(k, _)| same_value_zero(k, &a0)) {
-                        Some(slot) => slot.1 = v,
-                        None => m.push((a0, v)),
-                    }
-                }
-                this.clone()
-            }
-            "delete" => {
-                let had = snapshot.iter().any(|(k, _)| same_value_zero(k, &a0));
-                if let Kind::Map(m) = &mut *o.kind.borrow_mut() {
-                    m.retain(|(k, _)| !same_value_zero(k, &a0));
-                }
-                V::Bool(had)
-            }
-            "clear" => {
-                if let Kind::Map(m) = &mut *o.kind.borrow_mut() {
-                    m.clear();
-                }
-                V::Undef
-            }
             "keys" => V::array(snapshot.into_iter().map(|(k, _)| k).collect()),
             "values" => V::array(snapshot.into_iter().map(|(_, v)| v).collect()),
             "entries" => V::array(

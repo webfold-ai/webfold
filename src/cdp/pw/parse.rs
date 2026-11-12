@@ -107,10 +107,16 @@ impl Parser {
         })
     }
 
-    /// Does the code from token `first` to the cursor mention `arguments` (in a nested function too: a safe over-count)?
+    /// Does the code from token `first` to the cursor mention `arguments` (or `eval`, which can read it), in a nested function
+    /// too (a safe over-count)?
     fn mentions_arguments(&self, first: usize) -> bool {
         let end = self.pos.min(self.toks.len());
-        self.toks[first.min(end)..end].iter().any(|t| matches!(&t.tok, Tok::Ident(s) if s == "arguments"))
+        self.toks[first.min(end)..end].iter().any(|t| match &t.tok {
+            Tok::Ident(s) => s == "arguments" || s == "eval",
+            // the expressions of a template literal are source text of their own, not tokens of this stream
+            Tok::Template(_, exprs, _) => exprs.iter().any(|e| e.contains("arguments") || e.contains("eval")),
+            _ => false,
+        })
     }
 
     /// The source text from token `first` through the last consumed token.

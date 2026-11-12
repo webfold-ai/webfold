@@ -3,39 +3,7 @@
 use super::objects::Found;
 use super::value::*;
 use crate::engine::Engine;
-use super::vars::{same_name, Vars};
-use std::cell::RefCell;
 use std::rc::Rc;
-
-pub(super) struct Scope {
-    vars: RefCell<Vars>,
-    parent: Option<ScopeRef>,
-    /// A function (or global) scope: where `var` declarations land.
-    pub(super) is_fn: std::cell::Cell<bool>,
-}
-
-pub(super) type ScopeRef = Rc<Scope>;
-
-impl Drop for Scope {
-    /// A scope does not free what it holds recursively without a bound (see `value.rs`, "freeing deep structures").
-    fn drop(&mut self) {
-        let vars = std::mem::take(self.vars.get_mut());
-        let parent = self.parent.take();
-        match drop_enter() {
-            Some(level) => {
-                drop(vars);
-                drop(parent);
-                drop_leave(level);
-            }
-            None => defer_values(
-                vars.into_values()
-                    .into_iter()
-                    .map(Doomed::V)
-                    .chain(parent.map(Doomed::Scope)),
-            ),
-        }
-    }
-}
 
 pub(super) enum Ctl {
     Throw(V),
@@ -131,198 +99,14 @@ pub(super) struct Interp<'a> {
     /// An exception a builtin could not return at once (the regex engine ran out of stack); thrown when it returns.
     pub(super) deferred: Option<V>,
     /// The arrays `toString` is inside of, so a cycle joins as an empty string instead of recursing for ever.
-    join_stack: Vec<*const Obj>,
+    pub(super) join_stack: Vec<*const Obj>,
 }
 
-/// The JavaScript call depth at which a call throws `RangeError: Maximum call stack size exceeded` (Chrome's is about
-/// 10,800 frames for a trivial function).
-///
-/// Measured native stack per JavaScript call level (`measure_stack_cost` in `tests/interp_limits.rs`, which lifts this
-/// limit and counts how deep a recursion gets before the stack guard stops it on the 512 MiB entry stack, `stack.rs`):
-///
-/// | shape of the recursion      | debug build  | optimised build |
-/// |-----------------------------|--------------|-----------------|
-/// | `function f(){f()}`         | ~23 KB/level | (see below)     |
-/// | arrow with an argument      | ~32 KB/level |                 |
-/// | method call `this.m()`      | ~26 KB/level |                 |
-/// | through `[1].map(cb)`       | ~43 KB/level |                 |
-/// | through `new C()`           | ~29 KB/level |                 |
-///
-/// The worst shape, 43 KB, times 10,000 levels is 430 MB of the 508 MB below the guard, so 10,000 levels fit with a
-/// margin of about 18% even for the fattest recursion measured in a debug build. A recursion through still fatter
-/// frames is stopped earlier by the guard (`tick`), as a `RangeError` like this limit. The stack is virtual: only the
-/// levels a script really reaches are committed.
-const MAX_CALL_DEPTH: usize = 10_000;
 /// How deep native recursion on page data may go (`toString` of nested arrays, a `JSON` reviver, `flat`).
 pub(super) const MAX_NEST: usize = 5000;
 
-impl Scope {
-    pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
-        Rc::new(Scope {
-            vars: RefCell::new(Vars::default()),
-            parent,
-            is_fn: std::cell::Cell::new(false),
-        })
-    }
-
-    /// The function or global scope enclosing this one.
-    pub(super) fn var_scope(self: &Rc<Scope>) -> ScopeRef {
-        let mut cur = self.clone();
-        loop {
-            if cur.is_fn.get() {
-                return cur;
-            }
-            match cur.parent.clone() {
-                Some(p) => cur = p,
-                None => return cur,
-            }
-        }
-    }
-
-    pub(super) fn has_own(&self, name: &str) -> bool {
-        self.vars.borrow().has(name)
-    }
-
-    pub(super) fn declare(&self, name: &str, v: V) {
-        self.vars.borrow_mut().set(name, v);
-    }
-
-    /// `declare` with a name that is already an `Rc`: no allocation.
-    pub(super) fn declare_rc(&self, name: &Rc<str>, v: V) {
-        self.vars.borrow_mut().set_rc(name, v);
-    }
-
-    /// The value of the identifier `id`: the binding the last lookup of this identifier found is tried first (the
-    /// frame slot is checked against the name), then the scopes are searched by name, and where the binding is is
-    /// remembered on the identifier for next time.
-    #[inline]
-    pub(super) fn lookup_id(&self, id: &Ident) -> Option<V> {
-        let hint = id.slot.get();
-        if hint != Ident::UNRESOLVED {
-            let mut s = self;
-            let mut hops = hint >> 16;
-            while hops > 0 {
-                match s.parent.as_deref() {
-                    Some(p) => s = p,
-                    None => break,
-                }
-                hops -= 1;
-            }
-            if hops == 0 {
-                if let Some((k, v)) = s.vars.borrow().at((hint & 0xFFFF) as usize) {
-                    if same_name(k, &id.name) {
-                        return Some(v.clone());
-                    }
-                }
-            }
-        }
-        self.lookup_id_slow(id)
-    }
-
-    #[inline(never)]
-    fn lookup_id_slow(&self, id: &Ident) -> Option<V> {
-        let mut s = self;
-        let mut hops = 0u32;
-        loop {
-            {
-                let vars = s.vars.borrow();
-                if let Some(i) = vars.find(&id.name) {
-                    if hops < 0x1_0000 && i < 0x1_0000 {
-                        id.slot.set(hops << 16 | i as u32);
-                    }
-                    return vars.at(i).map(|(_, v)| v.clone());
-                }
-            }
-            match s.parent.as_deref() {
-                Some(p) => {
-                    s = p;
-                    hops += 1;
-                }
-                None => return None,
-            }
-        }
-    }
-
-    /// Assign to the binding `id` names, wherever it is; the value comes back when there is none.
-    #[inline]
-    pub(super) fn assign_id(&self, id: &Ident, v: V) -> Result<(), V> {
-        let hint = id.slot.get();
-        if hint != Ident::UNRESOLVED {
-            let mut s = self;
-            let mut hops = hint >> 16;
-            while hops > 0 {
-                match s.parent.as_deref() {
-                    Some(p) => s = p,
-                    None => break,
-                }
-                hops -= 1;
-            }
-            if hops == 0 {
-                if let Some((k, slot)) = s.vars.borrow_mut().at_mut((hint & 0xFFFF) as usize) {
-                    if same_name(k, &id.name) {
-                        *slot = v;
-                        return Ok(());
-                    }
-                }
-            }
-        }
-        self.assign_id_slow(id, v)
-    }
-
-    #[inline(never)]
-    fn assign_id_slow(&self, id: &Ident, v: V) -> Result<(), V> {
-        let mut s = self;
-        let mut hops = 0u32;
-        loop {
-            {
-                let mut vars = s.vars.borrow_mut();
-                if let Some(i) = vars.find(&id.name) {
-                    if hops < 0x1_0000 && i < 0x1_0000 {
-                        id.slot.set(hops << 16 | i as u32);
-                    }
-                    if let Some((_, slot)) = vars.at_mut(i) {
-                        *slot = v;
-                    }
-                    return Ok(());
-                }
-            }
-            match s.parent.as_deref() {
-                Some(p) => {
-                    s = p;
-                    hops += 1;
-                }
-                None => return Err(v),
-            }
-        }
-    }
-
-    /// The bindings declared directly in this scope.
-    pub(super) fn snapshot(&self) -> Vec<(Rc<str>, V)> {
-        self.vars.borrow().entries()
-    }
-
-    pub(super) fn lookup(&self, name: &str) -> Option<V> {
-        if let Some(v) = self.vars.borrow().get(name) {
-            return Some(v.clone());
-        }
-        self.parent.as_ref().and_then(|p| p.lookup(name))
-    }
-
-    pub(super) fn parent_scope(&self) -> Option<ScopeRef> {
-        self.parent.clone()
-    }
-
-    pub(super) fn assign(&self, name: &str, v: V) -> bool {
-        if let Some(slot) = self.vars.borrow_mut().get_mut(name) {
-            *slot = v;
-            return true;
-        }
-        match &self.parent {
-            Some(p) => p.assign(name, v),
-            None => false,
-        }
-    }
-}
+pub(super) use super::scope::{Scope, ScopeRef};
+pub(super) use super::coerce::{num_binop, plain_own};
 
 pub(super) fn throw<T>(interp: &Interp<'_>, name: &str, msg: &str) -> R<T> {
     Err(Ctl::Throw(interp.make_error(name, msg)))
@@ -995,7 +779,7 @@ impl<'a> Interp<'a> {
         args: Vec<V>,
     ) -> R {
         self.depth += 1;
-        if self.depth > MAX_CALL_DEPTH {
+        if self.depth > super::stack::max_call_depth() {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
@@ -1298,6 +1082,13 @@ impl<'a> Interp<'a> {
                         if let Some(v) = plain_own(&o, name) {
                             return Ok(v);
                         }
+                        if &**name == "length" {
+                            if let V::Obj(ob) = &o {
+                                if let Kind::Array(a) = &*ob.kind.borrow() {
+                                    return Ok(V::Num(a.len() as f64));
+                                }
+                            }
+                        }
                         return self.get_member(&o, name);
                     }
                 }
@@ -1450,7 +1241,7 @@ impl<'a> Interp<'a> {
                     if ob.flags.get() & (FROZEN | SEALED) != 0 {
                         return Ok(V::Bool(false));
                     }
-                    ob.props.borrow_mut().retain(|(k, _)| **k != *key);
+                    ob.remove_prop(&key);
                     ob.accessors.borrow_mut().retain(|a| *a.key != *key);
                 }
             }
@@ -1663,276 +1454,6 @@ impl<'a> Interp<'a> {
 
     // ─────────────────────────────── operators ───────────────────────────────
 
-    pub(super) fn to_num(&mut self, v: &V) -> R<f64> {
-        Ok(match v {
-            V::Undef => f64::NAN,
-            V::Null => 0.0,
-            V::Bool(b) => f64::from(u8::from(*b)),
-            V::Num(n) => *n,
-            V::BigInt(_) => return self.type_error("Cannot convert a BigInt value to a number"),
-            V::Str(s) => to_number_str(s),
-            // ToNumber of a Symbol is a TypeError
-            V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => {
-                return self.type_error("Cannot convert a Symbol value to a number")
-            }
-            V::Obj(_) => {
-                let p = self.to_primitive(v, "number")?;
-                if matches!(p, V::Obj(_)) {
-                    f64::NAN
-                } else {
-                    self.to_num(&p)?
-                }
-            }
-        })
-    }
-
-    pub(super) fn to_str(&mut self, v: &V) -> R<String> {
-        Ok(match v {
-            V::Undef => "undefined".into(),
-            V::Null => "null".into(),
-            V::Bool(b) => b.to_string(),
-            V::Num(n) => num_to_string(*n),
-            V::BigInt(b) => b.to_string(),
-            V::Str(s) => s.to_string(),
-            V::Obj(o) => {
-                if let Some(r) = self.user_to_primitive(v, "string")? {
-                    return self.to_str(&r);
-                }
-                enum K {
-                    Arr(Vec<V>),
-                    Err,
-                    Host(Host),
-                    Func(Rc<str>),
-                    Native(String),
-                    Sym(Rc<str>),
-                    Other,
-                }
-                let k = match &*o.kind.borrow() {
-                    Kind::Array(a) => K::Arr(a.clone()),
-                    Kind::Error => K::Err,
-                    Kind::Host(h) => K::Host(h.clone()),
-                    Kind::Func(c) => K::Func(super::intrinsics::function_source(o, &c.def.source)),
-                    Kind::Bound(_, n) => K::Native(format!("function {n}() {{ [native code] }}")),
-                    Kind::BoundFn(..) => K::Native("function () { [native code] }".into()),
-                    Kind::Symbol(_, d) => K::Sym(d.clone()),
-                    _ => K::Other,
-                };
-                match k {
-                    K::Arr(items) => {
-                        // an array that contains itself joins as nothing there; nesting is bounded
-                        let me = Rc::as_ptr(o);
-                        if self.join_stack.contains(&me) {
-                            return Ok(String::new());
-                        }
-                        self.nest_enter()?;
-                        self.join_stack.push(me);
-                        let mut parts = Vec::new();
-                        let mut failed = None;
-                        for i in &items {
-                            if i.is_nullish() {
-                                parts.push(String::new());
-                                continue;
-                            }
-                            match self.to_str(i) {
-                                Ok(s) => parts.push(s),
-                                Err(e) => {
-                                    failed = Some(e);
-                                    break;
-                                }
-                            }
-                        }
-                        self.join_stack.pop();
-                        self.nest_leave();
-                        if let Some(e) = failed {
-                            return Err(e);
-                        }
-                        parts.join(",")
-                    }
-                    K::Err => {
-                        let name = v
-                            .own("name")
-                            .map(|n| self.to_str(&n))
-                            .transpose()?
-                            .unwrap_or_default();
-                        let msg = v
-                            .own("message")
-                            .map(|n| self.to_str(&n))
-                            .transpose()?
-                            .unwrap_or_default();
-                        if msg.is_empty() {
-                            name
-                        } else {
-                            format!("{name}: {msg}")
-                        }
-                    }
-                    K::Host(h) => self.host_to_string(&h),
-                    K::Func(src) => src.to_string(),
-                    K::Native(s) => s,
-                    K::Sym(d) => format!("Symbol({d})"),
-                    K::Other => {
-                        if let Some(V::Str(s)) = v.own("%cssval") {
-                            return Ok(s.to_string());
-                        }
-                        if v.own("%usp").is_some() {
-                            let mut ser = url::form_urlencoded::Serializer::new(String::new());
-                            for p in v.own("%usp").and_then(|a| a.array_items()).unwrap_or_default() {
-                                let it = p.array_items().unwrap_or_default();
-                                let s = |x: Option<&V>| if let Some(V::Str(s)) = x { s.to_string() } else { String::new() };
-                                ser.append_pair(&s(it.first()), &s(it.get(1)));
-                            }
-                            return Ok(ser.finish());
-                        }
-                        let p = self.to_primitive(v, "string")?;
-                        if matches!(p, V::Obj(_)) {
-                            "[object Object]".into()
-                        } else {
-                            self.to_str(&p)?
-                        }
-                    }
-                }
-            }
-        })
-    }
-
-    pub(super) fn binary(&mut self, op: &str, a: &V, b: &V) -> R {
-        Ok(match op {
-            "+" => {
-                let (a, b) = (&self.to_primitive(a, "default")?, &self.to_primitive(b, "default")?);
-                let strish = |v: &V| matches!(v, V::Str(_) | V::Obj(_));
-                if strish(a) || strish(b) {
-                    let (x, y) = (self.to_str(a)?, self.to_str(b)?);
-                    self.check_string_len(x.len() + y.len())?;
-                    V::str(&(x + &y))
-                } else {
-                    self.numeric_binary("+", a, b)?
-                }
-            }
-            "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => self.numeric_binary(op, a, b)?,
-            "===" => V::Bool(strict_eq(a, b)),
-            "!==" => V::Bool(!strict_eq(a, b)),
-            "==" => V::Bool(self.loose_eq(a, b)?),
-            "!=" => V::Bool(!self.loose_eq(a, b)?),
-            "<" | ">" | "<=" | ">=" => {
-                let (a, b) = (&self.to_primitive(a, "number")?, &self.to_primitive(b, "number")?);
-                if let (V::Str(x), V::Str(y)) = (a, b) {
-                    V::Bool(match op {
-                        "<" => x < y,
-                        ">" => x > y,
-                        "<=" => x <= y,
-                        _ => x >= y,
-                    })
-                } else {
-                    let ord = self.compare_numeric(a, b)?;
-                    V::Bool(match (op, ord) {
-                        (_, None) => false,
-                        ("<", Some(o)) => o.is_lt(),
-                        (">", Some(o)) => o.is_gt(),
-                        ("<=", Some(o)) => o.is_le(),
-                        (_, Some(o)) => o.is_ge(),
-                    })
-                }
-            }
-            "instanceof" => V::Bool(self.instanceof_op(a, b)?),
-            "in" => {
-                let _key = self.to_str(a)?;
-                let key = self.to_prop_key(a)?;
-                if let V::Obj(o) = b {
-                    let proxy = match &*o.kind.borrow() {
-                        Kind::Proxy(t, h) => Some((t.clone(), h.clone())),
-                        _ => None,
-                    };
-                    if let Some((t, h)) = proxy {
-                        let trap = self.get_member(&h, "has")?;
-                        if trap.is_function() {
-                            let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(&key) };
-                            let r = self.call(&trap, h, vec![t, k])?;
-                            return Ok(V::Bool(r.truthy()));
-                        }
-                        return self.binary("in", a, &t);
-                    }
-                }
-                V::Bool(match b {
-                    V::Obj(_) => {
-                        self.has_own(b, &key)
-                            || self.find_prop(b, &key).is_some()
-                            || b.array_items()
-                                .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
-                            // host objects answer for their computed properties; the rest only for their own chain
-                            || (b.host_kind().is_some() && !matches!(self.get_member(b, &key)?, V::Undef))
-                    }
-                    _ => return self.type_error("Cannot use 'in' operator on a primitive"),
-                })
-            }
-            _ => return Err(Ctl::Unsupported(format!("operator {op}"))),
-        })
-    }
-
-    fn loose_eq(&mut self, a: &V, b: &V) -> R<bool> {
-        Ok(match (a, b) {
-            (V::Undef | V::Null, V::Undef | V::Null) => true,
-            (V::Undef | V::Null, _) | (_, V::Undef | V::Null) => false,
-            (V::Obj(_), V::Obj(_)) => strict_eq(a, b),
-            (V::Str(_), V::Str(_)) => strict_eq(a, b),
-            (V::Obj(_), _) | (_, V::Obj(_)) => {
-                let (x, y) = (self.to_primitive(a, "default")?, self.to_primitive(b, "default")?);
-                if matches!(x, V::Obj(_)) || matches!(y, V::Obj(_)) {
-                    return Ok(strict_eq(&x, &y));
-                }
-                return self.loose_eq(&x, &y);
-            }
-            (V::BigInt(_), _) | (_, V::BigInt(_)) => self.bigint_loose_eq(a, b),
-            _ => self.to_num(a)? == self.to_num(b)?,
-        })
-    }
-
-    pub(super) fn own_entries(&mut self, v: &V) -> Vec<(String, V)> {
-        self.enumerable_entries(v)
-    }
-
-    /// The values `for...of` / spread / destructuring iterate.
-    pub(super) fn iterate(&mut self, v: &V) -> R<Vec<V>> {
-        match v {
-            V::Str(s) => Ok(s.chars().map(|c| V::str(&c.to_string())).collect()),
-            V::Obj(o) => {
-                enum It {
-                    List(Vec<V>),
-                    Pairs(Vec<(V, V)>),
-                    Host(Host),
-                    No,
-                }
-                let it = match &*o.kind.borrow() {
-                    Kind::Array(a) | Kind::Set(a) => It::List(a.clone()),
-                    Kind::Typed(t) => It::List(t.items()),
-                    Kind::Map(m) => It::Pairs(m.clone()),
-                    Kind::Host(h) => It::Host(h.clone()),
-                    Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),
-                    _ => It::No,
-                };
-                match it {
-                    It::List(l) => Ok(l),
-                    It::Pairs(p) => Ok(p.into_iter().map(|(k, x)| V::array(vec![k, x])).collect()),
-                    It::Host(h) => self.host_iterate(&h),
-                    It::No => {
-                        // a FormData iterates its [name, value] entries
-                        if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
-                            return Ok(items);
-                        }
-                        if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
-                            // the rest of a materialized iterator: what `next()` has not handed out yet
-                            let pos = match v.own("%gen_pos") {
-                                Some(V::Num(n)) => (n as usize).min(items.len()),
-                                _ => 0,
-                            };
-                            v.set_own("%gen_pos", V::Num(items.len() as f64));
-                            return Ok(items.into_iter().skip(pos).collect());
-                        }
-                        self.iterate_protocol(v)
-                    }
-                }
-            }
-            _ => self.type_error("value is not iterable"),
-        }
-    }
 }
 
 impl Drop for Interp<'_> {
@@ -1943,34 +1464,6 @@ impl Drop for Interp<'_> {
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));
         }
     }
-}
-
-/// The arithmetic and comparisons on two numbers, which need no conversion. `None` for an operator that does.
-#[inline]
-fn num_binop(op: &str, x: f64, y: f64) -> Option<V> {
-    Some(match op.as_bytes() {
-        b"+" => V::Num(x + y),
-        b"-" => V::Num(x - y),
-        b"*" => V::Num(x * y),
-        b"/" => V::Num(x / y),
-        b"<" => V::Bool(x < y),
-        b">" => V::Bool(x > y),
-        b"<=" => V::Bool(x <= y),
-        b">=" => V::Bool(x >= y),
-        b"===" | b"==" => V::Bool(x == y),
-        b"!==" | b"!=" => V::Bool(x != y),
-        _ => return None,
-    })
-}
-
-/// An own data property of a plain object, if `v` is one that has it (accessors are the slow path's business).
-#[inline]
-fn plain_own(v: &V, name: &str) -> Option<V> {
-    let V::Obj(o) = v else { return None };
-    if !matches!(&*o.kind.borrow(), Kind::Plain) || !o.accessors.borrow().is_empty() {
-        return None;
-    }
-    o.props.borrow().iter().find(|(k, _)| &**k == name).map(|(_, x)| x.clone())
 }
 
 /// Does a block declare anything that lives in a scope of its own (`let`, `const`, `class`, a function declaration)?

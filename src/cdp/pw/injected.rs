@@ -141,7 +141,7 @@ impl Interp<'_> {
     pub(super) fn stackless_error(&self, msg: &str) -> Ctl {
         let e = self.make_error("Error", msg);
         if let V::Obj(o) = &e {
-            o.props.borrow_mut().retain(|(k, _)| &**k != "stack");
+            o.remove_prop("stack");
         }
         Ctl::Throw(e)
     }

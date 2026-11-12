@@ -924,21 +924,7 @@ impl Interp<'_> {
                 Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from(key)))))
             }
             V::BigInt(_) => Ok(V::Undef),
-            V::Str(s) => {
-                if key == "length" {
-                    return Ok(V::Num(s.encode_utf16().count() as f64));
-                }
-                if key == super::objects::SYM_ITERATOR {
-                    return Ok(V::Obj(Obj::new(Kind::Bound(obj.clone(), Rc::from("%iter")))));
-                }
-                if let Ok(i) = key.parse::<usize>() {
-                    return Ok(s
-                        .chars()
-                        .nth(i)
-                        .map_or(V::Undef, |c| V::str(&c.to_string())));
-                }
-                Ok(Self::bound_if_method(obj, key))
-            }
+            V::Str(s) => Ok(Self::string_member(obj, s, key)),
             V::Num(_) | V::Bool(_) => Ok(Self::bound_if_method(obj, key)),
             V::Obj(o) => {
                 enum Special {
@@ -1078,7 +1064,7 @@ impl Interp<'_> {
         }
     }
 
-    fn bound_if_method(this: &V, key: &str) -> V {
+    pub(super) fn bound_if_method(this: &V, key: &str) -> V {
         if METHODS.contains(&key) {
             V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
         } else {
@@ -1090,15 +1076,10 @@ impl Interp<'_> {
         let V::Obj(o) = obj else {
             return self.type_error(&format!("Cannot set properties of {}", obj.type_of()));
         };
-        // an own, writable data property of a plain object: the value is replaced where it is
-        if o.flags.get() & (FROZEN | SEALED | NO_EXT) == 0 && key != "__proto__" && matches!(&*o.kind.borrow(), Kind::Plain) {
-            if o.readonly.borrow().is_empty() {
-                if let Some(slot) = o.props.borrow_mut().iter_mut().find(|(k, _)| &**k == key) {
-                    slot.1 = v;
-                    return Ok(());
-                }
-            }
-        }
+        let v = match o.replace_plain_own(key, v) {
+            Ok(()) => return Ok(()),
+            Err(v) => v,
+        };
         let host = match &*o.kind.borrow() {
             Kind::Host(h) => Some(h.clone()),
             _ => None,

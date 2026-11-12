@@ -13,7 +13,7 @@
 //!    within [`reserve`] of the end of the stack and, if so, stops with a `RangeError` (or a `SyntaxError` in the parser).
 //!    So a hostile page can lower the depth the engine reaches but can never overflow the native stack.
 //!
-//! The JavaScript call-depth limit (`MAX_CALL_DEPTH` in `eval.rs`) is derived from the measured cost of a call level, see
+//! The JavaScript call-depth limit (`DEFAULT_MAX_CALL_DEPTH` below) is derived from the measured cost of a call level, see
 //! the numbers there and in `docs/interpreter-limits.md`.
 
 use std::cell::Cell;
@@ -24,6 +24,36 @@ pub(super) const BIG_STACK: usize = 512 << 20;
 const FALLBACK_STACKS: [usize; 2] = [64 << 20, 16 << 20];
 /// A stack at least this big is "big": a nested entry runs on it as it is.
 const BIG_ENOUGH: usize = 8 << 20;
+
+/// The JavaScript call depth at which a call throws `RangeError: Maximum call stack size exceeded` (Chrome's is about
+/// 10,800 frames for a trivial function).
+///
+/// Measured native stack per JavaScript call level (`measure_stack_cost` in `tests/interp_limits.rs`, which lifts this
+/// limit and counts how deep a recursion gets before the stack guard stops it on the 512 MiB entry stack, `stack.rs`):
+///
+/// | shape of the recursion      | debug build  | optimised build |
+/// |-----------------------------|--------------|-----------------|
+/// | `function f(){f()}`         | ~23 KB/level | (see below)     |
+/// | arrow with an argument      | ~32 KB/level |                 |
+/// | method call `this.m()`      | ~26 KB/level |                 |
+/// | through `[1].map(cb)`       | ~43 KB/level |                 |
+/// | through `new C()`           | ~29 KB/level |                 |
+///
+/// The worst shape, 43 KB, times 10,000 levels is 430 MB of the 508 MB below the guard, so 10,000 levels fit with a
+/// margin of about 18% even for the fattest recursion measured in a debug build. A recursion through still fatter
+/// frames is stopped earlier by the guard (`tick`), as a `RangeError` like this limit. The stack is virtual: only the
+/// levels a script really reaches are committed.
+pub(super) const DEFAULT_MAX_CALL_DEPTH: usize = 10_000;
+/// Set to a number to override [`DEFAULT_MAX_CALL_DEPTH`] (read once per process): a measurement knob, for
+/// `measure_stack_cost` in `tests/interp_limits.rs`; the stack guard still ends any recursion that runs out of stack.
+pub const MAX_DEPTH_ENV: &str = "WEBFOLD_JS_MAX_DEPTH";
+
+/// The JavaScript call-depth limit.
+#[inline]
+pub(super) fn max_call_depth() -> usize {
+    static DEPTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *DEPTH.get_or_init(|| std::env::var(MAX_DEPTH_ENV).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(DEFAULT_MAX_CALL_DEPTH))
+}
 
 thread_local! {
     /// The lowest address recursion may reach on this thread (`0`: unknown, no guard).

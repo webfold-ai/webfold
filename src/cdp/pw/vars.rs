@@ -127,7 +127,10 @@ impl Vars {
     }
 
     pub(in super::super) fn entries(&self) -> Vec<(Rc<str>, V)> {
-        self.slots.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.slots
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 
     pub(in super::super) fn into_values(self) -> Vec<V> {

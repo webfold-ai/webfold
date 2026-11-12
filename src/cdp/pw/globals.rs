@@ -480,7 +480,7 @@ impl Interp<'_> {
                     if o.flags.get() & (FROZEN | SEALED) != 0 {
                         return Ok(Some(V::Bool(false)));
                     }
-                    o.props.borrow_mut().retain(|(pk, _)| **pk != *k);
+                    o.remove_prop(&k);
                     o.accessors.borrow_mut().retain(|a| *a.key != *k);
                 }
                 V::Bool(true)

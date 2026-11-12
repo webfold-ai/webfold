@@ -233,7 +233,7 @@ impl Interp<'_> {
             } else {
                 name.to_string()
             };
-            obj.props.borrow_mut().retain(|(k, _)| **k != *key);
+            obj.remove_prop(&key);
             creation_prop(obj, &key, f.clone());
         }
     }

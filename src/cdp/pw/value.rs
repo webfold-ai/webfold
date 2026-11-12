@@ -27,6 +27,10 @@ pub(super) struct Obj {
     pub readonly: RefCell<Vec<Rc<str>>>,
     pub kind: RefCell<Kind>,
     pub props: RefCell<Vec<(Rc<str>, V)>>,
+    /// Index of `props` by name, for an object with many (see `hindex.rs`).
+    pub pidx: super::hindex::PropSlot,
+    /// Index of the entries of a Map or Set by key.
+    pub kidx: super::hindex::KeySlot,
     /// `[[Prototype]]` when it is an object; `None` is `Object.prototype` (or `null` for `Object.create(null)`).
     pub proto: RefCell<Option<V>>,
     /// Properties defined with a getter and/or setter.
@@ -243,12 +247,30 @@ impl Drop for Obj {
 }
 
 impl Obj {
+    /// Replace the value of an own, writable data property of a plain object where it is; the value comes back when the
+    /// write is anything else (a missing key, a frozen or sealed object, a read-only property, `__proto__`).
+    pub(super) fn replace_plain_own(&self, key: &str, v: V) -> Result<(), V> {
+        if self.flags.get() & (FROZEN | SEALED | NO_EXT) != 0 || key == "__proto__" || !matches!(&*self.kind.borrow(), Kind::Plain) || !self.readonly.borrow().is_empty() {
+            return Err(v);
+        }
+        let mut props = self.props.borrow_mut();
+        match super::hindex::find_prop_pos(&self.pidx, &props, key) {
+            Some(i) => {
+                props[i].1 = v;
+                Ok(())
+            }
+            None => Err(v),
+        }
+    }
+
     pub(super) fn new(kind: Kind) -> Rc<Obj> {
         Rc::new(Obj {
             nonconfig: RefCell::new(Vec::new()),
             readonly: RefCell::new(Vec::new()),
             kind: RefCell::new(kind),
             props: RefCell::new(Vec::new()),
+            pidx: RefCell::new(None),
+            kidx: RefCell::new(None),
             proto: RefCell::new(None),
             accessors: RefCell::new(Vec::new()),
             nonenum: RefCell::new(Vec::new()),
@@ -354,31 +376,21 @@ impl V {
 
     pub(super) fn remove_own(&self, name: &str) {
         if let V::Obj(o) = self {
-            o.props.borrow_mut().retain(|(k, _)| &**k != name);
+            o.remove_prop(name);
         }
     }
 
     /// An own data property of a plain object (no inherited or host properties).
     pub(super) fn own(&self, name: &str) -> Option<V> {
         match self {
-            V::Obj(o) => o
-                .props
-                .borrow()
-                .iter()
-                .find(|(k, _)| &**k == name)
-                .map(|(_, v)| v.clone()),
+            V::Obj(o) => o.get_own(name),
             _ => None,
         }
     }
 
     pub(super) fn set_own(&self, name: &str, v: V) {
         if let V::Obj(o) = self {
-            let mut props = o.props.borrow_mut();
-            if let Some(slot) = props.iter_mut().find(|(k, _)| &**k == name) {
-                slot.1 = v;
-            } else {
-                props.push((Rc::from(name), v));
-            }
+            o.put_own(name, v);
         }
     }
 

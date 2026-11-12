@@ -9,9 +9,9 @@ decision with a number behind it, and the numbers are measured.
 | What | Limit | Where | What happens past it |
 |---|---|---|---|
 | Time of one entry into script | 30 s of wall clock by default; `WEBFOLD_JS_BUDGET_MS` or `Engine::set_js_budget_ms`; `0` = none | `budget.rs` | the run is aborted with the error `Script execution budget exceeded`; page code cannot catch it |
-| Steps | none (the old `MAX_STEPS = 3,000,000` is gone; a step counter remains for the CPU profiler) | `eval.rs` | |
+| Steps, iterations of a loop | none (the old `MAX_STEPS = 3,000,000`, about 500,000 loop iterations, is gone; a step counter remains for the CPU profiler and to pace the clock) | `eval.rs` | |
 | Regular-expression steps | 50,000,000 per match, and the same deadline | `jsre.rs` | the run is aborted like any other budget overrun (it used to be a silent "no match") |
-| JavaScript call depth | 10,000 | `MAX_CALL_DEPTH`, `eval.rs` | `RangeError: Maximum call stack size exceeded`, catchable |
+| JavaScript call depth | 10,000 (`DEFAULT_MAX_CALL_DEPTH`; `WEBFOLD_JS_MAX_DEPTH` overrides it, for measuring) | `stack.rs` | `RangeError: Maximum call stack size exceeded`, catchable |
 | Native stack of an entry | 512 MiB of virtual stack | `stack.rs` | a guard on the stack pointer turns exhaustion into the same `RangeError` |
 | Parser nesting | 2,000 levels (about 1,000 nested brackets) and chains of 5,000 links; or a nearly used up stack | `parse.rs` | `SyntaxError` |
 | `JSON.parse`, `JSON.stringify` | 5,000 levels, or a nearly used up stack | `json.rs` | `RangeError` |
