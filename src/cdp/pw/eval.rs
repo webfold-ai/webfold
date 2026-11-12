@@ -790,6 +790,9 @@ impl<'a> Interp<'a> {
             Target::Bound(t, n) if matches!(t.host_kind(), Some(Host::Proto(_))) => {
                 self.call_proto_method(&t, &n, this, args)
             }
+            Target::Bound(t, n) if matches!(t.host_kind(), Some(Host::Global("TypedArray"))) => {
+                self.typed_shared_static(&n, &this, &args)
+            }
             Target::Bound(t, n) => self.call_method(&t, &n, args),
             Target::Global(g) => self.call_global(g, args),
             Target::Other => self.type_error("value is not a function"),

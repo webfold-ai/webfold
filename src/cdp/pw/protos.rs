@@ -230,7 +230,8 @@ pub(super) fn method_length(holder: &str, m: &str) -> f64 {
         ("Object", "defineProperty") => 3.0,
         ("Promise", "all") => 1.0,
         ("Symbol", "for") => 1.0,
-        ("Array", "from") => 1.0,
+        ("Array" | "TypedArray", "from") => 1.0,
+        ("Uint8Array", "fromBase64" | "fromHex") => 1.0,
         ("Array", "of") => 0.0,
         ("BigInt", "asIntN" | "asUintN") => 2.0,
         ("Reflect", "ownKeys") => 1.0,
@@ -289,9 +290,12 @@ pub(super) fn statics_of(g: &str) -> &'static [&'static str] {
             "prototype",
         ],
         "Symbol" => &["for", "keyFor", "iterator", "prototype"],
-        "Uint8Array" | "Float64Array" | "Int8Array" | "Uint16Array" | "Int16Array"
-        | "Uint32Array" | "Int32Array" | "Float32Array" | "Uint8ClampedArray" | "BigInt64Array"
-        | "BigUint64Array" => &["from", "of", "prototype", "BYTES_PER_ELEMENT"],
+        "TypedArray" => &["length", "name", "prototype", "of", "from"],
+        "Uint8Array" => &["length", "name", "prototype", "BYTES_PER_ELEMENT", "fromBase64", "fromHex"],
+        "Float64Array" | "Int8Array" | "Uint16Array" | "Int16Array" | "Uint32Array" | "Int32Array"
+        | "Float32Array" | "Float16Array" | "Uint8ClampedArray" | "BigInt64Array" | "BigUint64Array" => {
+            &["length", "name", "prototype", "BYTES_PER_ELEMENT"]
+        }
         _ => &[],
     }
 }

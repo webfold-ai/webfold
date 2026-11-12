@@ -425,6 +425,8 @@ pub(super) fn strict_eq(a: &V, b: &V) -> bool {
             }
             match (&*x.kind.borrow(), &*y.kind.borrow()) {
                 (Kind::Host(h1), Kind::Host(h2)) => h1 == h2,
+                // a native taken from the same holder under the same name is one function (`Array.from === Array.from`)
+                (Kind::Bound(h1, n1), Kind::Bound(h2, n2)) => n1 == n2 && strict_eq(h1, h2),
                 _ => false,
             }
         }

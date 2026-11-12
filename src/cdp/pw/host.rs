@@ -672,6 +672,7 @@ impl Interp<'_> {
             Host::Global(g) if matches!(*g, "Math" | "JSON") && key == super::objects::SYM_TO_STRING_TAG => Ok(V::str(g)),
             // a property the page assigned to a namespace or constructor (`Math.mine = ...`)
             Host::Global(_) if this.own(key).is_some() => Ok(this.own(key).unwrap_or(V::Undef)),
+            Host::Global(g) if key.starts_with("@@") && (*g == "TypedArray" || super::webobjs::TYPED.contains(g)) && self.symbol_static("species", &[])?.and_then(|s| self.to_prop_key(&s).ok()).as_deref() == Some(key) => Ok(this.clone()),
             Host::Global(g) => Ok(match (*g, key) {
                 ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
                 (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") => super::array_buffer::global_ctor_prop(n, key),
@@ -694,6 +695,11 @@ impl Interp<'_> {
                     _ => V::Undef,
                 },
                 ("crypto", "subtle") => self.make_subtle(),
+                // `from` and `of` are the one native of `%TypedArray%`: the typed array constructor it is called on picks the result
+                (t, "from" | "of") if super::webobjs::TYPED.contains(&t) || t == "TypedArray" => {
+                    V::Obj(Obj::new(Kind::Bound(V::host(Host::Global("TypedArray")), Rc::from(key))))
+                }
+                (t, "fromBase64" | "fromHex") if t == "Uint8Array" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
                 (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => {
                     V::Num(super::bytes::Elem::from_name(t).map_or(0.0, |e| e.size() as f64))
                 }

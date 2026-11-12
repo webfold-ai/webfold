@@ -960,14 +960,7 @@ impl Interp<'_> {
                 out
             }
             "getOwnPropertyNames" => V::array(self.own_keys(&a0, true).into_iter().filter(|k| !is_symbol_key(k)).map(|k| V::str(&k)).collect()),
-            "getOwnPropertySymbols" => {
-                // symbol keys are internal to `own_keys`; read the object's own property table for them
-                let keys: Vec<String> = match &a0 {
-                    V::Obj(o) => o.props.borrow().iter().filter(|(k, _)| is_symbol_key(k)).map(|(k, _)| k.to_string()).collect(),
-                    _ => vec![],
-                };
-                V::array(keys.iter().map(|k| self.symbol_for_key(&k["@@".len()..])).collect())
-            }
+            "getOwnPropertySymbols" => V::array(self.own_symbols(&a0)),
             "keys" => V::array(self.enumerable_entries(&a0).into_iter().map(|(k, _)| V::str(&k)).collect()),
             "values" => V::array(self.enumerable_entries(&a0).into_iter().map(|(_, v)| v).collect()),
             "entries" => V::array(
@@ -1032,6 +1025,22 @@ impl Interp<'_> {
             }
             _ => return Ok(None),
         }))
+    }
+
+    /// The symbols that are own property keys of `v` (symbol keys are internal to `own_keys`: read the property table).
+    pub(super) fn own_symbols(&mut self, v: &V) -> Vec<V> {
+        let mut keys: Vec<String> = match v {
+            V::Obj(o) => o.props.borrow().iter().filter(|(k, _)| is_symbol_key(k)).map(|(k, _)| k.to_string()).collect(),
+            _ => vec![],
+        };
+        let mut out: Vec<V> = keys.drain(..).map(|k| self.symbol_for_key(&k["@@".len()..])).collect();
+        // `%TypedArray%[Symbol.species]`, a getter returning `this`
+        if matches!(v.host_kind(), Some(Host::Global("TypedArray"))) {
+            if let Ok(Some(s)) = self.symbol_static("species", &[]) {
+                out.push(s);
+            }
+        }
+        out
     }
 
     /// Own property keys of `obj` (all of them when `all`, else the enumerable ones).

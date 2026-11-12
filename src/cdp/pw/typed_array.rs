@@ -266,11 +266,85 @@ impl Interp<'_> {
         self.iterate(v)
     }
 
+    /// `%TypedArray%.from` / `.of`: the one native both `Uint8Array.from` and `Object.getPrototypeOf(Uint8Array).from`
+    /// name. The result type comes from the receiver (`this`), the constructor it is called on.
+    pub(super) fn typed_shared_static(&mut self, method: &str, this: &V, args: &[V]) -> R {
+        match this.host_kind() {
+            Some(Host::Global(g)) if super::webobjs::TYPED.contains(&g) => {
+                Ok(self.typed_static(g, method, args)?.unwrap_or(V::Undef))
+            }
+            Some(Host::Global("TypedArray")) => self.type_error("Abstract class TypedArray not directly constructable"),
+            _ if !this.is_function() => {
+                let d = if matches!(this, V::Obj(_)) { "#<Object>".to_string() } else { self.to_str(this).unwrap_or_default() };
+                self.type_error(&format!("{d} is not a constructor"))
+            }
+            _ => self.type_error(&format!("Method %TypedArray%.{method} called on incompatible receiver [object Array]")),
+        }
+    }
+
+    /// `Uint8Array.fromHex(string)` and `Uint8Array.fromBase64(string, options?)`.
+    fn typed_from_text(&mut self, method: &str, args: &[V]) -> R {
+        let V::Str(text) = arg(args, 0) else {
+            return self.type_error(&format!("Uint8Array.{method}: first argument must be a string"));
+        };
+        let bytes: Vec<u8> = if method == "fromHex" {
+            let t = text.as_bytes();
+            let digit = |c: u8| (c as char).to_digit(16);
+            if t.len() % 2 != 0 || t.iter().any(|c| digit(*c).is_none()) {
+                return throw(self, "SyntaxError", "Input string must contain hex characters in even length");
+            }
+            t.chunks(2).map(|p| (digit(p[0]).unwrap_or(0) * 16 + digit(p[1]).unwrap_or(0)) as u8).collect()
+        } else {
+            let opts = arg(args, 1);
+            let alphabet = if matches!(opts, V::Obj(_)) { self.get_member(&opts, "alphabet")? } else { V::Undef };
+            let url = matches!(&alphabet, V::Str(a) if &**a == "base64url");
+            let mut acc = 0u32;
+            let mut nbits = 0;
+            let mut out = Vec::new();
+            let mut pad = 0;
+            for c in text.chars().filter(|c| !matches!(c, ' ' | '\t' | '\n' | '\x0c' | '\r')) {
+                let v = match c {
+                    'A'..='Z' => c as u32 - 'A' as u32,
+                    'a'..='z' => c as u32 - 'a' as u32 + 26,
+                    '0'..='9' => c as u32 - '0' as u32 + 52,
+                    '+' if !url => 62,
+                    '/' if !url => 63,
+                    '-' if url => 62,
+                    '_' if url => 63,
+                    '=' => {
+                        pad += 1;
+                        continue;
+                    }
+                    _ => return throw(self, "SyntaxError", "Uint8Array.fromBase64: string contains characters outside the alphabet"),
+                };
+                if pad > 0 {
+                    return throw(self, "SyntaxError", "Uint8Array.fromBase64: string has data after padding");
+                }
+                acc = (acc << 6) | v;
+                nbits += 6;
+                if nbits >= 8 {
+                    nbits -= 8;
+                    out.push((acc >> nbits) as u8);
+                    acc &= (1 << nbits) - 1;
+                }
+            }
+            if nbits == 6 {
+                return throw(self, "SyntaxError", "Uint8Array.fromBase64: string is not correctly padded");
+            }
+            out
+        };
+        let items: Vec<V> = bytes.into_iter().map(|b| V::Num(b as f64)).collect();
+        self.typed_from_items(Elem::U8, &items)
+    }
+
     /// `Uint8Array.from(source, mapFn?)` and `Uint8Array.of(...items)`.
     pub(super) fn typed_static(&mut self, name: &str, method: &str, args: &[V]) -> R<Option<V>> {
         let Some(elem) = Elem::from_name(name) else {
             return Ok(None);
         };
+        if name == "Uint8Array" && matches!(method, "fromHex" | "fromBase64") {
+            return self.typed_from_text(method, args).map(Some);
+        }
         let items = match method {
             "from" => {
                 let f = arg(args, 1);
