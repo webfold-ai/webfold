@@ -141,6 +141,37 @@ pub(super) fn methods_of(g: &str) -> &'static [&'static str] {
         "RegExp" => &["exec", "test", "toString"],
         "Error" => &["toString"],
         "ArrayBuffer" => &["slice"],
+        "TypedArray" => &[
+            "at",
+            "copyWithin",
+            "entries",
+            "every",
+            "fill",
+            "filter",
+            "find",
+            "findIndex",
+            "findLast",
+            "findLastIndex",
+            "forEach",
+            "includes",
+            "indexOf",
+            "join",
+            "keys",
+            "lastIndexOf",
+            "map",
+            "reduce",
+            "reduceRight",
+            "reverse",
+            "set",
+            "slice",
+            "some",
+            "sort",
+            "subarray",
+            "toLocaleString",
+            "toReversed",
+            "toSorted",
+            "with",
+        ],
         "DataView" => &[
             "getBigInt64",
             "getBigUint64",
@@ -179,8 +210,8 @@ pub(super) fn ctor_length(g: &str) -> Option<f64> {
         "RegExp" | "Proxy" => 2.0,
         "Symbol" | "Map" | "Set" | "WeakMap" | "WeakSet" | "TypedArray" => 0.0,
         "Uint8Array" | "Int8Array" | "Uint8ClampedArray" | "Int16Array" | "Uint16Array"
-        | "Int32Array" | "Uint32Array" | "Float16Array" | "Float32Array" | "Float64Array" | "BigInt64Array"
-        | "BigUint64Array" => 3.0,
+        | "Int32Array" | "Uint32Array" | "Float16Array" | "Float32Array" | "Float64Array"
+        | "BigInt64Array" | "BigUint64Array" => 3.0,
         _ => return None,
     })
 }

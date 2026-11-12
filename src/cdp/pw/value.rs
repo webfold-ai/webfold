@@ -200,7 +200,8 @@ impl V {
             V::Obj(o) => matches!(
                 &*o.kind.borrow(),
                 Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..)
-            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
+            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function")))
+                || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
             _ => false,
         }
     }
@@ -212,7 +213,7 @@ impl V {
     pub(super) fn is_array(&self) -> bool {
         match self {
             V::Obj(o) => match &*o.kind.borrow() {
-                Kind::Array(_) => true,
+                Kind::Array(_) | Kind::Host(Host::Proto("Array")) => true,
                 Kind::Proxy(t, _) => t.is_array(),
                 _ => false,
             },

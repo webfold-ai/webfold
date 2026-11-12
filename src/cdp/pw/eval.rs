@@ -1203,7 +1203,7 @@ impl<'a> Interp<'a> {
 
     pub(super) fn call_method(&mut self, this: &V, name: &str, args: Vec<V>) -> R {
         // a Number/String/Boolean wrapper's valueOf and toString act on the primitive it holds
-        if matches!(name, "valueOf" | "toString") && matches!(this, V::Obj(o) if super::intrinsics::wrapped(o).is_some()) {
+        if matches!(name, "valueOf" | "toString") && super::intrinsics::boxed_prim(this).is_some() {
             let prim = Self::unwrap_primitive(this);
             return self.call_method(&prim, name, args);
         }
@@ -1405,7 +1405,7 @@ impl<'a> Interp<'a> {
                     })
                 }
             }
-            "instanceof" => V::Bool(self.instance_of(a, b)),
+            "instanceof" => V::Bool(self.instanceof_op(a, b)?),
             "in" => {
                 let _key = self.to_str(a)?;
                 let key = self.to_prop_key(a)?;

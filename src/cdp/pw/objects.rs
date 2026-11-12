@@ -270,6 +270,9 @@ impl Interp<'_> {
                 let items = super::typed_array::typed_view(v).map(|t| t.items()).unwrap_or_default();
                 return Ok(V::str(&self.to_str(&V::array(items))?));
             }
+            ("toString", _) if self.chain_proto(v).is_none() && matches!(tag, Tag::Plain) => {
+                return self.type_error("Cannot convert object to primitive value")
+            }
             ("toString", _) => return Ok(V::str(&self.object_tag(v))),
                 _ => {}
             }
@@ -719,6 +722,20 @@ impl Interp<'_> {
 
     pub(super) fn property_descriptor(&mut self, obj: &V, key: &str) -> R {
         let V::Obj(o) = obj else { return Ok(V::Undef) };
+        // typed-array constructors and prototypes: BYTES_PER_ELEMENT is fixed; the Array and String prototypes' length
+        if key == "BYTES_PER_ELEMENT" && matches!(obj.host_kind(), Some(Host::Global(g) | Host::Proto(g)) if super::intrinsics::TYPED_NAMES.contains(&g)) {
+            let v = self.get_member(obj, key)?;
+            return Ok(V::object(vec![("value", v), ("writable", V::Bool(false)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(false))]));
+        }
+        if key == "length" && matches!(obj.host_kind(), Some(Host::Proto("Array" | "String"))) {
+            let v = self.get_member(obj, key)?;
+            return Ok(V::object(vec![("value", v), ("writable", V::Bool(true)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(false))]));
+        }
+        // a function's own `name` and `length`: not writable or enumerable, configurable
+        if matches!(key, "name" | "length") && obj.is_function() && !o.props.borrow().iter().any(|(k, _)| &**k == key) {
+            let v = self.get_member(obj, key)?;
+            return Ok(V::object(vec![("value", v), ("writable", V::Bool(false)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(true))]));
+        }
         if let Some(view) = super::typed_array::typed_view(obj) {
             return Ok(match super::typed_array::canonical_index(key) {
                 Some(Some(i)) => match view.get(i) {
@@ -1043,7 +1060,14 @@ impl Interp<'_> {
                 if let Some(Found::Data(V::Str(t))) = self.find_prop(v, SYM_TO_STRING_TAG) {
                     return format!("[object {t}]");
                 }
+                let wtag = super::intrinsics::wrapped(o).map(|p| match p {
+                    V::Num(_) => "Number",
+                    V::Str(_) => "String",
+                    _ => "Boolean",
+                });
                 let tag = match &*o.kind.borrow() {
+                    _ if wtag.is_some() => wtag.unwrap_or("Object"),
+                    Kind::Host(Host::Proto(g @ ("Array" | "Function" | "Number" | "String" | "Boolean"))) => g,
                     Kind::Array(_) => "Array",
                     Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
                     Kind::Error => "Error",

@@ -1461,7 +1461,7 @@ impl Interp<'_> {
         if matches!(name, "call" | "apply") {
             let rebind = match f {
                 V::Obj(o) => match &*o.kind.borrow() {
-                    Kind::Bound(recv, m) if recv.is_array() || matches!(recv, V::Str(_)) => Some(m.to_string()),
+                    Kind::Bound(recv, m) if (recv.is_array() && recv.host_kind().is_none()) || matches!(recv, V::Str(_)) => Some(m.to_string()),
                     _ => None,
                 },
                 _ => None,

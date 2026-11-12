@@ -97,7 +97,46 @@ impl Interp<'_> {
                 }
             }
         }
+        if matches!(
+            g,
+            "Map"
+                | "Set"
+                | "WeakMap"
+                | "WeakSet"
+                | "Promise"
+                | "Symbol"
+                | "ArrayBuffer"
+                | "DataView"
+        ) {
+            if let Ok(Some(sym)) = self.symbol_static("toStringTag", &[]) {
+                if let Ok(key) = self.to_prop_key(&sym) {
+                    creation_prop(&obj, &key, V::str(g));
+                }
+            }
+        }
         match g {
+            "Function" => {
+                creation_prop(&obj, "name", V::str(""));
+                creation_prop(&obj, "length", V::Num(0.0));
+            }
+            "Object" => {
+                let get = native(&v, "%proto_get");
+                let set = native(&v, "%proto_set");
+                obj.accessors.borrow_mut().push(Accessor {
+                    key: Rc::from("__proto__"),
+                    get: Some(get),
+                    set: Some(set),
+                    enumerable: false,
+                });
+            }
+            "Function" => {
+                if let Ok(Some(sym)) = self.symbol_static("hasInstance", &[]) {
+                    if let Ok(key) = self.to_prop_key(&sym) {
+                        creation_prop(&obj, &key, native(&v, "%hasInstance"));
+                    }
+                }
+            }
+            "Array" | "String" => creation_prop(&obj, "length", V::Num(0.0)),
             "Error" => creation_prop(&obj, "message", V::str("")),
             "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
             "Symbol" => self.creation_getter(&obj, &v, "description", "%get_description"),
@@ -294,6 +333,24 @@ impl Interp<'_> {
         args: &[V],
     ) -> R<Option<V>> {
         Ok(Some(match (kind, name) {
+            ("Object", "%proto_get") => match self
+                .chain_proto(receiver)
+                .or_else(|| self.primitive_proto(receiver))
+            {
+                Some(p) => p,
+                None => V::Null,
+            },
+            ("Object", "%proto_set") => {
+                if let (V::Obj(o), Some(p)) = (receiver, args.first()) {
+                    if matches!(p, V::Obj(_) | V::Null) {
+                        set_proto_of(o, p.clone());
+                    }
+                }
+                V::Undef
+            }
+            ("Function", "%hasInstance") => {
+                V::Bool(self.instance_of(args.first().unwrap_or(&V::Undef), receiver))
+            }
             (_, "%tag") => match receiver {
                 V::Obj(o) => V::str(Self::kind_tag(o)),
                 _ => V::Undef,
@@ -360,6 +417,16 @@ impl Interp<'_> {
 
     /// The primitive a wrapper object holds (`Number`, `String`, `Boolean`), or the value itself.
     pub(super) fn unwrap_primitive(v: &V) -> V {
+        match v {
+            // the prototypes of the wrapper types are themselves wrappers of the empty value
+            V::Obj(o) => match &*o.kind.borrow() {
+                Kind::Host(Host::Proto("Number")) => return V::Num(0.0),
+                Kind::Host(Host::Proto("String")) => return V::str(""),
+                Kind::Host(Host::Proto("Boolean")) => return V::Bool(false),
+                _ => {}
+            },
+            _ => {}
+        }
         match v {
             V::Obj(o) => wrapped(o).unwrap_or_else(|| v.clone()),
             _ => v.clone(),
@@ -456,4 +523,39 @@ pub(super) fn wrapped(o: &Obj) -> Option<V> {
         .iter()
         .find(|(k, _)| &**k == "%prim")
         .map(|(_, v)| v.clone())
+}
+
+impl Interp<'_> {
+    /// `a instanceof b`: a `Symbol.hasInstance` the page defined on `b` decides, otherwise the prototype chain.
+    pub(super) fn instanceof_op(&mut self, a: &V, b: &V) -> R<bool> {
+        if let V::Obj(o) = b {
+            if !matches!(&*o.kind.borrow(), Kind::Bound(..)) {
+                if let Some(sym) = self.symbol_static("hasInstance", &[])? {
+                    let key = self.to_prop_key(&sym)?;
+                    let h = self.get_member(b, &key)?;
+                    if h.is_function()
+                        && !matches!(&h, V::Obj(f) if matches!(&*f.kind.borrow(), Kind::Bound(..)))
+                    {
+                        let r = self.call(&h, b.clone(), vec![a.clone()])?;
+                        return Ok(r.truthy());
+                    }
+                }
+            }
+        }
+        Ok(self.instance_of(a, b))
+    }
+}
+
+/// The primitive a Number, String or Boolean wrapper (or their prototype object) stands for.
+pub(super) fn boxed_prim(v: &V) -> Option<V> {
+    let V::Obj(o) = v else { return None };
+    if let Some(p) = wrapped(o) {
+        return Some(p);
+    }
+    match &*o.kind.borrow() {
+        Kind::Host(Host::Proto("Number" | "String" | "Boolean")) => {
+            Some(Interp::unwrap_primitive(v))
+        }
+        _ => None,
+    }
 }

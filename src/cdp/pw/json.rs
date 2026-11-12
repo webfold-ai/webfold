@@ -263,7 +263,8 @@ impl Interp<'_> {
                     value = s;
                 }
             }
-            let to_json = if value.is_array() || value.own("%date").is_some() {
+            let is_symbol = matches!(&value, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)));
+            let to_json = if value.is_array() || value.own("%date").is_some() || is_symbol {
                 V::Undef
             } else {
                 match self.find_data(&value, "toJSON") {
