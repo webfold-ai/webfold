@@ -877,3 +877,127 @@ fn parse_js_literal_trims_all_js_whitespace() {
         Err(ParseError::Syntax)
     );
 }
+
+// ---------------------------------------------------------------------------
+// Limb-kernel tests. These kernels are the functions `proof/extract_bigint` hands to Charon and
+// `proof/bigint/` proves, so they are also checked directly here, against each other.
+// ---------------------------------------------------------------------------
+
+/// Random limb vector (possibly with trailing zero limbs) biased towards the digits that
+/// exercise carries, borrows and the Knuth D add-back (`0`, `1`, `0x7fff_ffff`, `0x8000_0000`,
+/// `0xffff_ffff`).
+fn limbs(rng: &mut XorShift, max: u64) -> Vec<u32> {
+    let len = rng.below(max + 1);
+    (0..len)
+        .map(|_| match rng.below(8) {
+            0 => 0,
+            1 => 1,
+            2 => 0x7fff_ffff,
+            3 => 0x8000_0000,
+            4 | 5 => u32::MAX,
+            _ => rng.next() as u32,
+        })
+        .collect()
+}
+
+#[test]
+fn kernel_trim_and_cmp() {
+    assert_eq!(trim(&[]), Vec::<u32>::new());
+    assert_eq!(trim(&[0, 0]), Vec::<u32>::new());
+    assert_eq!(trim(&[3, 0, 5, 0, 0]), vec![3, 0, 5]);
+    assert_eq!(trimmed_len(&[0, 7, 0]), 2);
+    let mut rng = XorShift(0x9e37_79b9_7f4a_7c15);
+    for _ in 0..2000 {
+        let a = limbs(&mut rng, 6);
+        let b = limbs(&mut rng, 6);
+        let want = BigInt::from_parts(false, a.clone()).cmp(&BigInt::from_parts(false, b.clone()));
+        assert_eq!(cmp_mag(&a, &b), want);
+        assert_eq!(cmp_mag(&a, &a), Ordering::Equal);
+    }
+}
+
+#[test]
+fn kernel_add_sub_are_inverse() {
+    let mut rng = XorShift(0x1234_5678_9abc_def1);
+    for _ in 0..3000 {
+        let a = limbs(&mut rng, 40);
+        let b = limbs(&mut rng, 40);
+        let s = add_mag(&a, &b);
+        assert_eq!(s, add_mag(&b, &a));
+        assert_eq!(s.last().copied().unwrap_or(1) != 0, true);
+        assert_eq!(sub_mag(&s, &b), trim(&a));
+        assert_eq!(sub_mag(&s, &a), trim(&b));
+        assert_eq!(add_mag_raw(&a, &b).len() >= a.len().max(b.len()), true);
+    }
+}
+
+#[test]
+fn kernel_karatsuba_equals_schoolbook() {
+    let mut rng = XorShift(0x0bad_cafe_dead_beef);
+    for _ in 0..300 {
+        let a = limbs(&mut rng, 150);
+        let b = limbs(&mut rng, 150);
+        assert_eq!(mul_mag(&a, &b), mul_school(&a, &b));
+    }
+    // Operands well above the threshold on both sides, all-ones limbs (maximal carries).
+    let a = vec![u32::MAX; 97];
+    let b = vec![u32::MAX; 64];
+    assert_eq!(mul_mag(&a, &b), mul_school(&a, &b));
+}
+
+#[test]
+fn kernel_small_and_shift_kernels() {
+    let mut rng = XorShift(0x5555_aaaa_1357_9bdf);
+    for _ in 0..3000 {
+        let a = limbs(&mut rng, 12);
+        let d = (rng.next() as u32) | 1;
+        let (q, r) = divrem_small(&a, d);
+        assert!(r < d);
+        assert_eq!(q.last().copied().unwrap_or(1) != 0, true);
+        let back = mul_small_add(&q, d, r);
+        assert_eq!(trim(&back), trim(&a));
+        let s = (rng.below(32)) as u32;
+        let k = rng.below(4) as usize;
+        let left = shl_mag(&a, k, s);
+        let by_mul = mul_school(&a, &shift_limbs(&[1u32 << s], k));
+        assert_eq!(trim(&left), by_mul);
+        let right = shr_mag(&left, k, s);
+        assert_eq!(trim(&right), trim(&a));
+    }
+}
+
+#[test]
+fn kernel_divrem_mag_identity() {
+    let mut rng = XorShift(0xfeed_face_cafe_f00d);
+    let mut multi_limb = 0usize;
+    for _ in 0..6000 {
+        let a = limbs(&mut rng, 14);
+        let b = limbs(&mut rng, 8);
+        if trimmed_len(&b) == 0 {
+            continue;
+        }
+        let (q, r) = divrem_mag(&a, &b);
+        assert_eq!(cmp_mag(&r, &b), Ordering::Less);
+        assert_eq!(add_mag(&mul_school(&q, &b), &r), trim(&a));
+        assert_eq!(q.last().copied().unwrap_or(1) != 0, true);
+        assert_eq!(r.last().copied().unwrap_or(1) != 0, true);
+        if trimmed_len(&b) >= 2 && trimmed_len(&a) >= trimmed_len(&b) {
+            multi_limb += 1;
+        }
+    }
+    assert!(multi_limb > 500, "Knuth D path must be exercised, got {multi_limb}");
+}
+
+#[test]
+fn kernel_divrem_add_back_case() {
+    // Knuth's classic add-back trigger: the first estimate is one too large.
+    let b = vec![0, 0, 0x8000_0000];
+    let a = vec![0, 0xffff_fffe, 0x8000_0000, 0x7fff_ffff];
+    let (q, r) = divrem_mag(&a, &b);
+    assert_eq!(cmp_mag(&r, &b), Ordering::Less);
+    assert_eq!(add_mag(&mul_school(&q, &b), &r), trim(&a));
+    let b = vec![u32::MAX, u32::MAX, u32::MAX];
+    let a = vec![0, 0, 0, 1];
+    let (q, r) = divrem_mag(&a, &b);
+    assert_eq!(add_mag(&mul_school(&q, &b), &r), trim(&a));
+}
