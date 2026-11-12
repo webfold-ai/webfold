@@ -101,12 +101,15 @@ impl Interp<'_> {
     }
 
     /// `Object(value)` called as a function: an object is itself, a BigInt is a wrapper, nothing is an empty object.
-    pub(super) fn object_call(&self, args: &[V]) -> R {
+    pub(super) fn object_call(&mut self, args: &[V]) -> R {
         match args.first() {
             None | Some(V::Undef | V::Null) => Ok(V::object(vec![])),
+            Some(V::Obj(o)) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => Ok(super::intrinsics::symbol_wrapper(&args[0])),
             Some(V::Obj(_)) => Ok(args[0].clone()),
             Some(V::BigInt(b)) => Ok(bigint_wrapper(b)),
-            Some(_) => Err(Ctl::Unsupported("call to Object(...)".into())),
+            Some(V::Num(_)) => self.construct_wrapper("Number", args),
+            Some(V::Str(_)) => self.construct_wrapper("String", args),
+            Some(V::Bool(_)) => self.construct_wrapper("Boolean", args),
         }
     }
 

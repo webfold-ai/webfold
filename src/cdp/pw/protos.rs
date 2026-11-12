@@ -261,3 +261,37 @@ pub(super) fn method_length(holder: &str, m: &str) -> f64 {
         _ => 0.0,
     }
 }
+
+/// The own static names of a builtin constructor or namespace (`Array.from`, `Math.max`, ...).
+pub(super) fn statics_of(g: &str) -> &'static [&'static str] {
+    match g {
+        "Array" => &["from", "isArray", "of", "prototype"],
+        "Object" => &[
+            "assign",
+            "create",
+            "defineProperty",
+            "freeze",
+            "getPrototypeOf",
+            "keys",
+            "prototype",
+        ],
+        "Math" => &[
+            "abs", "ceil", "floor", "max", "min", "pow", "random", "round", "sqrt", "PI", "E",
+        ],
+        "JSON" => &["parse", "stringify"],
+        "Promise" => &[
+            "all",
+            "allSettled",
+            "any",
+            "race",
+            "reject",
+            "resolve",
+            "prototype",
+        ],
+        "Symbol" => &["for", "keyFor", "iterator", "prototype"],
+        "Uint8Array" | "Float64Array" | "Int8Array" | "Uint16Array" | "Int16Array"
+        | "Uint32Array" | "Int32Array" | "Float32Array" | "Uint8ClampedArray" | "BigInt64Array"
+        | "BigUint64Array" => &["from", "of", "prototype", "BYTES_PER_ELEMENT"],
+        _ => &[],
+    }
+}

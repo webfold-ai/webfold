@@ -959,7 +959,7 @@ impl Interp<'_> {
                         return Ok(V::str(d));
                     }
                 }
-                if let Some(v) = super::intrinsics::bound_name_length(obj, key) { return Ok(v); }
+                if let Some(v) = self.bound_name_length(obj, key)? { return Ok(v); }
                 if key == "caller" && matches!(&*o.kind.borrow(), Kind::Func(_)) {
                     let pos = self.fn_stack.iter().rposition(|f| f.same_obj(obj));
                     return Ok(match pos {
@@ -1095,7 +1095,7 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some(h) = host {
-            if matches!(h, Host::Proto(_)) { return self.set_prop(obj, key, v); }
+            if matches!(h, Host::Proto(_) | Host::Global(_)) { return self.set_prop(obj, key, v); }
             return self.host_set(&h, key, v);
         }
         let proxy = match &*o.kind.borrow() {

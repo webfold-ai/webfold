@@ -634,6 +634,10 @@ impl<'a> Interp<'a> {
         let V::Obj(o) = f else {
             return self.type_error("value is not a function");
         };
+        // `Function.prototype` is itself callable and returns undefined
+        if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function"))) {
+            return Ok(V::Undef);
+        }
         enum Target {
             Closure(Rc<FuncDef>, ScopeRef, V),
             Bound(V, Rc<str>),

@@ -167,6 +167,14 @@ impl Interp<'_> {
                 }
             }
             "Set" => self.share_builtin(&obj, "values", &["keys", "@iterator"]),
+            "Symbol" | "Date" => {
+                if let Ok(Some(sym)) = self.symbol_static("toPrimitive", &[]) {
+                    if let Ok(key) = self.to_prop_key(&sym) {
+                        creation_prop(&obj, &key, native(&v, "%toPrimitive"));
+                        obj.readonly.borrow_mut().push(Rc::from(key.as_str()));
+                    }
+                }
+            }
             "Map" => self.share_builtin(&obj, "entries", &["@iterator"]),
             "Error" => creation_prop(&obj, "message", V::str("")),
             "Map" | "Set" => self.creation_getter(&obj, &v, "size", "%get_size"),
@@ -309,6 +317,7 @@ impl Interp<'_> {
             Kind::Set(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakSet",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%date") => "Date",
             Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%bigint") => "BigInt",
+            Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%sym") => "Symbol",
             Kind::Plain => match wrapped(o) {
                 Some(V::Num(_)) => "Number",
                 Some(V::Str(_)) => "String",
@@ -428,6 +437,10 @@ impl Interp<'_> {
                 }
             }
         }
+        // `Object(sym)` converts only through its own @@toPrimitive, which gives the symbol itself
+        if v.own("%sym").is_some() {
+            return self.type_error("Cannot convert a Symbol value to a string");
+        }
         let order = if hint == "string" {
             ["toString", "valueOf"]
         } else {
@@ -498,6 +511,7 @@ impl Interp<'_> {
                 }
                 V::Undef
             }
+            ("Symbol" | "Date", "%toPrimitive") => receiver.clone(),
             ("Function", "%hasInstance") => {
                 V::Bool(self.instance_of(args.first().unwrap_or(&V::Undef), receiver))
             }
@@ -629,26 +643,6 @@ fn n_static(n: &str) -> &'static str {
         .unwrap_or("Object")
 }
 
-/// `name` and `length` of a builtin method value (`Array.prototype.push`, `Math.max`), `None` for other keys.
-pub(super) fn bound_name_length(obj: &V, key: &str) -> Option<V> {
-    if !matches!(key, "name" | "length") {
-        return None;
-    }
-    let V::Obj(o) = obj else { return None };
-    let (holder, m) = match &*o.kind.borrow() {
-        Kind::Bound(h, m) => (h.host_kind(), m.clone()),
-        _ => return None,
-    };
-    let (Some(Host::Proto(g) | Host::Global(g))) = holder else {
-        return None;
-    };
-    Some(if key == "name" {
-        V::str(&m)
-    } else {
-        V::Num(super::protos::method_length(g, &m))
-    })
-}
-
 /// `[[SetPrototypeOf]]` for `Object.setPrototypeOf` and `__proto__ =`: an object becomes the prototype, `null`
 /// gives an object with no prototype (`NULL_PROTO`), and anything else leaves the intrinsic one.
 pub(super) fn set_proto_of(o: &Obj, p: V) {
@@ -728,4 +722,59 @@ impl Interp<'_> {
             V::Obj(_) => this,
         })
     }
+}
+
+impl Interp<'_> {
+    /// `name` and `length` of a builtin method value (`Array.prototype.push`), of a bound function (`bound f`), and
+    /// of a String wrapper; `None` for any other key.
+    pub(super) fn bound_name_length(&mut self, obj: &V, key: &str) -> R<Option<V>> {
+        if !matches!(key, "name" | "length") {
+            return Ok(None);
+        }
+        let V::Obj(o) = obj else { return Ok(None) };
+        let bound = match &*o.kind.borrow() {
+            Kind::Bound(h, m) => Some((h.host_kind(), m.clone())),
+            _ => None,
+        };
+        if let Some((holder, m)) = bound {
+            let Some(Host::Proto(g) | Host::Global(g)) = holder else {
+                return Ok(None);
+            };
+            return Ok(Some(if key == "name" {
+                V::str(&m)
+            } else {
+                V::Num(super::protos::method_length(g, &m))
+            }));
+        }
+        let target = match &*o.kind.borrow() {
+            Kind::BoundFn(t, _, a) => Some((t.clone(), a.len())),
+            _ => None,
+        };
+        if let Some((t, nargs)) = target {
+            if key == "name" {
+                let n = self.get_member(&t, "name")?;
+                let n = self.to_str(&n)?;
+                return Ok(Some(V::str(&format!("bound {n}"))));
+            }
+            let l = match self.get_member(&t, "length")? {
+                V::Num(n) => (n - nargs as f64).max(0.0),
+                _ => 0.0,
+            };
+            return Ok(Some(V::Num(l)));
+        }
+        if key == "length" {
+            if let Some(V::Str(s)) = wrapped(o) {
+                return Ok(Some(V::Num(s.encode_utf16().count() as f64)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// `Object(sym)`: an object holding the symbol (`%sym`), with the Symbol prototype.
+pub(super) fn symbol_wrapper(sym: &V) -> V {
+    let o = Obj::new(Kind::Plain);
+    o.props.borrow_mut().push((Rc::from("%sym"), sym.clone()));
+    o.nonenum.borrow_mut().push(Rc::from("%sym"));
+    V::Obj(o)
 }

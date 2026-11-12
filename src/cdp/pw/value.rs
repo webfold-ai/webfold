@@ -20,6 +20,9 @@ pub(super) enum V {
 }
 
 pub(super) struct Obj {
+    /// Own data properties that are not writable (`Object.defineProperty` without `writable`, and the
+    /// builtin prototypes' read-only members).
+    pub readonly: RefCell<Vec<Rc<str>>>,
     pub kind: RefCell<Kind>,
     pub props: RefCell<Vec<(Rc<str>, V)>>,
     /// `[[Prototype]]` when it is an object; `None` is `Object.prototype` (or `null` for `Object.create(null)`).
@@ -134,6 +137,7 @@ pub(super) enum Kind {
 impl Obj {
     pub(super) fn new(kind: Kind) -> Rc<Obj> {
         Rc::new(Obj {
+            readonly: RefCell::new(Vec::new()),
             kind: RefCell::new(kind),
             props: RefCell::new(Vec::new()),
             proto: RefCell::new(None),

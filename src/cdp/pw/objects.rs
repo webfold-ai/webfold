@@ -126,7 +126,7 @@ impl Interp<'_> {
         let own_data = o.props.borrow().iter().any(|(k, _)| &**k == key);
         let flags = o.flags.get();
         if own_data {
-            if flags & FROZEN != 0 {
+            if flags & FROZEN != 0 || o.readonly.borrow().iter().any(|k| &**k == key) {
                 if self.strict {
                     return self.type_error(&format!("Cannot assign to read only property '{key}' of object"));
                 }
@@ -760,9 +760,10 @@ impl Interp<'_> {
         let enumerable = !o.nonenum.borrow().iter().any(|k| &**k == key);
         let frozen = o.flags.get() & FROZEN != 0;
         if let Some(v) = o.props.borrow().iter().find(|(k, _)| &**k == key).map(|(_, v)| v.clone()) {
+            let readonly = o.readonly.borrow().iter().any(|k| &**k == key);
             return Ok(V::object(vec![
                 ("value", v),
-                ("writable", V::Bool(!frozen)),
+                ("writable", V::Bool(!frozen && !readonly)),
                 ("enumerable", V::Bool(enumerable)),
                 ("configurable", V::Bool(o.flags.get() & (FROZEN | SEALED) == 0)),
             ]));
@@ -844,6 +845,18 @@ impl Interp<'_> {
                 enumerable
             };
             self.define_data(obj, key, v, enumerable);
+            if let V::Obj(o) = obj {
+                let readonly = o.readonly.borrow().iter().any(|k| &**k == key);
+                let writable = match desc.own("writable") {
+                    Some(w) => w.truthy(),
+                    None => existed && !readonly,
+                };
+                let mut ro = o.readonly.borrow_mut();
+                ro.retain(|k| &**k != key);
+                if !writable {
+                    ro.push(Rc::from(key));
+                }
+            }
         } else if existed {
             // only attributes change
             if let (V::Obj(o), Some(en)) = (obj, desc.own("enumerable")) {
@@ -1009,6 +1022,13 @@ impl Interp<'_> {
         }
         if let V::Obj(o) = obj {
             let hk = if let Kind::Host(h) = &*o.kind.borrow() { Some(h.clone()) } else { None };
+            if all {
+                match &hk {
+                    Some(Host::Global(g)) => keys.extend(super::protos::statics_of(g).iter().map(|s| s.to_string())),
+                    Some(Host::Proto(_)) => keys.extend(o.accessors.borrow().iter().map(|a| a.key.to_string())),
+                    _ => {}
+                }
+            }
             match hk {
                 Some(Host::Dataset(i)) => {
                     let attrs: Vec<String> = self.with_doc(|d| d.elements.get(i).map(|e| e.attrs().map(|(k, _)| k.to_string()).collect()).unwrap_or_default()).unwrap_or_default();
