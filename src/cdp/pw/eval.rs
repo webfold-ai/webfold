@@ -923,6 +923,10 @@ impl<'a> Interp<'a> {
                                 }
                             };
                             let v = self.eval(ve, scope)?;
+                            // a function written as the value takes the property's name (`{ m() {} }.m.name`)
+                            if matches!(ve, Expr::Func(d) if d.name.is_none()) {
+                                super::intrinsics::name_function(&v, &key);
+                            }
                             o.set_own(&key, v);
                         }
                         PropDef::Spread(se) => {
@@ -941,6 +945,12 @@ impl<'a> Interp<'a> {
                             };
                             let g = get.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
                             let st = set.as_ref().map(|d| self.make_method(d.clone(), scope, &o));
+                            if let Some(g) = &g {
+                                super::intrinsics::name_function(g, &format!("get {k}"));
+                            }
+                            if let Some(s) = &st {
+                                super::intrinsics::name_function(s, &format!("set {k}"));
+                            }
                             self.define_accessor(&o, &k, g, st, true);
                         }
                     }

@@ -753,6 +753,21 @@ impl Interp<'_> {
             let Some(Host::Proto(g) | Host::Global(g)) = holder else {
                 return Ok(None);
             };
+            // an accessor's getter is named `get <property>`
+            if let Some(prop) = m.strip_prefix("%get_") {
+                return Ok(Some(if key == "name" {
+                    V::str(&format!("get {prop}"))
+                } else {
+                    V::Num(0.0)
+                }));
+            }
+            if m.as_ref() == "%tag" {
+                return Ok(Some(if key == "name" {
+                    V::str("get [Symbol.toStringTag]")
+                } else {
+                    V::Num(0.0)
+                }));
+            }
             return Ok(Some(if key == "name" {
                 V::str(&m)
             } else {
@@ -790,4 +805,16 @@ pub(super) fn symbol_wrapper(sym: &V) -> V {
     o.props.borrow_mut().push((Rc::from("%sym"), sym.clone()));
     o.nonenum.borrow_mut().push(Rc::from("%sym"));
     V::Obj(o)
+}
+
+/// Gives a function value its `name` (a property of its own, not enumerable), unless it already has one.
+pub(super) fn name_function(f: &V, name: &str) {
+    let V::Obj(o) = f else { return };
+    if !matches!(&*o.kind.borrow(), Kind::Func(_))
+        || o.props.borrow().iter().any(|(k, _)| &**k == "name")
+    {
+        return;
+    }
+    o.props.borrow_mut().push((Rc::from("name"), V::str(name)));
+    o.nonenum.borrow_mut().push(Rc::from("name"));
 }

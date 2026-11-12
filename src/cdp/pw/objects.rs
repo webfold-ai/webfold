@@ -612,6 +612,7 @@ impl Interp<'_> {
             }
         }
         if let Some(n) = &def.name {
+            super::intrinsics::name_function(&f, n);
             class_scope.declare(n, f.clone());
         }
         for m in &def.members {
@@ -626,14 +627,17 @@ impl Interp<'_> {
             match &m.kind {
                 MemberKind::Method(d) => {
                     let mf = self.make_method(d.clone(), &class_scope, &target);
+                    super::intrinsics::name_function(&mf, &key);
                     self.define_data(&target, &key, mf, false);
                 }
                 MemberKind::Getter(d) => {
                     let g = self.make_method(d.clone(), &class_scope, &target);
+                    super::intrinsics::name_function(&g, &format!("get {key}"));
                     self.define_accessor(&target, &key, Some(g), None, false);
                 }
                 MemberKind::Setter(d) => {
                     let s = self.make_method(d.clone(), &class_scope, &target);
+                    super::intrinsics::name_function(&s, &format!("set {key}"));
                     self.define_accessor(&target, &key, None, Some(s), false);
                 }
                 MemberKind::Field(init) => {
@@ -765,7 +769,7 @@ impl Interp<'_> {
                 ("value", v),
                 ("writable", V::Bool(!frozen && !readonly)),
                 ("enumerable", V::Bool(enumerable)),
-                ("configurable", V::Bool(o.flags.get() & (FROZEN | SEALED) == 0)),
+                ("configurable", V::Bool(o.flags.get() & (FROZEN | SEALED) == 0 && !o.nonconfig.borrow().iter().any(|k| &**k == key))),
             ]));
         }
         let acc = o
@@ -851,6 +855,17 @@ impl Interp<'_> {
                     Some(w) => w.truthy(),
                     None => existed && !readonly,
                 };
+                let nonconfig = o.nonconfig.borrow().iter().any(|k| &**k == key);
+                let configurable = match desc.own("configurable") {
+                    Some(c) => c.truthy(),
+                    None => existed && !nonconfig,
+                };
+                let mut nc = o.nonconfig.borrow_mut();
+                nc.retain(|k| &**k != key);
+                if !configurable {
+                    nc.push(Rc::from(key));
+                }
+                drop(nc);
                 let mut ro = o.readonly.borrow_mut();
                 ro.retain(|k| &**k != key);
                 if !writable {
@@ -876,6 +891,7 @@ impl Interp<'_> {
         match obj {
             V::Obj(o) => {
                 o.props.borrow().iter().any(|(k, _)| &**k == key)
+                    || (matches!(key, "name" | "length") && matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function"))))
                     || o.accessors.borrow().iter().any(|a| &*a.key == key)
                     || match &*o.kind.borrow() {
                         Kind::Array(a) => key == "length" || key.parse::<usize>().is_ok_and(|i| i < a.len()),

@@ -20,6 +20,8 @@ pub(super) enum V {
 }
 
 pub(super) struct Obj {
+    /// Own data or accessor properties defined without `configurable: true` (`Object.defineProperty`).
+    pub nonconfig: RefCell<Vec<Rc<str>>>,
     /// Own data properties that are not writable (`Object.defineProperty` without `writable`, and the
     /// builtin prototypes' read-only members).
     pub readonly: RefCell<Vec<Rc<str>>>,
@@ -137,6 +139,7 @@ pub(super) enum Kind {
 impl Obj {
     pub(super) fn new(kind: Kind) -> Rc<Obj> {
         Rc::new(Obj {
+            nonconfig: RefCell::new(Vec::new()),
             readonly: RefCell::new(Vec::new()),
             kind: RefCell::new(kind),
             props: RefCell::new(Vec::new()),
