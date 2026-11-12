@@ -264,6 +264,7 @@ theorem divrem_loop_loop_spec (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (n
       exact h6 k (by omega)
   · exact ⟨hj, hu, hq, hI1, hI2, hI3⟩
 
+-- HEADLINE webfold_bigint.divrem_loop_spec
 /-- The main loop of Knuth D plus its set-up (`q = 0`, top two limbs of the divisor). -/
 theorem divrem_loop_spec (u : alloc.vec.Vec Std.U32) (v : Slice Std.U32) (n m : Std.Usize)
     (hn : 2 ≤ n.val) (hvn : v.length = n.val) (hnorm : 2 ^ 31 ≤ lm v.val (n.val - 1))

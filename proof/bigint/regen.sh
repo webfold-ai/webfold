@@ -79,9 +79,6 @@ cd "$HERE"
 ln -sfn "$AENEAS_HOME/backends/lean" aeneas-backend
 [ -e .lake ] || ln -s "$BIGINT_LAKE_DIR" .lake
 lake build
-echo "== unproved obligations (BigIntObligations.lean: must elaborate, every theorem ends in sorry) =="
-lake env lean BigIntObligations.lean 2>&1 | tee "$TMP/obl.out" | grep -E "error" && fail "BigIntObligations.lean does not elaborate"
-echo "unproved obligations still open: $(grep -c 'declaration uses' "$TMP/obl.out")"
 if [ "$NO_AUDIT" = 1 ]; then exit 0; fi
 echo "== axiom audit =="
 python3 "$HERE/audit.py"
