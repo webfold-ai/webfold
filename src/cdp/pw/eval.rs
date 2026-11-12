@@ -476,10 +476,7 @@ impl<'a> Interp<'a> {
                 let labels = std::mem::take(&mut self.pending_labels);
                 let it = self.eval(iter, scope)?;
                 let items = if *is_in {
-                    self.own_entries(&it)
-                        .into_iter()
-                        .map(|(k, _)| V::str(&k))
-                        .collect()
+                    self.for_in_keys(&it)
                 } else {
                     self.iterate(&it)?
                 };

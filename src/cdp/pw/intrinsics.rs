@@ -329,6 +329,30 @@ impl Interp<'_> {
         }))
     }
 
+    /// The keys a `for...in` over `v` visits: its enumerable own keys, then those of each prototype on its chain
+    /// (a key is listed once, at its nearest definition).
+    pub(super) fn for_in_keys(&mut self, v: &V) -> Vec<V> {
+        let mut keys: Vec<String> = Vec::new();
+        let mut cur = Some(v.clone());
+        let mut first = true;
+        while let Some(c) = cur {
+            for (k, _) in self.own_entries(&c) {
+                if !keys.contains(&k) {
+                    keys.push(k);
+                }
+            }
+            cur = match &c {
+                V::Obj(_) => self.chain_proto(&c),
+                V::Str(_) | V::Num(_) | V::Bool(_) | V::BigInt(_) if first => {
+                    self.primitive_proto(&c)
+                }
+                _ => None,
+            };
+            first = false;
+        }
+        keys.iter().map(|k| V::str(k)).collect()
+    }
+
     /// Records a write to an intrinsic prototype, so builtins it overrides are looked up on the page's value.
     pub(super) fn note_write(o: &Obj) {
         if matches!(&*o.kind.borrow(), Kind::Host(Host::Proto(_))) {
