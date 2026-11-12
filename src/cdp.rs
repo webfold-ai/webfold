@@ -50,6 +50,7 @@ mod frames;
 mod held;
 mod http;
 mod input;
+pub(crate) use input::{click_default, plan_submission, ClickDefault, Submission};
 mod inspect;
 mod lifecycle;
 #[cfg(feature = "secrets")]

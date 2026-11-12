@@ -5,11 +5,103 @@
 //! structured extraction all operate on the same `Engine` page substrate. It is deliberately a
 //! small contract: unsupported action shapes fail rather than silently claiming Maxun parity.
 
-use crate::engine::Engine;
+use crate::engine::{Engine, NavRequest};
 use regex::Regex;
 use serde_json::{json, Map, Value as JsonValue};
+use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// Cookies and downloads of one workflow run. The engine fetches a page with the `Cookie` header it is given and does not keep what
+/// a response sets, so the run keeps the jar itself: every document or download response's `Set-Cookie` is absorbed and the jar is
+/// sent with the next request. Without it a session cookie (ASP.NET_SessionId, a login) never reaches the second request.
+#[derive(Default)]
+struct RunState {
+    jar: Vec<(String, String)>,
+    downloads: usize,
+    download_dir: Option<PathBuf>,
+}
+
+impl RunState {
+    fn absorb(&mut self, headers: &[(String, String)]) {
+        for (k, v) in headers {
+            if !k.eq_ignore_ascii_case("set-cookie") {
+                continue;
+            }
+            let mut parts = v.split(';');
+            let Some((name, value)) = parts.next().and_then(|nv| nv.split_once('=')) else { continue };
+            let (name, value) = (name.trim().to_string(), value.trim().to_string());
+            let attrs: Vec<String> = parts.map(|a| a.trim().to_ascii_lowercase()).collect();
+            let expired = attrs.iter().any(|a| a.strip_prefix("max-age=").is_some_and(|n| n.trim().parse::<i64>().is_ok_and(|n| n <= 0)))
+                || attrs.iter().any(|a| a.starts_with("expires=") && a.contains("1970"));
+            self.jar.retain(|(n, _)| *n != name);
+            if !expired {
+                self.jar.push((name, value));
+            }
+        }
+    }
+
+    fn apply(&self, engine: &mut Engine, page_id: u64) {
+        let header = self.jar.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ");
+        engine.set_request_extras(page_id, if header.is_empty() { Vec::new() } else { vec![("Cookie".to_string(), header)] }, None);
+    }
+
+    /// Bookkeeping after a navigation: a captured download becomes a `download` capture (and a file when the spec names a
+    /// `download_dir`); otherwise the new document's `Set-Cookie` headers are absorbed.
+    fn after_navigation(&mut self, engine: &mut Engine, page_id: u64, captures: &mut Vec<JsonValue>) {
+        if let Some(d) = engine.take_download(page_id) {
+            self.absorb(&d.headers);
+            self.downloads += 1;
+            let safe: String = d.suggested_name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+            let path = self.download_dir.as_ref().and_then(|dir| {
+                let _ = std::fs::create_dir_all(dir);
+                let p = dir.join(format!("{:04}-{}", self.downloads, if safe.is_empty() { "download" } else { &safe }));
+                std::fs::write(&p, &d.body).ok().map(|_| p.to_string_lossy().into_owned())
+            });
+            let ctype = d.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.clone());
+            captures.push(json!({"download": {"name": d.suggested_name, "url": d.url, "status": d.status, "bytes": d.body.len(), "content_type": ctype, "path": path}}));
+        } else if let Some(h) = engine.page_headers(page_id) {
+            self.absorb(&h);
+        }
+    }
+
+    /// Carry out the navigations the page asked for (a form submitted by `form.submit()` or a submit button, a `javascript:` link,
+    /// `location` changes), as a browser does after the call that asked for them returns. Bounded at 16 per action.
+    fn settle(&mut self, engine: &mut Engine, page_id: u64, captures: &mut Vec<JsonValue>) -> Result<(), String> {
+        for _ in 0..16 {
+            let Some(req) = engine.take_navigation_request(page_id) else { break };
+            let base = engine.page_url(page_id).unwrap_or("").to_string();
+            self.apply(engine, page_id);
+            match req {
+                NavRequest::Submit(form, submitter) => {
+                    let sub = {
+                        let doc = engine.page_document(page_id).ok_or_else(|| "form submitted with no document".to_string())?;
+                        crate::cdp::plan_submission(doc, form, submitter, &base)?
+                    };
+                    if sub.method == "post" {
+                        engine.goto_post(page_id, &sub.url, &sub.body)?;
+                    } else {
+                        engine.goto(page_id, &sub.url)?;
+                    }
+                }
+                NavRequest::Url(u, _) => {
+                    if let Some(code) = u.strip_prefix("javascript:") {
+                        engine.evaluate(page_id, code)?;
+                        continue;
+                    }
+                    let target = crate::crawl_plan::resolve(&base, &u).unwrap_or(u);
+                    engine.goto(page_id, &target)?;
+                }
+                NavRequest::Download(url, _) => {
+                    engine.goto(page_id, &url)?;
+                }
+                NavRequest::History(_) => continue,
+            }
+            self.after_navigation(engine, page_id, captures);
+        }
+        Ok(())
+    }
+}
 
 /// Run a workflow document. `start_url`/`url` are preferred; Maxun-style callers may supply
 /// `params.targetUrl` and a `goto` action instead.
@@ -24,15 +116,21 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
         .ok_or_else(|| "workflow requires start_url, url, or params.targetUrl".to_string())?;
 
     let mut engine = Engine::new();
+    engine.set_capture_downloads(true);
     let page_id = engine.new_page(&initial);
+    let mut run_state = RunState {
+        download_dir: spec.get("download_dir").and_then(JsonValue::as_str).map(PathBuf::from),
+        ..RunState::default()
+    };
+    let mut captures = Vec::new();
     engine.goto(page_id, &initial)?;
+    run_state.after_navigation(&mut engine, page_id, &mut captures);
 
     let actions = spec
         .get("steps")
         .or_else(|| spec.get("workflow"))
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "workflow requires steps or workflow array".to_string())?;
-    let mut captures = Vec::new();
 
     for (entry_index, entry) in actions.iter().enumerate() {
         if !where_matches(&engine, page_id, entry.get("where"))? {
@@ -73,7 +171,10 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                         .ok_or_else(|| "goto action requires url or args[0]".to_string())?;
                     // Navigation is observable even when the URL string is unchanged: it
                     // replaces the document and clears page-local dynamic mutations.
+                    run_state.apply(&mut engine, page_id);
                     engine.goto(page_id, &target)?;
+                    run_state.after_navigation(&mut engine, page_id, &mut captures);
+                    run_state.settle(&mut engine, page_id, &mut captures)?;
                 }
                 "click" => {
                     let selector = action_value
@@ -94,6 +195,22 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                     }
                     let js = format!("document.querySelector({}).click()", quote_js(&selector));
                     engine.evaluate(page_id, &js)?;
+                    if !engine.has_navigation_request(page_id) {
+                        // no script asked for a navigation: the element's own default action (a link, a submit button)
+                        let base = engine.page_url(page_id).unwrap_or("").to_string();
+                        let act = engine.page_document(page_id).and_then(|doc| {
+                            crate::css::select_first(doc, &selector).map(|idx| crate::cdp::click_default(doc, idx, &base))
+                        });
+                        match act {
+                            Some(crate::cdp::ClickDefault::RunScript(code)) => {
+                                engine.evaluate(page_id, &code)?;
+                            }
+                            Some(crate::cdp::ClickDefault::Navigate(url)) => engine.request_navigation(page_id, &url, false),
+                            Some(crate::cdp::ClickDefault::Submit(form, submitter)) => engine.request_form_submit(page_id, form, Some(submitter)),
+                            _ => {}
+                        }
+                    }
+                    run_state.settle(&mut engine, page_id, &mut captures)?;
                 }
                 "wait" | "wait_for_selector" => {
                     let selector = action_value
@@ -130,6 +247,7 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                         })
                         .ok_or_else(|| "evaluate action requires script".to_string())?;
                     engine.evaluate(page_id, js)?;
+                    run_state.settle(&mut engine, page_id, &mut captures)?;
                 }
                 "extract" | "scrapeSchema" | "scrape_schema" => {
                     let schema = action_value
@@ -152,9 +270,18 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                     captures.push(capture);
                 }
                 "content" | "markdown" => {
-                    let content = engine.page_text(page_id).ok_or_else(|| {
-                        "content requested before a document was loaded".to_string()
-                    })?;
+                    // `markdown` (the default) renders the live DOM as the other commands do: blocks stay apart. `"format": "text"`
+                    // is the raw concatenated text of the DOM, in which adjacent elements run together ("TitleBody").
+                    let text_format = action_value.get("format").and_then(JsonValue::as_str) == Some("text");
+                    let content = if text_format {
+                        engine.page_text(page_id)
+                    } else {
+                        engine.page_document(page_id).map(|doc| {
+                            let blocks = crate::to_blocks(&doc.serialize_html(), engine.page_url(page_id).unwrap_or(""));
+                            crate::render(&blocks, None, 1).0
+                        })
+                    }
+                    .ok_or_else(|| "content requested before a document was loaded".to_string())?;
                     captures.push(json!({"markdown": content}));
                 }
                 other => return Err(format!("unsupported workflow action: {other}")),
@@ -487,4 +614,117 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("condition did not match"));
     }
+    /// A server that behaves like an ASP.NET Web Forms page: a session cookie is required, the hidden `__VS` field must be the one the
+    /// last page rendered, `__doPostBack` links submit the form, and one postback answers with an attachment.
+    fn webforms_like_server() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind fixture server");
+        let address = listener.local_addr().expect("fixture address");
+        thread::spawn(move || {
+            for _ in 0..12 {
+                let Ok((mut stream, _)) = listener.accept() else { return };
+                let mut request = Vec::new();
+                let mut chunk = [0_u8; 1024];
+                let mut head_end = None;
+                while head_end.is_none() && request.len() < 64 * 1024 {
+                    match stream.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&chunk[..n]),
+                    }
+                    head_end = request.windows(4).position(|w| w == b"\r\n\r\n");
+                }
+                let Some(he) = head_end else { continue };
+                let head = String::from_utf8_lossy(&request[..he]).to_string();
+                let want: usize = head
+                    .lines()
+                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                    .unwrap_or(0);
+                while request.len() < he + 4 + want {
+                    match stream.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&chunk[..n]),
+                    }
+                }
+                let body = String::from_utf8_lossy(&request[he + 4..]).to_string();
+                let has_cookie = head.to_ascii_lowercase().contains("cookie: sid=abc123");
+                let page = |label: &str, vs: &str, extra: &str| {
+                    format!(
+                        "<html><body><form id=\"f\" method=\"post\" action=\"/Search\"><input type=\"hidden\" name=\"__EVENTTARGET\" id=\"__EVENTTARGET\" value=\"\"><input type=\"hidden\" name=\"__EVENTARGUMENT\" id=\"__EVENTARGUMENT\" value=\"\"><input type=\"hidden\" name=\"__VS\" value=\"{vs}\"><h1>{label}</h1><p>row one</p><a id=\"next\" href=\"javascript:__doPostBack('gv','Page$2')\">next</a><a id=\"dl\" href=\"javascript:__doPostBack('dl','')\">download</a>{extra}<input type=\"submit\" name=\"btn\" value=\"Go\" id=\"go\"></form><script>var theForm = document.getElementById('f'); function __doPostBack(t, a) {{ theForm.__EVENTTARGET.value = t; theForm.__EVENTARGUMENT.value = a; theForm.submit(); }}</script></body></html>"
+                    )
+                };
+                let (status, headers, payload): (&str, String, Vec<u8>) = if head.starts_with("GET") {
+                    let mut h = String::from("Content-Type: text/html\r\n");
+                    if !has_cookie {
+                        h.push_str("Set-Cookie: sid=abc123; path=/; HttpOnly\r\n");
+                    }
+                    ("200 OK", h, page("PAGE 1", "VS1", "").into_bytes())
+                } else if !has_cookie {
+                    ("500 Internal Server Error", "Content-Type: text/html\r\n".into(), b"<h1>session expired</h1>".to_vec())
+                } else if !body.contains("__VS=VS1") {
+                    ("500 Internal Server Error", "Content-Type: text/html\r\n".into(), b"<h1>Validation of viewstate MAC failed</h1>".to_vec())
+                } else if body.contains("__EVENTTARGET=dl") {
+                    ("200 OK", "Content-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"REC-1.pdf\"\r\n".into(), b"%PDF-1.4 ATTACH-REC-1".to_vec())
+                } else if body.contains("Page%242") {
+                    ("200 OK", "Content-Type: text/html\r\n".into(), page("PAGE 2", "VS1", "").into_bytes())
+                } else if body.contains("btn=Go") {
+                    ("200 OK", "Content-Type: text/html\r\n".into(), page("GO PRESSED", "VS1", "").into_bytes())
+                } else {
+                    ("400 Bad Request", "Content-Type: text/html\r\n".into(), b"<h1>unknown event</h1>".to_vec())
+                };
+                let mut response = format!("HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n", payload.len()).into_bytes();
+                response.extend_from_slice(&payload);
+                let _ = stream.write_all(&response);
+            }
+        });
+        format!("http://{address}/Search")
+    }
+
+    #[test]
+    fn postback_links_and_submit_buttons_submit_the_form_with_the_session_cookie() {
+        let url = webforms_like_server();
+        let result = run(&json!({
+            "url": url,
+            "steps": [
+                {"action": "content"},
+                {"action": "click", "selector": "#next"},
+                {"action": "content"},
+                {"action": "click", "selector": "#go"},
+                {"action": "content"}
+            ]
+        }))
+        .expect("a postback workflow succeeds");
+        let md = |i: usize| result["captures"][i]["markdown"].as_str().unwrap_or("").to_string();
+        assert!(md(0).contains("PAGE 1"), "{}", md(0));
+        assert!(md(1).contains("PAGE 2"), "the javascript: postback link was followed with the cookie and hidden fields: {}", md(1));
+        assert!(md(2).contains("GO PRESSED"), "a submit button submits its form with its own name and value: {}", md(2));
+        // blocks stay apart in the markdown (they used to run together as "PAGE 2row one")
+        assert!(md(1).contains("PAGE 2") && !md(1).contains("PAGE 2row one"));
+    }
+
+    #[test]
+    fn a_post_that_answers_with_an_attachment_is_captured_as_a_download() {
+        let url = webforms_like_server();
+        let dir = std::env::temp_dir().join(format!("wf-workflow-dl-{}", std::process::id()));
+        let result = run(&json!({
+            "url": url,
+            "download_dir": dir.to_string_lossy(),
+            "steps": [{"action": "click", "selector": "#dl"}]
+        }))
+        .expect("a download workflow succeeds");
+        let d = &result["captures"][0]["download"];
+        assert_eq!(d["name"], "REC-1.pdf");
+        assert_eq!(d["content_type"], "application/pdf");
+        let bytes = std::fs::read(d["path"].as_str().expect("saved path")).expect("saved file");
+        assert!(bytes.starts_with(b"%PDF") && String::from_utf8_lossy(&bytes).contains("ATTACH-REC-1"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_document_nested_far_beyond_any_real_page_does_not_overflow_the_stack() {
+        // 100,000 nested divs: before the depth cap this aborted the process with a stack overflow
+        let html: &'static str = Box::leak(format!("<html><body>{}deep text CANARY{}</body></html>", "<div>".repeat(100_000), "</div>".repeat(100_000)).into_boxed_str());
+        let url = serve(html, 4);
+        let result = run(&json!({"url": url, "steps": [{"action": "content", "format": "text"}]})).expect("deep document");
+        assert!(result["captures"][0]["markdown"].as_str().unwrap_or("").contains("CANARY"));
+    }
+
 }

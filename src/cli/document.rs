@@ -21,47 +21,150 @@ pub(super) fn query_component(value: &str) -> String {
     out
 }
 
+/// The most bytes a single fetched response may have before the fetch is refused (a page, a document, a sitemap). Pages of the size
+/// of a book are 1-5 MiB; 64 MiB keeps every real document and stops an oversized or endless response from taking the process' memory.
+/// An operator can change it with `WEBFOLD_MAX_BODY_MB` (a number of MiB).
+pub(super) fn max_body_bytes() -> usize {
+    std::env::var("WEBFOLD_MAX_BODY_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&mb| mb > 0)
+        .unwrap_or(64)
+        << 20
+}
+
+/// GET `src` with curl (redirects followed, at most 10), returning the body and the final Content-Type. The body is read as it
+/// arrives and the transfer is stopped, with an error that says why, once it passes `max_body_bytes()`; the whole transfer
+/// is bounded by `timeout` seconds (one fetch, one budget).
+fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String>, String)> {
+    use std::process::{Command, Stdio};
+    let cap = max_body_bytes();
+    let mut child = Command::new("curl")
+        .args([
+            "-sL",
+            "--max-redirs",
+            "10",
+            "--max-time",
+            timeout,
+            "--max-filesize",
+            &cap.to_string(),
+            "-A",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
+            "-w",
+            "\n%{url_effective}\n%{content_type}",
+            src,
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!("could not run curl to fetch {src}: {e} — is curl installed and on PATH?"),
+            )
+        })?;
+    let mut stdout = child.stdout.take().expect("piped stdout");
+    let mut body: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 1 << 16];
+    let mut too_big = false;
+    loop {
+        match stdout.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                body.extend_from_slice(&buf[..n]);
+                // the trailer (`\n<content-type>`) is short; anything past cap + 1 KiB is body
+                if body.len() > cap + 1024 {
+                    too_big = true;
+                    let _ = child.kill();
+                    break;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    let out = child.wait_with_output()?;
+    if too_big {
+        return Err(std::io::Error::other(format!(
+            "response from {src} is larger than the {} MiB limit and was not read further (set WEBFOLD_MAX_BODY_MB to change it)",
+            cap >> 20
+        )));
+    }
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let code = out.status.code();
+        let why = match code {
+            Some(63) => format!("response is larger than the {} MiB limit (set WEBFOLD_MAX_BODY_MB to change it)", cap >> 20),
+            Some(47) => "too many redirects (limit 10; a redirect loop or a chain that is too long)".to_string(),
+            Some(28) => format!("timed out after {timeout} s"),
+            _ => stderr.trim().to_string(),
+        };
+        return Err(std::io::Error::other(format!(
+            "curl failed fetching {src} (exit {}): {why} — check the URL is reachable and well-formed (needs a scheme, host, and follow redirect, no typos)",
+            code.map_or_else(|| "signal".to_string(), |c| c.to_string()),
+        )));
+    }
+    // split the trailer off: `\n<final url>\n<content-type>` after the body
+    let mut body = body;
+    let split_ct = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
+    let ctype = String::from_utf8_lossy(&body[split_ct..]).trim().to_string();
+    body.truncate(split_ct);
+    let split_url = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
+    let final_url = String::from_utf8_lossy(&body[split_url..]).trim().to_string();
+    body.truncate(split_url);
+    let final_url = if final_url.is_empty() { src.to_string() } else { final_url };
+    Ok((body, (!ctype.is_empty()).then_some(ctype), final_url))
+}
+
+/// A local file's bytes, refused with a reason when it is larger than the body limit.
+fn read_file_capped(path: &str) -> std::io::Result<Vec<u8>> {
+    let cap = max_body_bytes() as u64;
+    let len = std::fs::metadata(path)?.len();
+    if len > cap {
+        return Err(std::io::Error::other(format!(
+            "file {path:?} is {} MiB, larger than the {} MiB limit (set WEBFOLD_MAX_BODY_MB to change it)",
+            len >> 20,
+            cap >> 20
+        )));
+    }
+    std::fs::read(path)
+}
+
 pub(super) fn read_source_with_timeout(
     src: &str,
     timeout: &str,
 ) -> std::io::Result<(String, String)> {
-    // (html, base-url). A file path → read it; a URL → fetch via the wire (curl, the one cut).
+    // (html, base-url). A file path → read it; a URL → fetch via curl. The bytes are decoded with the page's own encoding (header,
+    // meta, or detected), with mislabelled, mixed and double-encoded text repaired (src/charset.rs), not as lossy UTF-8.
     if src.starts_with("http://") || src.starts_with("https://") {
-        let out = std::process::Command::new("curl")
-            .args([
-                "-sL",
-                "--max-time",
-                timeout,
-                "-A",
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
-                src,
-            ])
-            .output()
-            .map_err(|e| {
-                std::io::Error::new(
-                    e.kind(),
-                    format!(
-                        "could not run curl to fetch {src}: {e} — is curl installed and on PATH?"
-                    ),
-                )
-            })?;
-        // curl's own exit status, not just a successful spawn — a DNS failure, a connection
-        // refusal, or a malformed URL all exit non-zero with empty stdout; without this check
-        // that silently became "0 bytes HTML" with no indication anything went wrong.
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(std::io::Error::other(format!(
-                "curl failed fetching {src} (exit {}): {} — check the URL is reachable and well-formed (needs a scheme, host, and follow redirect, no typos)",
-                out.status.code().map_or_else(|| "signal".to_string(), |c| c.to_string()),
-                stderr.trim()
-            )));
-        }
-        Ok((
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            src.to_string(),
-        ))
+        let (body, ctype, final_url) = curl_get(src, timeout)?;
+        Ok((webfold::charset::decode_reporting(src, ctype.as_deref(), &body), final_url))
     } else {
-        std::fs::read_to_string(src).map(|s| (s, format!("file://{src}"))).map_err(|e| {
+        let bytes = read_file_capped(src).map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!(
+                    "could not read file {src:?}: {e} — check the path exists and is readable, or pass a URL starting with http:// or https:// instead"
+                ),
+            )
+        })?;
+        Ok((webfold::charset::decode_reporting(src, None, &bytes), format!("file://{src}")))
+    }
+}
+
+/// Same fetch as `read_source_with_timeout` but returns the raw bytes and the Content-Type
+/// instead of decoded text. Used by the EPUB walker: an EPUB is a ZIP container of binary XHTML,
+/// and decoding it as text would corrupt the ZIP so the reader could not reopen it.
+pub(super) fn read_source_bytes_typed(
+    src: &str,
+    timeout: &str,
+) -> std::io::Result<(Vec<u8>, String, Option<String>)> {
+    if src.starts_with("http://") || src.starts_with("https://") {
+        let (body, ctype, final_url) = curl_get(src, timeout)?;
+        Ok((body, final_url, ctype))
+    } else {
+        let path = src.strip_prefix("file://").unwrap_or(src);
+        read_file_capped(path).map(|b| (b, format!("file://{src}"), None)).map_err(|e| {
             std::io::Error::new(
                 e.kind(),
                 format!(
@@ -72,59 +175,11 @@ pub(super) fn read_source_with_timeout(
     }
 }
 
-/// Same fetch as `read_source_with_timeout` but returns the raw bytes
-/// instead of a lossy UTF-8 string. Used by the EPUB walker: an EPUB
-/// is a ZIP container of binary XHTML, and `String::from_utf8_lossy`
-/// would inject U+FFFD replacement characters anywhere a byte
-/// sequence is not valid UTF-8 (most of the archive), corrupting the
-/// ZIP so the reader cannot reopen it. The HTML render path is
-/// unchanged — it still gets the lossy string it always has, which is
-/// the right shape for HTML.
 pub(super) fn read_source_bytes_with_timeout(
     src: &str,
     timeout: &str,
 ) -> std::io::Result<(Vec<u8>, String)> {
-    if src.starts_with("http://") || src.starts_with("https://") {
-        let out = std::process::Command::new("curl")
-            .args([
-                "-sL",
-                "--max-time",
-                timeout,
-                "-A",
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
-                src,
-            ])
-            .output()
-            .map_err(|e| {
-                std::io::Error::new(
-                    e.kind(),
-                    format!(
-                        "could not run curl to fetch {src}: {e} — is curl installed and on PATH?"
-                    ),
-                )
-            })?;
-        if !out.status.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            return Err(std::io::Error::other(format!(
-                "curl failed fetching {src} (exit {}): {}",
-                out.status
-                    .code()
-                    .map_or_else(|| "signal".to_string(), |c| c.to_string()),
-                stderr.trim()
-            )));
-        }
-        Ok((out.stdout, src.to_string()))
-    } else {
-        let path = src.strip_prefix("file://").unwrap_or(src);
-        std::fs::read(path).map(|b| (b, format!("file://{src}"))).map_err(|e| {
-            std::io::Error::new(
-                e.kind(),
-                format!(
-                    "could not read file {src:?}: {e} — check the path exists and is readable, or pass a URL starting with http:// or https:// instead"
-                ),
-            )
-        })
-    }
+    read_source_bytes_typed(src, timeout).map(|(b, base, _)| (b, base))
 }
 
 pub(super) fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, String), String> {
@@ -139,8 +194,8 @@ pub(super) fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, 
             .map(|s| (s, format!("file://{src}")));
     }
     if is_ext(src, &["md", "markdown", "txt"]) {
-        return std::fs::read_to_string(src)
-            .map(|s| (s, format!("file://{src}")))
+        return read_file_capped(src)
+            .map(|b| (webfold::charset::decode_reporting(src, Some("text/plain"), &b), format!("file://{src}")))
             .map_err(|e| format!("read error: {e}"));
     }
     if is_ext(src, &["pdf"]) {
@@ -396,6 +451,8 @@ pub(super) fn pdf_to_markdown_opts(path: &str, ocr: bool) -> std::io::Result<Str
         let mut bytes = Vec::new();
         file.take(superdocuments::pdf::MAX_PDF_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
+        webfold::pdf_guard::check_inflation(&bytes)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         let expanded = match crate::pdf_objstm::expand_object_streams(&bytes) {
             Ok(expanded) => expanded,
             // Not repairable: with OCR off the original bytes get one native attempt below.

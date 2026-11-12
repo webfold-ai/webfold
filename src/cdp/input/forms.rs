@@ -402,6 +402,82 @@ pub(in crate::cdp) async fn send_form(
     }
 }
 
+/// A form submission as an HTTP request, planned from the document alone (no CDP session): what `webfold workflow` sends when a
+/// click or a script submits a form (a submit button, `form.submit()`, ASP.NET's `__doPostBack`).
+pub(crate) struct Submission {
+    /// `get` or `post`.
+    pub method: String,
+    /// The absolute target; for GET the query string is already part of it.
+    pub url: String,
+    /// The `application/x-www-form-urlencoded` body of a POST (empty for GET).
+    pub body: String,
+}
+
+/// Plan the submission of `form` (element index) with `submitter` (a named submit control, if any), resolved against `base`.
+/// `multipart/form-data` is not supported here and is refused with a reason.
+pub(crate) fn plan_submission(doc: &Document, form: usize, submitter: Option<usize>, base: &str) -> Result<Submission, String> {
+    let action = submitter
+        .and_then(|s| attr_of(doc, s, "formaction"))
+        .or_else(|| attr_of(doc, form, "action"))
+        .unwrap_or_default();
+    let method = submitter
+        .and_then(|s| attr_of(doc, s, "formmethod"))
+        .or_else(|| attr_of(doc, form, "method"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data")) && method == "post" {
+        return Err("multipart/form-data form submission is not supported by workflow".to_string());
+    }
+    let target = resolve_url(base, &action);
+    let body = encode_pairs(&form_pairs(doc, form, submitter), form_encoding(doc));
+    if method == "post" {
+        Ok(Submission { method: "post".into(), url: target.split('#').next().unwrap_or("").to_string(), body })
+    } else {
+        let no_frag = target.split('#').next().unwrap_or("");
+        let no_query = no_frag.split('?').next().unwrap_or("");
+        let url = if body.is_empty() { no_query.to_string() } else { format!("{no_query}?{body}") };
+        Ok(Submission { method: "get".into(), url, body: String::new() })
+    }
+}
+
+/// What activating (clicking) element `idx` does when no script has already asked for a navigation: follow a link, run a
+/// `javascript:` link's code, or submit the form of a submit control.
+pub(crate) enum ClickDefault {
+    Navigate(String),
+    RunScript(String),
+    Submit(usize, usize),
+    Nothing,
+}
+
+pub(crate) fn click_default(doc: &Document, idx: usize, base: &str) -> ClickDefault {
+    let mut node = Some(idx);
+    // a click lands on the control or on something inside a link/button: look at the element and its ancestors
+    while let Some(i) = node {
+        match tag_of(doc, i).as_str() {
+            "a" => {
+                let href = attr_of(doc, i, "href").unwrap_or_default();
+                let t = href.trim();
+                if let Some(code) = t.strip_prefix("javascript:") {
+                    return ClickDefault::RunScript(code.to_string());
+                }
+                if t.is_empty() || t.starts_with('#') {
+                    return ClickDefault::Nothing;
+                }
+                return ClickDefault::Navigate(resolve_url(base, t));
+            }
+            _ if is_submit_control(doc, i) => {
+                return match owner_form(doc, i) {
+                    Some(f) => ClickDefault::Submit(f, i),
+                    None => ClickDefault::Nothing,
+                };
+            }
+            _ => {}
+        }
+        node = doc.elements.get(i).and_then(|e| e.node.parent);
+    }
+    ClickDefault::Nothing
+}
+
 /// Is `idx` a submit control (button default type is submit)?
 pub(in crate::cdp) fn is_submit_control(doc: &Document, idx: usize) -> bool {
     match tag_of(doc, idx).as_str() {
