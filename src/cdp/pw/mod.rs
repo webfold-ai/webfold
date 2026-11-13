@@ -18,6 +18,7 @@ pub mod budget;
 mod stack;
 mod vars;
 mod scope;
+mod cycles;
 mod astutil;
 mod strfast;
 mod hindex;

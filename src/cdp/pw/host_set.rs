@@ -3,7 +3,6 @@
 use super::eval::*;
 use super::host::dataset_attr;
 use super::value::*;
-use std::rc::Rc;
 
 impl Interp<'_> {
     // ───────────────────────────── property writes ─────────────────────────────

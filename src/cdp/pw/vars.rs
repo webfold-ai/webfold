@@ -133,6 +133,11 @@ impl Vars {
             .collect()
     }
 
+    /// The values bound here, by reference (cloning one would change its reference count).
+    pub(in super::super) fn values(&self) -> impl Iterator<Item = &V> {
+        self.slots.iter().map(|(_, v)| v)
+    }
+
     pub(in super::super) fn into_values(self) -> Vec<V> {
         self.slots.into_iter().map(|(_, v)| v).collect()
     }

@@ -187,6 +187,32 @@ impl Scope {
         self.parent.as_ref().and_then(|p| p.lookup(name))
     }
 
+    /// Visit the values bound directly in this scope, by reference. `false` (nothing visited) if the bindings are in use.
+    pub(super) fn visit_values(&self, f: &mut dyn FnMut(&V)) -> bool {
+        match self.vars.try_borrow() {
+            Ok(vars) => {
+                vars.values().for_each(f);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The scope this one is nested in, as a reference (cloning it would change its reference count).
+    pub(super) fn parent_ref(&self) -> Option<&ScopeRef> {
+        self.parent.as_ref()
+    }
+
+    /// Drop every binding of this scope (see `cycles.rs`). The bindings are released after the borrow ends: dropping a
+    /// closure may drop scopes, which may drop more.
+    pub(super) fn clear(&self) {
+        let old = match self.vars.try_borrow_mut() {
+            Ok(mut vars) => std::mem::take(&mut *vars),
+            Err(_) => return,
+        };
+        drop(old);
+    }
+
     pub(super) fn parent_scope(&self) -> Option<ScopeRef> {
         self.parent.clone()
     }

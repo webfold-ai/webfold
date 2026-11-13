@@ -79,6 +79,10 @@ async fn probe() {
         } else {
             r["result"]["value"].to_string()
         };
-        eprintln!("PROBE {:>8.1}ms  {expr}\n      => {got}", t.elapsed().as_secs_f64() * 1000.0);
+        let rss = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| s.lines().find(|l| l.starts_with("VmRSS:")).map(str::to_string))
+            .unwrap_or_default();
+        eprintln!("PROBE {:>8.1}ms  {expr}\n      => {got}   [{rss}]", t.elapsed().as_secs_f64() * 1000.0);
     }
 }

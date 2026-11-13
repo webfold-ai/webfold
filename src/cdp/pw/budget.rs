@@ -10,6 +10,12 @@
 //! The regular-expression engine (`jsre.rs`) does not run steps of the interpreter, so it reads the same deadline from a
 //! thread-local slot. It keeps its own generous step cap too, against a pattern that backtracks catastrophically.
 //!
+//! Memory is bounded the same way: every [`CHECK_EVERY`] times 8 steps the resident set of the process is compared with
+//! what it was when the entry began, and a run that grew it by more than the allowance (3 GiB, `WEBFOLD_JS_MEMORY_MB`) is
+//! aborted with [`MEMORY_ABORT_MESSAGE`]. That is the backstop under the length caps and under the reference cycles
+//! `cycles.rs` does not reclaim (an object that points to itself): without it a runaway loop that allocates would be
+//! bounded by the clock only, which is gigabytes.
+//!
 //! Configuration: [`ENV_VAR`] (`WEBFOLD_JS_BUDGET_MS`, read when an engine is created) and
 //! `Engine::set_js_budget_ms`. `0` means no limit.
 
@@ -24,6 +30,34 @@ pub const ENV_VAR: &str = "WEBFOLD_JS_BUDGET_MS";
 pub(super) const CHECK_EVERY: u64 = 4096;
 /// The message of the abort (and of the error the CDP client sees).
 pub const ABORT_MESSAGE: &str = "Script execution budget exceeded";
+
+/// The message of the abort when a run grew the process past its memory allowance.
+pub const MEMORY_ABORT_MESSAGE: &str = "Script execution memory limit exceeded";
+/// How much the resident set of the process may grow during one entry, in MiB, by default.
+pub const DEFAULT_MEMORY_MB: u64 = 3072;
+/// The environment variable that overrides [`DEFAULT_MEMORY_MB`] (`0`: no limit).
+pub const MEMORY_ENV_VAR: &str = "WEBFOLD_JS_MEMORY_MB";
+
+/// The memory allowance of one entry, in bytes (`0`: none): [`MEMORY_ENV_VAR`], else the default.
+pub(super) fn initial_memory_limit() -> u64 {
+    let mb = std::env::var(MEMORY_ENV_VAR).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(DEFAULT_MEMORY_MB);
+    mb.saturating_mul(1 << 20)
+}
+
+/// The resident set of this process in bytes, where the platform tells (Linux: `/proc/self/statm`); `None` elsewhere,
+/// where the memory allowance is not enforced.
+pub(super) fn resident_bytes() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let s = std::fs::read_to_string("/proc/self/statm").ok()?;
+        let pages: u64 = s.split_whitespace().nth(1)?.parse().ok()?;
+        Some(pages * 4096)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
 
 /// The budget a new engine starts with: [`ENV_VAR`] when it holds a number of milliseconds, else the default.
 pub fn initial_budget_ms() -> u64 {

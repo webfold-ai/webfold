@@ -94,6 +94,13 @@ pub(super) struct Interp<'a> {
     budget_ms: u64,
     /// The budget ran out: every further step fails at once.
     aborted: bool,
+    /// What the abort says: the time budget, or the memory allowance.
+    abort_msg: &'static str,
+    /// How much the resident set may grow in one entry (`0`: no limit), the size it had when the entry began, and a
+    /// count of clock looks (memory is looked at every eighth).
+    memory_limit: u64,
+    memory_base: u64,
+    mem_looks: u8,
     /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
     stack_floor: usize,
     /// Levels of native recursion on page data in progress (see `MAX_NEST`).
@@ -125,6 +132,7 @@ impl<'a> Interp<'a> {
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
         super::stack::ensure_guard();
         let budget_ms = engine.js_budget_ms();
+        let memory_limit = super::budget::initial_memory_limit();
         let deadline = super::budget::deadline_after(budget_ms);
         let outer_deadline = super::budget::thread_deadline();
         super::budget::set_thread_deadline(deadline);
@@ -153,6 +161,10 @@ impl<'a> Interp<'a> {
             outer_deadline,
             budget_ms,
             aborted: false,
+            abort_msg: super::budget::ABORT_MESSAGE,
+            memory_limit,
+            memory_base: if memory_limit == 0 { 0 } else { super::budget::resident_bytes().unwrap_or(0) },
+            mem_looks: 0,
             stack_floor: super::stack::floor(),
             nest: 0,
             deferred: None,
@@ -180,6 +192,10 @@ impl<'a> Interp<'a> {
         self.deadline = super::budget::deadline_after(self.budget_ms);
         super::budget::set_thread_deadline(self.deadline);
         self.aborted = false;
+        self.abort_msg = super::budget::ABORT_MESSAGE;
+        if self.memory_limit != 0 {
+            self.memory_base = super::budget::resident_bytes().unwrap_or(0);
+        }
         self.next_check = self.steps + super::budget::CHECK_EVERY;
     }
 
@@ -192,7 +208,7 @@ impl<'a> Interp<'a> {
     pub(super) fn stopped_outcome(&mut self, outcome: R) -> R {
         if outcome.is_ok() {
             if self.aborted {
-                return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
+                return Err(Ctl::Abort(self.abort_msg));
             }
             if let Some(e) = self.deferred.take() {
                 return Err(Ctl::Throw(e));
@@ -263,12 +279,20 @@ impl<'a> Interp<'a> {
     fn slow_tick(&mut self) -> R<()> {
         if !self.aborted {
             self.next_check = self.steps + super::budget::CHECK_EVERY;
-            match self.deadline {
-                Some(d) if std::time::Instant::now() >= d => self.trip_budget(),
-                _ => return Ok(()),
+            if matches!(self.deadline, Some(d) if std::time::Instant::now() >= d) {
+                self.trip_budget();
+            } else if self.memory_limit != 0 {
+                self.mem_looks = self.mem_looks.wrapping_add(1);
+                if self.mem_looks % 8 == 0 && super::budget::resident_bytes().is_some_and(|r| r > self.memory_base + self.memory_limit) {
+                    self.abort_msg = super::budget::MEMORY_ABORT_MESSAGE;
+                    self.trip_budget();
+                }
+            }
+            if !self.aborted {
+                return Ok(());
             }
         }
-        Err(Ctl::Abort(super::budget::ABORT_MESSAGE))
+        Err(Ctl::Abort(self.abort_msg))
     }
 
     // ─────────────────────────────── bindings ───────────────────────────────
@@ -475,6 +499,14 @@ impl<'a> Interp<'a> {
         Ok(())
     }
 
+    /// A block with a scope of its own, made here and given up on leaving (see `cycles.rs`).
+    fn exec_scoped(&mut self, stmts: &[Stmt], parent: &ScopeRef) -> R<()> {
+        let inner = Scope::new(Some(parent.clone()));
+        let r = self.exec_block(stmts, &inner);
+        super::cycles::release(&inner);
+        r
+    }
+
     pub(super) fn exec_block(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R<()> {
         self.hoist(stmts, scope);
         for s in stmts {
@@ -522,7 +554,7 @@ impl<'a> Interp<'a> {
                     Ok(())
                 }
             }
-            Stmt::Block(b) if block_declares(b) => self.exec_block(b, &Scope::new(Some(scope.clone()))),
+            Stmt::Block(b) if block_declares(b) => self.exec_scoped(b, scope),
             // a block with no `let`, `const`, `class` or function declaration has nothing to put in a scope of its own
             Stmt::Block(b) => {
                 for s in b {
@@ -569,6 +601,7 @@ impl<'a> Interp<'a> {
                         self.eval(u, &inner)?;
                     }
                 }
+                super::cycles::release(&inner);
                 Ok(())
             }
             Stmt::ForOf {
@@ -599,6 +632,7 @@ impl<'a> Interp<'a> {
                         Step::Fail(e) => return Err(e),
                     }
                 }
+                super::cycles::release(&inner);
                 Ok(())
             }
             Stmt::While(c, body) => {
@@ -645,16 +679,17 @@ impl<'a> Interp<'a> {
                 handler,
                 finalizer,
             } => {
-                let mut result = self.exec_block(block, &Scope::new(Some(scope.clone())));
+                let mut result = self.exec_scoped(block, scope);
                 if let (Err(Ctl::Throw(exc)), Some(h)) = (&result, handler) {
                     let inner = Scope::new(Some(scope.clone()));
                     if let Some(p) = param {
                         self.bind_pat(p, exc.clone(), &inner, true)?;
                     }
                     result = self.exec_block(h, &inner);
+                    super::cycles::release(&inner);
                 }
                 if let Some(f) = finalizer {
-                    self.exec_block(f, &Scope::new(Some(scope.clone())))?;
+                    self.exec_scoped(f, scope)?;
                 }
                 result
             }
@@ -830,12 +865,27 @@ impl<'a> Interp<'a> {
         def: &Rc<FuncDef>,
         cscope: &ScopeRef,
         captured_this: V,
-        (callee, this): (&V, V),
+        callee: (&V, V),
         args: Vec<V>,
     ) -> R {
         let scope = Scope::new(Some(cscope.clone()));
         scope.is_fn.set(true);
         self.scope_stack.push(scope.clone());
+        let r = self.call_closure_run(def, &scope, captured_this, callee, args);
+        // the call is over: a scope that only its own closures still reach is garbage (see `cycles.rs`)
+        self.scope_stack.pop();
+        super::cycles::release(&scope);
+        r
+    }
+
+    fn call_closure_run(
+        &mut self,
+        def: &Rc<FuncDef>,
+        scope: &ScopeRef,
+        captured_this: V,
+        (callee, this): (&V, V),
+        args: Vec<V>,
+    ) -> R {
         let this = if def.arrow || def.strict { this } else { self.sloppy_this(this)? };
         super::vars::THIS.with(|t| scope.declare_rc(t, if def.arrow { captured_this } else { this }));
         if !def.arrow {
@@ -1433,7 +1483,7 @@ impl<'a> Interp<'a> {
         let builtin = self.builtin_method(this, name, &args)?;
         // a regex that ran out of time inside the builtin stops the run here, not at the next step
         if self.aborted {
-            return Err(Ctl::Abort(super::budget::ABORT_MESSAGE));
+            return Err(Ctl::Abort(self.abort_msg));
         }
         if let Some(e) = self.deferred.take() {
             return Err(Ctl::Throw(e));
