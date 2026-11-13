@@ -55,33 +55,8 @@ fn tokens(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        let mut entries: Vec<_> = entries.flatten().collect();
-        entries.sort_by_key(|e| e.file_name());
-        for entry in entries {
-            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
-                continue;
-            };
-            let ft = meta.file_type();
-            if ft.is_symlink() {
-                continue;
-            }
-            if ft.is_dir() {
-                let name = entry.file_name();
-                if !SKIP_DIRS.iter().any(|s| name == *s) {
-                    stack.push(entry.path());
-                }
-            } else if ft.is_file() && meta.len() <= MAX_FILE_BYTES {
-                if out.len() >= MAX_FILES {
-                    return;
-                }
-                out.push(entry.path());
-            }
-        }
+    if let Ok(found) = crate::folder_ix::walk(root) {
+        out.extend(found.into_iter().map(|w| w.path));
     }
 }
 
@@ -194,13 +169,7 @@ fn read_entry(
     })
 }
 
-/// What a refresh did: files reused as they were, files (re)read, and files that disappeared.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct RefreshStats {
-    pub reused: usize,
-    pub read: usize,
-    pub removed: usize,
-}
+pub use crate::folder_ix::RefreshStats;
 
 /// A searchable index of one folder: per-file passages plus an inverted index assembled from them.
 #[derive(Debug, Clone, PartialEq)]
@@ -389,14 +358,14 @@ impl Index {
     }
 }
 
-/// Build an index of `root`, search it, and return the best `n` passages. For repeated queries use
-/// [`Index::build`] once, or [`search_folder_cached`].
+/// Build an index of `root` in memory, search it, and return the best `n` passages. For repeated queries use
+/// [`search_folder_cached`] or [`crate::folder_ix::Engine`].
 pub fn search_folder(root: &Path, query: &str, n: usize) -> Result<Vec<Hit>, String> {
     // Reject an unusable query before walking anything.
     if tokens(query).next().is_none() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
-    Index::build(root)?.query(query, n)
+    crate::folder_ix::Engine::open(root, false)?.query(query, n)
 }
 
 /// The exact arm: every line of every file in `root` that matches the tregex `pattern`, as one-line hits in file
@@ -426,33 +395,35 @@ pub fn grep_folder(root: &Path, pattern: &str, n: usize) -> Result<Vec<Hit>, Str
     Ok(hits)
 }
 
+/// Where `root`'s saved index lives: `$WEBFOLD_CACHE_DIR`, `$XDG_CACHE_HOME/webfold` or `~/.cache/webfold`, never inside the
+/// searched folder. The name is a hash of the canonical path.
+fn cache_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("WEBFOLD_CACHE_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    if let Some(d) = std::env::var_os("XDG_CACHE_HOME") {
+        return Some(PathBuf::from(d).join("webfold"));
+    }
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache").join("webfold"))
+}
+
+pub(crate) fn cache_file(root: &Path) -> Option<PathBuf> {
+    let canon = fs::canonicalize(root).ok()?;
+    // FNV-1a of the canonical path: a stable file name, not a security boundary.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in canon.as_os_str().as_encoded_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    Some(cache_dir()?.join("folder").join(format!("{h:016x}.json")))
+}
+
 #[cfg(feature = "native")]
 mod persist {
     use super::*;
     use serde_json::{json, Value};
 
     const VERSION: u64 = 3;
-
-    fn cache_dir() -> Option<PathBuf> {
-        if let Some(d) = std::env::var_os("WEBFOLD_CACHE_DIR") {
-            return Some(PathBuf::from(d));
-        }
-        if let Some(d) = std::env::var_os("XDG_CACHE_HOME") {
-            return Some(PathBuf::from(d).join("webfold"));
-        }
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache").join("webfold"))
-    }
-
-    fn cache_file(root: &Path) -> Option<PathBuf> {
-        let canon = fs::canonicalize(root).ok()?;
-        // FNV-1a of the canonical path: a stable file name, not a security boundary.
-        let mut h: u64 = 0xcbf29ce484222325;
-        for b in canon.as_os_str().as_encoded_bytes() {
-            h ^= u64::from(*b);
-            h = h.wrapping_mul(0x100000001b3);
-        }
-        Some(cache_dir()?.join("folder").join(format!("{h:016x}.json")))
-    }
 
     fn to_json(ix: &Index, root: &Path) -> Value {
         let files: Vec<Value> = ix
@@ -564,9 +535,8 @@ pub fn search_folder_hybrid_cached(
 }
 
 /// Like [`search_folder`], but keeps a saved index (under `$WEBFOLD_CACHE_DIR`, `$XDG_CACHE_HOME/webfold` or
-/// `~/.cache/webfold`) and re-reads only the files that changed since it was saved. Returns the hits and what the
-/// refresh did.
-#[cfg(feature = "native")]
+/// `~/.cache/webfold`), memory-maps it, and re-reads only the files that changed since it was saved. Returns the hits and
+/// what the refresh did.
 pub fn search_folder_cached(
     root: &Path,
     query: &str,
@@ -575,8 +545,8 @@ pub fn search_folder_cached(
     if tokens(query).next().is_none() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
-    let (ix, stats) = persist::load_or_build(root, None)?;
-    Ok((ix.query(query, n)?, stats))
+    let engine = crate::folder_ix::Engine::open(root, true)?;
+    Ok((engine.query(query, n)?, engine.stats()))
 }
 
 #[cfg(test)]
