@@ -323,7 +323,9 @@ impl Run {
         self.reestablish()?;
         let second = self.exec_entry(entry, label);
         if self.st.expired_seen {
-            return Err("the session expired again straight after it was re-established".to_string());
+            return Err(
+                "the session expired again straight after it was re-established".to_string(),
+            );
         }
         second
     }
@@ -476,7 +478,10 @@ impl Run {
             "goto_page" => {
                 let n = action_value
                     .get("n")
-                    .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+                    .and_then(|v| {
+                        v.as_u64()
+                            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+                    })
                     .ok_or_else(|| "goto_page action requires n".to_string())?;
                 self.goto_page(n)?;
                 self.current_page = Some(n);

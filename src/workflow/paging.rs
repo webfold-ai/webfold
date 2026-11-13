@@ -148,7 +148,9 @@ impl Run {
     fn recover_session(&mut self) -> Result<(), String> {
         let (steps, max) = match &self.session {
             Some(s) => (s.recover.clone(), s.max_recoveries),
-            None => return Err("the session expired and the spec has no session.recover".to_string()),
+            None => {
+                return Err("the session expired and the spec has no session.recover".to_string())
+            }
         };
         if self.recoveries >= max {
             return Err(format!("the session expired {max} times; giving up"));
@@ -167,7 +169,9 @@ impl Run {
         }
         self.group_depth -= 1;
         if result.is_ok() && self.st.expired_seen {
-            result = Err("the session was reported expired straight after recover steps ran".to_string());
+            result = Err(
+                "the session was reported expired straight after recover steps ran".to_string(),
+            );
         }
         self.st.expired_seen = false;
         result
@@ -289,7 +293,10 @@ impl Run {
             .ok_or_else(|| "paginate requires steps".to_string())?
             .clone();
         let start = spec.get("start").and_then(JsonValue::as_u64).unwrap_or(1);
-        let max = spec.get("max").and_then(JsonValue::as_u64).unwrap_or(10_000);
+        let max = spec
+            .get("max")
+            .and_then(JsonValue::as_u64)
+            .unwrap_or(10_000);
         let mut n = start;
         loop {
             self.goto_page(n)?;
@@ -338,4 +345,3 @@ impl Run {
         Ok(())
     }
 }
-

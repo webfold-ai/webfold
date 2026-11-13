@@ -93,7 +93,9 @@ impl Run {
             let Some(e) = doc.elements.get(idx) else {
                 return false;
             };
-            let radio = e.attr("type").is_some_and(|t| t.eq_ignore_ascii_case("radio"));
+            let radio = e
+                .attr("type")
+                .is_some_and(|t| t.eq_ignore_ascii_case("radio"));
             let name = e.attr("name").map(str::to_string);
             let form = crate::cdp::form_of(doc, idx);
             if radio && on {
@@ -140,15 +142,18 @@ impl Run {
                 let multiple = doc.elements[idx].attr("multiple").is_some();
                 let mut chosen = Vec::new();
                 for w in &wanted {
-                    let (key, by) = if let Some(v) = w.get("value").and_then(text_of).or_else(|| text_of(w)) {
-                        (v, "value")
-                    } else if let Some(v) = w.get("label").and_then(text_of) {
-                        (v, "label")
-                    } else if let Some(v) = w.get("index").and_then(|i| i.as_u64()) {
-                        (v.to_string(), "index")
-                    } else {
-                        return Err("select action requires value, label, index or values".to_string());
-                    };
+                    let (key, by) =
+                        if let Some(v) = w.get("value").and_then(text_of).or_else(|| text_of(w)) {
+                            (v, "value")
+                        } else if let Some(v) = w.get("label").and_then(text_of) {
+                            (v, "label")
+                        } else if let Some(v) = w.get("index").and_then(|i| i.as_u64()) {
+                            (v.to_string(), "index")
+                        } else {
+                            return Err(
+                                "select action requires value, label, index or values".to_string()
+                            );
+                        };
                     let found = options.iter().copied().enumerate().find(|&(n, o)| {
                         let own = doc.elements[o].attr("value").map(str::to_string);
                         let label = doc.inner_text(o).trim().to_string();
@@ -160,7 +165,9 @@ impl Run {
                     });
                     match found {
                         Some((_, o)) => chosen.push(o),
-                        None => return Err(format!("select option not found: {key} in {selector}")),
+                        None => {
+                            return Err(format!("select option not found: {key} in {selector}"))
+                        }
                     }
                 }
                 if !multiple && chosen.len() > 1 {

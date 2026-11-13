@@ -51,7 +51,13 @@ fn render(s: &Sess, banner: &str) -> String {
         .take(PAGE)
         .map(|i| format!("<li>ITEM-{i:03}</li>"))
         .collect();
-    let sel = |v: &str| if s.grp == v { " selected=\"selected\"" } else { "" };
+    let sel = |v: &str| {
+        if s.grp == v {
+            " selected=\"selected\""
+        } else {
+            ""
+        }
+    };
     format!(
         "<html><body><form method=\"post\" action=\"./Register.aspx\" id=\"aspnetForm\">\
          <input type=\"hidden\" name=\"__EVENTTARGET\" id=\"__EVENTTARGET\" value=\"\">\
@@ -114,14 +120,25 @@ fn portal(expire_after: usize) -> (String, std::sync::Arc<std::sync::Mutex<Vec<S
             let sid = head.lines().find_map(|l| {
                 l.to_ascii_lowercase()
                     .starts_with("cookie:")
-                    .then(|| l.split("sid=").nth(1).map(|v| v.split(';').next().unwrap_or("").trim().to_string()))
+                    .then(|| {
+                        l.split("sid=")
+                            .nth(1)
+                            .map(|v| v.split(';').next().unwrap_or("").trim().to_string())
+                    })
                     .flatten()
             });
             let mut set_cookie = String::new();
             let mut fresh = |sessions: &mut HashMap<String, Sess>, next: &mut usize| {
                 *next += 1;
                 let id = format!("s{next}");
-                sessions.insert(id.clone(), Sess { count: 0, grp: String::new(), page: 0 });
+                sessions.insert(
+                    id.clone(),
+                    Sess {
+                        count: 0,
+                        grp: String::new(),
+                        page: 0,
+                    },
+                );
                 id
             };
             let mut expired = false;
@@ -149,12 +166,19 @@ fn portal(expire_after: usize) -> (String, std::sync::Arc<std::sync::Mutex<Vec<S
                     id
                 }
             };
-            served.lock().expect("log").push(format!("{line} expired={expired}"));
+            served
+                .lock()
+                .expect("log")
+                .push(format!("{line} expired={expired}"));
             let (status, location, page) = if expired && post {
                 ("302 Found", Some("/?expired=1".to_string()), String::new())
             } else if expired {
                 let s = &sessions[&id];
-                ("200 OK", None, render(s, "Your session has timed out; your search was reset."))
+                (
+                    "200 OK",
+                    None,
+                    render(s, "Your session has timed out; your search was reset."),
+                )
             } else if post {
                 let s = sessions.get_mut(&id).expect("session");
                 let field = |k: &str| {
@@ -169,35 +193,56 @@ fn portal(expire_after: usize) -> (String, std::sync::Arc<std::sync::Mutex<Vec<S
                 let shown_ok = |n: usize| {
                     let ws = (s.page / WINDOW) * WINDOW;
                     (n >= 1 && n <= pages && n != s.page + 1)
-                        && ((ws..(ws + WINDOW).min(pages)).contains(&(n - 1)) || n == ws || n == ws + WINDOW + 1)
+                        && ((ws..(ws + WINDOW).min(pages)).contains(&(n - 1))
+                            || n == ws
+                            || n == ws + WINDOW + 1)
                 };
                 if target == "grp" {
                     s.grp = field("grp");
                     s.page = 0;
                     ("200 OK", None, String::new())
                 } else if target == "gv" {
-                    match arg.strip_prefix("Page$").and_then(|n| n.parse::<usize>().ok()) {
+                    match arg
+                        .strip_prefix("Page$")
+                        .and_then(|n| n.parse::<usize>().ok())
+                    {
                         Some(n) if shown_ok(n) => {
                             s.page = n - 1;
                             ("200 OK", None, String::new())
                         }
-                        _ => ("500 Internal Server Error", None, "<h1>Invalid postback or callback argument</h1>".to_string()),
+                        _ => (
+                            "500 Internal Server Error",
+                            None,
+                            "<h1>Invalid postback or callback argument</h1>".to_string(),
+                        ),
                     }
                 } else if body.contains("go=Search") {
                     s.page = 0;
                     ("200 OK", None, String::new())
                 } else {
-                    ("500 Internal Server Error", None, "<h1>Unknown event</h1>".to_string())
+                    (
+                        "500 Internal Server Error",
+                        None,
+                        "<h1>Unknown event</h1>".to_string(),
+                    )
                 }
             } else {
                 ("200 OK", None, String::new())
             };
-            let page = if page.is_empty() && status == "200 OK" { render(&sessions[&id], "") } else { page };
-            let mut response = format!("HTTP/1.1 {status}\r\n{set_cookie}Content-Type: text/html\r\n");
+            let page = if page.is_empty() && status == "200 OK" {
+                render(&sessions[&id], "")
+            } else {
+                page
+            };
+            let mut response =
+                format!("HTTP/1.1 {status}\r\n{set_cookie}Content-Type: text/html\r\n");
             if let Some(l) = location {
                 response += &format!("Location: {l}\r\n");
             }
-            response += &format!("Content-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
+            response += &format!(
+                "Content-Length: {}\r\nConnection: close\r\n\r\n{page}",
+                page.len()
+            );
             let _ = stream.write_all(response.as_bytes());
         }
     });
@@ -259,8 +304,17 @@ fn an_expired_session_is_re_established_and_the_walk_resumes_without_gaps_or_rep
     let ids = item_ids(&texts(&result));
     let want: Vec<usize> = (1..=40).filter(|i| i % 2 == 0).collect();
     assert_eq!(ids, want, "{result}");
-    assert!(result["recoveries"].as_u64().unwrap_or(0) >= 2, "the session expired more than once: {result}");
-    assert!(log.lock().expect("log").iter().any(|l| l.ends_with("expired=true")), "the portal really expired a session");
+    assert!(
+        result["recoveries"].as_u64().unwrap_or(0) >= 2,
+        "the session expired more than once: {result}"
+    );
+    assert!(
+        log.lock()
+            .expect("log")
+            .iter()
+            .any(|l| l.ends_with("expired=true")),
+        "the portal really expired a session"
+    );
 }
 
 #[test]
@@ -268,7 +322,10 @@ fn without_session_rules_an_expired_session_is_not_noticed_by_the_walk() {
     // the contrast: the same portal, no `session` in the spec: the walk does not know and reads what the expired page shows
     let (base, _) = portal(4);
     let result = run(&spec(&base, false));
-    let ids = result.as_ref().map(|r| item_ids(&texts(r))).unwrap_or_default();
+    let ids = result
+        .as_ref()
+        .map(|r| item_ids(&texts(r)))
+        .unwrap_or_default();
     let want: Vec<usize> = (1..=40).filter(|i| i % 2 == 0).collect();
     assert_ne!(ids, want);
 }
@@ -283,7 +340,10 @@ fn a_run_that_fails_returns_what_it_captured_with_the_error() {
     ]}))
     .expect("partial result, not an Err");
     assert_eq!(result["status"], "error");
-    assert!(result["error"].as_str().unwrap_or("").contains("selector not found"));
+    assert!(result["error"]
+        .as_str()
+        .unwrap_or("")
+        .contains("selector not found"));
     assert_eq!(result["captures"].as_array().map(Vec::len), Some(1));
     assert!(texts(&result).contains("ITEM-001"));
 }
@@ -308,7 +368,10 @@ fn a_dropdown_value_a_field_and_the_chosen_button_reach_the_form_submission() {
     ]}))
     .expect("form workflow");
     let text = texts(&result);
-    assert!(text.contains("q=hello+world") || text.contains("q=hello%20world"), "{text}");
+    assert!(
+        text.contains("q=hello+world") || text.contains("q=hello%20world"),
+        "{text}"
+    );
     assert!(text.contains("s=o2"), "{text}");
     assert!(text.contains("c=on"), "{text}");
     assert!(text.contains("b2=Two"), "the chosen button is sent: {text}");
@@ -337,8 +400,20 @@ fn for_each_runs_its_steps_once_per_match_up_to_the_limit() {
     .expect("for_each workflow");
     let caps = result["captures"].as_array().expect("captures");
     assert_eq!(caps.len(), 2, "{result}");
-    assert!(caps[0]["markdown"].as_str().unwrap_or("").contains("__EVENTARGUMENT=0"), "{result}");
-    assert!(caps[1]["markdown"].as_str().unwrap_or("").contains("__EVENTARGUMENT=1"), "{result}");
+    assert!(
+        caps[0]["markdown"]
+            .as_str()
+            .unwrap_or("")
+            .contains("__EVENTARGUMENT=0"),
+        "{result}"
+    );
+    assert!(
+        caps[1]["markdown"]
+            .as_str()
+            .unwrap_or("")
+            .contains("__EVENTARGUMENT=1"),
+        "{result}"
+    );
 }
 
 /// A page with a form of every control kind and three postback links; a POST answers with the raw body it received.
@@ -362,7 +437,11 @@ fn echo_form() -> (String, ()) {
             let head = String::from_utf8_lossy(&request[..he]).to_string();
             let want: usize = head
                 .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse().unwrap_or(0))
+                })
                 .unwrap_or(0);
             while request.len() < he + 4 + want {
                 match stream.read(&mut chunk) {
@@ -371,7 +450,11 @@ fn echo_form() -> (String, ()) {
                 }
             }
             let body = String::from_utf8_lossy(&request[he + 4..]).to_string();
-            let echoed = if head.starts_with("POST") { format!("<p>POSTED {}</p>", body.replace("%24", "$")) } else { String::new() };
+            let echoed = if head.starts_with("POST") {
+                format!("<p>POSTED {}</p>", body.replace("%24", "$"))
+            } else {
+                String::new()
+            };
             let page = format!(
                 "<html><body>{echoed}<h1>Form</h1><form id=\"aspnetForm\" method=\"post\" action=\"./Echo.aspx\">\
                  <input type=\"hidden\" name=\"__EVENTTARGET\" value=\"\"><input type=\"hidden\" name=\"__EVENTARGUMENT\" value=\"\">\
@@ -405,18 +488,33 @@ fn a_page_sent_as_utf8_over_windows_1250_bytes_is_read_with_its_letters() {
             let _ = stream.write_all(&bytes);
         }
     });
-    let result = run(&json!({"url": format!("{base}/"), "steps": [{"action": "content"}]})).expect("decoded");
+    let result = run(&json!({"url": format!("{base}/"), "steps": [{"action": "content"}]}))
+        .expect("decoded");
     let text = texts(&result);
-    assert!(text.contains("\u{141}ukasz \u{17b}\u{f3}\u{142}kiewski"), "{text}");
-    assert!(text.contains("P\u{159}\u{ed}li\u{161} \u{17e}lu\u{165}ou\u{10d}k\u{fd} k\u{16f}\u{148}"), "{text}");
+    assert!(
+        text.contains("\u{141}ukasz \u{17b}\u{f3}\u{142}kiewski"),
+        "{text}"
+    );
+    assert!(
+        text.contains("P\u{159}\u{ed}li\u{161} \u{17e}lu\u{165}ou\u{10d}k\u{fd} k\u{16f}\u{148}"),
+        "{text}"
+    );
     assert!(!text.contains('\u{fffd}'), "{text}");
 }
 
 #[test]
 fn nesting_past_the_cap_builds_no_elements() {
     // 300,000 nested <div> used to be 300,000 elements (2,000,000 of them were 1.3 GB)
-    let html = format!("<html><body>{}text{}</body></html>", "<div>".repeat(300_000), "</div>".repeat(300_000));
+    let html = format!(
+        "<html><body>{}text{}</body></html>",
+        "<div>".repeat(300_000),
+        "</div>".repeat(300_000)
+    );
     let doc = crate::headless::build_document(&html, "http://x.test/");
-    assert!(doc.elements.len() < 1_000, "{} elements", doc.elements.len());
+    assert!(
+        doc.elements.len() < 1_000,
+        "{} elements",
+        doc.elements.len()
+    );
     assert!(doc.serialize_html().contains("text"));
 }

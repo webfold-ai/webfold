@@ -33,15 +33,28 @@ fn a_whole_page_inside_the_server_form_keeps_its_content_whichever_signal_marks_
         r#"<form method="post" action="/Search" id="main" runat="server">"#,
     ] {
         let output = markdown(&page(open));
-        for expected in ["Instrument register", "REC-00001", "Road Standards Instrument 00002", "page 1 of 260"] {
-            assert!(output.contains(expected), "{open}: missing {expected:?} in {output}");
+        for expected in [
+            "Instrument register",
+            "REC-00001",
+            "Road Standards Instrument 00002",
+            "page 1 of 260",
+        ] {
+            assert!(
+                output.contains(expected),
+                "{open}: missing {expected:?} in {output}"
+            );
         }
-        assert!(!output.contains("__VIEWSTATE") && !output.contains("/wEPDwUK"), "{open}: hidden control values must not render: {output}");
+        assert!(
+            !output.contains("__VIEWSTATE") && !output.contains("/wEPDwUK"),
+            "{open}: hidden control values must not render: {output}"
+        );
     }
 }
 
 #[test]
 fn an_ordinary_form_with_the_same_content_stays_excluded() {
-    let output = markdown(&page(r#"<form method="post" action="/checkout" id="checkout">"#));
+    let output = markdown(&page(
+        r#"<form method="post" action="/checkout" id="checkout">"#,
+    ));
     assert!(!output.contains("REC-00001"), "{output}");
 }
