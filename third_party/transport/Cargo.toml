@@ -59,4 +59,3 @@ relayfold = { git = "https://github.com/Ptyktos/relayfold", rev = "b50b9e198f41f
 pkarr = { version = "8.0.1", optional = true }
 hickory-proto = { version = "0.24", optional = true }
 
-[workspace]

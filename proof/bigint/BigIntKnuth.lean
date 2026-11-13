@@ -11,8 +11,8 @@ Additive value specifications of the two loops of `divrem_loop` that touch the w
 `u[j ..= j+n]`. `mul_sub_spec`: `u' + 2^(32 j) * qhat * v = u + 2^(32 (j+n+1)) * borrow` with the
 limbs outside the window unchanged; `add_back_spec`: `u' + 2^(32 (j+n+1)) * f = u + 2^(32 j) * v`.
 
-NOT proved here (see `BigIntObligations.lean` and `../BIGINT-PROOF-STATUS.md`): the quotient-digit
-estimate `qhat_estimate` (Knuth's Theorem B), the `divrem_loop` invariant and `divrem_mag` itself.
+The quotient-digit estimate is in `BigIntQhat`, the loop invariant in `BigIntDivrem`, and the
+end-to-end `divrem_mag_spec` in `BigIntDivMag`.
 -/
 
 namespace webfold_bigint
