@@ -15,7 +15,10 @@ async fn typed_array_descriptions_match_chromium() {
     c.page("Runtime.enable", json!({})).await.expect("enable");
     for (expression, want) in fixture.as_object().expect("object") {
         let reply = c
-            .page("Runtime.evaluate", json!({"expression": expression, "returnByValue": false}))
+            .page(
+                "Runtime.evaluate",
+                json!({"expression": expression, "returnByValue": false}),
+            )
             .await
             .expect("evaluate");
         let mut got = reply["result"].clone();

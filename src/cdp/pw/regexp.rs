@@ -7,14 +7,20 @@ use super::value::*;
 use std::rc::Rc;
 
 fn slice(chars: &[char], a: usize, b: usize) -> String {
-    chars[a.min(chars.len())..b.min(chars.len())].iter().collect()
+    chars[a.min(chars.len())..b.min(chars.len())]
+        .iter()
+        .collect()
 }
 
 impl Interp<'_> {
     pub(super) fn make_regex(&mut self, src: &str, flags: &str) -> R {
         for f in flags.chars() {
             if !"dgimsuvy".contains(f) {
-                return throw(self, "SyntaxError", &format!("Invalid flags supplied to RegExp constructor '{flags}'"));
+                return throw(
+                    self,
+                    "SyntaxError",
+                    &format!("Invalid flags supplied to RegExp constructor '{flags}'"),
+                );
             }
         }
         match JsRegex::new(src, flags) {
@@ -42,7 +48,11 @@ impl Interp<'_> {
                 }
                 Ok(v)
             }
-            Err(e) => throw(self, "SyntaxError", &format!("Invalid regular expression: /{src}/: {e}")),
+            Err(e) => throw(
+                self,
+                "SyntaxError",
+                &format!("Invalid regular expression: /{src}/: {e}"),
+            ),
         }
     }
 
@@ -80,7 +90,13 @@ impl Interp<'_> {
 
     /// `JsRegex::exec` under the run's time budget: a pattern that runs past the deadline (a catastrophic backtrack) stops
     /// the run, and every later step of it fails with `Ctl::Abort`.
-    pub(super) fn rx_exec(&mut self, re: &JsRegex, chars: &[char], start: usize, sticky: bool) -> Option<Caps> {
+    pub(super) fn rx_exec(
+        &mut self,
+        re: &JsRegex,
+        chars: &[char],
+        start: usize,
+        sticky: bool,
+    ) -> Option<Caps> {
         if self.aborted() {
             return None;
         }
@@ -107,10 +123,16 @@ impl Interp<'_> {
 
     /// `regex.exec(s)`, honouring `lastIndex` for global and sticky patterns.
     pub(super) fn regex_exec(&mut self, rx: &V, s: &str) -> R {
-        let Some((re, flags)) = Self::regex_of(rx) else { return Ok(V::Null) };
+        let Some((re, flags)) = Self::regex_of(rx) else {
+            return Ok(V::Null);
+        };
         let (global, sticky) = (flags.contains('g'), flags.contains('y'));
         let chars: Vec<char> = s.chars().collect();
-        let start = if global || sticky { self.last_index(rx) } else { 0 };
+        let start = if global || sticky {
+            self.last_index(rx)
+        } else {
+            0
+        };
         if start > chars.len() {
             rx.set_own("lastIndex", V::Num(0.0));
             return Ok(V::Null);
@@ -143,8 +165,16 @@ impl Interp<'_> {
                 V::Bool(!matches!(self.regex_exec(rx, &s)?, V::Null))
             }
             "toString" => {
-                let src = rx.own("source").map(|v| self.to_str(&v)).transpose()?.unwrap_or_default();
-                let flags = rx.own("flags").map(|v| self.to_str(&v)).transpose()?.unwrap_or_default();
+                let src = rx
+                    .own("source")
+                    .map(|v| self.to_str(&v))
+                    .transpose()?
+                    .unwrap_or_default();
+                let flags = rx
+                    .own("flags")
+                    .map(|v| self.to_str(&v))
+                    .transpose()?
+                    .unwrap_or_default();
                 V::str(&format!("/{src}/{flags}"))
             }
             _ => return Ok(None),
@@ -152,11 +182,19 @@ impl Interp<'_> {
     }
 
     /// Every match of `re` in `chars`, stepping past empty matches.
-    fn all_matches(&mut self, re: &JsRegex, chars: &[char], global: bool, sticky: bool) -> Vec<Caps> {
+    fn all_matches(
+        &mut self,
+        re: &JsRegex,
+        chars: &[char],
+        global: bool,
+        sticky: bool,
+    ) -> Vec<Caps> {
         let mut out = Vec::new();
         let mut at = 0;
         while at <= chars.len() {
-            let Some(caps) = self.rx_exec(re, chars, at, sticky) else { break };
+            let Some(caps) = self.rx_exec(re, chars, at, sticky) else {
+                break;
+            };
             let (s, e) = caps[0].unwrap_or((at, at));
             at = if e == s { e + 1 } else { e };
             out.push(caps);
@@ -282,12 +320,20 @@ impl Interp<'_> {
         let mut rest: &str = s;
         let mut offset = 0usize;
         loop {
-            let found = if needle.is_empty() && offset > 0 && rest.is_empty() { None } else { rest.find(&needle) };
+            let found = if needle.is_empty() && offset > 0 && rest.is_empty() {
+                None
+            } else {
+                rest.find(&needle)
+            };
             let Some(pos) = found else { break };
             out.push_str(&rest[..pos]);
             let at = offset + rest[..pos].chars().count();
             if rep.is_function() {
-                let r = self.call(&rep, V::Undef, vec![V::str(&needle), V::Num(at as f64), V::Str(s.clone())])?;
+                let r = self.call(
+                    &rep,
+                    V::Undef,
+                    vec![V::str(&needle), V::Num(at as f64), V::Str(s.clone())],
+                )?;
                 out.push_str(&self.to_str(&r)?);
             } else {
                 let t = self.to_str(&rep)?;
@@ -326,11 +372,17 @@ impl Interp<'_> {
         let rx = match Self::regex_of(a0) {
             Some(_) => a0.clone(),
             None => {
-                let src = if matches!(a0, V::Undef) { String::new() } else { self.to_str(a0)? };
+                let src = if matches!(a0, V::Undef) {
+                    String::new()
+                } else {
+                    self.to_str(a0)?
+                };
                 self.make_regex(&src, if name == "matchAll" { "g" } else { "" })?
             }
         };
-        let Some((re, flags)) = Self::regex_of(&rx) else { return Ok(None) };
+        let Some((re, flags)) = Self::regex_of(&rx) else {
+            return Ok(None);
+        };
         let chars: Vec<char> = s.chars().collect();
         Ok(Some(match name {
             "search" => self
@@ -342,7 +394,11 @@ impl Interp<'_> {
                 if ms.is_empty() {
                     V::Null
                 } else {
-                    V::array(ms.iter().map(|c| c[0].map_or(V::Undef, |(a, b)| V::str(&slice(&chars, a, b)))).collect())
+                    V::array(
+                        ms.iter()
+                            .map(|c| c[0].map_or(V::Undef, |(a, b)| V::str(&slice(&chars, a, b))))
+                            .collect(),
+                    )
                 }
             }
             "match" => match self.rx_exec(&re, &chars, 0, flags.contains('y')) {
@@ -351,17 +407,27 @@ impl Interp<'_> {
             },
             _ => {
                 if !flags.contains('g') {
-                    return self.type_error("String.prototype.matchAll called with a non-global RegExp argument").map(Some);
+                    return self
+                        .type_error(
+                            "String.prototype.matchAll called with a non-global RegExp argument",
+                        )
+                        .map(Some);
                 }
                 let ms = self.all_matches(&re, &chars, true, flags.contains('y'));
-                V::array(ms.iter().map(|c| self.caps_value(&re, &chars, s, c)).collect())
+                V::array(
+                    ms.iter()
+                        .map(|c| self.caps_value(&re, &chars, s, c))
+                        .collect(),
+                )
             }
         }))
     }
 
     /// `str.split(regex, limit)`.
     pub(super) fn regex_split(&mut self, s: &Rc<str>, rx: &V, limit: Option<usize>) -> R {
-        let Some((re, _)) = Self::regex_of(rx) else { return Ok(V::array(vec![])) };
+        let Some((re, _)) = Self::regex_of(rx) else {
+            return Ok(V::array(vec![]));
+        };
         let chars: Vec<char> = s.chars().collect();
         let mut out: Vec<V> = Vec::new();
         let cap = limit.unwrap_or(usize::MAX);

@@ -143,12 +143,22 @@ fn service_records(
         out.push(Record::new(
             name.clone(),
             RECORD_TTL,
-            RData::Srv { priority: 0, weight: 0, port: svc.port, target: apex.clone() },
+            RData::Srv {
+                priority: 0,
+                weight: 0,
+                port: svc.port,
+                target: apex.clone(),
+            },
         ));
         out.push(Record::new(
             name,
             RECORD_TTL,
-            RData::Txt(sorted_entries(&svc.metadata).into_iter().map(String::into_bytes).collect()),
+            RData::Txt(
+                sorted_entries(&svc.metadata)
+                    .into_iter()
+                    .map(String::into_bytes)
+                    .collect(),
+            ),
         ));
     }
     out.push(match ip {
@@ -188,7 +198,11 @@ pub fn build_packet(
 /// `peer_id(dialkey)` while the record labels come from the packet, and nothing else in the type
 /// system ties those two together. Checking here means a mismatch cannot produce a
 /// `DialkeyService` whose identity and address came from different keys.
-fn service_from_packet(packet: &SignedPacket, dialkey: &str, service: &str) -> Option<DialkeyService> {
+fn service_from_packet(
+    packet: &SignedPacket,
+    dialkey: &str,
+    service: &str,
+) -> Option<DialkeyService> {
     let key_str = native_keypair(dialkey).to_z32();
     if packet.public_key().to_z32() != key_str {
         return None;
@@ -204,7 +218,9 @@ fn service_from_packet(packet: &SignedPacket, dialkey: &str, service: &str) -> O
             continue;
         }
         match &r.data {
-            RData::Srv { port: p, target: t, .. } => {
+            RData::Srv {
+                port: p, target: t, ..
+            } => {
                 port = Some(*p);
                 target = Some(t.clone());
             }
@@ -311,24 +327,42 @@ impl DialkeyTransport for pkarr::Client {
         ip: IpAddr,
         services: &[DialkeyServiceInfo],
     ) -> impl Future<Output = Result<(), Self::Error>> + Send {
-        use pkarr::dns::Name as PkName;
         use pkarr::dns::rdata::{RData as PkRData, SRV, TXT};
+        use pkarr::dns::Name as PkName;
 
         let kp = keypair(dialkey);
         let key_str = kp.public_key().to_string();
-        let apex = PkName::new(&key_str).expect("public key is a valid dns name").into_owned();
+        let apex = PkName::new(&key_str)
+            .expect("public key is a valid dns name")
+            .into_owned();
 
         let mut builder = pkarr::SignedPacket::builder();
         let prepared: Vec<(String, Vec<String>, u16)> = services
             .iter()
-            .map(|s| (service_name(&key_str, &s.service), sorted_entries(&s.metadata), s.port))
+            .map(|s| {
+                (
+                    service_name(&key_str, &s.service),
+                    sorted_entries(&s.metadata),
+                    s.port,
+                )
+            })
             .collect();
         for (svc_name, entries, port) in &prepared {
-            let name = PkName::new(svc_name).expect("service name is valid").into_owned();
-            let srv = SRV { priority: 0, weight: 0, port: *port, target: apex.clone() };
+            let name = PkName::new(svc_name)
+                .expect("service name is valid")
+                .into_owned();
+            let srv = SRV {
+                priority: 0,
+                weight: 0,
+                port: *port,
+                target: apex.clone(),
+            };
             let mut txt = TXT::new().into_owned();
             for entry in entries {
-                txt = txt.with_string(entry).expect("txt entry is valid").into_owned();
+                txt = txt
+                    .with_string(entry)
+                    .expect("txt entry is valid")
+                    .into_owned();
             }
             builder = builder
                 .rdata(name.clone(), PkRData::SRV(srv), RECORD_TTL)
@@ -452,7 +486,11 @@ pub fn opsfold_service_with_path(port: u16, region: &str, path: &str) -> Dialkey
     let mut metadata = HashMap::new();
     metadata.insert("region".to_string(), region.to_string());
     metadata.insert("path".to_string(), path.to_string());
-    DialkeyServiceInfo { service: OPSFOLD_SERVICE.to_string(), port, metadata }
+    DialkeyServiceInfo {
+        service: OPSFOLD_SERVICE.to_string(),
+        port,
+        metadata,
+    }
 }
 
 /// Build a billing service advertisement.
@@ -461,7 +499,11 @@ pub fn billing_service(port: u16, tenant: &str) -> DialkeyServiceInfo {
     let mut metadata = HashMap::new();
     metadata.insert("tenant".to_string(), tenant.to_string());
     metadata.insert("path".to_string(), BILLING_PATH.to_string());
-    DialkeyServiceInfo { service: BILLING_SERVICE.to_string(), port, metadata }
+    DialkeyServiceInfo {
+        service: BILLING_SERVICE.to_string(),
+        port,
+        metadata,
+    }
 }
 
 /// The Lyrium scenario-ingestion service — a Lyrium worker (or whatever runs
@@ -480,7 +522,11 @@ pub fn lyrium_sim_service(port: u16, region: &str) -> DialkeyServiceInfo {
     let mut metadata = HashMap::new();
     metadata.insert("region".to_string(), region.to_string());
     metadata.insert("path".to_string(), LYRIUM_SIM_PATH.to_string());
-    DialkeyServiceInfo { service: LYRIUM_SIM_SERVICE.to_string(), port, metadata }
+    DialkeyServiceInfo {
+        service: LYRIUM_SIM_SERVICE.to_string(),
+        port,
+        metadata,
+    }
 }
 
 // ── mesh-model service ────────────────────────────────────────────────────────────────────
@@ -530,8 +576,14 @@ mod tests {
         let svc = opsfold_service_with_path(8092, "default", "/metrics");
         assert_eq!(svc.service, OPSFOLD_SERVICE);
         assert_eq!(svc.port, 8092);
-        assert_eq!(svc.metadata.get("path").map(|s| s.as_str()), Some("/metrics"));
-        assert_eq!(svc.metadata.get("region").map(|s| s.as_str()), Some("default"));
+        assert_eq!(
+            svc.metadata.get("path").map(|s| s.as_str()),
+            Some("/metrics")
+        );
+        assert_eq!(
+            svc.metadata.get("region").map(|s| s.as_str()),
+            Some("default")
+        );
     }
 
     #[test]
@@ -539,8 +591,14 @@ mod tests {
         let svc = lyrium_sim_service(8093, "tas-cloud");
         assert_eq!(svc.service, LYRIUM_SIM_SERVICE);
         assert_eq!(svc.port, 8093);
-        assert_eq!(svc.metadata.get("path").map(|s| s.as_str()), Some(LYRIUM_SIM_PATH));
-        assert_eq!(svc.metadata.get("region").map(|s| s.as_str()), Some("tas-cloud"));
+        assert_eq!(
+            svc.metadata.get("path").map(|s| s.as_str()),
+            Some(LYRIUM_SIM_PATH)
+        );
+        assert_eq!(
+            svc.metadata.get("region").map(|s| s.as_str()),
+            Some("tas-cloud")
+        );
     }
 
     /// The identity must not move: `native_keypair` and the legacy `keypair` are the same seed,
@@ -560,7 +618,10 @@ mod tests {
     /// `DialkeyService` comes out, with host, port and metadata intact.
     #[test]
     fn a_dialkey_record_round_trips_through_the_signed_packet() {
-        let services = vec![opsfold_service(8081, "tas-cloud"), billing_service(8092, "acme")];
+        let services = vec![
+            opsfold_service(8081, "tas-cloud"),
+            billing_service(8092, "acme"),
+        ];
         let ip: IpAddr = "10.7.46.107".parse().unwrap();
         let packet = build_packet("meteroid", ip, &services, 1_700_000_000_000_000).unwrap();
 
@@ -568,12 +629,21 @@ mod tests {
         assert_eq!(ops.peer_addr.host, "10.7.46.107");
         assert_eq!(ops.peer_addr.port, 8081);
         assert_eq!(ops.peer_addr.peer_id, peer_id("meteroid"));
-        assert_eq!(ops.metadata.get("region").map(String::as_str), Some("tas-cloud"));
-        assert_eq!(ops.metadata.get("path").map(String::as_str), Some(OPSFOLD_PATH));
+        assert_eq!(
+            ops.metadata.get("region").map(String::as_str),
+            Some("tas-cloud")
+        );
+        assert_eq!(
+            ops.metadata.get("path").map(String::as_str),
+            Some(OPSFOLD_PATH)
+        );
 
         let bill = service_from_packet(&packet, "meteroid", BILLING_SERVICE).unwrap();
         assert_eq!(bill.peer_addr.port, 8092);
-        assert_eq!(bill.metadata.get("tenant").map(String::as_str), Some("acme"));
+        assert_eq!(
+            bill.metadata.get("tenant").map(String::as_str),
+            Some("acme")
+        );
     }
 
     /// Two services in one packet, one apex address. A second copy is wasted bytes against
@@ -614,7 +684,11 @@ mod tests {
             m.insert("z".to_string(), "1".to_string());
             m.insert("a".to_string(), "2".to_string());
             m.insert("m".to_string(), "3".to_string());
-            vec![DialkeyServiceInfo { service: "_x._tcp".to_string(), port: 1, metadata: m }]
+            vec![DialkeyServiceInfo {
+                service: "_x._tcp".to_string(),
+                port: 1,
+                metadata: m,
+            }]
         };
         let a = build_packet("k", ip, &svc(()), 7).unwrap();
         let b = build_packet("k", ip, &svc(()), 7).unwrap();
@@ -630,7 +704,11 @@ mod tests {
             .map(|i| {
                 let mut m = HashMap::new();
                 m.insert("path".to_string(), format!("/surface/{i}/with/a/long/tail"));
-                DialkeyServiceInfo { service: format!("_svc{i}._tcp"), port: 1000 + i, metadata: m }
+                DialkeyServiceInfo {
+                    service: format!("_svc{i}._tcp"),
+                    port: 1000 + i,
+                    metadata: m,
+                }
             })
             .collect();
         assert_eq!(
@@ -661,8 +739,8 @@ mod tests {
     fn a_native_signature_verifies_as_a_pkarr_signature() {
         use pkarr::SignedPacket as PkSignedPacket;
         let ip: IpAddr = "10.7.46.107".parse().unwrap();
-        let native = build_packet("meteroid", ip, &[opsfold_service(8081, "tas-cloud")], 42)
-            .unwrap();
+        let native =
+            build_packet("meteroid", ip, &[opsfold_service(8081, "tas-cloud")], 42).unwrap();
         let wire = native.to_relay_bytes();
 
         // The pkarr crate parses and verifies the native relay payload against the same key.
@@ -674,6 +752,10 @@ mod tests {
             parsed.err()
         );
         let parsed = parsed.unwrap();
-        assert_eq!(parsed.timestamp().as_u64(), 42, "seq must survive the crossing");
+        assert_eq!(
+            parsed.timestamp().as_u64(),
+            42,
+            "seq must survive the crossing"
+        );
     }
 }

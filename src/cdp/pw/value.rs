@@ -160,14 +160,20 @@ pub(super) fn doom_value(v: &mut V) -> bool {
         return false;
     }
     let taken = std::mem::replace(v, V::Undef);
-    DOOMED.try_with(|q| q.borrow_mut().push(Doomed::V(taken))).is_ok()
+    DOOMED
+        .try_with(|q| q.borrow_mut().push(Doomed::V(taken)))
+        .is_ok()
 }
 
 /// Put the scope in `s` on the list (a shared empty scope stays behind). Returns whether it did.
 pub(super) fn doom_scope(s: &mut super::eval::ScopeRef) -> bool {
-    let Ok(empty) = EMPTY_SCOPE.try_with(Rc::clone) else { return false };
+    let Ok(empty) = EMPTY_SCOPE.try_with(Rc::clone) else {
+        return false;
+    };
     let taken = std::mem::replace(s, empty);
-    DOOMED.try_with(|q| q.borrow_mut().push(Doomed::Scope(taken))).is_ok()
+    DOOMED
+        .try_with(|q| q.borrow_mut().push(Doomed::Scope(taken)))
+        .is_ok()
 }
 
 /// Free what is on the list, in a loop. Called by every drop that queued something; a drop that runs inside the loop
@@ -303,11 +309,14 @@ impl V {
 
     pub(super) fn is_function(&self) -> bool {
         match self {
-            V::Obj(o) => matches!(
-                &*o.kind.borrow(),
-                Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..)
-            ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function")))
-                || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB")) || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function()),
+            V::Obj(o) => {
+                matches!(
+                    &*o.kind.borrow(),
+                    Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..)
+                ) || matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function")))
+                    || matches!(&*o.kind.borrow(), Kind::Host(Host::Global(g)) if !matches!(*g, "Math" | "JSON" | "Reflect" | "Intl" | "crypto" | "CSS" | "customElements" | "NodeFilter" | "indexedDB"))
+                    || matches!(&*o.kind.borrow(), Kind::Proxy(t, _) if t.is_function())
+            }
             _ => false,
         }
     }
@@ -514,10 +523,18 @@ pub(super) enum Expr {
     /// `super(...)` in a derived constructor.
     SuperCall(Vec<ArrayItem>),
     /// `super.x` / `super[x]`.
-    SuperMember { prop: Box<Expr>, computed: bool },
+    SuperMember {
+        prop: Box<Expr>,
+        computed: bool,
+    },
     NewTarget,
     /// ``tag`a${b}c` ``: the tag is called with the cooked strings (and their `raw`) and the values.
-    TaggedTemplate { tag: Box<Expr>, cooked: Vec<Rc<str>>, raw: Vec<Rc<str>>, exprs: Vec<Expr> },
+    TaggedTemplate {
+        tag: Box<Expr>,
+        cooked: Vec<Rc<str>>,
+        raw: Vec<Rc<str>>,
+        exprs: Vec<Expr>,
+    },
 }
 
 #[derive(Debug)]
@@ -563,7 +580,11 @@ pub(super) enum PropKey {
 pub(super) enum PropDef {
     KeyValue(PropKey, Expr),
     Spread(Expr),
-    Accessor { key: PropKey, get: Option<Rc<FuncDef>>, set: Option<Rc<FuncDef>> },
+    Accessor {
+        key: PropKey,
+        get: Option<Rc<FuncDef>>,
+        set: Option<Rc<FuncDef>>,
+    },
 }
 
 #[derive(Debug)]

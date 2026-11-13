@@ -62,7 +62,10 @@ impl Profile {
         match lock.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
-                return Err(format!("profile {} is already in use by another process", dir.display()))
+                return Err(format!(
+                    "profile {} is already in use by another process",
+                    dir.display()
+                ))
             }
             Err(TryLockError::Error(e)) => return Err(format!("profile lock: {e}")),
         }
@@ -77,13 +80,24 @@ impl Profile {
             if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&text) {
                 let list = items
                     .iter()
-                    .filter_map(|i| Some((i["scope"].as_str()?.to_string(), i["script"].as_str()?.to_string())))
+                    .filter_map(|i| {
+                        Some((
+                            i["scope"].as_str()?.to_string(),
+                            i["script"].as_str()?.to_string(),
+                        ))
+                    })
                     .collect();
-                *profile.workers.lock().map_err(|_| "profile state poisoned")? = list;
+                *profile
+                    .workers
+                    .lock()
+                    .map_err(|_| "profile state poisoned")? = list;
             }
         }
         let loaded = profile.read()?;
-        *profile.current.lock().map_err(|_| "profile state poisoned")? = loaded;
+        *profile
+            .current
+            .lock()
+            .map_err(|_| "profile state poisoned")? = loaded;
         Ok(profile)
     }
 
@@ -98,7 +112,12 @@ impl Profile {
         if *current == list {
             return Ok(());
         }
-        let body = Value::Array(list.iter().map(|(scope, script)| json!({"scope": scope, "script": script})).collect()).to_string();
+        let body = Value::Array(
+            list.iter()
+                .map(|(scope, script)| json!({"scope": scope, "script": script}))
+                .collect(),
+        )
+        .to_string();
         write_atomically(&self.dir.join(WORKERS), body.as_bytes())?;
         *current = list;
         Ok(())
@@ -128,12 +147,17 @@ impl Profile {
     }
 
     /// Replace both. Writes only when something changed.
-    pub fn store_state(&self, cookies: Vec<Value>, storage: LocalStorageSnapshot) -> Result<(), String> {
+    pub fn store_state(
+        &self,
+        cookies: Vec<Value>,
+        storage: LocalStorageSnapshot,
+    ) -> Result<(), String> {
         let mut current = self.current.lock().map_err(|_| "profile state poisoned")?;
         if current.0 == cookies && current.1 == storage {
             return Ok(());
         }
-        let body = json!({ "version": VERSION, "cookies": cookies, "local_storage": storage }).to_string();
+        let body =
+            json!({ "version": VERSION, "cookies": cookies, "local_storage": storage }).to_string();
         let bytes = match &self.seed {
             None => format!("webfold-profile v{VERSION} plain\n{body}").into_bytes(),
             Some(seed) => seal(seed, &body)?,
@@ -160,15 +184,20 @@ impl Profile {
                 return Err("profile is sealed: set WEBFOLD_PROFILE_SEED_FILE".into())
             }
             (Some("plain"), Some(_)) => {
-                return Err("profile was written without a seed; refusing to read it as sealed. \
+                return Err(
+                    "profile was written without a seed; refusing to read it as sealed. \
                             Remove the seed or the profile"
-                    .into())
+                        .into(),
+                )
             }
             _ => return Err("unrecognised profile header".into()),
         };
         let doc: Value = serde_json::from_str(&body).map_err(|e| format!("profile parse: {e}"))?;
         if doc["version"].as_u64() != Some(VERSION) {
-            return Err(format!("profile version {} is not supported", doc["version"]));
+            return Err(format!(
+                "profile version {} is not supported",
+                doc["version"]
+            ));
         }
         let now = now_secs();
         let cookies = doc["cookies"]
@@ -191,7 +220,9 @@ impl Profile {
 fn seed_from_env() -> Result<Option<Vec<u8>>, String> {
     let seed = match std::env::var_os("WEBFOLD_PROFILE_SEED_FILE") {
         Some(f) => Some(fs::read(&f).map_err(|e| format!("profile seed file: {e}"))?),
-        None => std::env::var("WEBFOLD_PROFILE_SEED").ok().map(String::into_bytes),
+        None => std::env::var("WEBFOLD_PROFILE_SEED")
+            .ok()
+            .map(String::into_bytes),
     };
     match seed {
         Some(s) if s.is_empty() => Err("profile seed is empty".into()),
@@ -239,7 +270,9 @@ static TMP: AtomicU64 = AtomicU64::new(0);
 fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_file_name(format!(
         ".{}.{}.{}.tmp",
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("profile"),
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("profile"),
         std::process::id(),
         TMP.fetch_add(1, Ordering::Relaxed)
     ));
@@ -292,10 +325,19 @@ mod tests {
         let d = tmp("rt");
         let p = Profile::open_with_seed(&d, None).unwrap();
         let future = now_secs() + 3600.0;
-        p.store(vec![cookie("session", -1.0), cookie("live", future), cookie("old", 1.0)]).unwrap();
+        p.store(vec![
+            cookie("session", -1.0),
+            cookie("live", future),
+            cookie("old", 1.0),
+        ])
+        .unwrap();
         drop(p);
         let p = Profile::open_with_seed(&d, None).unwrap();
-        let names: Vec<_> = p.cookies().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect();
+        let names: Vec<_> = p
+            .cookies()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(names, ["session", "live"]);
         let _ = fs::remove_dir_all(&d);
     }
@@ -305,7 +347,9 @@ mod tests {
         let d = tmp("ls");
         let p = Profile::open_with_seed(&d, None).unwrap();
         let mut ls = LocalStorageSnapshot::new();
-        ls.entry("https://a.test".into()).or_default().insert("token".into(), "T".into());
+        ls.entry("https://a.test".into())
+            .or_default()
+            .insert("token".into(), "T".into());
         p.store_local_storage(ls.clone()).unwrap();
         p.store(vec![cookie("sid", -1.0)]).unwrap();
         drop(p);
@@ -334,7 +378,10 @@ mod tests {
         let mtime = fs::metadata(d.join(FILE)).unwrap().modified().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
         p.store(vec![cookie("a", -1.0)]).unwrap();
-        assert_eq!(fs::metadata(d.join(FILE)).unwrap().modified().unwrap(), mtime);
+        assert_eq!(
+            fs::metadata(d.join(FILE)).unwrap().modified().unwrap(),
+            mtime
+        );
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -350,17 +397,36 @@ mod tests {
         drop(p);
         let raw = fs::read_to_string(d.join(FILE)).unwrap();
         assert!(!raw.contains("TOP-SECRET") && !raw.contains("example.com"));
-        assert!(Profile::open_with_seed(&d, Some(seed)).unwrap().cookies().len() == 1);
-        assert!(Profile::open_with_seed(&d, Some(b"other-seed-0123456789".to_vec())).err().unwrap().contains("wrong seed"));
-        assert!(Profile::open_with_seed(&d, None).err().unwrap().contains("sealed"));
+        assert!(
+            Profile::open_with_seed(&d, Some(seed))
+                .unwrap()
+                .cookies()
+                .len()
+                == 1
+        );
+        assert!(
+            Profile::open_with_seed(&d, Some(b"other-seed-0123456789".to_vec()))
+                .err()
+                .unwrap()
+                .contains("wrong seed")
+        );
+        assert!(Profile::open_with_seed(&d, None)
+            .err()
+            .unwrap()
+            .contains("sealed"));
         let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
     fn a_plain_profile_is_not_silently_read_under_a_seed() {
         let d = tmp("downgrade");
-        Profile::open_with_seed(&d, None).unwrap().store(vec![cookie("a", -1.0)]).unwrap();
-        let err = Profile::open_with_seed(&d, Some(b"seed-seed-seed-seed".to_vec())).err().unwrap();
+        Profile::open_with_seed(&d, None)
+            .unwrap()
+            .store(vec![cookie("a", -1.0)])
+            .unwrap();
+        let err = Profile::open_with_seed(&d, Some(b"seed-seed-seed-seed".to_vec()))
+            .err()
+            .unwrap();
         assert!(err.contains("without a seed"), "{err}");
         let _ = fs::remove_dir_all(&d);
     }

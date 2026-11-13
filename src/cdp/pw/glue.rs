@@ -1,9 +1,11 @@
 //! The CDP side of the injected-script interpreter: decoding `Runtime.callFunctionOn`
 //! arguments, the remote-object handle registry, and encoding results.
 
-use super::{describe, parse_wire, run, to_plain, to_wire, Arg, Effects, Env, Failure, Js, RunOpts};
-use crate::cdp::*;
+use super::{
+    describe, parse_wire, run, to_plain, to_wire, Arg, Effects, Env, Failure, Js, RunOpts,
+};
 use crate::cdp::session::PendingAwait;
+use crate::cdp::*;
 use serde_json::{json, Value};
 
 type R = Result<Value, (i64, String)>;
@@ -20,7 +22,10 @@ pub(in crate::cdp) fn bootstrap_handle(expr: &str) -> Option<(&'static str, &'st
         Some((INJECTED_ID, "InjectedScript"))
     } else if expr.contains("new (module.exports.UtilityScript())") {
         Some((UTILITY_ID, "UtilityScript"))
-    } else if expr.contains("sourceURL=pptr:internal") && expr.contains("module.exports.default") && std::env::var_os("WEBFOLD_PPTR_STUB").is_some() {
+    } else if expr.contains("sourceURL=pptr:internal")
+        && expr.contains("module.exports.default")
+        && std::env::var_os("WEBFOLD_PPTR_STUB").is_some()
+    {
         Some((PUPPETEER_ID, "PuppeteerUtil"))
     } else {
         None
@@ -132,11 +137,22 @@ fn deep_value(j: &Js, nodes: &std::collections::HashMap<usize, Value>, depth: us
             }
         }
         Js::Str(s) => json!({"type": "string", "value": s}),
-        Js::Array(a) => json!({"type": "array", "value": a.iter().map(|x| deep_value(x, nodes, depth + 1)).collect::<Vec<_>>()}),
-        Js::Set(a) => json!({"type": "set", "value": a.iter().map(|x| deep_value(x, nodes, depth + 1)).collect::<Vec<_>>()}),
-        Js::Map(m) => json!({"type": "map", "value": m.iter().map(|(k, v)| json!([deep_value(k, nodes, depth + 1), deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()}),
-        Js::Object(o) => json!({"type": "object", "value": o.iter().map(|(k, v)| json!([k, deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()}),
-        Js::Element(i) => nodes.get(i).cloned().unwrap_or_else(|| json!({"type": "node"})),
+        Js::Array(a) => {
+            json!({"type": "array", "value": a.iter().map(|x| deep_value(x, nodes, depth + 1)).collect::<Vec<_>>()})
+        }
+        Js::Set(a) => {
+            json!({"type": "set", "value": a.iter().map(|x| deep_value(x, nodes, depth + 1)).collect::<Vec<_>>()})
+        }
+        Js::Map(m) => {
+            json!({"type": "map", "value": m.iter().map(|(k, v)| json!([deep_value(k, nodes, depth + 1), deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()})
+        }
+        Js::Object(o) => {
+            json!({"type": "object", "value": o.iter().map(|(k, v)| json!([k, deep_value(v, nodes, depth + 1)])).collect::<Vec<_>>()})
+        }
+        Js::Element(i) => nodes
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| json!({"type": "node"})),
         Js::Document => json!({"type": "node", "value": {"nodeType": 9, "childNodeCount": 1}}),
         Js::Text(_) => json!({"type": "node", "value": {"nodeType": 3}}),
         Js::Window => json!({"type": "window", "value": {"context": "", "isTopLevel": true}}),
@@ -209,7 +225,11 @@ pub(in crate::cdp) async fn release_object_group(session: &mut Session, params: 
 /// `webfold.getHandleStats`: how many objects are held by handle (for leak checks).
 pub(in crate::cdp) async fn handle_stats(session: &Session) -> R {
     let engine = session.engine.lock().await;
-    let live: usize = engine.page_ids().into_iter().map(|p| engine.handle_count(p)).sum();
+    let live: usize = engine
+        .page_ids()
+        .into_iter()
+        .map(|p| engine.handle_count(p))
+        .sum();
     Ok(json!({"liveObjects": live, "limit": MAX_LIVE_HANDLES}))
 }
 
@@ -238,18 +258,36 @@ async fn build_env(session: &mut Session, id: u64) -> Env {
 }
 
 /// `Runtime.awaitPromise`: the held object, settled and rendered.
-pub(in crate::cdp) async fn render_handle(session: &mut Session, id: u64, object_id: &str, by_value: bool) -> R {
+pub(in crate::cdp) async fn render_handle(
+    session: &mut Session,
+    id: u64,
+    object_id: &str,
+    by_value: bool,
+) -> R {
     let held = resolve_object(session, object_id, id)?;
     let Arg::Handle(hid) = held else {
         // a node or a fixed stand-in is not a promise: it is its own value
-        let Arg::Js(j) = held else { return Err((-32000, "Could not find object with given id".to_string())) };
+        let Arg::Js(j) = held else {
+            return Err((-32000, "Could not find object with given id".to_string()));
+        };
         return render(session, id, &j, by_value, false, None);
     };
     let env = build_env(session, id).await;
     let url = env.url.clone();
     let out = {
         let mut engine = session.engine.lock().await;
-        super::await_held(&mut engine, env, &hid, &RunOpts { want_handle: !by_value, group: None, suspend: false, replay: false, await_promise: true })
+        super::await_held(
+            &mut engine,
+            env,
+            &hid,
+            &RunOpts {
+                want_handle: !by_value,
+                group: None,
+                suspend: false,
+                replay: false,
+                await_promise: true,
+            },
+        )
     };
     apply_effects(session, id, out.effects).await;
     flush_page_events(session, id).await;
@@ -344,7 +382,9 @@ fn render(
         }
     } else {
         match value {
-            Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::BigInt(_) | Js::Str(_) => describe(value, ""),
+            Js::Undef | Js::Null | Js::Bool(_) | Js::Num(_) | Js::BigInt(_) | Js::Str(_) => {
+                describe(value, "")
+            }
             other => {
                 let tag = object_id_for(session, page, other, handle)?;
                 describe(other, &tag)
@@ -372,9 +412,8 @@ fn unserializable(s: &str) -> Js {
         "-Infinity" => Js::Num(f64::NEG_INFINITY),
         "-0" => Js::Num(-0.0),
         // a BigInt argument is its decimal text with the `n`
-        s if s.ends_with('n') => {
-            super::bigint::BigInt::parse_js_literal(&s[..s.len() - 1]).map_or(Js::Undef, |b| Js::BigInt(b.to_string()))
-        }
+        s if s.ends_with('n') => super::bigint::BigInt::parse_js_literal(&s[..s.len() - 1])
+            .map_or(Js::Undef, |b| Js::BigInt(b.to_string())),
         _ => Js::Undef,
     }
 }
@@ -385,13 +424,24 @@ fn unserializable(s: &str) -> Js {
 /// `(a, b) => ...`, `async (a) => ...`), not a call or a value.
 fn looks_like_function(src: &str) -> bool {
     let t = src.trim_start();
-    let t = t.strip_prefix("async").map_or(t, |r| if r.starts_with(|c: char| c.is_whitespace() || c == '(') { r.trim_start() } else { t });
-    if t.starts_with("function") && !t[8..].starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$') {
+    let t = t.strip_prefix("async").map_or(t, |r| {
+        if r.starts_with(|c: char| c.is_whitespace() || c == '(') {
+            r.trim_start()
+        } else {
+            t
+        }
+    });
+    if t.starts_with("function")
+        && !t[8..].starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$')
+    {
         return true;
     }
     let Some(i) = t.find("=>") else { return false };
     let head = t[..i].trim_end();
-    let ident = !head.is_empty() && head.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$');
+    let ident = !head.is_empty()
+        && head
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '$');
     let params = head.starts_with('(') && head.ends_with(')') && head.matches('(').count() == 1;
     ident || params
 }
@@ -429,7 +479,14 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
         return Ok(json!({"result": {"type": "undefined"}, "exceptionDetails": Value::Null}));
     }
     if is_function != Some(true) {
-        if let Some(r) = evaluate_native(session, id, &expression, &json!({"returnByValue": by_value, "awaitPromise": params["awaitPromise"].clone()})).await {
+        if let Some(r) = evaluate_native(
+            session,
+            id,
+            &expression,
+            &json!({"returnByValue": by_value, "awaitPromise": params["awaitPromise"].clone()}),
+        )
+        .await
+        {
             return r;
         }
         return evaluate_expression(session, id, &expression, by_value).await;
@@ -471,7 +528,13 @@ pub(in crate::cdp) async fn playwright_call(session: &mut Session, params: Value
             &Arg::Js(Js::Undef),
             &jargs,
             &handles,
-            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay, await_promise: params["awaitPromise"].as_bool().unwrap_or(false) },
+            &RunOpts {
+                want_handle: !by_value,
+                group: group.as_deref(),
+                suspend: true,
+                replay,
+                await_promise: params["awaitPromise"].as_bool().unwrap_or(false),
+            },
         )
     };
     apply_effects(session, id, out.effects).await;
@@ -495,13 +558,25 @@ fn park_dialog(session: &mut Session, page: u64, result: &Result<Js, Failure>) -
         return None;
     }
     let replay = session.current_call.clone();
-    session.defer_await = Some(PendingAwait { page, object_id: String::new(), by_value: false, reply: None, replay });
+    session.defer_await = Some(PendingAwait {
+        page,
+        object_id: String::new(),
+        by_value: false,
+        reply: None,
+        replay,
+    });
     Some(Ok(json!({})))
 }
 
 /// The reply waits for the promise: the connection loop sends it once the client has let the page settle.
 fn park_await(session: &mut Session, page: u64, object_id: String, by_value: bool) -> R {
-    session.defer_await = Some(PendingAwait { page, object_id, by_value, reply: None, replay: None });
+    session.defer_await = Some(PendingAwait {
+        page,
+        object_id,
+        by_value,
+        reply: None,
+        replay: None,
+    });
     Ok(json!({}))
 }
 
@@ -638,7 +713,13 @@ pub(in crate::cdp) async fn evaluate_native(
             &mut engine,
             env,
             expression,
-            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay, await_promise: params["awaitPromise"].as_bool().unwrap_or(false) },
+            &RunOpts {
+                want_handle: !by_value,
+                group: group.as_deref(),
+                suspend: true,
+                replay,
+                await_promise: params["awaitPromise"].as_bool().unwrap_or(false),
+            },
         )
     };
     if let (Some(h), Some(true)) = (out.pending.clone(), params["awaitPromise"].as_bool()) {
@@ -654,9 +735,16 @@ pub(in crate::cdp) async fn evaluate_native(
         Err(Failure::Unsupported(m)) => {
             // WEBFOLD_NO_LIFT: report what the interpreter lacks instead of handing the script to the lifter
             // and a BigInt literal never reaches the lifter, whose integers cannot hold one
-            let bigint = params["expression"].as_str().is_some_and(super::lex::has_bigint_literal);
+            let bigint = params["expression"]
+                .as_str()
+                .is_some_and(super::lex::has_bigint_literal);
             if std::env::var_os("WEBFOLD_NO_LIFT").is_some() || bigint {
-                return Some(failure(session, id, Failure::Thrown("Unsupported".into(), m), &url));
+                return Some(failure(
+                    session,
+                    id,
+                    Failure::Thrown("Unsupported".into(), m),
+                    &url,
+                ));
             }
             None
         }
@@ -667,7 +755,14 @@ pub(in crate::cdp) async fn evaluate_native(
         Ok(js) => {
             apply_effects(session, id, out.effects).await;
             flush_page_events(session, id).await;
-            Some(render(session, id, &js, by_value, false, out.handle.as_deref()))
+            Some(render(
+                session,
+                id,
+                &js,
+                by_value,
+                false,
+                out.handle.as_deref(),
+            ))
         }
     }
 }
@@ -747,7 +842,13 @@ pub(in crate::cdp) async fn direct_call(session: &mut Session, params: Value) ->
             &this,
             &jargs,
             &[],
-            &RunOpts { want_handle: !by_value, group: group.as_deref(), suspend: true, replay, await_promise: params["awaitPromise"].as_bool().unwrap_or(false) },
+            &RunOpts {
+                want_handle: !by_value,
+                group: group.as_deref(),
+                suspend: true,
+                replay,
+                await_promise: params["awaitPromise"].as_bool().unwrap_or(false),
+            },
         )
     };
     apply_effects(session, id, out.effects).await;
@@ -805,7 +906,11 @@ pub(in crate::cdp) async fn event_listeners(session: &mut Session, object_id: &s
     Ok(json!({"listeners": listeners}))
 }
 
-pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &str, accessors_only: bool) -> R {
+pub(in crate::cdp) async fn get_properties(
+    session: &mut Session,
+    object_id: &str,
+    accessors_only: bool,
+) -> R {
     let current = target_id(session)?;
     match handle_page(object_id) {
         Some(p) if p != current => return Err(other_world()),
@@ -826,7 +931,9 @@ pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &st
     for p in props {
         if let Some((get, set)) = &p.accessor {
             let func = |h: &Option<String>| match h {
-                Some(id) => json!({"type": "function", "className": "Function", "description": "function", "objectId": id}),
+                Some(id) => {
+                    json!({"type": "function", "className": "Function", "description": "function", "objectId": id})
+                }
                 None => json!({"type": "undefined"}),
             };
             out.push(json!({"name": p.name, "get": func(get), "set": func(set), "enumerable": p.enumerable, "configurable": true, "isOwn": true}));
@@ -835,7 +942,15 @@ pub(in crate::cdp) async fn get_properties(session: &mut Session, object_id: &st
         if accessors_only {
             continue;
         }
-        let remote = render(session, current, &p.value, false, false, p.handle.as_deref())?["result"].clone();
+        let remote = render(
+            session,
+            current,
+            &p.value,
+            false,
+            false,
+            p.handle.as_deref(),
+        )?["result"]
+            .clone();
         out.push(json!({"name": p.name, "value": remote, "enumerable": p.enumerable, "configurable": true, "writable": true, "isOwn": true}));
     }
     Ok(json!({"result": out, "internalProperties": [], "exceptionDetails": Value::Null}))
@@ -890,14 +1005,26 @@ pub(in crate::cdp) async fn process_frames(session: &mut Session, id: u64) {
         for child in subtree.into_iter().skip(1) {
             let (worked, nav) = {
                 let mut engine = session.engine.lock().await;
-                (super::pump_frame(&mut engine, child), engine.take_navigation_request(child))
+                (
+                    super::pump_frame(&mut engine, child),
+                    engine.take_navigation_request(child),
+                )
             };
             progressed |= worked;
             if let Some(NavRequest::Url(url, _)) = nav {
                 progressed = true;
-                let parent_url = session.engine.lock().await.page_url(child).unwrap_or("").to_string();
+                let parent_url = session
+                    .engine
+                    .lock()
+                    .await
+                    .page_url(child)
+                    .unwrap_or("")
+                    .to_string();
                 let url = super::super::input::resolve_url(&parent_url, &url);
-                let _ = Box::pin(super::super::page::load_document(session, child, &url, None, None)).await;
+                let _ = Box::pin(super::super::page::load_document(
+                    session, child, &url, None, None,
+                ))
+                .await;
             }
         }
         progressed |= super::deliver_frame_messages(&mut *session.engine.lock().await);
@@ -913,22 +1040,36 @@ async fn load_frame(session: &mut Session, child: u64, parent: u64, el: usize) {
         let engine = session.engine.lock().await;
         let attrs = engine
             .with_document(parent, |d| {
-                d.elements.get(el).map(|e| (e.attr("src").map(str::to_string), e.attr("srcdoc").map(str::to_string)))
+                d.elements.get(el).map(|e| {
+                    (
+                        e.attr("src").map(str::to_string),
+                        e.attr("srcdoc").map(str::to_string),
+                    )
+                })
             })
             .flatten()
             .unwrap_or((None, None));
-        (attrs.0, attrs.1, engine.page_url(parent).unwrap_or("").to_string())
+        (
+            attrs.0,
+            attrs.1,
+            engine.page_url(parent).unwrap_or("").to_string(),
+        )
     };
     if let Some(html) = srcdoc {
         {
             let mut engine = session.engine.lock().await;
-            let _ = engine.commit_document(child, "about:srcdoc", &html, 200, Vec::new()).await;
+            let _ = engine
+                .commit_document(child, "about:srcdoc", &html, 200, Vec::new())
+                .await;
             engine.inherit_origin(child, parent);
         }
         run_pending_scripts(session, child).await;
     } else if let Some(s) = src.filter(|s| !s.trim().is_empty() && s.trim() != "about:blank") {
         let url = super::super::input::resolve_url(&parent_url, s.trim());
-        let _ = Box::pin(super::super::page::load_document(session, child, &url, None, None)).await;
+        let _ = Box::pin(super::super::page::load_document(
+            session, child, &url, None, None,
+        ))
+        .await;
     }
     super::super::frames::announce_frame(session, child).await;
     let mut engine = session.engine.lock().await;
@@ -956,7 +1097,13 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
     if session.enabled_domains.has(&"Debugger".to_string()) {
         let url = session_url(session, id).await;
         for s in &scripts {
-            let sid = super::super::debugger::script_seen(session, id, s, Some(&url), super::script_parses(s));
+            let sid = super::super::debugger::script_seen(
+                session,
+                id,
+                s,
+                Some(&url),
+                super::script_parses(s),
+            );
             tags.push(sid as u32);
         }
         super::super::debugger::sync_breakpoints(session, id, 0).await;
@@ -1012,14 +1159,25 @@ async fn run_requested_navigation(session: &mut Session, id: u64) {
     }
     let req = session.engine.lock().await.take_navigation_request(id);
     match req {
-        Some(NavRequest::Url(url, _replace)) if url.starts_with("javascript:") => run_javascript_url(session, id, &url).await,
+        Some(NavRequest::Url(url, _replace)) if url.starts_with("javascript:") => {
+            run_javascript_url(session, id, &url).await
+        }
         Some(NavRequest::Url(url, _replace)) => {
-            let _ = Box::pin(super::super::page::run_navigation(session, &url, None, None)).await;
+            let _ = Box::pin(super::super::page::run_navigation(
+                session, &url, None, None,
+            ))
+            .await;
         }
         Some(NavRequest::Download(url, name)) => {
             let base = session_url(session, id).await;
             let honoured = crate::cdp::input::download_attr_honoured(&base, &url);
-            let _ = Box::pin(super::super::page::run_navigation(session, &url, None, Some(crate::engine::DownloadAttr { honoured, name }))).await;
+            let _ = Box::pin(super::super::page::run_navigation(
+                session,
+                &url,
+                None,
+                Some(crate::engine::DownloadAttr { honoured, name }),
+            ))
+            .await;
         }
         Some(NavRequest::Submit(form, submitter)) => {
             let _ = Box::pin(crate::cdp::input::send_form(session, id, form, submitter)).await;
@@ -1048,7 +1206,10 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
         .get(&ctx_name)
         .map(|c| c.cookies.clone())
         .unwrap_or_default();
-    let cache = session.contexts.get(&ctx_name).map(|c| c.subresource_cache.clone());
+    let cache = session
+        .contexts
+        .get(&ctx_name)
+        .map(|c| c.subresource_cache.clone());
     let cache_disabled = session.page_state(id).cache_disabled;
     let net = &session.page_state(id).net;
     let ctx = crate::cdp::NetCtx {
@@ -1064,7 +1225,12 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
         cookies_changed: false,
         handle_auth: net.fetch_enabled && net.fetch_handle_auth,
         intercept: if net.fetch_enabled {
-            Some(net.fetch_patterns.iter().map(|p| (p.url.clone(), p.resource_type.clone(), p.response_stage)).collect())
+            Some(
+                net.fetch_patterns
+                    .iter()
+                    .map(|p| (p.url.clone(), p.resource_type.clone(), p.response_stage))
+                    .collect(),
+            )
         } else {
             None
         },
@@ -1077,12 +1243,17 @@ pub(in crate::cdp) async fn net_begin(session: &mut Session, id: u64) {
 /// for the length of its lend; one that holds it for long (a paused debugger, a long wait) is not waited on for more than a
 /// moment, and its neighbour runs as it did before the slot existed.
 async fn net_slot_acquire(session: &mut Session) {
-    static SLOT: std::sync::OnceLock<std::sync::Arc<tokio::sync::Mutex<()>>> = std::sync::OnceLock::new();
+    static SLOT: std::sync::OnceLock<std::sync::Arc<tokio::sync::Mutex<()>>> =
+        std::sync::OnceLock::new();
     if session.net_slot.is_some() {
         return;
     }
-    let slot = SLOT.get_or_init(|| std::sync::Arc::new(tokio::sync::Mutex::new(()))).clone();
-    if let Ok(guard) = tokio::time::timeout(std::time::Duration::from_millis(1_500), slot.lock_owned()).await {
+    let slot = SLOT
+        .get_or_init(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
+        .clone();
+    if let Ok(guard) =
+        tokio::time::timeout(std::time::Duration::from_millis(1_500), slot.lock_owned()).await
+    {
         session.net_slot = Some(guard);
     }
 }
@@ -1090,7 +1261,9 @@ async fn net_slot_acquire(session: &mut Session) {
 /// Take back what page script's requests changed: cookies, and the requests themselves as `Network.*` events.
 pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
     let _slot = session.net_slot.take();
-    let Some(ctx) = session.engine.lock().await.take_net_ctx() else { return };
+    let Some(ctx) = session.engine.lock().await.take_net_ctx() else {
+        return;
+    };
     // the call may have closed the page; its state is not to be recreated
     if !session.pages.contains_key(&id) {
         return;
@@ -1110,14 +1283,24 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
     // failed and error-status requests are console-like `Log` entries whether or not `Network` is enabled
     for l in &ctx.log {
         if let Some(err) = &l.failed {
-            super::super::domains::log_entry(session, id, 2, "error", &format!("Failed to load resource: {err}"), &l.url);
+            super::super::domains::log_entry(
+                session,
+                id,
+                2,
+                "error",
+                &format!("Failed to load resource: {err}"),
+                &l.url,
+            );
         } else if l.status >= 400 {
             super::super::domains::log_entry(
                 session,
                 id,
                 2,
                 "error",
-                &format!("Failed to load resource: the server responded with a status of {} ()", l.status),
+                &format!(
+                    "Failed to load resource: the server responded with a status of {} ()",
+                    l.status
+                ),
                 &l.url,
             );
         }
@@ -1156,14 +1339,21 @@ pub(in crate::cdp) async fn net_end(session: &mut Session, id: u64) {
             }),
         );
         if let Some(p) = &l.post {
-            session.page_state(id).net.post_bodies.insert(request_id.clone(), p.clone());
+            session
+                .page_state(id)
+                .net
+                .post_bodies
+                .insert(request_id.clone(), p.clone());
         }
         session.emit_event(
             "Network.requestWillBeSentExtraInfo",
             json!({"requestId": request_id, "associatedCookies": [], "headers": hdrs(&l.request_headers), "connectTiming": {"requestTime": 0.0}}),
         );
         if l.from_cache {
-            session.emit_event("Network.requestServedFromCache", json!({"requestId": request_id}));
+            session.emit_event(
+                "Network.requestServedFromCache",
+                json!({"requestId": request_id}),
+            );
         }
         if let Some(err) = &l.failed {
             session.emit_event(
@@ -1230,7 +1420,13 @@ pub(in crate::cdp) async fn debug_control(session: &mut Session, id: u64, op: &s
 }
 
 /// A `ServiceWorker`-domain event for registration `idx` (see `pw::sw_event`).
-pub(in crate::cdp) async fn sw_event(session: &mut Session, id: u64, idx: usize, kind: &str, fields: Vec<(&str, Js)>) -> Result<(), String> {
+pub(in crate::cdp) async fn sw_event(
+    session: &mut Session,
+    id: u64,
+    idx: usize,
+    kind: &str,
+    fields: Vec<(&str, Js)>,
+) -> Result<(), String> {
     let env = build_env(session, id).await;
     let r = {
         let mut engine = session.engine.lock().await;
@@ -1241,21 +1437,35 @@ pub(in crate::cdp) async fn sw_event(session: &mut Session, id: u64, idx: usize,
 }
 
 /// Hand the interpreter the breakpoints that apply to page `id`'s scripts, and the tag the next evaluation is positioned with.
-pub(in crate::cdp) async fn debug_sync(session: &mut Session, id: u64, breakpoints: Vec<(String, u32, u32)>, off: bool, tag: u32) {
+pub(in crate::cdp) async fn debug_sync(
+    session: &mut Session,
+    id: u64,
+    breakpoints: Vec<(String, u32, u32)>,
+    off: bool,
+    tag: u32,
+) {
     let env = build_env(session, id).await;
     let mut engine = session.engine.lock().await;
     super::debug_sync(&mut engine, env, breakpoints, off, tag);
 }
 
 /// `Profiler.start` (`true`) / `Profiler.stop` (`false`) on page `id`.
-pub(in crate::cdp) async fn profile_control(session: &mut Session, id: u64, start: bool) -> Option<Value> {
+pub(in crate::cdp) async fn profile_control(
+    session: &mut Session,
+    id: u64,
+    start: bool,
+) -> Option<Value> {
     let env = build_env(session, id).await;
     let mut engine = session.engine.lock().await;
     super::profile_control(&mut engine, env, start)
 }
 
 /// The body of the response a request is held at (response stage).
-pub(in crate::cdp) async fn paused_response_body(session: &mut Session, id: u64, token: u64) -> Option<Vec<u8>> {
+pub(in crate::cdp) async fn paused_response_body(
+    session: &mut Session,
+    id: u64,
+    token: u64,
+) -> Option<Vec<u8>> {
     let env = build_env(session, id).await;
     let mut engine = session.engine.lock().await;
     super::paused_body(&mut engine, env, token)

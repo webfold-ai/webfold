@@ -293,7 +293,9 @@ impl Interp<'_> {
             },
             "selectOptions" => self.pw_select_options(&a0, &a1)?,
             "ariaSnapshot" => {
-                let Some(el) = a0.element() else { return Ok(Some(V::str("error:notconnected"))) };
+                let Some(el) = a0.element() else {
+                    return Ok(Some(V::str("error:notconnected")));
+                };
                 V::str(&self.aria_snapshot(el))
             }
             "setInputFiles" => {
@@ -692,7 +694,10 @@ impl Interp<'_> {
                 let inert = self.is_inert(el);
                 V::object(vec![
                     ("matches", V::Bool(!inert)),
-                    ("received", V::str(if inert { "inert" } else { "non-inert" })),
+                    (
+                        "received",
+                        V::str(if inert { "inert" } else { "non-inert" }),
+                    ),
                 ])
             }
             other => {
@@ -865,14 +870,28 @@ impl Interp<'_> {
         let nodes: Vec<AxNode> = self
             .with_doc(|d| crate::a11y::ax_tree(d, &self.sheet_for(d)))
             .unwrap_or_default();
-        let by_id: std::collections::HashMap<&str, &AxNode> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        let by_id: std::collections::HashMap<&str, &AxNode> =
+            nodes.iter().map(|n| (n.id.as_str(), n)).collect();
         fn quote(s: &str) -> String {
             format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
         }
-        fn render(n: &AxNode, by_id: &std::collections::HashMap<&str, &AxNode>, depth: usize, out: &mut Vec<String>) {
+        fn render(
+            n: &AxNode,
+            by_id: &std::collections::HashMap<&str, &AxNode>,
+            depth: usize,
+            out: &mut Vec<String>,
+        ) {
             let pad = "  ".repeat(depth);
-            let kids: Vec<&AxNode> = n.children.iter().filter_map(|c| by_id.get(c.as_str()).copied()).collect();
-            let transparent = n.ignored || matches!(n.role.as_str(), "generic" | "none" | "presentation" | "RootWebArea");
+            let kids: Vec<&AxNode> = n
+                .children
+                .iter()
+                .filter_map(|c| by_id.get(c.as_str()).copied())
+                .collect();
+            let transparent = n.ignored
+                || matches!(
+                    n.role.as_str(),
+                    "generic" | "none" | "presentation" | "RootWebArea"
+                );
             if transparent {
                 for k in kids {
                     render(k, by_id, depth, out);
@@ -894,7 +913,9 @@ impl Interp<'_> {
                 match (p.name, &p.value) {
                     ("level", AxValue::Int(l)) => line.push_str(&format!(" [level={l}]")),
                     ("checked", AxValue::Token(t)) if t == "true" => line.push_str(" [checked]"),
-                    ("checked", AxValue::Token(t)) if t == "mixed" => line.push_str(" [checked=mixed]"),
+                    ("checked", AxValue::Token(t)) if t == "mixed" => {
+                        line.push_str(" [checked=mixed]")
+                    }
                     ("disabled", AxValue::Bool(true)) => line.push_str(" [disabled]"),
                     ("expanded", AxValue::Bool(true)) => line.push_str(" [expanded]"),
                     ("pressed", AxValue::Token(t)) if t == "true" => line.push_str(" [pressed]"),
@@ -906,7 +927,13 @@ impl Interp<'_> {
             let shown: Vec<&AxNode> = kids
                 .iter()
                 .copied()
-                .filter(|k| !(matches!(k.role.as_str(), "StaticText" | "text") && (k.name == n.name || kids.len() == 1 && !n.name.is_empty() && n.name.contains(k.name.trim()))))
+                .filter(|k| {
+                    !(matches!(k.role.as_str(), "StaticText" | "text")
+                        && (k.name == n.name
+                            || kids.len() == 1
+                                && !n.name.is_empty()
+                                && n.name.contains(k.name.trim())))
+                })
                 .collect();
             if shown.is_empty() {
                 out.push(line);
@@ -930,7 +957,10 @@ impl Interp<'_> {
     }
 
     fn tag_is_input_file(&self, el: usize) -> bool {
-        self.tag(el) == "input" && self.attr(el, "type").is_some_and(|t| t.eq_ignore_ascii_case("file"))
+        self.tag(el) == "input"
+            && self
+                .attr(el, "type")
+                .is_some_and(|t| t.eq_ignore_ascii_case("file"))
     }
 
     fn pw_select_options(&mut self, node: &V, wanted: &V) -> R {
@@ -1039,7 +1069,9 @@ impl Interp<'_> {
                             buf.push_str(&format!(":{name}({inner})"));
                         }
                         // the implicit scope of a relative selector (`:has(> a)`) is the combinator that follows
-                        "scope" if sel.own("css").is_none() || matches!(sel.own("css"), Some(V::Undef)) => {}
+                        "scope"
+                            if sel.own("css").is_none()
+                                || matches!(sel.own("css"), Some(V::Undef)) => {}
                         _ => {
                             return Err(Ctl::Unsupported(
                                 "Playwright selector pseudo-functions (:has-text, :text, :visible, ...)"

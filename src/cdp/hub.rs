@@ -27,7 +27,11 @@ pub(crate) enum Heard {
 
 impl Hub {
     pub(super) fn new(incoming: UnboundedReceiver<Message>, out: UnboundedSender<Message>) -> Self {
-        Hub { incoming: Mutex::new(incoming), backlog: StdMutex::new(VecDeque::new()), out }
+        Hub {
+            incoming: Mutex::new(incoming),
+            backlog: StdMutex::new(VecDeque::new()),
+            out,
+        }
     }
 
     /// The next message from the client (`None` once the connection is gone).
@@ -51,7 +55,9 @@ impl Hub {
 
     /// Without waiting: the next text message, if one has arrived.
     pub(crate) fn hear(&self) -> Heard {
-        let Ok(mut incoming) = self.incoming.try_lock() else { return Heard::Nothing };
+        let Ok(mut incoming) = self.incoming.try_lock() else {
+            return Heard::Nothing;
+        };
         loop {
             match incoming.try_recv() {
                 Ok(Message::Text(t)) => {
@@ -90,7 +96,10 @@ pub(super) async fn start(stream: tokio::net::TcpStream) -> Option<std::sync::Ar
     std::thread::Builder::new()
         .name("cdp-io".into())
         .spawn(move || {
-            let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+            let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
                 let _ = ready_tx.send(false);
                 return;
             };

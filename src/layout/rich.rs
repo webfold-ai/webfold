@@ -191,7 +191,6 @@ pub struct SideBorder {
 /// `BorderStyle` plus "specified but unsupported" (`double`, `groove`, ... draw as solid).
 pub type BorderStyleSpec = BorderStyle;
 
-
 #[derive(Debug, Clone, Default)]
 pub struct RichStyle {
     pub display: Option<Display>,
@@ -1023,27 +1022,47 @@ pub(super) fn apply_rich(
             let offset = r.outline.map_or(0, |o| o.offset);
             r.outline = Some(OutlineSpec {
                 // `auto` and the other styles this renderer has no strokes for draw solid
-                width: if drawn { b.width.unwrap_or(3).max(0) } else { 0 },
+                width: if drawn {
+                    b.width.unwrap_or(3).max(0)
+                } else {
+                    0
+                },
                 color: b.color,
                 offset,
             });
         }
         "outline-width" => {
-            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            let o = r.outline.get_or_insert(OutlineSpec {
+                width: 3,
+                color: None,
+                offset: 0,
+            });
             o.width = border_width_of(val, ctx).unwrap_or(o.width).max(0);
         }
         "outline-color" => {
-            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            let o = r.outline.get_or_insert(OutlineSpec {
+                width: 3,
+                color: None,
+                offset: 0,
+            });
             o.color = parse_color_rgba(val).or(o.color);
         }
         "outline-style" => {
-            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            let o = r.outline.get_or_insert(OutlineSpec {
+                width: 3,
+                color: None,
+                offset: 0,
+            });
             if lower == "none" || lower == "hidden" {
                 o.width = 0;
             }
         }
         "outline-offset" => {
-            let o = r.outline.get_or_insert(OutlineSpec { width: 3, color: None, offset: 0 });
+            let o = r.outline.get_or_insert(OutlineSpec {
+                width: 3,
+                color: None,
+                offset: 0,
+            });
             if let Some(v) = len(val) {
                 o.offset = v;
             }

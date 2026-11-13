@@ -662,7 +662,6 @@ impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
     }
 }
 
-
 #[cfg(feature = "native")]
 fn user_agent_for(c: &Candidate) -> String {
     // Chrome 145 baseline; the profile_index is the trailing
@@ -806,7 +805,6 @@ impl CandidateProxyExt for Candidate {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn candidate_set_is_bounded_and_finite() {
@@ -1269,13 +1267,19 @@ mod tests {
             );
             probe.probe(&candidate, &url).expect("probe succeeds");
             let head = seen.lock().unwrap()[0].clone();
-            let agents: Vec<&str> = head.lines().filter(|l| l.to_ascii_lowercase().starts_with("user-agent:")).collect();
+            let agents: Vec<&str> = head
+                .lines()
+                .filter(|l| l.to_ascii_lowercase().starts_with("user-agent:"))
+                .collect();
             assert_eq!(
                 agents,
                 [format!("User-Agent: {}", user_agent_for(&candidate))],
                 "the candidate's agent, once, not the transport's: {head}"
             );
-            assert!(agents[0].contains("Chrome/145.0.3.0"), "profile_index 3 is the trailing version digit: {agents:?}");
+            assert!(
+                agents[0].contains("Chrome/145.0.3.0"),
+                "profile_index 3 is the trailing version digit: {agents:?}"
+            );
         }
 
         #[test]

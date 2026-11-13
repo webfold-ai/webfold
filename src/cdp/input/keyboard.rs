@@ -277,7 +277,10 @@ fn key_fields(params: &Value, repeat: bool) -> Vec<(String, SgValue)> {
 /// Clients that type a control character send it as the `key` (`"\r"` for Enter, as rod does); the page sees the key's name.
 fn normalized_key_params(params: &Value) -> Value {
     let mut p = params.clone();
-    let named = match (params["key"].as_str().unwrap_or(""), params["windowsVirtualKeyCode"].as_i64().unwrap_or(0)) {
+    let named = match (
+        params["key"].as_str().unwrap_or(""),
+        params["windowsVirtualKeyCode"].as_i64().unwrap_or(0),
+    ) {
         ("\r" | "\n", _) | ("", 13) => Some("Enter"),
         ("\t", _) | ("", 9) => Some("Tab"),
         ("\u{8}", _) | ("", 8) => Some("Backspace"),
@@ -301,7 +304,11 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
     let id = target_id(session)?;
     let key = params["key"].as_str().unwrap_or("").to_string();
     // a `rawKeyDown` carries `text` for the benefit of the `char` event that follows it; only `keyDown` types by itself
-    let text = if kind == "rawKeyDown" { String::new() } else { params["text"].as_str().unwrap_or("").to_string() };
+    let text = if kind == "rawKeyDown" {
+        String::new()
+    } else {
+        params["text"].as_str().unwrap_or("").to_string()
+    };
     let char_text = params["text"].as_str().unwrap_or("").to_string();
     let mods = params["modifiers"].as_i64().unwrap_or(0);
     let shift = mods & 8 != 0;
@@ -432,7 +439,8 @@ pub(in crate::cdp) async fn input_dispatch_key_event(session: &mut Session, para
                     }
                 }
                 if let Some(f) = focused {
-                    if read_doc(session, id, |d| is_text_editable(d, f)).await? && !char_text.is_empty()
+                    if read_doc(session, id, |d| is_text_editable(d, f)).await?
+                        && !char_text.is_empty()
                     {
                         insert_into(session, id, f, &char_text, "insertText").await?;
                     }

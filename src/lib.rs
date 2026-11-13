@@ -16,7 +16,7 @@
 pub mod a11y;
 #[cfg(feature = "native")]
 pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
-// Expands compressed PDF object streams for the pinned parser; the binary includes the same file.
+               // Expands compressed PDF object streams for the pinned parser; the binary includes the same file.
 #[cfg(feature = "native")]
 #[path = "cli/pdf_objstm.rs"]
 pub(crate) mod pdf_objstm;
@@ -41,10 +41,10 @@ pub mod acquisition {
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
-pub mod csp; // Content-Security-Policy: what a page's inline scripts are held to
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
 pub mod corpus; // sources in, answers with citations out; a citation resolves to an archived snapshot
 pub mod crawl_index;
+pub mod csp; // Content-Security-Policy: what a page's inline scripts are held to
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
              // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
@@ -52,11 +52,11 @@ pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichot
              // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
              // this PR ports the new modules into main without yet wiring the headless.rs CDP path
              // or engine.rs. Threading is a follow-up PR per the W-7 spec.
+#[cfg(feature = "native")]
+pub mod charset; // byte -> text decoding with repair of mislabelled, mixed and double-encoded text
 pub mod crawl_plan; // crawl planning: URL identity, shape budgets, robots.txt, sitemaps, non-HTML link discovery
 pub mod css;
 pub mod dns;
-#[cfg(feature = "native")]
-pub mod charset; // byte -> text decoding with repair of mislabelled, mixed and double-encoded text
 #[cfg(feature = "native")]
 pub mod document;
 pub mod dom;
@@ -66,15 +66,17 @@ pub mod embed; // text embeddings from an operator-configured OpenAI-compatible 
 pub mod engine;
 pub mod fetch;
 pub mod fold;
+pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod folder_cli; // the `webfold folder-search` command: one-shot, regex, semantic and `serve`
 pub mod folder_ix; // the saved, memory-mapped, positional index behind folder search, and its `serve` loop
-pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;
 pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
+#[cfg(feature = "native")]
+pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifest, failure ledger and resume
 #[cfg(feature = "native")]
 pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
 #[cfg(feature = "native")]
@@ -85,8 +87,6 @@ pub mod lift;
 pub mod llm;
 #[cfg(feature = "native")]
 pub mod metrics; // Prometheus counters/gauges/histograms — used by src/bin/flaresolverr.rs
-#[cfg(feature = "native")]
-pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifest, failure ledger and resume
 #[cfg(feature = "native")]
 pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetch -> WARC (the webfold-native news-crawl DAG)
 pub mod node_signature;
@@ -122,8 +122,6 @@ pub mod scan;
 pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
 #[cfg(feature = "secrets")]
 pub mod secrets; // TOTP codes from kleis-sealed secrets
-#[cfg(feature = "secrets")]
-pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from hashtrinity
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]
@@ -140,6 +138,8 @@ pub mod syscall;
 /// face beside [`crate::pii`] and `density`: pii redacts, density compresses,
 /// tells measures.
 pub mod tells;
+#[cfg(feature = "secrets")]
+pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from hashtrinity
 #[cfg(feature = "native")]
 #[cfg(feature = "view")]
 pub mod view; // embedded browser-like render/interaction engine (docs/view/SPEC.md)
@@ -174,10 +174,10 @@ pub mod ssl_chain; // TLS certificate chain inspection (real verify via rustls, 
 pub mod streaming_crawl;
 
 #[cfg(feature = "native")]
-pub mod dataset; // schema.org/Dataset harvesting, the harvested-record archive, dataset_search (docs/DATASETS.md)
-#[cfg(feature = "native")]
 pub mod au_l0; // AU-L0 open-data core connectors (CKAN/ABR/ASIC) — see au_l0/mod.rs
 pub mod au_l2; // AU-L2 universities + research harvest (seed + OAI-PMH + rights) — see au_l2/mod.rs
+#[cfg(feature = "native")]
+pub mod dataset; // schema.org/Dataset harvesting, the harvested-record archive, dataset_search (docs/DATASETS.md)
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
 pub mod watch; // change/price watching over Record snapshots
 pub mod whois; // WHOIS lookup via IANA referral (registrar/dates/nameservers, best-effort)
@@ -294,7 +294,13 @@ fn document_kind(url: &str, headers: &[(String, String)], body: &[u8]) -> Option
     let content_type = headers
         .iter()
         .rfind(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+        .map(|(_, v)| {
+            v.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        })
         .unwrap_or_default();
     let by_type = match content_type.as_str() {
         "application/pdf" | "application/x-pdf" => Some("pdf"),
@@ -313,10 +319,17 @@ fn document_kind(url: &str, headers: &[(String, String)], body: &[u8]) -> Option
     }
     // A generic or missing type (octet-stream, binary/octet-stream, none): trust the file extension, but never
     // for a response that declares itself HTML or text.
-    if content_type.starts_with("text/") || content_type.contains("html") || content_type.contains("xml") {
+    if content_type.starts_with("text/")
+        || content_type.contains("html")
+        || content_type.contains("xml")
+    {
         return None;
     }
-    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
     let extension = path.rsplit_once('.').map(|(_, e)| e)?;
     match extension {
         "pdf" => Some("pdf"),
@@ -337,7 +350,8 @@ fn convert_document_body(kind: &str, body: &[u8]) -> Result<String, String> {
         if body.len() > superdocuments::pdf::MAX_PDF_BYTES {
             return Err("PDF exceeds the size limit".to_owned());
         }
-        let expanded = crate::pdf_objstm::expand_object_streams(body).unwrap_or_else(|_| body.to_vec());
+        let expanded =
+            crate::pdf_objstm::expand_object_streams(body).unwrap_or_else(|_| body.to_vec());
         return superdocuments::pdf::extract_markdown(&expanded).map_err(|e| e.to_string());
     }
     crate::document::convert_bytes(kind, body)
@@ -505,7 +519,11 @@ impl<B: FetchBackend + Clone> Webfold<B> {
     /// classification and no headless escalation: a bot-wall or an error page comes back as the text it
     /// is, with its `status`, and the caller decides.
     #[cfg(feature = "native")]
-    pub async fn scrape_selected(&self, url: &str, threshold: f64) -> Result<SelectedScrape, String> {
+    pub async fn scrape_selected(
+        &self,
+        url: &str,
+        threshold: f64,
+    ) -> Result<SelectedScrape, String> {
         let opts = FetchOptions {
             follow_redirects: true,
             max_redirects: 10,
@@ -614,7 +632,10 @@ impl<B: FetchBackend + Clone> Webfold<B> {
                             schema: "webfold.native-acquisition-trace.v1".to_string(),
                             requested_url: url.to_string(),
                             initial_request_url: request_url.to_string(),
-                            final_url: trace_final_url(page_response.effective_url.as_deref(), false),
+                            final_url: trace_final_url(
+                                page_response.effective_url.as_deref(),
+                                false,
+                            ),
                             selector_fragment: url
                                 .split_once('#')
                                 .map(|(_, fragment)| fragment.to_string()),

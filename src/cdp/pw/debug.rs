@@ -76,7 +76,11 @@ impl Interp<'_> {
         let hit: Vec<String> = if cfg.breakpoints_off {
             Vec::new()
         } else {
-            cfg.breakpoints.iter().filter(|(_, t, l)| *t == tag && *l == line).map(|(id, _, _)| id.clone()).collect()
+            cfg.breakpoints
+                .iter()
+                .filter(|(_, t, l)| *t == tag && *l == line)
+                .map(|(id, _, _)| id.clone())
+                .collect()
         };
         if let Some(i) = once {
             self.w().dbg.once.remove(i);
@@ -114,7 +118,11 @@ impl Interp<'_> {
     pub(super) fn dbg_return(&mut self) -> R<()> {
         if let Some((kind, depth)) = self.w().dbg.step {
             if kind != StepKind::Into && self.depth < depth {
-                let scope = self.scope_stack.last().cloned().unwrap_or_else(|| self.global.clone());
+                let scope = self
+                    .scope_stack
+                    .last()
+                    .cloned()
+                    .unwrap_or_else(|| self.global.clone());
                 return self.pause("step", &scope);
             }
         }
@@ -124,14 +132,21 @@ impl Interp<'_> {
     fn dbg_frames(&mut self, scope: &ScopeRef) -> Vec<Frame> {
         let n = self.fn_stack.len().min(self.scope_stack.len());
         if n == 0 {
-            return vec![Frame { name: String::new(), scope: scope.clone() }];
+            return vec![Frame {
+                name: String::new(),
+                scope: scope.clone(),
+            }];
         }
         (0..n)
             .map(|i| {
                 let at = n - 1 - i;
                 Frame {
                     name: func_name(&self.fn_stack[at]),
-                    scope: if i == 0 { scope.clone() } else { self.scope_stack[at].clone() },
+                    scope: if i == 0 {
+                        scope.clone()
+                    } else {
+                        self.scope_stack[at].clone()
+                    },
                 }
             })
             .collect()
@@ -143,11 +158,19 @@ impl Interp<'_> {
         let mut cur = Some(scope.clone());
         while let Some(s) = cur {
             for (k, v) in s.snapshot() {
-                if !k.starts_with('%') && &*k != "this" && &*k != "arguments" && !vars.iter().any(|(n, _)| *n == k) {
+                if !k.starts_with('%')
+                    && &*k != "this"
+                    && &*k != "arguments"
+                    && !vars.iter().any(|(n, _)| *n == k)
+                {
                     vars.push((k, v));
                 }
             }
-            cur = if s.is_fn.get() { None } else { s.parent_scope() };
+            cur = if s.is_fn.get() {
+                None
+            } else {
+                s.parent_scope()
+            };
         }
         vars.sort_by(|a, b| a.0.cmp(&b.0));
         let obj = V::object(Vec::new());
@@ -170,7 +193,11 @@ impl Interp<'_> {
             }
             return o;
         }
-        let tag = if super::wants_handle(v) { self.store_handle(v, Some("debugger")) } else { String::new() };
+        let tag = if super::wants_handle(v) {
+            self.store_handle(v, Some("debugger"))
+        } else {
+            String::new()
+        };
         super::describe(&js, &tag)
     }
 
@@ -179,7 +206,9 @@ impl Interp<'_> {
     }
 
     fn pause_with(&mut self, reason: &str, hit: &[String], scope: &ScopeRef) -> R<()> {
-        let Some(hub) = self.engine.pause_hub() else { return Ok(()) };
+        let Some(hub) = self.engine.pause_hub() else {
+            return Ok(());
+        };
         self.w().dbg.step = None;
         let frames = self.dbg_frames(scope);
         self.w().dbg.seq += 1;
@@ -192,7 +221,14 @@ impl Interp<'_> {
             let this = f.scope.lookup("this").unwrap_or(V::Undef);
             let this = self.remote_of(&this, false);
             // the innermost frame is at the running statement; each one out is where its callee was called from
-            let (tag, line) = if i == 0 { self.cur_pos } else { self.call_pos.get(self.call_pos.len().saturating_sub(i)).copied().unwrap_or((0, 0)) };
+            let (tag, line) = if i == 0 {
+                self.cur_pos
+            } else {
+                self.call_pos
+                    .get(self.call_pos.len().saturating_sub(i))
+                    .copied()
+                    .unwrap_or((0, 0))
+            };
             call_frames.push(json!({
                 "callFrameId": format!("cf-{seq}-{i}"),
                 "functionName": f.name,
@@ -209,7 +245,8 @@ impl Interp<'_> {
         let mut restart = None;
         loop {
             match hub.hear() {
-                Heard::Message(text) => match self.dbg_command(&hub, &text, &frames, seq, &session) {
+                Heard::Message(text) => match self.dbg_command(&hub, &text, &frames, seq, &session)
+                {
                     After::Resume => break,
                     After::Restart(depth) => {
                         restart = Some(depth);
@@ -235,9 +272,22 @@ impl Interp<'_> {
     }
 
     /// One command heard while paused.
-    fn dbg_command(&mut self, hub: &Arc<Hub>, text: &str, frames: &[Frame], seq: u64, _session: &str) -> After {
-        let Ok(req) = serde_json::from_str::<Value>(text) else { return After::Stay };
-        let (id, method, params) = (req["id"].clone(), req["method"].as_str().unwrap_or(""), &req["params"]);
+    fn dbg_command(
+        &mut self,
+        hub: &Arc<Hub>,
+        text: &str,
+        frames: &[Frame],
+        seq: u64,
+        _session: &str,
+    ) -> After {
+        let Ok(req) = serde_json::from_str::<Value>(text) else {
+            return After::Stay;
+        };
+        let (id, method, params) = (
+            req["id"].clone(),
+            req["method"].as_str().unwrap_or(""),
+            &req["params"],
+        );
         let reply = |result: Value| {
             let mut m = json!({"id": id, "result": result});
             if req["sessionId"].is_string() {
@@ -264,7 +314,9 @@ impl Interp<'_> {
                 After::Resume
             }
             "Debugger.continueToLocation" => {
-                let tag = params["location"]["scriptId"].as_str().and_then(|s| s.parse::<u32>().ok());
+                let tag = params["location"]["scriptId"]
+                    .as_str()
+                    .and_then(|s| s.parse::<u32>().ok());
                 let line = params["location"]["lineNumber"].as_u64();
                 if let (Some(tag), Some(line)) = (tag, line) {
                     self.w().dbg.once.push((tag, line as u32));
@@ -324,8 +376,13 @@ impl Interp<'_> {
                     }
                     Err(Ctl::Throw(e)) => {
                         let remote = self.remote_of(&e, false);
-                        let text = remote["description"].as_str().unwrap_or("Uncaught").to_string();
-                        reply(json!({"result": remote, "exceptionDetails": {"exceptionId": 1, "text": "Uncaught", "lineNumber": 0, "columnNumber": 0, "exception": remote, "description": text}}));
+                        let text = remote["description"]
+                            .as_str()
+                            .unwrap_or("Uncaught")
+                            .to_string();
+                        reply(
+                            json!({"result": remote, "exceptionDetails": {"exceptionId": 1, "text": "Uncaught", "lineNumber": 0, "columnNumber": 0, "exception": remote, "description": text}}),
+                        );
                     }
                     Err(_) => fail("Evaluation failed"),
                 }

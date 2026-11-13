@@ -12,13 +12,22 @@ enum Node {
     Seq(Vec<Node>),
     Alt(Vec<Node>),
     Group(Box<Node>, Option<usize>),
-    Repeat { node: Box<Node>, min: usize, max: usize, greedy: bool },
+    Repeat {
+        node: Box<Node>,
+        min: usize,
+        max: usize,
+        greedy: bool,
+    },
     Start,
     End,
     WordB(bool),
     BackRef(usize),
     NamedBackRef(String),
-    Look { node: Box<Node>, ahead: bool, negate: bool },
+    Look {
+        node: Box<Node>,
+        ahead: bool,
+        negate: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -71,7 +80,11 @@ impl<'a> Parser<'a> {
         while self.eat('|') {
             alts.push(self.seq()?);
         }
-        Ok(if alts.len() == 1 { alts.pop().unwrap_or(Node::Empty) } else { Node::Alt(alts) })
+        Ok(if alts.len() == 1 {
+            alts.pop().unwrap_or(Node::Empty)
+        } else {
+            Node::Alt(alts)
+        })
     }
 
     fn seq(&mut self) -> Result<Node, String> {
@@ -124,7 +137,11 @@ impl<'a> Parser<'a> {
                         m.push(d);
                         self.i += 1;
                     }
-                    if m.is_empty() { usize::MAX } else { m.parse().map_err(|_| "bad quantifier")? }
+                    if m.is_empty() {
+                        usize::MAX
+                    } else {
+                        m.parse().map_err(|_| "bad quantifier")?
+                    }
                 } else {
                     min
                 };
@@ -137,7 +154,12 @@ impl<'a> Parser<'a> {
             _ => return Ok(atom),
         };
         let greedy = !self.eat('?');
-        Ok(Node::Repeat { node: Box::new(atom), min, max, greedy })
+        Ok(Node::Repeat {
+            node: Box::new(atom),
+            min,
+            max,
+            greedy,
+        })
     }
 
     fn atom(&mut self) -> Result<Node, String> {
@@ -156,20 +178,36 @@ impl<'a> Parser<'a> {
                     } else if self.eat('=') {
                         let n = self.alt()?;
                         self.close()?;
-                        Node::Look { node: Box::new(n), ahead: true, negate: false }
+                        Node::Look {
+                            node: Box::new(n),
+                            ahead: true,
+                            negate: false,
+                        }
                     } else if self.eat('!') {
                         let n = self.alt()?;
                         self.close()?;
-                        Node::Look { node: Box::new(n), ahead: true, negate: true }
+                        Node::Look {
+                            node: Box::new(n),
+                            ahead: true,
+                            negate: true,
+                        }
                     } else if self.eat('<') {
                         if self.eat('=') {
                             let n = self.alt()?;
                             self.close()?;
-                            Node::Look { node: Box::new(n), ahead: false, negate: false }
+                            Node::Look {
+                                node: Box::new(n),
+                                ahead: false,
+                                negate: false,
+                            }
                         } else if self.eat('!') {
                             let n = self.alt()?;
                             self.close()?;
-                            Node::Look { node: Box::new(n), ahead: false, negate: true }
+                            Node::Look {
+                                node: Box::new(n),
+                                ahead: false,
+                                negate: true,
+                            }
                         } else {
                             let mut name = String::new();
                             while let Some(c) = self.peek() {
@@ -205,7 +243,11 @@ impl<'a> Parser<'a> {
     }
 
     fn close(&mut self) -> Result<(), String> {
-        if self.eat(')') { Ok(()) } else { Err("unterminated group".into()) }
+        if self.eat(')') {
+            Ok(())
+        } else {
+            Err("unterminated group".into())
+        }
     }
 
     fn hex(&mut self, n: usize) -> Option<u32> {
@@ -250,7 +292,12 @@ impl<'a> Parser<'a> {
                         }
                         h.push(c);
                     }
-                    Node::Char(u32::from_str_radix(&h, 16).ok().and_then(char::from_u32).unwrap_or('\u{fffd}'))
+                    Node::Char(
+                        u32::from_str_radix(&h, 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                            .unwrap_or('\u{fffd}'),
+                    )
                 } else {
                     match self.hex(4) {
                         Some(v) => Node::Char(char::from_u32(v).unwrap_or('\u{fffd}')),
@@ -372,11 +419,21 @@ fn prop_matches(name: &str, c: char) -> bool {
         "Lu" | "Uppercase_Letter" | "Uppercase" => c.is_uppercase(),
         "Ll" | "Lowercase_Letter" | "Lowercase" => c.is_lowercase(),
         "N" | "Number" => c.is_numeric(),
-        "Nd" | "Decimal_Number" => c.is_ascii_digit() || (c.is_numeric() && c.to_digit(10).is_some()),
-        "P" | "Punctuation" => c.is_ascii_punctuation() && !matches!(c, '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~'),
-        "S" | "Symbol" => matches!(c, '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~') || (!c.is_alphanumeric() && !c.is_whitespace() && !c.is_ascii() && !c.is_control()),
+        "Nd" | "Decimal_Number" => {
+            c.is_ascii_digit() || (c.is_numeric() && c.to_digit(10).is_some())
+        }
+        "P" | "Punctuation" => {
+            c.is_ascii_punctuation()
+                && !matches!(c, '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~')
+        }
+        "S" | "Symbol" => {
+            matches!(c, '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~')
+                || (!c.is_alphanumeric() && !c.is_whitespace() && !c.is_ascii() && !c.is_control())
+        }
         "Z" | "Separator" | "White_Space" | "Zs" => c.is_whitespace(),
-        "Emoji" | "Emoji_Presentation" | "Extended_Pictographic" => (c as u32) >= 0x1F300 || ((c as u32) >= 0x2600 && (c as u32) <= 0x27BF),
+        "Emoji" | "Emoji_Presentation" | "Extended_Pictographic" => {
+            (c as u32) >= 0x1F300 || ((c as u32) >= 0x2600 && (c as u32) <= 0x27BF)
+        }
         "ASCII" => c.is_ascii(),
         "Latin" | "Script=Latin" => c.is_alphabetic() && (c as u32) < 0x250,
         "Cyrillic" => (0x400..0x530).contains(&(c as u32)),
@@ -441,7 +498,13 @@ impl<'a> Matcher<'a> {
     }
 
     /// Match `node` at `pos`, then call `k` with the position after it; `false` backtracks.
-    fn m(&mut self, node: &Node, pos: usize, caps: &mut Caps, k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool) -> bool {
+    fn m(
+        &mut self,
+        node: &Node,
+        pos: usize,
+        caps: &mut Caps,
+        k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool,
+    ) -> bool {
         self.steps += 1;
         if self.steps > MAX_STEPS {
             return false;
@@ -495,13 +558,19 @@ impl<'a> Matcher<'a> {
                     ok
                 }
             },
-            Node::Repeat { node: inner, min, max, greedy } => self.repeat(inner, *min, *max, *greedy, pos, caps, k),
+            Node::Repeat {
+                node: inner,
+                min,
+                max,
+                greedy,
+            } => self.repeat(inner, *min, *max, *greedy, pos, caps, k),
             Node::Start => {
                 let ok = pos == 0 || (self.re.multiline && is_line_terminator(self.input[pos - 1]));
                 ok && k(self, pos, caps)
             }
             Node::End => {
-                let ok = pos == self.input.len() || (self.re.multiline && is_line_terminator(self.input[pos]));
+                let ok = pos == self.input.len()
+                    || (self.re.multiline && is_line_terminator(self.input[pos]));
                 ok && k(self, pos, caps)
             }
             Node::WordB(want) => {
@@ -514,7 +583,11 @@ impl<'a> Matcher<'a> {
                 let idx = self.names.get(name.as_str()).copied().unwrap_or(0);
                 self.backref(caps.get(idx).copied().flatten(), pos, caps, k)
             }
-            Node::Look { node: inner, ahead, negate } => {
+            Node::Look {
+                node: inner,
+                ahead,
+                negate,
+            } => {
                 let saved = caps.clone();
                 let matched = if *ahead {
                     self.m(inner, pos, caps, &mut |_, _, _| true)
@@ -549,8 +622,16 @@ impl<'a> Matcher<'a> {
         }
     }
 
-    fn backref(&mut self, span: Option<(usize, usize)>, pos: usize, caps: &mut Caps, k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool) -> bool {
-        let Some((s, e)) = span else { return k(self, pos, caps) };
+    fn backref(
+        &mut self,
+        span: Option<(usize, usize)>,
+        pos: usize,
+        caps: &mut Caps,
+        k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool,
+    ) -> bool {
+        let Some((s, e)) = span else {
+            return k(self, pos, caps);
+        };
         let len = e - s;
         if pos + len > self.input.len() {
             return false;
@@ -564,21 +645,42 @@ impl<'a> Matcher<'a> {
         k(self, pos + len, caps)
     }
 
-    fn seq(&mut self, items: &[Node], i: usize, pos: usize, caps: &mut Caps, k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool) -> bool {
+    fn seq(
+        &mut self,
+        items: &[Node],
+        i: usize,
+        pos: usize,
+        caps: &mut Caps,
+        k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool,
+    ) -> bool {
         if i == items.len() {
             return k(self, pos, caps);
         }
         let (head, _) = items.split_at(i + 1);
         let node = &head[i];
-        self.m(node, pos, caps, &mut |me, p, caps| me.seq(items, i + 1, p, caps, k))
+        self.m(node, pos, caps, &mut |me, p, caps| {
+            me.seq(items, i + 1, p, caps, k)
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn repeat(&mut self, inner: &Node, min: usize, max: usize, greedy: bool, pos: usize, caps: &mut Caps, k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool) -> bool {
+    fn repeat(
+        &mut self,
+        inner: &Node,
+        min: usize,
+        max: usize,
+        greedy: bool,
+        pos: usize,
+        caps: &mut Caps,
+        k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool,
+    ) -> bool {
         // single-character bodies loop without recursion
         if matches!(inner, Node::Char(_) | Node::Any | Node::Class(..)) {
             let mut n = 0;
-            while n < max && pos + n < self.input.len() && self.one(inner, self.input[pos + n]) == Some(true) {
+            while n < max
+                && pos + n < self.input.len()
+                && self.one(inner, self.input[pos + n]) == Some(true)
+            {
                 n += 1;
             }
             if n < min {
@@ -607,8 +709,21 @@ impl<'a> Matcher<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn repeat_general(&mut self, inner: &Node, min: usize, max: usize, greedy: bool, count: usize, pos: usize, caps: &mut Caps, k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool) -> bool {
-        let more = |me: &mut Self, caps: &mut Caps, k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool| -> bool {
+    fn repeat_general(
+        &mut self,
+        inner: &Node,
+        min: usize,
+        max: usize,
+        greedy: bool,
+        count: usize,
+        pos: usize,
+        caps: &mut Caps,
+        k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool,
+    ) -> bool {
+        let more = |me: &mut Self,
+                    caps: &mut Caps,
+                    k: &mut dyn FnMut(&mut Self, usize, &mut Caps) -> bool|
+         -> bool {
             if count >= max {
                 return false;
             }
@@ -646,7 +761,13 @@ impl JsRegex {
     pub(super) fn new(src: &str, flags: &str) -> Result<JsRegex, String> {
         let chars: Vec<char> = src.chars().collect();
         let unicode = flags.contains('u') || flags.contains('v');
-        let mut p = Parser { c: &chars, i: 0, groups: 0, names: Vec::new(), unicode };
+        let mut p = Parser {
+            c: &chars,
+            i: 0,
+            groups: 0,
+            names: Vec::new(),
+            unicode,
+        };
         let root = p.alt()?;
         if p.i < chars.len() {
             return Err("unmatched ')'".into());
@@ -664,8 +785,14 @@ impl JsRegex {
 
     /// The first match starting at or after `start` (or exactly at `start` when `sticky`).
     pub(super) fn exec(&self, input: &[char], start: usize, sticky: bool) -> Option<Caps> {
-        let names: HashMap<&str, usize> = self.names.iter().map(|(n, i)| (n.as_str(), *i)).collect();
-        let mut m = Matcher { re: self, input, names, steps: 0 };
+        let names: HashMap<&str, usize> =
+            self.names.iter().map(|(n, i)| (n.as_str(), *i)).collect();
+        let mut m = Matcher {
+            re: self,
+            input,
+            names,
+            steps: 0,
+        };
         let last = if sticky { start } else { input.len() };
         for s in start..=last {
             if s > input.len() {

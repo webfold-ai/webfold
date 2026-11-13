@@ -456,7 +456,9 @@ impl Module {
                     for _ in 0..count {
                         let form = sr.u8()?;
                         if form != 0x60 {
-                            return Err(WasmError::Malformed(format!("expected func type (0x60), got 0x{form:02x}")));
+                            return Err(WasmError::Malformed(format!(
+                                "expected func type (0x60), got 0x{form:02x}"
+                            )));
                         }
                         let n_params = sr.leb_u32()?;
                         let mut params = Vec::with_capacity(sr.bounded_count(n_params)?);
@@ -502,7 +504,11 @@ impl Module {
                                     "imported global '{module}.{name}' is not supported"
                                 )))
                             }
-                            other => return Err(WasmError::Malformed(format!("unknown import kind 0x{other:02x}"))),
+                            other => {
+                                return Err(WasmError::Malformed(format!(
+                                    "unknown import kind 0x{other:02x}"
+                                )))
+                            }
                         }
                     }
                 }
@@ -555,7 +561,11 @@ impl Module {
                             0x01 => ExportDesc::Table,
                             0x02 => ExportDesc::Memory,
                             0x03 => ExportDesc::Global(idx),
-                            other => return Err(WasmError::Malformed(format!("unknown export kind 0x{other:02x}"))),
+                            other => {
+                                return Err(WasmError::Malformed(format!(
+                                    "unknown export kind 0x{other:02x}"
+                                )))
+                            }
                         };
                         exports.put(name, desc);
                     }
@@ -710,7 +720,9 @@ fn read_const_expr(r: &mut Reader, expect: ValType) -> Result<WasmValue, WasmErr
 /// when present), so `br`/`br_if`/`br_table` at runtime are O(1) jumps instead of O(code size)
 /// rescans — the cost of the naive approach compounds badly inside a `loop` executed many times,
 /// which is exactly the shape of a proof-of-work-style challenge computation.
-fn precompute_jumps(code: &[u8]) -> Result<apeiron::map::hashtrinity::Table<usize, JumpTarget>, WasmError> {
+fn precompute_jumps(
+    code: &[u8],
+) -> Result<apeiron::map::hashtrinity::Table<usize, JumpTarget>, WasmError> {
     let mut table = apeiron::map::hashtrinity::Table::new();
     // Stack of (opcode_offset, else_offset_if_seen) for open block/loop/if frames.
     let mut open: Vec<(usize, Option<usize>)> = Vec::new();
@@ -1016,11 +1028,9 @@ impl Instance {
         let n_imported = self.module.imported_func_count();
         let idx = func_idx as usize;
         if idx < n_imported {
-            let imp = self
-                .module
-                .imports
-                .get(idx)
-                .ok_or_else(|| WasmError::Trap(format!("function index {func_idx} out of range")))?;
+            let imp = self.module.imports.get(idx).ok_or_else(|| {
+                WasmError::Trap(format!("function index {func_idx} out of range"))
+            })?;
             let key = format!("{}.{}", imp.module, imp.name);
             let f = self
                 .host_fns
@@ -1151,10 +1161,9 @@ impl<'a> Exec<'a> {
                         0x03 => CtrlKind::Loop,
                         _ => CtrlKind::If,
                     };
-                    let jt = *self
-                        .jumps
-                        .get(&op_offset)
-                        .ok_or(WasmError::Trap("internal error: missing precomputed jump target".into()))?;
+                    let jt = *self.jumps.get(&op_offset).ok_or(WasmError::Trap(
+                        "internal error: missing precomputed jump target".into(),
+                    ))?;
                     if kind == CtrlKind::If {
                         let cond = self.pop()?.as_i32()?;
                         ctrl.push(CtrlFrame {
@@ -1187,7 +1196,9 @@ impl<'a> Exec<'a> {
                 0x05 => {
                     // else — only reached by falling out of a taken `if` branch. Jump to the
                     // matching `end` so it executes and pops the `if` frame.
-                    let top = ctrl.last().ok_or(WasmError::Trap("else with no open if".into()))?;
+                    let top = ctrl
+                        .last()
+                        .ok_or(WasmError::Trap("else with no open if".into()))?;
                     self.pc = top.end_pc;
                 }
                 0x0B => {
@@ -1217,9 +1228,9 @@ impl<'a> Exec<'a> {
                         targets.push(self.read_leb_u32()?);
                     }
                     let idx = self.pop()?.as_i32()? as u32;
-                    let default = *targets.last().ok_or_else(|| {
-                        WasmError::Malformed("br_table with no targets".into())
-                    })?;
+                    let default = *targets
+                        .last()
+                        .ok_or_else(|| WasmError::Malformed("br_table with no targets".into()))?;
                     let depth = *targets.get(idx as usize).unwrap_or(&default);
                     self.branch(&mut ctrl, depth)?;
                 }
@@ -1241,7 +1252,9 @@ impl<'a> Exec<'a> {
                     let type_idx = self.read_leb_u32()?;
                     let table_idx = self.read_leb_u32()?;
                     if table_idx != 0 {
-                        return Err(WasmError::Trap("only table index 0 is supported for call_indirect".into()));
+                        return Err(WasmError::Trap(
+                            "only table index 0 is supported for call_indirect".into(),
+                        ));
                     }
                     let elem = self.pop()?.as_i32()? as u32 as usize;
                     let func_idx = *self
@@ -1249,13 +1262,12 @@ impl<'a> Exec<'a> {
                         .table
                         .get(elem)
                         .and_then(|s| s.as_ref())
-                        .ok_or(WasmError::Trap("call_indirect: null or out-of-range table element".into()))?;
-                    let expected = self
-                        .instance
-                        .module
-                        .types
-                        .get(type_idx as usize)
-                        .ok_or(WasmError::Trap("call_indirect: type index out of range".into()))?;
+                        .ok_or(WasmError::Trap(
+                            "call_indirect: null or out-of-range table element".into(),
+                        ))?;
+                    let expected = self.instance.module.types.get(type_idx as usize).ok_or(
+                        WasmError::Trap("call_indirect: type index out of range".into()),
+                    )?;
                     let actual = self.instance.module.func_type(func_idx)?;
                     if actual.params != expected.params || actual.results != expected.results {
                         return Err(WasmError::Trap("call_indirect: signature mismatch".into()));
@@ -1277,7 +1289,10 @@ impl<'a> Exec<'a> {
                 }
                 0x20 => {
                     let idx = self.read_leb_u32()? as usize;
-                    let v = *self.locals.get(idx).ok_or(WasmError::Trap("local.get out of range".into()))?;
+                    let v = *self
+                        .locals
+                        .get(idx)
+                        .ok_or(WasmError::Trap("local.get out of range".into()))?;
                     self.push(v);
                 }
                 0x21 => {
@@ -1375,7 +1390,9 @@ impl<'a> Exec<'a> {
 
     fn take_args(&mut self, n: usize) -> Result<Vec<WasmValue>, WasmError> {
         if self.stack.len() < n {
-            return Err(WasmError::Trap("value stack underflow taking call arguments".into()));
+            return Err(WasmError::Trap(
+                "value stack underflow taking call arguments".into(),
+            ));
         }
         Ok(self.stack.split_off(self.stack.len() - n))
     }
@@ -1522,7 +1539,8 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 1)
-                    .ok_or(WasmError::Trap("i32.load8_s out of bounds".into()))?[0] as i8;
+                    .ok_or(WasmError::Trap("i32.load8_s out of bounds".into()))?[0]
+                    as i8;
                 self.push(WasmValue::I32(b as i32));
             }
             0x2D => {
@@ -1541,9 +1559,7 @@ impl<'a> Exec<'a> {
                     .memory
                     .read(a, 2)
                     .ok_or(WasmError::Trap("i32.load16_s out of bounds".into()))?;
-                self.push(WasmValue::I32(
-                    i16::from_le_bytes(le_bytes(b)?) as i32
-                ));
+                self.push(WasmValue::I32(i16::from_le_bytes(le_bytes(b)?) as i32));
             }
             0x2F => {
                 let a = self.mem_addr(offset)?;
@@ -1552,9 +1568,7 @@ impl<'a> Exec<'a> {
                     .memory
                     .read(a, 2)
                     .ok_or(WasmError::Trap("i32.load16_u out of bounds".into()))?;
-                self.push(WasmValue::I32(
-                    u16::from_le_bytes(le_bytes(b)?) as i32
-                ));
+                self.push(WasmValue::I32(u16::from_le_bytes(le_bytes(b)?) as i32));
             }
             0x30 => {
                 let a = self.mem_addr(offset)?;
@@ -1562,7 +1576,8 @@ impl<'a> Exec<'a> {
                     .instance
                     .memory
                     .read(a, 1)
-                    .ok_or(WasmError::Trap("i64.load8_s out of bounds".into()))?[0] as i8;
+                    .ok_or(WasmError::Trap("i64.load8_s out of bounds".into()))?[0]
+                    as i8;
                 self.push(WasmValue::I64(b as i64));
             }
             0x31 => {
@@ -1581,9 +1596,7 @@ impl<'a> Exec<'a> {
                     .memory
                     .read(a, 2)
                     .ok_or(WasmError::Trap("i64.load16_s out of bounds".into()))?;
-                self.push(WasmValue::I64(
-                    i16::from_le_bytes(le_bytes(b)?) as i64
-                ));
+                self.push(WasmValue::I64(i16::from_le_bytes(le_bytes(b)?) as i64));
             }
             0x33 => {
                 let a = self.mem_addr(offset)?;
@@ -1592,9 +1605,7 @@ impl<'a> Exec<'a> {
                     .memory
                     .read(a, 2)
                     .ok_or(WasmError::Trap("i64.load16_u out of bounds".into()))?;
-                self.push(WasmValue::I64(
-                    u16::from_le_bytes(le_bytes(b)?) as i64
-                ));
+                self.push(WasmValue::I64(u16::from_le_bytes(le_bytes(b)?) as i64));
             }
             0x34 => {
                 let a = self.mem_addr(offset)?;
@@ -1603,9 +1614,7 @@ impl<'a> Exec<'a> {
                     .memory
                     .read(a, 4)
                     .ok_or(WasmError::Trap("i64.load32_s out of bounds".into()))?;
-                self.push(WasmValue::I64(
-                    i32::from_le_bytes(le_bytes(b)?) as i64
-                ));
+                self.push(WasmValue::I64(i32::from_le_bytes(le_bytes(b)?) as i64));
             }
             0x35 => {
                 let a = self.mem_addr(offset)?;
@@ -1614,9 +1623,7 @@ impl<'a> Exec<'a> {
                     .memory
                     .read(a, 4)
                     .ok_or(WasmError::Trap("i64.load32_u out of bounds".into()))?;
-                self.push(WasmValue::I64(
-                    u32::from_le_bytes(le_bytes(b)?) as i64
-                ));
+                self.push(WasmValue::I64(u32::from_le_bytes(le_bytes(b)?) as i64));
             }
             // stores
             0x36 => {
@@ -1826,7 +1833,10 @@ impl<'a> Exec<'a> {
                 if b == 0 {
                     return Err(WasmError::Trap("integer divide by zero".into()));
                 }
-                self.push(WasmValue::I32(a.checked_div(b).ok_or(WasmError::Trap("i32 div overflow".into()))?));
+                self.push(WasmValue::I32(
+                    a.checked_div(b)
+                        .ok_or(WasmError::Trap("i32 div overflow".into()))?,
+                ));
             }
             0x6E => {
                 let b = self.pop()?.as_i32()? as u32;
@@ -1882,7 +1892,10 @@ impl<'a> Exec<'a> {
                 if b == 0 {
                     return Err(WasmError::Trap("integer divide by zero".into()));
                 }
-                self.push(WasmValue::I64(a.checked_div(b).ok_or(WasmError::Trap("i64 div overflow".into()))?));
+                self.push(WasmValue::I64(
+                    a.checked_div(b)
+                        .ok_or(WasmError::Trap("i64 div overflow".into()))?,
+                ));
             }
             0x80 => {
                 let b = self.pop()?.as_i64()? as u64;
@@ -1995,19 +2008,27 @@ impl<'a> Exec<'a> {
             }
             0xA8 => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I32(trunc_checked(a as f64, -2147483648.0, 2147483648.0)? as i32));
+                self.push(WasmValue::I32(
+                    trunc_checked(a as f64, -2147483648.0, 2147483648.0)? as i32,
+                ));
             }
             0xA9 => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I32(trunc_checked(a as f64, 0.0, 4294967296.0)? as u32 as i32));
+                self.push(WasmValue::I32(
+                    trunc_checked(a as f64, 0.0, 4294967296.0)? as u32 as i32,
+                ));
             }
             0xAA => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I32(trunc_checked(a, -2147483648.0, 2147483648.0)? as i32));
+                self.push(WasmValue::I32(
+                    trunc_checked(a, -2147483648.0, 2147483648.0)? as i32,
+                ));
             }
             0xAB => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I32(trunc_checked(a, 0.0, 4294967296.0)? as u32 as i32));
+                self.push(WasmValue::I32(
+                    trunc_checked(a, 0.0, 4294967296.0)? as u32 as i32
+                ));
             }
             0xAC => {
                 let a = self.pop()?.as_i32()?;
@@ -2019,19 +2040,31 @@ impl<'a> Exec<'a> {
             }
             0xAE => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I64(trunc_checked(a as f64, -9223372036854775808.0, 9223372036854775808.0)? as i64));
+                self.push(WasmValue::I64(trunc_checked(
+                    a as f64,
+                    -9223372036854775808.0,
+                    9223372036854775808.0,
+                )? as i64));
             }
             0xAF => {
                 let a = self.pop()?.as_f32()?;
-                self.push(WasmValue::I64(trunc_checked(a as f64, 0.0, 18446744073709551616.0)? as u64 as i64));
+                self.push(WasmValue::I64(
+                    trunc_checked(a as f64, 0.0, 18446744073709551616.0)? as u64 as i64,
+                ));
             }
             0xB0 => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I64(trunc_checked(a, -9223372036854775808.0, 9223372036854775808.0)? as i64));
+                self.push(WasmValue::I64(trunc_checked(
+                    a,
+                    -9223372036854775808.0,
+                    9223372036854775808.0,
+                )? as i64));
             }
             0xB1 => {
                 let a = self.pop()?.as_f64()?;
-                self.push(WasmValue::I64(trunc_checked(a, 0.0, 18446744073709551616.0)? as u64 as i64));
+                self.push(WasmValue::I64(
+                    trunc_checked(a, 0.0, 18446744073709551616.0)? as u64 as i64,
+                ));
             }
             0xB2 => {
                 let a = self.pop()?.as_i32()?;
@@ -2089,7 +2122,11 @@ impl<'a> Exec<'a> {
                 let a = self.pop()?.as_i64()?;
                 self.push(WasmValue::F64(f64::from_bits(a as u64)));
             }
-            _ => return Err(WasmError::Trap(format!("unsupported numeric opcode 0x{op:02x}"))),
+            _ => {
+                return Err(WasmError::Trap(format!(
+                    "unsupported numeric opcode 0x{op:02x}"
+                )))
+            }
         }
         Ok(())
     }

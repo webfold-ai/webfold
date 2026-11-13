@@ -946,7 +946,11 @@ pub(super) fn record_binding_call(
 }
 
 /// Route a call to a binding `name` whose arguments are already evaluated.
-fn route_binding_call(page: &mut Page, name: String, values: Vec<JsVal>) -> Option<Result<Value, String>> {
+fn route_binding_call(
+    page: &mut Page,
+    name: String,
+    values: Vec<JsVal>,
+) -> Option<Result<Value, String>> {
     let first_is_string = matches!(values.first(), Some(JsVal::Str(_)));
     match page
         .hooks
@@ -1054,7 +1058,13 @@ impl Engine {
     }
 
     /// A dialog was answered while no event dispatch waited on it: keep the answer for the call that raised it.
-    pub(crate) fn record_dialog_answer(&mut self, page_id: u64, kind: &str, accept: bool, text: Option<String>) {
+    pub(crate) fn record_dialog_answer(
+        &mut self,
+        page_id: u64,
+        kind: &str,
+        accept: bool,
+        text: Option<String>,
+    ) {
         if let Some(w) = self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()) {
             w.push_dialog_answer(kind, accept, text);
         }
@@ -1062,11 +1072,18 @@ impl Engine {
 
     /// Whether `name` is a binding of the page's main world (`typeof name === "function"`).
     pub(crate) fn page_has_binding(&self, page_id: u64, name: &str) -> bool {
-        self.pages.get(&page_id).is_some_and(|p| p.hooks.binding.route(name, 0, false) != 0)
+        self.pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.binding.route(name, 0, false) != 0)
     }
 
     /// A call to the binding `name` made by interpreted page code. `None`: not a binding.
-    pub(crate) fn call_page_binding(&mut self, page_id: u64, name: &str, values: Vec<JsVal>) -> Option<Result<(), String>> {
+    pub(crate) fn call_page_binding(
+        &mut self,
+        page_id: u64,
+        name: &str,
+        values: Vec<JsVal>,
+    ) -> Option<Result<(), String>> {
         let page = self.pages.get_mut(&page_id)?;
         route_binding_call(page, name.to_string(), values).map(|r| r.map(|_| ()))
     }
@@ -1078,7 +1095,14 @@ impl Engine {
 
     /// What `navigator.permissions.query` answers for `name` on the page.
     pub(crate) fn page_permission(&self, page_id: u64, name: &str) -> &'static str {
-        let state = self.pages.get(&page_id).and_then(|p| p.hooks.env.permissions.iter().find(|(n, _)| n == name).map(|(_, s)| s.as_str()));
+        let state = self.pages.get(&page_id).and_then(|p| {
+            p.hooks
+                .env
+                .permissions
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, s)| s.as_str())
+        });
         match state {
             Some("granted") => "granted",
             Some("denied") => "denied",
@@ -1087,7 +1111,10 @@ impl Engine {
     }
 
     fn sw_partition(&self, page_id: u64) -> String {
-        self.pages.get(&page_id).map(|p| p.partition.clone()).unwrap_or_default()
+        self.pages
+            .get(&page_id)
+            .map(|p| p.partition.clone())
+            .unwrap_or_default()
     }
 
     /// The registration whose scope holds `url`, for the page's browser context: `(scope, script, page is controlled)`.
@@ -1097,14 +1124,21 @@ impl Engine {
             .iter()
             .filter(|r| r.partition == part && r.active && url.starts_with(&r.scope))
             .max_by_key(|r| r.scope.len())
-            .map(|r| (r.scope.clone(), r.script.clone(), !r.pending.contains(&page_id)))
+            .map(|r| {
+                (
+                    r.scope.clone(),
+                    r.script.clone(),
+                    !r.pending.contains(&page_id),
+                )
+            })
     }
 
     /// A worker registered by `page_id`: it replaces an earlier registration of the same scope.
     pub(crate) fn sw_install(&mut self, mut reg: crate::cdp::SwReg, page_id: u64) {
         self.sw_dirty = true;
         reg.partition = self.sw_partition(page_id);
-        self.sw_regs.retain(|r| !(r.partition == reg.partition && r.scope == reg.scope));
+        self.sw_regs
+            .retain(|r| !(r.partition == reg.partition && r.scope == reg.scope));
         self.sw_regs.push(reg);
     }
 
@@ -1112,7 +1146,8 @@ impl Engine {
         let part = self.sw_partition(page_id);
         self.sw_dirty = true;
         let before = self.sw_regs.len();
-        self.sw_regs.retain(|r| !(r.partition == part && r.scope == scope));
+        self.sw_regs
+            .retain(|r| !(r.partition == part && r.scope == scope));
         self.sw_regs.len() != before
     }
 
@@ -1129,11 +1164,20 @@ impl Engine {
     }
 
     /// The registration (by index) whose worker answers requests of a controlled page.
-    pub(crate) fn sw_controlling(&self, page_id: u64, page_url: &str, request_url: &str) -> Option<usize> {
+    pub(crate) fn sw_controlling(
+        &self,
+        page_id: u64,
+        page_url: &str,
+        request_url: &str,
+    ) -> Option<usize> {
         let part = self.sw_partition(page_id);
-        self.sw_regs
-            .iter()
-            .position(|r| r.partition == part && r.active && page_url.starts_with(&r.scope) && !r.pending.contains(&page_id) && request_url != r.script)
+        self.sw_regs.iter().position(|r| {
+            r.partition == part
+                && r.active
+                && page_url.starts_with(&r.scope)
+                && !r.pending.contains(&page_id)
+                && request_url != r.script
+        })
     }
 
     pub(crate) fn take_sw_dirty(&mut self) -> bool {
@@ -1141,11 +1185,15 @@ impl Engine {
     }
 
     pub(crate) fn sw_is_dormant(&self, idx: usize) -> bool {
-        self.sw_regs.get(idx).is_some_and(|r| r.dormant && r.world.is_none())
+        self.sw_regs
+            .get(idx)
+            .is_some_and(|r| r.dormant && r.world.is_none())
     }
 
     pub(crate) fn sw_script_of(&self, idx: usize) -> Option<(String, String)> {
-        self.sw_regs.get(idx).map(|r| (r.scope.clone(), r.script.clone()))
+        self.sw_regs
+            .get(idx)
+            .map(|r| (r.scope.clone(), r.script.clone()))
     }
 
     /// A dormant worker's script has run again: it is live.
@@ -1170,26 +1218,51 @@ impl Engine {
         self.sw_regs
             .iter()
             .filter(|r| r.partition == part)
-            .map(|r| (crate::cdp::sw_registration_id(&r.scope), r.scope.clone(), r.script.clone(), r.world.is_some()))
+            .map(|r| {
+                (
+                    crate::cdp::sw_registration_id(&r.scope),
+                    r.scope.clone(),
+                    r.script.clone(),
+                    r.world.is_some(),
+                )
+            })
             .collect()
     }
 
     /// The index of the registration with this `registrationId` in the page's context.
     pub(crate) fn sw_by_id(&self, page_id: u64, id: &str) -> Option<usize> {
         let part = self.sw_partition(page_id);
-        self.sw_regs.iter().position(|r| r.partition == part && crate::cdp::sw_registration_id(&r.scope) == id)
+        self.sw_regs
+            .iter()
+            .position(|r| r.partition == part && crate::cdp::sw_registration_id(&r.scope) == id)
     }
 
     /// The worker registrations the profile keeps: `(scope, script)` of the default context's.
     pub fn service_worker_snapshot(&self) -> Vec<(String, String)> {
-        self.sw_regs.iter().filter(|r| r.partition.is_empty() || r.partition == "default").map(|r| (r.scope.clone(), r.script.clone())).collect()
+        self.sw_regs
+            .iter()
+            .filter(|r| r.partition.is_empty() || r.partition == "default")
+            .map(|r| (r.scope.clone(), r.script.clone()))
+            .collect()
     }
 
     /// Registrations from a profile: known, not running.
     pub fn seed_service_workers(&mut self, list: Vec<(String, String)>) {
         for (scope, script) in list {
-            if !self.sw_regs.iter().any(|r| r.scope == scope && (r.partition.is_empty() || r.partition == "default")) {
-                self.sw_regs.push(crate::cdp::SwReg { partition: String::new(), scope, script, world: None, active: true, pending: Vec::new(), dormant: true });
+            if !self
+                .sw_regs
+                .iter()
+                .any(|r| r.scope == scope && (r.partition.is_empty() || r.partition == "default"))
+            {
+                self.sw_regs.push(crate::cdp::SwReg {
+                    partition: String::new(),
+                    scope,
+                    script,
+                    world: None,
+                    active: true,
+                    pending: Vec::new(),
+                    dormant: true,
+                });
             }
         }
     }
@@ -1206,17 +1279,32 @@ impl Engine {
 
     /// What the page's open `WebSocket`s and `EventSource`s did since the last call.
     pub(crate) fn take_live_notes(&mut self, page_id: u64) -> Vec<crate::cdp::LiveNote> {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_live_notes()).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .map(|w| w.take_live_notes())
+            .unwrap_or_default()
     }
 
     /// Source the page compiled at run time since the last call, and whether it parsed.
     pub(crate) fn take_script_log(&mut self, page_id: u64) -> Vec<(String, bool)> {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_script_log()).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .map(|w| w.take_script_log())
+            .unwrap_or_default()
     }
 
     /// The `console.profile` calls the page made since the last call.
-    pub(crate) fn take_profile_events(&mut self, page_id: u64) -> Vec<(bool, String, Option<serde_json::Value>)> {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_profile_events()).unwrap_or_default()
+    pub(crate) fn take_profile_events(
+        &mut self,
+        page_id: u64,
+    ) -> Vec<(bool, String, Option<serde_json::Value>)> {
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .map(|w| w.take_profile_events())
+            .unwrap_or_default()
     }
 
     /// `Page.setBypassCSP`.
@@ -1227,12 +1315,23 @@ impl Engine {
     }
 
     /// Whether the page's policy lets an inline script with `nonce` run (a refusal is kept for the client to see).
-    pub(crate) fn csp_allows_inline_script(&mut self, page_id: u64, nonce: Option<&str>, body: &str) -> bool {
-        let Some(p) = self.pages.get_mut(&page_id) else { return true };
+    pub(crate) fn csp_allows_inline_script(
+        &mut self,
+        page_id: u64,
+        nonce: Option<&str>,
+        body: &str,
+    ) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else {
+            return true;
+        };
         if p.bypass_csp || p.csp.is_empty() {
             return true;
         }
-        match crate::csp::check_inline(&p.csp, crate::csp::Kind::Element, &crate::csp::Inline { nonce, body }) {
+        match crate::csp::check_inline(
+            &p.csp,
+            crate::csp::Kind::Element,
+            &crate::csp::Inline { nonce, body },
+        ) {
             Some(v) => {
                 p.csp_violations.push(v);
                 false
@@ -1242,8 +1341,15 @@ impl Engine {
     }
 
     /// Whether the page's policy lets the script at `url` load (a refusal is kept for the client to see).
-    pub(crate) fn csp_allows_external_script(&mut self, page_id: u64, url: &str, nonce: Option<&str>) -> bool {
-        let Some(p) = self.pages.get_mut(&page_id) else { return true };
+    pub(crate) fn csp_allows_external_script(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        nonce: Option<&str>,
+    ) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else {
+            return true;
+        };
         if p.bypass_csp || p.csp.is_empty() {
             return true;
         }
@@ -1258,27 +1364,48 @@ impl Engine {
 
     /// What the page's policy refused since the last call.
     pub(crate) fn take_csp_violations(&mut self, page_id: u64) -> Vec<crate::csp::Violation> {
-        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.csp_violations)).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.csp_violations))
+            .unwrap_or_default()
     }
 
     /// The DOM edits the page's interpreter made since the last call.
     pub(crate) fn take_dom_log(&mut self, page_id: u64) -> Vec<crate::cdp::DomEv> {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_dom_log()).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .map(|w| w.take_dom_log())
+            .unwrap_or_default()
     }
 
     /// The `console.*` calls the page's interpreter made since the last call.
-    pub(crate) fn take_console_calls(&mut self, page_id: u64) -> Vec<(String, Vec<crate::cdp::Js>)> {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.take_console_calls()).unwrap_or_default()
+    pub(crate) fn take_console_calls(
+        &mut self,
+        page_id: u64,
+    ) -> Vec<(String, Vec<crate::cdp::Js>)> {
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .map(|w| w.take_console_calls())
+            .unwrap_or_default()
     }
 
     /// Does the page still hold a request for the client?
     pub(crate) fn has_paused_requests(&mut self, page_id: u64) -> bool {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).is_some_and(|w| w.has_paused())
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .is_some_and(|w| w.has_paused())
     }
 
     /// Page requests newly held for `Fetch.requestPaused`.
     pub(crate) fn new_pauses(&mut self, page_id: u64) -> Vec<crate::cdp::PauseInfo> {
-        self.pages.get_mut(&page_id).and_then(|p| p.world.as_mut()).map(|w| w.new_pauses()).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.world.as_mut())
+            .map(|w| w.new_pauses())
+            .unwrap_or_default()
     }
 
     pub(crate) fn put_world(&mut self, page_id: u64, world: crate::cdp::WorldBox) {
@@ -1297,11 +1424,19 @@ impl Engine {
 
     /// Whether the last event `dispatch_dom_event` sent was left uncancelled by its listeners.
     pub(crate) fn last_dispatch_allowed(&self, page_id: u64) -> bool {
-        self.pages.get(&page_id).is_none_or(|p| p.last_dispatch_allowed)
+        self.pages
+            .get(&page_id)
+            .is_none_or(|p| p.last_dispatch_allowed)
     }
 
     /// A dialog raised by interpreted page code.
-    pub(crate) fn push_dialog_request(&mut self, page_id: u64, kind: &str, message: &str, default_prompt: &str) {
+    pub(crate) fn push_dialog_request(
+        &mut self,
+        page_id: u64,
+        kind: &str,
+        message: &str,
+        default_prompt: &str,
+    ) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.hooks.dialogs.push(DialogRequest {
                 kind: kind.to_string(),
@@ -1343,7 +1478,12 @@ impl Engine {
 
     /// Does any page of the engine have timers or jobs that should run without the client asking?
     pub(crate) fn any_ticking(&self, pages: &[u64]) -> bool {
-        pages.iter().any(|id| self.pages.get(id).and_then(|p| p.world.as_ref()).is_some_and(|w| w.ticking()))
+        pages.iter().any(|id| {
+            self.pages
+                .get(id)
+                .and_then(|p| p.world.as_ref())
+                .is_some_and(|w| w.ticking())
+        })
     }
 
     pub(crate) fn world_has_work(&self, page_id: u64) -> bool {
@@ -1354,11 +1494,16 @@ impl Engine {
     }
 
     pub(crate) fn take_held_scripts(&mut self, page_id: u64) -> Vec<String> {
-        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.held_scripts)).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.held_scripts))
+            .unwrap_or_default()
     }
 
     pub(crate) fn has_pending_scripts(&self, page_id: u64) -> bool {
-        self.pages.get(&page_id).is_some_and(|p| !p.pending_scripts.is_empty())
+        self.pages
+            .get(&page_id)
+            .is_some_and(|p| !p.pending_scripts.is_empty())
     }
 
     pub(crate) fn set_loading(&mut self, page_id: u64, loading: bool) {
@@ -1837,7 +1982,8 @@ impl Engine {
             if !self.pages.contains_key(&page_id) {
                 return Err("page not found".to_string());
             }
-            let allowed = crate::cdp::dispatch_in_world(self, page_id, element, name, bubbles, &fields);
+            let allowed =
+                crate::cdp::dispatch_in_world(self, page_id, element, name, bubbles, &fields);
             if let Some(p) = self.pages.get_mut(&page_id) {
                 p.last_dispatch_allowed = allowed;
             }

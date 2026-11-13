@@ -359,15 +359,33 @@ pub(in crate::cdp) async fn send_form(
         let file_inputs: Vec<(String, usize)> = read_doc(session, id, |doc| {
             form_controls(doc, form)
                 .into_iter()
-                .filter(|&c| tag_of(doc, c) == "input" && input_type(doc, c) == "file" && !is_disabled(doc, c))
-                .filter_map(|c| attr_of(doc, c, "name").filter(|n| !n.is_empty()).map(|n| (n, c)))
+                .filter(|&c| {
+                    tag_of(doc, c) == "input"
+                        && input_type(doc, c) == "file"
+                        && !is_disabled(doc, c)
+                })
+                .filter_map(|c| {
+                    attr_of(doc, c, "name")
+                        .filter(|n| !n.is_empty())
+                        .map(|n| (n, c))
+                })
                 .collect()
         })
         .await?;
-        let boundary = format!("----WebFoldFormBoundary{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
+        let boundary = format!(
+            "----WebFoldFormBoundary{:016x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos() as u64)
+        );
         let mut out: Vec<u8> = Vec::new();
         for (k, v) in &pairs {
-            out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").as_bytes());
+            out.extend_from_slice(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
+                )
+                .as_bytes(),
+            );
         }
         for (name, el) in file_inputs {
             let files = {
@@ -378,7 +396,11 @@ pub(in crate::cdp) async fn send_form(
                 out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n").as_bytes());
             }
             for (fname, mime, bytes) in files {
-                let mime = if mime.is_empty() { "application/octet-stream".to_string() } else { mime };
+                let mime = if mime.is_empty() {
+                    "application/octet-stream".to_string()
+                } else {
+                    mime
+                };
                 out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{fname}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
                 out.extend_from_slice(&bytes);
                 out.extend_from_slice(b"\r\n");
@@ -386,7 +408,8 @@ pub(in crate::cdp) async fn send_form(
         }
         out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
         body = String::from_utf8_lossy(&out).into_owned();
-        session.page_state(id).net.next_post_type = Some(format!("multipart/form-data; boundary={boundary}"));
+        session.page_state(id).net.next_post_type =
+            Some(format!("multipart/form-data; boundary={boundary}"));
     }
     if method == "post" {
         navigate_from_page(session, id, &target, Some(&body), None).await
@@ -415,7 +438,12 @@ pub(crate) struct Submission {
 
 /// Plan the submission of `form` (element index) with `submitter` (a named submit control, if any), resolved against `base`.
 /// `multipart/form-data` is not supported here and is refused with a reason.
-pub(crate) fn plan_submission(doc: &Document, form: usize, submitter: Option<usize>, base: &str) -> Result<Submission, String> {
+pub(crate) fn plan_submission(
+    doc: &Document,
+    form: usize,
+    submitter: Option<usize>,
+    base: &str,
+) -> Result<Submission, String> {
     let action = submitter
         .and_then(|s| attr_of(doc, s, "formaction"))
         .or_else(|| attr_of(doc, form, "action"))
@@ -425,26 +453,49 @@ pub(crate) fn plan_submission(doc: &Document, form: usize, submitter: Option<usi
         .or_else(|| attr_of(doc, form, "method"))
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data")) && method == "post" {
+    if attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data"))
+        && method == "post"
+    {
         return Err("multipart/form-data form submission is not supported by workflow".to_string());
     }
     let target = resolve_url(base, &action);
     let body = encode_pairs(&form_pairs(doc, form, submitter), form_encoding(doc));
     if method == "post" {
-        Ok(Submission { method: "post".into(), url: target.split('#').next().unwrap_or("").to_string(), body })
+        Ok(Submission {
+            method: "post".into(),
+            url: target.split('#').next().unwrap_or("").to_string(),
+            body,
+        })
     } else {
         let no_frag = target.split('#').next().unwrap_or("");
         let no_query = no_frag.split('?').next().unwrap_or("");
-        let url = if body.is_empty() { no_query.to_string() } else { format!("{no_query}?{body}") };
-        Ok(Submission { method: "get".into(), url, body: String::new() })
+        let url = if body.is_empty() {
+            no_query.to_string()
+        } else {
+            format!("{no_query}?{body}")
+        };
+        Ok(Submission {
+            method: "get".into(),
+            url,
+            body: String::new(),
+        })
     }
 }
 
 /// `code` when it is exactly one call of ASP.NET Web Forms' `__doPostBack('<target>', '<argument>')` (what a `javascript:` pager,
 /// sort, row-command or link-button href contains): the two string arguments, unescaped.
 pub(crate) fn parse_postback(code: &str) -> Option<(String, String)> {
-    let c = code.trim().trim_start_matches("javascript:").trim().trim_end_matches(';').trim();
-    let inner = c.strip_prefix("__doPostBack")?.trim_start().strip_prefix('(')?.strip_suffix(')')?;
+    let c = code
+        .trim()
+        .trim_start_matches("javascript:")
+        .trim()
+        .trim_end_matches(';')
+        .trim();
+    let inner = c
+        .strip_prefix("__doPostBack")?
+        .trim_start()
+        .strip_prefix('(')?
+        .strip_suffix(')')?;
     let mut args = Vec::new();
     let mut chars = inner.chars().peekable();
     loop {
@@ -489,7 +540,13 @@ pub(crate) fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize
 
 /// `plan_submission` of `form` after WebForms.js's `__doPostBack(target, argument)` has set the two hidden fields: the form's own
 /// controls (viewstate, event validation, the user's values) plus `__EVENTTARGET` and `__EVENTARGUMENT`.
-pub(crate) fn plan_postback(doc: &Document, form: usize, base: &str, target: &str, argument: &str) -> Result<Submission, String> {
+pub(crate) fn plan_postback(
+    doc: &Document,
+    form: usize,
+    base: &str,
+    target: &str,
+    argument: &str,
+) -> Result<Submission, String> {
     let mut pairs = form_pairs(doc, form, None);
     for (name, value) in [("__EVENTTARGET", target), ("__EVENTARGUMENT", argument)] {
         match pairs.iter_mut().find(|(k, _)| k == name) {
@@ -498,15 +555,25 @@ pub(crate) fn plan_postback(doc: &Document, form: usize, base: &str, target: &st
         }
     }
     let action = attr_of(doc, form, "action").unwrap_or_default();
-    let method = attr_of(doc, form, "method").unwrap_or_default().to_ascii_lowercase();
+    let method = attr_of(doc, form, "method")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     let url = resolve_url(base, &action);
     let body = encode_pairs(&pairs, form_encoding(doc));
     let url = url.split('#').next().unwrap_or("").to_string();
     if method == "post" {
-        Ok(Submission { method: "post".into(), url, body })
+        Ok(Submission {
+            method: "post".into(),
+            url,
+            body,
+        })
     } else {
         let no_query = url.split('?').next().unwrap_or("").to_string();
-        Ok(Submission { method: "get".into(), url: format!("{no_query}?{body}"), body: String::new() })
+        Ok(Submission {
+            method: "get".into(),
+            url: format!("{no_query}?{body}"),
+            body: String::new(),
+        })
     }
 }
 
@@ -700,7 +767,8 @@ pub(in crate::cdp) async fn click_default_action(
             let base = session_url(session, id).await;
             let url = resolve_url(&base, &href);
             let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
-            if download.is_none() && url.contains('#') && strip(&url) == strip(&base) && url != base {
+            if download.is_none() && url.contains('#') && strip(&url) == strip(&base) && url != base
+            {
                 let mut engine = session.engine.lock().await;
                 crate::cdp::pw::fragment_navigation(&mut engine, id, &base, &url);
                 return Ok(());
@@ -828,7 +896,6 @@ pub(in crate::cdp) async fn select_option(
     })
     .await
 }
-
 
 #[cfg(test)]
 mod tests {

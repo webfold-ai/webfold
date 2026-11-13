@@ -183,14 +183,23 @@ mod tests {
 
     impl StaticProbe {
         fn new() -> Self {
-            StaticProbe { txt: Table::new(), cname: Table::new() }
+            StaticProbe {
+                txt: Table::new(),
+                cname: Table::new(),
+            }
         }
         fn with_txt(mut self, name: &str, values: Vec<&str>) -> Self {
-            self.txt.put(name.to_string(), values.into_iter().map(String::from).collect());
+            self.txt.put(
+                name.to_string(),
+                values.into_iter().map(String::from).collect(),
+            );
             self
         }
         fn with_cname(mut self, name: &str, targets: Vec<&str>) -> Self {
-            self.cname.put(name.to_string(), targets.into_iter().map(String::from).collect());
+            self.cname.put(
+                name.to_string(),
+                targets.into_iter().map(String::from).collect(),
+            );
             self
         }
     }
@@ -199,7 +208,11 @@ mod tests {
         fn observe<'a>(&'a self, challenge: &'a Challenge) -> BoxFuture<'a, Observed> {
             Box::pin(async move {
                 Observed {
-                    txt: self.txt.get(&challenge.txt_name).cloned().unwrap_or_default(),
+                    txt: self
+                        .txt
+                        .get(&challenge.txt_name)
+                        .cloned()
+                        .unwrap_or_default(),
                     cname: self.cname.get(&challenge.fqdn).cloned().unwrap_or_default(),
                 }
             })
@@ -218,7 +231,11 @@ mod tests {
     fn registry_with_pending() -> (EdgeRegistry, Challenge) {
         let mut reg = EdgeRegistry::new(b"secret".to_vec());
         let rec = reg
-            .add_custom("app.example.com.au", "amber-wren-1a2b3c.twnstack.app", route())
+            .add_custom(
+                "app.example.com.au",
+                "amber-wren-1a2b3c.twnstack.app",
+                route(),
+            )
             .unwrap();
         let challenge = rec.challenge.clone().unwrap();
         (reg, challenge)
@@ -248,10 +265,15 @@ mod tests {
         let (mut reg, challenge) = registry_with_pending();
         // Pointing at a DIFFERENT tenant's managed hostname must not prove anything — it is
         // still "a CNAME into our zone", which a naive suffix check would accept.
-        let probe = StaticProbe::new().with_cname(&challenge.fqdn, vec!["someone-else-9f8e7d.twnstack.app"]);
+        let probe = StaticProbe::new()
+            .with_cname(&challenge.fqdn, vec!["someone-else-9f8e7d.twnstack.app"]);
 
         let results = sweep(&probe, &mut reg, 5).await;
-        assert_eq!(results[0].1, HostnameState::PendingDns, "must still be unproven");
+        assert_eq!(
+            results[0].1,
+            HostnameState::PendingDns,
+            "must still be unproven"
+        );
     }
 
     #[tokio::test]
@@ -270,11 +292,17 @@ mod tests {
         let probe = StaticProbe::new();
 
         for _ in 0..2 {
-            assert_eq!(sweep(&probe, &mut reg, 3).await[0].1, HostnameState::PendingDns);
+            assert_eq!(
+                sweep(&probe, &mut reg, 3).await[0].1,
+                HostnameState::PendingDns
+            );
         }
         let last = sweep(&probe, &mut reg, 3).await;
         assert!(matches!(last[0].1, HostnameState::Failed(_)));
-        assert!(sweep(&probe, &mut reg, 3).await.is_empty(), "a failed hostname leaves the sweep");
+        assert!(
+            sweep(&probe, &mut reg, 3).await.is_empty(),
+            "a failed hostname leaves the sweep"
+        );
     }
 
     #[tokio::test]
@@ -290,9 +318,16 @@ mod tests {
         let (mut reg, challenge) = registry_with_pending();
         let probe = StaticProbe::new().with_txt(
             &challenge.txt_name,
-            vec!["v=spf1 include:_spf.google.com ~all", "some-other-vendor=abc123", &challenge.token],
+            vec![
+                "v=spf1 include:_spf.google.com ~all",
+                "some-other-vendor=abc123",
+                &challenge.token,
+            ],
         );
 
-        assert_eq!(sweep(&probe, &mut reg, 5).await[0].1, HostnameState::PendingCert);
+        assert_eq!(
+            sweep(&probe, &mut reg, 5).await[0].1,
+            HostnameState::PendingCert
+        );
     }
 }

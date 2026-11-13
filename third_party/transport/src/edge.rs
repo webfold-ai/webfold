@@ -43,8 +43,8 @@
 //! - **self** = the challenge (the name used to prove control of the name)
 
 use super::PeerId;
-use apeiron::map::hashtrinity::Table;
 use apeiron::map::hashtrinity::crypto::{sha256, to_hex};
+use apeiron::map::hashtrinity::Table;
 
 /// An apex zone this platform is authoritative for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,12 +68,30 @@ impl Apex {
 /// Every apex the edge answers for. `tasmanian.cloud` is the platform's own zone (the portal
 /// lives there); the rest are the customer-facing pool.
 pub const APEXES: &[Apex] = &[
-    Apex { zone: "tasmanian.cloud", hsts_preloaded: false },
-    Apex { zone: "twnstack.cloud",  hsts_preloaded: false },
-    Apex { zone: "twnstack.app",    hsts_preloaded: true  },
-    Apex { zone: "twnbox.app",      hsts_preloaded: true  },
-    Apex { zone: "twnstack.dev",    hsts_preloaded: true  },
-    Apex { zone: "twnbox.dev",      hsts_preloaded: true  },
+    Apex {
+        zone: "tasmanian.cloud",
+        hsts_preloaded: false,
+    },
+    Apex {
+        zone: "twnstack.cloud",
+        hsts_preloaded: false,
+    },
+    Apex {
+        zone: "twnstack.app",
+        hsts_preloaded: true,
+    },
+    Apex {
+        zone: "twnbox.app",
+        hsts_preloaded: true,
+    },
+    Apex {
+        zone: "twnstack.dev",
+        hsts_preloaded: true,
+    },
+    Apex {
+        zone: "twnbox.dev",
+        hsts_preloaded: true,
+    },
 ];
 
 /// The apex a fully-qualified name sits directly under, if any.
@@ -107,7 +125,9 @@ pub fn is_valid_label(label: &str) -> bool {
         && !label.starts_with('-')
         && !label.ends_with('-')
         && !label.starts_with("xn--")
-        && label.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// Whether `fqdn` is a plausible customer-owned domain we could serve: at least two labels,
@@ -119,7 +139,10 @@ pub fn is_valid_custom_hostname(fqdn: &str) -> bool {
     if fqdn.len() > 253 || fqdn.split('.').count() < 2 {
         return false;
     }
-    if APEXES.iter().any(|a| fqdn == a.zone || fqdn.ends_with(&format!(".{}", a.zone))) {
+    if APEXES
+        .iter()
+        .any(|a| fqdn == a.zone || fqdn.ends_with(&format!(".{}", a.zone)))
+    {
         return false;
     }
     fqdn.split('.').all(is_valid_label)
@@ -139,19 +162,55 @@ const ADJECTIVES: &[&str] = &[
 
 const NOUNS: &[&str] = &[
     "banksia", "bellbird", "bramble", "cascade", "cedar", "cove", "current", "delta", "dingo",
-    "ember", "estuary", "fjord", "galah", "granite", "harbour", "heath", "ibis", "inlet",
-    "jarrah", "kelp", "lantern", "ledger", "lyrebird", "meadow", "mesa", "numbat", "orchard",
-    "pelican", "quokka", "quoll", "ridge", "rosella", "sandbar", "summit", "thicket", "tundra",
-    "verdant", "wallaby", "willow", "wombat",
+    "ember", "estuary", "fjord", "galah", "granite", "harbour", "heath", "ibis", "inlet", "jarrah",
+    "kelp", "lantern", "ledger", "lyrebird", "meadow", "mesa", "numbat", "orchard", "pelican",
+    "quokka", "quoll", "ridge", "rosella", "sandbar", "summit", "thicket", "tundra", "verdant",
+    "wallaby", "willow", "wombat",
 ];
 
 /// Reserved labels the generator will never emit and a customer may never claim. These are
 /// names infrastructure and humans assume mean something specific.
 const RESERVED_LABELS: &[&str] = &[
-    "www", "api", "app", "admin", "portal", "mail", "smtp", "imap", "pop", "ns", "ns1", "ns2",
-    "dns", "mx", "edge", "cdn", "status", "docs", "blog", "billing", "auth", "login", "sso",
-    "id", "console", "dashboard", "static", "assets", "cdn1", "test", "staging", "prod",
-    "internal", "vpn", "git", "registry", "acme", "_acme-challenge", "localhost", "root",
+    "www",
+    "api",
+    "app",
+    "admin",
+    "portal",
+    "mail",
+    "smtp",
+    "imap",
+    "pop",
+    "ns",
+    "ns1",
+    "ns2",
+    "dns",
+    "mx",
+    "edge",
+    "cdn",
+    "status",
+    "docs",
+    "blog",
+    "billing",
+    "auth",
+    "login",
+    "sso",
+    "id",
+    "console",
+    "dashboard",
+    "static",
+    "assets",
+    "cdn1",
+    "test",
+    "staging",
+    "prod",
+    "internal",
+    "vpn",
+    "git",
+    "registry",
+    "acme",
+    "_acme-challenge",
+    "localhost",
+    "root",
 ];
 
 /// Whether a label is reserved (never generated, never claimable by a customer).
@@ -281,7 +340,8 @@ impl Challenge {
     #[must_use]
     pub fn derive(fqdn: &str, tenant_id: &str, cname_target: &str, registry_secret: &[u8]) -> Self {
         let fqdn = normalize(fqdn);
-        let mut input = Vec::with_capacity(registry_secret.len() + fqdn.len() + tenant_id.len() + 16);
+        let mut input =
+            Vec::with_capacity(registry_secret.len() + fqdn.len() + tenant_id.len() + 16);
         input.extend_from_slice(registry_secret);
         input.extend_from_slice(b":tas-edge-challenge:");
         input.extend_from_slice(fqdn.as_bytes());
@@ -298,7 +358,9 @@ impl Challenge {
     /// Whether any of the TXT values published at `txt_name` satisfies this challenge.
     #[must_use]
     pub fn satisfied_by_txt(&self, values: &[String]) -> bool {
-        values.iter().any(|v| v.trim().eq_ignore_ascii_case(&self.token))
+        values
+            .iter()
+            .any(|v| v.trim().eq_ignore_ascii_case(&self.token))
     }
 
     /// Whether the observed CNAME chain lands on the target we handed out.
@@ -484,7 +546,11 @@ impl EdgeRegistry {
     }
 
     /// The record for `fqdn`, only if `tenant_id` owns it.
-    pub fn get_for_tenant(&self, tenant_id: &str, fqdn: &str) -> Result<&HostnameRecord, EdgeError> {
+    pub fn get_for_tenant(
+        &self,
+        tenant_id: &str,
+        fqdn: &str,
+    ) -> Result<&HostnameRecord, EdgeError> {
         let fqdn = normalize(fqdn);
         match self.owner.get(&fqdn) {
             None => Err(EdgeError::NotFound(fqdn)),
@@ -548,8 +614,14 @@ impl EdgeRegistry {
             if self.probes.count(&fqdn) >= max_probes {
                 record.state = HostnameState::Failed(format!(
                     "no CNAME to {} and no matching TXT at {} after {max_probes} checks",
-                    record.challenge.as_ref().map_or("the edge", |c| c.cname_target.as_str()),
-                    record.challenge.as_ref().map_or("_twn-challenge", |c| c.txt_name.as_str()),
+                    record
+                        .challenge
+                        .as_ref()
+                        .map_or("the edge", |c| c.cname_target.as_str()),
+                    record
+                        .challenge
+                        .as_ref()
+                        .map_or("_twn-challenge", |c| c.txt_name.as_str()),
                 ));
             }
         }
@@ -613,7 +685,10 @@ impl EdgeRegistry {
         let mut seen: Table<String, bool> = Table::new();
         let mut out = Vec::new();
         for (_, record) in self.hosts.iter() {
-            if matches!(record.state, HostnameState::PendingDns | HostnameState::Failed(_)) {
+            if matches!(
+                record.state,
+                HostnameState::PendingDns | HostnameState::Failed(_)
+            ) {
                 continue;
             }
             if !seen.has(&record.cert_name) {
@@ -686,10 +761,22 @@ mod tests {
 
     #[test]
     fn apex_matches_only_direct_children() {
-        assert_eq!(apex_of("amber-wren-1a2b3c.twnstack.app").unwrap().zone, "twnstack.app");
-        assert_eq!(apex_of("AMBER-WREN.TWNSTACK.APP.").unwrap().zone, "twnstack.app");
-        assert!(apex_of("deep.amber-wren.twnstack.app").is_none(), "wildcard covers one label only");
-        assert!(apex_of("twnstack.app").is_none(), "the apex itself is not a child");
+        assert_eq!(
+            apex_of("amber-wren-1a2b3c.twnstack.app").unwrap().zone,
+            "twnstack.app"
+        );
+        assert_eq!(
+            apex_of("AMBER-WREN.TWNSTACK.APP.").unwrap().zone,
+            "twnstack.app"
+        );
+        assert!(
+            apex_of("deep.amber-wren.twnstack.app").is_none(),
+            "wildcard covers one label only"
+        );
+        assert!(
+            apex_of("twnstack.app").is_none(),
+            "the apex itself is not a child"
+        );
         assert!(apex_of("app.acme.com.au").is_none());
     }
 
@@ -710,8 +797,15 @@ mod tests {
         let a = label_for_dialkey("tunnel-abc", 0);
         let b = label_for_dialkey("tunnel-abc", 0);
         assert_eq!(a, b, "the same dialkey must always yield the same hostname");
-        assert!(is_valid_label(&a), "generated label must be a legal DNS label: {a}");
-        assert_ne!(a, label_for_dialkey("tunnel-abc", 1), "retry reshuffles the whole label");
+        assert!(
+            is_valid_label(&a),
+            "generated label must be a legal DNS label: {a}"
+        );
+        assert_ne!(
+            a,
+            label_for_dialkey("tunnel-abc", 1),
+            "retry reshuffles the whole label"
+        );
         assert_ne!(a, label_for_dialkey("tunnel-xyz", 0));
     }
 
@@ -719,7 +813,10 @@ mod tests {
     fn generated_labels_never_collide_with_reserved_names() {
         for i in 0..2000u32 {
             let label = label_for_dialkey(&format!("dialkey-{i}"), 0);
-            assert!(!is_reserved_label(&label), "generator emitted reserved label {label}");
+            assert!(
+                !is_reserved_label(&label),
+                "generator emitted reserved label {label}"
+            );
             assert!(is_valid_label(&label));
         }
     }
@@ -728,9 +825,15 @@ mod tests {
     fn custom_hostname_validation_rejects_our_own_zones() {
         assert!(is_valid_custom_hostname("app.acme.com.au"));
         assert!(is_valid_custom_hostname("acme.com.au"));
-        assert!(!is_valid_custom_hostname("anything.twnstack.app"), "cannot 'bring' a name we own");
+        assert!(
+            !is_valid_custom_hostname("anything.twnstack.app"),
+            "cannot 'bring' a name we own"
+        );
         assert!(!is_valid_custom_hostname("twnbox.dev"));
-        assert!(!is_valid_custom_hostname("localhost"), "single label is not a domain");
+        assert!(
+            !is_valid_custom_hostname("localhost"),
+            "single label is not a domain"
+        );
         assert!(!is_valid_custom_hostname("-bad.example.com"));
     }
 
@@ -738,29 +841,46 @@ mod tests {
     fn managed_claim_is_stable_for_a_dialkey() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
         let mut reg = EdgeRegistry::new(b"test-secret".to_vec());
-        let rec = reg.claim_managed(apex, "dialkey-one", route("acme", "tun-1")).unwrap();
-        assert_eq!(rec.fqdn, format!("{}.twnstack.app", label_for_dialkey("dialkey-one", 0)));
+        let rec = reg
+            .claim_managed(apex, "dialkey-one", route("acme", "tun-1"))
+            .unwrap();
+        assert_eq!(
+            rec.fqdn,
+            format!("{}.twnstack.app", label_for_dialkey("dialkey-one", 0))
+        );
         assert_eq!(rec.cert_name, "*.twnstack.app");
         assert_eq!(rec.state, HostnameState::Active);
-        assert!(rec.challenge.is_none(), "we are authoritative — nothing to prove");
+        assert!(
+            rec.challenge.is_none(),
+            "we are authoritative — nothing to prove"
+        );
     }
 
     #[test]
     fn a_colliding_dialkey_gets_a_different_label_not_an_error() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let first = reg.claim_managed(apex, "same-dialkey", route("acme", "tun-1")).unwrap();
+        let first = reg
+            .claim_managed(apex, "same-dialkey", route("acme", "tun-1"))
+            .unwrap();
         // A second tenant deriving the identical label must be given a free one instead.
-        let second = reg.claim_managed(apex, "same-dialkey", route("other", "tun-2")).unwrap();
+        let second = reg
+            .claim_managed(apex, "same-dialkey", route("other", "tun-2"))
+            .unwrap();
         assert_ne!(first.fqdn, second.fqdn);
-        assert_eq!(second.fqdn, format!("{}.twnstack.app", label_for_dialkey("same-dialkey", 1)));
+        assert_eq!(
+            second.fqdn,
+            format!("{}.twnstack.app", label_for_dialkey("same-dialkey", 1))
+        );
     }
 
     #[test]
     fn reserved_labels_cannot_be_claimed() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let err = reg.claim_managed_label(apex, "admin", route("acme", "t")).unwrap_err();
+        let err = reg
+            .claim_managed_label(apex, "admin", route("acme", "t"))
+            .unwrap_err();
         assert_eq!(err, EdgeError::ReservedLabel("admin".to_string()));
     }
 
@@ -768,11 +888,21 @@ mod tests {
     fn custom_hostname_starts_pending_and_is_not_servable() {
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let rec = reg
-            .add_custom("app.acme.com.au", "amber-wren-1a2b3c.twnstack.app", route("acme", "tun-1"))
+            .add_custom(
+                "app.acme.com.au",
+                "amber-wren-1a2b3c.twnstack.app",
+                route("acme", "tun-1"),
+            )
             .unwrap();
         assert_eq!(rec.state, HostnameState::PendingDns);
-        assert_eq!(rec.cert_name, "app.acme.com.au", "custom names need their own certificate");
-        assert!(!rec.is_servable(true), "unproven control must never serve, certificate or not");
+        assert_eq!(
+            rec.cert_name, "app.acme.com.au",
+            "custom names need their own certificate"
+        );
+        assert!(
+            !rec.is_servable(true),
+            "unproven control must never serve, certificate or not"
+        );
         let challenge = rec.challenge.unwrap();
         assert_eq!(challenge.txt_name, "_twn-challenge.app.acme.com.au");
         assert_eq!(challenge.cname_target, "amber-wren-1a2b3c.twnstack.app");
@@ -782,13 +912,24 @@ mod tests {
     fn challenge_tokens_are_stable_and_domain_bound() {
         let a = Challenge::derive("app.acme.com.au", "acme", "x.twnstack.app", b"secret");
         let b = Challenge::derive("APP.ACME.COM.AU.", "acme", "x.twnstack.app", b"secret");
-        assert_eq!(a.token, b.token, "the same name must not re-issue a different token");
-        let other_domain = Challenge::derive("app.other.com.au", "acme", "x.twnstack.app", b"secret");
+        assert_eq!(
+            a.token, b.token,
+            "the same name must not re-issue a different token"
+        );
+        let other_domain =
+            Challenge::derive("app.other.com.au", "acme", "x.twnstack.app", b"secret");
         assert_ne!(a.token, other_domain.token);
-        let other_tenant = Challenge::derive("app.acme.com.au", "rival", "x.twnstack.app", b"secret");
-        assert_ne!(a.token, other_tenant.token, "a token must not transfer between tenants");
+        let other_tenant =
+            Challenge::derive("app.acme.com.au", "rival", "x.twnstack.app", b"secret");
+        assert_ne!(
+            a.token, other_tenant.token,
+            "a token must not transfer between tenants"
+        );
         let other_secret = Challenge::derive("app.acme.com.au", "acme", "x.twnstack.app", b"other");
-        assert_ne!(a.token, other_secret.token, "the token must be unguessable without the secret");
+        assert_ne!(
+            a.token, other_secret.token,
+            "the token must be unguessable without the secret"
+        );
     }
 
     #[test]
@@ -797,14 +938,18 @@ mod tests {
         assert!(c.satisfied_by_txt(&[c.token.clone()]));
         assert!(c.satisfied_by_txt(&["noise".into(), c.token.to_uppercase()]));
         assert!(!c.satisfied_by_txt(&["noise".into()]));
-        assert!(c.satisfied_by_cname(&["X.TWNSTACK.APP.".into()]), "case and root dot must not matter");
+        assert!(
+            c.satisfied_by_cname(&["X.TWNSTACK.APP.".into()]),
+            "case and root dot must not matter"
+        );
         assert!(!c.satisfied_by_cname(&["someone-else.twnstack.app".into()]));
     }
 
     #[test]
     fn validation_walks_pending_to_active() {
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        reg.add_custom("app.acme.com.au", "x.twnstack.app", route("acme", "tun-1")).unwrap();
+        reg.add_custom("app.acme.com.au", "x.twnstack.app", route("acme", "tun-1"))
+            .unwrap();
         assert_eq!(reg.pending_validation().len(), 1);
 
         let state = reg.record_probe("app.acme.com.au", true, 10).unwrap();
@@ -815,36 +960,60 @@ mod tests {
         let rec = reg.lookup("app.acme.com.au").unwrap();
         assert_eq!(rec.state, HostnameState::Active);
         assert!(rec.is_servable(true));
-        assert!(!rec.is_servable(false), "custom hostnames have no plaintext fallback");
+        assert!(
+            !rec.is_servable(false),
+            "custom hostnames have no plaintext fallback"
+        );
     }
 
     #[test]
     fn a_never_configured_hostname_fails_instead_of_polling_forever() {
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        reg.add_custom("app.acme.com.au", "x.twnstack.app", route("acme", "tun-1")).unwrap();
+        reg.add_custom("app.acme.com.au", "x.twnstack.app", route("acme", "tun-1"))
+            .unwrap();
         for _ in 0..2 {
-            assert_eq!(reg.record_probe("app.acme.com.au", false, 3).unwrap(), HostnameState::PendingDns);
+            assert_eq!(
+                reg.record_probe("app.acme.com.au", false, 3).unwrap(),
+                HostnameState::PendingDns
+            );
         }
         let state = reg.record_probe("app.acme.com.au", false, 3).unwrap();
         match state {
             HostnameState::Failed(reason) => {
-                assert!(reason.contains("x.twnstack.app"), "the failure must name what to fix: {reason}");
+                assert!(
+                    reason.contains("x.twnstack.app"),
+                    "the failure must name what to fix: {reason}"
+                );
                 assert!(reason.contains("_twn-challenge.app.acme.com.au"));
             }
             other => panic!("expected Failed, got {other:?}"),
         }
-        assert!(reg.pending_validation().is_empty(), "a failed hostname leaves the work list");
+        assert!(
+            reg.pending_validation().is_empty(),
+            "a failed hostname leaves the work list"
+        );
     }
 
     #[test]
     fn tenancy_is_enforced_on_every_control_path() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let rec = reg.claim_managed(apex, "dk", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk", route("acme", "tun-1"))
+            .unwrap();
 
-        assert!(matches!(reg.get_for_tenant("rival", &rec.fqdn), Err(EdgeError::Forbidden(_))));
-        assert!(matches!(reg.suspend("rival", &rec.fqdn), Err(EdgeError::Forbidden(_))));
-        assert!(matches!(reg.release("rival", &rec.fqdn), Err(EdgeError::Forbidden(_))));
+        assert!(matches!(
+            reg.get_for_tenant("rival", &rec.fqdn),
+            Err(EdgeError::Forbidden(_))
+        ));
+        assert!(matches!(
+            reg.suspend("rival", &rec.fqdn),
+            Err(EdgeError::Forbidden(_))
+        ));
+        assert!(matches!(
+            reg.release("rival", &rec.fqdn),
+            Err(EdgeError::Forbidden(_))
+        ));
         assert!(reg.get_for_tenant("acme", &rec.fqdn).is_ok());
 
         // The data plane still resolves it — it has already authenticated the connection.
@@ -856,9 +1025,18 @@ mod tests {
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         // The tenant id is deliberately NOT a substring of the hostname, so the assertion
         // below tests what it claims to rather than matching the domain by accident.
-        reg.add_custom("app.example.com.au", "x.twnstack.app", route("tenant-mercury", "t1")).unwrap();
+        reg.add_custom(
+            "app.example.com.au",
+            "x.twnstack.app",
+            route("tenant-mercury", "t1"),
+        )
+        .unwrap();
         let err = reg
-            .add_custom("app.example.com.au", "y.twnstack.app", route("tenant-venus", "t2"))
+            .add_custom(
+                "app.example.com.au",
+                "y.twnstack.app",
+                route("tenant-venus", "t2"),
+            )
             .unwrap_err();
         assert_eq!(err, EdgeError::Taken("app.example.com.au".to_string()));
         assert!(
@@ -871,10 +1049,15 @@ mod tests {
     fn suspension_stops_serving_without_dropping_the_name() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let rec = reg.claim_managed(apex, "dk", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk", route("acme", "tun-1"))
+            .unwrap();
         reg.suspend("acme", &rec.fqdn).unwrap();
         assert!(!reg.lookup(&rec.fqdn).unwrap().is_servable(true));
-        assert!(reg.lookup(&rec.fqdn).is_some(), "a suspended name still resolves");
+        assert!(
+            reg.lookup(&rec.fqdn).is_some(),
+            "a suspended name still resolves"
+        );
         reg.resume("acme", &rec.fqdn).unwrap();
         assert!(reg.lookup(&rec.fqdn).unwrap().is_servable(true));
     }
@@ -883,10 +1066,17 @@ mod tests {
     fn release_frees_the_label_for_reuse() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let first = reg.claim_managed(apex, "dk", route("acme", "tun-1")).unwrap();
+        let first = reg
+            .claim_managed(apex, "dk", route("acme", "tun-1"))
+            .unwrap();
         reg.release("acme", &first.fqdn).unwrap();
-        let second = reg.claim_managed(apex, "dk", route("other", "tun-2")).unwrap();
-        assert_eq!(first.fqdn, second.fqdn, "the freed label is derivable again");
+        let second = reg
+            .claim_managed(apex, "dk", route("other", "tun-2"))
+            .unwrap();
+        assert_eq!(
+            first.fqdn, second.fqdn,
+            "the freed label is derivable again"
+        );
     }
 
     #[test]
@@ -894,13 +1084,18 @@ mod tests {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         for i in 0..5 {
-            reg.claim_managed(apex, &format!("dk-{i}"), route("acme", &format!("tun-{i}"))).unwrap();
+            reg.claim_managed(apex, &format!("dk-{i}"), route("acme", &format!("tun-{i}")))
+                .unwrap();
         }
-        reg.add_custom("app.acme.com.au", "x.twnstack.app", route("acme", "tun-c")).unwrap();
+        reg.add_custom("app.acme.com.au", "x.twnstack.app", route("acme", "tun-c"))
+            .unwrap();
 
         // The pending custom hostname is NOT yet in the issuance list — proving control
         // comes first, or we would be asking a CA for a name we cannot validate.
-        assert_eq!(reg.required_cert_names(), vec!["*.twnstack.app".to_string()]);
+        assert_eq!(
+            reg.required_cert_names(),
+            vec!["*.twnstack.app".to_string()]
+        );
 
         reg.record_probe("app.acme.com.au", true, 5).unwrap();
         assert_eq!(
@@ -912,16 +1107,24 @@ mod tests {
 
     #[test]
     fn cert_name_resolution_matches_the_record() {
-        assert_eq!(cert_name_for("amber-wren-1a2b3c.twnstack.app"), "*.twnstack.app");
+        assert_eq!(
+            cert_name_for("amber-wren-1a2b3c.twnstack.app"),
+            "*.twnstack.app"
+        );
         assert_eq!(cert_name_for("app.acme.com.au"), "app.acme.com.au");
-        assert_eq!(cert_name_for("deep.nested.twnstack.app"), "deep.nested.twnstack.app");
+        assert_eq!(
+            cert_name_for("deep.nested.twnstack.app"),
+            "deep.nested.twnstack.app"
+        );
     }
 
     #[test]
     fn routes_carry_the_dialkey_derived_peer_identity() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let rec = reg.claim_managed(apex, "dk", route("acme", "tun-7")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk", route("acme", "tun-7"))
+            .unwrap();
         assert_eq!(
             rec.route.peer,
             super::super::dialkey::peer_id("tun-7"),
@@ -933,9 +1136,12 @@ mod tests {
     fn listings_are_scoped() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
-        reg.claim_managed(apex, "dk-2", route("acme", "tun-2")).unwrap();
-        reg.claim_managed(apex, "dk-3", route("rival", "tun-3")).unwrap();
+        reg.claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
+        reg.claim_managed(apex, "dk-2", route("acme", "tun-2"))
+            .unwrap();
+        reg.claim_managed(apex, "dk-3", route("rival", "tun-3"))
+            .unwrap();
 
         assert_eq!(reg.list_for_tenant("acme").len(), 2);
         assert_eq!(reg.list_for_tenant("rival").len(), 1);

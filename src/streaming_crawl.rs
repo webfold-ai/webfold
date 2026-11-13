@@ -1093,7 +1093,6 @@ pub mod streaming {
         origin_of(url)
     }
 
-
     fn normalize_url(base: &str, url: &str) -> String {
         if url.starts_with("http://") || url.starts_with("https://") {
             url.to_string()
@@ -1419,7 +1418,6 @@ pub mod streaming {
                 v
             }
 
-
             fn body_len(&self, path: &str) -> u64 {
                 self.hits.lock().unwrap().routes[path].body.len() as u64
             }
@@ -1489,7 +1487,10 @@ pub mod streaming {
         /// over a real socket to the fixture. Failures are read from the wire: an
         /// empty read is the bare close the server sent.
         struct LoopbackBackend {
-            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
+            #[expect(
+                dead_code,
+                reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md"
+            )]
             origin: String,
         }
 
@@ -2172,7 +2173,10 @@ pub mod streaming {
             /// requests observed; used by the per-host serialisation
             /// test to assert "never more than one at a time".
             max_concurrent: Arc<AtomicUsize>,
-            #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
+            #[expect(
+                dead_code,
+                reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md"
+            )]
             current: Arc<AtomicUsize>,
             shutdown: Arc<AtomicBool>,
         }
@@ -2249,7 +2253,6 @@ pub mod streaming {
             fn max_concurrent_seen(&self) -> usize {
                 self.max_concurrent.load(Ordering::SeqCst)
             }
-
         }
 
         impl Drop for OriginFixture {

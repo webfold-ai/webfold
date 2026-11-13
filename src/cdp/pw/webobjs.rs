@@ -1,13 +1,23 @@
 //! Typed arrays, `TextEncoder`/`TextDecoder`, `crypto`, `Blob`, `Intl`, `CSS` and the `Function` constructor.
 
+use super::bytes::{Elem, View};
 use super::eval::*;
 use super::host::arg;
 use super::value::*;
-use super::bytes::{Elem, View};
 
 pub(super) const TYPED: &[&str] = &[
-    "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float32Array", "Float64Array", "Float16Array",
-    "BigInt64Array", "BigUint64Array",
+    "Int8Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "Int16Array",
+    "Uint16Array",
+    "Int32Array",
+    "Uint32Array",
+    "Float32Array",
+    "Float64Array",
+    "Float16Array",
+    "BigInt64Array",
+    "BigUint64Array",
 ];
 
 /// The bytes of a `Blob`/`File` (its `%blob` part, a `Uint8Array`).
@@ -30,7 +40,13 @@ pub(super) fn bytes_of(v: &V) -> Vec<u8> {
     v.array_items()
         .unwrap_or_default()
         .iter()
-        .map(|x| if let V::Num(n) = x { *n as i64 as u8 } else { 0 })
+        .map(|x| {
+            if let V::Num(n) = x {
+                *n as i64 as u8
+            } else {
+                0
+            }
+        })
         .collect()
 }
 
@@ -95,7 +111,10 @@ impl Interp<'_> {
                         read += ch.len_utf16();
                     }
                 }
-                Some(V::object(vec![("read", V::Num(read as f64)), ("written", V::Num(written as f64))]))
+                Some(V::object(vec![
+                    ("read", V::Num(read as f64)),
+                    ("written", V::Num(written as f64)),
+                ]))
             }
             "decode" if this.own("%textdec").is_some() => {
                 let a0 = arg(args, 0);
@@ -107,14 +126,19 @@ impl Interp<'_> {
                     Some(V::Str(e)) => e.to_string(),
                     _ => "utf-8".into(),
                 };
-                let mut bytes = this.own("%pending").map(|p| bytes_of(&p)).unwrap_or_default();
+                let mut bytes = this
+                    .own("%pending")
+                    .map(|p| bytes_of(&p))
+                    .unwrap_or_default();
                 bytes.extend(bytes_of(&src));
                 let mut pending = Vec::new();
                 let text = match decode_bytes(&enc, &bytes, stream, fatal, &mut pending) {
                     Ok(t) => t,
                     Err(()) if fatal => {
                         this.set_own("%pending", V::array(vec![]));
-                        return self.type_error("The encoded data was not valid for encoding utf-8").map(Some);
+                        return self
+                            .type_error("The encoded data was not valid for encoding utf-8")
+                            .map(Some);
                     }
                     Err(()) => String::from_utf8_lossy(&bytes).into_owned(),
                 };
@@ -142,8 +166,15 @@ impl Interp<'_> {
             "getRandomValues" => {
                 let a0 = arg(args, 0);
                 // integer element types only (the spec's TypeMismatchError otherwise), at most 65536 bytes per call
-                let Some(view) = super::typed_array::typed_view(&a0).filter(|v| !matches!(v.elem, Elem::F16 | Elem::F32 | Elem::F64 | Elem::U8C)) else {
-                    return throw(self, "TypeMismatchError", "The data argument must be an integer-type TypedArray").map(Some);
+                let Some(view) = super::typed_array::typed_view(&a0)
+                    .filter(|v| !matches!(v.elem, Elem::F16 | Elem::F32 | Elem::F64 | Elem::U8C))
+                else {
+                    return throw(
+                        self,
+                        "TypeMismatchError",
+                        "The data argument must be an integer-type TypedArray",
+                    )
+                    .map(Some);
                 };
                 let n = view.length() * view.elem.size();
                 if n > 65536 {
@@ -152,11 +183,17 @@ impl Interp<'_> {
                 let mut random = Vec::with_capacity(n);
                 while random.len() < n {
                     use std::hash::{BuildHasher, Hasher};
-                    random.extend(std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes());
+                    random.extend(
+                        std::collections::hash_map::RandomState::new()
+                            .build_hasher()
+                            .finish()
+                            .to_le_bytes(),
+                    );
                 }
                 for i in 0..view.length() {
                     let mut chunk = [0u8; 8];
-                    chunk[..view.elem.size()].copy_from_slice(&random[i * view.elem.size()..(i + 1) * view.elem.size()]);
+                    chunk[..view.elem.size()]
+                        .copy_from_slice(&random[i * view.elem.size()..(i + 1) * view.elem.size()]);
                     view.set_bits(i, u64::from_le_bytes(chunk));
                 }
                 a0
@@ -165,13 +202,23 @@ impl Interp<'_> {
                 use std::hash::{BuildHasher, Hasher};
                 let mut b = [0u8; 16];
                 for chunk in b.chunks_mut(8) {
-                    let r = std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes();
+                    let r = std::collections::hash_map::RandomState::new()
+                        .build_hasher()
+                        .finish()
+                        .to_le_bytes();
                     chunk.copy_from_slice(&r[..chunk.len()]);
                 }
                 b[6] = (b[6] & 0x0f) | 0x40;
                 b[8] = (b[8] & 0x3f) | 0x80;
                 let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
-                V::str(&format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]))
+                V::str(&format!(
+                    "{}-{}-{}-{}-{}",
+                    &h[0..8],
+                    &h[8..12],
+                    &h[12..16],
+                    &h[16..20],
+                    &h[20..32]
+                ))
             }
             _ => return Ok(None),
         }))
@@ -179,12 +226,19 @@ impl Interp<'_> {
 
     pub(super) fn construct_blob(&mut self, name: &str, args: &[V]) -> R {
         let mut bytes: Vec<u8> = Vec::new();
-        let (parts, opts) = if name == "File" { (arg(args, 0), arg(args, 2)) } else { (arg(args, 0), arg(args, 1)) };
+        let (parts, opts) = if name == "File" {
+            (arg(args, 0), arg(args, 2))
+        } else {
+            (arg(args, 0), arg(args, 1))
+        };
         if !matches!(parts, V::Undef) {
             for p in self.iterate(&parts)? {
                 if p.own("%blob").is_some() {
                     bytes.extend(bytes_of(&p.own("%blob").unwrap_or(V::Undef)));
-                } else if super::typed_array::typed_view(&p).is_some() || super::array_buffer::is_array_buffer(&p) || super::array_buffer::data_view(&p).is_some() {
+                } else if super::typed_array::typed_view(&p).is_some()
+                    || super::array_buffer::is_array_buffer(&p)
+                    || super::array_buffer::data_view(&p).is_some()
+                {
                     bytes.extend(bytes_of(&p));
                 } else {
                     bytes.extend(self.to_str(&p)?.into_bytes());
@@ -229,7 +283,11 @@ impl Interp<'_> {
                     Ok(match v {
                         Some(v) if !matches!(v, V::Undef) => {
                             let n = me.to_num(v)?;
-                            if n < 0.0 { (len + n).max(0.0) } else { n.min(len) }
+                            if n < 0.0 {
+                                (len + n).max(0.0)
+                            } else {
+                                n.min(len)
+                            }
                         }
                         _ => d,
                     })
@@ -283,7 +341,9 @@ impl Interp<'_> {
         let b = text.as_bytes();
         let (mut i, mut order) = (0usize, 0usize);
         while i < b.len() {
-            let Some(open) = text[i..].find('{').map(|p| i + p) else { break };
+            let Some(open) = text[i..].find('{').map(|p| i + p) else {
+                break;
+            };
             let head = text[i..open].trim().to_string();
             let mut depth = 0;
             let mut j = open;
@@ -310,18 +370,33 @@ impl Interp<'_> {
                 let lower = m.to_ascii_lowercase();
                 let stripped = [format!("::{want}"), format!(":{want}")]
                     .iter()
-                    .find_map(|suf| lower.strip_suffix(suf.as_str()).map(|_| m[..m.len() - suf.len()].to_string()));
+                    .find_map(|suf| {
+                        lower
+                            .strip_suffix(suf.as_str())
+                            .map(|_| m[..m.len() - suf.len()].to_string())
+                    });
                 let Some(base) = stripped else { continue };
-                let base = if base.trim().is_empty() { "*".to_string() } else { base };
+                let base = if base.trim().is_empty() {
+                    "*".to_string()
+                } else {
+                    base
+                };
                 let (list, _) = sel::parse_selector_list_checked(&base);
                 for s in list {
-                    let matched = self.with_doc(|d| sel::selector_matches(d, el, &s)).unwrap_or(false);
+                    let matched = self
+                        .with_doc(|d| sel::selector_matches(d, el, &s))
+                        .unwrap_or(false);
                     if matched {
                         let sp = s.specificity();
                         let decls: Vec<(String, String)> = body
                             .split(';')
                             .filter_map(|d| d.split_once(':'))
-                            .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().trim_end_matches("!important").trim().to_string()))
+                            .map(|(k, v)| {
+                                (
+                                    k.trim().to_ascii_lowercase(),
+                                    v.trim().trim_end_matches("!important").trim().to_string(),
+                                )
+                            })
                             .collect();
                         hits.push(((sp.0, sp.1, sp.2), order, decls));
                     }
@@ -342,13 +417,19 @@ impl Interp<'_> {
         for (k, v) in &props {
             let val = if k == "content" {
                 let t = v.trim();
-                let attr_val = t.strip_prefix("attr(").and_then(|r| r.strip_suffix(')')).map(|n| {
-                    let n = n.trim().to_ascii_lowercase();
-                    self.attr(el, &n).unwrap_or_default()
-                });
+                let attr_val = t
+                    .strip_prefix("attr(")
+                    .and_then(|r| r.strip_suffix(')'))
+                    .map(|n| {
+                        let n = n.trim().to_ascii_lowercase();
+                        self.attr(el, &n).unwrap_or_default()
+                    });
                 if let Some(a) = attr_val {
                     format!("\"{a}\"")
-                } else if (t.starts_with('\'') && t.ends_with('\'') || t.starts_with('"') && t.ends_with('"')) && t.len() >= 2 {
+                } else if (t.starts_with('\'') && t.ends_with('\'')
+                    || t.starts_with('"') && t.ends_with('"'))
+                    && t.len() >= 2
+                {
                     format!("\"{}\"", &t[1..t.len() - 1])
                 } else {
                     t.to_string()
@@ -380,7 +461,13 @@ impl Interp<'_> {
         o.set_own("content", V::str(&content));
         o.set_own("%p:content", V::str(&content));
         let el_style = self.computed(el);
-        for prop in ["color", "display", "font-size", "font-weight", "background-color"] {
+        for prop in [
+            "color",
+            "display",
+            "font-size",
+            "font-weight",
+            "background-color",
+        ] {
             if !props.iter().any(|(k, _)| k == prop) {
                 // `display` is not inherited: a pseudo-element without its own is `inline`.
                 let v = if prop == "display" {
@@ -440,7 +527,12 @@ impl Interp<'_> {
                 *slot = self.to_num(v)?;
             }
         }
-        Ok(V::object(vec![("x", V::Num(n[0])), ("y", V::Num(n[1])), ("z", V::Num(n[2])), ("w", V::Num(n[3]))]))
+        Ok(V::object(vec![
+            ("x", V::Num(n[0])),
+            ("y", V::Num(n[1])),
+            ("z", V::Num(n[2])),
+            ("w", V::Num(n[3])),
+        ]))
     }
 
     // ───────────── Function constructor ─────────────
@@ -454,7 +546,11 @@ impl Interp<'_> {
             Some(b) => self.to_str(b)?,
             None => String::new(),
         };
-        let src = format!("(function anonymous({}\n) {{\n{}\n}})", params.join(","), body);
+        let src = format!(
+            "(function anonymous({}\n) {{\n{}\n}})",
+            params.join(","),
+            body
+        );
         let scope = self.global.clone();
         let parsed = super::parse::parse_expression(&src);
         self.w().script_log.push((body, parsed.is_ok()));
@@ -486,11 +582,20 @@ impl Interp<'_> {
                 if syntax != "*" && initial.is_none() {
                     return throw(self, "SyntaxError", "Failed to execute 'registerProperty' on 'CSS': An initial value must be provided if the syntax is not '*'").map(Some);
                 }
-                let exists = self.with_doc(|d| d.registered_props.iter().any(|p| p.name == name)).unwrap_or(false);
+                let exists = self
+                    .with_doc(|d| d.registered_props.iter().any(|p| p.name == name))
+                    .unwrap_or(false);
                 if exists {
                     return throw(self, "InvalidModificationError", "Failed to execute 'registerProperty' on 'CSS': The name provided has already been registered.").map(Some);
                 }
-                self.mutate(|d| d.registered_props.push(crate::css::PropertyDef { name, syntax, inherits, initial }));
+                self.mutate(|d| {
+                    d.registered_props.push(crate::css::PropertyDef {
+                        name,
+                        syntax,
+                        inherits,
+                        initial,
+                    })
+                });
                 V::Undef
             }
             "supports" => {
@@ -498,7 +603,11 @@ impl Interp<'_> {
                     (self.to_str(&args[0])?, self.to_str(&args[1])?)
                 } else {
                     let cond = self.to_str(&arg(args, 0))?;
-                    let cond = cond.trim().trim_start_matches('(').trim_end_matches(')').to_string();
+                    let cond = cond
+                        .trim()
+                        .trim_start_matches('(')
+                        .trim_end_matches(')')
+                        .to_string();
                     match cond.split_once(':') {
                         Some((p, v)) => (p.trim().to_string(), v.trim().to_string()),
                         None => return Ok(Some(V::Bool(false))),
@@ -507,7 +616,26 @@ impl Interp<'_> {
                 let p = prop.to_ascii_lowercase();
                 let known = crate::css::initial::INITIAL.iter().any(|(k, _)| *k == p)
                     || p.starts_with("--")
-                    || matches!(p.as_str(), "display" | "color" | "margin" | "padding" | "border" | "background" | "font" | "flex" | "grid" | "gap" | "transition" | "animation" | "overflow" | "outline" | "inset" | "place-items" | "place-content");
+                    || matches!(
+                        p.as_str(),
+                        "display"
+                            | "color"
+                            | "margin"
+                            | "padding"
+                            | "border"
+                            | "background"
+                            | "font"
+                            | "flex"
+                            | "grid"
+                            | "gap"
+                            | "transition"
+                            | "animation"
+                            | "overflow"
+                            | "outline"
+                            | "inset"
+                            | "place-items"
+                            | "place-content"
+                    );
                 V::Bool(known && !val.trim().is_empty() && val.trim() != "invalid")
             }
             "escape" => {
@@ -557,7 +685,13 @@ impl Interp<'_> {
         Ok(match name {
             "getCanonicalLocales" => {
                 let a0 = arg(args, 0);
-                let list = if a0.is_array() { self.iterate(&a0)? } else if matches!(a0, V::Undef) { vec![] } else { vec![a0] };
+                let list = if a0.is_array() {
+                    self.iterate(&a0)?
+                } else if matches!(a0, V::Undef) {
+                    vec![]
+                } else {
+                    vec![a0]
+                };
                 Some(V::array(list))
             }
             "supportedValuesOf" => Some(V::array(vec![])),
@@ -566,9 +700,17 @@ impl Interp<'_> {
     }
 
     pub(super) fn intl_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(V::Str(kind)) = this.own("%intl") else { return Ok(None) };
+        let Some(V::Str(kind)) = this.own("%intl") else {
+            return Ok(None);
+        };
         let opts = this.own("%opts").unwrap_or(V::Undef);
-        let loc = this.own("%locale").map_or("en-US".into(), |v| if let V::Str(s) = v { s.to_string() } else { "en-US".into() });
+        let loc = this.own("%locale").map_or("en-US".into(), |v| {
+            if let V::Str(s) = v {
+                s.to_string()
+            } else {
+                "en-US".into()
+            }
+        });
         Ok(Some(match (&*kind, name) {
             ("NumberFormat", "format") => {
                 let n = self.to_num(&arg(args, 0))?;
@@ -577,7 +719,10 @@ impl Interp<'_> {
             ("NumberFormat", "formatToParts") => {
                 let n = self.to_num(&arg(args, 0))?;
                 let s = self.format_number_with(n, &opts)?;
-                V::array(vec![V::object(vec![("type", V::str("literal")), ("value", V::str(&s))])])
+                V::array(vec![V::object(vec![
+                    ("type", V::str("literal")),
+                    ("value", V::str(&s)),
+                ])])
             }
             ("DateTimeFormat", "format") => {
                 let d = arg(args, 0);
@@ -591,17 +736,37 @@ impl Interp<'_> {
             ("Collator", "compare") => {
                 let (a, b) = (self.to_str(&arg(args, 0))?, self.to_str(&arg(args, 1))?);
                 let numeric = opts.own("numeric").is_some_and(|v| v.truthy());
-                let base = opts.own("sensitivity").is_some_and(|v| matches!(v, V::Str(s) if &*s == "base" || &*s == "accent"));
-                let (a, b) = if base { (a.to_lowercase(), b.to_lowercase()) } else { (a, b) };
-                let ord = if numeric { natural_cmp(&a, &b) } else { locale_cmp(&a, &b) };
+                let base = opts
+                    .own("sensitivity")
+                    .is_some_and(|v| matches!(v, V::Str(s) if &*s == "base" || &*s == "accent"));
+                let (a, b) = if base {
+                    (a.to_lowercase(), b.to_lowercase())
+                } else {
+                    (a, b)
+                };
+                let ord = if numeric {
+                    natural_cmp(&a, &b)
+                } else {
+                    locale_cmp(&a, &b)
+                };
                 V::Num(ord as i32 as f64)
             }
             ("PluralRules", "select") => {
                 let n = self.to_num(&arg(args, 0))?;
-                let ordinal = opts.own("type").is_some_and(|v| matches!(v, V::Str(s) if &*s == "ordinal"));
+                let ordinal = opts
+                    .own("type")
+                    .is_some_and(|v| matches!(v, V::Str(s) if &*s == "ordinal"));
                 let r = if ordinal {
                     let (m10, m100) = (n % 10.0, n % 100.0);
-                    if m10 == 1.0 && m100 != 11.0 { "one" } else if m10 == 2.0 && m100 != 12.0 { "two" } else if m10 == 3.0 && m100 != 13.0 { "few" } else { "other" }
+                    if m10 == 1.0 && m100 != 11.0 {
+                        "one"
+                    } else if m10 == 2.0 && m100 != 12.0 {
+                        "two"
+                    } else if m10 == 3.0 && m100 != 13.0 {
+                        "few"
+                    } else {
+                        "other"
+                    }
                 } else if n == 1.0 {
                     "one"
                 } else {
@@ -613,18 +778,31 @@ impl Interp<'_> {
                 let n = self.to_num(&arg(args, 0))?;
                 let unit = self.to_str(&arg(args, 1))?;
                 let unit = unit.trim_end_matches('s').to_string();
-                let auto = opts.own("numeric").is_some_and(|v| matches!(v, V::Str(s) if &*s == "auto"));
+                let auto = opts
+                    .own("numeric")
+                    .is_some_and(|v| matches!(v, V::Str(s) if &*s == "auto"));
                 if auto && n == 0.0 {
-                    V::str(&match &*unit { "day" => "today".to_string(), u => format!("this {u}") })
+                    V::str(&match &*unit {
+                        "day" => "today".to_string(),
+                        u => format!("this {u}"),
+                    })
                 } else if auto && n == 1.0 && unit == "day" {
                     V::str("tomorrow")
                 } else if auto && n == -1.0 && unit == "day" {
                     V::str("yesterday")
                 } else {
                     let a = n.abs();
-                    let u = if a == 1.0 { unit.clone() } else { format!("{unit}s") };
+                    let u = if a == 1.0 {
+                        unit.clone()
+                    } else {
+                        format!("{unit}s")
+                    };
                     let num = super::globals::format_number_en(a, 0, 3, true, "decimal", "", false);
-                    V::str(&if n < 0.0 || (n == 0.0 && n.is_sign_negative()) { format!("{num} {u} ago") } else { format!("in {num} {u}") })
+                    V::str(&if n < 0.0 || (n == 0.0 && n.is_sign_negative()) {
+                        format!("{num} {u} ago")
+                    } else {
+                        format!("in {num} {u}")
+                    })
                 }
             }
             ("DurationFormat", "format") => V::str(&self.duration_format(&opts, args)?),
@@ -675,10 +853,15 @@ impl Interp<'_> {
                     }
                 } else {
                     for c in s.chars() {
-                        let is_mark = ('\u{300}'..='\u{36f}').contains(&c) || c == '\u{200d}' || ('\u{fe00}'..='\u{fe0f}').contains(&c);
+                        let is_mark = ('\u{300}'..='\u{36f}').contains(&c)
+                            || c == '\u{200d}'
+                            || ('\u{fe00}'..='\u{fe0f}').contains(&c);
                         if is_mark && !segs.is_empty() {
                             if let Some(V::Str(prev)) = segs.last().and_then(|p| p.own("segment")) {
-                                let start = segs.last().and_then(|p| p.own("index")).map_or(0, |v| if let V::Num(n) = v { n as usize } else { 0 });
+                                let start = segs
+                                    .last()
+                                    .and_then(|p| p.own("index"))
+                                    .map_or(0, |v| if let V::Num(n) = v { n as usize } else { 0 });
                                 let joined = format!("{prev}{c}");
                                 segs.pop();
                                 segs.push(seg_obj(&joined, start, None));
@@ -714,14 +897,31 @@ impl Interp<'_> {
         let days = (ms / 86_400_000.0).floor();
         let rem = ms - days * 86_400_000.0;
         let (y, m, d) = civil_from_days(days as i64);
-        let (hh, mm, ss) = ((rem / 3_600_000.0) as i64, ((rem % 3_600_000.0) / 60_000.0) as i64, ((rem % 60_000.0) / 1000.0) as i64);
+        let (hh, mm, ss) = (
+            (rem / 3_600_000.0) as i64,
+            ((rem % 3_600_000.0) / 60_000.0) as i64,
+            ((rem % 60_000.0) / 1000.0) as i64,
+        );
         let get = |me: &mut Self, k: &str| -> R<Option<String>> {
             match opts.own(k) {
                 Some(v) if !matches!(v, V::Undef) => Ok(Some(me.to_str(&v)?)),
                 _ => Ok(None),
             }
         };
-        const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        const MONTHS: [&str; 12] = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
         let month_style = get(me, "month")?;
         let year_style = get(me, "year")?;
         let day_style = get(me, "day")?;
@@ -729,12 +929,27 @@ impl Interp<'_> {
         let date_style = get(me, "dateStyle")?;
         let time_style = get(me, "timeStyle")?;
         let weekday = get(me, "weekday")?;
-        if month_style.is_none() && year_style.is_none() && day_style.is_none() && hour.is_none() && date_style.is_none() && time_style.is_none() && weekday.is_none() {
+        if month_style.is_none()
+            && year_style.is_none()
+            && day_style.is_none()
+            && hour.is_none()
+            && date_style.is_none()
+            && time_style.is_none()
+            && weekday.is_none()
+        {
             return Ok(format!("{m}/{d}/{y}"));
         }
         let mut parts: Vec<String> = Vec::new();
         let mname = MONTHS[(m - 1) as usize];
-        let wd_names = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+        let wd_names = [
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+        ];
         let wd = wd_names[(days as i64).rem_euclid(7) as usize];
         let mut date_part = String::new();
         match (date_style.as_deref(), month_style.as_deref()) {
@@ -742,25 +957,64 @@ impl Interp<'_> {
             (Some("long"), _) => date_part = format!("{mname} {d}, {y}"),
             (Some("medium"), _) => date_part = format!("{} {d}, {y}", &mname[..3]),
             (Some(_), _) => date_part = format!("{m}/{d}/{y}"),
-            (None, Some("long")) => date_part = format!("{mname}{}{}", day_style.as_ref().map_or(String::new(), |_| format!(" {d}")), year_style.as_ref().map_or(String::new(), |_| format!(", {y}"))),
-            (None, Some("short")) => date_part = format!("{}{}{}", &mname[..3], day_style.as_ref().map_or(String::new(), |_| format!(" {d}")), year_style.as_ref().map_or(String::new(), |_| format!(", {y}"))),
-            (None, Some(_)) | (None, None) if month_style.is_some() || year_style.is_some() || day_style.is_some() => {
+            (None, Some("long")) => {
+                date_part = format!(
+                    "{mname}{}{}",
+                    day_style
+                        .as_ref()
+                        .map_or(String::new(), |_| format!(" {d}")),
+                    year_style
+                        .as_ref()
+                        .map_or(String::new(), |_| format!(", {y}"))
+                )
+            }
+            (None, Some("short")) => {
+                date_part = format!(
+                    "{}{}{}",
+                    &mname[..3],
+                    day_style
+                        .as_ref()
+                        .map_or(String::new(), |_| format!(" {d}")),
+                    year_style
+                        .as_ref()
+                        .map_or(String::new(), |_| format!(", {y}"))
+                )
+            }
+            (None, Some(_)) | (None, None)
+                if month_style.is_some() || year_style.is_some() || day_style.is_some() =>
+            {
                 let mut seg = Vec::new();
                 if month_style.is_some() {
-                    seg.push(if month_style.as_deref() == Some("2-digit") { format!("{m:02}") } else { m.to_string() });
+                    seg.push(if month_style.as_deref() == Some("2-digit") {
+                        format!("{m:02}")
+                    } else {
+                        m.to_string()
+                    });
                 }
                 if day_style.is_some() {
-                    seg.push(if day_style.as_deref() == Some("2-digit") { format!("{d:02}") } else { d.to_string() });
+                    seg.push(if day_style.as_deref() == Some("2-digit") {
+                        format!("{d:02}")
+                    } else {
+                        d.to_string()
+                    });
                 }
                 if year_style.is_some() {
-                    seg.push(if year_style.as_deref() == Some("2-digit") { format!("{:02}", y % 100) } else { y.to_string() });
+                    seg.push(if year_style.as_deref() == Some("2-digit") {
+                        format!("{:02}", y % 100)
+                    } else {
+                        y.to_string()
+                    });
                 }
                 date_part = seg.join("/");
             }
             _ => {}
         }
         if weekday.is_some() && date_style.is_none() {
-            date_part = if date_part.is_empty() { wd.to_string() } else { format!("{wd}, {date_part}") };
+            date_part = if date_part.is_empty() {
+                wd.to_string()
+            } else {
+                format!("{wd}, {date_part}")
+            };
         }
         if !date_part.is_empty() {
             parts.push(date_part);
@@ -769,9 +1023,17 @@ impl Interp<'_> {
             let h12 = if hh % 12 == 0 { 12 } else { hh % 12 };
             let ap = if hh < 12 { "AM" } else { "PM" };
             let with_sec = time_style.is_some() || get(me, "second")?.is_some();
-            parts.push(if with_sec { format!("{h12}:{mm:02}:{ss:02} {ap}") } else { format!("{h12}:{mm:02} {ap}") });
+            parts.push(if with_sec {
+                format!("{h12}:{mm:02}:{ss:02} {ap}")
+            } else {
+                format!("{h12}:{mm:02} {ap}")
+            });
         }
-        Ok(parts.join(if date_style.is_some() && time_style.is_some() { " at " } else { ", " }))
+        Ok(parts.join(if date_style.is_some() && time_style.is_some() {
+            " at "
+        } else {
+            ", "
+        }))
     }
 }
 
@@ -827,7 +1089,10 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
                 }
             }
             (Some(x), Some(y)) => {
-                let o = x.to_lowercase().collect::<String>().cmp(&y.to_lowercase().collect::<String>());
+                let o = x
+                    .to_lowercase()
+                    .collect::<String>()
+                    .cmp(&y.to_lowercase().collect::<String>());
                 if o != std::cmp::Ordering::Equal {
                     return o;
                 }
@@ -842,14 +1107,20 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 fn encoding_for_label(l: &str) -> Option<&'static str> {
     let l = l.to_ascii_lowercase();
     Some(match l.as_str() {
-        "utf-8" | "utf8" | "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8" | "x-unicode20utf8" => "utf-8",
-        "utf-16le" | "utf-16" | "ucs-2" | "unicode" | "csunicode" | "iso-10646-ucs-2" | "unicodefeff" => "utf-16le",
+        "utf-8" | "utf8" | "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8"
+        | "x-unicode20utf8" => "utf-8",
+        "utf-16le" | "utf-16" | "ucs-2" | "unicode" | "csunicode" | "iso-10646-ucs-2"
+        | "unicodefeff" => "utf-16le",
         "utf-16be" | "unicodefffe" => "utf-16be",
-        "ascii" | "us-ascii" | "iso-8859-1" | "iso8859-1" | "iso_8859-1" | "iso-ir-100" | "l1" | "latin1" | "cp1252" | "windows-1252" | "x-cp1252" | "ansi_x3.4-1968" | "cp819" | "csisolatin1" | "ibm819" | "iso88591" | "iso_8859-1:1987" | "isoir100" => "windows-1252",
-        "gbk" | "gb2312" | "chinese" | "csgb2312" | "csiso58gb231280" | "gb_2312" | "gb_2312-80" | "iso-ir-58" | "x-gbk" => "gbk",
+        "ascii" | "us-ascii" | "iso-8859-1" | "iso8859-1" | "iso_8859-1" | "iso-ir-100" | "l1"
+        | "latin1" | "cp1252" | "windows-1252" | "x-cp1252" | "ansi_x3.4-1968" | "cp819"
+        | "csisolatin1" | "ibm819" | "iso88591" | "iso_8859-1:1987" | "isoir100" => "windows-1252",
+        "gbk" | "gb2312" | "chinese" | "csgb2312" | "csiso58gb231280" | "gb_2312"
+        | "gb_2312-80" | "iso-ir-58" | "x-gbk" => "gbk",
         "gb18030" => "gb18030",
         "big5" | "big5-hkscs" | "cn-big5" | "csbig5" | "x-x-big5" => "big5",
-        "shift_jis" | "shift-jis" | "sjis" | "ms_kanji" | "csshiftjis" | "windows-31j" | "x-sjis" => "shift_jis",
+        "shift_jis" | "shift-jis" | "sjis" | "ms_kanji" | "csshiftjis" | "windows-31j"
+        | "x-sjis" => "shift_jis",
         "euc-jp" | "cseucpkdfmtjapanese" | "x-euc-jp" => "euc-jp",
         "euc-kr" | "korean" | "ks_c_5601-1987" | "windows-949" | "csksc56011987" => "euc-kr",
         "iso-8859-2" | "latin2" | "l2" => "iso-8859-2",
@@ -861,13 +1132,30 @@ fn encoding_for_label(l: &str) -> Option<&'static str> {
 }
 
 const CP1252_HIGH: [u32; 32] = [
-    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
+    0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
 ];
 
 /// Decode `bytes` as `enc`. Bytes of an incomplete trailing sequence go to `pending` when `stream`. `Err` is a fatal error.
-fn decode_bytes(enc: &str, bytes: &[u8], stream: bool, fatal: bool, pending: &mut Vec<u8>) -> Result<String, ()> {
+fn decode_bytes(
+    enc: &str,
+    bytes: &[u8],
+    stream: bool,
+    fatal: bool,
+    pending: &mut Vec<u8>,
+) -> Result<String, ()> {
     match enc {
-        "windows-1252" => Ok(bytes.iter().map(|&b| if (0x80..0xA0).contains(&b) { char::from_u32(CP1252_HIGH[(b - 0x80) as usize]).unwrap_or('\u{fffd}') } else { b as char }).collect()),
+        "windows-1252" => Ok(bytes
+            .iter()
+            .map(|&b| {
+                if (0x80..0xA0).contains(&b) {
+                    char::from_u32(CP1252_HIGH[(b - 0x80) as usize]).unwrap_or('\u{fffd}')
+                } else {
+                    b as char
+                }
+            })
+            .collect()),
         "utf-16le" | "utf-16be" => {
             let le = enc == "utf-16le";
             let even = bytes.len() & !1;
@@ -876,7 +1164,16 @@ fn decode_bytes(enc: &str, bytes: &[u8], stream: bool, fatal: bool, pending: &mu
                     pending.extend_from_slice(&bytes[even..]);
                 }
             }
-            let units: Vec<u16> = bytes[..even].chunks(2).map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) }).collect();
+            let units: Vec<u16> = bytes[..even]
+                .chunks(2)
+                .map(|c| {
+                    if le {
+                        u16::from_le_bytes([c[0], c[1]])
+                    } else {
+                        u16::from_be_bytes([c[0], c[1]])
+                    }
+                })
+                .collect();
             let mut out = String::new();
             for r in char::decode_utf16(units) {
                 out.push(r.unwrap_or('\u{fffd}'));

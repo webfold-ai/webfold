@@ -15,61 +15,61 @@
 //! - **B/U** = the stream accumulator (bytes read/written — the flow)
 //! - **self** = the gossip protocol (the medium turned on itself — broadcast)
 
-pub mod native;
-/// RFC 4648 and z-base32 text encoding (an Ed25519 public key as a DNS label, and TOTP secrets).
-pub mod base32;
-pub mod gossip;
-pub mod bastion;
-pub mod quic;
-/// The DNS wire format, native — RFC 1035 messages encoded and decoded here rather than by
-/// `hickory_proto` (`edge_dns`) or `simple-dns` (arriving through the `pkarr` crate). The naming
-/// twin of [`native`], which did the same for `iroh::Endpoint`.
-pub mod dns;
-/// Self-authenticating DNS records — an Ed25519 key signs a [`dns`] message and z-base32-encodes
-/// into the label it publishes under. The native replacement for the `pkarr` crate's format half.
-pub mod signed_dns;
-pub mod pkarr;
-pub mod dialkey;
-#[cfg(feature = "federation")]
-pub mod federation;
-pub mod latency;
-pub mod discovery;
-/// The load-balancing algorithm set (`RoundRobin`/`Random`/`Weighted`/`Consistent`/`Healthiest`)
-/// shared between `biota-http-server`'s `kernel::Proxy` (HTTP upstreams) and this crate's own
-/// `edge_proxy::ConnectorPool` (tunnelled peer connections) — extracted out of `kernel::Backends`
-/// so the two proxies pick from one algorithm set, not two that could quietly drift apart.
-pub mod load_balance;
-/// tas-edge — the SaaS hostname layer (managed subdomains, BYO custom hostnames). Pure
-/// registry logic over hashtrinity, so it is always compiled; only the DNS halves need a dep.
-pub mod edge;
-#[cfg(feature = "bind-edge-dns")]
-pub mod edge_dns;
-/// Proof-of-control checks for BYO hostnames. The sweep and its `DnsProbe` seam are always
-/// compiled (and unit-tested against a static probe); only the real resolver is gated.
-pub mod edge_verify;
-/// The edge data plane: hostname -> authenticated peer. Supplies the one thing
-/// `native_lib::proxy` cannot express (an upstream that is a PeerId, not a host:port) and
-/// reuses that module for everything else.
-pub mod edge_proxy;
-#[cfg(feature = "bind-overlay")]
-pub mod control;
-pub mod provision;
-/// HTTP types (`Method`, `Uri`, `HeaderMap`, `Request`/`Response`) — lifted verbatim from
-/// bedrock's `native_lib::http_types`, paired with [`http_client`].
-pub mod http_types;
-/// The plain/TLS stream, connection pool, and request/response wire I/O underneath
-/// [`http_client`]. Lifted verbatim from bedrock's `native_lib::wire`.
-pub(crate) mod wire;
-/// A minimal async HTTP client (GET/PUT + bytes), used by [`pkarr::RelayClient`] to talk to
-/// pkarr relays — "native, always available, no `pkarr` [crate] dependency" per
-/// `dialkey.rs`'s own doc comment, so this isn't behind an opt-in feature.
-pub mod http_client;
 /// ACME v2 (RFC 8555) automation for [`edge::CertSource`] — the issuance worker `edge.rs`'s own
 /// doc comment calls "eventually." Needs [`http_client`]'s real TLS+HTTP/1.1 client and JSON, so
 /// (unlike `http_client` itself) this one IS behind the `native` feature — matching `native.rs`/
 /// `gossip.rs`/`quic.rs`'s own `#![cfg(feature = "...")]` convention rather than `http_client`'s.
 #[cfg(feature = "native")]
 pub mod acme;
+/// RFC 4648 and z-base32 text encoding (an Ed25519 public key as a DNS label, and TOTP secrets).
+pub mod base32;
+pub mod bastion;
+#[cfg(feature = "bind-overlay")]
+pub mod control;
+pub mod dialkey;
+pub mod discovery;
+/// The DNS wire format, native — RFC 1035 messages encoded and decoded here rather than by
+/// `hickory_proto` (`edge_dns`) or `simple-dns` (arriving through the `pkarr` crate). The naming
+/// twin of [`native`], which did the same for `iroh::Endpoint`.
+pub mod dns;
+/// tas-edge — the SaaS hostname layer (managed subdomains, BYO custom hostnames). Pure
+/// registry logic over hashtrinity, so it is always compiled; only the DNS halves need a dep.
+pub mod edge;
+#[cfg(feature = "bind-edge-dns")]
+pub mod edge_dns;
+/// The edge data plane: hostname -> authenticated peer. Supplies the one thing
+/// `native_lib::proxy` cannot express (an upstream that is a PeerId, not a host:port) and
+/// reuses that module for everything else.
+pub mod edge_proxy;
+/// Proof-of-control checks for BYO hostnames. The sweep and its `DnsProbe` seam are always
+/// compiled (and unit-tested against a static probe); only the real resolver is gated.
+pub mod edge_verify;
+#[cfg(feature = "federation")]
+pub mod federation;
+pub mod gossip;
+/// A minimal async HTTP client (GET/PUT + bytes), used by [`pkarr::RelayClient`] to talk to
+/// pkarr relays — "native, always available, no `pkarr` [crate] dependency" per
+/// `dialkey.rs`'s own doc comment, so this isn't behind an opt-in feature.
+pub mod http_client;
+/// HTTP types (`Method`, `Uri`, `HeaderMap`, `Request`/`Response`) — lifted verbatim from
+/// bedrock's `native_lib::http_types`, paired with [`http_client`].
+pub mod http_types;
+pub mod latency;
+/// The load-balancing algorithm set (`RoundRobin`/`Random`/`Weighted`/`Consistent`/`Healthiest`)
+/// shared between `biota-http-server`'s `kernel::Proxy` (HTTP upstreams) and this crate's own
+/// `edge_proxy::ConnectorPool` (tunnelled peer connections) — extracted out of `kernel::Backends`
+/// so the two proxies pick from one algorithm set, not two that could quietly drift apart.
+pub mod load_balance;
+pub mod native;
+pub mod pkarr;
+pub mod provision;
+pub mod quic;
+/// Self-authenticating DNS records — an Ed25519 key signs a [`dns`] message and z-base32-encodes
+/// into the label it publishes under. The native replacement for the `pkarr` crate's format half.
+pub mod signed_dns;
+/// The plain/TLS stream, connection pool, and request/response wire I/O underneath
+/// [`http_client`]. Lifted verbatim from bedrock's `native_lib::wire`.
+pub(crate) mod wire;
 
 use std::future::Future;
 use std::io;
@@ -129,7 +129,8 @@ pub trait Connection: Send + Sync {
     /// Open a new bi-directional stream pair. Returns (send, recv).
     fn open_bi<'a>(&'a self) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>>;
     /// Accept a bi-directional stream pair from the peer.
-    fn accept_bi<'a>(&'a self) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>>;
+    fn accept_bi<'a>(&'a self)
+        -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>>;
     /// The peer's identity (Ed25519 public key).
     fn peer_id(&self) -> PeerId;
     /// Close the connection.
@@ -147,7 +148,11 @@ pub trait Transport: Send + Sync {
     fn id(&self) -> PeerId;
 
     /// Connect to a peer at `addr` (host:port format for TCP, or an iroh ticket for QUIC).
-    fn connect<'a>(&'a self, addr: &'a str, alpn: &'a [u8]) -> BoxFuture<'a, io::Result<Self::Connection>>;
+    fn connect<'a>(
+        &'a self,
+        addr: &'a str,
+        alpn: &'a [u8],
+    ) -> BoxFuture<'a, io::Result<Self::Connection>>;
 
     /// Accept one incoming connection.
     fn accept<'a>(&'a self) -> BoxFuture<'a, Option<Self::Connection>>;
@@ -167,14 +172,22 @@ pub struct PeerAddr {
 
 impl PeerAddr {
     pub fn new(peer_id: PeerId, host: impl Into<String>, port: u16) -> Self {
-        PeerAddr { peer_id, host: host.into(), port }
+        PeerAddr {
+            peer_id,
+            host: host.into(),
+            port,
+        }
     }
 
     pub fn to_string(&self) -> String {
         format!(
             "bedrock-transport://{}@{}:{}",
-            self.peer_id.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-            self.host, self.port
+            self.peer_id
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>(),
+            self.host,
+            self.port
         )
     }
 
@@ -184,11 +197,17 @@ impl PeerAddr {
         let (host, port_str) = addr.rsplit_once(':')?;
         let port: u16 = port_str.parse().ok()?;
         let mut peer_id = [0u8; 32];
-        if id_hex.len() != 64 { return None; }
+        if id_hex.len() != 64 {
+            return None;
+        }
         for i in 0..32 {
             peer_id[i] = u8::from_str_radix(&id_hex[i * 2..i * 2 + 2], 16).ok()?;
         }
-        Some(PeerAddr { peer_id, host: host.to_string(), port })
+        Some(PeerAddr {
+            peer_id,
+            host: host.to_string(),
+            port,
+        })
     }
 }
 

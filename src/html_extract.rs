@@ -1,4 +1,7 @@
-#[expect(dead_code, reason = "proof kernels: reference functions the Lean proofs are about; the runtime does not call them")]
+#[expect(
+    dead_code,
+    reason = "proof kernels: reference functions the Lean proofs are about; the runtime does not call them"
+)]
 #[path = "../proof/extract_algebra.rs"]
 pub(crate) mod algebra;
 
@@ -21,9 +24,7 @@ mod table;
 #[cfg(feature = "native")]
 mod video;
 use content::{handle_close, handle_open, is_hidden_element, Containment};
-use scan::{
-    attr_text, attr_val, for_each_attr, has_attr_name, is_void_tag, rawtext_end, tag_end,
-};
+use scan::{attr_text, attr_val, for_each_attr, has_attr_name, is_void_tag, rawtext_end, tag_end};
 
 /// Controls extraction of ordinary text beneath `aria-hidden="true"` ancestors.
 /// This policy does not evaluate computed CSS or guarantee visual visibility.
@@ -61,7 +62,6 @@ pub struct Block {
     pub sig: u64,
     pub links: Vec<String>,
 }
-
 
 /// HashTrinity update operation: update one key by merging the new value with the old.
 /// Four standard merge patterns:

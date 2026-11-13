@@ -15,7 +15,10 @@ fn kids(it: &Interp, n: &V) -> Vec<V> {
 fn parent(it: &Interp, n: &V) -> Option<V> {
     match n.host_kind() {
         Some(Host::Element(i)) => it.parent_of(i).map(|p| it.elem(p)),
-        Some(Host::TextNode(t)) => it.with_doc(|d| d.nodes.get(t).and_then(|x| x.parent)).flatten().map(|p| it.elem(p)),
+        Some(Host::TextNode(t)) => it
+            .with_doc(|d| d.nodes.get(t).and_then(|x| x.parent))
+            .flatten()
+            .map(|p| it.elem(p)),
         _ => None,
     }
 }
@@ -39,11 +42,20 @@ fn same(a: &V, b: &V) -> bool {
 impl Interp<'_> {
     pub(super) fn shadow_root_of(&mut self, i: usize) -> Option<V> {
         let open = matches!(self.get_expando(&Tgt::Element(i), "%shadow_mode"), Some(V::Str(m)) if &*m == "open");
-        if open { self.get_expando(&Tgt::Element(i), "%shadow") } else { None }
+        if open {
+            self.get_expando(&Tgt::Element(i), "%shadow")
+        } else {
+            None
+        }
     }
 
     /// DOM methods of this module on `element`.
-    pub(super) fn dom_extra_element_method(&mut self, i: usize, name: &str, args: &[V]) -> R<Option<V>> {
+    pub(super) fn dom_extra_element_method(
+        &mut self,
+        i: usize,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
         Ok(Some(match name {
             "attachShadow" => {
                 if self.get_expando(&Tgt::Element(i), "%shadow").is_some() {
@@ -84,7 +96,9 @@ impl Interp<'_> {
         let html = self.create_element_node("html");
         let head = self.create_element_node("head");
         let body = self.create_element_node("body");
-        let (Some(Host::Element(h)), Some(Host::Element(hd)), Some(Host::Element(b))) = (html.host_kind(), head.host_kind(), body.host_kind()) else {
+        let (Some(Host::Element(h)), Some(Host::Element(hd)), Some(Host::Element(b))) =
+            (html.host_kind(), head.host_kind(), body.host_kind())
+        else {
             return Ok(V::Null);
         };
         self.dom_insert(h, &head, None)?;
@@ -111,7 +125,10 @@ impl Interp<'_> {
         let frag = self.create_fragment();
         if let Some(fi) = frag.element() {
             if ty.contains("xml") && !xml_well_formed(&html) {
-                self.set_inner_html_v(fi, "<parsererror>error on line 1: XML parsing error</parsererror>");
+                self.set_inner_html_v(
+                    fi,
+                    "<parsererror>error on line 1: XML parsing error</parsererror>",
+                );
             } else {
                 self.set_inner_html_v(fi, &html);
             }
@@ -147,7 +164,9 @@ impl Interp<'_> {
                 }
                 let class = arg(args, 1);
                 self.set_expando(Tgt::Window, &key(&n), class.clone());
-                let existing = self.with_doc(|d| d.get_elements_by_tag_name(&n)).unwrap_or_default();
+                let existing = self
+                    .with_doc(|d| d.get_elements_by_tag_name(&n))
+                    .unwrap_or_default();
                 for i in existing {
                     self.ce_upgrade(i, &class)?;
                 }
@@ -174,15 +193,23 @@ impl Interp<'_> {
 
     /// A method or accessor `key` found on the prototype chain of a custom element's class.
     pub(super) fn ce_member(&mut self, i: usize, this: &V, key: &str) -> R<Option<V>> {
-        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else { return Ok(None) };
+        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else {
+            return Ok(None);
+        };
         let proto = self.get_member(&class, "prototype")?;
         let v = self.get_member(&proto, key)?;
-        Ok(if v.is_function() { Some(V::Obj(Obj::new(Kind::BoundFn(v, this.clone(), vec![])))) } else { None })
+        Ok(if v.is_function() {
+            Some(V::Obj(Obj::new(Kind::BoundFn(v, this.clone(), vec![]))))
+        } else {
+            None
+        })
     }
 
     /// The registered class for custom element `i`'s tag, if defined.
     fn ce_class_for(&mut self, i: usize) -> Option<V> {
-        let tag = self.with_doc(|d| d.elements.get(i).map(|e| e.tag_name.to_ascii_lowercase())).flatten()?;
+        let tag = self
+            .with_doc(|d| d.elements.get(i).map(|e| e.tag_name.to_ascii_lowercase()))
+            .flatten()?;
         if !tag.contains('-') {
             return None;
         }
@@ -208,13 +235,21 @@ impl Interp<'_> {
         let el = V::host(Host::Element(i));
         self.run_ctor(class, &el, vec![])?;
         let attrs: Vec<(String, String)> = self
-            .with_doc(|d| d.elements.get(i).map(|e| e.attrs().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
+            .with_doc(|d| {
+                d.elements.get(i).map(|e| {
+                    e.attrs()
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect()
+                })
+            })
             .flatten()
             .unwrap_or_default();
         for (k, v) in attrs {
             self.ce_attribute_changed(i, &k, None, Some(&v));
         }
-        let connected = self.with_doc(|d| d.elements.get(i).is_some_and(|e| e.node.connected)).unwrap_or(false);
+        let connected = self
+            .with_doc(|d| d.elements.get(i).is_some_and(|e| e.node.connected))
+            .unwrap_or(false);
         if connected {
             self.ce_reaction(i, "connectedCallback", vec![]);
         }
@@ -223,9 +258,15 @@ impl Interp<'_> {
 
     /// Call a lifecycle method of the element's custom class, reporting (not propagating) what it throws.
     pub(super) fn ce_reaction(&mut self, i: usize, name: &str, args: Vec<V>) {
-        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else { return };
-        let Ok(proto) = self.get_member(&class, "prototype") else { return };
-        let Ok(f) = self.get_member(&proto, name) else { return };
+        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else {
+            return;
+        };
+        let Ok(proto) = self.get_member(&class, "prototype") else {
+            return;
+        };
+        let Ok(f) = self.get_member(&proto, name) else {
+            return;
+        };
         if f.is_function() {
             if let Err(Ctl::Throw(e)) = self.call(&f, V::host(Host::Element(i)), args) {
                 self.report_uncaught(&e);
@@ -233,13 +274,27 @@ impl Interp<'_> {
         }
     }
 
-    pub(super) fn ce_attribute_changed(&mut self, i: usize, name: &str, old: Option<&str>, new: Option<&str>) {
-        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else { return };
-        let Ok(observed) = self.get_member(&class, "observedAttributes") else { return };
+    pub(super) fn ce_attribute_changed(
+        &mut self,
+        i: usize,
+        name: &str,
+        old: Option<&str>,
+        new: Option<&str>,
+    ) {
+        let Some(class) = self.get_expando(&Tgt::Element(i), "%ce_class") else {
+            return;
+        };
+        let Ok(observed) = self.get_member(&class, "observedAttributes") else {
+            return;
+        };
         let list = self.iterate(&observed).unwrap_or_default();
         if list.iter().any(|v| matches!(v, V::Str(s) if &**s == name)) {
             let o = |x: Option<&str>| x.map_or(V::Null, V::str);
-            self.ce_reaction(i, "attributeChangedCallback", vec![V::str(name), o(old), o(new)]);
+            self.ce_reaction(
+                i,
+                "attributeChangedCallback",
+                vec![V::str(name), o(old), o(new)],
+            );
         }
     }
 
@@ -251,7 +306,15 @@ impl Interp<'_> {
             if connected {
                 let _ = self.ce_upgrade_if_defined(i);
             }
-            self.ce_reaction(i, if connected { "connectedCallback" } else { "disconnectedCallback" }, vec![]);
+            self.ce_reaction(
+                i,
+                if connected {
+                    "connectedCallback"
+                } else {
+                    "disconnectedCallback"
+                },
+                vec![],
+            );
         }
     }
 
@@ -267,7 +330,14 @@ impl Interp<'_> {
         w.set_own("root", root.clone());
         w.set_own("whatToShow", V::Num(f64::from(show)));
         w.set_own("filter", args.get(2).cloned().unwrap_or(V::Null));
-        w.set_own(if iterator { "referenceNode" } else { "currentNode" }, root);
+        w.set_own(
+            if iterator {
+                "referenceNode"
+            } else {
+                "currentNode"
+            },
+            root,
+        );
         Ok(w)
     }
 
@@ -285,7 +355,11 @@ impl Interp<'_> {
             self.call(&f, V::Undef, vec![n.clone()])?
         } else if matches!(f, V::Obj(_)) {
             let m = self.get_member(&f, "acceptNode")?;
-            if m.is_function() { self.call(&m, f.clone(), vec![n.clone()])? } else { V::Num(1.0) }
+            if m.is_function() {
+                self.call(&m, f.clone(), vec![n.clone()])?
+            } else {
+                V::Num(1.0)
+            }
         } else {
             V::Num(1.0)
         };
@@ -335,7 +409,11 @@ impl Interp<'_> {
 
     pub(super) fn walker_method(&mut self, w: &V, name: &str) -> R<V> {
         let root = w.own("root").unwrap_or(V::Null);
-        let cur_key = if w.own("referenceNode").is_some() { "referenceNode" } else { "currentNode" };
+        let cur_key = if w.own("referenceNode").is_some() {
+            "referenceNode"
+        } else {
+            "currentNode"
+        };
         let cur = w.own(cur_key).unwrap_or(V::Null);
         let moved = |me: &mut Self, n: Option<V>| -> V {
             match n {
@@ -352,7 +430,9 @@ impl Interp<'_> {
                 let mut at = cur;
                 let mut skip = false;
                 loop {
-                    let Some(n) = self.pre_next(&at, &root, skip) else { return Ok(V::Null) };
+                    let Some(n) = self.pre_next(&at, &root, skip) else {
+                        return Ok(V::Null);
+                    };
                     match self.walker_accept(w, &n)? {
                         1 => return Ok(moved(self, Some(n))),
                         2 if cur_key == "currentNode" => {
@@ -369,8 +449,12 @@ impl Interp<'_> {
             "previousNode" => {
                 let mut at = cur;
                 loop {
-                    let Some(n) = self.pre_prev(&at, &root) else { return Ok(V::Null) };
-                    if self.walker_accept(w, &n)? == 1 && !same(&n, &root) || (self.walker_accept(w, &n)? == 1 && cur_key == "referenceNode") {
+                    let Some(n) = self.pre_prev(&at, &root) else {
+                        return Ok(V::Null);
+                    };
+                    if self.walker_accept(w, &n)? == 1 && !same(&n, &root)
+                        || (self.walker_accept(w, &n)? == 1 && cur_key == "referenceNode")
+                    {
                         return Ok(moved(self, Some(n)));
                     }
                     at = n;
@@ -400,10 +484,18 @@ impl Interp<'_> {
                 Ok(V::Null)
             }
             "nextSibling" | "previousSibling" => {
-                let Some(p) = parent(self, &cur) else { return Ok(V::Null) };
+                let Some(p) = parent(self, &cur) else {
+                    return Ok(V::Null);
+                };
                 let sibs = kids(self, &p);
-                let Some(pos) = sibs.iter().position(|s| same(s, &cur)) else { return Ok(V::Null) };
-                let cand: Vec<V> = if name == "nextSibling" { sibs[pos + 1..].to_vec() } else { sibs[..pos].iter().rev().cloned().collect() };
+                let Some(pos) = sibs.iter().position(|s| same(s, &cur)) else {
+                    return Ok(V::Null);
+                };
+                let cand: Vec<V> = if name == "nextSibling" {
+                    sibs[pos + 1..].to_vec()
+                } else {
+                    sibs[..pos].iter().rev().cloned().collect()
+                };
                 for k in cand {
                     if self.walker_accept(w, &k)? == 1 {
                         return Ok(moved(self, Some(k)));
@@ -435,7 +527,10 @@ impl Interp<'_> {
         let e = r.own("endContainer").unwrap_or(V::Null);
         let so = r.own("startOffset").unwrap_or(V::Num(0.0));
         let eo = r.own("endOffset").unwrap_or(V::Num(0.0));
-        r.set_own("collapsed", V::Bool(same(&s, &e) && matches!((&so, &eo), (V::Num(a), V::Num(b)) if a == b)));
+        r.set_own(
+            "collapsed",
+            V::Bool(same(&s, &e) && matches!((&so, &eo), (V::Num(a), V::Num(b)) if a == b)),
+        );
         // common ancestor: the deepest ancestor of start that also contains end
         let mut anc = Some(s.clone());
         let mut chain = Vec::new();
@@ -456,12 +551,16 @@ impl Interp<'_> {
     }
 
     fn node_index(&self, n: &V) -> f64 {
-        parent(self, n).and_then(|p| kids(self, &p).iter().position(|s| same(s, n))).unwrap_or(0) as f64
+        parent(self, n)
+            .and_then(|p| kids(self, &p).iter().position(|s| same(s, n)))
+            .unwrap_or(0) as f64
     }
 
     fn node_len(&self, n: &V) -> f64 {
         match n.host_kind() {
-            Some(Host::TextNode(t)) => self.with_doc(|d| d.nodes.get(t).map_or(0, |x| x.node_value.chars().count())).unwrap_or(0) as f64,
+            Some(Host::TextNode(t)) => self
+                .with_doc(|d| d.nodes.get(t).map_or(0, |x| x.node_value.chars().count()))
+                .unwrap_or(0) as f64,
             _ => kids(self, n).len() as f64,
         }
     }
@@ -472,7 +571,11 @@ impl Interp<'_> {
         match name {
             "setStart" | "setEnd" => {
                 let o = off(self, 1)?;
-                let (c, ok) = if name == "setStart" { ("startContainer", "startOffset") } else { ("endContainer", "endOffset") };
+                let (c, ok) = if name == "setStart" {
+                    ("startContainer", "startOffset")
+                } else {
+                    ("endContainer", "endOffset")
+                };
                 r.set_own(c, a0);
                 r.set_own(ok, o);
                 if name == "setStart" && r.own("%end_set").is_none() {
@@ -499,7 +602,14 @@ impl Interp<'_> {
                 }
                 if end {
                     r.set_own("endContainer", p);
-                    r.set_own("endOffset", V::Num(if name == "selectNode" || !before { idx + 1.0 } else { idx }));
+                    r.set_own(
+                        "endOffset",
+                        V::Num(if name == "selectNode" || !before {
+                            idx + 1.0
+                        } else {
+                            idx
+                        }),
+                    );
                     r.set_own("%end_set", V::Bool(true));
                 }
             }
@@ -512,7 +622,11 @@ impl Interp<'_> {
             }
             "collapse" => {
                 let to_start = args.first().is_some_and(V::truthy);
-                let (c, o) = if to_start { ("startContainer", "startOffset") } else { ("endContainer", "endOffset") };
+                let (c, o) = if to_start {
+                    ("startContainer", "startOffset")
+                } else {
+                    ("endContainer", "endOffset")
+                };
                 r.set_own("startContainer", r.own(c).unwrap_or(V::Null));
                 r.set_own("endContainer", r.own(c).unwrap_or(V::Null));
                 r.set_own("startOffset", r.own(o).unwrap_or(V::Num(0.0)));
@@ -520,7 +634,15 @@ impl Interp<'_> {
             }
             "cloneRange" => {
                 let n = self.create_range();
-                for k in ["startContainer", "endContainer", "startOffset", "endOffset", "collapsed", "commonAncestorContainer", "%end_set"] {
+                for k in [
+                    "startContainer",
+                    "endContainer",
+                    "startOffset",
+                    "endOffset",
+                    "collapsed",
+                    "commonAncestorContainer",
+                    "%end_set",
+                ] {
                     if let Some(v) = r.own(k) {
                         n.set_own(k, v);
                     }
@@ -528,17 +650,36 @@ impl Interp<'_> {
                 return Ok(n);
             }
             "toString" => {
-                let (s, e) = (r.own("startContainer").unwrap_or(V::Null), r.own("endContainer").unwrap_or(V::Null));
-                let num = |k: &str| if let Some(V::Num(n)) = r.own(k) { n as usize } else { 0 };
+                let (s, e) = (
+                    r.own("startContainer").unwrap_or(V::Null),
+                    r.own("endContainer").unwrap_or(V::Null),
+                );
+                let num = |k: &str| {
+                    if let Some(V::Num(n)) = r.own(k) {
+                        n as usize
+                    } else {
+                        0
+                    }
+                };
                 let text = match (s.host_kind(), same(&s, &e)) {
                     (Some(Host::TextNode(t)), true) => {
-                        let v = self.with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone())).flatten().unwrap_or_default();
-                        v.chars().skip(num("startOffset")).take(num("endOffset").saturating_sub(num("startOffset"))).collect()
+                        let v = self
+                            .with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone()))
+                            .flatten()
+                            .unwrap_or_default();
+                        v.chars()
+                            .skip(num("startOffset"))
+                            .take(num("endOffset").saturating_sub(num("startOffset")))
+                            .collect()
                     }
                     (Some(Host::Element(i)), true) => {
                         let ks = self.child_nodes(i);
                         let mut out = String::new();
-                        for k in ks.iter().skip(num("startOffset")).take(num("endOffset").saturating_sub(num("startOffset"))) {
+                        for k in ks
+                            .iter()
+                            .skip(num("startOffset"))
+                            .take(num("endOffset").saturating_sub(num("startOffset")))
+                        {
                             out.push_str(&self.node_text(k));
                         }
                         out
@@ -548,7 +689,16 @@ impl Interp<'_> {
                 return Ok(V::str(&text));
             }
             "getBoundingClientRect" => {
-                return Ok(V::object(vec![("x", V::Num(0.0)), ("y", V::Num(0.0)), ("width", V::Num(0.0)), ("height", V::Num(0.0)), ("top", V::Num(0.0)), ("left", V::Num(0.0)), ("right", V::Num(0.0)), ("bottom", V::Num(0.0))]));
+                return Ok(V::object(vec![
+                    ("x", V::Num(0.0)),
+                    ("y", V::Num(0.0)),
+                    ("width", V::Num(0.0)),
+                    ("height", V::Num(0.0)),
+                    ("top", V::Num(0.0)),
+                    ("left", V::Num(0.0)),
+                    ("right", V::Num(0.0)),
+                    ("bottom", V::Num(0.0)),
+                ]));
             }
             "getClientRects" => return Ok(V::array(vec![])),
             "cloneContents" | "extractContents" | "deleteContents" => {
@@ -558,7 +708,11 @@ impl Interp<'_> {
                     self.range_collapse_after(r, b);
                 }
                 self.range_refresh(r);
-                return Ok(if name == "deleteContents" { V::Undef } else { frag });
+                return Ok(if name == "deleteContents" {
+                    V::Undef
+                } else {
+                    frag
+                });
             }
             "insertNode" => {
                 self.range_insert(r, &a0)?;
@@ -583,7 +737,9 @@ impl Interp<'_> {
                 let html = self.to_str(&a0)?;
                 let div = self.create_element_node("div");
                 let frag = self.create_fragment();
-                if let (Some(Host::Element(d)), Some(Host::Element(f))) = (div.host_kind(), frag.host_kind()) {
+                if let (Some(Host::Element(d)), Some(Host::Element(f))) =
+                    (div.host_kind(), frag.host_kind())
+                {
                     self.set_inner_html_v(d, &html);
                     for c in kids(self, &div) {
                         self.dom_insert(f, &c, None)?;
@@ -599,8 +755,19 @@ impl Interp<'_> {
     }
 
     fn range_bounds(&self, r: &V) -> (V, usize, V, usize) {
-        let num = |k: &str| if let Some(V::Num(n)) = r.own(k) { n as usize } else { 0 };
-        (r.own("startContainer").unwrap_or(V::Null), num("startOffset"), r.own("endContainer").unwrap_or(V::Null), num("endOffset"))
+        let num = |k: &str| {
+            if let Some(V::Num(n)) = r.own(k) {
+                n as usize
+            } else {
+                0
+            }
+        };
+        (
+            r.own("startContainer").unwrap_or(V::Null),
+            num("startOffset"),
+            r.own("endContainer").unwrap_or(V::Null),
+            num("endOffset"),
+        )
     }
 
     fn is_incl_ancestor(&self, a: &V, b: &V) -> bool {
@@ -616,7 +783,11 @@ impl Interp<'_> {
 
     fn text_data(&self, n: &V) -> Option<String> {
         match n.host_kind() {
-            Some(Host::TextNode(t)) => Some(self.with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone())).flatten().unwrap_or_default()),
+            Some(Host::TextNode(t)) => Some(
+                self.with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone()))
+                    .flatten()
+                    .unwrap_or_default(),
+            ),
             _ => None,
         }
     }
@@ -631,11 +802,15 @@ impl Interp<'_> {
     fn range_collect(&mut self, b: (V, usize, V, usize), clone_only: bool) -> R<V> {
         let (sc, so, ec, eo) = b;
         let frag = self.create_fragment();
-        let Some(Host::Element(fi)) = frag.host_kind() else { return Ok(frag) };
+        let Some(Host::Element(fi)) = frag.host_kind() else {
+            return Ok(frag);
+        };
         if same(&sc, &ec) && so == eo {
             return Ok(frag);
         }
-        let sub = |s: &str, from: usize, to: usize| -> String { s.chars().skip(from).take(to.saturating_sub(from)).collect() };
+        let sub = |s: &str, from: usize, to: usize| -> String {
+            s.chars().skip(from).take(to.saturating_sub(from)).collect()
+        };
         if same(&sc, &ec) {
             if let Some(data) = self.text_data(&sc) {
                 let piece = self.create_text_node_v(&sub(&data, so, eo));
@@ -649,7 +824,9 @@ impl Interp<'_> {
         }
         let mut common = sc.clone();
         while !self.is_incl_ancestor(&common, &ec) {
-            let Some(p) = parent(self, &common) else { break };
+            let Some(p) = parent(self, &common) else {
+                break;
+            };
             common = p;
         }
         let ckids = kids(self, &common);
@@ -664,11 +841,27 @@ impl Interp<'_> {
                 cur = p;
             }
         };
-        let first_partial = if self.is_incl_ancestor(&sc, &ec) { None } else { child_under(self, &sc) };
-        let last_partial = if self.is_incl_ancestor(&ec, &sc) { None } else { child_under(self, &ec) };
-        let start = first_partial.as_ref().and_then(|f| idx(f)).map_or(so, |i| i + 1);
+        let first_partial = if self.is_incl_ancestor(&sc, &ec) {
+            None
+        } else {
+            child_under(self, &sc)
+        };
+        let last_partial = if self.is_incl_ancestor(&ec, &sc) {
+            None
+        } else {
+            child_under(self, &ec)
+        };
+        let start = first_partial
+            .as_ref()
+            .and_then(|f| idx(f))
+            .map_or(so, |i| i + 1);
         let end = last_partial.as_ref().and_then(|l| idx(l)).unwrap_or(eo);
-        let contained: Vec<V> = ckids.iter().skip(start).take(end.saturating_sub(start)).cloned().collect();
+        let contained: Vec<V> = ckids
+            .iter()
+            .skip(start)
+            .take(end.saturating_sub(start))
+            .cloned()
+            .collect();
         if let Some(fp) = &first_partial {
             if let Some(data) = self.text_data(&sc) {
                 let len = data.chars().count();
@@ -680,12 +873,19 @@ impl Interp<'_> {
             } else {
                 let c = self.dom_clone(fp, false);
                 self.dom_insert_v(&frag, &c)?;
-                let inner = self.range_collect((sc.clone(), so, fp.clone(), self.node_len(fp) as usize), clone_only)?;
+                let inner = self.range_collect(
+                    (sc.clone(), so, fp.clone(), self.node_len(fp) as usize),
+                    clone_only,
+                )?;
                 self.dom_insert_v(&c, &inner)?;
             }
         }
         for c in contained {
-            let n = if clone_only { self.dom_clone(&c, true) } else { c };
+            let n = if clone_only {
+                self.dom_clone(&c, true)
+            } else {
+                c
+            };
             self.dom_insert_v(&frag, &n)?;
         }
         if let Some(lp) = &last_partial {
@@ -744,18 +944,26 @@ impl Interp<'_> {
         let was_collapsed = matches!(r.own("collapsed"), Some(V::Bool(true)));
         let (par, before) = if let Some(data) = self.text_data(&sc) {
             let len = data.chars().count();
-            let Some(p) = parent(self, &sc) else { return Ok(()) };
+            let Some(p) = parent(self, &sc) else {
+                return Ok(());
+            };
             let tail = if so < len {
                 let t: String = data.chars().skip(so).collect();
                 self.put_text(&sc, data.chars().take(so).collect());
                 let nt = self.create_text_node_v(&t);
-                let after = kids(self, &p).into_iter().skip_while(|k| !same(k, &sc)).nth(1);
+                let after = kids(self, &p)
+                    .into_iter()
+                    .skip_while(|k| !same(k, &sc))
+                    .nth(1);
                 if let Some(Host::Element(pi)) = p.host_kind() {
                     self.dom_insert(pi, &nt, after.as_ref())?;
                 }
                 Some(nt)
             } else {
-                kids(self, &p).into_iter().skip_while(|k| !same(k, &sc)).nth(1)
+                kids(self, &p)
+                    .into_iter()
+                    .skip_while(|k| !same(k, &sc))
+                    .nth(1)
             };
             (p, tail)
         } else {
@@ -775,8 +983,13 @@ impl Interp<'_> {
 
     fn node_text(&self, n: &V) -> String {
         match n.host_kind() {
-            Some(Host::Element(i)) => self.with_doc(|d| super::host::text_content(d, i)).unwrap_or_default(),
-            Some(Host::TextNode(t)) => self.with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone())).flatten().unwrap_or_default(),
+            Some(Host::Element(i)) => self
+                .with_doc(|d| super::host::text_content(d, i))
+                .unwrap_or_default(),
+            Some(Host::TextNode(t)) => self
+                .with_doc(|d| d.nodes.get(t).map(|x| x.node_value.clone()))
+                .flatten()
+                .unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -803,7 +1016,9 @@ fn xml_well_formed(src: &str) -> bool {
             }
             continue;
         }
-        let Some(end) = rest.find('>') else { return false };
+        let Some(end) = rest.find('>') else {
+            return false;
+        };
         let tag = &rest[1..end];
         rest = &rest[end + 1..];
         if tag.starts_with('?') || tag.starts_with('!') {
@@ -815,7 +1030,12 @@ fn xml_well_formed(src: &str) -> bool {
             }
         } else {
             let selfclose = tag.ends_with('/');
-            let name = tag.trim_end_matches('/').split_whitespace().next().unwrap_or("").to_string();
+            let name = tag
+                .trim_end_matches('/')
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_string();
             if name.is_empty() {
                 return false;
             }

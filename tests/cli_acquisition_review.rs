@@ -186,7 +186,10 @@ impl Site {
                     continue;
                 }
                 // Binary and non-UTF-8 responses (Firecrawl scrape-content-dataset-v1 regressions).
-                if matches!(path.as_str(), "/doc.pdf" | "/octet-doc" | "/sjis" | "/missing") {
+                if matches!(
+                    path.as_str(),
+                    "/doc.pdf" | "/octet-doc" | "/sjis" | "/missing"
+                ) {
                     let (status, mime, body): (&str, &str, Vec<u8>) = match path.as_str() {
                         "/doc.pdf" => (
                             "200 OK",
@@ -204,7 +207,11 @@ impl Site {
                                 + &"\u{65e5}\u{672c}\u{8a9e} \u{306e} \u{30c6}\u{30b9}\u{30c8} \u{672c}\u{6587} \u{3067}\u{3059} "
                                     .repeat(40)
                                 + "</p></main></body></html>";
-                            ("200 OK", "text/html; charset=Shift_JIS", encoding_rs::SHIFT_JIS.encode(&text).0.into_owned())
+                            (
+                                "200 OK",
+                                "text/html; charset=Shift_JIS",
+                                encoding_rs::SHIFT_JIS.encode(&text).0.into_owned(),
+                            )
                         }
                         _ => (
                             "404 Not Found",
@@ -314,10 +321,18 @@ fn tiered_acquisition_converts_a_pdf_response_instead_of_reading_it_as_html() {
     let site = Site::new();
     for path in ["/doc.pdf", "/octet-doc"] {
         let markdown = site.acquire(&site.url(path), &[]).unwrap();
-        assert!(markdown.contains("The Streaming Law"), "{path}: {markdown:?}");
-        assert!(!markdown.contains('\u{fffd}'), "{path}: replacement characters in {markdown:?}");
+        assert!(
+            markdown.contains("The Streaming Law"),
+            "{path}: {markdown:?}"
+        );
+        assert!(
+            !markdown.contains('\u{fffd}'),
+            "{path}: replacement characters in {markdown:?}"
+        );
     }
-    let trace = site.acquire(&site.url("/doc.pdf"), &["--recovery-json"]).unwrap();
+    let trace = site
+        .acquire(&site.url("/doc.pdf"), &["--recovery-json"])
+        .unwrap();
     let v: serde_json::Value = serde_json::from_str(&trace).unwrap();
     assert_eq!(v["outcome"]["strategy"], "document_conversion");
     assert_eq!(v["observations"]["page"]["status"], 200);
@@ -328,7 +343,10 @@ fn tiered_acquisition_decodes_the_declared_charset_not_lossy_utf8() {
     // A Shift_JIS page (http://xn--ruqp9oinnkha258i.com/ in the dataset) came back as U+FFFD runs.
     let site = Site::new();
     let markdown = site.acquire(&site.url("/sjis"), &[]).unwrap();
-    assert!(markdown.contains("\u{65e5}\u{672c}\u{8a9e}"), "{markdown:?}");
+    assert!(
+        markdown.contains("\u{65e5}\u{672c}\u{8a9e}"),
+        "{markdown:?}"
+    );
     assert!(!markdown.contains('\u{fffd}'), "{markdown:?}");
 }
 
@@ -341,7 +359,10 @@ fn tiered_trace_reports_the_http_status_of_an_error_page() {
             let v: serde_json::Value = serde_json::from_str(&trace).unwrap();
             assert_eq!(v["observations"]["page"]["status"], 404, "{trace}");
         }
-        Err(error) => assert!(error.contains("404") || error.contains("empty") || error.contains("blocked"), "{error}"),
+        Err(error) => assert!(
+            error.contains("404") || error.contains("empty") || error.contains("blocked"),
+            "{error}"
+        ),
     }
 }
 

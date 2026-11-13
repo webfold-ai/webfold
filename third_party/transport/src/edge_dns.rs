@@ -85,7 +85,10 @@ impl ZoneConfig {
     #[must_use]
     pub fn new(zone: impl Into<String>, nameservers: Vec<String>) -> Self {
         let zone = normalize(&zone.into());
-        let primary = nameservers.first().cloned().unwrap_or_else(|| format!("ns1.{zone}"));
+        let primary = nameservers
+            .first()
+            .cloned()
+            .unwrap_or_else(|| format!("ns1.{zone}"));
         ZoneConfig {
             hostmaster: format!("hostmaster.{zone}"),
             primary_ns: primary,
@@ -150,7 +153,8 @@ impl ZoneAuthority {
     /// Drop every token published for `name` — called once the order validates, so a spent
     /// challenge is not left answering.
     pub fn clear_acme_tokens(&mut self, name: &str) {
-        self.acme.remove(&format!("{ACME_LABEL}.{}", normalize(name)));
+        self.acme
+            .remove(&format!("{ACME_LABEL}.{}", normalize(name)));
     }
 
     /// Remove only this authorization's value; another order may share the name.
@@ -197,7 +201,11 @@ impl ZoneAuthority {
             return None; // a response arriving at a server port is not ours to answer
         }
         if request.metadata.op_code != OpCode::Query {
-            return encode(&Message::error_msg(id, request.metadata.op_code, ResponseCode::NotImp));
+            return encode(&Message::error_msg(
+                id,
+                request.metadata.op_code,
+                ResponseCode::NotImp,
+            ));
         }
 
         let mut response = Message::response(id, OpCode::Query);
@@ -267,7 +275,9 @@ impl ZoneAuthority {
                 return Resolution::NxDomain;
             };
             return match qtype {
-                RecordType::SOA => soa_record(zone).map_or(Resolution::NoData, |r| Resolution::Answers(vec![r])),
+                RecordType::SOA => {
+                    soa_record(zone).map_or(Resolution::NoData, |r| Resolution::Answers(vec![r]))
+                }
                 RecordType::NS => Resolution::Answers(
                     zone.nameservers
                         .iter()
@@ -291,7 +301,9 @@ impl ZoneAuthority {
                 // The apex resolves to the edge too, so `https://twnstack.app` is not a dead
                 // name — but it is NOT a customer hostname and routes to the platform's own
                 // landing service, which is `transport::edge`'s call, not DNS's.
-                RecordType::A | RecordType::AAAA => Resolution::Answers(self.address_records(&name, qtype)),
+                RecordType::A | RecordType::AAAA => {
+                    Resolution::Answers(self.address_records(&name, qtype))
+                }
                 _ => Resolution::NoData,
             };
         }
@@ -310,7 +322,13 @@ impl ZoneAuthority {
             return Resolution::Answers(
                 tokens
                     .iter()
-                    .map(|t| Record::from_rdata(name.clone(), ACME_TTL, RData::TXT(TXT::new(vec![t.clone()]))))
+                    .map(|t| {
+                        Record::from_rdata(
+                            name.clone(),
+                            ACME_TTL,
+                            RData::TXT(TXT::new(vec![t.clone()])),
+                        )
+                    })
                     .collect(),
             );
         }
@@ -336,7 +354,9 @@ impl ZoneAuthority {
             return Resolution::NxDomain;
         };
         match qtype {
-            RecordType::A | RecordType::AAAA => Resolution::Answers(self.address_records(&name, qtype)),
+            RecordType::A | RecordType::AAAA => {
+                Resolution::Answers(self.address_records(&name, qtype))
+            }
             _ => Resolution::NoData,
         }
     }
@@ -363,7 +383,11 @@ impl ZoneAuthority {
 pub struct Dns01Authority(pub std::sync::Arc<tokio::sync::Mutex<ZoneAuthority>>);
 
 impl crate::acme::Dns01Responder for Dns01Authority {
-    fn publish_txt<'a>(&'a self, name: &'a str, value: &'a str) -> crate::BoxFuture<'a, Result<(), crate::acme::AcmeError>> {
+    fn publish_txt<'a>(
+        &'a self,
+        name: &'a str,
+        value: &'a str,
+    ) -> crate::BoxFuture<'a, Result<(), crate::acme::AcmeError>> {
         Box::pin(async move {
             self.0.lock().await.set_acme_token(name, value);
             Ok(())
@@ -371,7 +395,9 @@ impl crate::acme::Dns01Responder for Dns01Authority {
     }
 
     fn remove_txt<'a>(&'a self, name: &'a str, value: &'a str) -> crate::BoxFuture<'a, ()> {
-        Box::pin(async move { self.0.lock().await.clear_acme_token(name, value); })
+        Box::pin(async move {
+            self.0.lock().await.clear_acme_token(name, value);
+        })
     }
 }
 
@@ -394,8 +420,8 @@ fn soa_record(zone: &ZoneConfig) -> Option<Record> {
             mname,
             rname,
             zone.serial,
-            7200,  // refresh
-            3600,  // retry
+            7200,    // refresh
+            3600,    // retry
             604_800, // expire
             SOA_MINIMUM_TTL,
         )),
@@ -455,11 +481,18 @@ mod tests {
         let zones = APEXES
             .iter()
             .map(|apex| {
-                ZoneConfig::new(apex.zone, vec![format!("ns1.{}", apex.zone), format!("ns2.{}", apex.zone)])
-                    .with_caa_issuers(vec!["letsencrypt.org".to_string()])
+                ZoneConfig::new(
+                    apex.zone,
+                    vec![format!("ns1.{}", apex.zone), format!("ns2.{}", apex.zone)],
+                )
+                .with_caa_issuers(vec!["letsencrypt.org".to_string()])
             })
             .collect();
-        ZoneAuthority::new(zones, vec![Ipv4Addr::new(203, 0, 113, 10)], vec![Ipv6Addr::LOCALHOST])
+        ZoneAuthority::new(
+            zones,
+            vec![Ipv4Addr::new(203, 0, 113, 10)],
+            vec![Ipv6Addr::LOCALHOST],
+        )
     }
 
     fn route(tenant: &str, tunnel: &str) -> Route {
@@ -476,12 +509,17 @@ mod tests {
         let mut msg = Message::query();
         msg.metadata.id = 0x1234;
         msg.metadata.recursion_desired = true;
-        msg.add_query(Query::query(Name::from_ascii(format!("{name}.")).unwrap(), qtype));
+        msg.add_query(Query::query(
+            Name::from_ascii(format!("{name}.")).unwrap(),
+            qtype,
+        ));
         msg.to_vec().unwrap()
     }
 
     fn ask(auth: &mut ZoneAuthority, reg: &EdgeRegistry, name: &str, qtype: RecordType) -> Message {
-        let bytes = auth.answer(&query_bytes(name, qtype), reg).expect("a reply");
+        let bytes = auth
+            .answer(&query_bytes(name, qtype), reg)
+            .expect("a reply");
         Message::from_vec(&bytes).expect("reply parses as a DNS message")
     }
 
@@ -490,13 +528,24 @@ mod tests {
         let mut auth = authority();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
 
         let reply = ask(&mut auth, &reg, &rec.fqdn, RecordType::A);
-        assert_eq!(reply.metadata.id, 0x1234, "the response must echo the query id");
+        assert_eq!(
+            reply.metadata.id, 0x1234,
+            "the response must echo the query id"
+        );
         assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
-        assert!(reply.metadata.authoritative, "we are the authority for this zone");
-        assert!(!reply.metadata.recursion_available, "an authoritative server is not an open resolver");
+        assert!(
+            reply.metadata.authoritative,
+            "we are the authority for this zone"
+        );
+        assert!(
+            !reply.metadata.recursion_available,
+            "an authoritative server is not an open resolver"
+        );
         assert_eq!(reply.answers.len(), 1);
         match &reply.answers[0].data {
             RData::A(a) => assert_eq!(a.0, Ipv4Addr::new(203, 0, 113, 10)),
@@ -509,14 +558,22 @@ mod tests {
     fn an_unclaimed_label_is_nxdomain_with_a_soa_not_a_wildcard() {
         let mut auth = authority();
         let reg = EdgeRegistry::new(b"s".to_vec());
-        let reply = ask(&mut auth, &reg, "never-claimed-abc123.twnstack.app", RecordType::A);
+        let reply = ask(
+            &mut auth,
+            &reg,
+            "never-claimed-abc123.twnstack.app",
+            RecordType::A,
+        );
         assert_eq!(
             reply.metadata.response_code,
             ResponseCode::NXDomain,
             "a catch-all wildcard would make every typo resolve to the edge"
         );
         assert!(reply.answers.is_empty());
-        let soa = reply.authorities.first().expect("NXDOMAIN must carry a SOA for negative caching");
+        let soa = reply
+            .authorities
+            .first()
+            .expect("NXDOMAIN must carry a SOA for negative caching");
         match &soa.data {
             RData::SOA(soa) => assert_eq!(soa.minimum, SOA_MINIMUM_TTL),
             other => panic!("expected SOA in the authority section, got {other:?}"),
@@ -528,7 +585,9 @@ mod tests {
         let mut auth = authority();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
 
         let reply = ask(&mut auth, &reg, &rec.fqdn, RecordType::MX);
         assert_eq!(
@@ -537,7 +596,10 @@ mod tests {
             "the NAME exists — NXDOMAIN here would tell the resolver the whole name is gone"
         );
         assert!(reply.answers.is_empty());
-        assert!(!reply.authorities.is_empty(), "NODATA still carries the SOA");
+        assert!(
+            !reply.authorities.is_empty(),
+            "NODATA still carries the SOA"
+        );
     }
 
     #[test]
@@ -558,7 +620,12 @@ mod tests {
     fn custom_hostnames_are_never_answered_from_our_zones() {
         let mut auth = authority();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        reg.add_custom("app.example.com.au", "x.twnstack.app", route("acme", "tun-1")).unwrap();
+        reg.add_custom(
+            "app.example.com.au",
+            "x.twnstack.app",
+            route("acme", "tun-1"),
+        )
+        .unwrap();
         // Their own DNS points at us; we are not authoritative for their domain.
         let reply = ask(&mut auth, &reg, "app.example.com.au", RecordType::A);
         assert_eq!(reply.metadata.response_code, ResponseCode::Refused);
@@ -577,7 +644,11 @@ mod tests {
         assert_eq!(ns.answers.len(), 2, "both nameservers must be published");
 
         let caa = ask(&mut auth, &reg, "twnstack.app", RecordType::CAA);
-        assert_eq!(caa.answers.len(), 1, "CAA pins which CA may issue for the zone");
+        assert_eq!(
+            caa.answers.len(),
+            1,
+            "CAA pins which CA may issue for the zone"
+        );
     }
 
     #[test]
@@ -586,7 +657,12 @@ mod tests {
         let reg = EdgeRegistry::new(b"s".to_vec());
         auth.set_acme_token("twnstack.app", "token-one");
 
-        let reply = ask(&mut auth, &reg, "_acme-challenge.twnstack.app", RecordType::TXT);
+        let reply = ask(
+            &mut auth,
+            &reg,
+            "_acme-challenge.twnstack.app",
+            RecordType::TXT,
+        );
         assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
         assert_eq!(reply.answers.len(), 1);
         match &reply.answers[0].data {
@@ -595,8 +671,17 @@ mod tests {
         }
 
         auth.clear_acme_tokens("twnstack.app");
-        let gone = ask(&mut auth, &reg, "_acme-challenge.twnstack.app", RecordType::TXT);
-        assert_eq!(gone.metadata.response_code, ResponseCode::NXDomain, "a spent challenge stops answering");
+        let gone = ask(
+            &mut auth,
+            &reg,
+            "_acme-challenge.twnstack.app",
+            RecordType::TXT,
+        );
+        assert_eq!(
+            gone.metadata.response_code,
+            ResponseCode::NXDomain,
+            "a spent challenge stops answering"
+        );
     }
 
     #[test]
@@ -608,7 +693,12 @@ mod tests {
         auth.set_acme_token("twnbox.dev", "token-base");
         auth.set_acme_token("twnbox.dev", "token-wildcard");
 
-        let reply = ask(&mut auth, &reg, "_acme-challenge.twnbox.dev", RecordType::TXT);
+        let reply = ask(
+            &mut auth,
+            &reg,
+            "_acme-challenge.twnbox.dev",
+            RecordType::TXT,
+        );
         assert_eq!(reply.answers.len(), 2, "both live tokens must be answered");
     }
 
@@ -617,12 +707,19 @@ mod tests {
         let mut auth = authority();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
-        assert_eq!(ask(&mut auth, &reg, &rec.fqdn, RecordType::A).answers.len(), 1);
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
+        assert_eq!(
+            ask(&mut auth, &reg, &rec.fqdn, RecordType::A).answers.len(),
+            1
+        );
 
         reg.release("acme", &rec.fqdn).unwrap();
         assert_eq!(
-            ask(&mut auth, &reg, &rec.fqdn, RecordType::A).metadata.response_code,
+            ask(&mut auth, &reg, &rec.fqdn, RecordType::A)
+                .metadata
+                .response_code,
             ResponseCode::NXDomain,
             "the registry IS the zone — no reload step exists to forget"
         );
@@ -633,7 +730,9 @@ mod tests {
         let mut auth = authority();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
         reg.suspend("acme", &rec.fqdn).unwrap();
         assert_eq!(
             ask(&mut auth, &reg, &rec.fqdn, RecordType::A).answers.len(),
@@ -647,7 +746,9 @@ mod tests {
         let mut auth = authority();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
         let upper = rec.fqdn.to_uppercase();
         assert_eq!(ask(&mut auth, &reg, &upper, RecordType::A).answers.len(), 1);
     }
@@ -667,7 +768,10 @@ mod tests {
         let mut auth = authority();
         let reg = EdgeRegistry::new(b"s".to_vec());
         let mut msg = Message::response(7, OpCode::Query);
-        msg.add_query(Query::query(Name::from_ascii("twnstack.app.").unwrap(), RecordType::A));
+        msg.add_query(Query::query(
+            Name::from_ascii("twnstack.app.").unwrap(),
+            RecordType::A,
+        ));
         assert!(auth.answer(&msg.to_vec().unwrap(), &reg).is_none());
     }
 
@@ -676,7 +780,10 @@ mod tests {
         let mut auth = authority();
         let reg = EdgeRegistry::new(b"s".to_vec());
         let mut msg = Message::new(9, MessageType::Query, OpCode::Update);
-        msg.add_query(Query::query(Name::from_ascii("twnstack.app.").unwrap(), RecordType::SOA));
+        msg.add_query(Query::query(
+            Name::from_ascii("twnstack.app.").unwrap(),
+            RecordType::SOA,
+        ));
         let bytes = auth.answer(&msg.to_vec().unwrap(), &reg).expect("a reply");
         let reply = Message::from_vec(&bytes).unwrap();
         assert_eq!(reply.metadata.response_code, ResponseCode::NotImp);

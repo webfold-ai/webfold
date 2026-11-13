@@ -290,7 +290,6 @@ pub(in crate::cdp) fn hit_test(doc: &Document, view: &View, x: f64, y: f64) -> O
     best.or(doc.document_element)
 }
 
-
 /// Scroll the viewport just enough to show `idx`, centring it when it is not already fully in
 /// view. Returns the new offset; the page cannot scroll past its content.
 pub(in crate::cdp) fn scroll_target(view: &View, idx: usize) -> Option<(i64, i64)> {
@@ -308,7 +307,6 @@ pub(in crate::cdp) fn scroll_target(view: &View, idx: usize) -> Option<(i64, i64
         axis(r.y, r.h, view.scroll_y, view.vh, ch),
     ))
 }
-
 
 /// Element children of `idx` in document order.
 pub(in crate::cdp) fn element_children(doc: &Document, idx: usize) -> Vec<usize> {

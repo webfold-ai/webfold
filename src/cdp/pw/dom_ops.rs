@@ -17,7 +17,11 @@ fn parent_of_node(d: &Document, c: ChildRef) -> Option<usize> {
 fn set_connected(d: &mut Document, c: ChildRef, connected: bool) {
     match c {
         ChildRef::Element(e) => {
-            let kids = d.elements.get(e).map(|x| x.node.children.clone()).unwrap_or_default();
+            let kids = d
+                .elements
+                .get(e)
+                .map(|x| x.node.children.clone())
+                .unwrap_or_default();
             if let Some(x) = d.elements.get_mut(e) {
                 x.node.connected = connected;
                 let id = x.attr("id").map(str::to_string);
@@ -78,8 +82,12 @@ pub(super) fn detach(d: &mut Document, c: ChildRef) {
 /// Insert `c` under `parent` at `index` (the end when `None`), moving it out of any former parent.
 pub(super) fn insert_at(d: &mut Document, parent: usize, index: Option<usize>, c: ChildRef) {
     detach(d, c);
-    let Some(pe) = d.elements.get_mut(parent) else { return };
-    let at = index.unwrap_or(pe.node.children.len()).min(pe.node.children.len());
+    let Some(pe) = d.elements.get_mut(parent) else {
+        return;
+    };
+    let at = index
+        .unwrap_or(pe.node.children.len())
+        .min(pe.node.children.len());
     pe.node.children.insert(at, c);
     match c {
         ChildRef::Element(e) => {
@@ -98,13 +106,22 @@ pub(super) fn insert_at(d: &mut Document, parent: usize, index: Option<usize>, c
 }
 
 fn index_in(d: &Document, parent: usize, c: ChildRef) -> Option<usize> {
-    d.elements.get(parent)?.node.children.iter().position(|x| *x == c)
+    d.elements
+        .get(parent)?
+        .node
+        .children
+        .iter()
+        .position(|x| *x == c)
 }
 
 fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
     match c {
         ChildRef::Text(t) => {
-            let v = d.nodes.get(t).map(|n| n.node_value.clone()).unwrap_or_default();
+            let v = d
+                .nodes
+                .get(t)
+                .map(|n| n.node_value.clone())
+                .unwrap_or_default();
             let n = d.create_text_node(&v);
             if let Some(x) = d.nodes.get_mut(n) {
                 x.connected = false;
@@ -116,7 +133,9 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
                 let src = &d.elements[e];
                 (
                     src.tag_name.clone(),
-                    src.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
+                    src.attrs()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect::<Vec<_>>(),
                     src.namespace_uri.clone(),
                     src.node.children.clone(),
                 )
@@ -179,7 +198,10 @@ impl Interp<'_> {
     pub(super) fn set_text_data(&mut self, t: usize, s: String) {
         self.dom_note(super::world::DomEv::Char(t));
         if !self.w().observers.is_empty() {
-            let old = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
+            let old = self
+                .with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone()))
+                .flatten()
+                .unwrap_or_default();
             if old != s {
                 self.w().mut_log.push(super::world::Logged::Char(t, old));
             }
@@ -215,7 +237,11 @@ impl Interp<'_> {
                 })
                 .unwrap_or(false);
             if cyc {
-                return throw(self, "HierarchyRequestError", "The new child element contains the parent.");
+                return throw(
+                    self,
+                    "HierarchyRequestError",
+                    "The new child element contains the parent.",
+                );
             }
         }
         Ok(())
@@ -224,7 +250,9 @@ impl Interp<'_> {
     /// `parent.insertBefore(node, reference)`; `appendChild` is the `None` case.
     pub(super) fn dom_insert(&mut self, parent: usize, node: &V, before: Option<&V>) -> R<V> {
         let Some(child) = Self::child_ref_of(node) else {
-            return self.type_error("Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.");
+            return self.type_error(
+                "Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.",
+            );
         };
         self.hierarchy_check(parent, child)?;
         let anchor = before.and_then(Self::child_ref_of);
@@ -260,10 +288,15 @@ impl Interp<'_> {
         });
         self.dom_note(super::world::DomEv::Child(parent, Some(child), None));
         if !self.w().observers.is_empty() {
-            self.w().mut_log.push(super::world::Logged::Child(parent, Some(child), None));
+            self.w()
+                .mut_log
+                .push(super::world::Logged::Child(parent, Some(child), None));
         }
         if let ChildRef::Element(e) = child {
-            if self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.node.connected)).unwrap_or(false) {
+            if self
+                .with_doc(|d| d.elements.get(e).is_some_and(|x| x.node.connected))
+                .unwrap_or(false)
+            {
                 self.ce_connection_change(e, true);
                 self.maybe_run_script(e);
             }
@@ -278,16 +311,42 @@ impl Interp<'_> {
             if !el.tag_name.eq_ignore_ascii_case("script") {
                 return None;
             }
-            let attr = |n: &str| el.attributes.iter().find(|(k, _)| k.as_ref() as &str == n).map(|(_, v)| v.to_string());
-            Some((attr("type"), attr("src"), attr("nonce"), super::host::text_content(d, e)))
+            let attr = |n: &str| {
+                el.attributes
+                    .iter()
+                    .find(|(k, _)| k.as_ref() as &str == n)
+                    .map(|(_, v)| v.to_string())
+            };
+            Some((
+                attr("type"),
+                attr("src"),
+                attr("nonce"),
+                super::host::text_content(d, e),
+            ))
         });
-        let Some((ty, src, nonce, text)) = info.flatten() else { return };
-        if self.get_expando(&super::world::Tgt::Element(e), "%started").is_some() {
+        let Some((ty, src, nonce, text)) = info.flatten() else {
+            return;
+        };
+        if self
+            .get_expando(&super::world::Tgt::Element(e), "%started")
+            .is_some()
+        {
             return;
         }
         let js = match ty.as_deref().map(|t| t.trim().to_ascii_lowercase()) {
             None => true,
-            Some(t) => t.is_empty() || matches!(t.as_str(), "text/javascript" | "application/javascript" | "text/ecmascript" | "application/ecmascript" | "text/jscript" | "text/livescript"),
+            Some(t) => {
+                t.is_empty()
+                    || matches!(
+                        t.as_str(),
+                        "text/javascript"
+                            | "application/javascript"
+                            | "text/ecmascript"
+                            | "application/ecmascript"
+                            | "text/jscript"
+                            | "text/livescript"
+                    )
+            }
         };
         if !js || (src.is_none() && text.trim().is_empty()) {
             return;
@@ -296,7 +355,10 @@ impl Interp<'_> {
         let (code, failed) = match src.as_deref().filter(|s| !s.trim().is_empty()) {
             Some(s) => {
                 let target = crate::cdp::input::resolve_url(&self.env.url, s);
-                if !self.engine.csp_allows_external_script(self.env.page, &target, nonce.as_deref()) {
+                if !self
+                    .engine
+                    .csp_allows_external_script(self.env.page, &target, nonce.as_deref())
+                {
                     return;
                 }
                 match self.fetch_script_text(s) {
@@ -305,7 +367,10 @@ impl Interp<'_> {
                 }
             }
             None => {
-                if !self.engine.csp_allows_inline_script(self.env.page, nonce.as_deref(), &text) {
+                if !self
+                    .engine
+                    .csp_allows_inline_script(self.env.page, nonce.as_deref(), &text)
+                {
                     return;
                 }
                 (text, false)
@@ -314,7 +379,10 @@ impl Interp<'_> {
         if !failed {
             if let Ok(program) = super::parse::parse_program(&code) {
                 let scope = self.global.clone();
-                let r = self.run_script(&program, &scope).map(|_| ()).and_then(|()| self.drain_jobs());
+                let r = self
+                    .run_script(&program, &scope)
+                    .map(|_| ())
+                    .and_then(|()| self.drain_jobs());
                 if let Err(c) = r {
                     let m = super::failure_text(self, c);
                     self.engine.report_script_error(self.env.page, m);
@@ -348,20 +416,28 @@ impl Interp<'_> {
         if let Some(p) = from {
             self.dom_note(super::world::DomEv::Child(p, None, Some(child)));
             if !self.w().observers.is_empty() {
-                self.w().mut_log.push(super::world::Logged::Child(p, None, Some(child)));
+                self.w()
+                    .mut_log
+                    .push(super::world::Logged::Child(p, None, Some(child)));
             }
         }
     }
 
     pub(super) fn dom_remove_child(&mut self, parent: usize, node: &V) -> R<V> {
         let Some(child) = Self::child_ref_of(node) else {
-            return self.type_error("Failed to execute 'removeChild' on 'Node': parameter 1 is not of type 'Node'.");
+            return self.type_error(
+                "Failed to execute 'removeChild' on 'Node': parameter 1 is not of type 'Node'.",
+            );
         };
         let is_child = self
             .with_doc(|d| parent_of_node(d, child) == Some(parent))
             .unwrap_or(false);
         if !is_child {
-            return throw(self, "NotFoundError", "The node to be removed is not a child of this node.");
+            return throw(
+                self,
+                "NotFoundError",
+                "The node to be removed is not a child of this node.",
+            );
         }
         self.detach_logged(child);
         Ok(node.clone())
@@ -375,7 +451,9 @@ impl Interp<'_> {
 
     pub(super) fn dom_replace_child(&mut self, parent: usize, new: &V, old: &V) -> R<V> {
         let Some(old_ref) = Self::child_ref_of(old) else {
-            return self.type_error("Failed to execute 'replaceChild' on 'Node': parameter 2 is not of type 'Node'.");
+            return self.type_error(
+                "Failed to execute 'replaceChild' on 'Node': parameter 2 is not of type 'Node'.",
+            );
         };
         let next = self
             .with_doc(|d| {
@@ -393,7 +471,9 @@ impl Interp<'_> {
     }
 
     pub(super) fn dom_clone(&mut self, node: &V, deep: bool) -> V {
-        let Some(c) = Self::child_ref_of(node) else { return V::Null };
+        let Some(c) = Self::child_ref_of(node) else {
+            return V::Null;
+        };
         match self.mutate(|d| clone_deep(d, c, deep)) {
             Some(ChildRef::Element(e)) => V::host(Host::Element(e)),
             Some(ChildRef::Text(t)) => V::host(Host::TextNode(t)),
@@ -405,14 +485,22 @@ impl Interp<'_> {
     pub(super) fn set_inner_html_v(&mut self, i: usize, html: &str) {
         let base = self.env.url.clone();
         self.mutate(|d| {
-            let kids = d.elements.get(i).map(|e| e.node.children.clone()).unwrap_or_default();
+            let kids = d
+                .elements
+                .get(i)
+                .map(|e| e.node.children.clone())
+                .unwrap_or_default();
             for k in kids {
                 detach(d, k);
             }
             let before = crate::engine::append_html(d, i, html, &base);
             let _ = before;
             let attached = is_attached(d, i);
-            let now = d.elements.get(i).map(|e| e.node.children.clone()).unwrap_or_default();
+            let now = d
+                .elements
+                .get(i)
+                .map(|e| e.node.children.clone())
+                .unwrap_or_default();
             for k in now {
                 set_connected(d, k, attached);
             }
@@ -480,7 +568,11 @@ impl Interp<'_> {
             }
             "prepend" => {
                 let first = self
-                    .with_doc(|d| d.elements.get(i).and_then(|e| e.node.children.first().copied()))
+                    .with_doc(|d| {
+                        d.elements
+                            .get(i)
+                            .and_then(|e| e.node.children.first().copied())
+                    })
                     .flatten();
                 let anchor = first.map(|c| match c {
                     ChildRef::Element(e) => V::host(Host::Element(e)),
@@ -491,12 +583,18 @@ impl Interp<'_> {
                 }
             }
             "before" | "after" | "replaceWith" => {
-                let Some(p) = self.parent_of(i) else { return Ok(()) };
+                let Some(p) = self.parent_of(i) else {
+                    return Ok(());
+                };
                 let anchor = if name == "before" {
                     Some(me.clone())
                 } else {
                     let sib = self.sibling(i, 1, false);
-                    if matches!(sib, V::Null) { None } else { Some(sib) }
+                    if matches!(sib, V::Null) {
+                        None
+                    } else {
+                        Some(sib)
+                    }
                 };
                 for n in &nodes {
                     self.dom_insert(p, n, anchor.as_ref())?;
@@ -511,7 +609,13 @@ impl Interp<'_> {
     }
 
     /// Methods of an element that change the tree. `None` when `name` is not one of them.
-    pub(super) fn element_dom_method(&mut self, i: usize, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+    pub(super) fn element_dom_method(
+        &mut self,
+        i: usize,
+        this: &V,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
         if name == "attachShadow" {
             return self.dom_extra_element_method(i, name, args);
         }
@@ -557,13 +661,19 @@ impl Interp<'_> {
                 node
             }
             "hasChildNodes" => V::Bool(
-                self.with_doc(|d| d.elements.get(i).is_some_and(|e| !e.node.children.is_empty()))
-                    .unwrap_or(false),
+                self.with_doc(|d| {
+                    d.elements
+                        .get(i)
+                        .is_some_and(|e| !e.node.children.is_empty())
+                })
+                .unwrap_or(false),
             ),
-            "show" | "showModal" | "close" | "requestClose" => match self.dialog_method(i, name, args)? {
-                Some(v) => v,
-                None => return Ok(None),
-            },
+            "show" | "showModal" | "close" | "requestClose" => {
+                match self.dialog_method(i, name, args)? {
+                    Some(v) => v,
+                    None => return Ok(None),
+                }
+            }
             "animate" => self.element_animate(i, args),
             "getAnimations" => self.element_animations(i),
             "computedStyleMap" => self.computed_style_map(i),
@@ -583,7 +693,11 @@ impl Interp<'_> {
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "createElement" | "createElementNS" => {
-                let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0 })?;
+                let tag = self.to_str(&if name == "createElementNS" {
+                    arg(args, 1)
+                } else {
+                    a0
+                })?;
                 let el = self.create_element_node(&tag);
                 if let Some(Host::Element(i)) = el.host_kind() {
                     self.ce_upgrade_if_defined(i)?;
@@ -621,7 +735,11 @@ impl Interp<'_> {
 
     /// `el.style.prop = value`: rewrite the element's `style` attribute.
     pub(super) fn style_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
-        let value = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+        let value = if v.is_nullish() {
+            String::new()
+        } else {
+            self.to_str(&v)?
+        };
         if key == "cssText" {
             self.set_attr(i, "style", Some(value));
             return Ok(());

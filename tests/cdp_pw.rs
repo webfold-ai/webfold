@@ -748,7 +748,10 @@ async fn page_content_keeps_the_doctype() {
 async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
     let (mut c, _fx) = page().await;
     let boot = c
-        .page("Runtime.evaluate", json!({"expression": recorded()["bootstrap"]["pptr"].clone()}))
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": recorded()["bootstrap"]["pptr"].clone()}),
+        )
         .await
         .expect("bootstrap");
     let util = boot["result"]["objectId"]
@@ -788,7 +791,10 @@ async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
         .expect_err("an unmet wait is an error, not a hang or a success");
     assert_eq!(e["code"], -32000, "{e}");
     assert!(
-        e["message"].as_str().unwrap_or("").contains("nothing will settle"),
+        e["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("nothing will settle"),
         "{e}"
     );
 }
@@ -797,7 +803,10 @@ async fn puppeteer_waits_fail_loudly_when_the_condition_is_unmet() {
 async fn puppeteer_util_checks_visibility_and_queries_text() {
     let (mut c, _fx) = page().await;
     let boot = c
-        .page("Runtime.evaluate", json!({"expression": recorded()["bootstrap"]["pptr"].clone()}))
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": recorded()["bootstrap"]["pptr"].clone()}),
+        )
         .await
         .expect("bootstrap");
     let util = boot["result"]["objectId"]
@@ -1438,7 +1447,13 @@ async fn pw_call_raw(c: &mut Cdp, source: &str) -> Value {
 async fn an_unclassified_expression_that_is_a_function_is_called() {
     let (mut c, _fx) = page().await;
     let call = |src: &str, extra: Vec<Value>| {
-        let mut arguments = vec![json!({"objectId": "wf-utilityScript"}), json!({}), json!({"value": true}), json!({"value": src}), json!({"value": extra.len()})];
+        let mut arguments = vec![
+            json!({"objectId": "wf-utilityScript"}),
+            json!({}),
+            json!({"value": true}),
+            json!({"value": src}),
+            json!({"value": extra.len()}),
+        ];
         arguments.extend(extra);
         json!({"functionDeclaration": "(utilityScript, ...args) => utilityScript.evaluate(...args)", "objectId": "wf-utilityScript", "arguments": arguments, "returnByValue": true, "awaitPromise": true})
     };
@@ -1450,8 +1465,20 @@ async fn an_unclassified_expression_that_is_a_function_is_called() {
         ("1 + 1", json!(2)),
         ("document.title.length >= 0 ? 7 : 0", json!(7)),
     ] {
-        let r = c.page("Runtime.callFunctionOn", call(src, vec![json!({"value": 1})])).await.unwrap_or_else(|e| panic!("{src}: {e}"));
-        let want = if src == "1 + 1" { json!(2) } else if src.starts_with("document") { json!(7) } else { want };
+        let r = c
+            .page(
+                "Runtime.callFunctionOn",
+                call(src, vec![json!({"value": 1})]),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("{src}: {e}"));
+        let want = if src == "1 + 1" {
+            json!(2)
+        } else if src.starts_with("document") {
+            json!(7)
+        } else {
+            want
+        };
         assert_eq!(r["result"]["value"], want, "{src}: {r}");
     }
 }
@@ -1465,11 +1492,26 @@ async fn standard_pseudo_functions_in_a_playwright_css_selector_are_run() {
             {"name": name, "args": [{"simples": [{"combinator": "", "selector": {"css": inner, "functions": []}}]}]}
         ]}}]}]}]})
     };
-    assert_eq!(query_count(&mut c, with(".row", "not", ".x")).await, json!(3));
-    assert_eq!(query_count(&mut c, with(".row", "not", ".row")).await, json!(0));
-    assert_eq!(query_count(&mut c, with(".row", "is", ".row")).await, json!(3));
-    assert_eq!(query_count(&mut c, with("body", "has", ".row")).await, json!(1));
-    assert_eq!(query_count(&mut c, with("body", "has", ".none")).await, json!(0));
+    assert_eq!(
+        query_count(&mut c, with(".row", "not", ".x")).await,
+        json!(3)
+    );
+    assert_eq!(
+        query_count(&mut c, with(".row", "not", ".row")).await,
+        json!(0)
+    );
+    assert_eq!(
+        query_count(&mut c, with(".row", "is", ".row")).await,
+        json!(3)
+    );
+    assert_eq!(
+        query_count(&mut c, with("body", "has", ".row")).await,
+        json!(1)
+    );
+    assert_eq!(
+        query_count(&mut c, with("body", "has", ".none")).await,
+        json!(0)
+    );
 }
 
 /// Evaluates each expression in the page's own engine and compares its by-value result with the answer Chrome gives.
@@ -1477,15 +1519,25 @@ async fn expect_chrome_answers(c: &mut Cdp, cases: &[(&str, Value)]) {
     let mut failures = Vec::new();
     for (expr, want) in cases {
         let r = c
-            .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+            .page(
+                "Runtime.evaluate",
+                json!({"expression": expr, "returnByValue": true, "awaitPromise": true}),
+            )
             .await
             .expect("evaluate");
         let got = r["result"]["value"].clone();
         if got != *want {
-            failures.push(format!("{expr}\n  want {want}\n  got  {got} {}", r["exceptionDetails"]["exception"]["description"]));
+            failures.push(format!(
+                "{expr}\n  want {want}\n  got  {got} {}",
+                r["exceptionDetails"]["exception"]["description"]
+            ));
         }
     }
-    assert!(failures.is_empty(), "differs from Chrome:\n{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "differs from Chrome:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1638,14 +1690,17 @@ fn without_object_ids(v: &mut Value) {
 /// `unserializableValue` and `description`; an object that holds a BigInt cannot be returned by value.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bigint_remote_objects_match_chromium() {
-    let captured: Value = serde_json::from_str(include_str!("fixtures/bigint_cdp_chrome.json")).expect("fixture json");
+    let captured: Value = serde_json::from_str(include_str!("fixtures/bigint_cdp_chrome.json"))
+        .expect("fixture json");
     let (mut c, _fx) = page().await;
     for entry in captured.as_array().expect("array of requests") {
         let params = entry["request"]["params"].clone();
         let want = &entry["response"];
         // the RemoteObject, and the exception's description when the evaluation threw
         let mut got = match c.page("Runtime.evaluate", params.clone()).await {
-            Ok(r) => json!({"result": r["result"], "exception": r["exceptionDetails"]["exception"]["description"]}),
+            Ok(r) => {
+                json!({"result": r["result"], "exception": r["exceptionDetails"]["exception"]["description"]})
+            }
             Err(e) => json!({"error": e}),
         };
         let mut expect = match want.get("error") {
@@ -1677,16 +1732,24 @@ const BIGINT_KNOWN_GAPS: &[&str] = &[
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bigint_operators_match_chromium() {
     let table: serde_json::Map<String, Value> =
-        serde_json::from_str(include_str!("fixtures/bigint_operators_chrome.json")).expect("fixture json");
+        serde_json::from_str(include_str!("fixtures/bigint_operators_chrome.json"))
+            .expect("fixture json");
     let (mut c, _fx) = page().await;
     let mut mismatches = Vec::new();
     for (expr, want) in &table {
         if BIGINT_KNOWN_GAPS.contains(&expr.as_str()) {
             continue;
         }
-        let want: Value = serde_json::from_str(want.as_str().expect("answer text")).expect("answer json");
+        let want: Value =
+            serde_json::from_str(want.as_str().expect("answer text")).expect("answer json");
         // as the js-expr-parity harness renders it: an undefined result has no value, and is "__undefined__"
-        let got = match c.page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true})).await {
+        let got = match c
+            .page(
+                "Runtime.evaluate",
+                json!({"expression": expr, "returnByValue": true}),
+            )
+            .await
+        {
             Ok(r) if r["result"]["type"] == "undefined" => json!("__undefined__"),
             Ok(r) => r["result"]["value"].clone(),
             Err(e) => json!({"error": e}),
@@ -1695,7 +1758,12 @@ async fn bigint_operators_match_chromium() {
             mismatches.push(format!("{expr}: chromium {want}, webfold {got}"));
         }
     }
-    assert!(mismatches.is_empty(), "{} BigInt rows differ from Chromium:\n{}", mismatches.len(), mismatches.join("\n"));
+    assert!(
+        mismatches.is_empty(),
+        "{} BigInt rows differ from Chromium:\n{}",
+        mismatches.len(),
+        mismatches.join("\n")
+    );
 }
 
 /// The byte store at image scale: a 1024x1024 RGBA buffer (4 MiB) is created, filled, copied, and viewed as a
@@ -1709,13 +1777,23 @@ async fn four_mib_byte_store_fill_view_copy_and_sum_run_in_seconds() {
                 return [b.length,b[4194303],v.length,copy.byteLength,b[0],b.subarray(0,500000).reduce((a,x)=>a+x,0)].join()})()";
     let start = std::time::Instant::now();
     let r = c
-        .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true, "awaitPromise": true}))
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": expr, "returnByValue": true, "awaitPromise": true}),
+        )
         .await
         .expect("evaluate");
     let secs = start.elapsed().as_secs_f64();
     eprintln!("4 MiB fill, view, copy and 500k reduce: {secs:.2}s");
-    assert_eq!(r["result"]["value"], json!("4194304,7,1048576,4194304,7,3500000"), "{r}");
-    assert!(secs < 10.0, "4 MiB fill, view, copy and reduce took {secs:.2}s");
+    assert_eq!(
+        r["result"]["value"],
+        json!("4194304,7,1048576,4194304,7,3500000"),
+        "{r}"
+    );
+    assert!(
+        secs < 10.0,
+        "4 MiB fill, view, copy and reduce took {secs:.2}s"
+    );
 }
 
 /// A typed array is a `typedarray` RemoteObject named after its constructor, with its length in the description.
@@ -1724,7 +1802,11 @@ async fn typed_array_remote_objects_match_chrome() {
     let (mut c, _fx) = page().await;
     for (expr, class, desc) in [
         ("new Uint8Array(3)", "Uint8Array", "Uint8Array(3)"),
-        ("new Float64Array([1.5, 2])", "Float64Array", "Float64Array(2)"),
+        (
+            "new Float64Array([1.5, 2])",
+            "Float64Array",
+            "Float64Array(2)",
+        ),
         ("new BigInt64Array(1)", "BigInt64Array", "BigInt64Array(1)"),
     ] {
         let r = c

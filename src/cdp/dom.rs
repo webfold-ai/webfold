@@ -50,9 +50,15 @@ pub(super) fn element_param(session: &Session, params: &Value) -> Result<(u64, u
 
 /// Run `f` on the page's live document under the engine lock, with the session's node registry, without copying the
 /// document: the cost of a command is what it reads, never the size of the page.
-async fn on_document<R>(session: &mut Session, id: u64, f: impl FnOnce(&Document, &mut NodeRegistry) -> R) -> Result<R, Err> {
+async fn on_document<R>(
+    session: &mut Session,
+    id: u64,
+    f: impl FnOnce(&Document, &mut NodeRegistry) -> R,
+) -> Result<R, Err> {
     let engine = session.engine.lock().await;
-    engine.with_document(id, |doc| f(doc, &mut session.nodes)).ok_or((-32000, "no document".to_string()))
+    engine
+        .with_document(id, |doc| f(doc, &mut session.nodes))
+        .ok_or((-32000, "no document".to_string()))
 }
 
 fn class_name(tag: &str) -> &'static str {
@@ -114,7 +120,9 @@ fn node_json(
         obj.insert("parentId".into(), json!(p));
     }
     let child_count = match node {
-        NodeRef::Document => usize::from(doc.has_doctype) + usize::from(doc.document_element.is_some()),
+        NodeRef::Document => {
+            usize::from(doc.has_doctype) + usize::from(doc.document_element.is_some())
+        }
         NodeRef::Element(i) => doc.elements.get(i).map_or(0, |e| e.node.children.len()),
         NodeRef::Text(_) => 0,
     };
@@ -127,7 +135,14 @@ fn node_json(
             obj.insert("documentURL".into(), json!(doc.base_uri));
             obj.insert("baseURL".into(), json!(doc.base_uri));
             obj.insert("xmlVersion".into(), json!(""));
-            obj.insert("compatibilityMode".into(), json!(if doc.has_doctype { "NoQuirksMode" } else { "QuirksMode" }));
+            obj.insert(
+                "compatibilityMode".into(),
+                json!(if doc.has_doctype {
+                    "NoQuirksMode"
+                } else {
+                    "QuirksMode"
+                }),
+            );
         }
         NodeRef::Element(i) => {
             if let Some(el) = doc.elements.get(i) {
@@ -181,14 +196,21 @@ fn node_json(
                 .chain(doc.document_element.map(NodeRef::Element))
                 .collect(),
             NodeRef::Element(i) => doc.elements.get(i).map_or_else(Vec::new, |e| {
-                e.node.children.iter().map(|c| match c {
-                    ChildRef::Element(e) => NodeRef::Element(*e),
-                    ChildRef::Text(t) => NodeRef::Text(*t),
-                }).collect()
+                e.node
+                    .children
+                    .iter()
+                    .map(|c| match c {
+                        ChildRef::Element(e) => NodeRef::Element(*e),
+                        ChildRef::Text(t) => NodeRef::Text(*t),
+                    })
+                    .collect()
             }),
             NodeRef::Text(_) => Vec::new(),
         };
-        let kids: Vec<Value> = children.into_iter().map(|c| node_json(nodes, page, doc, c, depth - 1, Some(node_id))).collect();
+        let kids: Vec<Value> = children
+            .into_iter()
+            .map(|c| node_json(nodes, page, doc, c, depth - 1, Some(node_id)))
+            .collect();
         obj.insert("children".into(), Value::Array(kids));
     }
     Value::Object(obj)
@@ -202,14 +224,21 @@ pub(super) async fn dom_get_document(session: &mut Session, params: &Value) -> R
         d if d < 0 => 100_000,
         d => d,
     };
-    let root = on_document(session, id, |doc, nodes| node_json(nodes, id, doc, NodeRef::Document, depth, None)).await?;
+    let root = on_document(session, id, |doc, nodes| {
+        node_json(nodes, id, doc, NodeRef::Document, depth, None)
+    })
+    .await?;
     mark_pushed(&mut session.nodes, &root);
     Ok(json!({"root": root}))
 }
 
 /// Report a page's own edits to a client that mirrors the tree: only for nodes it has been given ids for, and
 /// children are sent or merely counted depending on whether the client has them (as Chrome does).
-pub(super) async fn emit_dom_events(session: &mut Session, page: u64, events: Vec<crate::cdp::DomEv>) {
+pub(super) async fn emit_dom_events(
+    session: &mut Session,
+    page: u64,
+    events: Vec<crate::cdp::DomEv>,
+) {
     use crate::cdp::DomEv;
     if events.is_empty() || !session.enabled_domains.has(&"DOM".to_string()) {
         return;
@@ -230,20 +259,39 @@ pub(super) async fn emit_dom_events(session: &mut Session, page: u64, events: Ve
                     return out;
                 }
                 DomEv::Char(t) => {
-                    if let (Some(id), Some(n)) = (nodes.known(page, NodeRef::Text(t)), doc.nodes.get(t)) {
-                        out.push(("DOM.characterDataModified", json!({"nodeId": id, "characterData": n.node_value})));
+                    if let (Some(id), Some(n)) =
+                        (nodes.known(page, NodeRef::Text(t)), doc.nodes.get(t))
+                    {
+                        out.push((
+                            "DOM.characterDataModified",
+                            json!({"nodeId": id, "characterData": n.node_value}),
+                        ));
                     }
                 }
                 DomEv::Attr(el, name) => {
-                    let Some(id) = nodes.known(page, NodeRef::Element(el)) else { continue };
-                    let value = doc.elements.get(el).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()));
+                    let Some(id) = nodes.known(page, NodeRef::Element(el)) else {
+                        continue;
+                    };
+                    let value = doc.elements.get(el).and_then(|e| {
+                        e.attributes
+                            .iter()
+                            .find(|(k, _)| k.as_ref() as &str == name)
+                            .map(|(_, v)| v.to_string())
+                    });
                     match value {
-                        Some(v) => out.push(("DOM.attributeModified", json!({"nodeId": id, "name": name, "value": v}))),
-                        None => out.push(("DOM.attributeRemoved", json!({"nodeId": id, "name": name}))),
+                        Some(v) => out.push((
+                            "DOM.attributeModified",
+                            json!({"nodeId": id, "name": name, "value": v}),
+                        )),
+                        None => {
+                            out.push(("DOM.attributeRemoved", json!({"nodeId": id, "name": name})))
+                        }
                     }
                 }
                 DomEv::Child(parent, added, removed) => {
-                    let Some(pid) = nodes.known(page, NodeRef::Element(parent)) else { continue };
+                    let Some(pid) = nodes.known(page, NodeRef::Element(parent)) else {
+                        continue;
+                    };
                     if !nodes.pushed.contains(&pid) {
                         if !recount.contains(&pid) {
                             recount.push(pid);
@@ -251,16 +299,28 @@ pub(super) async fn emit_dom_events(session: &mut Session, page: u64, events: Ve
                         continue;
                     }
                     if let Some(c) = added {
-                        let kids: &[ChildRef] = doc.elements.get(parent).map_or(&[], |e| e.node.children.as_slice());
+                        let kids: &[ChildRef] = doc
+                            .elements
+                            .get(parent)
+                            .map_or(&[], |e| e.node.children.as_slice());
                         let at = kids.iter().position(|k| *k == c);
-                        let prev = at.and_then(|i| i.checked_sub(1)).and_then(|i| nodes.known(page, node_of(kids[i]))).unwrap_or(0);
+                        let prev = at
+                            .and_then(|i| i.checked_sub(1))
+                            .and_then(|i| nodes.known(page, node_of(kids[i])))
+                            .unwrap_or(0);
                         let node = node_json(nodes, page, doc, node_of(c), 100_000, Some(pid));
                         mark_pushed(nodes, &node);
-                        out.push(("DOM.childNodeInserted", json!({"parentNodeId": pid, "previousNodeId": prev, "node": node})));
+                        out.push((
+                            "DOM.childNodeInserted",
+                            json!({"parentNodeId": pid, "previousNodeId": prev, "node": node}),
+                        ));
                     }
                     if let Some(c) = removed {
                         if let Some(id) = nodes.known(page, node_of(c)) {
-                            out.push(("DOM.childNodeRemoved", json!({"parentNodeId": pid, "nodeId": id})));
+                            out.push((
+                                "DOM.childNodeRemoved",
+                                json!({"parentNodeId": pid, "nodeId": id}),
+                            ));
                         }
                     }
                 }
@@ -269,7 +329,10 @@ pub(super) async fn emit_dom_events(session: &mut Session, page: u64, events: Ve
         for pid in recount {
             if let Some((_, NodeRef::Element(el))) = nodes.resolve(pid) {
                 let n = doc.elements.get(el).map_or(0, |e| e.node.children.len());
-                out.push(("DOM.childNodeCountUpdated", json!({"nodeId": pid, "childNodeCount": n})));
+                out.push((
+                    "DOM.childNodeCountUpdated",
+                    json!({"nodeId": pid, "childNodeCount": n}),
+                ));
             }
         }
         out
@@ -295,7 +358,13 @@ fn mark_pushed(nodes: &mut NodeRegistry, node: &Value) {
 
 /// A node a query returns is only usable to a client that mirrors the tree (chromedp, DevTools) once the path to it has been
 /// announced: Chrome sends `DOM.setChildNodes` for each ancestor whose children the client has not seen, before the answer.
-fn push_paths(nodes: &mut NodeRegistry, dom_enabled: bool, page: u64, doc: &Document, found: &[usize]) -> Vec<(&'static str, Value)> {
+fn push_paths(
+    nodes: &mut NodeRegistry,
+    dom_enabled: bool,
+    page: u64,
+    doc: &Document,
+    found: &[usize],
+) -> Vec<(&'static str, Value)> {
     let mut events = Vec::new();
     if !dom_enabled {
         return events;
@@ -390,7 +459,10 @@ pub(super) async fn dom_query_selector(
     let (page, found) = run_selector(session, params).await?;
     if let Some(&first) = found.first() {
         let dom = session.enabled_domains.has(&"DOM".to_string());
-        let events = on_document(session, page, |doc, nodes| push_paths(nodes, dom, page, doc, &[first])).await?;
+        let events = on_document(session, page, |doc, nodes| {
+            push_paths(nodes, dom, page, doc, &[first])
+        })
+        .await?;
         for (name, params) in events {
             session.emit_event(name, params);
         }
@@ -409,7 +481,10 @@ pub(super) async fn dom_query_selector_all(
     let (page, found) = run_selector(session, params).await?;
     if !found.is_empty() {
         let dom = session.enabled_domains.has(&"DOM".to_string());
-        let events = on_document(session, page, |doc, nodes| push_paths(nodes, dom, page, doc, &found)).await?;
+        let events = on_document(session, page, |doc, nodes| {
+            push_paths(nodes, dom, page, doc, &found)
+        })
+        .await?;
         for (name, params) in events {
             session.emit_event(name, params);
         }
@@ -426,14 +501,21 @@ pub(super) async fn dom_get_outer_html(
     params: &Value,
 ) -> Result<Value, Err> {
     let id = target_id(session)?;
-    let node = if params.get("nodeId").is_some() || params.get("backendNodeId").is_some() || params.get("objectId").is_some() {
+    let node = if params.get("nodeId").is_some()
+        || params.get("backendNodeId").is_some()
+        || params.get("objectId").is_some()
+    {
         Some(node_param(session, params)?.1)
     } else {
         None
     };
     let html = on_document(session, id, |doc, _| match node {
         Some(NodeRef::Element(i)) => doc.outer_html(i),
-        Some(NodeRef::Text(t)) => doc.nodes.get(t).map(|n| n.node_value.clone()).unwrap_or_default(),
+        Some(NodeRef::Text(t)) => doc
+            .nodes
+            .get(t)
+            .map(|n| n.node_value.clone())
+            .unwrap_or_default(),
         Some(NodeRef::Document) | None => doc.serialize_html(),
     })
     .await?;
@@ -443,7 +525,10 @@ pub(super) async fn dom_get_outer_html(
 pub(super) async fn dom_describe_node(session: &mut Session, params: &Value) -> Result<Value, Err> {
     let (page, node) = node_param(session, params)?;
     let depth = params["depth"].as_i64().unwrap_or(0);
-    let node = on_document(session, page, |doc, nodes| node_json(nodes, page, doc, node, depth, None)).await?;
+    let node = on_document(session, page, |doc, nodes| {
+        node_json(nodes, page, doc, node, depth, None)
+    })
+    .await?;
     Ok(json!({"node": node}))
 }
 
@@ -453,7 +538,13 @@ pub(super) async fn dom_resolve_node(session: &mut Session, params: &Value) -> R
     let object = match node {
         NodeRef::Element(i) => {
             let (tag, description) = on_document(session, page, |doc, _| {
-                (doc.elements.get(i).map(|e| e.tag_name.to_ascii_lowercase()).unwrap_or_default(), describe(doc, i))
+                (
+                    doc.elements
+                        .get(i)
+                        .map(|e| e.tag_name.to_ascii_lowercase())
+                        .unwrap_or_default(),
+                    describe(doc, i),
+                )
             })
             .await?;
             json!({
@@ -479,7 +570,11 @@ pub(super) async fn dom_get_attributes(
 ) -> Result<Value, Err> {
     let (page, idx) = element_param(session, params)?;
     let attrs = on_document(session, page, |doc, _| {
-        doc.elements.get(idx).map(|el| el.attrs().flat_map(|(k, v)| [json!(k), json!(v)]).collect::<Vec<Value>>())
+        doc.elements.get(idx).map(|el| {
+            el.attrs()
+                .flat_map(|(k, v)| [json!(k), json!(v)])
+                .collect::<Vec<Value>>()
+        })
     })
     .await?
     .ok_or_else(no_node)?;
@@ -513,9 +608,13 @@ pub(super) async fn dom_set_file_input_files(
         .filter_map(|f| f.as_str().map(ToString::to_string))
         .collect();
     let (page, idx) = element_param(session, params)?;
-    let (is_file, multiple) = on_document(session, page, |doc, _| doc.elements.get(idx).map(|el| (is_file_input(el), el.attr("multiple").is_some())))
-        .await?
-        .ok_or_else(no_node)?;
+    let (is_file, multiple) = on_document(session, page, |doc, _| {
+        doc.elements
+            .get(idx)
+            .map(|el| (is_file_input(el), el.attr("multiple").is_some()))
+    })
+    .await?
+    .ok_or_else(no_node)?;
     if !is_file {
         return Err((
             -32000,
@@ -530,7 +629,12 @@ pub(super) async fn dom_set_file_input_files(
     }
     session.page_state(page).input_files.insert(idx, files);
     {
-        let paths = session.page_state(page).input_files.get(&idx).cloned().unwrap_or_default();
+        let paths = session
+            .page_state(page)
+            .input_files
+            .get(&idx)
+            .cloned()
+            .unwrap_or_default();
         let mut engine = session.engine.lock().await;
         pw::set_input_files_from_paths(&mut engine, page, idx, &paths).map_err(|e| (-32000, e))?;
     }
@@ -538,7 +642,10 @@ pub(super) async fn dom_set_file_input_files(
     Ok(empty())
 }
 
-pub(super) async fn dom_get_frame_owner(session: &mut Session, params: &Value) -> Result<Value, Err> {
+pub(super) async fn dom_get_frame_owner(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, Err> {
     let frame = params["frameId"]
         .as_str()
         .ok_or((-32602, "missing frameId".to_string()))?;
@@ -701,45 +808,45 @@ pub(super) async fn dom_get_flattened_document(
 ) -> Result<Value, Err> {
     let id = target_id(session)?;
     let out = on_document(session, id, |doc, nodes| {
-    let mut out: Vec<Value> = Vec::new();
-    let mut stack: Vec<(NodeRef, u64)> = vec![(NodeRef::Document, 0)];
-    while let Some((node, parent)) = stack.pop() {
-        let mut j = node_json(
-            nodes,
-            id,
-            doc,
-            node,
-            0,
-            if parent == 0 { None } else { Some(parent) },
-        );
-        let me = j["nodeId"].as_u64().unwrap_or(0);
-        if let Some(o) = j.as_object_mut() {
-            o.remove("children");
+        let mut out: Vec<Value> = Vec::new();
+        let mut stack: Vec<(NodeRef, u64)> = vec![(NodeRef::Document, 0)];
+        while let Some((node, parent)) = stack.pop() {
+            let mut j = node_json(
+                nodes,
+                id,
+                doc,
+                node,
+                0,
+                if parent == 0 { None } else { Some(parent) },
+            );
+            let me = j["nodeId"].as_u64().unwrap_or(0);
+            if let Some(o) = j.as_object_mut() {
+                o.remove("children");
+            }
+            out.push(j);
+            let kids: Vec<NodeRef> = match node {
+                NodeRef::Document => doc
+                    .document_element
+                    .map(NodeRef::Element)
+                    .into_iter()
+                    .collect(),
+                NodeRef::Element(i) => doc.elements.get(i).map_or_else(Vec::new, |e| {
+                    e.node
+                        .children
+                        .iter()
+                        .map(|c| match c {
+                            ChildRef::Element(e) => NodeRef::Element(*e),
+                            ChildRef::Text(t) => NodeRef::Text(*t),
+                        })
+                        .collect()
+                }),
+                NodeRef::Text(_) => Vec::new(),
+            };
+            for k in kids.into_iter().rev() {
+                stack.push((k, me));
+            }
         }
-        out.push(j);
-        let kids: Vec<NodeRef> = match node {
-            NodeRef::Document => doc
-                .document_element
-                .map(NodeRef::Element)
-                .into_iter()
-                .collect(),
-            NodeRef::Element(i) => doc.elements.get(i).map_or_else(Vec::new, |e| {
-                e.node
-                    .children
-                    .iter()
-                    .map(|c| match c {
-                        ChildRef::Element(e) => NodeRef::Element(*e),
-                        ChildRef::Text(t) => NodeRef::Text(*t),
-                    })
-                    .collect()
-            }),
-            NodeRef::Text(_) => Vec::new(),
-        };
-        for k in kids.into_iter().rev() {
-            stack.push((k, me));
-        }
-    }
-    out
+        out
     })
     .await?;
     Ok(json!({"nodes": out}))

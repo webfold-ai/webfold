@@ -109,8 +109,6 @@ pub(super) fn has_attr_name(attrs: &[u8], key: &[u8]) -> bool {
     false
 }
 
-
-
 /// Walk a raw attribute region once, in `attr_val`'s grammar. `f` receives each
 /// name and its raw value (`None` for a bare name) and returns `true` to stop.
 pub(super) fn for_each_attr<'a>(

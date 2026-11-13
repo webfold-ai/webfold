@@ -27,7 +27,10 @@ pub const ABORT_MESSAGE: &str = "Script execution budget exceeded";
 
 /// The budget a new engine starts with: [`ENV_VAR`] when it holds a number of milliseconds, else the default.
 pub fn initial_budget_ms() -> u64 {
-    std::env::var(ENV_VAR).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(DEFAULT_BUDGET_MS)
+    std::env::var(ENV_VAR)
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(DEFAULT_BUDGET_MS)
 }
 
 thread_local! {
@@ -51,7 +54,9 @@ pub(super) fn deadline_after(ms: u64) -> Option<Instant> {
 
 /// Has this thread's run passed its deadline?
 pub(super) fn thread_deadline_passed() -> bool {
-    DEADLINE.with(|c| c.get()).is_some_and(|d| Instant::now() >= d)
+    DEADLINE
+        .with(|c| c.get())
+        .is_some_and(|d| Instant::now() >= d)
 }
 
 /// Note that the regex engine gave up on the deadline.

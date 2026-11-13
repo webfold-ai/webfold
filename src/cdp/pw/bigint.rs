@@ -1156,7 +1156,10 @@ impl BigInt {
         }
         let limbs = (n / 32) as usize;
         let bits = (n % 32) as u32;
-        Ok(BigInt::from_parts(self.neg, shl_mag(&self.mag, limbs, bits)))
+        Ok(BigInt::from_parts(
+            self.neg,
+            shl_mag(&self.mag, limbs, bits),
+        ))
     }
 
     fn shr_u64(&self, n: u64) -> BigInt {

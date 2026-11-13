@@ -64,8 +64,11 @@ fn extraction_traced_blocks_are_ordered_and_source_traced() {
 
     // Without the <div> wrapper, `h1` and `p` carry optional end tags and do not raise depth,
     // so `span` is the only counted element (`em` is inline formatting and no longer counts).
-    let flat = extract_traced("<h1>T</h1><p>B <span>x</span></p>", ExtractionBounds::default())
-        .expect("well-formed source");
+    let flat = extract_traced(
+        "<h1>T</h1><p>B <span>x</span></p>",
+        ExtractionBounds::default(),
+    )
+    .expect("well-formed source");
     let depths: Vec<usize> = flat.iter().map(|block| block.depth).collect();
     assert_eq!(depths, [1, 0, 1]);
 }

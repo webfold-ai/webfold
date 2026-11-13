@@ -16,7 +16,12 @@ fn sha1(data: &[u8]) -> Vec<u8> {
     for chunk in msg.chunks(64) {
         let mut w = [0u32; 80];
         for i in 0..16 {
-            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
         }
         for i in 16..80 {
             w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
@@ -29,7 +34,12 @@ fn sha1(data: &[u8]) -> Vec<u8> {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6u32),
             };
-            let t = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*wi);
+            let t = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*wi);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -57,7 +67,11 @@ fn hash_of(name: &str) -> Option<(fn(&[u8]) -> Vec<u8>, usize)> {
 }
 
 fn hmac(hash: fn(&[u8]) -> Vec<u8>, block: usize, key: &[u8], msg: &[u8]) -> Vec<u8> {
-    let mut k = if key.len() > block { hash(key) } else { key.to_vec() };
+    let mut k = if key.len() > block {
+        hash(key)
+    } else {
+        key.to_vec()
+    };
     k.resize(block, 0);
     let mut inner: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
     inner.extend_from_slice(msg);
@@ -66,7 +80,14 @@ fn hmac(hash: fn(&[u8]) -> Vec<u8>, block: usize, key: &[u8], msg: &[u8]) -> Vec
     hash(&outer)
 }
 
-fn pbkdf2(hash: fn(&[u8]) -> Vec<u8>, block: usize, pass: &[u8], salt: &[u8], iters: u32, len: usize) -> Vec<u8> {
+fn pbkdf2(
+    hash: fn(&[u8]) -> Vec<u8>,
+    block: usize,
+    pass: &[u8],
+    salt: &[u8],
+    iters: u32,
+    len: usize,
+) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 1u32;
     while out.len() < len {
@@ -134,10 +155,20 @@ impl Aes {
         for i in nk..4 * (rounds + 1) {
             let mut t = w[i - 1];
             if i % nk == 0 {
-                t = [SBOX[t[1] as usize] ^ rcon, SBOX[t[2] as usize], SBOX[t[3] as usize], SBOX[t[0] as usize]];
+                t = [
+                    SBOX[t[1] as usize] ^ rcon,
+                    SBOX[t[2] as usize],
+                    SBOX[t[3] as usize],
+                    SBOX[t[0] as usize],
+                ];
                 rcon = xtime(rcon);
             } else if nk > 6 && i % nk == 4 {
-                t = [SBOX[t[0] as usize], SBOX[t[1] as usize], SBOX[t[2] as usize], SBOX[t[3] as usize]];
+                t = [
+                    SBOX[t[0] as usize],
+                    SBOX[t[1] as usize],
+                    SBOX[t[2] as usize],
+                    SBOX[t[3] as usize],
+                ];
             }
             let p = w[i - nk];
             w.push([p[0] ^ t[0], p[1] ^ t[1], p[2] ^ t[2], p[3] ^ t[3]]);
@@ -196,7 +227,11 @@ fn ghash_mul(x: u128, y: u128) -> u128 {
         if (x >> (127 - i)) & 1 == 1 {
             z ^= v;
         }
-        v = if v & 1 == 1 { (v >> 1) ^ (0xE1u128 << 120) } else { v >> 1 };
+        v = if v & 1 == 1 {
+            (v >> 1) ^ (0xE1u128 << 120)
+        } else {
+            v >> 1
+        };
     }
     z
 }
@@ -368,11 +403,23 @@ impl Interp<'_> {
                     Some(V::Num(n)) => n as usize,
                     _ => 256,
                 };
-                let mut raw = vec![0u8; if alg == "HMAC" && algv.own("length").is_none() { 64 } else { len_bits / 8 }];
+                let mut raw = vec![
+                    0u8;
+                    if alg == "HMAC" && algv.own("length").is_none() {
+                        64
+                    } else {
+                        len_bits / 8
+                    }
+                ];
                 let buf = self.bytes_array(&raw);
-                let r = self.crypto_static("getRandomValues", &[buf])?.unwrap_or(V::Undef);
+                let r = self
+                    .crypto_static("getRandomValues", &[buf])?
+                    .unwrap_or(V::Undef);
                 raw = self.bytes_arg(&r);
-                let algobj = V::object(vec![("name", V::str(&alg)), ("length", V::Num(raw.len() as f64 * 8.0))]);
+                let algobj = V::object(vec![
+                    ("name", V::str(&alg)),
+                    ("length", V::Num(raw.len() as f64 * 8.0)),
+                ]);
                 if alg == "HMAC" {
                     let h = self.hash_name(&algv)?;
                     algobj.set_own("hash", V::object(vec![("name", V::str(&h))]));
@@ -395,7 +442,9 @@ impl Interp<'_> {
                 let raw = self.bytes_arg(&key.own("%keydata").unwrap_or(V::Undef));
                 let alg = key.own("algorithm").unwrap_or(V::Undef);
                 let h = self.hash_name(&alg)?;
-                let Some((hf, block)) = hash_of(&h) else { return fail(self, "unsupported hash") };
+                let Some((hf, block)) = hash_of(&h) else {
+                    return fail(self, "unsupported hash");
+                };
                 if name == "sign" {
                     let mac = hmac(hf, block, &raw, &self.bytes_arg(&arg(args, 2)));
                     let b = self.array_buffer(&mac);
@@ -415,7 +464,11 @@ impl Interp<'_> {
                 let iv_v = self.get_member(&algv, "iv")?;
                 let iv = self.bytes_arg(&iv_v);
                 let aad_v = self.get_member(&algv, "additionalData")?;
-                let aad = if matches!(aad_v, V::Undef) { Vec::new() } else { self.bytes_arg(&aad_v) };
+                let aad = if matches!(aad_v, V::Undef) {
+                    Vec::new()
+                } else {
+                    self.bytes_arg(&aad_v)
+                };
                 let tag_bits = match self.get_member(&algv, "tagLength")? {
                     V::Num(n) => n as usize,
                     _ => 128,
@@ -431,7 +484,12 @@ impl Interp<'_> {
                         let b = self.array_buffer(&o);
                         Some(self.promise_resolved(b))
                     }
-                    None => return fail(self, "The operation failed for an operation-specific reason"),
+                    None => {
+                        return fail(
+                            self,
+                            "The operation failed for an operation-specific reason",
+                        )
+                    }
                 }
             }
             "deriveBits" => {
@@ -447,7 +505,9 @@ impl Interp<'_> {
                     _ => 1,
                 };
                 let h = self.hash_name(&algv)?;
-                let Some((hf, block)) = hash_of(&h) else { return fail(self, "unsupported hash") };
+                let Some((hf, block)) = hash_of(&h) else {
+                    return fail(self, "unsupported hash");
+                };
                 let bits = match arg(args, 2) {
                     V::Num(n) => n as usize,
                     _ => 256,

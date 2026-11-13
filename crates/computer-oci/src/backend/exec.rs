@@ -30,8 +30,8 @@ use crate::host::UserNsMode;
 use crate::runtime::{PipedIo, Runtime};
 use crate::spec::{build_config_for, BundleParams, SessionDirs, CTL_DIR};
 use computer_exec::{
-    check_against_caps, codes, CancelReason, EventLog, ExecBackend, ExecCaps, ExecContext, ExecError,
-    ExecHandle, ExecLimits, ExecRequest, OutputFlow,
+    check_against_caps, codes, CancelReason, EventLog, ExecBackend, ExecCaps, ExecContext,
+    ExecError, ExecHandle, ExecLimits, ExecRequest, OutputFlow,
 };
 use serde_json::{json, Value};
 use std::fs;
@@ -102,15 +102,21 @@ impl ExecBackend for OciExecBackend {
         // The program is a path inside the rootfs, never a shell string: absolute, no whitespace or control
         // characters. (`argv` is non-empty: `check_against_caps` validated it.)
         let program = req.argv.first().map_or("", String::as_str);
-        if !program.starts_with('/') || program.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err(ExecError::invalid("argv", "the program must be an absolute path"));
+        if !program.starts_with('/') || program.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err(ExecError::invalid(
+                "argv",
+                "the program must be an absolute path",
+            ));
         }
         let this = self.inner.clone();
         let policy = this.cfg.egress.policy.clone();
         policy.validate().map_err(|e| host_err(&e))?;
         if policy.needs_interface() {
             if this.host.userns_mode != UserNsMode::Rootful {
-                return Err(ExecError::Backend("an egress allow-list needs a rootful gateway".into()));
+                return Err(ExecError::Backend(
+                    "an egress allow-list needs a rootful gateway".into(),
+                ));
             }
             if this.nft.is_none() {
                 return Err(ExecError::Backend("an egress allow-list needs nft".into()));
@@ -192,9 +198,12 @@ struct ExecHandleImpl {
 impl ExecHandle for ExecHandleImpl {
     fn cancel(&self, reason: CancelReason) {
         // First reason wins.
-        let _ = self
-            .cancel
-            .compare_exchange(0, reason_code(reason), Ordering::SeqCst, Ordering::SeqCst);
+        let _ = self.cancel.compare_exchange(
+            0,
+            reason_code(reason),
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
     }
 
     fn wait(&self, timeout: Duration) -> bool {
@@ -225,7 +234,11 @@ struct Run {
 
 /// Builds the session, the audited bundle and the container, and starts the program. On any failure
 /// `setup`'s Drop removes whatever was built.
-fn launch(setup: &mut Setup, req: &ExecRequest, policy: crate::egress::EgressPolicy) -> Result<Launched, ExecError> {
+fn launch(
+    setup: &mut Setup,
+    req: &ExecRequest,
+    policy: crate::egress::EgressPolicy,
+) -> Result<Launched, ExecError> {
     launch_inner(setup, req, policy).map_err(|e| host_err(&e))
 }
 
@@ -287,7 +300,10 @@ fn launch_inner(
     let resolv = if policy.host_names().is_empty() {
         String::new()
     } else {
-        format!("nameserver {}\noptions timeout:1 attempts:2\n", plumbing.host_ip)
+        format!(
+            "nameserver {}\noptions timeout:1 attempts:2\n",
+            plumbing.host_ip
+        )
     };
     write_private(&dirs.resolv_conf, resolv.as_bytes(), 0o644)?;
 
@@ -343,7 +359,9 @@ fn launch_inner(
     let pid_file = dir.join("init.pid");
     let rt_log = dir.join("runtime.log");
     setup.created = true;
-    let io = this.runtime.create_piped(&setup.cid, &bundle, &pid_file, &rt_log)?;
+    let io = this
+        .runtime
+        .create_piped(&setup.cid, &bundle, &pid_file, &rt_log)?;
     let init_pid = Runtime::read_pid(&pid_file)?;
     let init_start = proc_stat(init_pid).map_or(0, |(_, s)| s);
     if policy.needs_interface() {
@@ -426,12 +444,16 @@ fn supervise(run: Run) {
     // stdin goes in on its own thread: a program that echoes 1 MiB while we are still writing it would
     // otherwise deadlock against our own reader.
     let input = req.stdin.clone();
-    let writer = std::thread::Builder::new().name("oci-exec-stdin".into()).spawn(move || {
-        let _ = stdin.write_all(&input);
-        // Dropping closes the pipe: the program sees EOF.
-    });
+    let writer = std::thread::Builder::new()
+        .name("oci-exec-stdin".into())
+        .spawn(move || {
+            let _ = stdin.write_all(&input);
+            // Dropping closes the pipe: the program sees EOF.
+        });
 
-    let deadline = req.timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
+    let deadline = req
+        .timeout_ms
+        .map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut ended_by: Option<CancelReason> = None;
     let stop = |why: CancelReason, ended_by: &mut Option<CancelReason>| {
         if ended_by.is_none() {
@@ -465,12 +487,21 @@ fn supervise(run: Run) {
             }
             let _ = rustix::event::poll(&mut fds, Some(&ts));
             let flag = |f: &rustix::event::PollFd<'_>| {
-                f.revents()
-                    .intersects(rustix::event::PollFlags::IN | rustix::event::PollFlags::HUP | rustix::event::PollFlags::ERR)
+                f.revents().intersects(
+                    rustix::event::PollFlags::IN
+                        | rustix::event::PollFlags::HUP
+                        | rustix::event::PollFlags::ERR,
+                )
             };
             let mut it = fds.iter();
-            let o = out.as_ref().map(|_| it.next().is_some_and(flag)).unwrap_or(false);
-            let e = err.as_ref().map(|_| it.next().is_some_and(flag)).unwrap_or(false);
+            let o = out
+                .as_ref()
+                .map(|_| it.next().is_some_and(flag))
+                .unwrap_or(false);
+            let e = err
+                .as_ref()
+                .map(|_| it.next().is_some_and(flag))
+                .unwrap_or(false);
             (o, e)
         };
         if ready.0 {
@@ -578,18 +609,30 @@ mod tests {
 
     #[test]
     fn request_env_replaces_the_baseline_and_limits_become_rlimits() {
-        let mut cfg = json!({ "process": { "env": ["PATH=/usr/bin", "HOME=/home/agent"], "rlimits": [] } });
+        let mut cfg =
+            json!({ "process": { "env": ["PATH=/usr/bin", "HOME=/home/agent"], "rlimits": [] } });
         let mut req = ExecRequest::new(&["/bin/true"]);
         req.env.insert("HOME".into(), "/x".into());
         req.env.insert("TOKEN".into(), "t".into());
         req.limits.cpu_seconds = Some(7);
         req.limits.file_size_mib = Some(2);
         apply_request(&mut cfg, &req).unwrap();
-        let env: Vec<&str> = cfg["process"]["env"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-        assert!(env.contains(&"HOME=/x") && env.contains(&"TOKEN=t") && env.contains(&"PATH=/usr/bin"));
+        let env: Vec<&str> = cfg["process"]["env"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(
+            env.contains(&"HOME=/x") && env.contains(&"TOKEN=t") && env.contains(&"PATH=/usr/bin")
+        );
         assert_eq!(env.iter().filter(|e| e.starts_with("HOME=")).count(), 1);
         let rl = cfg["process"]["rlimits"].as_array().unwrap();
-        assert!(rl.iter().any(|r| r["type"] == "RLIMIT_CPU" && r["soft"] == 7));
-        assert!(rl.iter().any(|r| r["type"] == "RLIMIT_FSIZE" && r["soft"] == 2 * 1024 * 1024));
+        assert!(rl
+            .iter()
+            .any(|r| r["type"] == "RLIMIT_CPU" && r["soft"] == 7));
+        assert!(rl
+            .iter()
+            .any(|r| r["type"] == "RLIMIT_FSIZE" && r["soft"] == 2 * 1024 * 1024));
     }
 }

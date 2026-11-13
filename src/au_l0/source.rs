@@ -6,7 +6,6 @@
 //! `SourceKind` is the runtime tag — `Ckan` / `Abr` / `Asic` — that the
 //! corpusforge read-path uses to route records into the right schema.
 
-
 /// A licence as recorded on the source portal. The triple mirrors what
 /// every CKAN portal returns on `package_show`; Socrata portals supply a
 /// subset (a `license` string + `accessLevel`), normalised into the same
