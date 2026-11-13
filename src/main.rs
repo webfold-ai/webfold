@@ -42,7 +42,7 @@ mod cli_youtube;
 mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
-    pdf_to_markdown, print_chunks, query_component, read_source, read_source_bytes_with_timeout,
+    pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_with_timeout,
     read_source_with_timeout,
 };
 use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
@@ -67,9 +67,9 @@ Core extraction:
   md     <file> [base] [--chunk n] [--json]        raw HTML -> markdown (no fetch)
   crawl  <dir|url> [--min n] [--max n] [--chunk n] a site -> per-page content, chrome folded ONCE
   fetch  <url> [--dump text|html|links] [--quiet] [--timeout N]
-  convert <document-file>
+  convert <document-file> [--base url] [--no-ocr]
   chunk  <html|md|txt|pdf|url> [--size n] [--jsonl]
-  pdf    <file.pdf> [--chunk n]
+  pdf    <file.pdf> [--no-ocr] [--chunk n]
   webmcp <url|file> [--tool name --input json]
          list declarative WebMCP form tools, or validate a call into a fill plan
 
@@ -214,11 +214,27 @@ fn main() {
             println!("{output}");
         }
         "convert" => {
-            let source = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold convert <document-path>");
-                std::process::exit(2)
-            });
-            match markdown_source(source, None) {
+            let source = args
+                .iter()
+                .enumerate()
+                .skip(2)
+                .find(|(i, a)| !a.starts_with("--") && args[i - 1] != "--base")
+                .map(|(_, a)| a)
+                .unwrap_or_else(|| {
+                    eprintln!("usage: webfold convert <document-path> [--base url] [--no-ocr]");
+                    std::process::exit(2)
+                });
+            let base = arg_val(&args, "--base");
+            let converted = if arg_present(&args, "--no-ocr")
+                && Path::new(source).extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+            {
+                pdf_to_markdown_opts(source, false)
+                    .map(|md| (md, String::new()))
+                    .map_err(|e| format!("pdffold error: {e}"))
+            } else {
+                markdown_source(source, base.as_deref())
+            };
+            match converted {
                 Ok((markdown, _)) => println!("{markdown}"),
                 Err(error) => {
                     eprintln!("convert error: {error}");
@@ -785,18 +801,30 @@ fn main() {
             print_chunks(&label, &md, size, wants_jsonl(&args));
         }
         "pdf" => {
-            let src = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold pdf <file.pdf> [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
-                std::process::exit(2)
-            });
+            // The file is the first argument that is neither a flag nor a flag's value, wherever
+            // the flags stand (`webfold pdf --no-ocr f.pdf` and `webfold pdf f.pdf --no-ocr`).
+            const VALUE_FLAGS: [&str; 5] =
+                ["--chunk", "--ocr-lang", "--ocr-max-pages", "--ocr-max-dim", "--ocr-timeout"];
+            let src = args
+                .iter()
+                .enumerate()
+                .skip(2)
+                .find(|(i, a)| {
+                    !a.starts_with("--") && !VALUE_FLAGS.contains(&args[i - 1].as_str())
+                })
+                .map(|(_, a)| a)
+                .unwrap_or_else(|| {
+                    eprintln!("usage: webfold pdf <file.pdf> [--no-ocr] [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
+                    std::process::exit(2)
+                });
             for (flag, var) in [("--ocr-lang", "WEBFOLD_OCR_LANG"), ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"), ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"), ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS")] {
                 if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)) {
                     std::env::set_var(var, v);
                 }
             }
-            let md = pdf_to_markdown(src).unwrap_or_else(|e| {
+            let md = pdf_to_markdown_opts(src, !arg_present(&args, "--no-ocr")).unwrap_or_else(|e| {
                 eprintln!(
-                    "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
+                    "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not password-protected)"
                 );
                 std::process::exit(1)
             });
