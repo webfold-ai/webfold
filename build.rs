@@ -35,7 +35,7 @@ fn main() {
     let cargo_toml = fs::read_to_string("Cargo.toml").unwrap_or_default();
     let cargo_lock = fs::read_to_string("Cargo.lock").unwrap_or_default();
 
-    // wirefold/apeiron/superdocuments pin an explicit `rev = "..."` in Cargo.toml — read it
+    // wirefold/apeiron pin an explicit `rev = "..."` and superdocuments a `tag = "..."` in Cargo.toml — read it
     // straight from the source of truth a developer would edit.
     let wirefold = toml_pinned_rev(&cargo_toml, "wirefold")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
@@ -87,8 +87,12 @@ fn toml_pinned_rev(cargo_toml: &str, name: &str) -> Option<String> {
         if !line.starts_with(&prefix) {
             continue;
         }
-        let after = line.split("rev = \"").nth(1)?;
-        return after.split('"').next().map(str::to_string);
+        // A pin is either `rev = "<sha>"` or `tag = "<vX.Y.Z>"` (preferred: a tag survives squash merges).
+        if let Some(after) = line.split("rev = \"").nth(1) {
+            return after.split('"').next().map(str::to_string);
+        }
+        let after = line.split("tag = \"").nth(1)?;
+        return after.split('"').next().map(|t| format!("tag {t}"));
     }
     None
 }
