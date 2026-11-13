@@ -138,6 +138,8 @@ pub(super) enum Kind {
     Typed(super::bytes::View),
     /// A `DataView`: a byte-typed window over an `ArrayBuffer` (its `elem` is `U8`, `len` counts bytes).
     DataView(super::bytes::View),
+    /// A suspended generator body or async function: the coroutine its frames live on (see `coro.rs`).
+    Coro(Rc<super::coro::CoCell>),
 }
 
 // ───────────────────────── freeing deep structures ─────────────────────────
@@ -444,6 +446,8 @@ pub(super) fn strict_eq(a: &V, b: &V) -> bool {
             }
             match (&*x.kind.borrow(), &*y.kind.borrow()) {
                 (Kind::Host(h1), Kind::Host(h2)) => h1 == h2,
+                // a native taken from the same holder under the same name is one function (`Array.from === Array.from`)
+                (Kind::Bound(h1, n1), Kind::Bound(h2, n2)) => n1 == n2 && strict_eq(h1, h2),
                 _ => false,
             }
         }

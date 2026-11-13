@@ -392,8 +392,7 @@ impl Interp<'_> {
             .with_doc(|d| {
                 let e = d.elements.get(i)?;
                 let mut attrs: Vec<String> = e
-                    .attributes
-                    .iter()
+                    .attrs()
                     .filter(|(k, _)| k.as_str() != "style")
                     .map(|(k, v)| {
                         if v.is_empty() && BOOLEAN_ATTRS.contains(&k.as_str()) {

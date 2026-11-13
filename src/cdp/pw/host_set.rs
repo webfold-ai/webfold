@@ -14,9 +14,7 @@ impl Interp<'_> {
         if key == "adoptedStyleSheets" {
             match h {
                 Host::Document => return self.set_adopted_sheets(&super::world::Tgt::Document, v),
-                Host::Element(i) => {
-                    return self.set_adopted_sheets(&super::world::Tgt::Element(*i), v)
-                }
+                Host::Element(i) => return self.set_adopted_sheets(&super::world::Tgt::Element(*i), v),
                 _ => {}
             }
         }
@@ -45,11 +43,7 @@ impl Interp<'_> {
             }
             Host::Style(i) => self.style_set(*i, key, v),
             Host::TextNode(t) if matches!(key, "data" | "nodeValue" | "textContent") => {
-                let s = if v.is_nullish() {
-                    String::new()
-                } else {
-                    self.to_str(&v)?
-                };
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
                 self.set_text_data(*t, s);
                 Ok(())
             }
@@ -94,40 +88,16 @@ impl Interp<'_> {
     }
 
     pub(super) fn set_attr(&mut self, i: usize, name: &str, value: Option<String>) {
-        let ce_old = if self
-            .get_expando(&super::world::Tgt::Element(i), "%ce_class")
-            .is_some()
-        {
-            Some(
-                self.with_doc(|d| {
-                    d.elements.get(i).and_then(|e| {
-                        e.attributes
-                            .iter()
-                            .find(|(k, _)| k.as_ref() as &str == name)
-                            .map(|(_, v)| v.to_string())
-                    })
-                })
-                .flatten(),
-            )
+        let ce_old = if self.get_expando(&super::world::Tgt::Element(i), "%ce_class").is_some() {
+            Some(self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten())
         } else {
             None
         };
         self.dom_note(super::world::DomEv::Attr(i, name.to_string()));
         if !self.w().observers.is_empty() {
-            let old = self
-                .with_doc(|d| {
-                    d.elements.get(i).and_then(|e| {
-                        e.attributes
-                            .iter()
-                            .find(|(k, _)| k.as_ref() as &str == name)
-                            .map(|(_, v)| v.to_string())
-                    })
-                })
-                .flatten();
+            let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
             if old != value {
-                self.w()
-                    .mut_log
-                    .push(super::world::Logged::Attr(i, name.to_string(), old));
+                self.log_mut(super::world::Logged::Attr(i, name.to_string(), old));
             }
         }
         self.mutate(|d| d.set_attribute(i, name, value.as_deref()));
@@ -140,6 +110,9 @@ impl Interp<'_> {
 
     pub(super) fn element_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
         let tag = self.tag(i);
+        if self.form_set(i, &tag, key, &v)? {
+            return Ok(());
+        }
         match key {
             "value" => {
                 let s = if v.is_nullish() {
@@ -173,11 +146,7 @@ impl Interp<'_> {
                 Ok(())
             }
             "defaultValue" if tag == "input" => {
-                let s = if v.is_nullish() {
-                    String::new()
-                } else {
-                    self.to_str(&v)?
-                };
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
                 self.set_attr(i, "value", Some(s));
                 Ok(())
             }
@@ -189,19 +158,9 @@ impl Interp<'_> {
             }
             "selectedIndex" if tag == "select" => {
                 let n = self.to_num(&v)?;
-                let opts = self
-                    .with_doc(|d| crate::engine::select_options(d, i))
-                    .unwrap_or_default();
+                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
                 for (k, o) in opts.into_iter().enumerate() {
-                    self.set_attr(
-                        o,
-                        "selected",
-                        if n >= 0.0 && k == n as usize {
-                            Some(String::new())
-                        } else {
-                            None
-                        },
-                    );
+                    self.set_attr(o, "selected", if n >= 0.0 && k == n as usize { Some(String::new()) } else { None });
                 }
                 Ok(())
             }
@@ -211,16 +170,9 @@ impl Interp<'_> {
                     .with_doc(|d| {
                         let mut cur = d.elements.get(i).and_then(|e| e.node.parent);
                         while let Some(p) = cur {
-                            if d.elements
-                                .get(p)
-                                .is_some_and(|e| e.tag_name.eq_ignore_ascii_case("select"))
-                            {
+                            if d.elements.get(p).is_some_and(|e| e.tag_name.eq_ignore_ascii_case("select")) {
                                 let multiple = d.elements[p].attr("multiple").is_some();
-                                return if multiple {
-                                    Vec::new()
-                                } else {
-                                    crate::engine::select_options(d, p)
-                                };
+                                return if multiple { Vec::new() } else { crate::engine::select_options(d, p) };
                             }
                             cur = d.elements.get(p).and_then(|e| e.node.parent);
                         }
@@ -268,11 +220,7 @@ impl Interp<'_> {
                 Ok(())
             }
             "innerHTML" => {
-                let s = if v.is_nullish() {
-                    String::new()
-                } else {
-                    self.to_str(&v)?
-                };
+                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
                 self.set_inner_html_v(i, &s);
                 Ok(())
             }
@@ -281,10 +229,9 @@ impl Interp<'_> {
                 self.set_outer_html_v(i, &s);
                 Ok(())
             }
-            "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min"
-            | "max" | "step" | "pattern" | "autocomplete" | "role" | "accept" | "enctype"
-            | "wrap" | "dir" | "slot" | "alt" | "srcset" | "media" | "content" | "charset"
-            | "colspan" | "rowspan" | "accesskey" | "srcdoc" | "sandbox" | "allow" => {
+            "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min" | "max" | "step"
+            | "pattern" | "autocomplete" | "role" | "accept" | "enctype" | "wrap" | "dir" | "slot" | "alt"
+            | "srcset" | "media" | "content" | "charset" | "colspan" | "rowspan" | "accesskey" | "srcdoc" | "sandbox" | "allow" => {
                 let s = self.to_str(&v)?;
                 let attr = if key == "htmlFor" { "for" } else { key };
                 self.set_attr(i, attr, Some(s));

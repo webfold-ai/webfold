@@ -789,10 +789,19 @@ impl Interp<'_> {
             }
             ("Object", "freeze" | "seal") => a0,
             ("Array", "isArray") => V::Bool(a0.is_array()),
+            ("Array", "fromAsync") => {
+                // a promise for the array: written in the language it describes (awaits each item, and each mapped value)
+                const SRC: &str = "(async function(items,mapFn,thisArg){if(mapFn!==undefined&&typeof mapFn!=='function')throw new TypeError(String(mapFn)+' is not a function');const out=[];let i=0;const isAsync=items!=null&&typeof items[Symbol.asyncIterator]==='function';if(items!=null&&(isAsync||typeof items[Symbol.iterator]==='function')){for await(const v of items){out.push(mapFn?await mapFn.call(thisArg,v,i):v);i++}}else{const o=Object(items);const n=Math.min(Math.max(Math.trunc(Number(o.length))||0,0),9007199254740991);for(;i<n;i++){const v=await o[i];out.push(mapFn?await mapFn.call(thisArg,v,i):v)}}return out})";
+                let f = self.eval_source(SRC)?;
+                self.call(&f, V::Undef, args.to_vec())?
+            }
             ("Array", "from") => {
+                // anything with an `@@iterator` (a generator, a user iterable) is iterated, not read as an array-like
+                let iterable = matches!(&a0, V::Obj(_)) && !a0.is_array() && self.get_member(&a0, super::objects::SYM_ITERATOR).is_ok_and(|f| f.is_function());
                 let items = match &a0 {
                     V::Obj(_)
-                        if !a0.is_array()
+                        if !iterable
+                            && !a0.is_array()
                             && a0.host_kind().is_none()
                             && super::typed_array::typed_view(&a0).is_none()
                             && a0.own("%gen_items").is_none()
@@ -810,7 +819,7 @@ impl Interp<'_> {
                     Some(f) => {
                         let mut out = Vec::new();
                         for (i, x) in items.into_iter().enumerate() {
-                            out.push(self.call(f, V::Undef, vec![x, V::Num(i as f64)])?);
+                            out.push(self.call(f, arg(args, 2), vec![x, V::Num(i as f64)])?);
                         }
                         V::array(out)
                     }

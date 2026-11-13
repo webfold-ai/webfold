@@ -221,6 +221,8 @@ impl<'a> Interp<'a> {
                             || self.find_prop(b, &key).is_some()
                             || b.array_items()
                                 .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
+                            // a generator's `next`, `return`, `throw` and iterator method live on its prototype
+                            || (b.own("%coro").is_some() && self.coro_obj_get(b, &key).is_some())
                             // host objects answer for their computed properties; the rest only for their own chain
                             || (b.host_kind().is_some() && !matches!(self.get_member(b, &key)?, V::Undef))
                     }
@@ -285,6 +287,9 @@ impl<'a> Interp<'a> {
                         // a FormData iterates its [name, value] entries
                         if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
                             return Ok(items);
+                        }
+                        if super::generators::coro_of(v).is_some_and(|c| c.kind == super::coro::CoKind::Generator) {
+                            return self.gen_collect(v);
                         }
                         if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
                             // the rest of a materialized iterator: what `next()` has not handed out yet

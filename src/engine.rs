@@ -28,7 +28,7 @@ use tokio::{sync::mpsc, time};
 
 pub(crate) mod cdp_hooks;
 pub use cdp_hooks::{
-    can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
+    can_receive_focus, select_options, select_value, selected_positions, DialogRequest, DownloadAttr, PageEnv,
     PendingDownload,
 };
 
@@ -2079,7 +2079,15 @@ pub(crate) fn set_inner_html(doc: &mut Document, parent: usize, html: &str, base
 
 /// Append the nodes `html` parses to under `parent`, text included; returns how many children `parent` had before.
 pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_url: &str) -> usize {
-    let wrapped = format!("<div id=\"__wf_frag\">{html}</div>");
+    // the fragment is parsed in the context of `parent`: inside an SVG or MathML element (not an integration point) the
+    // markup is foreign content, so the wrapper is a foreign element too
+    let wrapper = match doc.elements.get(parent) {
+        Some(p) if !p.is_html() && !p.is_html_integration_point() && !p.is_mathml_text_integration_point() => {
+            if p.namespace_uri.as_deref() == Some(crate::dom::SVG_NS) { "svg" } else { "math" }
+        }
+        _ => "div",
+    };
+    let wrapped = format!("<{wrapper} id=\"__wf_frag\">{html}</{wrapper}>");
     let parsed = build_dom_tree(&wrapped, base_url);
     let before = doc.elements.get(parent).map_or(0, |e| e.node.children.len());
     let Some(root) = parsed.elements.iter().position(|e| e.attr("id") == Some("__wf_frag")) else {
@@ -2144,6 +2152,8 @@ pub(crate) fn clone_fragment_element(
 ) -> usize {
     let source = &src.elements[src_idx];
     let new_idx = dst.create_element(&source.tag_name);
+    dst.elements[new_idx].namespace_uri = source.namespace_uri.clone();
+    dst.elements[new_idx].xml = source.xml;
     for (key, value) in source.attrs() {
         dst.elements[new_idx].set_attr(key, value);
     }

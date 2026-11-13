@@ -30,6 +30,8 @@ pub(super) struct Parser {
     closers: std::cell::OnceCell<Vec<usize>>,
     /// Parsing strict-mode code (a `'use strict'` body, or a class body, and what is nested in them).
     strict: bool,
+    /// Parsing the body of a generator: `yield` is an operator there, even without an operand (`const x = yield;`).
+    in_gen: bool,
 }
 
 type P<T> = Result<T, String>;
@@ -104,6 +106,7 @@ impl Parser {
             depth: 0,
             closers: std::cell::OnceCell::new(),
             strict: false,
+            in_gen: false,
         })
     }
 
@@ -676,7 +679,10 @@ impl Parser {
             None
         };
         let (params, rest) = self.params()?;
-        let (stmts, strict) = self.strict_block()?;
+        let was_gen = std::mem::replace(&mut self.in_gen, generator);
+        let block = self.strict_block();
+        self.in_gen = was_gen;
+        let (stmts, strict) = block?;
         let body = Body::Block(stmts);
         let source = self.source_from(first);
         Ok(Rc::new(FuncDef {
@@ -909,10 +915,11 @@ impl Parser {
                     return Ok(Expr::Await(Box::new(self.unary()?)));
                 }
                 "yield"
-                    if !matches!(
-                        self.peek_at(1),
-                        Tok::Punct("=" | "." | "," | ")" | "]" | "}" | ";" | ":")
-                    ) =>
+                    if self.in_gen
+                        || !matches!(
+                            self.peek_at(1),
+                            Tok::Punct("=" | "." | "," | ")" | "]" | "}" | ";" | ":")
+                        ) =>
                 {
                     self.pos += 1;
                     let delegate = self.eat("*");
@@ -1180,7 +1187,10 @@ impl Parser {
     /// (its name or modifier); the source kept is `function <params and body>` so the method can be re-parsed alone.
     fn method_def(&mut self, first: usize, is_async: bool, generator: bool, no_ctor: bool) -> P<Rc<FuncDef>> {
         let (params, rest) = self.params()?;
-        let (stmts, strict) = self.strict_block()?;
+        let was_gen = std::mem::replace(&mut self.in_gen, generator);
+        let block = self.strict_block();
+        self.in_gen = was_gen;
+        let (stmts, strict) = block?;
         let body = Body::Block(stmts);
         let text = self.source_from(first);
         let prefix = match (is_async, generator) {

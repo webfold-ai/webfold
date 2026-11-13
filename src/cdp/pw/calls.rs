@@ -141,12 +141,41 @@ impl Interp<'_> {
                 if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_))))
                 {
                     let f = self.get_member(this, name)?;
-                    if f.is_function() {
+                    // a name the global does not have reads back as a method bound to that very name: calling it would come here again
+                    let is_self = matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Bound(_, n) if &**n == name));
+                    if f.is_function() && !is_self {
                         return self.call(&f, this.clone(), args);
+                    }
+                }
+                // `Sub.from(...)` / `Sub.of(...)` of a class extending a typed array: the parent's static, on a `Sub`
+                if matches!(name, "from" | "of") {
+                    if let Some(g) = Self::typed_ancestor(this) {
+                        if let Some(r) = self.typed_static(g, name, &args)? {
+                            if let (V::Obj(ro), Some(p)) = (&r, self.function_prototype(this)) {
+                                *ro.proto.borrow_mut() = Some(p);
+                            }
+                            return Ok(r);
+                        }
                     }
                 }
                 self.type_error(&format!("{name} is not a function"))
             }
         }
+    }
+
+    /// The typed-array constructor a class extends, if any.
+    fn typed_ancestor(cls: &V) -> Option<&'static str> {
+        let mut cur = cls.clone();
+        for _ in 0..16 {
+            let next = match &cur {
+                V::Obj(o) => o.proto.borrow().clone()?,
+                _ => return None,
+            };
+            if let Some(Host::Global(g)) = next.host_kind() {
+                return super::webobjs::TYPED.iter().copied().find(|t| *t == g);
+            }
+            cur = next;
+        }
+        None
     }
 }

@@ -448,7 +448,11 @@ impl Interp<'_> {
     pub(super) fn reflect_static(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         let a0 = arg(args, 0);
         Ok(Some(match name {
-            "ownKeys" => V::array(self.own_keys(&a0, true).into_iter().map(|k| V::str(&k)).collect()),
+            "ownKeys" => {
+                let mut keys: Vec<V> = self.own_keys(&a0, true).into_iter().map(|k| V::str(&k)).collect();
+                keys.extend(self.own_symbols(&a0));
+                V::array(keys)
+            }
             "has" => {
                 let k = self.to_prop_key(&arg(args, 1))?;
                 V::Bool(self.has_own(&a0, &k) || self.find_prop(&a0, &k).is_some() || !matches!(self.get_member(&a0, &k)?, V::Undef))

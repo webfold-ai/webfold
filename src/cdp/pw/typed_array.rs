@@ -252,18 +252,110 @@ impl Interp<'_> {
     /// The values of a constructor or `from` source: an iterable's values, or for a plain object without an iterator
     /// its array-like `length` and indexes.
     pub(super) fn source_items(&mut self, v: &V) -> R<Vec<V>> {
-        let plain = matches!(v, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Plain));
-        if plain && self.find_prop(v, super::objects::SYM_ITERATOR).is_none() {
-            let n = self.get_member(v, "length")?;
-            let n = self.to_num(&n)?;
-            let n = if n.is_nan() { 0.0 } else { n.trunc().max(0.0) };
-            let mut out = Vec::new();
-            for i in 0..n as usize {
-                out.push(self.get_member(v, &i.to_string())?);
+        match v {
+            V::Str(_) => return self.iterate(v),
+            V::Undef | V::Null => return self.type_error(&format!("{} is not iterable", if matches!(v, V::Null) { "null" } else { "undefined" })),
+            V::Obj(o) => {
+                // arrays, typed arrays, collections, host lists and generators are iterated as they are
+                let direct = v.is_array()
+                    || v.own("%coro").is_some()
+                    || v.own("%gen_items").is_some()
+                    || v.host_kind().is_some()
+                    || matches!(&*o.kind.borrow(), Kind::Typed(_) | Kind::Set(_) | Kind::Map(_) | Kind::Proxy(..) | Kind::Coro(_));
+                if !direct {
+                    let m = self.get_member(v, super::objects::SYM_ITERATOR)?;
+                    if m.is_function() {
+                        return self.iterate(v);
+                    }
+                    if !matches!(m, V::Undef | V::Null) {
+                        return self.type_error("object is not iterable (cannot read property Symbol(Symbol.iterator))");
+                    }
+                    // no iterator: an array-like, by its `length` and indexes
+                    let n = self.get_member(v, "length")?;
+                    let n = self.to_num(&n)?;
+                    let n = if n.is_nan() { 0.0 } else { n.trunc().max(0.0) };
+                    let mut out = Vec::new();
+                    for i in 0..n as usize {
+                        out.push(self.get_member(v, &i.to_string())?);
+                    }
+                    return Ok(out);
+                }
             }
-            return Ok(out);
+            // a number or boolean is read as an object without a `length`: no items
+            _ => return Ok(Vec::new()),
         }
         self.iterate(v)
+    }
+
+    /// `%TypedArray%.from` / `.of`: the one native both `Uint8Array.from` and `Object.getPrototypeOf(Uint8Array).from`
+    /// name. The result type comes from the receiver (`this`), the constructor it is called on.
+    pub(super) fn typed_shared_static(&mut self, method: &str, this: &V, args: &[V]) -> R {
+        match this.host_kind() {
+            Some(Host::Global(g)) if super::webobjs::TYPED.contains(&g) => {
+                Ok(self.typed_static(g, method, args)?.unwrap_or(V::Undef))
+            }
+            Some(Host::Global("TypedArray")) => self.type_error("Abstract class TypedArray not directly constructable"),
+            _ if !this.is_function() => {
+                let d = if matches!(this, V::Obj(_)) { "#<Object>".to_string() } else { self.to_str(this).unwrap_or_default() };
+                self.type_error(&format!("{d} is not a constructor"))
+            }
+            _ => self.type_error(&format!("Method %TypedArray%.{method} called on incompatible receiver [object Array]")),
+        }
+    }
+
+    /// `Uint8Array.fromHex(string)` and `Uint8Array.fromBase64(string, options?)`.
+    fn typed_from_text(&mut self, method: &str, args: &[V]) -> R {
+        let V::Str(text) = arg(args, 0) else {
+            return self.type_error(&format!("Uint8Array.{method}: first argument must be a string"));
+        };
+        let bytes: Vec<u8> = if method == "fromHex" {
+            let t = text.as_bytes();
+            let digit = |c: u8| (c as char).to_digit(16);
+            if t.len() % 2 != 0 || t.iter().any(|c| digit(*c).is_none()) {
+                return throw(self, "SyntaxError", "Input string must contain hex characters in even length");
+            }
+            t.chunks(2).map(|p| (digit(p[0]).unwrap_or(0) * 16 + digit(p[1]).unwrap_or(0)) as u8).collect()
+        } else {
+            let opts = arg(args, 1);
+            let alphabet = if matches!(opts, V::Obj(_)) { self.get_member(&opts, "alphabet")? } else { V::Undef };
+            let url = matches!(&alphabet, V::Str(a) if &**a == "base64url");
+            let mut acc = 0u32;
+            let mut nbits = 0;
+            let mut out = Vec::new();
+            let mut pad = 0;
+            for c in text.chars().filter(|c| !matches!(c, ' ' | '\t' | '\n' | '\x0c' | '\r')) {
+                let v = match c {
+                    'A'..='Z' => c as u32 - 'A' as u32,
+                    'a'..='z' => c as u32 - 'a' as u32 + 26,
+                    '0'..='9' => c as u32 - '0' as u32 + 52,
+                    '+' if !url => 62,
+                    '/' if !url => 63,
+                    '-' if url => 62,
+                    '_' if url => 63,
+                    '=' => {
+                        pad += 1;
+                        continue;
+                    }
+                    _ => return throw(self, "SyntaxError", "Uint8Array.fromBase64: string contains characters outside the alphabet"),
+                };
+                if pad > 0 {
+                    return throw(self, "SyntaxError", "Uint8Array.fromBase64: string has data after padding");
+                }
+                acc = (acc << 6) | v;
+                nbits += 6;
+                if nbits >= 8 {
+                    nbits -= 8;
+                    out.push((acc >> nbits) as u8);
+                    acc &= (1 << nbits) - 1;
+                }
+            }
+            if nbits == 6 {
+                return throw(self, "SyntaxError", "Uint8Array.fromBase64: string is not correctly padded");
+            }
+            out
+        };
+        let items: Vec<V> = bytes.into_iter().map(|b| V::Num(b as f64)).collect();
+        self.typed_from_items(Elem::U8, &items)
     }
 
     /// `Uint8Array.from(source, mapFn?)` and `Uint8Array.of(...items)`.
@@ -271,13 +363,21 @@ impl Interp<'_> {
         let Some(elem) = Elem::from_name(name) else {
             return Ok(None);
         };
+        if name == "Uint8Array" && matches!(method, "fromHex" | "fromBase64") {
+            return self.typed_from_text(method, args).map(Some);
+        }
         let items = match method {
             "from" => {
                 let f = arg(args, 1);
+                if !matches!(f, V::Undef) && !f.is_function() {
+                    let d = self.to_str(&f).unwrap_or_default();
+                    return self.type_error(&format!("{d} is not a function"));
+                }
+                let this_arg = arg(args, 2);
                 let mut out = Vec::new();
                 for (i, v) in self.source_items(&arg(args, 0))?.into_iter().enumerate() {
                     let v = if f.is_function() {
-                        self.call(&f, V::Undef, vec![v, V::Num(i as f64)])?
+                        self.call(&f, this_arg.clone(), vec![v, V::Num(i as f64)])?
                     } else {
                         v
                     };
@@ -402,6 +502,25 @@ impl Interp<'_> {
                 items.reverse();
                 self.write_items(view, &items)?;
                 this.clone()
+            }
+            "toSorted" | "toReversed" => {
+                let copy = self.typed_from_items(elem, &view.items())?;
+                let Some(cv) = typed_view(&copy) else { return Ok(None) };
+                self.typed_method(&copy, &cv, if name == "toSorted" { "sort" } else { "reverse" }, args)?;
+                copy
+            }
+            "with" => {
+                let rel = self.to_num(&arg(args, 0))?;
+                let rel = if rel.is_nan() { 0.0 } else { rel.trunc() };
+                let idx = if rel < 0.0 { len as f64 + rel } else { rel };
+                let bits = self.element_bits(elem, &arg(args, 1))?;
+                if idx < 0.0 || idx >= len as f64 {
+                    return throw(self, "RangeError", "Invalid typed array index");
+                }
+                let copy = self.typed_from_items(elem, &view.items())?;
+                let Some(cv) = typed_view(&copy) else { return Ok(None) };
+                cv.set_bits(idx as usize, bits);
+                copy
             }
             "copyWithin" => {
                 let mut items = view.items();
