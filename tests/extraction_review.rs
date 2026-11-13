@@ -41,10 +41,11 @@ fn extraction_traced_blocks_are_ordered_and_source_traced() {
         "blocks are not in source order: {starts:?}"
     );
     let depths: Vec<usize> = blocks.iter().map(|block| block.depth).collect();
-    // `div` and `h1` count (depth 2 inside them); `p` carries an optional end tag and does not.
+    // `div` and `h1` count (depth 2 inside them); `p` carries an optional end tag and `em` is inline
+    // formatting (re-opened by the parser, never structural nesting), so neither counts.
     assert_eq!(
         depths,
-        [2, 1, 2, 1],
+        [2, 1, 1, 1],
         "depth must follow the counted open stack"
     );
     for block in &blocks {
@@ -62,8 +63,8 @@ fn extraction_traced_blocks_are_ordered_and_source_traced() {
     }
 
     // Without the <div> wrapper, `h1` and `p` carry optional end tags and do not raise depth,
-    // so `em` is the only counted element.
-    let flat = extract_traced("<h1>T</h1><p>B <em>x</em></p>", ExtractionBounds::default())
+    // so `span` is the only counted element (`em` is inline formatting and no longer counts).
+    let flat = extract_traced("<h1>T</h1><p>B <span>x</span></p>", ExtractionBounds::default())
         .expect("well-formed source");
     let depths: Vec<usize> = flat.iter().map(|block| block.depth).collect();
     assert_eq!(depths, [1, 0, 1]);

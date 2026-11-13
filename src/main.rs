@@ -434,6 +434,64 @@ fn main() {
                 emit_markdown_or_chunks(src, &md, chunk_size, wants_jsonl(&args), false);
                 return;
             }
+            // `scrape <url> --json` fetched with a bare `curl -sL` (no HTTP status, no charset decoding, error
+            // pages returned as successful scrapes, PDFs read as HTML). It now fetches with the native
+            // fetcher, as `scrape <url>` does, and reports `status`; the extraction (single-page main-content
+            // selection) is unchanged. Block classification and headless escalation stay with `scrape <url>`.
+            #[cfg(feature = "native")]
+            if args[1] == "scrape"
+                && (src.starts_with("https://") || src.starts_with("http://"))
+                && arg_present(&args, "--json")
+                && !arg_present(&args, "--recovery-json")
+                && !arg_present(&args, "--render")
+                && !arg_present(&args, "--chunk")
+                && !arg_present(&args, "--jsonl")
+                && !arg_present(&args, "--all-blocks")
+                && !arg_present(&args, "--precision")
+            {
+                let timeout = arg_usize(&args, "--timeout").unwrap_or(20).max(1) as u64;
+                let t0 = Instant::now();
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                let engine = webfold::Webfold::new(std::sync::Arc::new(
+                    webfold::fetch::native::NativeFetcher::new(),
+                ));
+                let scraped = runtime
+                    .block_on(async {
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(timeout),
+                            engine.scrape_selected(
+                                src,
+                                webfold::html_extract::main_select::DEFAULT_THRESHOLD,
+                            ),
+                        )
+                        .await
+                    })
+                    .unwrap_or_else(|_| Err("acquisition deadline exhausted".to_string()))
+                    .unwrap_or_else(|error| {
+                        eprintln!("fetch error: {error}");
+                        std::process::exit(1)
+                    });
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "source": src,
+                        "base": src,
+                        "final_url": scraped.final_url,
+                        "status": scraped.status,
+                        "strategy": scraped.strategy,
+                        "bytes_html": scraped.bytes_body,
+                        "blocks_total": scraped.blocks_total,
+                        "blocks_content": scraped.blocks_content,
+                        "bytes_markdown": scraped.markdown.len(),
+                        "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0,
+                        "markdown": scraped.markdown,
+                    })
+                );
+                return;
+            }
             let (html, b) = if args[1] == "md" {
                 (
                     std::fs::read_to_string(src).unwrap_or_else(|e| {
