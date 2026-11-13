@@ -1510,6 +1510,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                         if is_style || json_ld {
                             let el_idx =
                                 doc.create_element(if json_ld { "script" } else { "style" });
+                            if let Some(ns) = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region) {
+                                doc.elements[el_idx].namespace_uri = Some(ns.to_string());
+                            }
                             doc.elements[el_idx].node.space_before =
                                 std::mem::take(&mut pending_ws);
                             doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
@@ -1553,8 +1556,16 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 let top = *stack.last().unwrap_or(&0);
                 stack.push(top);
             } else {
-                // Open tag — create element
-                let el_idx = doc.create_element(&tag_lower);
+                // Open tag — HTML, or foreign content (`<svg>`, `<math>` and what they hold)
+                let foreign = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region);
+                let name = match foreign {
+                    Some(crate::dom::SVG_NS) => crate::dom::svg_tag_adjust(&tag_lower).to_string(),
+                    _ => tag_lower.clone(),
+                };
+                let el_idx = doc.create_element(&name);
+                if let Some(ns) = foreign {
+                    doc.elements[el_idx].namespace_uri = Some(ns.to_string());
+                }
                 doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
                 doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
 
@@ -1569,7 +1580,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                     doc.document_element = Some(el_idx);
                 }
 
-                if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
+                if !self_close && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes())) {
                     // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): a hostile document of
                     // 100,000 nested <div> or a million unclosed <b> cannot recurse the tree's consumers off the stack.
                     stack.push(el_idx);
@@ -1625,6 +1636,48 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
     }
 
     doc
+}
+
+/// The namespace the start tag `tag` (lowercased, with its raw attributes) is created in: `None` for HTML. The tree
+/// builder's "foreign content" rules: `<svg>`/`<math>` start a foreign subtree whose elements take their parent's
+/// namespace; an HTML integration point (SVG `foreignObject`/`desc`/`title`, MathML text and `annotation-xml`) hands its
+/// children back to HTML, and an HTML-only start tag (`div`, `p`, ...) pops the foreign elements first.
+fn foreign_namespace(doc: &Document, stack: &mut Vec<usize>, tag: &str, attrs: &[u8]) -> Option<&'static str> {
+    let own = |t: &str| match t {
+        "svg" => Some(crate::dom::SVG_NS),
+        "math" => Some(crate::dom::MATHML_NS),
+        _ => None,
+    };
+    loop {
+        let Some(&top) = stack.last() else { return own(tag) };
+        let Some(p) = doc.elements.get(top) else { return own(tag) };
+        if p.is_html() {
+            return own(tag);
+        }
+        let in_text_ip = p.is_mathml_text_integration_point() && !matches!(tag, "mglyph" | "malignmark");
+        if in_text_ip || p.is_html_integration_point() {
+            return own(tag);
+        }
+        if p.tag_name == "annotation-xml" && tag == "svg" {
+            return Some(crate::dom::SVG_NS);
+        }
+        let font_attrs = tag == "font" && {
+            let a = String::from_utf8_lossy(attrs).to_ascii_lowercase();
+            a.contains("color") || a.contains("face") || a.contains("size")
+        };
+        if !crate::dom::breaks_out_of_foreign(tag, font_attrs) {
+            return match p.namespace_uri.as_deref() {
+                Some(crate::dom::SVG_NS) => Some(crate::dom::SVG_NS),
+                _ => Some(crate::dom::MATHML_NS),
+            };
+        }
+        // leave foreign content: pop until an HTML element or an integration point is current (the root of a fragment
+        // parse stands for its context element and stays)
+        if p.attr("id") == Some("__wf_frag") {
+            return own(tag);
+        }
+        stack.pop();
+    }
 }
 
 /// Parse raw attribute bytes into B Map (replace merge). Collapses the ×21
@@ -1700,7 +1753,12 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
         };
 
         if let Some(el) = doc.elements.get_mut(el_idx) {
-            el.set_attr(&key, &crate::dom::decode_html_entities(&val));
+            // an SVG or MathML element's attribute names get the spec's camel case back (`viewbox` -> `viewBox`)
+            let name = match el.namespace_uri.as_deref() {
+                Some(ns @ (crate::dom::SVG_NS | crate::dom::MATHML_NS)) => crate::dom::foreign_attr_adjust(ns, &key).to_string(),
+                _ => key.clone(),
+            };
+            el.set_attr(&name, &crate::dom::decode_html_entities(&val));
         }
     }
 

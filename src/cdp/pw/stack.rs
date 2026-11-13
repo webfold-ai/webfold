@@ -68,6 +68,21 @@ pub(super) fn headroom() -> usize {
     }
 }
 
+/// The floor for a stack of `size` bytes whose lowest usable address is `limit` (a coroutine's stack, `coro.rs`).
+pub(super) fn floor_for(limit: usize, size: usize) -> usize {
+    limit.saturating_add(reserve_for(size))
+}
+
+/// Make `floor` the guard of this thread for a coroutine that is about to run on a stack of `size` bytes; returns the guard
+/// it replaces, to be put back when the coroutine parks. Not inlined: the thread-local addresses are never held across a switch.
+#[inline(never)]
+pub(super) fn swap_floor(floor: usize, size: usize) -> (usize, usize) {
+    let old = (FLOOR.with(Cell::get), SIZE.with(Cell::get));
+    FLOOR.with(|c| c.set(floor));
+    SIZE.with(|c| c.set(size));
+    old
+}
+
 /// Install the guard for a thread whose stack is `size` bytes and whose top is about here.
 fn install(size: usize) {
     let top = sp();

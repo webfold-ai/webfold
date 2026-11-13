@@ -485,14 +485,15 @@ impl Interp<'_> {
                         .collect(),
                 )
             }
+            "getElementsByTagNameNS" => {
+                let n = self.to_str(&a0)?;
+                let local = self.to_str(&arg(args, 1))?;
+                let found = self.elements_by_ns(None, &n, &local);
+                V::array(found.into_iter().map(|i| self.elem(i)).collect())
+            }
             "getElementsByTagName" => {
                 let t = self.to_str(&a0)?;
-                let list = if t == "*" {
-                    self.query(None, "*", true)?
-                } else {
-                    self.with_doc(|d| d.get_elements_by_tag_name(&t))
-                        .unwrap_or_default()
-                };
+                let list = self.elements_by_tag(None, &t);
                 V::array(list.into_iter().map(|i| self.elem(i)).collect())
             }
             "getElementsByClassName" => {
@@ -593,11 +594,15 @@ impl Interp<'_> {
         if let Some(v) = self.element_dom_method(i, this, name, args)? {
             return Ok(Some(v));
         }
+        if let Some(v) = self.element_ns_method(i, name, args)? {
+            return Ok(Some(v));
+        }
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "getAttributeNode" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
-                match self.attr(i, &n) {
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
+                match self.content_attr(i, &n) {
                     Some(v) => V::object(vec![
                         ("name", V::str(&n)),
                         ("localName", V::str(&n)),
@@ -611,20 +616,19 @@ impl Interp<'_> {
                 }
             }
             "getAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
-                self.attr(i, &n).map_or(V::Null, |v| V::str(&v))
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
+                self.content_attr(i, &n).map_or(V::Null, |v| V::str(&v))
             }
             "hasAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
-                V::Bool(self.attr(i, &n).is_some())
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
+                V::Bool(self.content_attr(i, &n).is_some())
             }
             "getAttributeNames" => V::array(
                 self.with_doc(|d| {
                     d.elements.get(i).map(|e| {
-                        e.attributes
-                            .iter()
-                            .map(|(k, _)| V::str(&k))
-                            .collect::<Vec<_>>()
+                        e.attrs().map(|(k, _)| V::str(k)).collect::<Vec<_>>()
                     })
                 })
                 .flatten()
@@ -639,13 +643,15 @@ impl Interp<'_> {
                 .unwrap_or(false),
             ),
             "setAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 let v = self.to_str(&arg(args, 1))?;
                 self.set_attr(i, &n, Some(v));
                 V::Undef
             }
             "removeAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
                 self.set_attr(i, &n, None);
                 V::Undef
             }
@@ -666,12 +672,8 @@ impl Interp<'_> {
             }
             "getElementsByTagName" => {
                 let t = self.to_str(&a0)?;
-                V::array(
-                    self.query(Some(i), &t, true)?
-                        .into_iter()
-                        .map(|e| self.elem(e))
-                        .collect(),
-                )
+                let list = self.elements_by_tag(Some(i), &t);
+                V::array(list.into_iter().map(|e| self.elem(e)).collect())
             }
             "matches" => {
                 let css = self.to_str(&a0)?;
@@ -776,10 +778,14 @@ impl Interp<'_> {
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
             "submit" | "requestSubmit" | "reset" if self.tag(i) == "form" => self.form_method(i, name, args)?,
             "click" => {
+                // a checkbox or radio changes state before its listeners run, and goes back if one of them cancels the click
+                let undo = self.toggle_before_click(i);
                 let ev = self.make_event("click", true, true, vec![("detail".into(), V::Num(1.0))]);
                 let not_prevented = self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
                 if not_prevented {
-                    self.click_default_action(i)?;
+                    self.click_default_action(i, undo.is_some())?;
+                } else if let Some(u) = undo {
+                    self.undo_toggle(&u);
                 }
                 V::Undef
             }
@@ -842,15 +848,16 @@ impl Interp<'_> {
                 }
             }
             _ => {
-                // the event only: a control's value is its `value` attribute here, with no default kept apart to restore
                 let ev = self.make_event("reset", true, true, Vec::new());
-                self.dispatch_event_world(super::world::Tgt::Element(form), &ev)?;
+                if self.dispatch_event_world(super::world::Tgt::Element(form), &ev)? {
+                    self.form_reset(form);
+                }
             }
         }
         Ok(V::Undef)
     }
 
-    fn click_default_action(&mut self, i: usize) -> R<()> {
+    fn click_default_action(&mut self, i: usize, toggled: bool) -> R<()> {
         enum Plan {
             FileInput(usize),
             Link(String),
@@ -905,18 +912,9 @@ impl Interp<'_> {
                 let page = self.env.page;
                 self.engine.note(page, crate::engine::PageNote::FileChooser(e, multiple));
             }
-            Plan::Toggle(e, radio) => {
-                let checked = self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.attr("checked").is_some())).unwrap_or(false);
-                if !radio || !checked {
-                    self.mutate(|d| {
-                        if let Some(x) = d.elements.get_mut(e) {
-                            if checked && !radio {
-                                x.remove_attr("checked");
-                            } else {
-                                x.set_attr("checked", "");
-                            }
-                        }
-                    });
+            Plan::Toggle(e, _) => {
+                // the state changed before the click (see `toggle_before_click`); the events follow it
+                if toggled {
                     for ty in ["input", "change"] {
                         let ev = self.make_event(ty, true, false, vec![]);
                         self.dispatch_event_world(super::world::Tgt::Element(e), &ev)?;

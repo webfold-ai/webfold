@@ -112,6 +112,9 @@ impl Interp<'_> {
         if let Some(fi) = frag.element() {
             if ty.contains("xml") && !xml_well_formed(&html) {
                 self.set_inner_html_v(fi, "<parsererror>error on line 1: XML parsing error</parsererror>");
+            } else if ty.contains("xml") {
+                // an XML parse: names keep their case, namespaces come from `xmlns`
+                self.parse_xml_into(fi, &html);
             } else {
                 self.set_inner_html_v(fi, &html);
             }
@@ -124,8 +127,29 @@ impl Interp<'_> {
         let root = root.unwrap_or_else(|| frag.clone());
         let d = V::object(vec![("%domdoc", frag.clone())]);
         d.set_own("body", frag.clone());
-        d.set_own("documentElement", root);
+        d.set_own("documentElement", root.clone());
         d.set_own("head", self.create_fragment());
+        if ty == "text/html" {
+            // an HTML document: `html` holding `head` and `body` (the markup goes to the body)
+            let html_el = self.create_element_node("html");
+            let head = self.create_element_node("head");
+            let body = self.create_element_node("body");
+            if let (Some(h), Some(b), Some(f)) = (html_el.element(), body.element(), frag.element()) {
+                let _ = self.dom_insert(h, &head, None);
+                let _ = self.dom_insert(h, &body, None);
+                for k in self.child_nodes(f) {
+                    let _ = self.dom_insert(b, &k, None);
+                }
+            }
+            d.set_own("%domdoc", body.clone());
+            d.set_own("body", body);
+            d.set_own("head", head);
+            d.set_own("documentElement", html_el);
+        } else if ty == "application/xhtml+xml" {
+            if let Some(b) = self.child_elements(root.element().unwrap_or(0)).into_iter().find(|c| c.element().is_some_and(|i| self.tag(i) == "body")) {
+                d.set_own("body", b);
+            }
+        }
         d.set_own("nodeType", V::Num(9.0));
         d.set_own("contentType", V::str(&ty));
         d.set_own("title", V::str(""));
