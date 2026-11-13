@@ -237,13 +237,21 @@ pub fn bm25_term(
     avgdl: f32,
     params: Bm25Params,
 ) -> f32 {
-    // idf = ln((N - df + 0.5) / (df + 0.5) + 1).
-    let idf = ((n_docs as f32 - df + 0.5) / (df + 0.5) + 1.0).ln();
-    // length-normalisation.
+    bm25_idf(df, n_docs) * bm25_tf_norm(tf, doc_length, avgdl, params)
+}
+
+/// The inverse-document-frequency half of [`bm25_term`]: `ln((N - df + 0.5) / (df + 0.5) + 1)`. A caller scoring
+/// every posting of one term computes it once and multiplies by [`bm25_tf_norm`].
+#[must_use]
+pub fn bm25_idf(df: f32, n_docs: u32) -> f32 {
+    ((n_docs as f32 - df + 0.5) / (df + 0.5) + 1.0).ln()
+}
+
+/// The saturating, length-normalised term-frequency half of [`bm25_term`].
+#[must_use]
+pub fn bm25_tf_norm(tf: f32, doc_length: u32, avgdl: f32, params: Bm25Params) -> f32 {
     let length_norm = 1.0 - params.b + params.b * (doc_length as f32 / avgdl);
-    // tf saturation.
-    let tf_norm = (tf * (params.k1 + 1.0)) / (tf + params.k1 * length_norm);
-    idf * tf_norm
+    (tf * (params.k1 + 1.0)) / (tf + params.k1 * length_norm)
 }
 
 // ─── Tests ────────────────────────────────────────────────────────

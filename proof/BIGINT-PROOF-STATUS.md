@@ -8,7 +8,7 @@ extraction (Charon, then Aeneas `-backend lean`), not about a hand-written model
 "PROVED" below means: the theorem checks in Lean 4.31.0 with no `sorry`, no `axiom` declared by this
 package, and `proof/bigint/audit.py` finds only the three Lean core axioms
 (`propext`, `Classical.choice`, `Quot.sound`) under it. The Aeneas library adds no axiom of its own
-here (the audit walks all 1,174 constants of the extraction and the proofs). Anything else is marked
+here (the audit walks every constant of the extraction and the proofs; the count is in `proof/bigint/AXIOMS.txt`). Anything else is marked
 CONDITIONAL, STATED, NOT PROVED or NOT ATTEMPTED.
 
 ## Denotation
@@ -41,7 +41,54 @@ integer `±val mag`; `Trimmed a` = no trailing zero limb. Kernel theorems are in
 | `divrem_knuth`, `divrem_ge`, `divrem_one` (normalise, loop, un-normalise) | for trimmed `a >= b > 0`: `val a = val q * val b + val r`, `r < val b`, both trimmed | PROVED | `BigIntDivMag` `divrem_knuth_spec`, `divrem_ge_spec`, `divrem_one_spec` |
 | `divrem_mag` (Knuth D whole) | `0 < val b`: `val a = val q * val b + val r`, `val r < val b`, `q`, `r` trimmed | PROVED (needs `a.len + b.len <= 2^30`) | `BigIntDivMag` `divrem_mag_spec` |
 | `divrem_signed_parts` (`div`/`rem`) | truncating `sval q = Int.tdiv`, `sval r = Int.tmod` of the denoted integers, normalised | PROVED (needs `0 < val b`, `a.len + b.len <= 2^30`) | `BigIntDivMag` `divrem_signed_parts_spec` (the hypothesis-form `BigIntSign` `divrem_signed_parts_of_divrem_mag` is kept as a lemma) |
-| bitwise `&` `\|` `^`, `~`, two's complement (`twos`, `from_twos`, `bitwise`), `as_int_n`/`as_uint_n`, `pow`, `BigInt`-level `shl`/`shr` (sign, `lost_bits`), `parse`/`format`, `to_f64`/`from_f64`, the `MAX_BITS` size checks | | NOT ATTEMPTED (not extracted; tested by the unit tests and the 42,141-vector oracle only) | |
+| `cmp_signed_parts` | on normalised pairs (zero is not negative) the returned `Ordering` is the order of `sval a` and `sval b` over Z | PROVED | `BigIntSignCmp` `cmp_signed_parts_spec` |
+| `digit_value`, `digit_char` | `digit_value b radix` is the value of `0-9a-zA-Z` when below `radix`, else `None` (spec `digr` is independent of the Rust); `digit_char d` (`d < 36`) is `'0'+d` / `'a'+d-10` | PROVED | `BigIntParse` `digit_value_spec`, `digit_char_spec` |
+| `digits_valid`, `zero_prefix` | `digits_valid` is true exactly when every byte is a digit below `radix`; `zero_prefix` is a prefix of `'0'` bytes followed by a non-`'0'` byte or the end | PROVED | `BigIntParse` `digits_valid_spec`, `zero_prefix_spec` |
+| `chunk_for` | for `2 <= radix`: `(p, k)` with `p = radix^k`, `p <= 2^32-1 < p * radix` (largest power fitting a limb) | PROVED | `BigIntParse` `chunk_for_spec` |
+| `group_value` | for `radix^take <= 2^32-1`, `pos + take <= len`: `Some (v, c)` with the digits valid, `v` their base-`radix` value and `c = radix^take`; `None` exactly when a digit is invalid | PROVED | `BigIntParseMag` `group_value_spec` (loop: `BigIntParse` `group_value_loop_spec`) |
+| `parse_mag` | for `2 <= radix`, `0 < k`, `radix^k <= 2^32-1`, `cap_bits + 32 < 2^32`: `Ok m` gives all digits valid, `val m = ` the digit-string value, `m.len * 32 <= cap_bits`; `Syntax` gives a non-digit byte; `TooLarge` gives a valid prefix (the cap test itself is the Rust `len * 32 > cap_bits`, not re-characterised by value) | PROVED | `BigIntParseMag` `parse_mag_spec` |
+| `to_groups`, `push_group_digits`, `groups_digits_le` | little-endian base-`chunk` groups of a magnitude (each `< chunk`, value preserved); the `k` low lowercase digits of a group, zero padded; all groups' digits concatenated | PROVED (needs `mag.len <= 2^20` limbs) | `BigIntFormat` `to_groups_spec`, `push_group_digits_spec`, `groups_digits_le_spec` |
+| `format_digits` | for `2 <= radix <= 36`, `mag.len <= 2^20`: lowercase digit characters, `valB radix out = val mag`, no leading `'0'`, and zero gives the empty string | PROVED | `BigIntFormat` `format_digits_spec` |
+| `BigInt::parse`, `parse_js_literal` (sign, radix check, whitespace trim, prefixes, the `log2` early `TooLarge` bound, the final `bit_length` check), `to_string_radix`/`format_radix` (zero, sign, the power-of-two radix path via `take64`, `String` conversion) | | NOT PROVED: the wrappers are not extracted (they use `&str`, `char`/`f64` and `String`); only the kernels above are | |
+| bitwise `&` `\|` `^`, `~`, two's complement (`twos`, `from_twos`, `bitwise`), `as_int_n`/`as_uint_n`, `pow`, `BigInt`-level `shl`/`shr` (sign, `lost_bits`, `take64`), `to_f64`/`from_f64`/`cmp_f64`, the `MAX_BITS` size checks (`bounded`, `bit_length`, `low_ones`) | | NOT PROVED, NOT EXTRACTED: see "Why bitwise, pow and f64 are not proved" below | |
+
+## Why bitwise, `pow`, f64 and the `MAX_BITS` guards are not proved
+
+They were assessed, not proved. Facts, not excuses:
+
+* `bitwise` takes an `impl Fn(u32, u32) -> u32` and `twos` / `from_twos` use `Vec::resize` and
+  `iter_mut`; extracting them means first restating them as slice kernels with `while` loops and one
+  kernel per operator, like the other kernels in this package. That edit changes `bigint.rs`, so it
+  needs the Charon extraction to be re-run.
+* `to_f64`, `from_f64`, `cmp_f64` use `f64` bit manipulation (`to_bits`, `powi`, rounding to nearest
+  even); the pinned Aeneas Lean library has no float type at all (a search of the release finds none).
+* The size guards (`bounded`, `bit_length`, `low_ones`, the `(bl - 1).saturating_mul(e)` test in
+  `pow`) are `u64`/`usize` arithmetic on `BigInt` fields that sit outside the extracted kernels.
+* The proofs of two's-complement identities (`sval (a & b) = Int.land (sval a) (sval b)`) need a
+  limb-wise bit theory that this package does not have yet (it is a new multi-hundred-line development,
+  not a restatement of an existing lemma).
+* In the machine that produced this revision the pinned Charon toolchain (`nightly-2026-08-18`) was
+  not installed and could not be installed (about 700 MB on a disk with less than 1 GB free), so no
+  new Rust could be re-extracted here: `regen.sh --check` (extraction drift) was **not re-run** for this
+  revision. `BigIntGen.lean` was produced by the last full `regen.sh` run (commit `0ae6d5e`, the same
+  commit that last touched `bigint.rs`); a source-line cross-check of all 48 top-level extracted
+  definitions against `bigint.rs` found no mismatch. This is evidence, not the drift check.
+
+For these operations the guarantee remains the unit tests and the 42,141-vector Python-integer oracle,
+and the JS parity set (`exprs-bigint.json`).
+
+## Verification of this revision
+
+| check | result |
+|---|---|
+| `lake build` (all 18 roots, Lean 4.31.0) | passed, 1722 jobs, after rebasing on `origin/main` |
+| `python3 proof/bigint/audit.py` | PASS: only `propext`, `Classical.choice`, `Quot.sound`; no `sorryAx`; 2,184 constants |
+| `sorry` / `native_decide` / `axiom` in `proof/bigint/*.lean` (apart from `BigIntGen.lean`) | none |
+| `cargo test --release --lib bigint` (before the rebase; `bigint.rs` is unchanged by it) | 35 passed, 0 failed (incl. the 42,141-vector oracle) |
+| JS parity `exprs-bigint.json`, webfold release binary vs Chrome | 388/388 (Chrome 388/388) |
+| `regen.sh --check` (Charon drift check) | NOT RUN: pinned `nightly-2026-08-18` not installed here; line cross-check only (see above) |
+| mutation controls | Part 1 earlier real run, Part 2 Lean-level for this revision (see above) |
+| `cargo`/`check.sh` on current `main` | NOT RUN: `main` now pins the private `kleis` dependency, which cannot be fetched here |
 
 ## Axioms
 
@@ -92,9 +139,12 @@ mutant, whether the Rust tests fail and whether the re-extracted Lean proofs fai
 (no mutation) must pass both, and a planted `sorry` must make `audit.py` fail. Result of the last run:
 see `proof/bigint/CONTROLS-RESULT.md` (reproduced below).
 
-**Stale for Knuth D until re-run.** The result file below was produced before `divrem_mag` was proved: its two Knuth mutants are listed as proof-uncovered. They are re-run (and more added) in a later commit of this PR; do not cite those two rows.
-
-(see `proof/bigint/CONTROLS-RESULT.md`)
+The file has two parts. Part 1 (Rust mutants, real Charon re-extraction, including the five Knuth D
+mutants, all caught by the proofs) was produced on a machine that had the pinned toolchain and was not
+re-run for this revision. Part 2 (six mutants of the parse/format kernels) was run for this revision in
+`--lean-level` mode: the bug is applied to the Rust copy (tests really run) and by hand to the
+generated `BigIntGen.lean` copy (the Lean build really runs), because Charon could not run here. All six
+fail the Lean build and the Rust tests.
 
 ## Commands to re-check
 
@@ -103,6 +153,7 @@ see `proof/bigint/CONTROLS-RESULT.md` (reproduced below).
 proof/bigint/regen.sh --extract-only     # Charon + Aeneas, fail if BigIntGen.lean is stale
 proof/bigint/regen.sh --check            # + lake build of every proof module + obligations check + axiom audit
 python3 proof/bigint/audit.py            # axiom audit alone (needs a built package)
-python3 proof/bigint/controls.py         # mutation controls (about 1 hour)
-CARGO_TARGET_DIR=... cargo test --locked --lib bigint   # 35 tests incl. the 42,141-vector oracle
+python3 proof/bigint/controls.py         # mutation controls, Rust mutants re-extracted (about 1 hour)
+python3 proof/bigint/controls.py --lean-level   # parse/format mutants without Charon (about 1 hour)
+CARGO_TARGET_DIR=... cargo test --locked --lib bigint   # 35 tests incl. the 42,141-vector oracle (main now needs the private `kleis` dependency)
 ```

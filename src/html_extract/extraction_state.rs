@@ -186,10 +186,21 @@ const OPTIONAL_END_TAG: [&[u8]; 16] = [
     b"body",
 ];
 
-/// Whether an element counts toward the depth bound: it must be neither void nor one of the
-/// elements HTML lets stand unclosed.
+/// Inline formatting elements. Authoring tools leave these unclosed, one more per paragraph, and the
+/// HTML parsing algorithm re-opens them ("reconstruct the active formatting elements") rather than
+/// treating the pile as structural nesting, so they do not count toward the depth bound either. A real
+/// page (solutions.moen.com, 531 `<strong>` opened, 272 deep) was refused whole at the bound and
+/// returned no text at all. Block-level nesting is still bounded.
+const INLINE_FORMATTING: [&[u8]; 12] = [
+    b"b", b"strong", b"i", b"em", b"u", b"s", b"strike", b"small", b"big", b"font", b"tt", b"code",
+];
+
+/// Whether an element counts toward the depth bound: it must be neither void, nor one of the
+/// elements HTML lets stand unclosed, nor an inline formatting element.
 pub fn counts_toward_depth(tag: &[u8]) -> bool {
-    !super::scan::is_void_tag(tag) && !OPTIONAL_END_TAG.iter().any(|known| super::eqi(tag, known))
+    !super::scan::is_void_tag(tag)
+        && !OPTIONAL_END_TAG.iter().any(|known| super::eqi(tag, known))
+        && !INLINE_FORMATTING.iter().any(|known| super::eqi(tag, known))
 }
 
 /// One open element: its normalised name, the source byte offset of its start tag, and its

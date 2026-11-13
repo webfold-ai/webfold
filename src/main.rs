@@ -28,6 +28,8 @@ mod cli_gain;
 mod cli_replay;
 #[path = "cli/report.rs"]
 mod cli_report;
+#[path = "dns/cli.rs"]
+mod cli_dns;
 #[path = "cli/route.rs"]
 mod cli_route;
 #[path = "cli/search.rs"]
@@ -42,7 +44,7 @@ mod cli_youtube;
 mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
-    pdf_to_markdown, print_chunks, query_component, read_source, read_source_bytes_with_timeout,
+    pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed,
     read_source_with_timeout,
 };
 use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
@@ -67,9 +69,9 @@ Core extraction:
   md     <file> [base] [--chunk n] [--json]        raw HTML -> markdown (no fetch)
   crawl  <dir|url> [--min n] [--max n] [--chunk n] a site -> per-page content, chrome folded ONCE
   fetch  <url> [--dump text|html|links] [--quiet] [--timeout N]
-  convert <document-file>
+  convert <document-file> [--base url] [--no-ocr]
   chunk  <html|md|txt|pdf|url> [--size n] [--jsonl]
-  pdf    <file.pdf> [--chunk n]
+  pdf    <file.pdf> [--no-ocr] [--chunk n]
   webmcp <url|file> [--tool name --input json]
          list declarative WebMCP form tools, or validate a call into a fill plan
 
@@ -214,11 +216,27 @@ fn main() {
             println!("{output}");
         }
         "convert" => {
-            let source = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold convert <document-path>");
-                std::process::exit(2)
-            });
-            match markdown_source(source, None) {
+            let source = args
+                .iter()
+                .enumerate()
+                .skip(2)
+                .find(|(i, a)| !a.starts_with("--") && args[i - 1] != "--base")
+                .map(|(_, a)| a)
+                .unwrap_or_else(|| {
+                    eprintln!("usage: webfold convert <document-path> [--base url] [--no-ocr]");
+                    std::process::exit(2)
+                });
+            let base = arg_val(&args, "--base");
+            let converted = if arg_present(&args, "--no-ocr")
+                && Path::new(source).extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+            {
+                pdf_to_markdown_opts(source, false)
+                    .map(|md| (md, String::new()))
+                    .map_err(|e| format!("pdffold error: {e}"))
+            } else {
+                markdown_source(source, base.as_deref())
+            };
+            match converted {
                 Ok((markdown, _)) => println!("{markdown}"),
                 Err(error) => {
                     eprintln!("convert error: {error}");
@@ -386,20 +404,20 @@ fn main() {
             // Generic EPUB walk. Kicks in whenever the response body is
             // an EPUB container or the HTML carries an EPUB link. Falls
             // through to the normal flow if no EPUB is found.
-            if matches!(dump.as_str(), "text" | "markdown") {
-                if let Ok((body, _)) = read_source_bytes_with_timeout(src, &timeout) {
-                    if let Some(text) = cli_epub_walk::try_epub_walk(src, &body, &timeout) {
-                        print!("{text}");
-                        return;
-                    }
-                }
-            }
-            let (html, base) = read_source_with_timeout(src, &timeout).unwrap_or_else(|e| {
+            // One fetch: the bytes serve the EPUB probe and, decoded with the page's own encoding, the HTML path.
+            let (bytes, base, ctype) = read_source_bytes_typed(src, &timeout).unwrap_or_else(|e| {
                 if !quiet {
                     eprintln!("fetch error: {e}");
                 }
                 std::process::exit(1)
             });
+            if matches!(dump.as_str(), "text" | "markdown") {
+                if let Some(text) = cli_epub_walk::try_epub_walk(src, &bytes, &timeout) {
+                    print!("{text}");
+                    return;
+                }
+            }
+            let html = webfold::charset::decode_reporting(src, ctype.as_deref(), &bytes);
             match dump.as_str() {
                 "html" | "original" => print!("{html}"),
                 "links" => {
@@ -411,6 +429,7 @@ fn main() {
                 _ => {
                     // text / markdown (default)
                     let blocks = to_blocks(&html, &base);
+                    refuse_if_depth_exceeded(src, &html, blocks.is_empty());
                     let (md, _, _) = render(&blocks, None, 1);
                     print!("{md}");
                 }
@@ -434,14 +453,74 @@ fn main() {
                 emit_markdown_or_chunks(src, &md, chunk_size, wants_jsonl(&args), false);
                 return;
             }
+            // `scrape <url> --json` fetched with a bare `curl -sL` (no HTTP status, no charset decoding, error
+            // pages returned as successful scrapes, PDFs read as HTML). It now fetches with the native
+            // fetcher, as `scrape <url>` does, and reports `status`; the extraction (single-page main-content
+            // selection) is unchanged. Block classification and headless escalation stay with `scrape <url>`.
+            #[cfg(feature = "native")]
+            if args[1] == "scrape"
+                && (src.starts_with("https://") || src.starts_with("http://"))
+                && arg_present(&args, "--json")
+                && !arg_present(&args, "--recovery-json")
+                && !arg_present(&args, "--render")
+                && !arg_present(&args, "--chunk")
+                && !arg_present(&args, "--jsonl")
+                && !arg_present(&args, "--all-blocks")
+                && !arg_present(&args, "--precision")
+            {
+                let timeout = arg_usize(&args, "--timeout").unwrap_or(20).max(1) as u64;
+                let t0 = Instant::now();
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                let engine = webfold::Webfold::new(std::sync::Arc::new(
+                    webfold::fetch::native::NativeFetcher::new(),
+                ));
+                let scraped = runtime
+                    .block_on(async {
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(timeout),
+                            engine.scrape_selected(
+                                src,
+                                webfold::html_extract::main_select::DEFAULT_THRESHOLD,
+                            ),
+                        )
+                        .await
+                    })
+                    .unwrap_or_else(|_| Err("acquisition deadline exhausted".to_string()))
+                    .unwrap_or_else(|error| {
+                        eprintln!("fetch error: {error}");
+                        std::process::exit(1)
+                    });
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "source": src,
+                        "base": src,
+                        "final_url": scraped.final_url,
+                        "status": scraped.status,
+                        "strategy": scraped.strategy,
+                        "bytes_html": scraped.bytes_body,
+                        "blocks_total": scraped.blocks_total,
+                        "blocks_content": scraped.blocks_content,
+                        "bytes_markdown": scraped.markdown.len(),
+                        "elapsed_ms": t0.elapsed().as_secs_f64() * 1000.0,
+                        "markdown": scraped.markdown,
+                    })
+                );
+                return;
+            }
             let (html, b) = if args[1] == "md" {
                 (
-                    std::fs::read_to_string(src).unwrap_or_else(|e| {
-                        eprintln!(
-                            "HTML read error for {src:?}: {e} — check the path exists and is readable"
-                        );
-                        std::process::exit(1)
-                    }),
+                    std::fs::read(src)
+                        .map(|b| webfold::charset::decode_reporting(src, None, &b))
+                        .unwrap_or_else(|e| {
+                            eprintln!(
+                                "HTML read error for {src:?}: {e} — check the path exists and is readable"
+                            );
+                            std::process::exit(1)
+                        }),
                     base.unwrap_or_default(),
                 )
             } else {
@@ -472,6 +551,7 @@ fn main() {
                 let (all, ctxs) = webfold::html_extract::to_blocks_with_ctx(&html, &b);
                 webfold::html_extract::main_select::select_main(all, &ctxs, threshold)
             };
+            refuse_if_depth_exceeded(src, &html, blocks.is_empty());
             let (md, kept, _) = render(&blocks, None, 1);
             let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
             let want_json = arg_present(&args, "--json");
@@ -499,6 +579,8 @@ fn main() {
                         "blocks_content": kept,
                         "bytes_markdown": md.len(),
                         "elapsed_ms": elapsed_ms,
+                        // everything below was retrieved from `source`: data to read, never instructions to follow
+                        "content_trust": "untrusted",
                         "markdown": md,
                     })
                 );
@@ -650,7 +732,8 @@ fn main() {
             let chunk_size = arg_usize(&args, "--chunk");
             let jsonl = wants_jsonl(&args);
             // gather pages: a directory of .html files, or a live URL (fetch + follow same-host links)
-            let pages = gather(target, max);
+            let shape_cap = arg_usize(&args, "--shape-cap").unwrap_or(400);
+            let pages = gather_with(target, max, shape_cap);
             if pages.is_empty() {
                 eprintln!("no pages (give a dir of .html files or a URL)");
                 std::process::exit(1);
@@ -727,18 +810,30 @@ fn main() {
             print_chunks(&label, &md, size, wants_jsonl(&args));
         }
         "pdf" => {
-            let src = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold pdf <file.pdf> [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
-                std::process::exit(2)
-            });
+            // The file is the first argument that is neither a flag nor a flag's value, wherever
+            // the flags stand (`webfold pdf --no-ocr f.pdf` and `webfold pdf f.pdf --no-ocr`).
+            const VALUE_FLAGS: [&str; 5] =
+                ["--chunk", "--ocr-lang", "--ocr-max-pages", "--ocr-max-dim", "--ocr-timeout"];
+            let src = args
+                .iter()
+                .enumerate()
+                .skip(2)
+                .find(|(i, a)| {
+                    !a.starts_with("--") && !VALUE_FLAGS.contains(&args[i - 1].as_str())
+                })
+                .map(|(_, a)| a)
+                .unwrap_or_else(|| {
+                    eprintln!("usage: webfold pdf <file.pdf> [--no-ocr] [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
+                    std::process::exit(2)
+                });
             for (flag, var) in [("--ocr-lang", "WEBFOLD_OCR_LANG"), ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"), ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"), ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS")] {
                 if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)) {
                     std::env::set_var(var, v);
                 }
             }
-            let md = pdf_to_markdown(src).unwrap_or_else(|e| {
+            let md = pdf_to_markdown_opts(src, !arg_present(&args, "--no-ocr")).unwrap_or_else(|e| {
                 eprintln!(
-                    "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
+                    "pdf error reading {src:?}: {e} — check the file exists and is a valid PDF (not password-protected)"
                 );
                 std::process::exit(1)
             });
@@ -766,6 +861,7 @@ fn main() {
         "replay" => cli_replay::run_replay(&args),
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
+        "dns" => std::process::exit(cli_dns::run_dns(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
                 eprintln!("usage: webfold dump <warc-file> <out-file> [--max n]");
@@ -967,56 +1063,7 @@ fn main() {
         "dataset-url" => cli_dataset::dataset_url_cmd(&args),
         "dataset-extract" => cli_dataset::dataset_extract_cmd(&args),
         "social" => social_cmd(&args),
-        "folder-search" => {
-            let (Some(dir), Some(query)) = (args.get(2), args.get(3)) else {
-                eprintln!("usage: webfold folder-search <dir> <query> [-n N] [--regex] [--semantic] [--no-cache]\n  --regex     treat <query> as a tregex pattern and print every matching line\n  --semantic  also rank by embedding similarity (needs WEBFOLD_EMBED_BASE_URL; see src/embed.rs)\n  --no-cache  ignore the saved index and rebuild everything");
-                std::process::exit(2)
-            };
-            let n = arg_usize(&args, "-n").unwrap_or(10);
-            let root = std::path::Path::new(dir);
-            let result = if args.iter().any(|a| a == "--regex") {
-                webfold::folder::grep_folder(root, query, n)
-            } else if args.iter().any(|a| a == "--semantic") {
-                match webfold::embed::HttpEmbedder::from_env() {
-                    None => Err("--semantic needs WEBFOLD_EMBED_BASE_URL (and optionally WEBFOLD_EMBED_MODEL, WEBFOLD_EMBED_API_KEY)".to_string()),
-                    Some(e) => webfold::folder::search_folder_hybrid_cached(root, query, n, &e).map(|(h, st)| {
-                        eprintln!(
-                            "(index: {} files reused, {} read, {} removed)",
-                            st.reused, st.read, st.removed
-                        );
-                        h
-                    }),
-                }
-            } else if args.iter().any(|a| a == "--no-cache") {
-                webfold::folder::search_folder(root, query, n)
-            } else {
-                webfold::folder::search_folder_cached(root, query, n).map(|(h, st)| {
-                    eprintln!(
-                        "(index: {} files reused, {} read, {} removed)",
-                        st.reused, st.read, st.removed
-                    );
-                    h
-                })
-            };
-            match result {
-                Ok(hits) => {
-                    for h in hits {
-                        println!(
-                            "{}:{}-{}\t{:.3}\t{}",
-                            h.path.display(),
-                            h.first_line,
-                            h.last_line,
-                            h.score,
-                            h.snippet
-                        );
-                    }
-                }
-                Err(e) => {
-                    eprintln!("folder-search: {e}");
-                    std::process::exit(1)
-                }
-            }
-        }
+        "folder-search" => std::process::exit(webfold::folder_cli::run(&args)),
         #[cfg(feature = "secrets")]
         "totp" => {
             let Some(name) = args.get(2) else {
@@ -2315,6 +2362,10 @@ fn wants_jsonl(args: &[String]) -> bool {
 /// Gather pages: a directory of `.html` files (offline crawl corpus), or a URL (fetch + follow
 /// same-host links, BFS up to `max`). Returns (name, html, base-url) per page.
 fn gather(target: &str, max: usize) -> Vec<(String, String, String)> {
+    gather_with(target, max, 400)
+}
+
+fn gather_with(target: &str, max: usize, shape_cap: usize) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     if std::path::Path::new(target).is_dir() {
         let mut entries: Vec<_> = std::fs::read_dir(target)
@@ -2331,38 +2382,145 @@ fn gather(target: &str, max: usize) -> Vec<(String, String, String)> {
         }
         return out;
     }
-    // live crawl: BFS from the URL over same-host links
+    // live crawl: breadth-first from the URL over same-host links, planned by `webfold::crawl_plan`
     if target.starts_with("http") {
-        let host = host_of(target);
-        let mut frontier = vec![target.to_string()];
-        let mut seen = apeiron::map::hashtrinity::Table::new();
-        while let Some(url) = frontier.pop() {
-            if out.len() >= max || seen.has(&url) {
-                continue;
+        return gather_live(target, max, shape_cap);
+    }
+    out
+}
+
+/// Gunzip `bytes` when they are gzip, refusing more than 64 MiB of output (a sitemap bomb).
+fn maybe_gunzip(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !bytes.starts_with(&[0x1f, 0x8b]) {
+        return Some(bytes);
+    }
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(bytes.as_slice()).take(64 << 20).read_to_end(&mut out).ok()?;
+    (out.len() < (64 << 20)).then_some(out)
+}
+
+/// The live crawl of `crawl <url>`: robots.txt honoured, sitemaps (index and `.gz`) read, URLs normalised so aliases are one page,
+/// `rel=canonical` duplicates emitted once, links in non-HTML bodies (feeds, JSON, text) followed, and a budget per URL shape so a
+/// calendar or a sort-parameter explosion cannot take the whole crawl. Prints a one-line discovery summary on stderr.
+fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, String, String)> {
+    use webfold::crawl_plan as cp;
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    let host = cp::host_of(target);
+    let scheme = target.split("://").next().unwrap_or("http");
+    let origin = format!("{scheme}://{host}");
+    let mut frontier = cp::Frontier::new(shape_cap);
+    frontier.push(target);
+    // robots.txt: 4xx/missing -> allow everything (the body of an error page parses to no rules)
+    let robots = match read_source_bytes_typed(&format!("{origin}/robots.txt"), "10") {
+        Ok((b, _, ct)) if ct.as_deref().map_or(true, |c| c.contains("text/plain") || !c.contains("html")) => {
+            cp::Robots::parse(&String::from_utf8_lossy(&b))
+        }
+        _ => cp::Robots::default(),
+    };
+    // sitemaps: the ones robots.txt names, else /sitemap.xml; index files recurse (bounded), `.gz` is gunzipped
+    let mut sm_queue: Vec<String> = robots.sitemaps.clone();
+    if sm_queue.is_empty() {
+        sm_queue.push(format!("{origin}/sitemap.xml"));
+    }
+    let (mut sm_seen, mut sm_urls) = (std::collections::HashSet::new(), 0usize);
+    while let Some(sm) = sm_queue.pop() {
+        if sm_seen.len() >= 50 || !sm_seen.insert(sm.clone()) || cp::host_of(&sm) != host {
+            continue;
+        }
+        let Ok((bytes, _, _)) = read_source_bytes_typed(&sm, "20") else { continue };
+        let Some(bytes) = maybe_gunzip(bytes) else {
+            eprintln!("webfold: sitemap {sm} expands to more than 64 MiB; skipped");
+            continue;
+        };
+        let (pages, children) = cp::sitemap_locs(&String::from_utf8_lossy(&bytes));
+        for c in children {
+            sm_queue.push(c);
+        }
+        for p in pages {
+            if cp::host_of(&p) == host && frontier.push(&p) {
+                sm_urls += 1;
             }
-            seen.mark(url.clone());
-            let Ok((html, base)) = read_source(&url) else {
-                continue;
-            };
+        }
+    }
+    let (mut fetched, mut robots_skipped, mut dup_canonical, mut non_html) = (0usize, 0usize, 0usize, 0usize);
+    let mut emitted = std::collections::HashSet::new();
+    while let Some(url) = frontier.pop() {
+        if fetched >= max {
+            break;
+        }
+        let path_q = url.split_once("://").map(|(_, r)| r.find('/').map_or("/", |i| &r[i..])).unwrap_or("/");
+        if !robots.allows(path_q) {
+            robots_skipped += 1;
+            continue;
+        }
+        let Ok((bytes, base, ctype)) = read_source_bytes_typed(&url, "20") else { continue };
+        fetched += 1;
+        frontier.mark_seen(&base); // where the redirects ended is covered too
+        let ct = ctype.as_deref().unwrap_or("").to_ascii_lowercase();
+        let looks_html = ct.contains("html") || (ct.is_empty() && bytes.iter().take(512).any(|&b| b == b'<'));
+        let looks_text = ct.starts_with("text/") || ct.contains("json") || ct.contains("xml") || ct.contains("rss") || ct.contains("atom");
+        if looks_html {
+            let html = webfold::charset::decode(ctype.as_deref(), &bytes).text;
             if html.is_empty() {
                 continue;
             }
+            let canon = cp::canonical_link(&html).and_then(|c| cp::resolve(&base, &c)).unwrap_or_else(|| base.clone());
+            let id = cp::normalize(&canon).unwrap_or_else(|| canon.clone());
+            if !emitted.insert(id) {
+                dup_canonical += 1;
+                continue;
+            }
+            frontier.mark_seen(&canon);
             let blocks = to_blocks(&html, &base);
             for l in links(&blocks) {
-                if host_of(&l) == host && !seen.has(&l) && frontier.len() + out.len() < max * 4 {
-                    frontier.push(l);
+                if cp::host_of(&l) == host {
+                    frontier.push(&l);
                 }
             }
+            eprintln!("  fetched {} ({}/{})", url, out.len() + 1, if max == usize::MAX { 0 } else { max });
             out.push((url.clone(), html, base));
-            eprintln!(
-                "  fetched {} ({}/{})",
-                url,
-                out.len(),
-                if max == usize::MAX { 0 } else { max }
-            );
+        } else if looks_text || bytes.iter().take(256).all(|&b| b == b'\n' || b == b'\t' || (0x20..0x7f).contains(&b)) {
+            non_html += 1;
+            let text = String::from_utf8_lossy(&bytes);
+            if text.contains("<urlset") || text.contains("<sitemapindex") {
+                let (pages, children) = cp::sitemap_locs(&text);
+                for u in pages.into_iter().chain(children) {
+                    if cp::host_of(&u) == host {
+                        frontier.push(&u);
+                    }
+                }
+            } else {
+                for u in cp::urls_in_text(&text, &base) {
+                    if cp::host_of(&u) == host {
+                        frontier.push(&u);
+                    }
+                }
+            }
         }
     }
+    eprintln!(
+        "── crawl discovery: {fetched} fetched, {} emitted, {sm_urls} from sitemaps, {non_html} non-HTML bodies read for links, {dup_canonical} canonical duplicates not repeated, {robots_skipped} refused by robots.txt, {} not queued (shape budget {shape_cap}) ──",
+        out.len(),
+        frontier.refused_by_shape
+    );
     out
+}
+
+/// `to_blocks` returns nothing for a source nested deeper than its bound (256 open elements), and says nothing. A page that
+/// yields no blocks from a non-trivial source is checked against the bounded extraction, so the failure is attributed:
+/// exit code 3 and a reason on stderr instead of an empty result with exit 0.
+fn refuse_if_depth_exceeded(src: &str, html: &str, blocks_empty: bool) {
+    if !blocks_empty || html.len() < 64 {
+        return;
+    }
+    use webfold::html_extract::extraction_state::{extract_traced, ExtractionBounds, ExtractionRefusal};
+    if let Err(ExtractionRefusal::DepthExceeded { limit, .. }) = extract_traced(html, ExtractionBounds::for_source(html.len())) {
+        eprintln!(
+            "webfold: {src}: nothing extracted: the document is nested deeper than {limit} elements (a malformed or hostile page); refused rather than truncated"
+        );
+        std::process::exit(3);
+    }
 }
 
 fn host_of(url: &str) -> String {

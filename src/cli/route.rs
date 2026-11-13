@@ -18,11 +18,14 @@ pub(crate) fn extract_markdown(url: &str, raw: &Raw) -> (String, bool) {
         .to_ascii_lowercase();
     let text = if ct.contains("pdf") || raw.body.starts_with(b"%PDF") {
         // the same path as `webfold md file.pdf`: expand object streams, then superdocuments
+        if webfold::pdf_guard::check_inflation(&raw.body).is_err() {
+            return (String::new(), false);
+        }
         let bytes = crate::pdf_objstm::expand_object_streams(&raw.body)
             .unwrap_or_else(|_| raw.body.clone());
         superdocuments::pdf::extract_markdown(&bytes).unwrap_or_default()
     } else if ct.contains("html") || ct.contains("xml") || ct.is_empty() {
-        let html = String::from_utf8_lossy(&raw.body);
+        let html = webfold::charset::decode(raw.content_type.as_deref(), &raw.body).text;
         let (blocks, ctxs) = webfold::html_extract::to_blocks_with_ctx(&html, url);
         let blocks = webfold::html_extract::main_select::select_main(
             blocks,
@@ -31,7 +34,7 @@ pub(crate) fn extract_markdown(url: &str, raw: &Raw) -> (String, bool) {
         );
         webfold::render(&blocks, None, 1).0
     } else {
-        String::from_utf8_lossy(&raw.body).into_owned()
+        webfold::charset::decode(raw.content_type.as_deref(), &raw.body).text
     };
     let ok = text.split_whitespace().count() >= MIN_WORDS;
     (text, ok)

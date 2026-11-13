@@ -466,11 +466,26 @@ pub(crate) async fn send_request(
     } else if head.chunked {
         (read_chunked(&mut reader).await?, true)
     } else if let Some(len) = head.content_length {
+        if len > max_response_body() {
+            return Err(body_too_large(max_response_body()));
+        }
         let b = if len > 0 { reader.read_exact(len).await? } else { Vec::new() };
         (b, true)
     } else {
+        // no length information: read until the peer closes, but only up to the cap
+        let cap = max_response_body();
         let mut buf = Vec::new();
-        reader.read_to_end(&mut buf).await?;
+        let mut piece = vec![0u8; 64 * 1024];
+        loop {
+            let n = reader.read_some(piece.len(), &mut piece).await?;
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&piece[..n]);
+            if buf.len() > cap {
+                return Err(body_too_large(cap));
+            }
+        }
         (buf, false)
     };
 
@@ -671,7 +686,27 @@ fn parse_status_line(line: &str) -> Result<(Version, StatusCode)> {
     Ok((version, StatusCode::from_u16(code)?))
 }
 
+/// The most bytes one buffered response body may have. A response is read whole into memory here, so a hostile or broken server
+/// (an oversized file, an endless stream) would otherwise take the process' memory; the read stops with an error instead.
+/// 64 MiB by default; `WEBFOLD_MAX_BODY_MB` (a number of MiB) changes it for the operator.
+fn max_response_body() -> usize {
+    std::env::var("WEBFOLD_MAX_BODY_MB")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&mb| mb > 0)
+        .unwrap_or(64)
+        << 20
+}
+
+fn body_too_large(cap: usize) -> Error {
+    Error::Io(io::Error::other(format!(
+        "response body larger than the {} MiB limit; not read further (set WEBFOLD_MAX_BODY_MB to change it)",
+        cap >> 20
+    )))
+}
+
 async fn read_chunked(reader: &mut StreamReader) -> Result<Vec<u8>> {
+    let cap = max_response_body();
     let mut body = Vec::new();
     loop {
         let raw = reader.read_line().await?;
@@ -680,6 +715,9 @@ async fn read_chunked(reader: &mut StreamReader) -> Result<Vec<u8>> {
             .map_err(|e| Error::Parse(format!("bad chunk size: {e}")))?;
         if chunk_size == 0 {
             break;
+        }
+        if body.len().saturating_add(chunk_size) > cap {
+            return Err(body_too_large(cap));
         }
         let chunk = reader.read_exact(chunk_size).await?;
         body.extend_from_slice(&chunk);

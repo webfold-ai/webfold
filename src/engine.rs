@@ -268,6 +268,19 @@ impl Engine {
             .block_on(self.goto_async(page_id, url))
     }
 
+    /// Navigate a page with an `application/x-www-form-urlencoded` POST (a form submission), blocking like [`Engine::goto`].
+    pub fn goto_post(&mut self, page_id: u64, url: &str, body: &str) -> Result<String, String> {
+        if tokio::runtime::Handle::try_current().is_ok() {
+            return Err("cannot block inside a running Tokio runtime; use goto_post_async".to_string());
+        }
+        tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()
+            .map_err(|e| format!("tokio runtime: {e}"))?
+            .block_on(self.goto_post_async(page_id, url, body))
+    }
+
     /// Async navigation over the Tokio substrate.
     pub async fn goto_async(&mut self, page_id: u64, url: &str) -> Result<String, String> {
         self.goto_request(page_id, url, None).await

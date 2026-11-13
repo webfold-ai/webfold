@@ -223,7 +223,11 @@ impl Walk {
             }
         }
         while let Some(mark) = self.emph.pop() {
-            self.cur.push_str(if mark == 2 { "**" } else { "*" });
+            match mark {
+                2 => self.cur.push_str("**"),
+                1 => self.cur.push('*'),
+                _ => {}
+            }
         }
         let table = self.tables.last_mut().unwrap();
         if self.pre_depth > 0 {

@@ -257,7 +257,7 @@ async fn one_page(
                 if !looks_like_html(content_type, &response.body) {
                     break Err(format!("not html: {}", content_type.unwrap_or("unknown")));
                 }
-                let html = String::from_utf8_lossy(&response.body).into_owned();
+                let html = crate::charset::decode(content_type, &response.body).text;
                 let (markdown, title) = extract_markdown(&html, &url);
                 if markdown.trim().is_empty() {
                     break Err("http 200 but no content extracted".to_owned());
