@@ -49,6 +49,10 @@ pub struct RefreshStats {
     pub removed: usize,
 }
 
+/// Indexes up to this size are prefetched when mapped.
+#[cfg(unix)]
+const PREFETCH_MAX: usize = 64 << 20;
+
 /// The bytes of an index: a read-only memory map of the saved file, or a buffer (nothing saved, or the map failed).
 pub(crate) enum Data {
     Mapped(memmap2::Mmap),
@@ -71,6 +75,12 @@ impl Data {
         // SAFETY: the file is only ever replaced by rename (see `save`), never written in place, so the mapped bytes
         // do not change under us; a truncation by an outside process would fault, as for any mapped file.
         let m = unsafe { memmap2::Mmap::map(&f) }.ok()?;
+        // A small index is read ahead in one sequential request instead of one page fault per touched page (a cold
+        // start); a large one is left to fault in what the query needs. Pages already cached cost a lookup.
+        #[cfg(unix)]
+        if m.len() <= PREFETCH_MAX {
+            let _ = m.advise(memmap2::Advice::WillNeed);
+        }
         Some(Data::Mapped(m))
     }
 }
