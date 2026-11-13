@@ -74,7 +74,7 @@ const ELEMENT_METHODS: &[&str] = &[
     "hasChildNodes",
     "toggleAttribute",
 ];
-const DOCUMENT_METHODS: &[&str] = &[
+pub(super) const DOCUMENT_METHODS: &[&str] = &[
     "open",
     "write",
     "writeln",
@@ -111,7 +111,7 @@ const TEXT_METHODS: &[&str] = &["contains", "substringData", "appendData", "inse
 
 /// A property read that is not a data property: the bound method if `key` names one, otherwise
 /// `undefined` (as in JavaScript), never a function that was not asked for.
-fn method_or_undefined(this: &V, key: &str, methods: &[&str]) -> V {
+pub(super) fn method_or_undefined(this: &V, key: &str, methods: &[&str]) -> V {
     if methods.contains(&key) {
         V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
     } else {
