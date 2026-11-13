@@ -42,7 +42,7 @@ mod cli_youtube;
 mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
-    pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed, read_source_bytes_with_timeout,
+    pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed,
     read_source_with_timeout,
 };
 use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
