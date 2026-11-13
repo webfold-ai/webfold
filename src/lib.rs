@@ -250,6 +250,20 @@ pub struct NativeTieredTrace {
     pub observations: NativeTraceObservations,
 }
 
+/// The result of [`Webfold::scrape_selected`].
+#[cfg(feature = "native")]
+#[derive(Clone, Debug)]
+pub struct SelectedScrape {
+    pub markdown: String,
+    pub status: u16,
+    pub final_url: Option<String>,
+    pub bytes_body: usize,
+    pub blocks_total: usize,
+    pub blocks_content: usize,
+    /// `"html"` or `"document_conversion"`.
+    pub strategy: &'static str,
+}
+
 struct TieredScrapeRun {
     markdown: String,
     trace: Option<NativeTieredTrace>,
@@ -264,6 +278,63 @@ fn strategy_name(strategy: crate::acquisition::coordinator::Strategy) -> &'stati
         Strategy::RefuseBlocked => "refuse_blocked",
         Strategy::PreserveEmpty => "preserve_empty",
     }
+}
+
+/// The kind of a fetched document that is not HTML: what the response says it is (Content-Type, then the
+/// `%PDF-` / ZIP magic, then the URL's file extension), as the extension `document::convert_bytes` takes,
+/// or `"pdf"`. `None` for anything that should be read as HTML.
+#[cfg(feature = "native")]
+fn document_kind(url: &str, headers: &[(String, String)], body: &[u8]) -> Option<&'static str> {
+    let content_type = headers
+        .iter()
+        .rfind(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let by_type = match content_type.as_str() {
+        "application/pdf" | "application/x-pdf" => Some("pdf"),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => Some("docx"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => Some("xlsx"),
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" => Some("pptx"),
+        "application/vnd.ms-excel" => Some("xls"),
+        "text/csv" => Some("csv"),
+        _ => None,
+    };
+    if by_type.is_some() {
+        return by_type;
+    }
+    if body.starts_with(b"%PDF-") {
+        return Some("pdf");
+    }
+    // A generic or missing type (octet-stream, binary/octet-stream, none): trust the file extension, but never
+    // for a response that declares itself HTML or text.
+    if content_type.starts_with("text/") || content_type.contains("html") || content_type.contains("xml") {
+        return None;
+    }
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    let extension = path.rsplit_once('.').map(|(_, e)| e)?;
+    match extension {
+        "pdf" => Some("pdf"),
+        "docx" => Some("docx"),
+        "xlsx" => Some("xlsx"),
+        "pptx" => Some("pptx"),
+        "xls" => Some("xls"),
+        "csv" => Some("csv"),
+        _ => None,
+    }
+}
+
+/// Markdown for a fetched PDF or Office document, by the same converters `webfold pdf` and `webfold convert`
+/// use. `Err` or empty text means "not convertible": the caller falls back to the HTML path.
+#[cfg(feature = "native")]
+fn convert_document_body(kind: &str, body: &[u8]) -> Result<String, String> {
+    if kind == "pdf" {
+        if body.len() > superdocuments::pdf::MAX_PDF_BYTES {
+            return Err("PDF exceeds the size limit".to_owned());
+        }
+        let expanded = crate::pdf_objstm::expand_object_streams(body).unwrap_or_else(|_| body.to_vec());
+        return superdocuments::pdf::extract_markdown(&expanded).map_err(|e| e.to_string());
+    }
+    crate::document::convert_bytes(kind, body)
 }
 
 fn trace_final_url(page_effective_url: Option<&str>, used_headless: bool) -> Option<String> {
@@ -421,6 +492,53 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         self.scrape_tiered_with_budget(url, 3).await
     }
 
+    /// One plain fetch to Markdown with single-page main-content selection, the machine-readable twin of
+    /// `webfold scrape <url> --json`: a PDF or Office response is converted by the document converters, an
+    /// HTML response is decoded in its declared charset, the blocks are selected by `select_main` at
+    /// `threshold`, and the HTTP status and final URL are reported rather than dropped. No block
+    /// classification and no headless escalation: a bot-wall or an error page comes back as the text it
+    /// is, with its `status`, and the caller decides.
+    #[cfg(feature = "native")]
+    pub async fn scrape_selected(&self, url: &str, threshold: f64) -> Result<SelectedScrape, String> {
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 10,
+            timeout_ms: 30000,
+            ..Default::default()
+        };
+        let request_url = url.split('#').next().unwrap_or(url);
+        let fetched = self.backend.fetch_with_metadata(request_url, &opts).await?;
+        let resp = &fetched.response;
+        let mut out = SelectedScrape {
+            markdown: String::new(),
+            status: resp.status,
+            final_url: fetched.effective_url.clone(),
+            bytes_body: resp.body.len(),
+            blocks_total: 0,
+            blocks_content: 0,
+            strategy: "html",
+        };
+        if (200..300).contains(&resp.status) {
+            if let Some(kind) = document_kind(request_url, &resp.headers, &resp.body) {
+                if let Ok(document_md) = convert_document_body(kind, &resp.body) {
+                    if !document_md.trim().is_empty() {
+                        out.markdown = document_md;
+                        out.strategy = "document_conversion";
+                        return Ok(out);
+                    }
+                }
+            }
+        }
+        let html = crate::headless::decode_document(&resp.headers, &resp.body).0;
+        let (all, ctxs) = html_extract::to_blocks_with_ctx(&html, url);
+        out.blocks_total = all.len();
+        let blocks = html_extract::main_select::select_main(all, &ctxs, threshold);
+        let (md, kept, _) = render(&blocks, None, 1);
+        out.blocks_content = kept;
+        out.markdown = md;
+        Ok(out)
+    }
+
     /// Scrape with a finite count of top-level acquisition actions.
     ///
     /// The budget counts the initial backend fetch, a selected-operation document
@@ -479,6 +597,47 @@ impl<B: FetchBackend + Clone> Webfold<B> {
             None
         };
         let resp = &page_response.response;
+        // A PDF or Office document is converted by the document converters. Reading its bytes as HTML
+        // yields an empty page or mojibake (Firecrawl scrape-content-dataset-v1: 17 of 850 pages).
+        #[cfg(feature = "native")]
+        if (200..300).contains(&resp.status) {
+            if let Some(kind) = document_kind(request_url, &resp.headers, &resp.body) {
+                if let Ok(document_md) = convert_document_body(kind, &resp.body) {
+                    if !document_md.trim().is_empty() {
+                        let trace = page_observation.map(|page| NativeTieredTrace {
+                            schema: "webfold.native-acquisition-trace.v1".to_string(),
+                            requested_url: url.to_string(),
+                            initial_request_url: request_url.to_string(),
+                            final_url: trace_final_url(page_response.effective_url.as_deref(), false),
+                            selector_fragment: url
+                                .split_once('#')
+                                .map(|(_, fragment)| fragment.to_string()),
+                            action_budget,
+                            actions_remaining: remaining,
+                            outcome: NativeTraceOutcome {
+                                strategy: "document_conversion".to_string(),
+                                markdown: document_md.clone(),
+                            },
+                            selected_operation: None,
+                            observations: NativeTraceObservations {
+                                page,
+                                openapi: None,
+                                headless: None,
+                            },
+                        });
+                        return Ok(TieredScrapeRun {
+                            markdown: document_md,
+                            trace,
+                        });
+                    }
+                }
+            }
+        }
+        // Decode in the charset the response declares (Content-Type, BOM, <meta>); lossy UTF-8 turned a
+        // Shift_JIS or GBK page into replacement characters.
+        #[cfg(feature = "native")]
+        let html = crate::headless::decode_document(&resp.headers, &resp.body).0;
+        #[cfg(not(feature = "native"))]
         let html = String::from_utf8_lossy(&resp.body).into_owned();
         let blocks = to_blocks(&html, url);
         let (md, _, _) = render(&blocks, None, 1);
