@@ -1004,11 +1004,11 @@ fn has_relative(doc: &Document, el: usize, comb: Combinator, sel: &Selector, ms:
 fn attr_matches(doc: &Document, el: usize, a: &AttrSelector) -> bool {
     let Some(e) = doc.elements.get(el) else { return false };
     let Some(raw) = (if e.xml {
-        e.attr(&a.name)
+        e.content_attr(&a.name)
     } else {
         // names are matched case-insensitively in an HTML document, but an SVG element keeps `viewBox`
-        e.attr(&a.name.to_ascii_lowercase())
-            .or_else(|| e.attrs().find(|(k, _)| k.eq_ignore_ascii_case(&a.name)).and_then(|(k, _)| e.attr(k)))
+        e.content_attr(&a.name.to_ascii_lowercase())
+            .or_else(|| e.attrs().find(|(k, _)| k.eq_ignore_ascii_case(&a.name)).and_then(|(k, _)| e.content_attr(k)))
     }) else {
         return false;
     };

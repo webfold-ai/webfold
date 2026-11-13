@@ -460,7 +460,7 @@ impl Interp<'_> {
         if let Some(p) = o.props.borrow().iter().find(|(k, _)| &**k == "prototype").map(|(_, v)| v.clone()) {
             return Some(p);
         }
-        let ctor_like = matches!(&*o.kind.borrow(), Kind::Func(c) if !c.def.arrow && !c.def.no_ctor);
+        let ctor_like = matches!(&*o.kind.borrow(), Kind::Func(c) if !c.def.arrow && !c.def.no_ctor && !(c.def.is_async && !c.def.generator));
         if !ctor_like {
             return None;
         }
@@ -505,7 +505,7 @@ impl Interp<'_> {
         let Some((def, _)) = Self::closure_parts(f) else {
             return self.type_error("value is not a constructor");
         };
-        if def.arrow || (def.no_ctor && Self::class_info(f).is_none()) {
+        if def.arrow || def.generator || def.is_async || (def.no_ctor && Self::class_info(f).is_none()) {
             return self.type_error("value is not a constructor");
         }
         let proto = self.function_prototype(f);
@@ -1131,6 +1131,9 @@ impl Interp<'_> {
                     Kind::Host(Host::Proto(g @ ("Array" | "Function" | "Number" | "String" | "Boolean"))) => g,
                     Kind::Host(Host::Global(g @ ("Math" | "JSON"))) => g,
                     Kind::Array(_) => "Array",
+                    Kind::Func(f) if f.def.generator && f.def.is_async => "AsyncGeneratorFunction",
+                    Kind::Func(f) if f.def.generator => "GeneratorFunction",
+                    Kind::Func(f) if f.def.is_async => "AsyncFunction",
                     Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
                     Kind::Error => "Error",
                     Kind::Regex(..) => "RegExp",

@@ -28,7 +28,7 @@ use tokio::{sync::mpsc, time};
 
 pub(crate) mod cdp_hooks;
 pub use cdp_hooks::{
-    can_receive_focus, select_options, select_value, DialogRequest, DownloadAttr, PageEnv,
+    can_receive_focus, select_options, select_value, selected_positions, DialogRequest, DownloadAttr, PageEnv,
     PendingDownload,
 };
 

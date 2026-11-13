@@ -335,6 +335,9 @@ impl Interp<'_> {
 
     pub(super) fn element_value(&self, idx: usize) -> String {
         let tag = self.tag(idx);
+        if tag == "input" {
+            return self.input_value(idx);
+        }
         self.with_doc(|d| match tag.as_str() {
             "select" => crate::engine::select_value(d, idx),
             "textarea" => d
@@ -346,7 +349,7 @@ impl Interp<'_> {
                 .elements
                 .get(idx)
                 .and_then(|e| e.attr("value").map(ToString::to_string))
-                .unwrap_or_else(|| text_content(d, idx).trim().to_string()),
+                .unwrap_or_else(|| text_content(d, idx).split_whitespace().collect::<Vec<_>>().join(" ")),
             _ => d
                 .elements
                 .get(idx)
@@ -798,6 +801,9 @@ impl Interp<'_> {
 
     pub(super) fn element_get(&mut self, i: usize, this: &V, key: &str) -> R {
         let tag = self.tag(i);
+        if let Some(v) = self.form_get(i, &tag, key) {
+            return Ok(v);
+        }
         let attr_bool = |me: &Self, n: &str| V::Bool(me.attr(i, n).is_some());
         let attr_str = |me: &Self, n: &str| V::str(&me.attr(i, n).unwrap_or_default());
         Ok(match key {
@@ -1244,7 +1250,7 @@ impl Interp<'_> {
         if !self.w().observers.is_empty() {
             let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
             if old != value {
-                self.w().mut_log.push(super::world::Logged::Attr(i, name.to_string(), old));
+                self.log_mut(super::world::Logged::Attr(i, name.to_string(), old));
             }
         }
         self.mutate(|d| d.set_attribute(i, name, value.as_deref()));
@@ -1257,6 +1263,9 @@ impl Interp<'_> {
 
     pub(super) fn element_set(&mut self, i: usize, key: &str, v: V) -> R<()> {
         let tag = self.tag(i);
+        if self.form_set(i, &tag, key, &v)? {
+            return Ok(());
+        }
         match key {
             "value" => {
                 let s = if v.is_nullish() {

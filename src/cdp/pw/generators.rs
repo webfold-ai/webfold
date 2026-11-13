@@ -149,6 +149,10 @@ impl Interp<'_> {
             "return" => Wake::Return(a0),
             "throw" => Wake::Throw(a0),
             "%self" => return Ok(Some(this.clone())),
+            // `it[Symbol.iterator]()` of a sync generator, `it[Symbol.asyncIterator]()` of an async one: the generator itself
+            n if (n == SYM_ITERATOR && cell.kind != CoKind::AsyncGenerator) || (n == SYM_ASYNC_ITERATOR && cell.kind == CoKind::AsyncGenerator) => {
+                return Ok(Some(this.clone()))
+            }
             _ => return Ok(None),
         };
         if cell.kind == CoKind::AsyncGenerator {

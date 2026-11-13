@@ -266,7 +266,7 @@ pub(super) fn method_length(holder: &str, m: &str) -> f64 {
 /// The own static names of a builtin constructor or namespace (`Array.from`, `Math.max`, ...).
 pub(super) fn statics_of(g: &str) -> &'static [&'static str] {
     match g {
-        "Array" => &["from", "isArray", "of", "prototype"],
+        "Array" => &["from", "fromAsync", "isArray", "of", "prototype"],
         "Object" => &[
             "assign",
             "create",

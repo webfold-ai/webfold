@@ -122,6 +122,19 @@ impl Node {
 
 /// Lightpanda's tag enum ×64 folded to a static lookup + NAMESPACE_MAP.
 /// Attributes: Table; class_list: HashSet. // LOOP-EXEMPT: prose
+/// What script and the user have done to a form control, apart from what its markup says (the HTML "dirty value flag",
+/// "dirty checkedness flag" and the selectedness of an option). A field that is `None` follows the content attribute
+/// (`value`, `checked`, `selected`) as long as nothing has written it. [`Element::attr`] answers from here first for those
+/// three names; [`Element::content_attr`] never does.
+#[derive(Debug, Clone, Default)]
+pub struct Live {
+    pub value: Option<String>,
+    pub checked: Option<bool>,
+    pub selected: Option<bool>,
+    /// A `<select>` that was set to have no selected option (`selectedIndex = -1`): no option is chosen for it by default.
+    pub no_default: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct Element {
     pub node: Node,
@@ -142,6 +155,8 @@ pub struct Element {
     /// Made by an XML parse (`DOMParser` with an XML type): names keep their case and an element
     /// without children serializes as `<name/>`.
     pub xml: bool,
+    /// The live state of a form control (see [`Live`]); `None` until a script or the user changes it.
+    pub live: Option<Box<Live>>,
 }
 
 pub const HTML_NS: &str = "http://www.w3.org/1999/xhtml";
@@ -184,6 +199,7 @@ impl Element {
             id: None,
             inner_html: String::new(),
             xml: false,
+            live: None,
         }
     }
 
@@ -235,9 +251,62 @@ impl Element {
             .filter_map(move |k| self.attributes.get(k).map(|v| (k, v)))
     }
 
-    // Attribute map lookup
+    /// The attribute `key` as the engine reads it: for `value`, `checked` and `selected` of a control a script or the user has
+    /// changed, the live state (`""` for a true flag, `None` for a false one); otherwise the content attribute.
     pub fn attr(&self, key: &str) -> Option<&str> {
+        if let Some(l) = &self.live {
+            match key {
+                "value" => {
+                    if let Some(v) = &l.value {
+                        return Some(v);
+                    }
+                }
+                "checked" => {
+                    if let Some(c) = l.checked {
+                        return c.then_some("");
+                    }
+                }
+                "selected" => {
+                    if let Some(c) = l.selected {
+                        return c.then_some("");
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.content_attr(key)
+    }
+
+    /// The content attribute `key`: what the markup (or `setAttribute`) says, whatever the control's live state is.
+    pub fn content_attr(&self, key: &str) -> Option<&str> {
         self.attributes.get(&key.to_string()).map(|s| s.as_str())
+    }
+
+    fn live_mut(&mut self) -> &mut Live {
+        self.live.get_or_insert_with(Default::default)
+    }
+
+    /// The control's value as the user or a script left it, if either did (a textarea's default is its text, not an attribute).
+    pub fn live_value(&self) -> Option<&str> {
+        self.live.as_ref().and_then(|l| l.value.as_deref())
+    }
+
+    /// `el.value = v` / typing: the value changes, the `value` attribute stays.
+    pub fn set_control_value(&mut self, v: &str) {
+        self.live_mut().value = Some(v.to_string());
+    }
+
+    pub fn set_control_checked(&mut self, on: bool) {
+        self.live_mut().checked = Some(on);
+    }
+
+    pub fn set_control_selected(&mut self, on: bool) {
+        self.live_mut().selected = Some(on);
+    }
+
+    /// Back to the markup's state (a form `reset()`).
+    pub fn clear_live(&mut self) {
+        self.live = None;
     }
 
     // Class presence set insert

@@ -55,6 +55,10 @@ pub(super) enum Job {
     React { handler: V, arg: V, child: V, rejected: bool },
     /// `NewPromiseResolveThenableJob` for a native promise: `p` follows `src` (one tick later than `src` settles).
     Adopt { p: V, src: V },
+    /// The mutation-observer microtask: deliver the records of the edits made so far.
+    Scan,
+    /// The value thunk of `finally`: settle `p` with `v` (or reject it with `v`).
+    Settle { p: V, v: V, rejected: bool },
     /// `finally(f)`: run `f`, then settle `child` as the source settled.
     Finally { f: V, arg: V, child: V, rejected: bool },
 }
@@ -224,6 +228,8 @@ pub(crate) struct World {
     pub(super) observers: Vec<Observer>,
     /// `(text node, previous data)` for each character-data edit since the last checkpoint.
     pub(super) mut_log: Vec<Logged>,
+    /// A `Job::Scan` is queued (one per batch of edits, as the spec queues one microtask per observer set).
+    pub(super) scan_queued: bool,
     /// Edits since the DOM domain last looked (bounded).
     pub(super) dom_log: Vec<DomEv>,
     /// What a service worker posted to its clients during an event, for the page to receive.
@@ -274,6 +280,7 @@ impl World {
             intrinsic_ctors: Vec::new(),
             observers: Vec::new(),
             mut_log: Vec::new(),
+            scan_queued: false,
             dom_log: Vec::new(),
             sw_outbox: Vec::new(),
             lives: Vec::new(),

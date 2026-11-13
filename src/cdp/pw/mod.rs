@@ -50,6 +50,7 @@ mod array_buffer;
 mod host;
 mod host_methods;
 mod host_window;
+mod forms_state;
 mod injected;
 mod json;
 mod jsre;

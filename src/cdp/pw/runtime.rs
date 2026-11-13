@@ -345,9 +345,22 @@ impl Interp<'_> {
                     None => {}
                 }
             }
+            Job::Scan => {
+                self.w().scan_queued = false;
+                self.scan_mutations()?;
+            }
+            Job::Settle { p, v, rejected } => self.settle_promise(&p, v, rejected),
             Job::Finally { f, arg, child, rejected } => {
                 if f.is_function() {
                     match self.call(&f, V::Undef, vec![]) {
+                        // `PromiseResolve(result).then(thunk)` is what the child follows: the thunk runs a tick later, and the
+                        // child adopts that promise a tick after that
+                        Ok(r) if Self::promise_state(&r).is_none() || Self::promise_state(&r) == Some("resolved") => {
+                            let q = self.new_promise();
+                            self.w().jobs.push_back(Job::Settle { p: q.clone(), v: arg, rejected });
+                            self.w().jobs.push_back(Job::Adopt { p: child, src: q });
+                            return Ok(());
+                        }
                         Ok(_) => {}
                         Err(Ctl::Throw(e)) => {
                             self.settle_promise(&child, e, true);

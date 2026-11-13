@@ -602,7 +602,7 @@ impl Interp<'_> {
             "getAttributeNode" => {
                 let n = self.to_str(&a0)?;
                 let n = self.attr_key(i, &n);
-                match self.attr(i, &n) {
+                match self.content_attr(i, &n) {
                     Some(v) => V::object(vec![
                         ("name", V::str(&n)),
                         ("localName", V::str(&n)),
@@ -618,12 +618,12 @@ impl Interp<'_> {
             "getAttribute" => {
                 let n = self.to_str(&a0)?;
                 let n = self.attr_key(i, &n);
-                self.attr(i, &n).map_or(V::Null, |v| V::str(&v))
+                self.content_attr(i, &n).map_or(V::Null, |v| V::str(&v))
             }
             "hasAttribute" => {
                 let n = self.to_str(&a0)?;
                 let n = self.attr_key(i, &n);
-                V::Bool(self.attr(i, &n).is_some())
+                V::Bool(self.content_attr(i, &n).is_some())
             }
             "getAttributeNames" => V::array(
                 self.with_doc(|d| {
@@ -778,10 +778,14 @@ impl Interp<'_> {
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
             "submit" | "requestSubmit" | "reset" if self.tag(i) == "form" => self.form_method(i, name, args)?,
             "click" => {
+                // a checkbox or radio changes state before its listeners run, and goes back if one of them cancels the click
+                let undo = self.toggle_before_click(i);
                 let ev = self.make_event("click", true, true, vec![("detail".into(), V::Num(1.0))]);
                 let not_prevented = self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
                 if not_prevented {
-                    self.click_default_action(i)?;
+                    self.click_default_action(i, undo.is_some())?;
+                } else if let Some(u) = undo {
+                    self.undo_toggle(&u);
                 }
                 V::Undef
             }
@@ -844,15 +848,16 @@ impl Interp<'_> {
                 }
             }
             _ => {
-                // the event only: a control's value is its `value` attribute here, with no default kept apart to restore
                 let ev = self.make_event("reset", true, true, Vec::new());
-                self.dispatch_event_world(super::world::Tgt::Element(form), &ev)?;
+                if self.dispatch_event_world(super::world::Tgt::Element(form), &ev)? {
+                    self.form_reset(form);
+                }
             }
         }
         Ok(V::Undef)
     }
 
-    fn click_default_action(&mut self, i: usize) -> R<()> {
+    fn click_default_action(&mut self, i: usize, toggled: bool) -> R<()> {
         enum Plan {
             FileInput(usize),
             Link(String),
@@ -907,18 +912,9 @@ impl Interp<'_> {
                 let page = self.env.page;
                 self.engine.note(page, crate::engine::PageNote::FileChooser(e, multiple));
             }
-            Plan::Toggle(e, radio) => {
-                let checked = self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.attr("checked").is_some())).unwrap_or(false);
-                if !radio || !checked {
-                    self.mutate(|d| {
-                        if let Some(x) = d.elements.get_mut(e) {
-                            if checked && !radio {
-                                x.remove_attr("checked");
-                            } else {
-                                x.set_attr("checked", "");
-                            }
-                        }
-                    });
+            Plan::Toggle(e, _) => {
+                // the state changed before the click (see `toggle_before_click`); the events follow it
+                if toggled {
                     for ty in ["input", "change"] {
                         let ev = self.make_event(ty, true, false, vec![]);
                         self.dispatch_event_world(super::world::Tgt::Element(e), &ev)?;
