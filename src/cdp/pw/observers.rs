@@ -111,6 +111,15 @@ impl Interp<'_> {
         }))
     }
 
+    /// Record one DOM edit for the observers, and queue the microtask that delivers it (at most one pending at a time).
+    pub(super) fn log_mut(&mut self, l: super::world::Logged) {
+        self.w().mut_log.push(l);
+        if !self.w().scan_queued {
+            self.w().scan_queued = true;
+            self.w().jobs.push_back(super::world::Job::Scan);
+        }
+    }
+
     /// Compare each observed subtree with its snapshot and call the observers that have records. `true` if any ran.
     pub(super) fn scan_mutations(&mut self) -> R<bool> {
         if self.w().observers.is_empty() {

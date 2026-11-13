@@ -29,11 +29,16 @@ mod intrinsics;
 mod protos;
 mod dom_ops;
 mod eval;
+mod coro;
+mod generators;
+mod async_fn;
+mod interp;
 mod eval_bigint;
 mod bigint_builtins;
 mod fetchapi;
 pub(in crate::cdp) mod glue;
 mod dom_extra;
+mod dom_ns;
 mod globals;
 mod idb;
 mod observers;
@@ -44,6 +49,8 @@ mod typed_array;
 mod array_buffer;
 mod host;
 mod host_methods;
+mod host_window;
+mod forms_state;
 mod injected;
 mod json;
 mod jsre;
@@ -233,7 +240,7 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 Kind::Symbol(..) | Kind::Proxy(..) => K::Other,
                 Kind::Error => K::Error,
                 Kind::Plain => K::Plain,
-                Kind::Regex(..) => K::Other,
+                Kind::Regex(..) | Kind::Coro(_) => K::Other,
             };
             // containers are numbered on first visit and referenced afterwards
             if matches!(k, K::Arr(_) | K::Typed(..) | K::Set(_) | K::Map(_) | K::Plain) {
