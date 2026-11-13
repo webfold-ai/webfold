@@ -93,9 +93,9 @@ pub(super) struct Interp<'a> {
     /// The budget of one entry, in milliseconds (`0`: no limit).
     budget_ms: u64,
     /// The budget ran out: every further step fails at once.
-    aborted: bool,
+    pub(super) aborted: bool,
     /// What the abort says: the time budget, or the memory allowance.
-    abort_msg: &'static str,
+    pub(super) abort_msg: &'static str,
     /// How much the resident set may grow in one entry (`0`: no limit), the size it had when the entry began, and a
     /// count of clock looks (memory is looked at every eighth).
     memory_limit: u64,

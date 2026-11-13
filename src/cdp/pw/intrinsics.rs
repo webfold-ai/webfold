@@ -300,8 +300,8 @@ impl Interp<'_> {
             };
         }
         match &*o.kind.borrow() {
-            Kind::Map(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakMap",
-            Kind::Set(_) if o.props.borrow().iter().any(|(k, _)| &**k == "%weak") => "WeakSet",
+            Kind::Map(_) if o.has_own_data("%weak") => "WeakMap",
+            Kind::Set(_) if o.has_own_data("%weak") => "WeakSet",
             Kind::Array(_) => "Array",
             Kind::Func(_) | Kind::Bound(..) | Kind::BoundFn(..) => "Function",
             Kind::Set(_) => "Set",
@@ -313,12 +313,7 @@ impl Interp<'_> {
             Kind::DataView(_) => "DataView",
             Kind::ArrayBuffer(_) => "ArrayBuffer",
             Kind::Error => {
-                let name = o
-                    .props
-                    .borrow()
-                    .iter()
-                    .find(|(k, _)| &**k == "name")
-                    .map(|(_, v)| v.clone());
+                let name = o.get_own("name");
                 match name {
                     Some(V::Str(n)) => ERROR_NAMES
                         .iter()
@@ -328,9 +323,9 @@ impl Interp<'_> {
                     _ => "Error",
                 }
             }
-            Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%date") => "Date",
-            Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%bigint") => "BigInt",
-            Kind::Plain if o.props.borrow().iter().any(|(k, _)| &**k == "%sym") => "Symbol",
+            Kind::Plain if o.has_own_data("%date") => "Date",
+            Kind::Plain if o.has_own_data("%bigint") => "BigInt",
+            Kind::Plain if o.has_own_data("%sym") => "Symbol",
             Kind::Plain => match wrapped(o) {
                 Some(V::Num(_)) => "Number",
                 Some(V::Str(_)) => "String",
@@ -693,11 +688,7 @@ pub(super) fn set_proto_of(o: &Obj, p: V) {
 
 /// The primitive held by a wrapper object (`%prim`).
 pub(super) fn wrapped(o: &Obj) -> Option<V> {
-    o.props
-        .borrow()
-        .iter()
-        .find(|(k, _)| &**k == "%prim")
-        .map(|(_, v)| v.clone())
+    o.get_own("%prim")
 }
 
 impl Interp<'_> {
@@ -829,7 +820,7 @@ pub(super) fn symbol_wrapper(sym: &V) -> V {
 pub(super) fn name_function(f: &V, name: &str) {
     let V::Obj(o) = f else { return };
     if !matches!(&*o.kind.borrow(), Kind::Func(_))
-        || o.props.borrow().iter().any(|(k, _)| &**k == "name")
+        || o.has_own_data("name")
     {
         return;
     }

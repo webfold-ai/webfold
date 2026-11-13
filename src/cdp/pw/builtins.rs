@@ -1000,7 +1000,7 @@ impl Interp<'_> {
                     Special::Arr(None) | Special::None => {}
                 }
                 // `F.prototype` of a function written in the page exists from the start
-                if key == "prototype" && o.props.borrow().iter().all(|(k, _)| &**k != "prototype") {
+                if key == "prototype" && !o.has_own_data("prototype") {
                     if let Some(p) = self.function_prototype(obj) {
                         return Ok(p);
                     }

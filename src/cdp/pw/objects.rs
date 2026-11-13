@@ -457,7 +457,7 @@ impl Interp<'_> {
     /// `F.prototype` of a user function, created on first use.
     pub(super) fn function_prototype(&mut self, f: &V) -> Option<V> {
         let V::Obj(o) = f else { return None };
-        if let Some(p) = o.props.borrow().iter().find(|(k, _)| &**k == "prototype").map(|(_, v)| v.clone()) {
+        if let Some(p) = o.get_own("prototype") {
             return Some(p);
         }
         let ctor_like = matches!(&*o.kind.borrow(), Kind::Func(c) if !c.def.arrow && !c.def.no_ctor);
@@ -752,7 +752,7 @@ impl Interp<'_> {
             return Ok(V::object(vec![("value", v), ("writable", V::Bool(true)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(false))]));
         }
         // a function's own `name` and `length`: not writable or enumerable, configurable
-        if matches!(key, "name" | "length") && obj.is_function() && !o.props.borrow().iter().any(|(k, _)| &**k == key) {
+        if matches!(key, "name" | "length") && obj.is_function() && !o.has_own_data(key) {
             let v = self.get_member(obj, key)?;
             return Ok(V::object(vec![("value", v), ("writable", V::Bool(false)), ("enumerable", V::Bool(false)), ("configurable", V::Bool(true))]));
         }
@@ -767,7 +767,7 @@ impl Interp<'_> {
         }
         let enumerable = !o.nonenum.borrow().iter().any(|k| &**k == key);
         let frozen = o.flags.get() & FROZEN != 0;
-        if let Some(v) = o.props.borrow().iter().find(|(k, _)| &**k == key).map(|(_, v)| v.clone()) {
+        if let Some(v) = o.get_own(key) {
             let readonly = o.readonly.borrow().iter().any(|k| &**k == key);
             return Ok(V::object(vec![
                 ("value", v),
@@ -894,7 +894,7 @@ impl Interp<'_> {
     pub(super) fn has_own(&self, obj: &V, key: &str) -> bool {
         match obj {
             V::Obj(o) => {
-                o.props.borrow().iter().any(|(k, _)| &**k == key)
+                o.has_own_data(key)
                     || (matches!(key, "name" | "length") && matches!(&*o.kind.borrow(), Kind::Host(Host::Proto("Function"))))
                     || o.accessors.borrow().iter().any(|a| &*a.key == key)
                     || match &*o.kind.borrow() {
