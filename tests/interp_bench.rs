@@ -58,6 +58,30 @@ const BENCHES: &[Bench] = &[
         expect: 75_025.0,
     },
     Bench {
+        name: "h: closure reads three outer variables, 1e6",
+        setup: "",
+        run: "(()=>{let a=1,b=2,c=3;function f(){return a+b+c}let s=0;for(let i=0;i<1e6;i++){s+=f()}return s})()",
+        expect: 6_000_000.0,
+    },
+    Bench {
+        name: "i: loop over global variables, 1e6",
+        setup: "",
+        run: "var G=0;for(var gi=0;gi<1e6;gi++){G+=gi}G",
+        expect: 499_999_500_000.0,
+    },
+    Bench {
+        name: "j: twelve locals in a hot function, 1e6",
+        setup: "",
+        run: "(()=>{function f(x){let a=x,b=a+1,c=b+1,d=c+1,e=d+1,g=e+1,h=g+1,k=h+1,m=k+1,n=m+1,p=n+1,q=p+1;return q-x}let s=0;for(let i=0;i<1e6;i++){s+=f(i)}return s})()",
+        expect: 11_000_000.0,
+    },
+    Bench {
+        name: "k: Map of 200k whole-number keys, set and get",
+        setup: "",
+        run: "(()=>{const m=new Map();for(let i=0;i<200000;i++){m.set(i,i)}let s=0;for(let i=0;i<200000;i++){s+=m.get(i)}return s})()",
+        expect: 19_999_900_000.0,
+    },
+    Bench {
         name: "g: arr.reduce over 500k",
         setup: "globalThis.big=new Array(500000).fill(1);big.length",
         run: "big.reduce((a,x)=>a+x,0)",

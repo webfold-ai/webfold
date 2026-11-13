@@ -39,9 +39,18 @@ impl Hasher for Fx {
     fn write_u8(&mut self, b: u8) {
         self.add(u64::from(b));
     }
+    /// The multiply-rotate accumulator keeps its information in the high bits when the input has zeros in the low bits
+    /// (the bit pattern of a whole number as an `f64` has 36 or more), and a hash table picks its bucket from the low
+    /// bits: 200,000 integer keys of a Map all landed in a few buckets and a `set` cost the size of the Map. A
+    /// bijective finaliser (the one of splitmix64) spreads every bit over all the others.
     #[inline]
     fn finish(&self) -> u64 {
-        self.0
+        let mut h = self.0;
+        h ^= h >> 30;
+        h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
+        h ^ (h >> 31)
     }
 }
 

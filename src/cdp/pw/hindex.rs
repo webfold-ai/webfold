@@ -7,8 +7,8 @@
 //!
 //! - an index is only believed while it covers exactly as many entries as the vector has (`covered == len`), so an
 //!   addition made without telling the index makes it stale and the next lookup builds it again;
-//! - a removal drops the index (positions after the removed entry move), except removal of the last entry, which the
-//!   index follows; so a delete costs the shift of the vector plus one rebuild on the next lookup;
+//! - a removal updates the index (the key goes, the positions after it move down by one): the cost of a delete is the
+//!   shift of the vector and one pass over the table, and it is constant for the last entry added;
 //! - a hit is checked against the entry it points at before it is returned.
 
 use super::value::*;
@@ -120,15 +120,28 @@ pub(super) fn key_pushed(slot: &KeySlot, len: usize, hk: HKey) {
     }
 }
 
-/// The entry at `pos` was just removed from `len` entries (now `len - 1`).
+/// The entry at `pos` was just removed from `len` entries (now `len - 1`). The index follows: the key goes, and the
+/// positions after `pos` move down by one (a pass over the table, with no hashing: much cheaper than building it again).
 pub(super) fn key_removed(slot: &KeySlot, len: usize, pos: usize, hk: &HKey) {
     let mut s = slot.borrow_mut();
     match s.as_mut() {
-        Some(ix) if pos + 1 == len && ix.covered == len => {
+        Some(ix) if ix.covered == len => {
             ix.map.remove(hk);
+            if pos + 1 != len {
+                shift_down(&mut ix.map, pos);
+            }
             ix.covered = len - 1;
         }
         _ => *s = None,
+    }
+}
+
+/// The entries at positions after `pos` moved down by one.
+fn shift_down<K>(map: &mut Table<K>, pos: usize) {
+    for p in map.values_mut() {
+        if *p as usize > pos {
+            *p -= 1;
+        }
     }
 }
 
@@ -195,10 +208,24 @@ impl Obj {
         }
     }
 
-    /// Remove the own data property `name`.
+    /// Remove the own data property `name`; the index follows (see `key_removed`).
     pub(super) fn remove_prop(&self, name: &str) {
-        self.props.borrow_mut().retain(|(k, _)| &**k != name);
-        *self.pidx.borrow_mut() = None;
+        let mut props = self.props.borrow_mut();
+        let Some(pos) = find_prop_pos(&self.pidx, &props, name) else {
+            return;
+        };
+        props.remove(pos);
+        let mut s = self.pidx.borrow_mut();
+        match s.as_mut() {
+            Some(ix) if ix.covered == props.len() + 1 => {
+                ix.map.remove(name);
+                if pos != props.len() {
+                    shift_down(&mut ix.map, pos);
+                }
+                ix.covered = props.len();
+            }
+            _ => *s = None,
+        }
     }
 }
 

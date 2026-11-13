@@ -289,6 +289,30 @@ async fn dictionaries_of_two_hundred_thousand_keys_are_not_quadratic() {
     );
 }
 
+/// A Map keyed by whole numbers: the bit patterns of small whole numbers as `f64` have 36 low zero bits, and a hash
+/// that keeps them there put a million keys into a few buckets (a `set` then cost the size of the Map).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn maps_and_sets_of_a_million_whole_numbers_are_not_quadratic() {
+    let mut c = page_with_budget(0).await;
+    let start = Instant::now();
+    let r = evaluate(
+        &mut c,
+        "(()=>{const m=new Map(),s=new Set(),n=1000000;for(let i=0;i<n;i++){m.set(i,i);s.add(i*2)}let t=0;for(let i=0;i<n;i++){t+=m.get(i)+(s.has(i*2)?1:0)}return [m.size,s.size,t]})()",
+    )
+    .await;
+    eprintln!("1,000,000 whole-number keys in a Map and a Set: {:?}", start.elapsed());
+    assert_eq!(value(&r), json!([1_000_000, 1_000_000, 499_999_500_000u64 + 1_000_000]));
+    // deleting from the middle and the front of a big dictionary: a shift of the vector and a pass over its index, not a rebuild
+    let start = Instant::now();
+    let r = evaluate(
+        &mut c,
+        "(()=>{const m=new Map(),o={},n=100000;for(let i=0;i<n;i++){m.set(i,i);o['k'+i]=i}for(let i=0;i<2000;i++){m.delete(i*3);delete o['k'+i*3]}let t=0;for(let i=0;i<n;i++){if(m.has(i))t++;if(('k'+i) in o)t++}return [m.size,Object.keys(o).length,t]})()",
+    )
+    .await;
+    eprintln!("2,000 deletions from a Map and an object of 100,000 keys: {:?}", start.elapsed());
+    assert_eq!(value(&r), json!([98_000, 98_000, 196_000]));
+}
+
 /// A budget of 0 is no limit at all; the default is 30 s.
 #[test]
 fn the_budget_defaults_to_thirty_seconds_and_is_settable() {
