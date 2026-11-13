@@ -117,6 +117,22 @@ fn archive_file_path(
     Ok(dir.join(name))
 }
 
+/// `path` when nothing is there, else the first of `<stem>-1.warc.gz`, `<stem>-2.warc.gz`, ... that is free (a WARC is never overwritten).
+fn unused_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    if !path.exists() {
+        return path;
+    }
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = name.strip_suffix(".warc.gz").unwrap_or(&name).to_string();
+    (1..)
+        .map(|n| path.with_file_name(format!("{stem}-{n}.warc.gz")))
+        .find(|p| !p.exists())
+        .unwrap_or(path)
+}
+
 /// Caller-controlled capture settings. `collection` names the archive
 /// subdirectory (`isPartOf` in the warcinfo record); the rest are the same
 /// layered-policy fields the CLI's `--tlp` / `--retention-days` set.
@@ -156,7 +172,14 @@ where
     let response = fetch(url, &opts)?;
     let fetched_at = chrono::Utc::now();
 
-    let path = archive_file_path(root, options.collection, url, fetched_at)?;
+    // The name is a timestamp (to the second) and a hash of the URL: capturing one URL twice in a second would name the same file and
+    // `WarcWriter::new_gz` would truncate it, destroying the earlier record and every citation (offset, length, record id) that points at it.
+    let path = unused_path(archive_file_path(
+        root,
+        options.collection,
+        url,
+        fetched_at,
+    )?);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("create archive dir {}: {e}", parent.display()))?;
@@ -201,6 +224,28 @@ where
 #[cfg(test)]
 mod tests {
     use super::capture_to_warc;
+    use super::unused_path;
+
+    #[test]
+    fn an_existing_archive_file_is_never_reused_for_a_new_capture() {
+        let dir = std::env::temp_dir().join(format!("webfold-unused-path-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = dir.join("20261113T123257Z-ABCDEF.warc.gz");
+        assert_eq!(unused_path(first.clone()), first, "a free name is kept");
+        std::fs::write(&first, b"earlier record").unwrap();
+        let second = unused_path(first.clone());
+        assert_ne!(second, first);
+        assert_eq!(
+            second.file_name().unwrap(),
+            "20261113T123257Z-ABCDEF-1.warc.gz"
+        );
+        std::fs::write(&second, b"x").unwrap();
+        assert_eq!(
+            unused_path(first).file_name().unwrap(),
+            "20261113T123257Z-ABCDEF-2.warc.gz"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use super::CaptureOptions;
     use crate::{call_tool, tools, FetchOptions, Value};
     use serde_json::json;
