@@ -52,8 +52,11 @@ pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichot
              // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
              // this PR ports the new modules into main without yet wiring the headless.rs CDP path
              // or engine.rs. Threading is a follow-up PR per the W-7 spec.
+pub mod crawl_plan; // crawl planning: URL identity, shape budgets, robots.txt, sitemaps, non-HTML link discovery
 pub mod css;
 pub mod dns;
+#[cfg(feature = "native")]
+pub mod charset; // byte -> text decoding with repair of mislabelled, mixed and double-encoded text
 #[cfg(feature = "native")]
 pub mod document;
 pub mod dom;
@@ -89,6 +92,7 @@ pub mod news_crawl; // news crawling: feed/sitemap discovery -> frontier -> fetc
 pub mod node_signature;
 #[cfg(feature = "native")]
 pub mod osint; // account-existence checks over a maigret-format site database
+pub mod pdf_guard; // refuse PDFs whose Flate streams inflate beyond a budget, before a parser inflates them
 pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 #[cfg(feature = "osint")]
