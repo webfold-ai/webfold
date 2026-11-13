@@ -2,6 +2,7 @@
 
 use super::astutil::describe_expr;
 use super::eval::*;
+use super::objects::Found;
 use super::value::*;
 
 impl Interp<'_> {

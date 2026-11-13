@@ -414,7 +414,7 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn member_key(&mut self, prop: &Expr, computed: bool, scope: &ScopeRef) -> R<String> {
+    pub(super) fn member_key(&mut self, prop: &Expr, computed: bool, scope: &ScopeRef) -> R<String> {
         if !computed {
             if let Expr::Str(s) = prop {
                 return Ok(s.to_string());
@@ -958,7 +958,7 @@ impl<'a> Interp<'a> {
         }
     }
 
-    fn eval_args(&mut self, items: &[ArrayItem], scope: &ScopeRef) -> R<Vec<V>> {
+    pub(super) fn eval_args(&mut self, items: &[ArrayItem], scope: &ScopeRef) -> R<Vec<V>> {
         let mut out = Vec::with_capacity(items.len());
         for it in items {
             match it {
