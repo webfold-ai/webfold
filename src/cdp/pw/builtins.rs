@@ -409,10 +409,10 @@ pub(super) const METHODS: &[&str] = &[
     "composedPath",
 ];
 
-/// Longest array the interpreter will build or resize to (elements). Larger requests are a
-/// `RangeError`, as when V8 refuses an invalid length; the cap keeps an interpreted function
-/// from allocating the server's memory.
-pub(super) const MAX_ARRAY_LEN: usize = 1 << 22;
+/// Longest array the interpreter will build, grow by `push` or resize to (elements, 16 bytes each: 256 MiB). Larger
+/// requests are a `RangeError`, as when V8 refuses an invalid length; the cap keeps a loop that only appends from
+/// allocating the server's memory (the time budget alone would let it take gigabytes in 30 s).
+pub(super) const MAX_ARRAY_LEN: usize = 1 << 24;
 /// Longest string the interpreter will build (characters).
 pub(super) const MAX_STRING_LEN: usize = 1 << 24;
 
@@ -1108,7 +1108,19 @@ impl Interp<'_> {
         }
         let is_array = matches!(&*o.kind.borrow(), Kind::Array(_));
         if is_array {
+            // a frozen array takes no writes; a sealed or non-extensible one takes no new elements (sloppy mode: silently)
+            let flags = o.flags.get();
+            let len = match &*o.kind.borrow() {
+                Kind::Array(a) => a.len(),
+                _ => 0,
+            };
+            if flags & FROZEN != 0 && (key == "length" || key.parse::<usize>().is_ok()) {
+                return Ok(());
+            }
             if let Ok(i) = key.parse::<usize>() {
+                if i >= len && flags & (SEALED | NO_EXT) != 0 {
+                    return Ok(());
+                }
                 if i >= MAX_ARRAY_LEN {
                     return throw(self, "RangeError", "Invalid array length");
                 }

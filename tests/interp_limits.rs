@@ -392,6 +392,89 @@ async fn recursion_of_every_shape_reaches_thousands_of_levels() {
     assert_eq!(value(&r), json!(9500));
 }
 
+/// The depth the limit documents (10,000) is reachable: the frame of the evaluating arrow and the 9,990 below it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recursion_reaches_nearly_ten_thousand_frames() {
+    let mut c = page_with_budget(60_000).await;
+    let r = evaluate(
+        &mut c,
+        "(()=>{function f(n){return n?1+f(n-1):0} return f(9900)})()",
+    )
+    .await;
+    assert_eq!(value(&r), json!(9900));
+}
+
+// ───────────────────────────── memory ─────────────────────────────
+
+/// The resident set of this process in KiB (Linux): the interpreter runs in-process under these tests.
+fn rss_kib() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("VmRSS:").map(str::to_string))
+        })
+        .and_then(|l| l.split_whitespace().next().and_then(|n| n.parse().ok()))
+        .unwrap_or(0)
+}
+
+/// Ten million iterations that each make garbage (an object, an array, a string, a closure, a call) must not grow the
+/// process: what an iteration allocates is freed when the iteration ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ten_million_iterations_that_allocate_do_not_grow_memory() {
+    let mut c = page_with_budget(0).await;
+    let code = |n: u32| {
+        format!(
+            "(()=>{{let s=0;for(let i=0;i<{n};i++){{const o={{a:i,b:[i,i+1],c:'k'+i}};const f=()=>o.a;s+=f()+o.b.length+o.c.length}}return s}})()"
+        )
+    };
+    // warm up: the world, the allocator and the entry thread's stack settle
+    evaluate(&mut c, &code(500_000)).await;
+    let before = rss_kib();
+    let start = Instant::now();
+    let r = evaluate(&mut c, &code(10_000_000)).await;
+    eprintln!("10,000,000 allocating iterations: {:?}", start.elapsed());
+    assert!(r.get("exceptionDetails").is_none(), "{r}");
+    let grew = rss_kib().saturating_sub(before);
+    eprintln!("resident set grew by {grew} KiB");
+    assert!(grew < 150_000, "10M iterations of garbage grew RSS by {grew} KiB");
+}
+
+/// Appending in a loop is stopped by the size cap, not by the machine: the array, the string, and the run stay bounded.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn growth_by_appending_stops_at_the_length_caps() {
+    let mut c = page_with_budget(120_000).await;
+    let before = rss_kib();
+    let r = evaluate(
+        &mut c,
+        "(()=>{const a=[];try{for(;;)a.push(0)}catch(e){return [e.name,e.message,a.length]}})()",
+    )
+    .await;
+    assert_eq!(
+        value(&r),
+        json!(["RangeError", "Invalid array length", 16_777_216]),
+        "{r}"
+    );
+    let r = evaluate(
+        &mut c,
+        "(()=>{let s='x';try{for(;;)s+=s}catch(e){return [e.name,e.message,s.length]}})()",
+    )
+    .await;
+    assert_eq!(value(&r)[0], json!("RangeError"), "{r}");
+    let r = evaluate(
+        &mut c,
+        "(()=>{try{new Array(4e9)}catch(e){return e.name}})()",
+    )
+    .await;
+    assert_eq!(value(&r), json!("RangeError"));
+    let grew = rss_kib().saturating_sub(before);
+    eprintln!("resident set grew by {grew} KiB");
+    assert!(grew < 1_200_000, "RSS grew by {grew} KiB");
+    // and the page is still usable
+    let r = evaluate(&mut c, "[1,2,3].length").await;
+    assert_eq!(value(&r), json!(3));
+}
+
 // ───────────────────────────── hostile nesting ─────────────────────────────
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

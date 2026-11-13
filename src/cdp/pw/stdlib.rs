@@ -251,6 +251,9 @@ impl Interp<'_> {
             if let V::Obj(o) = this.clone() {
               if o.flags.get() & (FROZEN | SEALED | NO_EXT) == 0 {
                 if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
+                    if matches!(name, "push" | "unshift") && a.len() + args.len() > super::builtins::MAX_ARRAY_LEN {
+                        return super::eval::throw(self, "RangeError", "Invalid array length");
+                    }
                     return Ok(Some(match name {
                         "push" => {
                             a.extend(args.iter().cloned());

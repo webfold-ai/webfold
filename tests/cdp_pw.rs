@@ -1699,8 +1699,8 @@ async fn bigint_operators_match_chromium() {
 }
 
 /// The byte store at image scale: a 1024x1024 RGBA buffer (4 MiB) is created, filled, copied, and viewed as a
-/// `Uint32Array`, and a 500,000-element subarray is summed with `reduce`. A JS loop or `reduce` over the whole
-/// 4 Mi elements exceeds the interpreter's step budget, so the sum stops at half a million; the wall time is printed.
+/// `Uint32Array`, and a 500,000-element subarray is summed with `reduce` (the sum covers half a million elements to
+/// keep the test short; the interpreter has no step cap, only the time budget); the wall time is printed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn four_mib_byte_store_fill_view_copy_and_sum_run_in_seconds() {
     let (mut c, _fx) = page().await;

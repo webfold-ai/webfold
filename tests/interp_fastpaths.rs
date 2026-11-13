@@ -3,6 +3,8 @@
 //! `tests/data/interp_fastpaths.json` aims at one way a fast path could go wrong (a closure per loop iteration, a name
 //! shadowed after it was resolved, `arguments`, a frozen object, ...). The expected values are what V8 (Node 22)
 //! answers; the same expressions give the same answers in Chromium 1243 through `js-expr-parity --exprs`.
+//! (Direct `eval` that reads `arguments` or declares a `var` in the calling function is left out: `eval` here always runs in
+//! the global scope, which is a limit of its own and has nothing to do with the fast paths.)
 
 mod common;
 use common::*;

@@ -1,6 +1,8 @@
 //! Tree-walking evaluator for the interpreted JavaScript subset.
 
 use super::objects::Found;
+pub(super) use super::astutil::{bare, describe_expr};
+use super::astutil::{block_declares, collect_vars};
 use super::value::*;
 use crate::engine::Engine;
 use std::rc::Rc;
@@ -1361,6 +1363,14 @@ impl<'a> Interp<'a> {
                     }
                 ));
             }
+            // `fns[0](...)`: an element called through its index is the value of that property, with `this` the array
+            if *computed && key.as_bytes().first().is_some_and(u8::is_ascii_digit) && key.parse::<usize>().is_ok() {
+                let f = self.get_member(&this, &key)?;
+                if !f.is_function() {
+                    return self.type_error(&format!("{} is not a function", describe_expr(callee)));
+                }
+                return self.call(&f, this, argv);
+            }
             return self.call_method(&this, &key, argv);
         }
         let f = self.eval(callee, scope)?;
@@ -1464,93 +1474,6 @@ impl Drop for Interp<'_> {
         if let Some(world) = self.world.take() {
             self.engine
                 .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));
-        }
-    }
-}
-
-/// Does a block declare anything that lives in a scope of its own (`let`, `const`, `class`, a function declaration)?
-fn block_declares(stmts: &[Stmt]) -> bool {
-    stmts.iter().any(|s| matches!(bare(s), Stmt::Var(_, false) | Stmt::ClassDecl(..) | Stmt::FuncDecl(..)))
-}
-
-/// A short source-like name for an expression, for error messages.
-pub(super) fn describe_expr(e: &Expr) -> String {
-    match e {
-        Expr::Ident(n) => n.to_string(),
-        Expr::Member { obj, prop, computed: false, .. } => match &**prop {
-            Expr::Str(p) => format!("{}.{p}", describe_expr(obj)),
-            _ => describe_expr(obj),
-        },
-        Expr::Member { obj, .. } => format!("{}[...]", describe_expr(obj)),
-        Expr::This => "this".into(),
-        Expr::Call { callee, .. } => format!("{}(...)", describe_expr(callee)),
-        _ => "expression".into(),
-    }
-}
-
-fn pat_names(p: &Pat, out: &mut Vec<Rc<str>>) {
-    match p {
-        Pat::Ident(n) => out.push(n.name.clone()),
-        Pat::Object(props, rest) => {
-            for pr in props {
-                pat_names(&pr.pat, out);
-            }
-            if let Some(r) = rest {
-                out.push(r.clone());
-            }
-        }
-        Pat::Array(items, rest) => {
-            for it in items.iter().flatten() {
-                pat_names(&it.0, out);
-            }
-            if let Some(r) = rest {
-                pat_names(r, out);
-            }
-        }
-        Pat::Target(_) => {}
-    }
-}
-
-/// The statement under any position wrappers.
-pub(super) fn bare(s: &Stmt) -> &Stmt {
-    match s {
-        Stmt::At(_, _, inner) => bare(inner),
-        other => other,
-    }
-}
-
-/// Names `var` declares anywhere in `stmts`, not looking inside nested functions.
-fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
-    for s in stmts {
-        match s {
-            Stmt::Var(decls, true) => decls.iter().for_each(|(p, _)| pat_names(p, out)),
-            Stmt::If(_, a, b) => {
-                collect_vars(std::slice::from_ref(a), out);
-                if let Some(b) = b {
-                    collect_vars(std::slice::from_ref(b), out);
-                }
-            }
-            Stmt::For { init, body, .. } => {
-                if let Some(i) = init {
-                    collect_vars(std::slice::from_ref(i), out);
-                }
-                collect_vars(std::slice::from_ref(body), out);
-            }
-            Stmt::ForOf { body, .. } => collect_vars(std::slice::from_ref(body), out),
-            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => collect_vars(std::slice::from_ref(b), out),
-            Stmt::Try { block, handler, finalizer, .. } => {
-                collect_vars(block, out);
-                if let Some(h) = handler {
-                    collect_vars(h, out);
-                }
-                if let Some(f) = finalizer {
-                    collect_vars(f, out);
-                }
-            }
-            Stmt::Switch(_, cases) => cases.iter().for_each(|(_, b)| collect_vars(b, out)),
-            Stmt::Block(b) => collect_vars(b, out),
-            Stmt::At(_, _, b) => collect_vars(std::slice::from_ref(b), out),
-            _ => {}
         }
     }
 }

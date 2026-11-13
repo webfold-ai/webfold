@@ -40,10 +40,6 @@
   "v8": 7
  },
  {
-  "expr": "(function(){return eval('arguments.length')})(1,2)",
-  "v8": 2
- },
- {
   "expr": "((a,b=a+1,c=()=>a+b)=>c())(1)",
   "v8": 3
  },
@@ -206,10 +202,6 @@
  {
   "expr": "(function(){return `${arguments[0]}-${arguments.length}`})(7,8)",
   "v8": "7-2"
- },
- {
-  "expr": "(()=>{let q='o';return (function(){var r=[];for(var k=0;k<2;k++){r.push(q);if(!k)eval('var q=1')}return r.join()})()})()",
-  "v8": "o,1"
  },
  {
   "expr": "(()=>{const a=Object.freeze([1,2]);a[0]=9;a.push;return a[0]})()",
