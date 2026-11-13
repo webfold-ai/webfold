@@ -138,6 +138,7 @@ unverified hosted CI setup.
 - Native fetching, crawl/index operations, SERP normalisation, MCP tools, WARC capture/replay and JSONL/Parquet/Iceberg sinks. Landlock sandboxing is available as an opt-in. The Tor/Arti adapter is isolated in the standalone optional `integrations/` package; it is outside the root workspace and remains unvalidated because its pinned source is inaccessible here.
 - The embedded view engine (`webfold::view`, `webfold view <url>`): acquisition, conversion and a structured-surface query API over the converted document, with its benches in `view-bench/` (specs in [docs/view](docs/view/SPEC.md)). Default feature `view`.
 - The OSINT faces (`webfold osint ip|phone|username|sites|calibrate`, `webfold::osint`) behind the collection policy in [docs/ee/EE-SCOPE.md](docs/ee/EE-SCOPE.md). Default feature `osint`. These were the separate `webfold-ee` and `webfold-view` crates; they are now ordinary features of this crate, with their history kept in `git log -- src/osint src/view`.
+- Folder search (`webfold folder-search`, #147): a memory-mapped positional index on disk, BM25 ranking with a phrase and proximity boost, and `folder-search serve`, which keeps the index mapped and answers one JSON line per query on stdin or a 0600 Unix socket. Unit and integration tests cover it. A comparison with xerj is in [webfold-bench](https://github.com/webfold-ai/webfold-bench) (`bench/results/xerj-h2h-2026-11-13.json`): two corpora, lexical ranking only, one machine and one run per cell, with queries cut from the corpus, which favours exact-match engines.
 - An in-process DOM/JavaScript engine and a **CDP subset**. Some CDP methods are
   no-ops, and `Page.printToPDF` is unsupported. Screenshots use Webfold's own
   renderer. Connecting a CDP client does not establish full browser compatibility.
@@ -145,8 +146,10 @@ unverified hosted CI setup.
 ## Formal results and verification
 
 The [Lean suite](proof/README.md) checks finite extracted kernels and bounded
-flow/acquisition models. Its pre-merge result is historical for the current merge;
-repeat the source and proof gates before describing this merge as accepted. The pre-merge audit covers **149 authored declarations
+flow/acquisition models. Its recorded result is from the accepted pre-merge cut. It
+predates the merges of #147 (folder search), #148 (BigInt proofs) and #150, and the
+gates (`./tools/webfold/check.sh`, `./tools/webfold/controls.sh`, `proof/regen.sh --check`)
+have not been re-run on the merged `main`. That audit covers **149 authored declarations
 with zero transitive axiom dependencies**, including zero `sorryAx` dependencies.
 The existing source-linked kernel set covers six production-connected roots,
 including template frequency/threshold and ARIA decisions plus three acquisition
@@ -158,6 +161,29 @@ remain open. The existing 149-declaration audit and scanner inventory are separa
 records 842 Rust test executions and all 138 inherited repair plus 12 acquisition fault
 controls, together with browser, native-response and CLI controls. Chromium effects and content admission have separate runtime tests;
 their correspondence to Lean remains outside the current formal scope.
+
+The [BigInt proofs](proof/BIGINT-PROOF-STATUS.md) (#148) are a separate suite. They check
+Lean 4.31.0 theorems about the real Rust in `src/cdp/pw/bigint.rs`, extracted with Charon
+and Aeneas. They depend on the three Lean core axioms `propext`, `Classical.choice` and
+`Quot.sound`, so the zero-axiom statement above does not apply to them. The audit
+(`proof/bigint/audit.py`) covers 2,184 constants and finds no `sorryAx`. Several theorems
+carry size hypotheses, such as `a.len + b.len <= 2^30` limbs, listed in the status file.
+
+| BigInt area | Status | Where |
+|---|---|---|
+| Limb kernels: trim, compare, add, subtract, schoolbook and Karatsuba multiply, shifts | Proved | `proof/bigint/BigIntBasic.lean`, `BigIntAddSub.lean`, `BigIntMul.lean`, `BigIntKaratsuba.lean`, `BigIntShift.lean` |
+| Division: small divisor, Knuth D (estimate, multiply-subtract, add-back, loop), `divrem_mag`, signed `div` and `rem` | Proved | `BigIntDivSmall.lean`, `BigIntQhat.lean`, `BigIntKnuth.lean`, `BigIntDivrem.lean`, `BigIntDivMag.lean` |
+| Signed add, multiply and compare | Proved | `BigIntSign.lean`, `BigIntSignCmp.lean` |
+| Digit parse and format kernels (`digit_value`, `digit_char`, `group_value`, `parse_mag`, `to_groups`, `format_digits` and their helpers) | Proved | `BigIntParse.lean`, `BigIntParseMag.lean`, `BigIntFormat.lean` |
+| `BigInt::parse`, `parse_js_literal`, `to_string_radix` wrappers | Not proved: not extracted | Unit tests and the 42,141-vector oracle |
+| Bitwise operators, two's complement, `as_int_n`, `pow`, `BigInt`-level shifts, `f64` conversion, `MAX_BITS` guards | Not proved: not extracted | Unit tests, the oracle and the JS parity set |
+
+The extraction-drift check `proof/bigint/regen.sh --check` was not run for the merged
+revision, because the pinned Charon toolchain was not installed. A source-line cross-check
+of all 48 extracted definitions against `bigint.rs` found no mismatch. That is evidence, not
+the check. Of the mutation controls in `proof/bigint/CONTROLS-RESULT.md`, the Rust mutants were
+re-extracted in an earlier run. The parse and format mutants were applied by hand to a copy of
+the generated Lean file, which is weaker evidence.
 
 ```sh
 ./tools/webfold/check.sh
