@@ -5,16 +5,37 @@
 //! from-scratch HTML→markdown pass) rather than pulling in `trust-dns`/`hickory-resolver` for
 //! five record types.
 //!
-//! **Honest scope**: plain UDP only (no TCP fallback for truncated/large responses, no DNSSEC,
-//! no EDNS0), one query per record type (issued sequentially, not pipelined), a fixed 3s
-//! per-query timeout. Reads the system resolver from `/etc/resolv.conf` on Unix, falling back
-//! to a public resolver (`1.1.1.1`) if that's unavailable or empty — this is a client for
-//! "what does this domain's DNS say", not a resolver-configuration-aware full stack.
+//! **Honest scope**: plain UDP only. A truncated reply (TC bit) is an error, never a partial
+//! answer, because there is no TCP retry. No DNSSEC, no EDNS0. One query per record type (issued
+//! sequentially, not pipelined), a fixed 3s per-query timeout. Reads the system resolver from
+//! `/etc/resolv.conf` on Unix, falling back to a public resolver (`1.1.1.1`) if that's unavailable
+//! or empty — this is a client for "what does this domain's DNS say", not a
+//! resolver-configuration-aware full stack.
+//!
+//! [`audit`] adds SPF and DMARC status per domain and [`report`] renders bulk results as CSV or
+//! JSON. The `*_at` functions take an explicit resolver so tests can point them at a local UDP
+//! server; `webfold dns --resolver` exposes the same choice on the command line.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+pub mod analysis;
+pub mod audit;
+#[cfg(all(test, feature = "native"))]
+mod fake;
+pub mod gen;
+pub mod keys;
+pub mod mail;
+pub mod probes;
+pub mod report;
+pub mod smtp;
+#[cfg(feature = "native")]
+pub mod spf_expand;
+#[cfg(feature = "native")]
+pub mod tls;
 
 #[cfg(feature = "native")]
-use std::time::Duration;
+use std::net::{IpAddr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr};
+#[cfg(feature = "native")]
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Default)]
 pub struct DnsReport {
@@ -32,13 +53,19 @@ pub struct DnsReport {
 }
 
 #[repr(u16)]
-#[derive(Debug, Clone, Copy)]
-enum RecordType {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordType {
     A = 1,
     Ns = 2,
     Mx = 15,
     Txt = 16,
     Aaaa = 28,
+    Caa = 257,
+    Soa = 6,
+    Ptr = 12,
+    Ds = 43,
+    Dnskey = 48,
+    Tlsa = 52,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -112,19 +139,32 @@ fn read_name(buf: &[u8], start: usize) -> Result<(String, usize), String> {
     Ok((labels.join("."), end_pos))
 }
 
-struct Answer {
+pub struct Answer {
     rtype: u16,
     rdata: Vec<u8>,
-    /// Absolute offset of `rdata`'s first byte within `buf` — needed to resolve compression
-    /// pointers *inside* RDATA (NS/MX's name fields), which are relative to the whole message.
+    /// Absolute offset of `rdata`'s first byte within the whole message — needed to resolve
+    /// compression pointers *inside* RDATA (NS/MX's name fields), which are relative to the whole
+    /// message, not to the RDATA slice.
     rdata_offset: usize,
 }
 
 /// Parses the answer section of a response built by [`build_query`]. Skips the header and
 /// echoed question, then reads exactly `ancount` resource records.
+///
+/// An error RCODE (SERVFAIL, REFUSED, …) and a truncated reply (TC bit) are errors here, not an
+/// empty answer: callers treat "no records" as a definite answer, so a failed lookup must not
+/// reach them looking like one. NXDOMAIN (RCODE 3) is a definite answer with no records.
 fn parse_answers(buf: &[u8]) -> Result<Vec<Answer>, String> {
     if buf.len() < 12 {
         return Err("DNS: response shorter than a header".to_string());
+    }
+    let flags = u16::from_be_bytes([buf[2], buf[3]]);
+    if flags & 0x0200 != 0 {
+        return Err("DNS: response truncated (TC set); TCP retry is not implemented".to_string());
+    }
+    match flags & 0x000F {
+        0 | 3 => {}
+        rcode => return Err(format!("DNS: resolver returned RCODE {rcode}")),
     }
     let ancount = u16::from_be_bytes([buf[6], buf[7]]) as usize;
     let (_, mut pos) = read_name(buf, 12)?; // skip the echoed question's QNAME
@@ -166,40 +206,52 @@ fn parse_answers(buf: &[u8]) -> Result<Vec<Answer>, String> {
 // Network I/O
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// The first `nameserver` in `/etc/resolv.conf` that parses as an IP address, or `1.1.1.1`.
 #[cfg(feature = "native")]
-fn resolver_addr() -> String {
+pub fn system_resolver() -> SocketAddr {
     #[cfg(unix)]
     if let Ok(conf) = std::fs::read_to_string("/etc/resolv.conf") {
         for line in conf.lines() {
-            let line = line.trim();
-            if let Some(rest) = line.strip_prefix("nameserver") {
-                let ip = rest.trim();
-                if !ip.is_empty() {
-                    return format!("{ip}:53");
+            if let Some(rest) = line.trim().strip_prefix("nameserver") {
+                if let Ok(ip) = rest.trim().parse::<IpAddr>() {
+                    return SocketAddr::new(ip, 53);
                 }
             }
         }
     }
-    "1.1.1.1:53".to_string()
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53)
+}
+
+/// A response kept whole. Compressed names inside RDATA are offsets into the full message, so
+/// they can only be decoded against the original bytes, not against the RDATA slice.
+#[cfg(feature = "native")]
+struct Reply {
+    msg: Vec<u8>,
+    answers: Vec<Answer>,
 }
 
 #[cfg(feature = "native")]
-async fn query(name: &str, rtype: RecordType) -> Result<Vec<Answer>, String> {
+async fn query_at(server: SocketAddr, name: &str, rtype: RecordType) -> Result<Reply, String> {
     use tokio::net::UdpSocket;
-    let socket = UdpSocket::bind("0.0.0.0:0")
+    let bind = if server.is_ipv6() {
+        "[::]:0"
+    } else {
+        "0.0.0.0:0"
+    };
+    let socket = UdpSocket::bind(bind)
         .await
         .map_err(|e| format!("DNS: bind failed: {e}"))?;
     socket
-        .connect(resolver_addr())
+        .connect(server)
         .await
-        .map_err(|e| format!("DNS: connect failed: {e}"))?;
+        .map_err(|e| format!("DNS: connect to {server} failed: {e}"))?;
 
-    // The low 16 bits of the record type make a cheap, deterministic-enough query ID for a
-    // one-shot client that never has more than one in-flight query per socket.
-    let id = rtype as u16;
-    let query_bytes = build_query(name, rtype, id);
+    // Varies per query. The reply must echo it, which rejects a stray datagram on this socket.
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0x5eed, |d| d.subsec_nanos() as u16);
     socket
-        .send(&query_bytes)
+        .send(&build_query(name, rtype, id))
         .await
         .map_err(|e| format!("DNS: send failed: {e}"))?;
 
@@ -208,8 +260,42 @@ async fn query(name: &str, rtype: RecordType) -> Result<Vec<Answer>, String> {
         .await
         .map_err(|_| "DNS: query timed out".to_string())?
         .map_err(|e| format!("DNS: recv failed: {e}"))?;
+    if n < 12 || u16::from_be_bytes([buf[0], buf[1]]) != id || buf[2] & 0x80 == 0 {
+        return Err("DNS: reply does not match the query (ID or QR bit)".to_string());
+    }
+    let msg = buf[..n].to_vec();
+    let answers = parse_answers(&msg)?;
+    Ok(Reply { msg, answers })
+}
 
-    parse_answers(&buf[..n])
+/// TXT records at `name`, one string per record (its character-strings concatenated), or the
+/// query failure. Used for `_dmarc.<domain>`, which the apex lookup does not cover.
+#[cfg(feature = "native")]
+pub async fn txt_at(server: SocketAddr, name: &str) -> Result<Vec<String>, String> {
+    let reply = query_at(server, name, RecordType::Txt).await?;
+    Ok(txt_records(&reply.answers))
+}
+
+#[cfg(feature = "native")]
+fn txt_records(answers: &[Answer]) -> Vec<String> {
+    answers
+        .iter()
+        .filter(|ans| ans.rtype == RecordType::Txt as u16)
+        .map(|ans| {
+            let mut text = String::new();
+            let mut p = 0usize;
+            while p < ans.rdata.len() {
+                let len = ans.rdata[p] as usize;
+                p += 1;
+                if p + len > ans.rdata.len() {
+                    break;
+                }
+                text.push_str(&String::from_utf8_lossy(&ans.rdata[p..p + len]));
+                p += len;
+            }
+            text
+        })
+        .collect()
 }
 
 /// Resolve A/AAAA/MX/TXT/NS for `domain`, one query per type, each type's failure captured in
@@ -217,11 +303,17 @@ async fn query(name: &str, rtype: RecordType) -> Result<Vec<Answer>, String> {
 /// error; a timed-out query is, and a caller should be able to tell those apart).
 #[cfg(feature = "native")]
 pub async fn resolve(domain: &str) -> DnsReport {
+    resolve_at(system_resolver(), domain).await
+}
+
+/// [`resolve`] against an explicit resolver address.
+#[cfg(feature = "native")]
+pub async fn resolve_at(server: SocketAddr, domain: &str) -> DnsReport {
     let mut report = DnsReport::default();
 
-    match query(domain, RecordType::A).await {
-        Ok(answers) => {
-            for ans in answers {
+    match query_at(server, domain, RecordType::A).await {
+        Ok(reply) => {
+            for ans in reply.answers {
                 if ans.rtype == RecordType::A as u16 && ans.rdata.len() == 4 {
                     report.a.push(Ipv4Addr::new(
                         ans.rdata[0],
@@ -235,9 +327,9 @@ pub async fn resolve(domain: &str) -> DnsReport {
         Err(e) => report.errors.push(("A", e)),
     }
 
-    match query(domain, RecordType::Aaaa).await {
-        Ok(answers) => {
-            for ans in answers {
+    match query_at(server, domain, RecordType::Aaaa).await {
+        Ok(reply) => {
+            for ans in reply.answers {
                 if ans.rtype == RecordType::Aaaa as u16 && ans.rdata.len() == 16 {
                     let octets: [u8; 16] = ans.rdata.as_slice().try_into().unwrap();
                     report.aaaa.push(Ipv6Addr::from(octets));
@@ -247,16 +339,16 @@ pub async fn resolve(domain: &str) -> DnsReport {
         Err(e) => report.errors.push(("AAAA", e)),
     }
 
-    match query(domain, RecordType::Mx).await {
-        Ok(answers) => {
-            for ans in answers {
+    match query_at(server, domain, RecordType::Mx).await {
+        Ok(reply) => {
+            for ans in &reply.answers {
                 if ans.rtype != RecordType::Mx as u16 || ans.rdata.len() < 3 {
                     continue;
                 }
                 let preference = u16::from_be_bytes([ans.rdata[0], ans.rdata[1]]);
-                // The exchange name starts at byte 2 of RDATA, but any compression pointer in
-                // it is relative to the whole message — reconstruct that absolute position.
-                match read_name(&full_buf_hint(&ans), ans.rdata_offset + 2) {
+                // The exchange name starts at RDATA byte 2. A compression pointer in it is an
+                // offset into the whole message, so decode it against `reply.msg`.
+                match read_name(&reply.msg, ans.rdata_offset + 2) {
                     Ok((host, _)) => report.mx.push((preference, host)),
                     Err(e) => report.errors.push(("MX", e)),
                 }
@@ -265,36 +357,18 @@ pub async fn resolve(domain: &str) -> DnsReport {
         Err(e) => report.errors.push(("MX", e)),
     }
 
-    match query(domain, RecordType::Txt).await {
-        Ok(answers) => {
-            for ans in answers {
-                if ans.rtype != RecordType::Txt as u16 {
-                    continue;
-                }
-                let mut chunks = Vec::new();
-                let mut p = 0usize;
-                while p < ans.rdata.len() {
-                    let len = ans.rdata[p] as usize;
-                    p += 1;
-                    if p + len > ans.rdata.len() {
-                        break;
-                    }
-                    chunks.push(String::from_utf8_lossy(&ans.rdata[p..p + len]).into_owned());
-                    p += len;
-                }
-                report.txt.push(chunks.join(""));
-            }
-        }
+    match query_at(server, domain, RecordType::Txt).await {
+        Ok(reply) => report.txt = txt_records(&reply.answers),
         Err(e) => report.errors.push(("TXT", e)),
     }
 
-    match query(domain, RecordType::Ns).await {
-        Ok(answers) => {
-            for ans in answers {
+    match query_at(server, domain, RecordType::Ns).await {
+        Ok(reply) => {
+            for ans in &reply.answers {
                 if ans.rtype != RecordType::Ns as u16 {
                     continue;
                 }
-                match read_name(&full_buf_hint(&ans), ans.rdata_offset) {
+                match read_name(&reply.msg, ans.rdata_offset) {
                     Ok((host, _)) => report.ns.push(host),
                     Err(e) => report.errors.push(("NS", e)),
                 }
@@ -304,25 +378,6 @@ pub async fn resolve(domain: &str) -> DnsReport {
     }
 
     report
-}
-
-/// `Answer` only carries its own `rdata` slice, but a compression pointer inside RDATA
-/// (MX/NS's name fields) is an offset into the *whole* message, which `Answer` doesn't keep a
-/// reference to (avoiding a lifetime on a struct that's built once per query and then read
-/// item-by-item across four different call sites above). Reconstructing a same-shape buffer
-/// with the RDATA back at its original offset lets `read_name` resolve those pointers exactly
-/// as if it still had the original message — this is a real fix for the common case (bind9,
-/// most authoritative servers point NS/MX names back at the question or an earlier answer, not
-/// past their own RDATA), not a complete general solution: a pointer targeting bytes between
-/// `rdata_offset` and `rdata_offset+rdata.len()` from *outside* this record would read `rdata`
-/// itself here (correct, since that's what's really there) — but a pointer targeting bytes
-/// *before* `rdata_offset` reads zero-padding instead of the real earlier bytes, since only
-/// `rdata` and its true offset are kept, not the preceding message. Real, working for the
-/// common case in the field; noted rather than silently assumed complete.
-fn full_buf_hint(ans: &Answer) -> Vec<u8> {
-    let mut buf = vec![0u8; ans.rdata_offset + ans.rdata.len()];
-    buf[ans.rdata_offset..].copy_from_slice(&ans.rdata);
-    buf
 }
 
 #[cfg(test)]
@@ -383,6 +438,35 @@ mod tests {
         assert_eq!(answers.len(), 1);
         assert_eq!(answers[0].rtype, RecordType::A as u16);
         assert_eq!(answers[0].rdata, vec![93, 184, 216, 34]);
+    }
+
+    /// Header-only response (no answers) with the given RCODE and TC bit set or clear.
+    fn bare_response(rcode: u8, truncated: bool) -> Vec<u8> {
+        let mut resp = build_query("example.com", RecordType::Mx, 7);
+        resp[2] |= 0x80; // QR
+        if truncated {
+            resp[2] |= 0x02; // TC
+        }
+        resp[3] = (resp[3] & 0xF0) | rcode;
+        resp
+    }
+
+    #[test]
+    fn parse_answers_treats_servfail_as_a_failed_lookup_not_an_empty_one() {
+        let err = parse_answers(&bare_response(2, false)).err().unwrap();
+        assert!(err.contains("RCODE 2"), "got: {err}");
+    }
+
+    #[test]
+    fn parse_answers_treats_nxdomain_as_a_definite_empty_answer() {
+        let answers = parse_answers(&bare_response(3, false)).unwrap();
+        assert!(answers.is_empty());
+    }
+
+    #[test]
+    fn parse_answers_rejects_a_truncated_reply_instead_of_returning_a_partial_answer() {
+        let err = parse_answers(&bare_response(0, true)).err().unwrap();
+        assert!(err.contains("truncated"), "got: {err}");
     }
 
     #[test]

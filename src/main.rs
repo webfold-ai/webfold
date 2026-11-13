@@ -28,6 +28,8 @@ mod cli_gain;
 mod cli_replay;
 #[path = "cli/report.rs"]
 mod cli_report;
+#[path = "dns/cli.rs"]
+mod cli_dns;
 #[path = "cli/route.rs"]
 mod cli_route;
 #[path = "cli/search.rs"]
@@ -852,6 +854,7 @@ fn main() {
         "replay" => cli_replay::run_replay(&args),
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
+        "dns" => std::process::exit(cli_dns::run_dns(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
                 eprintln!("usage: webfold dump <warc-file> <out-file> [--max n]");
