@@ -421,14 +421,14 @@ pub async fn serve_udp(
     registry: std::sync::Arc<tokio::sync::Mutex<EdgeRegistry>>,
 ) -> std::io::Result<()> {
     let socket = tokio::net::UdpSocket::bind(addr).await?;
-    eprintln!(target: "bedrock::edge_dns", addr = %addr, "authoritative DNS listening");
+    tracing::info!(target: "bedrock::edge_dns", addr = %addr, "authoritative DNS listening");
     // 4096 covers an EDNS0-advertised payload; anything larger is not a query we serve.
     let mut buf = vec![0u8; 4096];
     loop {
         let (len, peer) = match socket.recv_from(&mut buf).await {
             Ok(v) => v,
             Err(e) => {
-                eprintln!("DEBUG: target: "bedrock::edge_dns", error = %e, "recv failed");
+                tracing::debug!(target: "bedrock::edge_dns", error = %e, "recv failed");
                 continue;
             }
         };
@@ -439,7 +439,7 @@ pub async fn serve_udp(
         };
         if let Some(reply) = reply {
             if let Err(e) = socket.send_to(&reply, peer).await {
-                eprintln!("DEBUG: target: "bedrock::edge_dns", error = %e, %peer, "send failed");
+                tracing::debug!(target: "bedrock::edge_dns", error = %e, %peer, "send failed");
             }
         }
     }
