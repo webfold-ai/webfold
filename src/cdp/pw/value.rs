@@ -134,6 +134,8 @@ pub(super) enum Kind {
     Typed(super::bytes::View),
     /// A `DataView`: a byte-typed window over an `ArrayBuffer` (its `elem` is `U8`, `len` counts bytes).
     DataView(super::bytes::View),
+    /// A suspended generator body or async function: the coroutine its frames live on (see `coro.rs`).
+    Coro(Rc<super::coro::CoCell>),
 }
 
 // ───────────────────────── freeing deep structures ─────────────────────────

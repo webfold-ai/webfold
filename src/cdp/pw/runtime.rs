@@ -85,19 +85,8 @@ impl Interp<'_> {
             return;
         }
         if Self::promise_state(&v).is_some() {
-            let reaction = V::array(vec![V::Undef, V::Undef, p.clone(), V::Bool(false)]);
-            match Self::promise_state(&v) {
-                Some("pending") => {
-                    let mut list = v.own("%reactions").and_then(|r| r.array_items()).unwrap_or_default();
-                    list.push(reaction);
-                    v.set_own("%reactions", V::array(list));
-                }
-                Some(state) => {
-                    let rejected = state == "rejected";
-                    self.queue_reaction(&reaction, Self::promise_value(&v), rejected);
-                }
-                None => {}
-            }
+            // a promise is adopted in a job of its own, so `resolve(p)` settles two ticks after `p` does
+            self.w().jobs.push_back(Job::Adopt { p: p.clone(), src: v });
             return;
         }
         if let V::Obj(_) = &v {
@@ -342,6 +331,18 @@ impl Interp<'_> {
                     Ok(v) => self.resolve_promise(&child, v),
                     Err(Ctl::Throw(e)) => self.settle_promise(&child, e, true),
                     Err(other) => return Err(other),
+                }
+            }
+            Job::Adopt { p, src } => {
+                let reaction = V::array(vec![V::Undef, V::Undef, p, V::Bool(false)]);
+                match Self::promise_state(&src) {
+                    Some("pending") => {
+                        let mut list = src.own("%reactions").and_then(|r| r.array_items()).unwrap_or_default();
+                        list.push(reaction);
+                        src.set_own("%reactions", V::array(list));
+                    }
+                    Some(state) => self.queue_reaction(&reaction, Self::promise_value(&src), state == "rejected"),
+                    None => {}
                 }
             }
             Job::Finally { f, arg, child, rejected } => {

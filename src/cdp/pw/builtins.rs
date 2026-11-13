@@ -1056,6 +1056,11 @@ impl Interp<'_> {
                 }
                 // generators and pollers are plain data (so they survive in the handle
                 // registry); their methods hang off marker properties
+                if obj.own("%coro").is_some() {
+                    if let Some(f) = self.coro_obj_get(obj, key) {
+                        return Ok(f);
+                    }
+                }
                 if obj.own("%gen_items").is_some() && key == "next" {
                     return Ok(V::Obj(Obj::new(Kind::Bound(
                         obj.clone(),
@@ -1239,6 +1244,7 @@ impl Interp<'_> {
                     return Ok(Some(r));
                 }
                 enum K {
+                    Coro,
                     Arr,
                     Set,
                     Map,
@@ -1255,9 +1261,11 @@ impl Interp<'_> {
                     Kind::Regex(..) => K::Regex,
                     Kind::Host(h) => K::Host(h.clone()),
                     Kind::Promise(v) => K::Promise(v.clone()),
+                    Kind::Coro(_) => K::Coro,
                     _ => K::Plain,
                 };
                 match k {
+                    K::Coro => self.coro_native(this, name, args),
                     K::Arr => self.array_method(this, name, args),
                     K::Set => self.set_method(this, name, args),
                     K::Map => self.map_method(this, name, args),
@@ -1390,6 +1398,8 @@ impl Interp<'_> {
                         "disconnect" | "unobserve" => Ok(Some(V::Undef)),
                         _ => Ok(None),
                     },
+                    K::Plain if this.own("%coro").is_some() => self.coro_obj_method(this, name, args),
+                    K::Plain if name.starts_with("%ag_") => self.coro_native(this, name, args),
                     K::Plain if name == "next" && this.own("%gen_items").is_some() => {
                         self.builtin_method(this, "%gen_next", args)
                     }
