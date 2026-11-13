@@ -77,6 +77,19 @@ They were assessed, not proved. Facts, not excuses:
 For these operations the guarantee remains the unit tests and the 42,141-vector Python-integer oracle,
 and the JS parity set (`exprs-bigint.json`).
 
+## Verification of this revision
+
+| check | result |
+|---|---|
+| `lake build` (all 18 roots, Lean 4.31.0) | passed, 1722 jobs, after rebasing on `origin/main` |
+| `python3 proof/bigint/audit.py` | PASS: only `propext`, `Classical.choice`, `Quot.sound`; no `sorryAx`; 2,184 constants |
+| `sorry` / `native_decide` / `axiom` in `proof/bigint/*.lean` (apart from `BigIntGen.lean`) | none |
+| `cargo test --release --lib bigint` (before the rebase; `bigint.rs` is unchanged by it) | 35 passed, 0 failed (incl. the 42,141-vector oracle) |
+| JS parity `exprs-bigint.json`, webfold release binary vs Chrome | 388/388 (Chrome 388/388) |
+| `regen.sh --check` (Charon drift check) | NOT RUN: pinned `nightly-2026-08-18` not installed here; line cross-check only (see above) |
+| mutation controls | Part 1 earlier real run, Part 2 Lean-level for this revision (see above) |
+| `cargo`/`check.sh` on current `main` | NOT RUN: `main` now pins the private `kleis` dependency, which cannot be fetched here |
+
 ## Axioms
 
 `audit.py` result (`proof/bigint/AXIOMS.txt`): every audited constant depends only on a subset of
@@ -126,9 +139,12 @@ mutant, whether the Rust tests fail and whether the re-extracted Lean proofs fai
 (no mutation) must pass both, and a planted `sorry` must make `audit.py` fail. Result of the last run:
 see `proof/bigint/CONTROLS-RESULT.md` (reproduced below).
 
-**Stale for Knuth D until re-run.** The result file below was produced before `divrem_mag` was proved: its two Knuth mutants are listed as proof-uncovered. They are re-run (and more added) in a later commit of this PR; do not cite those two rows.
-
-(see `proof/bigint/CONTROLS-RESULT.md`)
+The file has two parts. Part 1 (Rust mutants, real Charon re-extraction, including the five Knuth D
+mutants, all caught by the proofs) was produced on a machine that had the pinned toolchain and was not
+re-run for this revision. Part 2 (six mutants of the parse/format kernels) was run for this revision in
+`--lean-level` mode: the bug is applied to the Rust copy (tests really run) and by hand to the
+generated `BigIntGen.lean` copy (the Lean build really runs), because Charon could not run here. All six
+fail the Lean build and the Rust tests.
 
 ## Commands to re-check
 
@@ -137,6 +153,7 @@ see `proof/bigint/CONTROLS-RESULT.md` (reproduced below).
 proof/bigint/regen.sh --extract-only     # Charon + Aeneas, fail if BigIntGen.lean is stale
 proof/bigint/regen.sh --check            # + lake build of every proof module + obligations check + axiom audit
 python3 proof/bigint/audit.py            # axiom audit alone (needs a built package)
-python3 proof/bigint/controls.py         # mutation controls (about 1 hour)
-CARGO_TARGET_DIR=... cargo test --locked --lib bigint   # 35 tests incl. the 42,141-vector oracle
+python3 proof/bigint/controls.py         # mutation controls, Rust mutants re-extracted (about 1 hour)
+python3 proof/bigint/controls.py --lean-level   # parse/format mutants without Charon (about 1 hour)
+CARGO_TARGET_DIR=... cargo test --locked --lib bigint   # 35 tests incl. the 42,141-vector oracle (main now needs the private `kleis` dependency)
 ```
