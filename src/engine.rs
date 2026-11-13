@@ -57,6 +57,9 @@ pub struct Engine {
     /// captured (`take_download`) instead of being rendered as a document. Other engines in the
     /// same process render it.
     capture_downloads: bool,
+    /// Decode documents with `charset::decode` (repairing a wrong declaration) instead of the browser's rules; for callers that
+    /// read text (workflow), not the CDP server, whose `document.characterSet` must be what a browser reports.
+    repair_charset: bool,
     /// Render the loaded document to Markdown when a navigation completes (the CLI wants it; the CDP server never reads it).
     markdown_on_load: bool,
     /// `localStorage` by origin, as of each page's last navigation away from it (a page's live copy is in the page). A
@@ -99,6 +102,7 @@ impl Engine {
             stealth: StealthConfig::new(),
             bot_identity: None,
             capture_downloads: false,
+            repair_charset: false,
             markdown_on_load: true,
             origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
             net: None,
@@ -163,6 +167,30 @@ impl Engine {
 
     pub fn set_capture_downloads(&mut self, on: bool) {
         self.capture_downloads = on;
+    }
+
+    /// Decode fetched documents with [`crate::charset::decode`] (header, meta, then repair of a wrong declaration).
+    pub fn set_repair_charset(&mut self, on: bool) {
+        self.repair_charset = on;
+    }
+
+    /// The document text of `body` and the encoding to report for it.
+    fn decode_body(
+        &self,
+        headers: &[(String, String)],
+        body: &[u8],
+    ) -> (String, &'static encoding_rs::Encoding) {
+        if !self.repair_charset {
+            return crate::headless::decode_document(headers, body);
+        }
+        let content_type = headers
+            .iter()
+            .rfind(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            .map(|(_, v)| v.as_str());
+        let decoded = crate::charset::decode(content_type, body);
+        let encoding = encoding_rs::Encoding::for_label(decoded.encoding.as_bytes())
+            .unwrap_or(encoding_rs::UTF_8);
+        (decoded.text, encoding)
     }
 
     pub fn with_stealth(mut self, stealth: StealthConfig) -> Self {
@@ -388,7 +416,7 @@ impl Engine {
         else {
             return Ok(String::new());
         };
-        let (text, encoding) = crate::headless::decode_document(&headers, &body);
+        let (text, encoding) = self.decode_body(&headers, &body);
         let html = crate::headless::inject_stealth(text, &stealth);
         // The document commits where the redirects ended; relative links and cookies resolve there.
         let committed = final_url.as_deref().unwrap_or(url);
@@ -455,7 +483,7 @@ impl Engine {
         match self.capture_if_download(page_id, url, status, headers, body, download_attr) {
             None => Ok(self.take_download(page_id)),
             Some((body, headers)) => {
-                let (html, encoding) = crate::headless::decode_document(&headers, &body);
+                let (html, encoding) = self.decode_body(&headers, &body);
                 self.install_document(page_id, url, html, encoding, status, headers).await?;
                 Ok(None)
             }

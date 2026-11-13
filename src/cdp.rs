@@ -50,7 +50,7 @@ mod frames;
 mod held;
 mod http;
 mod input;
-pub(crate) use input::{click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault, Submission};
+pub(crate) use input::{click_default, find_postback, form_of, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault, Submission};
 mod inspect;
 mod lifecycle;
 #[cfg(feature = "secrets")]

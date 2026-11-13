@@ -464,7 +464,8 @@ fn is_aspnet_form(attrs: &[u8]) -> bool {
     if action.ends_with(".aspx") || action.contains(".aspx?") {
         return true;
     }
-    false
+    // A page with validators submits through ASP.NET's generated handler, whatever the form is called.
+    attr_val(attrs, b"onsubmit").contains("WebForm_OnSubmit")
 }
 
 pub(super) fn handle_open(

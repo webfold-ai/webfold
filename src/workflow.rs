@@ -12,6 +12,11 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod forms;
+mod paging;
+#[cfg(test)]
+mod portal_tests;
+
 /// Cookies and downloads of one workflow run. The engine fetches a page with the `Cookie` header it is given and does not keep what
 /// a response sets, so the run keeps the jar itself: every document or download response's `Set-Cookie` is absorbed and the jar is
 /// sent with the next request. Without it a session cookie (ASP.NET_SessionId, a login) never reaches the second request.
@@ -22,6 +27,9 @@ struct RunState {
     download_dir: Option<PathBuf>,
     /// A `__doPostBack(target, argument)` waiting to be sent with the form's own fields (see `request_postback`).
     postback: Option<(String, String)>,
+    /// What the expired-session page looks like (`session.expired` of the spec), and whether a navigation has landed on it.
+    expiry: Option<paging::Expiry>,
+    expired_seen: bool,
 }
 
 impl RunState {
@@ -106,8 +114,17 @@ impl RunState {
                 .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
                 .map(|(_, v)| v.clone());
             captures.push(json!({"download": {"name": d.suggested_name, "url": d.url, "status": d.status, "bytes": d.body.len(), "content_type": ctype, "path": path}}));
-        } else if let Some(h) = engine.page_headers(page_id) {
-            self.absorb(&h);
+        } else {
+            if let Some(h) = engine.page_headers(page_id) {
+                self.absorb(&h);
+            }
+            if let Some(rule) = &self.expiry {
+                let url = engine.page_url(page_id).unwrap_or("");
+                let text = engine.page_text(page_id).unwrap_or_default();
+                if rule.matches(url, &text) {
+                    self.expired_seen = true;
+                }
+            }
         }
     }
 
@@ -189,8 +206,30 @@ impl RunState {
     }
 }
 
+/// Everything one workflow run holds: the engine and its page, the cookie jar and downloads, the captures so far, and the session
+/// and pager rules of the spec (see `paging`).
+struct Run {
+    engine: Engine,
+    page_id: u64,
+    st: RunState,
+    captures: Vec<JsonValue>,
+    params: JsonValue,
+    session: Option<paging::Session>,
+    pager: Option<paging::Pager>,
+    /// The page of a pager the run last moved to: where a recovered session is brought back to.
+    current_page: Option<u64>,
+    /// The page the run's own pager clicks last landed on, for a pager without an `at` text (None: page 1).
+    landed: Option<u64>,
+    recoveries: usize,
+    /// Greater than zero inside a group (a `paginate` page, a `for_each` pass, the recovery steps), which retries as a whole.
+    group_depth: usize,
+}
+
 /// Run a workflow document. `start_url`/`url` are preferred; Maxun-style callers may supply
 /// `params.targetUrl` and a `goto` action instead.
+///
+/// A run that fails after it has captured something returns what it captured: `Ok` with `"status": "error"` and an `"error"`
+/// message. A run that fails before its first capture is an `Err`, as before.
 pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
     let params = spec.get("params").cloned().unwrap_or_else(|| json!({}));
     let initial = spec
@@ -203,17 +242,33 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
 
     let mut engine = Engine::new();
     engine.set_capture_downloads(true);
+    engine.set_repair_charset(true);
     let page_id = engine.new_page(&initial);
-    let mut run_state = RunState {
+    let (session, expiry) = paging::Session::from_spec(spec)?;
+    let mut st = RunState {
         download_dir: spec
             .get("download_dir")
             .and_then(JsonValue::as_str)
             .map(PathBuf::from),
+        expiry,
         ..RunState::default()
     };
     let mut captures = Vec::new();
     engine.goto(page_id, &initial)?;
-    run_state.after_navigation(&mut engine, page_id, &mut captures);
+    st.after_navigation(&mut engine, page_id, &mut captures);
+    let mut run = Run {
+        engine,
+        page_id,
+        st,
+        captures,
+        params,
+        session,
+        pager: paging::Pager::from_spec(spec)?,
+        current_page: None,
+        landed: None,
+        recoveries: 0,
+        group_depth: 0,
+    };
 
     let actions = spec
         .get("steps")
@@ -221,11 +276,61 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "workflow requires steps or workflow array".to_string())?;
 
+    let mut failure = None;
     for (entry_index, entry) in actions.iter().enumerate() {
-        if !where_matches(&engine, page_id, entry.get("where"))? {
-            return Err(format!(
-                "workflow condition did not match at entry {entry_index}"
-            ));
+        if let Err(e) = run.exec_guarded(entry, &entry_index.to_string()) {
+            failure = Some(e);
+            break;
+        }
+    }
+    if let Some(e) = &failure {
+        if run.captures.is_empty() {
+            return Err(e.clone());
+        }
+    }
+
+    // `final` is the last explicitly requested capture. It never triggers an unrequested
+    // post-action extraction, which would make a workflow appear to have scraped data it did
+    // not ask to read.
+    let final_result = run.captures.last().cloned().unwrap_or(JsonValue::Null);
+    let mut out = json!({
+        "url": run.engine.page_url(run.page_id).unwrap_or(&initial),
+        "captures": run.captures,
+        "final": final_result,
+        "status": if failure.is_some() { "error" } else { "ok" },
+        "recoveries": run.recoveries
+    });
+    if let Some(e) = failure {
+        out["error"] = json!(e);
+    }
+    Ok(out)
+}
+
+impl Run {
+    /// One entry (an action, or a Maxun-style `where`/`what` pair) with the session guard: when the page it landed on is the
+    /// expired-session page, its captures are dropped, the session is re-established and the entry runs once more.
+    fn exec_guarded(&mut self, entry: &JsonValue, label: &str) -> Result<(), String> {
+        if self.session.is_none() || self.group_depth > 0 {
+            return self.exec_entry(entry, label);
+        }
+        let mark = self.captures.len();
+        self.st.expired_seen = false;
+        let first = self.exec_entry(entry, label);
+        if !self.st.expired_seen {
+            return first;
+        }
+        self.captures.truncate(mark);
+        self.reestablish()?;
+        let second = self.exec_entry(entry, label);
+        if self.st.expired_seen {
+            return Err("the session expired again straight after it was re-established".to_string());
+        }
+        second
+    }
+
+    fn exec_entry(&mut self, entry: &JsonValue, label: &str) -> Result<(), String> {
+        if !where_matches(&self.engine, self.page_id, entry.get("where"))? {
+            return Err(format!("workflow condition did not match at entry {label}"));
         }
         let action_values: Vec<JsonValue> =
             if let Some(what) = entry.get("what").and_then(JsonValue::as_array) {
@@ -234,176 +339,202 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                 vec![entry.clone()]
             };
         for action_value in action_values {
-            let action = action_value
-                .get("action")
-                .and_then(JsonValue::as_str)
-                .ok_or_else(|| "workflow action missing action".to_string())?;
-            match action {
-                "goto" | "navigate" => {
-                    let target = action_value
-                        .get("url")
-                        .and_then(JsonValue::as_str)
-                        .map(str::to_string)
-                        .or_else(|| {
-                            action_value
-                                .get("target")
-                                .and_then(JsonValue::as_str)
-                                .map(str::to_string)
-                        })
-                        .or_else(|| {
-                            action_value
-                                .get("args")
-                                .and_then(JsonValue::as_array)
-                                .and_then(|a| a.first())
-                                .and_then(|v| resolve_arg(v, &params))
-                        })
-                        .ok_or_else(|| "goto action requires url or args[0]".to_string())?;
-                    // Navigation is observable even when the URL string is unchanged: it
-                    // replaces the document and clears page-local dynamic mutations.
-                    run_state.apply(&mut engine, page_id);
-                    engine.goto(page_id, &target)?;
-                    run_state.after_navigation(&mut engine, page_id, &mut captures);
-                    run_state.settle(&mut engine, page_id, &mut captures)?;
-                }
-                "click" => {
-                    let selector = action_value
-                        .get("selector")
-                        .and_then(JsonValue::as_str)
-                        .map(str::to_string)
-                        .or_else(|| {
-                            action_value
-                                .get("args")
-                                .and_then(JsonValue::as_array)
-                                .and_then(|a| a.first())
-                                .and_then(JsonValue::as_str)
-                                .map(str::to_string)
-                        })
-                        .ok_or_else(|| "click action requires selector".to_string())?;
-                    if !selector_matches(&engine, page_id, &selector) {
-                        return Err(format!("click selector not found: {selector}"));
-                    }
-                    let js = format!("document.querySelector({}).click()", quote_js(&selector));
-                    engine.evaluate(page_id, &js)?;
-                    if !engine.has_navigation_request(page_id) {
-                        // no script asked for a navigation: the element's own default action (a link, a submit button)
-                        let base = engine.page_url(page_id).unwrap_or("").to_string();
-                        let act = engine.page_document(page_id).and_then(|doc| {
-                            crate::css::select_first(doc, &selector)
-                                .map(|idx| crate::cdp::click_default(doc, idx, &base))
-                        });
-                        match act {
-                            Some(crate::cdp::ClickDefault::RunScript(code)) => {
-                                let from = engine
-                                    .page_document(page_id)
-                                    .and_then(|doc| crate::css::select_first(doc, &selector));
-                                if !run_state.request_postback(&mut engine, page_id, &code, from) {
-                                    engine.evaluate(page_id, &code)?;
-                                }
-                            }
-                            Some(crate::cdp::ClickDefault::Navigate(url)) => {
-                                engine.request_navigation(page_id, &url, false)
-                            }
-                            Some(crate::cdp::ClickDefault::Submit(form, submitter)) => {
-                                engine.request_form_submit(page_id, form, Some(submitter))
-                            }
-                            _ => {}
-                        }
-                    }
-                    run_state.settle(&mut engine, page_id, &mut captures)?;
-                }
-                "wait" | "wait_for_selector" => {
-                    let selector = action_value
-                        .get("selector")
-                        .and_then(JsonValue::as_str)
-                        .or_else(|| {
-                            action_value
-                                .get("args")
-                                .and_then(JsonValue::as_array)
-                                .and_then(|a| a.first())
-                                .and_then(JsonValue::as_str)
-                        });
-                    if let Some(selector) = selector {
-                        wait_for_selector(&engine, page_id, selector, timeout_ms(&action_value)?)?;
-                    } else if action == "wait" {
-                        thread::sleep(Duration::from_millis(wait_duration_ms(&action_value)?));
-                    } else {
-                        return Err(
-                            "wait_for_selector action requires selector or args[0]".to_string()
-                        );
-                    }
-                }
-                "evaluate" | "eval" => {
-                    let js = action_value
-                        .get("script")
-                        .or_else(|| action_value.get("js"))
-                        .and_then(JsonValue::as_str)
-                        .or_else(|| {
-                            action_value
-                                .get("args")
-                                .and_then(JsonValue::as_array)
-                                .and_then(|a| a.first())
-                                .and_then(JsonValue::as_str)
-                        })
-                        .ok_or_else(|| "evaluate action requires script".to_string())?;
-                    if !run_state.request_postback(&mut engine, page_id, js, None) {
-                        engine.evaluate(page_id, js)?;
-                    }
-                    run_state.settle(&mut engine, page_id, &mut captures)?;
-                }
-                "extract" | "scrapeSchema" | "scrape_schema" => {
-                    let schema = action_value
-                        .get("fields")
-                        .or_else(|| action_value.get("schema"))
-                        .or_else(|| {
-                            action_value
-                                .get("args")
-                                .and_then(JsonValue::as_array)
-                                .and_then(|a| a.first())
-                        })
-                        .cloned()
-                        .unwrap_or_else(|| json!({}));
-                    let name = action_value
-                        .get("name")
-                        .and_then(JsonValue::as_str)
-                        .unwrap_or("extract");
-                    let result = extract_schema(&mut engine, page_id, &schema)?;
-                    let capture = json!({name: result});
-                    captures.push(capture);
-                }
-                "content" | "markdown" => {
-                    // `markdown` (the default) renders the live DOM as the other commands do: blocks stay apart. `"format": "text"`
-                    // is the raw concatenated text of the DOM, in which adjacent elements run together ("TitleBody").
-                    let text_format =
-                        action_value.get("format").and_then(JsonValue::as_str) == Some("text");
-                    let content = if text_format {
-                        engine.page_text(page_id)
-                    } else {
-                        engine.page_document(page_id).map(|doc| {
-                            let blocks = crate::to_blocks(
-                                &doc.serialize_html(),
-                                engine.page_url(page_id).unwrap_or(""),
-                            );
-                            crate::render(&blocks, None, 1).0
-                        })
-                    }
-                    .ok_or_else(|| "content requested before a document was loaded".to_string())?;
-                    captures.push(json!({"markdown": content}));
-                }
-                other => return Err(format!("unsupported workflow action: {other}")),
-            }
+            self.exec_action(&action_value)?;
         }
+        Ok(())
     }
 
-    // `final` is the last explicitly requested capture. It never triggers an unrequested
-    // post-action extraction, which would make a workflow appear to have scraped data it did
-    // not ask to read.
-    let final_result = captures.last().cloned().unwrap_or(JsonValue::Null);
-    Ok(json!({
-        "url": engine.page_url(page_id).unwrap_or(&initial),
-        "captures": captures,
-        "final": final_result,
-        "status": "ok"
-    }))
+    fn settle(&mut self) -> Result<(), String> {
+        self.st
+            .settle(&mut self.engine, self.page_id, &mut self.captures)
+    }
+
+    fn exec_action(&mut self, action_value: &JsonValue) -> Result<(), String> {
+        let action = action_value
+            .get("action")
+            .and_then(JsonValue::as_str)
+            .ok_or_else(|| "workflow action missing action".to_string())?;
+        match action {
+            "goto" | "navigate" => {
+                let target = action_value
+                    .get("url")
+                    .and_then(JsonValue::as_str)
+                    .map(str::to_string)
+                    .or_else(|| {
+                        action_value
+                            .get("target")
+                            .and_then(JsonValue::as_str)
+                            .map(str::to_string)
+                    })
+                    .or_else(|| {
+                        action_value
+                            .get("args")
+                            .and_then(JsonValue::as_array)
+                            .and_then(|a| a.first())
+                            .and_then(|v| resolve_arg(v, &self.params))
+                    })
+                    .ok_or_else(|| "goto action requires url or args[0]".to_string())?;
+                // Navigation is observable even when the URL string is unchanged: it
+                // replaces the document and clears page-local dynamic mutations.
+                self.st.apply(&mut self.engine, self.page_id);
+                self.engine.goto(self.page_id, &target)?;
+                self.st
+                    .after_navigation(&mut self.engine, self.page_id, &mut self.captures);
+                self.settle()?;
+            }
+            "click" => {
+                let (selector, nth) = forms::target(action_value)?;
+                self.click(&selector, nth)?;
+            }
+            "wait" | "wait_for_selector" => {
+                let selector = action_value
+                    .get("selector")
+                    .and_then(JsonValue::as_str)
+                    .or_else(|| {
+                        action_value
+                            .get("args")
+                            .and_then(JsonValue::as_array)
+                            .and_then(|a| a.first())
+                            .and_then(JsonValue::as_str)
+                    });
+                if let Some(selector) = selector {
+                    wait_for_selector(
+                        &self.engine,
+                        self.page_id,
+                        selector,
+                        timeout_ms(action_value)?,
+                    )?;
+                } else if action == "wait" {
+                    thread::sleep(Duration::from_millis(wait_duration_ms(action_value)?));
+                } else {
+                    return Err("wait_for_selector action requires selector or args[0]".to_string());
+                }
+            }
+            "evaluate" | "eval" => {
+                let js = action_value
+                    .get("script")
+                    .or_else(|| action_value.get("js"))
+                    .and_then(JsonValue::as_str)
+                    .or_else(|| {
+                        action_value
+                            .get("args")
+                            .and_then(JsonValue::as_array)
+                            .and_then(|a| a.first())
+                            .and_then(JsonValue::as_str)
+                    })
+                    .ok_or_else(|| "evaluate action requires script".to_string())?;
+                if !self
+                    .st
+                    .request_postback(&mut self.engine, self.page_id, js, None)
+                {
+                    self.engine.evaluate(self.page_id, js)?;
+                }
+                self.settle()?;
+            }
+            "extract" | "scrapeSchema" | "scrape_schema" => {
+                let schema = action_value
+                    .get("fields")
+                    .or_else(|| action_value.get("schema"))
+                    .or_else(|| {
+                        action_value
+                            .get("args")
+                            .and_then(JsonValue::as_array)
+                            .and_then(|a| a.first())
+                    })
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                let name = action_value
+                    .get("name")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("extract");
+                let result = extract_schema(&mut self.engine, self.page_id, &schema)?;
+                self.captures.push(json!({name: result}));
+            }
+            "content" | "markdown" => {
+                // `markdown` (the default) renders the live DOM as the other commands do: blocks stay apart. `"format": "text"`
+                // is the raw concatenated text of the DOM, in which adjacent elements run together ("TitleBody").
+                let text_format =
+                    action_value.get("format").and_then(JsonValue::as_str) == Some("text");
+                let content = if text_format {
+                    self.engine.page_text(self.page_id)
+                } else {
+                    self.engine.page_document(self.page_id).map(|doc| {
+                        let blocks = crate::to_blocks(
+                            &doc.serialize_html(),
+                            self.engine.page_url(self.page_id).unwrap_or(""),
+                        );
+                        crate::render(&blocks, None, 1).0
+                    })
+                }
+                .ok_or_else(|| "content requested before a document was loaded".to_string())?;
+                self.captures.push(json!({"markdown": content}));
+            }
+            "fill" | "type" | "select" | "check" | "uncheck" | "submit" => {
+                self.form_action(action, action_value)?
+            }
+            "paginate" => self.paginate(action_value)?,
+            "goto_page" => {
+                let n = action_value
+                    .get("n")
+                    .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+                    .ok_or_else(|| "goto_page action requires n".to_string())?;
+                self.goto_page(n)?;
+                self.current_page = Some(n);
+            }
+            "for_each" => self.for_each(action_value)?,
+            other => return Err(format!("unsupported workflow action: {other}")),
+        }
+        Ok(())
+    }
+
+    /// Click the `nth` (0-based) element matching `selector`: the page's click listeners run, and when none asked for a navigation
+    /// the element's own default action does (a link, a submit button, a `javascript:` href, a `__doPostBack`).
+    fn click(&mut self, selector: &str, nth: usize) -> Result<(), String> {
+        let first = forms::nth_element(&self.engine, self.page_id, selector, nth);
+        if first.is_none() {
+            return Err(if nth == 0 {
+                format!("click selector not found: {selector}")
+            } else {
+                format!("click selector not found: {selector} (match {nth})")
+            });
+        }
+        if nth == 0 {
+            let js = format!("document.querySelector({}).click()", quote_js(selector));
+            self.engine.evaluate(self.page_id, &js)?;
+        }
+        let idx = forms::nth_element(&self.engine, self.page_id, selector, nth);
+        self.click_default(idx)
+    }
+
+    /// What clicking element `idx` does when no script has already asked for a navigation.
+    fn click_default(&mut self, idx: Option<usize>) -> Result<(), String> {
+        if !self.engine.has_navigation_request(self.page_id) {
+            let base = self.engine.page_url(self.page_id).unwrap_or("").to_string();
+            let act = idx.and_then(|i| {
+                self.engine
+                    .page_document(self.page_id)
+                    .map(|doc| crate::cdp::click_default(doc, i, &base))
+            });
+            match act {
+                Some(crate::cdp::ClickDefault::RunScript(code)) => {
+                    if !self
+                        .st
+                        .request_postback(&mut self.engine, self.page_id, &code, idx)
+                    {
+                        self.engine.evaluate(self.page_id, &code)?;
+                    }
+                }
+                Some(crate::cdp::ClickDefault::Navigate(url)) => {
+                    self.engine.request_navigation(self.page_id, &url, false)
+                }
+                Some(crate::cdp::ClickDefault::Submit(form, submitter)) => self
+                    .engine
+                    .request_form_submit(self.page_id, form, Some(submitter)),
+                _ => {}
+            }
+        }
+        self.settle()
+    }
 }
 
 fn where_matches(

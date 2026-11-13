@@ -1544,6 +1544,14 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 if !stack.is_empty() {
                     stack.pop();
                 }
+            } else if !self_close
+                && !crate::dom::is_void_tag(tag_lower.as_bytes())
+                && stack.len() >= MAX_DOM_DEPTH
+            {
+                // Past the nesting cap the element is not built at all: its text stays with the element at the cap and its end tag
+                // still pops. Building it (as a child of the one at the cap) kept 2,000,000 nested <div> as 2,000,000 elements, 1.3 GB.
+                let top = *stack.last().unwrap_or(&0);
+                stack.push(top);
             } else {
                 // Open tag — create element
                 let el_idx = doc.create_element(&tag_lower);
@@ -1562,15 +1570,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 }
 
                 if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
-                    // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): an element opened at the cap is a child of the
-                    // element at the cap, not of the one just opened, and its end tag still pops, so a hostile document of
+                    // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): a hostile document of
                     // 100,000 nested <div> or a million unclosed <b> cannot recurse the tree's consumers off the stack.
-                    if stack.len() >= MAX_DOM_DEPTH {
-                        let top = *stack.last().unwrap_or(&el_idx);
-                        stack.push(top);
-                    } else {
-                        stack.push(el_idx);
-                    }
+                    stack.push(el_idx);
                 }
                 // A newline right after the start tag of `pre`, `textarea` or `listing` is not
                 // content (HTML tree construction, "in body" and "in textarea" insertion modes).

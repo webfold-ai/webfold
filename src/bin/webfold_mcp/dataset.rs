@@ -531,7 +531,12 @@ mod tests {
         let seeds: Vec<String> = seeds.iter().map(ToString::to_string).collect();
         let guard = |u: &str| {
             if u.contains("127.0.0.1") {
-                webfold::fetch::hop_guard::check_url(u).map(|_| ())
+                // the default policy stated for this guard, not the process-wide one other tests set for their mock servers
+                webfold::fetch::hop_guard::check_url_permitted(
+                    u,
+                    webfold::fetch::hop_guard::DestinationPolicy::default(),
+                )
+                .map(|_| ())
             } else {
                 Ok(())
             }

@@ -976,6 +976,14 @@ fn main() {
                 "{}",
                 serde_json::to_string(&out).expect("serialize workflow")
             );
+            if out.get("status").and_then(|s| s.as_str()) == Some("error") {
+                // the captures made before the failure are on stdout; the failure is the exit status
+                eprintln!(
+                    "workflow error: {}",
+                    out.get("error").and_then(|e| e.as_str()).unwrap_or("failed")
+                );
+                std::process::exit(1)
+            }
         }
         "headless" | "browser" => {
             // webfold headless mode — Lightpanda/Obscura-style browser UX
@@ -2523,8 +2531,3 @@ fn refuse_if_depth_exceeded(src: &str, html: &str, blocks_empty: bool) {
     }
 }
 
-fn host_of(url: &str) -> String {
-    let s = url.find("://").map(|p| p + 3).unwrap_or(0);
-    let e = url[s..].find('/').map(|p| s + p).unwrap_or(url.len());
-    url[s..e].to_string()
-}

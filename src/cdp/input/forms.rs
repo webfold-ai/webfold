@@ -477,6 +477,38 @@ pub(crate) fn parse_postback(code: &str) -> Option<(String, String)> {
     (args.len() == 2).then(|| (args.remove(0), args.remove(0)))
 }
 
+/// The `__doPostBack('<target>', '<argument>')` call inside `code`, if there is one: an `onchange` such as
+/// `javascript:setTimeout('__doPostBack(\\'ctl00$ddl\\',\\'\\')', 0)` carries it with escaped quotes, which are undone first.
+pub(crate) fn find_postback(code: &str) -> Option<(String, String)> {
+    let plain = code.replace("\\'", "'").replace("\\\"", "\"");
+    let start = plain.find("__doPostBack")?;
+    let rest = &plain[start..];
+    let open = rest.find('(')?;
+    let mut quote = None;
+    let mut end = None;
+    for (i, c) in rest.char_indices().skip(open + 1) {
+        match (quote, c) {
+            (None, '\'' | '"') => quote = Some(c),
+            (Some(q), c) if c == q => quote = None,
+            (None, ')') => {
+                end = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    parse_postback(&rest[..=end?])
+}
+
+/// `idx` when it is a `<form>`, else the form that owns it.
+pub(crate) fn form_of(doc: &Document, idx: usize) -> Option<usize> {
+    if tag_of(doc, idx) == "form" {
+        Some(idx)
+    } else {
+        owner_form(doc, idx)
+    }
+}
+
 /// The form a `__doPostBack` submits: the one that carries the `__EVENTTARGET` hidden field (Web Forms renders exactly one, the page's
 /// server form), else the form around `from`.
 pub(crate) fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize> {
