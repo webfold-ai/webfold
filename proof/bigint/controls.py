@@ -78,6 +78,81 @@ MUTANTS = [
 ]
 
 
+# Lean-level mutants of the parse / format kernels. The pinned Charon needs the `nightly-2026-08-18`
+# toolchain, which is not available on every machine; there the mutant cannot be re-extracted. The
+# same bug is then applied twice: to the Rust copy (the Rust tests really run it) and, by hand, to the
+# generated `BigIntGen.lean` (text edit of exactly the corresponding definition; the Lean build then
+# really runs). Used only with `--lean-level`; the results file says so.
+# name, rust old, rust new, lean old, lean new, expected lean occurrences, description
+LEAN_LEVEL_MUTANTS = [
+    ("parse_group_scale_dropped",
+     "val = val * radix + d;\n                scale *= radix;", "val = val * radix + d;\n                scale *= 1;",
+     "let scale1 ← scale * radix", "let scale1 ← scale * 1#u32", 1,
+     "group_value does not multiply the group scale by the radix"),
+    ("parse_group_scale_init",
+     "let mut scale = 1u32;", "let mut scale = 2u32;",
+     "radix 0#u32 1#u32 0#usize", "radix 0#u32 2#u32 0#usize", 1,
+     "group_value starts the scale at 2"),
+    ("digit_char_offset",
+     "b'a' + (d - 10) as u8", "b'a' + (d - 9) as u8",
+     "else let i ← d - 10#u32", "else let i ← d - 9#u32", 1,
+     "digit_char writes digit 10 as 'b'"),
+    ("digit_value_boundary",
+     "    if d < radix {\n        Some(d)", "    if d <= radix {\n        Some(d)",
+     "if d < radix", "if d <= radix", 7,
+     "digit_value accepts the digit equal to the radix"),
+    ("format_strip_wrong_digit",
+     "while n > 0 && le[n - 1] == b'0' {", "while n > 0 && le[n - 1] == b'1' {",
+     "if i1 = 48#u8", "if i1 = 49#u8", 1,
+     "format_digits strips most significant '1' digits instead of '0'"),
+    ("push_digits_no_divide",
+     "out.push(digit_char(x % radix));\n        x /= radix;", "out.push(digit_char(x % radix));\n        x /= 1;",
+     "let x1 ← x / radix", "let x1 ← x / 1#u32", 1,
+     "push_group_digits emits the same digit k times"),
+]
+
+
+def run_lean_level(name, rold, rnew, lold, lnew, cnt, desc):
+    with tempfile.TemporaryDirectory(prefix=f"bigint-leanmut-{name}-") as t:
+        tmp = pathlib.Path(t)
+        make_workspace(tmp, rold, rnew)
+        gen = tmp / "proof/bigint/BigIntGen.lean"
+        text = gen.read_text()
+        if text.count(lold) != cnt:
+            raise SystemExit(f"controls: Lean anchor occurs {text.count(lold)} times, expected {cnt}: {lold!r}")
+        gen.write_text(text.replace(lold, lnew))
+        rok, rmsg = rust_tests(tmp)
+        pb = tmp / "proof/bigint"
+        r = sh(["lake", "build"], pb)
+        out = r.stdout + r.stderr
+        if r.returncode == 0:
+            lok, lmsg = True, "lake build passed"
+        else:
+            errs = re.findall(r"error: (\S+\.lean):(\d+):\d+: (.{0,90})", out)
+            lok, lmsg = False, (f"FAILED at {errs[0][0]}:{errs[0][1]} {errs[0][2]}" if errs else "failed (no error line)")
+    return name, True, desc, rok, rmsg, lok, lmsg
+
+
+def main_lean_level(want):
+    results = []
+    bad = False
+    for m in LEAN_LEVEL_MUTANTS:
+        if want and m[0] not in want:
+            continue
+        r = run_lean_level(*m)
+        results.append(r)
+        if r[5] or not r[6].startswith("FAILED at"):
+            bad = True
+    lines = ["| mutant (Lean-level: hand-applied to BigIntGen.lean, not re-extracted) | Rust tests | Lean proofs | verdict |", "|---|---|---|---|"]
+    for name, covered, desc, rok, rmsg, lok, lmsg in results:
+        verdict = "CAUGHT BY PROOF" if (not lok and lmsg.startswith("FAILED at")) else "NOT CAUGHT BY PROOF"
+        lines.append(f"| {name}: {desc} | {'FAIL' if not rok else 'pass'} ({rmsg}) | {'FAIL' if not lok else 'pass'} ({lmsg}) | {verdict} |")
+    text = "\n".join(lines)
+    (HERE / "CONTROLS-RESULT.lean-level.md").write_text(text + "\n")
+    print(text)
+    sys.exit(1 if bad else 0)
+
+
 def sh(cmd, cwd, env=None, timeout=3000):
     e = dict(os.environ)
     e["PATH"] = f"{LEAN_HOME}/bin:" + e["PATH"]
@@ -162,6 +237,8 @@ def audit_negative():
 
 
 def main():
+    if "--lean-level" in sys.argv:
+        main_lean_level(set(a for a in sys.argv[1:] if a != "--lean-level"))
     want = set(sys.argv[1:])
     results = []
     bad = False

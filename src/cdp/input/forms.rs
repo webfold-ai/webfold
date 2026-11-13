@@ -403,6 +403,152 @@ pub(in crate::cdp) async fn send_form(
     }
 }
 
+/// A form submission as an HTTP request, planned from the document alone (no CDP session): what `webfold workflow` sends when a
+/// click or a script submits a form (a submit button, `form.submit()`, ASP.NET's `__doPostBack`).
+pub(crate) struct Submission {
+    /// `get` or `post`.
+    pub method: String,
+    /// The absolute target; for GET the query string is already part of it.
+    pub url: String,
+    /// The `application/x-www-form-urlencoded` body of a POST (empty for GET).
+    pub body: String,
+}
+
+/// Plan the submission of `form` (element index) with `submitter` (a named submit control, if any), resolved against `base`.
+/// `multipart/form-data` is not supported here and is refused with a reason.
+pub(crate) fn plan_submission(doc: &Document, form: usize, submitter: Option<usize>, base: &str) -> Result<Submission, String> {
+    let action = submitter
+        .and_then(|s| attr_of(doc, s, "formaction"))
+        .or_else(|| attr_of(doc, form, "action"))
+        .unwrap_or_default();
+    let method = submitter
+        .and_then(|s| attr_of(doc, s, "formmethod"))
+        .or_else(|| attr_of(doc, form, "method"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if attr_of(doc, form, "enctype").is_some_and(|e| e.eq_ignore_ascii_case("multipart/form-data")) && method == "post" {
+        return Err("multipart/form-data form submission is not supported by workflow".to_string());
+    }
+    let target = resolve_url(base, &action);
+    let body = encode_pairs(&form_pairs(doc, form, submitter), form_encoding(doc));
+    if method == "post" {
+        Ok(Submission { method: "post".into(), url: target.split('#').next().unwrap_or("").to_string(), body })
+    } else {
+        let no_frag = target.split('#').next().unwrap_or("");
+        let no_query = no_frag.split('?').next().unwrap_or("");
+        let url = if body.is_empty() { no_query.to_string() } else { format!("{no_query}?{body}") };
+        Ok(Submission { method: "get".into(), url, body: String::new() })
+    }
+}
+
+/// `code` when it is exactly one call of ASP.NET Web Forms' `__doPostBack('<target>', '<argument>')` (what a `javascript:` pager,
+/// sort, row-command or link-button href contains): the two string arguments, unescaped.
+pub(crate) fn parse_postback(code: &str) -> Option<(String, String)> {
+    let c = code.trim().trim_start_matches("javascript:").trim().trim_end_matches(';').trim();
+    let inner = c.strip_prefix("__doPostBack")?.trim_start().strip_prefix('(')?.strip_suffix(')')?;
+    let mut args = Vec::new();
+    let mut chars = inner.chars().peekable();
+    loop {
+        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+            chars.next();
+        }
+        let quote = chars.next().filter(|q| *q == '\'' || *q == '"')?;
+        let mut s = String::new();
+        loop {
+            match chars.next()? {
+                '\\' => match chars.next()? {
+                    'n' => s.push('\n'),
+                    't' => s.push('\t'),
+                    other => s.push(other),
+                },
+                q if q == quote => break,
+                other => s.push(other),
+            }
+        }
+        args.push(s);
+        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+            chars.next();
+        }
+        match chars.next() {
+            Some(',') => continue,
+            None => break,
+            _ => return None,
+        }
+    }
+    (args.len() == 2).then(|| (args.remove(0), args.remove(0)))
+}
+
+/// The form a `__doPostBack` submits: the one that carries the `__EVENTTARGET` hidden field (Web Forms renders exactly one, the page's
+/// server form), else the form around `from`.
+pub(crate) fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize> {
+    let by_field = descendants_with_tag(doc, doc.document_element?, &["input"])
+        .into_iter()
+        .find(|&i| attr_of(doc, i, "name").is_some_and(|n| n == "__EVENTTARGET"))
+        .and_then(|i| owner_form(doc, i));
+    by_field.or_else(|| from.and_then(|f| owner_form(doc, f)))
+}
+
+/// `plan_submission` of `form` after WebForms.js's `__doPostBack(target, argument)` has set the two hidden fields: the form's own
+/// controls (viewstate, event validation, the user's values) plus `__EVENTTARGET` and `__EVENTARGUMENT`.
+pub(crate) fn plan_postback(doc: &Document, form: usize, base: &str, target: &str, argument: &str) -> Result<Submission, String> {
+    let mut pairs = form_pairs(doc, form, None);
+    for (name, value) in [("__EVENTTARGET", target), ("__EVENTARGUMENT", argument)] {
+        match pairs.iter_mut().find(|(k, _)| k == name) {
+            Some(p) => p.1 = value.to_string(),
+            None => pairs.push((name.to_string(), value.to_string())),
+        }
+    }
+    let action = attr_of(doc, form, "action").unwrap_or_default();
+    let method = attr_of(doc, form, "method").unwrap_or_default().to_ascii_lowercase();
+    let url = resolve_url(base, &action);
+    let body = encode_pairs(&pairs, form_encoding(doc));
+    let url = url.split('#').next().unwrap_or("").to_string();
+    if method == "post" {
+        Ok(Submission { method: "post".into(), url, body })
+    } else {
+        let no_query = url.split('?').next().unwrap_or("").to_string();
+        Ok(Submission { method: "get".into(), url: format!("{no_query}?{body}"), body: String::new() })
+    }
+}
+
+/// What activating (clicking) element `idx` does when no script has already asked for a navigation: follow a link, run a
+/// `javascript:` link's code, or submit the form of a submit control.
+pub(crate) enum ClickDefault {
+    Navigate(String),
+    RunScript(String),
+    Submit(usize, usize),
+    Nothing,
+}
+
+pub(crate) fn click_default(doc: &Document, idx: usize, base: &str) -> ClickDefault {
+    let mut node = Some(idx);
+    // a click lands on the control or on something inside a link/button: look at the element and its ancestors
+    while let Some(i) = node {
+        match tag_of(doc, i).as_str() {
+            "a" => {
+                let href = attr_of(doc, i, "href").unwrap_or_default();
+                let t = href.trim();
+                if let Some(code) = t.strip_prefix("javascript:") {
+                    return ClickDefault::RunScript(code.to_string());
+                }
+                if t.is_empty() || t.starts_with('#') {
+                    return ClickDefault::Nothing;
+                }
+                return ClickDefault::Navigate(resolve_url(base, t));
+            }
+            _ if is_submit_control(doc, i) => {
+                return match owner_form(doc, i) {
+                    Some(f) => ClickDefault::Submit(f, i),
+                    None => ClickDefault::Nothing,
+                };
+            }
+            _ => {}
+        }
+        node = doc.elements.get(i).and_then(|e| e.node.parent);
+    }
+    ClickDefault::Nothing
+}
+
 /// Is `idx` a submit control (button default type is submit)?
 pub(in crate::cdp) fn is_submit_control(doc: &Document, idx: usize) -> bool {
     match tag_of(doc, idx).as_str() {

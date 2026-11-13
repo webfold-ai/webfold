@@ -1424,6 +1424,9 @@ pub(crate) fn meta_refresh(doc: &Document, base: &str) -> Option<(f64, String)> 
     Some((delay, target))
 }
 
+/// The deepest element nesting the DOM builder keeps: under the 256 the extraction pass accepts (browsers cap at 512).
+pub const MAX_DOM_DEPTH: usize = 250;
+
 /// dup in Node/Element/Document into a generic tag-stack walk.
 ///
 /// HashTrinity faces:
@@ -1570,7 +1573,15 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 }
 
                 if !self_close && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes())) {
-                    stack.push(el_idx);
+                    // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): an element opened at the cap is a child of the
+                    // element at the cap, not of the one just opened, and its end tag still pops, so a hostile document of
+                    // 100,000 nested <div> or a million unclosed <b> cannot recurse the tree's consumers off the stack.
+                    if stack.len() >= MAX_DOM_DEPTH {
+                        let top = *stack.last().unwrap_or(&el_idx);
+                        stack.push(top);
+                    } else {
+                        stack.push(el_idx);
+                    }
                 }
                 // A newline right after the start tag of `pre`, `textarea` or `listing` is not
                 // content (HTML tree construction, "in body" and "in textarea" insertion modes).

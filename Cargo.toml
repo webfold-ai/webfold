@@ -194,6 +194,8 @@ path = "src/lib.rs"
 
 [dependencies]
 memchr = "2"
+# src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
+memmap2 = "0.9"
 # UAX #9 bidi reordering and UAX #14 line-break opportunities for the vector text layout
 # (src/layout/bidi.rs, src/layout/inline.rs). Pure Rust, no unsafe, no host data.
 unicode-bidi = "0.3.18"
@@ -204,7 +206,7 @@ unicode-width = "0.2.2"
 transcode = { version = "0.2.0",  git = "https://github.com/Ptyktos/transcode", rev = "8e65c5afeb8adb9663511760b80e19156970207e" }
 ruler = { version = "0.1.0",  git = "https://github.com/Ptyktos/ruler" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
-superdocuments = { version = "0.9.0",  git = "https://github.com/Ptyktos/superdocuments", rev = "2aaec131c9d2fa011b6013e35014eec3e553e53f" }
+superdocuments = { version = "0.9.0",  git = "https://github.com/Ptyktos/superdocuments", rev = "68c216f70c1cb72a23773e4d68d37430d9e1b4b7" }
 # One apeiron for the whole graph: its `map::hashtrinity::Table<K, V>` is the hash map across webfold,
 # superdocuments, wirefold and transport, and two copies would be two incompatible types (E0308).
 # `wirefold` is the serialization crate (codec, syntax surfaces, Error, Validate) built on apeiron.
@@ -212,7 +214,7 @@ apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", re
 
 wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "ba9a71284844cd1a7f14ae3b7105ad972aaa9e07", features = ["codec", "syntax"] }
 # kleis lives in the one sangdb repo now (auth/kleis); Ptyktos/kleis is archived.
-kleis = { version = "0.1.0", git = "https://github.com/Ptyktos/sangdb", rev = "8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16", package = "kleis", optional = true }
+kleis = { version = "0.1.0", git = "https://github.com/Ptyktos/sangdb", rev = "21101bdc49bc1a0c30dfe65099397c55091960b9", package = "kleis", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
@@ -222,7 +224,7 @@ quick-xml = { version = "0.42", optional = true }
 url = "2"
 libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
-calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "2aaec131c9d2fa011b6013e35014eec3e553e53f", optional = true }
+calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "68c216f70c1cb72a23773e4d68d37430d9e1b4b7", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # Stackful coroutines under the page-script interpreter: a generator or an async function suspends at `yield` / `await`
 # with its Rust frames intact (src/cdp/pw/coro.rs). Asymmetric context switch on one thread, no allocation per switch.
@@ -329,8 +331,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # a transitive dep via `native`; pinning the same `0.24` here keeps the build offline.
 tokio-tungstenite = { version = "0.24" }
 futures-util = { version = "0.3" }
-# examples/seedbench.rs maps the search seed file read-only.
-memmap2 = "0.9"
 
 # Unlike apeiron, a transitive dep (framefold, pulled in via superdocuments) still declares
 # `ruler` against the gitlab mirror, which isn't fetchable with current creds (same class as the

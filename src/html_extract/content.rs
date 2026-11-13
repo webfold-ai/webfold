@@ -150,7 +150,11 @@ impl Containment {
         // parent is the enclosing frame, so a child combinator can be evaluated.
         let parent_shows = self.frames.last().map_or(0, |frame| frame.shows);
         let hidden = tag == b"noframes"
-            || is_non_aria_hidden_element_with_class(attrs, &class)
+            || is_non_aria_hidden_element_with_class(
+                attrs,
+                &class,
+                tag == b"body" || tag == b"html",
+            )
             || crate::css::state_toggle_hidden(&class, parent_shows, &STORYBOOK_STATES);
         let aria_hidden = is_aria_hidden_element(attrs);
         let ordinary_form = eqi(tag, b"form") && !is_aspnet_form(attrs);
@@ -271,10 +275,10 @@ fn is_non_aria_hidden_element(attrs: &[u8]) -> bool {
     if attrs.is_empty() {
         return false;
     }
-    is_non_aria_hidden_element_with_class(attrs, &attr_val(attrs, b"class"))
+    is_non_aria_hidden_element_with_class(attrs, &attr_val(attrs, b"class"), false)
 }
 
-fn is_non_aria_hidden_element_with_class(attrs: &[u8], class: &str) -> bool {
+fn is_non_aria_hidden_element_with_class(attrs: &[u8], class: &str, is_root_element: bool) -> bool {
     // Every rule below reads an attribute; a tag without one is never hidden.
     if attrs.iter().all(u8::is_ascii_whitespace) {
         return false;
@@ -348,7 +352,10 @@ fn is_non_aria_hidden_element_with_class(attrs: &[u8], class: &str) -> bool {
     }
     let style = style.map(attr_text).unwrap_or_default();
     if !style.is_empty() {
-        if hidden_style(&style) {
+        // `<body style="display:none">` is the anti-flash pattern (a script or a stylesheet reveals it once
+        // the page is ready), not a statement that the page has no content: honouring it dropped the whole
+        // document (www.uhc.com). Only descendants are judged by their own inline style.
+        if hidden_style(&style) && !is_root_element {
             return true;
         }
     }
@@ -600,14 +607,24 @@ pub(super) fn handle_open(
                 }
             }
         }
+        // Markers: 2 = `**` emitted, 1 = `*` emitted, 0 = nested inside the same emphasis already open
+        // (emits nothing, so 270 unclosed `<strong>` do not become 540 asterisks).
         b"strong" | b"b" => {
-            w.cur.push_str("**");
-            w.emph.push(2);
+            if matches!(w.emph.last(), Some(2) | Some(20)) {
+                w.emph.push(20);
+            } else {
+                w.cur.push_str("**");
+                w.emph.push(2);
+            }
             w.sp = false;
         }
         b"em" | b"i" => {
-            w.cur.push('*');
-            w.emph.push(1);
+            if matches!(w.emph.last(), Some(1) | Some(10)) {
+                w.emph.push(10);
+            } else {
+                w.cur.push('*');
+                w.emph.push(1);
+            }
             w.sp = false;
         }
         b"br" => {
@@ -708,8 +725,10 @@ pub(super) fn handle_close(w: &mut Walk, tag: &[u8]) {
             w.sp = false;
         }
         b"strong" | b"b" | b"em" | b"i" => {
-            if let Some(m) = w.emph.pop() {
-                w.cur.push_str(if m == 2 { "**" } else { "*" });
+            match w.emph.pop() {
+                Some(2) => w.cur.push_str("**"),
+                Some(1) => w.cur.push('*'),
+                _ => {}
             }
             w.sp = false;
         }

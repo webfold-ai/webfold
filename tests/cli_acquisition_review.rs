@@ -185,6 +185,39 @@ impl Site {
                     let _ = stream.flush();
                     continue;
                 }
+                // Binary and non-UTF-8 responses (Firecrawl scrape-content-dataset-v1 regressions).
+                if matches!(path.as_str(), "/doc.pdf" | "/octet-doc" | "/sjis" | "/missing") {
+                    let (status, mime, body): (&str, &str, Vec<u8>) = match path.as_str() {
+                        "/doc.pdf" => (
+                            "200 OK",
+                            "application/pdf",
+                            include_bytes!("../fixtures/cli-examples/doc.pdf").to_vec(),
+                        ),
+                        // A PDF served with a generic type and no .pdf in the path.
+                        "/octet-doc" => (
+                            "200 OK",
+                            "application/octet-stream",
+                            include_bytes!("../fixtures/cli-examples/doc.pdf").to_vec(),
+                        ),
+                        "/sjis" => {
+                            let text = "<html><head><title>t</title></head><body><main><p>".to_string()
+                                + &"\u{65e5}\u{672c}\u{8a9e} \u{306e} \u{30c6}\u{30b9}\u{30c8} \u{672c}\u{6587} \u{3067}\u{3059} "
+                                    .repeat(40)
+                                + "</p></main></body></html>";
+                            ("200 OK", "text/html; charset=Shift_JIS", encoding_rs::SHIFT_JIS.encode(&text).0.into_owned())
+                        }
+                        _ => (
+                            "404 Not Found",
+                            "text/html",
+                            b"<html><body><h1>404</h1><p>not here</p></body></html>".to_vec(),
+                        ),
+                    };
+                    let head = format!("HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = stream.write_all(head.as_bytes());
+                    let _ = stream.write_all(&body);
+                    let _ = stream.flush();
+                    continue;
+                }
                 let (mime, body) = match path.as_str() {
                     "/docs" => (
                         "text/html",
@@ -275,6 +308,44 @@ fn actual_https_cli_enforces_budget_and_separates_http_target() {
 }
 
 #[test]
+fn tiered_acquisition_converts_a_pdf_response_instead_of_reading_it_as_html() {
+    // Firecrawl scrape-content-dataset-v1: 17 of 850 labelled pages are PDFs; the HTML path returned
+    // an empty page (or 70 KB of replacement characters) for every one of them.
+    let site = Site::new();
+    for path in ["/doc.pdf", "/octet-doc"] {
+        let markdown = site.acquire(&site.url(path), &[]).unwrap();
+        assert!(markdown.contains("The Streaming Law"), "{path}: {markdown:?}");
+        assert!(!markdown.contains('\u{fffd}'), "{path}: replacement characters in {markdown:?}");
+    }
+    let trace = site.acquire(&site.url("/doc.pdf"), &["--recovery-json"]).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&trace).unwrap();
+    assert_eq!(v["outcome"]["strategy"], "document_conversion");
+    assert_eq!(v["observations"]["page"]["status"], 200);
+}
+
+#[test]
+fn tiered_acquisition_decodes_the_declared_charset_not_lossy_utf8() {
+    // A Shift_JIS page (http://xn--ruqp9oinnkha258i.com/ in the dataset) came back as U+FFFD runs.
+    let site = Site::new();
+    let markdown = site.acquire(&site.url("/sjis"), &[]).unwrap();
+    assert!(markdown.contains("\u{65e5}\u{672c}\u{8a9e}"), "{markdown:?}");
+    assert!(!markdown.contains('\u{fffd}'), "{markdown:?}");
+}
+
+#[test]
+fn tiered_trace_reports_the_http_status_of_an_error_page() {
+    // `scrape --json` used to drop the status and report a 404 body as a successful scrape.
+    let site = Site::new();
+    match site.acquire(&site.url("/missing"), &["--recovery-json"]) {
+        Ok(trace) => {
+            let v: serde_json::Value = serde_json::from_str(&trace).unwrap();
+            assert_eq!(v["observations"]["page"]["status"], 404, "{trace}");
+        }
+        Err(error) => assert!(error.contains("404") || error.contains("empty") || error.contains("blocked"), "{error}"),
+    }
+}
+
+#[test]
 fn actual_cli_deadline_bounds_slow_https_acquisition() {
     let site = Site::new();
     let start = std::time::Instant::now();
@@ -293,6 +364,7 @@ fn shipped_cli_refuses_loopback_without_contacting_fixture() {
     let site = Site::new();
     for extra in [
         vec![],
+        vec!["--json"],
         vec!["--recovery-json"],
         vec!["--action-budget", "0"],
     ] {
