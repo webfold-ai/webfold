@@ -539,6 +539,27 @@ impl Interp<'_> {
             }
             "removeChild" => self.dom_remove_child(i, &a0)?,
             "replaceChild" => self.dom_replace_child(i, &a0, &arg(args, 1))?,
+            // `select.add(option, before?)`: `before` is an option or its index
+            "add" if self.tag(i) == "select" => {
+                let r = arg(args, 1);
+                let before = match &r {
+                    V::Num(n) => self.with_doc(|d| crate::engine::select_options(d, i)).and_then(|o| o.get(*n as usize).copied()).map(|o| self.elem(o)),
+                    r if r.is_nullish() => None,
+                    r => Some(r.clone()),
+                };
+                self.dom_insert(i, &a0, before.as_ref())?;
+                V::Undef
+            }
+            // `select.remove(index)` takes out one option; without an argument it is `ChildNode.remove`
+            "remove" if self.tag(i) == "select" && !args.is_empty() => {
+                let n = self.to_num(&a0)?;
+                let opt = self.with_doc(|d| crate::engine::select_options(d, i)).and_then(|o| if n >= 0.0 { o.get(n as usize).copied() } else { None });
+                if let Some(o) = opt {
+                    let node = self.elem(o);
+                    self.dom_remove_self(&node);
+                }
+                V::Undef
+            }
             "remove" => {
                 self.dom_remove_self(this);
                 V::Undef

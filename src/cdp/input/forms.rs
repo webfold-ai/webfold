@@ -141,11 +141,12 @@ pub(in crate::cdp) fn owner_form(doc: &Document, idx: usize) -> Option<usize> {
 
 /// The listed controls of `form`, in document order (the `elements` of the form).
 pub(in crate::cdp) fn form_controls(doc: &Document, form: usize) -> Vec<usize> {
-    let all = descendants_with_tag(
-        doc,
-        doc.document_element.unwrap_or(form),
-        &["input", "select", "textarea", "button"],
-    );
+    // the tree the form is in: the document, or the detached subtree it was built in
+    let mut root = form;
+    while let Some(p) = doc.elements.get(root).and_then(|e| e.node.parent) {
+        root = p;
+    }
+    let all = descendants_with_tag(doc, root, &["input", "select", "textarea", "button"]);
     all.into_iter()
         .filter(|&c| owner_form(doc, c) == Some(form))
         .collect()

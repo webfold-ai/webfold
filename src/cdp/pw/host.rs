@@ -9,6 +9,7 @@ use crate::layout::ElementRect;
 use std::rc::Rc;
 
 const ELEMENT_METHODS: &[&str] = &[
+    "add",
     "show",
     "showModal",
     "close",

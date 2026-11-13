@@ -796,6 +796,15 @@ impl Interp<'_> {
                     if args.get(2).is_some_and(V::truthy) {
                         self.set_attr(i, "selected", Some(String::new()));
                     }
+                    // the fourth argument is the option's selectedness, apart from `defaultSelected`
+                    if args.len() > 3 {
+                        let on = args[3].truthy();
+                        self.mutate(|d| {
+                            if let Some(e) = d.elements.get_mut(i) {
+                                e.set_control_selected(on);
+                            }
+                        });
+                    }
                 }
                 Ok(el)
             }

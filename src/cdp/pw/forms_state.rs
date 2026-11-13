@@ -344,6 +344,45 @@ impl Interp<'_> {
                         .collect(),
                 )
             }
+            ("select", "length") => V::Num(
+                self.with_doc(|d| crate::engine::select_options(d, i).len())
+                    .unwrap_or(0) as f64,
+            ),
+            ("form", "enctype") => {
+                let e = self
+                    .content_attr(i, "enctype")
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                V::str(
+                    if matches!(e.as_str(), "multipart/form-data" | "text/plain") {
+                        &e
+                    } else {
+                        "application/x-www-form-urlencoded"
+                    },
+                )
+            }
+            ("form", "target") => V::str(&self.content_attr(i, "target").unwrap_or_default()),
+            ("button", "type") => {
+                let t = self
+                    .content_attr(i, "type")
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                V::str(if matches!(t.as_str(), "reset" | "button") {
+                    &t
+                } else {
+                    "submit"
+                })
+            }
+            ("textarea", "rows" | "cols") => {
+                let dflt = if key == "rows" { 2.0 } else { 20.0 };
+                let n = self
+                    .content_attr(i, key)
+                    .and_then(|a| a.trim().parse::<f64>().ok())
+                    .filter(|n| *n > 0.0)
+                    .unwrap_or(dflt);
+                V::Num(n.trunc())
+            }
+            ("textarea", "wrap") => V::str(&self.content_attr(i, "wrap").unwrap_or_default()),
             ("select", "type") => V::str(if self.content_attr(i, "multiple").is_some() {
                 "select-multiple"
             } else {
@@ -457,6 +496,24 @@ impl Interp<'_> {
                         e.set_control_value(&s);
                     }
                 });
+                Ok(true)
+            }
+            ("select", "length") => {
+                let n = self.to_num(v)?.max(0.0) as usize;
+                let opts = self
+                    .with_doc(|d| crate::engine::select_options(d, i))
+                    .unwrap_or_default();
+                if n < opts.len() {
+                    for &o in &opts[n..] {
+                        let node = self.elem(o);
+                        self.dom_remove_self(&node);
+                    }
+                } else {
+                    for _ in opts.len()..n.min(100_000) {
+                        let o = self.create_element_node("option");
+                        self.dom_insert(i, &o, None)?;
+                    }
+                }
                 Ok(true)
             }
             ("input", "valueAsNumber") => {
