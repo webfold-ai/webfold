@@ -31,11 +31,17 @@ impl RunState {
                 continue;
             }
             let mut parts = v.split(';');
-            let Some((name, value)) = parts.next().and_then(|nv| nv.split_once('=')) else { continue };
+            let Some((name, value)) = parts.next().and_then(|nv| nv.split_once('=')) else {
+                continue;
+            };
             let (name, value) = (name.trim().to_string(), value.trim().to_string());
             let attrs: Vec<String> = parts.map(|a| a.trim().to_ascii_lowercase()).collect();
-            let expired = attrs.iter().any(|a| a.strip_prefix("max-age=").is_some_and(|n| n.trim().parse::<i64>().is_ok_and(|n| n <= 0)))
-                || attrs.iter().any(|a| a.starts_with("expires=") && a.contains("1970"));
+            let expired = attrs.iter().any(|a| {
+                a.strip_prefix("max-age=")
+                    .is_some_and(|n| n.trim().parse::<i64>().is_ok_and(|n| n <= 0))
+            }) || attrs
+                .iter()
+                .any(|a| a.starts_with("expires=") && a.contains("1970"));
             self.jar.retain(|(n, _)| *n != name);
             if !expired {
                 self.jar.push((name, value));
@@ -44,23 +50,61 @@ impl RunState {
     }
 
     fn apply(&self, engine: &mut Engine, page_id: u64) {
-        let header = self.jar.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join("; ");
-        engine.set_request_extras(page_id, if header.is_empty() { Vec::new() } else { vec![("Cookie".to_string(), header)] }, None);
+        let header = self
+            .jar
+            .iter()
+            .map(|(n, v)| format!("{n}={v}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        engine.set_request_extras(
+            page_id,
+            if header.is_empty() {
+                Vec::new()
+            } else {
+                vec![("Cookie".to_string(), header)]
+            },
+            None,
+        );
     }
 
     /// Bookkeeping after a navigation: a captured download becomes a `download` capture (and a file when the spec names a
     /// `download_dir`); otherwise the new document's `Set-Cookie` headers are absorbed.
-    fn after_navigation(&mut self, engine: &mut Engine, page_id: u64, captures: &mut Vec<JsonValue>) {
+    fn after_navigation(
+        &mut self,
+        engine: &mut Engine,
+        page_id: u64,
+        captures: &mut Vec<JsonValue>,
+    ) {
         if let Some(d) = engine.take_download(page_id) {
             self.absorb(&d.headers);
             self.downloads += 1;
-            let safe: String = d.suggested_name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+            let safe: String = d
+                .suggested_name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
             let path = self.download_dir.as_ref().and_then(|dir| {
                 let _ = std::fs::create_dir_all(dir);
-                let p = dir.join(format!("{:04}-{}", self.downloads, if safe.is_empty() { "download" } else { &safe }));
-                std::fs::write(&p, &d.body).ok().map(|_| p.to_string_lossy().into_owned())
+                let p = dir.join(format!(
+                    "{:04}-{}",
+                    self.downloads,
+                    if safe.is_empty() { "download" } else { &safe }
+                ));
+                std::fs::write(&p, &d.body)
+                    .ok()
+                    .map(|_| p.to_string_lossy().into_owned())
             });
-            let ctype = d.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-type")).map(|(_, v)| v.clone());
+            let ctype = d
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                .map(|(_, v)| v.clone());
             captures.push(json!({"download": {"name": d.suggested_name, "url": d.url, "status": d.status, "bytes": d.body.len(), "content_type": ctype, "path": path}}));
         } else if let Some(h) = engine.page_headers(page_id) {
             self.absorb(&h);
@@ -71,9 +115,22 @@ impl RunState {
     /// workflow engine runs page script in a restricted evaluator that cannot call a page-defined function, so the call is carried
     /// out directly: the form (the one with `__EVENTTARGET`, else the one around `from`) is submitted with those two fields set.
     /// Returns false when `code` is not a postback call or the page has no form for it.
-    fn request_postback(&mut self, engine: &mut Engine, page_id: u64, code: &str, from: Option<usize>) -> bool {
-        let Some((target, argument)) = crate::cdp::parse_postback(code) else { return false };
-        let Some(form) = engine.page_document(page_id).and_then(|doc| crate::cdp::postback_form(doc, from)) else { return false };
+    fn request_postback(
+        &mut self,
+        engine: &mut Engine,
+        page_id: u64,
+        code: &str,
+        from: Option<usize>,
+    ) -> bool {
+        let Some((target, argument)) = crate::cdp::parse_postback(code) else {
+            return false;
+        };
+        let Some(form) = engine
+            .page_document(page_id)
+            .and_then(|doc| crate::cdp::postback_form(doc, from))
+        else {
+            return false;
+        };
         self.postback = Some((target, argument));
         engine.request_form_submit(page_id, form, None);
         true
@@ -81,16 +138,25 @@ impl RunState {
 
     /// Carry out the navigations the page asked for (a form submitted by `form.submit()` or a submit button, a `javascript:` link,
     /// `location` changes), as a browser does after the call that asked for them returns. Bounded at 16 per action.
-    fn settle(&mut self, engine: &mut Engine, page_id: u64, captures: &mut Vec<JsonValue>) -> Result<(), String> {
+    fn settle(
+        &mut self,
+        engine: &mut Engine,
+        page_id: u64,
+        captures: &mut Vec<JsonValue>,
+    ) -> Result<(), String> {
         for _ in 0..16 {
-            let Some(req) = engine.take_navigation_request(page_id) else { break };
+            let Some(req) = engine.take_navigation_request(page_id) else {
+                break;
+            };
             let base = engine.page_url(page_id).unwrap_or("").to_string();
             self.apply(engine, page_id);
             match req {
                 NavRequest::Submit(form, submitter) => {
                     let postback = self.postback.take();
                     let sub = {
-                        let doc = engine.page_document(page_id).ok_or_else(|| "form submitted with no document".to_string())?;
+                        let doc = engine
+                            .page_document(page_id)
+                            .ok_or_else(|| "form submitted with no document".to_string())?;
                         match &postback {
                             Some((t, a)) => crate::cdp::plan_postback(doc, form, &base, t, a)?,
                             None => crate::cdp::plan_submission(doc, form, submitter, &base)?,
@@ -139,7 +205,10 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
     engine.set_capture_downloads(true);
     let page_id = engine.new_page(&initial);
     let mut run_state = RunState {
-        download_dir: spec.get("download_dir").and_then(JsonValue::as_str).map(PathBuf::from),
+        download_dir: spec
+            .get("download_dir")
+            .and_then(JsonValue::as_str)
+            .map(PathBuf::from),
         ..RunState::default()
     };
     let mut captures = Vec::new();
@@ -219,17 +288,24 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                         // no script asked for a navigation: the element's own default action (a link, a submit button)
                         let base = engine.page_url(page_id).unwrap_or("").to_string();
                         let act = engine.page_document(page_id).and_then(|doc| {
-                            crate::css::select_first(doc, &selector).map(|idx| crate::cdp::click_default(doc, idx, &base))
+                            crate::css::select_first(doc, &selector)
+                                .map(|idx| crate::cdp::click_default(doc, idx, &base))
                         });
                         match act {
                             Some(crate::cdp::ClickDefault::RunScript(code)) => {
-                                let from = engine.page_document(page_id).and_then(|doc| crate::css::select_first(doc, &selector));
+                                let from = engine
+                                    .page_document(page_id)
+                                    .and_then(|doc| crate::css::select_first(doc, &selector));
                                 if !run_state.request_postback(&mut engine, page_id, &code, from) {
                                     engine.evaluate(page_id, &code)?;
                                 }
                             }
-                            Some(crate::cdp::ClickDefault::Navigate(url)) => engine.request_navigation(page_id, &url, false),
-                            Some(crate::cdp::ClickDefault::Submit(form, submitter)) => engine.request_form_submit(page_id, form, Some(submitter)),
+                            Some(crate::cdp::ClickDefault::Navigate(url)) => {
+                                engine.request_navigation(page_id, &url, false)
+                            }
+                            Some(crate::cdp::ClickDefault::Submit(form, submitter)) => {
+                                engine.request_form_submit(page_id, form, Some(submitter))
+                            }
                             _ => {}
                         }
                     }
@@ -297,12 +373,16 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                 "content" | "markdown" => {
                     // `markdown` (the default) renders the live DOM as the other commands do: blocks stay apart. `"format": "text"`
                     // is the raw concatenated text of the DOM, in which adjacent elements run together ("TitleBody").
-                    let text_format = action_value.get("format").and_then(JsonValue::as_str) == Some("text");
+                    let text_format =
+                        action_value.get("format").and_then(JsonValue::as_str) == Some("text");
                     let content = if text_format {
                         engine.page_text(page_id)
                     } else {
                         engine.page_document(page_id).map(|doc| {
-                            let blocks = crate::to_blocks(&doc.serialize_html(), engine.page_url(page_id).unwrap_or(""));
+                            let blocks = crate::to_blocks(
+                                &doc.serialize_html(),
+                                engine.page_url(page_id).unwrap_or(""),
+                            );
                             crate::render(&blocks, None, 1).0
                         })
                     }
@@ -646,7 +726,9 @@ mod tests {
         let address = listener.local_addr().expect("fixture address");
         thread::spawn(move || {
             for _ in 0..12 {
-                let Ok((mut stream, _)) = listener.accept() else { return };
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
                 let mut request = Vec::new();
                 let mut chunk = [0_u8; 1024];
                 let mut head_end = None;
@@ -661,7 +743,11 @@ mod tests {
                 let head = String::from_utf8_lossy(&request[..he]).to_string();
                 let want: usize = head
                     .lines()
-                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse().unwrap_or(0))
+                    })
                     .unwrap_or(0);
                 while request.len() < he + 4 + want {
                     match stream.read(&mut chunk) {
@@ -676,26 +762,51 @@ mod tests {
                         "<html><body><h1>{label}</h1><p>row one</p><form id=\"f\" method=\"post\" action=\"/Search\"><input type=\"hidden\" name=\"__EVENTTARGET\" id=\"__EVENTTARGET\" value=\"\"><input type=\"hidden\" name=\"__EVENTARGUMENT\" id=\"__EVENTARGUMENT\" value=\"\"><input type=\"hidden\" name=\"__VS\" value=\"{vs}\"><a id=\"next\" href=\"javascript:__doPostBack('gv','Page$2')\">next</a><a id=\"dl\" href=\"javascript:__doPostBack('dl','')\">download</a>{extra}<input type=\"submit\" name=\"btn\" value=\"Go\" id=\"go\"></form><script>var theForm = document.getElementById('f'); function __doPostBack(t, a) {{ theForm.__EVENTTARGET.value = t; theForm.__EVENTARGUMENT.value = a; theForm.submit(); }}</script></body></html>"
                     )
                 };
-                let (status, headers, payload): (&str, String, Vec<u8>) = if head.starts_with("GET") {
+                let (status, headers, payload): (&str, String, Vec<u8>) = if head.starts_with("GET")
+                {
                     let mut h = String::from("Content-Type: text/html\r\n");
                     if !has_cookie {
                         h.push_str("Set-Cookie: sid=abc123; path=/; HttpOnly\r\n");
                     }
                     ("200 OK", h, page("PAGE 1", "VS1", "").into_bytes())
                 } else if !has_cookie {
-                    ("500 Internal Server Error", "Content-Type: text/html\r\n".into(), b"<h1>session expired</h1>".to_vec())
+                    (
+                        "500 Internal Server Error",
+                        "Content-Type: text/html\r\n".into(),
+                        b"<h1>session expired</h1>".to_vec(),
+                    )
                 } else if !body.contains("__VS=VS1") {
-                    ("500 Internal Server Error", "Content-Type: text/html\r\n".into(), b"<h1>Validation of viewstate MAC failed</h1>".to_vec())
+                    (
+                        "500 Internal Server Error",
+                        "Content-Type: text/html\r\n".into(),
+                        b"<h1>Validation of viewstate MAC failed</h1>".to_vec(),
+                    )
                 } else if body.contains("__EVENTTARGET=dl") {
                     ("200 OK", "Content-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"REC-1.pdf\"\r\n".into(), b"%PDF-1.4 ATTACH-REC-1".to_vec())
                 } else if body.contains("Page%242") {
-                    ("200 OK", "Content-Type: text/html\r\n".into(), page("PAGE 2", "VS1", "").into_bytes())
+                    (
+                        "200 OK",
+                        "Content-Type: text/html\r\n".into(),
+                        page("PAGE 2", "VS1", "").into_bytes(),
+                    )
                 } else if body.contains("btn=Go") {
-                    ("200 OK", "Content-Type: text/html\r\n".into(), page("GO PRESSED", "VS1", "").into_bytes())
+                    (
+                        "200 OK",
+                        "Content-Type: text/html\r\n".into(),
+                        page("GO PRESSED", "VS1", "").into_bytes(),
+                    )
                 } else {
-                    ("400 Bad Request", "Content-Type: text/html\r\n".into(), b"<h1>unknown event</h1>".to_vec())
+                    (
+                        "400 Bad Request",
+                        "Content-Type: text/html\r\n".into(),
+                        b"<h1>unknown event</h1>".to_vec(),
+                    )
                 };
-                let mut response = format!("HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n", payload.len()).into_bytes();
+                let mut response = format!(
+                    "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    payload.len()
+                )
+                .into_bytes();
                 response.extend_from_slice(&payload);
                 let _ = stream.write_all(&response);
             }
@@ -717,10 +828,23 @@ mod tests {
             ]
         }))
         .expect("a postback workflow succeeds");
-        let md = |i: usize| result["captures"][i]["markdown"].as_str().unwrap_or("").to_string();
+        let md = |i: usize| {
+            result["captures"][i]["markdown"]
+                .as_str()
+                .unwrap_or("")
+                .to_string()
+        };
         assert!(md(0).contains("PAGE 1"), "{}", md(0));
-        assert!(md(1).contains("PAGE 2"), "the javascript: postback link was followed with the cookie and hidden fields: {}", md(1));
-        assert!(md(2).contains("GO PRESSED"), "a submit button submits its form with its own name and value: {}", md(2));
+        assert!(
+            md(1).contains("PAGE 2"),
+            "the javascript: postback link was followed with the cookie and hidden fields: {}",
+            md(1)
+        );
+        assert!(
+            md(2).contains("GO PRESSED"),
+            "a submit button submits its form with its own name and value: {}",
+            md(2)
+        );
         // blocks stay apart in the markdown (they used to run together as "PAGE 2row one")
         assert!(md(1).contains("PAGE 2") && !md(1).contains("PAGE 2row one"));
     }
@@ -739,17 +863,29 @@ mod tests {
         assert_eq!(d["name"], "REC-1.pdf");
         assert_eq!(d["content_type"], "application/pdf");
         let bytes = std::fs::read(d["path"].as_str().expect("saved path")).expect("saved file");
-        assert!(bytes.starts_with(b"%PDF") && String::from_utf8_lossy(&bytes).contains("ATTACH-REC-1"));
+        assert!(
+            bytes.starts_with(b"%PDF") && String::from_utf8_lossy(&bytes).contains("ATTACH-REC-1")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_document_nested_far_beyond_any_real_page_does_not_overflow_the_stack() {
         // 100,000 nested divs: before the depth cap this aborted the process with a stack overflow
-        let html: &'static str = Box::leak(format!("<html><body>{}deep text CANARY{}</body></html>", "<div>".repeat(100_000), "</div>".repeat(100_000)).into_boxed_str());
+        let html: &'static str = Box::leak(
+            format!(
+                "<html><body>{}deep text CANARY{}</body></html>",
+                "<div>".repeat(100_000),
+                "</div>".repeat(100_000)
+            )
+            .into_boxed_str(),
+        );
         let url = serve(html, 4);
-        let result = run(&json!({"url": url, "steps": [{"action": "content", "format": "text"}]})).expect("deep document");
-        assert!(result["captures"][0]["markdown"].as_str().unwrap_or("").contains("CANARY"));
+        let result = run(&json!({"url": url, "steps": [{"action": "content", "format": "text"}]}))
+            .expect("deep document");
+        assert!(result["captures"][0]["markdown"]
+            .as_str()
+            .unwrap_or("")
+            .contains("CANARY"));
     }
-
 }

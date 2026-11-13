@@ -14,8 +14,28 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Query parameters that carry tracking or session state, never content.
 const NOISE_PARAMS: &[&str] = &[
-    "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id", "gclid", "fbclid", "msclkid", "mc_cid", "mc_eid", "ref", "ref_src",
-    "sessionid", "session_id", "sid", "phpsessid", "jsessionid", "sessid", "aspsessionid", "cfid", "cftoken",
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "utm_id",
+    "gclid",
+    "fbclid",
+    "msclkid",
+    "mc_cid",
+    "mc_eid",
+    "ref",
+    "ref_src",
+    "sessionid",
+    "session_id",
+    "sid",
+    "phpsessid",
+    "jsessionid",
+    "sessid",
+    "aspsessionid",
+    "cfid",
+    "cftoken",
 ];
 
 fn is_session_like_segment(seg: &str) -> bool {
@@ -23,14 +43,20 @@ fn is_session_like_segment(seg: &str) -> bool {
     // `sid000123`, `sess9f8a7c`, `session12ab34`: a session-ish prefix and an opaque tail with digits
     for prefix in ["session", "sess", "sid"] {
         if let Some(tail) = lower.strip_prefix(prefix) {
-            if tail.len() >= 4 && tail.chars().all(|c| c.is_ascii_alphanumeric()) && tail.chars().filter(|c| c.is_ascii_digit()).count() >= 2 {
+            if tail.len() >= 4
+                && tail.chars().all(|c| c.is_ascii_alphanumeric())
+                && tail.chars().filter(|c| c.is_ascii_digit()).count() >= 2
+            {
                 return true;
             }
         }
     }
     // a long hex string (md5, uuid without dashes) or a long alphanumeric token mixing letters and digits
     (seg.len() >= 16 && seg.chars().all(|c| c.is_ascii_hexdigit()))
-        || (seg.len() >= 20 && seg.chars().all(|c| c.is_ascii_alphanumeric()) && seg.chars().any(|c| c.is_ascii_digit()) && seg.chars().any(|c| c.is_ascii_alphabetic()))
+        || (seg.len() >= 20
+            && seg.chars().all(|c| c.is_ascii_alphanumeric())
+            && seg.chars().any(|c| c.is_ascii_digit())
+            && seg.chars().any(|c| c.is_ascii_alphabetic()))
 }
 
 /// One identity per page. Returns `None` for a URL that is not http(s).
@@ -78,7 +104,11 @@ pub fn normalize(url: &str) -> Option<String> {
         })
         .collect();
     params.sort_unstable();
-    let q = if params.is_empty() { String::new() } else { format!("?{}", params.join("&")) };
+    let q = if params.is_empty() {
+        String::new()
+    } else {
+        format!("?{}", params.join("&"))
+    };
     Some(format!("{scheme}://{host}{path}{q}"))
 }
 
@@ -100,7 +130,10 @@ pub fn shape(url: &str) -> String {
         }
     }
     if !query.is_empty() {
-        let mut names: Vec<&str> = query.split('&').map(|p| p.split('=').next().unwrap_or("")).collect();
+        let mut names: Vec<&str> = query
+            .split('&')
+            .map(|p| p.split('=').next().unwrap_or(""))
+            .collect();
         names.sort_unstable();
         names.dedup();
         out.push('?');
@@ -112,14 +145,25 @@ pub fn shape(url: &str) -> String {
 /// The host (with port) of an http(s) URL, lowercase.
 pub fn host_of(url: &str) -> String {
     url.split_once("://")
-        .map(|(_, r)| r.split(|c| c == '/' || c == '?' || c == '#').next().unwrap_or("").to_ascii_lowercase())
+        .map(|(_, r)| {
+            r.split(|c| c == '/' || c == '?' || c == '#')
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase()
+        })
         .unwrap_or_default()
 }
 
 /// Resolve `href` against `base` (absolute, root-relative, relative and protocol-relative forms).
 pub fn resolve(base: &str, href: &str) -> Option<String> {
     let href = href.trim();
-    if href.is_empty() || href.starts_with('#') || href.starts_with("javascript:") || href.starts_with("mailto:") || href.starts_with("tel:") || href.starts_with("data:") {
+    if href.is_empty()
+        || href.starts_with('#')
+        || href.starts_with("javascript:")
+        || href.starts_with("mailto:")
+        || href.starts_with("tel:")
+        || href.starts_with("data:")
+    {
         return None;
     }
     if href.contains("://") {
@@ -129,15 +173,23 @@ pub fn resolve(base: &str, href: &str) -> Option<String> {
     if let Some(h) = href.strip_prefix("//") {
         return Some(format!("{scheme}://{h}"));
     }
-    let host_end = rest.find(|c| c == '/' || c == '?' || c == '#').unwrap_or(rest.len());
+    let host_end = rest
+        .find(|c| c == '/' || c == '?' || c == '#')
+        .unwrap_or(rest.len());
     let origin = format!("{scheme}://{}", &rest[..host_end]);
     if href.starts_with('/') {
         return Some(format!("{origin}{href}"));
     }
     let path_part = &rest[host_end..];
-    let path_only = path_part.split(|c| c == '?' || c == '#').next().unwrap_or("");
+    let path_only = path_part
+        .split(|c| c == '?' || c == '#')
+        .next()
+        .unwrap_or("");
     if href.starts_with('?') {
-        return Some(format!("{origin}{}{href}", if path_only.is_empty() { "/" } else { path_only }));
+        return Some(format!(
+            "{origin}{}{href}",
+            if path_only.is_empty() { "/" } else { path_only }
+        ));
     }
     let dir = match path_only.rfind('/') {
         Some(i) => &path_only[..=i],
@@ -161,7 +213,11 @@ pub fn resolve(base: &str, href: &str) -> Option<String> {
     if rel_path.ends_with('/') && !p.ends_with('/') {
         p.push('/');
     }
-    Some(if rel_q.is_empty() { format!("{origin}{p}") } else { format!("{origin}{p}?{rel_q}") })
+    Some(if rel_q.is_empty() {
+        format!("{origin}{p}")
+    } else {
+        format!("{origin}{p}?{rel_q}")
+    })
 }
 
 /// What robots.txt says to the agent `webfold` (falling back to `*`), and the sitemaps it names.
@@ -179,7 +235,9 @@ impl Robots {
         let mut sitemaps = Vec::new();
         for line in text.lines() {
             let line = line.split('#').next().unwrap_or("").trim();
-            let Some((k, v)) = line.split_once(':') else { continue };
+            let Some((k, v)) = line.split_once(':') else {
+                continue;
+            };
             let (k, v) = (k.trim().to_ascii_lowercase(), v.trim());
             match k.as_str() {
                 "user-agent" => {
@@ -207,7 +265,10 @@ impl Robots {
             }
         }
         let pick = |name: &str| groups.iter().find(|g| g.0.iter().any(|a| a == name));
-        let rules = pick("webfold").or_else(|| pick("*")).map(|g| g.1.clone()).unwrap_or_default();
+        let rules = pick("webfold")
+            .or_else(|| pick("*"))
+            .map(|g| g.1.clone())
+            .unwrap_or_default();
         Robots { rules, sitemaps }
     }
 
@@ -255,7 +316,10 @@ fn tag_values(xml: &str, tag: &str) -> Vec<String> {
         let after = &rest[i + open.len()..];
         let Some(j) = after.find(&close) else { break };
         let v = after[..j].trim();
-        let v = v.strip_prefix("<![CDATA[").and_then(|x| x.strip_suffix("]]>")).unwrap_or(v);
+        let v = v
+            .strip_prefix("<![CDATA[")
+            .and_then(|x| x.strip_suffix("]]>"))
+            .unwrap_or(v);
         out.push(xml_unescape(v.trim()));
         rest = &after[j + close.len()..];
     }
@@ -263,7 +327,11 @@ fn tag_values(xml: &str, tag: &str) -> Vec<String> {
 }
 
 fn xml_unescape(s: &str) -> String {
-    s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
 }
 
 /// `(page urls, child sitemap urls)` of a sitemap or sitemap index document.
@@ -284,10 +352,17 @@ pub fn urls_in_text(body: &str, base: &str) -> Vec<String> {
     while i < bytes.len() {
         let rest = &body[i..];
         let starts_abs = rest.starts_with("http://") || rest.starts_with("https://");
-        let starts_rel = (bytes[i] == b'"' || bytes[i] == b'\'') && bytes.get(i + 1) == Some(&b'/') && bytes.get(i + 2) != Some(&b'/');
+        let starts_rel = (bytes[i] == b'"' || bytes[i] == b'\'')
+            && bytes.get(i + 1) == Some(&b'/')
+            && bytes.get(i + 2) != Some(&b'/');
         if starts_abs || starts_rel {
             let s = if starts_rel { i + 1 } else { i };
-            let e = body[s..].find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | '(' | '\\' | ',')).map_or(body.len(), |x| s + x);
+            let e = body[s..]
+                .find(|c: char| {
+                    c.is_whitespace()
+                        || matches!(c, '"' | '\'' | '<' | '>' | ')' | '(' | '\\' | ',')
+                })
+                .map_or(body.len(), |x| s + x);
             let cand = &body[s..e];
             if cand.len() > 1 {
                 if let Some(u) = resolve(base, &xml_unescape(cand)) {
@@ -313,11 +388,19 @@ pub struct Frontier {
 
 impl Frontier {
     pub fn new(shape_cap: usize) -> Self {
-        Frontier { queue: VecDeque::new(), seen: HashSet::new(), per_shape: HashMap::new(), shape_cap, refused_by_shape: 0 }
+        Frontier {
+            queue: VecDeque::new(),
+            seen: HashSet::new(),
+            per_shape: HashMap::new(),
+            shape_cap,
+            refused_by_shape: 0,
+        }
     }
     /// Queue `url` (as found, fragment removed) unless its identity was seen or its shape is out of budget. Returns true when queued.
     pub fn push(&mut self, url: &str) -> bool {
-        let Some(id) = normalize(url) else { return false };
+        let Some(id) = normalize(url) else {
+            return false;
+        };
         if self.seen.contains(&id) {
             return false;
         }
@@ -331,7 +414,8 @@ impl Frontier {
         *n += 1;
         self.seen.insert(id);
         // the URL as found (fragment removed) is what gets fetched: the identity is only for de-duplication and budgets
-        self.queue.push_back(url.split('#').next().unwrap_or(url).to_string());
+        self.queue
+            .push_back(url.split('#').next().unwrap_or(url).to_string());
         true
     }
     /// Mark an identity as already covered (a canonical URL a page declared for itself).
@@ -360,14 +444,20 @@ pub fn canonical_link(html: &str) -> Option<String> {
         let end = lower[start..].find('>').map_or(lower.len(), |e| start + e);
         let tag = &html[start..end];
         let tl = &lower[start..end];
-        if tl.contains("rel=\"canonical\"") || tl.contains("rel='canonical'") || tl.contains("rel=canonical") {
+        if tl.contains("rel=\"canonical\"")
+            || tl.contains("rel='canonical'")
+            || tl.contains("rel=canonical")
+        {
             if let Some(h) = tl.find("href=") {
                 let rest = &tag[h + 5..];
                 let q = rest.chars().next()?;
                 if q == '"' || q == '\'' {
                     return rest[1..].split(q).next().map(str::to_string);
                 }
-                return rest.split(|c: char| c.is_whitespace() || c == '>').next().map(str::to_string);
+                return rest
+                    .split(|c: char| c.is_whitespace() || c == '>')
+                    .next()
+                    .map(str::to_string);
             }
         }
         from = end;
@@ -384,29 +474,56 @@ mod tests {
         let a = normalize("http://H.example:80/item/5/?utm_source=news#top").unwrap();
         assert_eq!(a, "http://h.example/item/5");
         assert_eq!(normalize("http://h.example/item/5").unwrap(), a);
-        assert_eq!(normalize("http://h.example/list?sort=name&page=2").unwrap(), normalize("http://h.example/list?page=2&sort=name").unwrap());
-        assert_eq!(normalize("http://h.example/s/sid000123/home").unwrap(), normalize("http://h.example/s/sid000999/home").unwrap());
-        assert_eq!(normalize("http://h.example/a;jsessionid=ABC123").unwrap(), "http://h.example/a");
-        assert_eq!(normalize("http://h.example/a?PHPSESSID=abc&x=1").unwrap(), "http://h.example/a?x=1");
+        assert_eq!(
+            normalize("http://h.example/list?sort=name&page=2").unwrap(),
+            normalize("http://h.example/list?page=2&sort=name").unwrap()
+        );
+        assert_eq!(
+            normalize("http://h.example/s/sid000123/home").unwrap(),
+            normalize("http://h.example/s/sid000999/home").unwrap()
+        );
+        assert_eq!(
+            normalize("http://h.example/a;jsessionid=ABC123").unwrap(),
+            "http://h.example/a"
+        );
+        assert_eq!(
+            normalize("http://h.example/a?PHPSESSID=abc&x=1").unwrap(),
+            "http://h.example/a?x=1"
+        );
         assert!(normalize("mailto:a@b").is_none());
         // real content segments are kept
-        assert_eq!(normalize("http://h.example/archive/12").unwrap(), "http://h.example/archive/12");
-        assert_eq!(normalize("http://h.example/en/legislation/act-2019").unwrap(), "http://h.example/en/legislation/act-2019");
+        assert_eq!(
+            normalize("http://h.example/archive/12").unwrap(),
+            "http://h.example/archive/12"
+        );
+        assert_eq!(
+            normalize("http://h.example/en/legislation/act-2019").unwrap(),
+            "http://h.example/en/legislation/act-2019"
+        );
     }
 
     #[test]
     fn shapes_group_numbers() {
         assert_eq!(shape("http://h/cal/2026/11/5"), "http://h/cal/#/#/#");
-        assert_eq!(shape("http://h/list?page=3&sort=name"), "http://h/list?page&sort");
+        assert_eq!(
+            shape("http://h/list?page=3&sort=name"),
+            "http://h/list?page&sort"
+        );
     }
 
     #[test]
     fn resolve_forms() {
         assert_eq!(resolve("http://h/a/b/c", "../d").unwrap(), "http://h/a/d");
         assert_eq!(resolve("http://h/a/b/c", "/x").unwrap(), "http://h/x");
-        assert_eq!(resolve("http://h/a/b/c?q=1", "?p=2").unwrap(), "http://h/a/b/c?p=2");
+        assert_eq!(
+            resolve("http://h/a/b/c?q=1", "?p=2").unwrap(),
+            "http://h/a/b/c?p=2"
+        );
         assert_eq!(resolve("https://h/a", "//o/x").unwrap(), "https://o/x");
-        assert_eq!(resolve("http://h/a/b", "c?z=1").unwrap(), "http://h/a/c?z=1");
+        assert_eq!(
+            resolve("http://h/a/b", "c?z=1").unwrap(),
+            "http://h/a/c?z=1"
+        );
         assert!(resolve("http://h/", "javascript:void(0)").is_none());
     }
 
@@ -438,9 +555,15 @@ mod tests {
     fn links_in_non_html() {
         let json = r#"{"files":[{"title":"R","url":"/files/orphan-1.pdf"},{"url":"http://h/files/orphan-2.pdf"}]}"#;
         let u = urls_in_text(json, "http://h/data/manifest.json");
-        assert!(u.contains(&"http://h/files/orphan-1.pdf".to_string()) && u.contains(&"http://h/files/orphan-2.pdf".to_string()), "{u:?}");
-        let rss = r#"<item><enclosure url="http://h/files/orphan-6.pdf" type="application/pdf"/></item>"#;
-        assert!(urls_in_text(rss, "http://h/feed.xml").contains(&"http://h/files/orphan-6.pdf".to_string()));
+        assert!(
+            u.contains(&"http://h/files/orphan-1.pdf".to_string())
+                && u.contains(&"http://h/files/orphan-2.pdf".to_string()),
+            "{u:?}"
+        );
+        let rss =
+            r#"<item><enclosure url="http://h/files/orphan-6.pdf" type="application/pdf"/></item>"#;
+        assert!(urls_in_text(rss, "http://h/feed.xml")
+            .contains(&"http://h/files/orphan-6.pdf".to_string()));
     }
 
     #[test]
@@ -461,7 +584,10 @@ mod tests {
 
     #[test]
     fn canonical_link_is_found() {
-        assert_eq!(canonical_link(r#"<head><link rel="canonical" href="/item/5"></head>"#).unwrap(), "/item/5");
+        assert_eq!(
+            canonical_link(r#"<head><link rel="canonical" href="/item/5"></head>"#).unwrap(),
+            "/item/5"
+        );
         assert!(canonical_link("<head><link rel=\"stylesheet\" href=\"x.css\"></head>").is_none());
     }
 }

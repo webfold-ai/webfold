@@ -59,7 +59,8 @@ impl Decoded {
 fn charset_label(s: &str) -> Option<String> {
     let lower = s.to_ascii_lowercase();
     let at = lower.find("charset=")? + "charset=".len();
-    let rest = s[at..].trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
+    let rest =
+        s[at..].trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
     let label: String = rest
         .chars()
         .take_while(|c| !matches!(c, ';' | '"' | '\'' | '>' | '/') && !c.is_ascii_whitespace())
@@ -74,17 +75,30 @@ fn meta_charset(bytes: &[u8]) -> Option<&'static Encoding> {
     let mut from = 0;
     while let Some(p) = lower[from..].windows(5).position(|w| w == b"<meta") {
         let start = from + p + 5;
-        let end = lower[start..].iter().position(|&b| b == b'>').map_or(lower.len(), |e| start + e);
+        let end = lower[start..]
+            .iter()
+            .position(|&b| b == b'>')
+            .map_or(lower.len(), |e| start + e);
         let tag = String::from_utf8_lossy(&head[start..end]).into_owned();
         let tl = tag.to_ascii_lowercase();
         if let Some(at) = tl.find("charset") {
             let rest = tag[at + "charset".len()..].trim_start();
             if let Some(rest) = rest.strip_prefix('=') {
-                let rest = rest.trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
-                let label: String = rest.chars().take_while(|c| !matches!(c, ';' | '"' | '\'' | '>' | '/') && !c.is_ascii_whitespace()).collect();
+                let rest = rest
+                    .trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
+                let label: String = rest
+                    .chars()
+                    .take_while(|c| {
+                        !matches!(c, ';' | '"' | '\'' | '>' | '/') && !c.is_ascii_whitespace()
+                    })
+                    .collect();
                 if let Some(e) = Encoding::for_label(label.as_bytes()) {
                     // a prescan that names UTF-16 finds an ASCII-compatible document: it is read as UTF-8
-                    return Some(if e == UTF_16LE || e == UTF_16BE { UTF_8 } else { e });
+                    return Some(if e == UTF_16LE || e == UTF_16BE {
+                        UTF_8
+                    } else {
+                        e
+                    });
                 }
             }
         }
@@ -97,7 +111,9 @@ fn is_html(content_type: Option<&str>, body: &[u8]) -> bool {
     match content_type {
         Some(ct) => {
             let c = ct.to_ascii_lowercase();
-            c.contains("html") || c.contains("xml") || (!c.contains("text/plain") && !c.contains("json") && !c.contains("rtf"))
+            c.contains("html")
+                || c.contains("xml")
+                || (!c.contains("text/plain") && !c.contains("json") && !c.contains("rtf"))
         }
         None => {
             let head = &body[..body.len().min(512)];
@@ -123,9 +139,15 @@ fn windows_1250_marks(bytes: &[u8]) -> (usize, usize) {
             }
         }
     }
-    let undefined_1252 = bytes.iter().filter(|b| matches!(b, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D)).count();
+    let undefined_1252 = bytes
+        .iter()
+        .filter(|b| matches!(b, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D))
+        .count();
     // bytes undefined in windows-1250 (0x81 0x83 0x88 0x90 0x98) are evidence against it
-    let undefined_1250 = bytes.iter().filter(|b| matches!(b, 0x81 | 0x83 | 0x88 | 0x90 | 0x98)).count();
+    let undefined_1250 = bytes
+        .iter()
+        .filter(|b| matches!(b, 0x81 | 0x83 | 0x88 | 0x90 | 0x98))
+        .count();
     (sym + undefined_1252, undefined_1250)
 }
 
@@ -206,14 +228,22 @@ pub fn repair_mojibake(text: &str) -> (String, usize) {
 pub fn decode(content_type: Option<&str>, body: &[u8]) -> Decoded {
     let finish = |text: String, enc: &'static str, method: Method, mixed: usize| {
         let (text, moji) = repair_mojibake(&text);
-        Decoded { text, encoding: enc, method, mixed_runs: mixed, mojibake_clusters: moji }
+        Decoded {
+            text,
+            encoding: enc,
+            method,
+            mixed_runs: mixed,
+            mojibake_clusters: moji,
+        }
     };
     if let Some((enc, bom)) = Encoding::for_bom(body) {
         let (t, _) = enc.decode_without_bom_handling(&body[bom..]);
         return finish(t.into_owned(), enc.name(), Method::Bom, 0);
     }
     let html = is_html(content_type, body);
-    let header = content_type.and_then(charset_label).and_then(|l| Encoding::for_label(l.as_bytes()));
+    let header = content_type
+        .and_then(charset_label)
+        .and_then(|l| Encoding::for_label(l.as_bytes()));
     let meta = if html { meta_charset(body) } else { None };
     let (declared, how) = match (header, meta) {
         (Some(h), _) => (Some(h), Method::Header),
@@ -231,7 +261,11 @@ pub fn decode(content_type: Option<&str>, body: &[u8]) -> Decoded {
             if let Some(m) = meta.filter(|m| *m != UTF_8 && m.is_ascii_compatible()) {
                 let (t, _, bad) = m.decode(body);
                 if !bad {
-                    let m = if m == WINDOWS_1252 { legacy_guess(body) } else { m };
+                    let m = if m == WINDOWS_1252 {
+                        legacy_guess(body)
+                    } else {
+                        m
+                    };
                     let (t2, _, _) = m.decode(body);
                     let _ = t;
                     return finish(t2.into_owned(), m.name(), Method::Repaired, 0);
@@ -239,11 +273,21 @@ pub fn decode(content_type: Option<&str>, body: &[u8]) -> Decoded {
             }
             let fb = legacy_guess(&invalid_bytes(body));
             let (t, runs) = decode_mixed(body, fb);
-            finish(t, if runs > 0 { "UTF-8+legacy" } else { "UTF-8" }, Method::Repaired, runs)
+            finish(
+                t,
+                if runs > 0 { "UTF-8+legacy" } else { "UTF-8" },
+                Method::Repaired,
+                runs,
+            )
         }
         Some(enc) if enc == WINDOWS_1252 || enc == WINDOWS_1250 => {
             if has_high && utf8_valid {
-                return finish(String::from_utf8_lossy(body).into_owned(), "UTF-8", Method::Repaired, 0);
+                return finish(
+                    String::from_utf8_lossy(body).into_owned(),
+                    "UTF-8",
+                    Method::Repaired,
+                    0,
+                );
             }
             if enc == WINDOWS_1252 && legacy_guess(body) == WINDOWS_1250 {
                 let (t, _, _) = WINDOWS_1250.decode(body);
@@ -258,12 +302,20 @@ pub fn decode(content_type: Option<&str>, body: &[u8]) -> Decoded {
         }
         None => {
             if utf8_valid {
-                return finish(String::from_utf8_lossy(body).into_owned(), "UTF-8", Method::Utf8, 0);
+                return finish(
+                    String::from_utf8_lossy(body).into_owned(),
+                    "UTF-8",
+                    Method::Utf8,
+                    0,
+                );
             }
             // not UTF-8 and nothing declared: mostly-UTF-8 documents with a legacy excerpt keep their UTF-8 part
             let invalid = invalid_bytes(body);
             let fb = legacy_guess(&invalid);
-            let valid_multibyte = body.utf8_chunks().map(|c| c.valid().bytes().filter(|b| *b >= 0x80).count()).sum::<usize>();
+            let valid_multibyte = body
+                .utf8_chunks()
+                .map(|c| c.valid().bytes().filter(|b| *b >= 0x80).count())
+                .sum::<usize>();
             if valid_multibyte > 0 {
                 let (t, runs) = decode_mixed(body, fb);
                 return finish(t, "UTF-8+legacy", Method::Detected, runs);
@@ -297,12 +349,19 @@ mod tests {
         WINDOWS_1250.encode(s).0.into_owned()
     }
     const AU: &str = "Séan Ó Súilleabháin v Bjørn Åkesson: “reasonable grounds” – s 18(1)(a) – (c); § 12 — ‘the Act’…";
-    const CZ: &str = "Łukasz Żółkiewski a Šimek: „citát“ podle § 12 odst. 3 – Příliš žluťoučký kůň Dvořák";
+    const CZ: &str =
+        "Łukasz Żółkiewski a Šimek: „citát“ podle § 12 odst. 3 – Příliš žluťoučký kůň Dvořák";
 
     #[test]
     fn declared_encodings_are_used() {
-        assert_eq!(decode(Some("text/html; charset=windows-1252"), &cp1252(AU)).text, AU);
-        assert_eq!(decode(Some("text/html; charset=windows-1250"), &cp1250(CZ)).text, CZ);
+        assert_eq!(
+            decode(Some("text/html; charset=windows-1252"), &cp1252(AU)).text,
+            AU
+        );
+        assert_eq!(
+            decode(Some("text/html; charset=windows-1250"), &cp1250(CZ)).text,
+            CZ
+        );
         let mut doc = b"<html><head><meta charset=\"windows-1252\"></head><body>".to_vec();
         doc.extend(cp1252(AU));
         assert!(decode(Some("text/html"), &doc).text.contains(AU));
@@ -318,12 +377,24 @@ mod tests {
         assert_eq!(d.text, AU);
         assert!(d.repaired());
         // windows-1250 bytes under a UTF-8 label and under an iso-8859-1 label
-        assert_eq!(decode(Some("text/html; charset=utf-8"), &cp1250(CZ)).text, CZ);
-        assert_eq!(decode(Some("text/html; charset=iso-8859-1"), &cp1250(CZ)).text, CZ);
+        assert_eq!(
+            decode(Some("text/html; charset=utf-8"), &cp1250(CZ)).text,
+            CZ
+        );
+        assert_eq!(
+            decode(Some("text/html; charset=iso-8859-1"), &cp1250(CZ)).text,
+            CZ
+        );
         // iso-8859-1 over windows-1252 bytes is windows-1252 (curly quotes survive)
-        assert_eq!(decode(Some("text/html; charset=iso-8859-1"), &cp1252(AU)).text, AU);
+        assert_eq!(
+            decode(Some("text/html; charset=iso-8859-1"), &cp1252(AU)).text,
+            AU
+        );
         // UTF-8 bytes under a latin1 label
-        assert_eq!(decode(Some("text/html; charset=iso-8859-1"), AU.as_bytes()).text, AU);
+        assert_eq!(
+            decode(Some("text/html; charset=iso-8859-1"), AU.as_bytes()).text,
+            AU
+        );
         // no label at all
         assert_eq!(decode(Some("text/html"), &cp1252(AU)).text, AU);
         assert_eq!(decode(Some("text/html"), &cp1250(CZ)).text, CZ);
@@ -334,27 +405,52 @@ mod tests {
     fn header_utf8_meta_other_prefers_the_meta_when_the_bytes_are_not_utf8() {
         let mut doc = b"<html><head><meta charset=\"windows-1250\"></head><body>".to_vec();
         doc.extend(cp1250(CZ));
-        assert!(decode(Some("text/html; charset=utf-8"), &doc).text.contains(CZ));
+        assert!(decode(Some("text/html; charset=utf-8"), &doc)
+            .text
+            .contains(CZ));
     }
 
     #[test]
     fn mixed_utf8_and_windows_1252_keeps_both_halves() {
-        let mut doc = "<html><head><meta charset=\"utf-8\"></head><body>Dvořák v Müller <pre>".as_bytes().to_vec();
-        doc.extend(cp1252("“reasonable grounds” – s 18(1)(a) – § 12 — Bjørn Åkesson’s…"));
+        let mut doc = "<html><head><meta charset=\"utf-8\"></head><body>Dvořák v Müller <pre>"
+            .as_bytes()
+            .to_vec();
+        doc.extend(cp1252(
+            "“reasonable grounds” – s 18(1)(a) – § 12 — Bjørn Åkesson’s…",
+        ));
         doc.extend(b"</pre></body></html>");
         let d = decode(Some("text/html; charset=utf-8"), &doc);
         assert!(d.text.contains("Dvořák v Müller"), "{}", d.text);
-        assert!(d.text.contains("“reasonable grounds” – s 18(1)(a) – § 12 — Bjørn Åkesson’s…"), "{}", d.text);
+        assert!(
+            d.text
+                .contains("“reasonable grounds” – s 18(1)(a) – § 12 — Bjørn Åkesson’s…"),
+            "{}",
+            d.text
+        );
         assert!(d.mixed_runs >= 1);
     }
 
     #[test]
     fn double_encoded_utf8_is_undone_and_clean_text_is_untouched() {
-        let moji: String = AU.as_bytes().iter().map(|&b| WINDOWS_1252.decode(&[b]).0.chars().next().unwrap()).collect();
+        let moji: String = AU
+            .as_bytes()
+            .iter()
+            .map(|&b| WINDOWS_1252.decode(&[b]).0.chars().next().unwrap())
+            .collect();
         assert_ne!(moji, AU);
-        assert_eq!(decode(Some("text/html; charset=utf-8"), moji.as_bytes()).text, AU);
-        let moji_cz: String = CZ.as_bytes().iter().map(|&b| WINDOWS_1252.decode(&[b]).0.chars().next().unwrap()).collect();
-        assert_eq!(decode(Some("text/html; charset=utf-8"), moji_cz.as_bytes()).text, CZ);
+        assert_eq!(
+            decode(Some("text/html; charset=utf-8"), moji.as_bytes()).text,
+            AU
+        );
+        let moji_cz: String = CZ
+            .as_bytes()
+            .iter()
+            .map(|&b| WINDOWS_1252.decode(&[b]).0.chars().next().unwrap())
+            .collect();
+        assert_eq!(
+            decode(Some("text/html; charset=utf-8"), moji_cz.as_bytes()).text,
+            CZ
+        );
         for clean in [AU, CZ, "plain ascii", "naïve café — “quoted”"] {
             assert_eq!(repair_mojibake(clean).0, clean);
         }
@@ -365,7 +461,17 @@ mod tests {
         let mut b = vec![0xEF, 0xBB, 0xBF];
         b.extend(AU.as_bytes());
         assert_eq!(decode(None, &b).text, AU);
-        assert_eq!(decode(Some("text/plain"), &cp1252("Séan\r\n“x”")).text, "Séan\r\n“x”");
-        assert_eq!(decode(Some("text/plain; charset=windows-1250"), &cp1250("Škoda – „x“")).text, "Škoda – „x“");
+        assert_eq!(
+            decode(Some("text/plain"), &cp1252("Séan\r\n“x”")).text,
+            "Séan\r\n“x”"
+        );
+        assert_eq!(
+            decode(
+                Some("text/plain; charset=windows-1250"),
+                &cp1250("Škoda – „x“")
+            )
+            .text,
+            "Škoda – „x“"
+        );
     }
 }

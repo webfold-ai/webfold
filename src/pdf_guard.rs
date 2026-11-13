@@ -18,7 +18,10 @@ pub fn budget() -> u64 {
 }
 
 fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    hay.get(from..)?.windows(needle.len()).position(|w| w == needle).map(|p| p + from)
+    hay.get(from..)?
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| p + from)
 }
 
 /// Ok when every Flate stream of `pdf` fits the budget together; Err with a reason otherwise.
