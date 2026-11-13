@@ -38,7 +38,7 @@
       flake = false;
     };
     sangdb = {
-      url = "git+https://github.com/Ptyktos/sangdb?rev=8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16&shallow=1";
+      url = "git+https://github.com/Ptyktos/sangdb?rev=21101bdc49bc1a0c30dfe65099397c55091960b9&shallow=1";
       flake = false;
     };
     superdocuments = {

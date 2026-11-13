@@ -208,16 +208,16 @@
     "sangdb": {
       "flake": false,
       "locked": {
-        "lastModified": 1794206112,
-        "narHash": "sha256-0IN6bpgtfRnoRgfWPgjKR1dl6QnIo7hLXqHsSjA4KpY=",
+        "lastModified": 1794372288,
+        "narHash": "sha256-XHoZ7EOl/Wey7QnZGf6HyOsFEJVVglLwaCJ4epuN8Ao=",
         "ref": "refs/heads/main",
-        "rev": "8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16",
+        "rev": "21101bdc49bc1a0c30dfe65099397c55091960b9",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/sangdb"
       },
       "original": {
-        "rev": "8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16",
+        "rev": "21101bdc49bc1a0c30dfe65099397c55091960b9",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/sangdb"
