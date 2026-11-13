@@ -253,7 +253,7 @@ fn a_filtered_list_is_read_page_by_page_through_the_pager_windows() {
 
 #[test]
 fn an_expired_session_is_re_established_and_the_walk_resumes_without_gaps_or_repeats() {
-    let (base, log) = portal(4);
+    let (base, log) = portal(3);
     let result = run(&spec(&base, true)).expect("workflow runs");
     assert_eq!(result["status"], "ok", "{result}");
     let ids = item_ids(&texts(&result));
@@ -337,8 +337,8 @@ fn for_each_runs_its_steps_once_per_match_up_to_the_limit() {
     .expect("for_each workflow");
     let caps = result["captures"].as_array().expect("captures");
     assert_eq!(caps.len(), 2, "{result}");
-    assert!(caps[0]["markdown"].as_str().unwrap_or("").contains("r=0"), "{result}");
-    assert!(caps[1]["markdown"].as_str().unwrap_or("").contains("r=1"), "{result}");
+    assert!(caps[0]["markdown"].as_str().unwrap_or("").contains("__EVENTARGUMENT=0"), "{result}");
+    assert!(caps[1]["markdown"].as_str().unwrap_or("").contains("__EVENTARGUMENT=1"), "{result}");
 }
 
 /// A page with a form of every control kind and three postback links; a POST answers with the raw body it received.
