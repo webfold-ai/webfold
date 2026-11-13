@@ -42,7 +42,7 @@
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=2aaec131c9d2fa011b6013e35014eec3e553e53f&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=9c8d947f560b86afb028b2f24d92a16bca2bb2a8&shallow=1";
       flake = false;
     };
     transcode = {

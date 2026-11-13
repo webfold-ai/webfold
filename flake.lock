@@ -244,16 +244,16 @@
     "superdocuments": {
       "flake": false,
       "locked": {
-        "lastModified": 1794203344,
-        "narHash": "sha256-rbDsCTajc0CPVUAi8y+9HYjAnHjNO6U2raX3YbXUw6k=",
+        "lastModified": 1794268827,
+        "narHash": "sha256-ypSVwIZw1ch/YWYGK2BRJi0xWMBNcgHfAU3NNI8EeIo=",
         "ref": "refs/heads/main",
-        "rev": "2aaec131c9d2fa011b6013e35014eec3e553e53f",
+        "rev": "9c8d947f560b86afb028b2f24d92a16bca2bb2a8",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/superdocuments"
       },
       "original": {
-        "rev": "2aaec131c9d2fa011b6013e35014eec3e553e53f",
+        "rev": "9c8d947f560b86afb028b2f24d92a16bca2bb2a8",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/Ptyktos/superdocuments"
