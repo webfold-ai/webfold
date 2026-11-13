@@ -758,7 +758,7 @@ impl<'a> Interp<'a> {
             // waiting on the client (a request held at `Fetch.requestPaused`): the promise is the result
             Err(Ctl::Unsupported(_)) if !self.w().paused_reqs.is_empty() => Ok(v),
             Err(Ctl::Unsupported(_)) => Err(Ctl::Unsupported(
-                "a promise that is still pending when the call returns".into(),
+                "a promise that nothing will settle is still pending when the call returns".into(),
             )),
             r => r,
         }
