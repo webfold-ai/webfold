@@ -248,7 +248,8 @@ impl Interp<'_> {
         // the methods that change the array in place work on it where it is: copying its elements first made `push`
         // cost the length of the array, so filling an array with `push` was quadratic
         if matches!(name, "push" | "pop" | "shift" | "unshift") {
-            if let V::Obj(o) = this {
+            if let V::Obj(o) = this.clone() {
+              if o.flags.get() & (FROZEN | SEALED | NO_EXT) == 0 {
                 if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
                     return Ok(Some(match name {
                         "push" => {
@@ -269,6 +270,7 @@ impl Interp<'_> {
                         }
                     }));
                 }
+              }
             }
         }
         let items = this.array_items().unwrap_or_default();

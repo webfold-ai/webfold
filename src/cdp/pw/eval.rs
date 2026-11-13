@@ -371,12 +371,14 @@ impl<'a> Interp<'a> {
                 let kv = self.eval(prop, scope)?;
                 // `a[i] = v` on an element the array has
                 if let (V::Obj(ob), V::Num(n)) = (&o, &kv) {
-                    if let Kind::Array(a) = &mut *ob.kind.borrow_mut() {
+                    if ob.flags.get() & FROZEN == 0 {
+                      if let Kind::Array(a) = &mut *ob.kind.borrow_mut() {
                         let i = *n as usize;
                         if i as f64 == *n && i < a.len() {
                             a[i] = v;
                             return Ok(());
                         }
+                      }
                     }
                 }
                 let key = self.to_prop_key(&kv)?;

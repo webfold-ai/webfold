@@ -49,3 +49,34 @@ async fn fast_paths_agree_with_v8() {
         wrong.join("\n")
     );
 }
+
+/// Debugging aid: `PROBE_FILE=exprs.json cargo test --release --test interp_fastpaths probe -- --ignored --nocapture`
+/// evaluates each expression of a JSON array and prints the result (nothing is asserted).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "probe: prints results"]
+async fn probe() {
+    let Ok(path) = std::env::var("PROBE_FILE") else {
+        return;
+    };
+    let exprs: Vec<String> =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("read")).expect("json");
+    let addr = start_server().await;
+    let mut c = Cdp::with_page(addr).await;
+    c.page("Runtime.enable", json!({})).await.expect("enable");
+    for expr in exprs {
+        let t = std::time::Instant::now();
+        let r = c
+            .page(
+                "Runtime.evaluate",
+                json!({"expression": expr, "returnByValue": true}),
+            )
+            .await
+            .expect("evaluate");
+        let got = if r.get("exceptionDetails").is_some() {
+            format!("ERR {}", r["exceptionDetails"]["exception"]["description"])
+        } else {
+            r["result"]["value"].to_string()
+        };
+        eprintln!("PROBE {:>8.1}ms  {expr}\n      => {got}", t.elapsed().as_secs_f64() * 1000.0);
+    }
+}
