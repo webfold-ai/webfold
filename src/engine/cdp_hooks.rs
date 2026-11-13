@@ -1667,16 +1667,37 @@ pub fn select_options(doc: &Document, select: usize) -> Vec<usize> {
     out
 }
 
-fn selected_option_index(doc: &Document, select: usize) -> Option<usize> {
+/// Positions (into [`select_options`]) of the selected options of a `<select>`. A `multiple` one has the options marked
+/// selected; a single one has the last marked option, else (unless it was set to have none, or shows several rows) its first
+/// option that is not disabled.
+pub fn selected_positions(doc: &Document, select: usize) -> Vec<usize> {
     let options = select_options(doc, select);
+    let Some(sel) = doc.elements.get(select) else { return Vec::new() };
+    let marked: Vec<usize> = options
+        .iter()
+        .enumerate()
+        .filter(|(_, &o)| doc.elements.get(o).is_some_and(|e| e.attr("selected").is_some()))
+        .map(|(p, _)| p)
+        .collect();
+    if sel.attr("multiple").is_some() {
+        return marked;
+    }
+    if let Some(&last) = marked.last() {
+        return vec![last];
+    }
+    let rows = sel.attr("size").and_then(|n| n.trim().parse::<u32>().ok()).unwrap_or(1);
+    if sel.live.as_ref().is_some_and(|l| l.no_default) || rows > 1 {
+        return Vec::new();
+    }
     options
         .iter()
-        .position(|&o| {
-            doc.elements
-                .get(o)
-                .is_some_and(|e| e.attr("selected").is_some())
-        })
-        .or(if options.is_empty() { None } else { Some(0) })
+        .position(|&o| doc.elements.get(o).is_some_and(|e| e.attr("disabled").is_none()))
+        .into_iter()
+        .collect()
+}
+
+fn selected_option_index(doc: &Document, select: usize) -> Option<usize> {
+    selected_positions(doc, select).first().copied()
 }
 
 /// The `value` of a `<select>`: its selected option's `value` attribute, else that option's text.
@@ -1688,7 +1709,7 @@ pub fn select_value(doc: &Document, select: usize) -> String {
     doc.elements
         .get(opt)
         .and_then(|e| e.attr("value").map(str::to_string))
-        .unwrap_or_else(|| doc.inner_text(opt))
+        .unwrap_or_else(|| doc.inner_text(opt).split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
 /// Split a serialized callback into its declared parameter names and its body (see

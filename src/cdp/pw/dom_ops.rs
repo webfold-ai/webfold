@@ -112,13 +112,20 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
             ChildRef::Text(n)
         }
         ChildRef::Element(e) => {
-            let (tag, attrs, ns, kids) = {
+            let (tag, attrs, ns, kids, xml, live) = {
                 let src = &d.elements[e];
                 (
                     src.tag_name.clone(),
                     src.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(),
                     src.namespace_uri.clone(),
                     src.node.children.clone(),
+                    src.xml,
+                    // a control's value and checkedness are copied by `cloneNode`; an option's selectedness is not
+                    src.live.clone().map(|mut l| {
+                        l.selected = None;
+                        l.no_default = false;
+                        l
+                    }),
                 )
             };
             let n = d.create_element(&tag);
@@ -126,6 +133,8 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
                 let el = &mut d.elements[n];
                 el.node.connected = false;
                 el.namespace_uri = ns;
+                el.xml = xml;
+                el.live = live;
                 for (k, v) in &attrs {
                     el.set_attr(k, v);
                 }
@@ -181,7 +190,7 @@ impl Interp<'_> {
         if !self.w().observers.is_empty() {
             let old = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
             if old != s {
-                self.w().mut_log.push(super::world::Logged::Char(t, old));
+                self.log_mut(super::world::Logged::Char(t, old));
             }
         }
         self.mutate(|d| {
@@ -260,7 +269,7 @@ impl Interp<'_> {
         });
         self.dom_note(super::world::DomEv::Child(parent, Some(child), None));
         if !self.w().observers.is_empty() {
-            self.w().mut_log.push(super::world::Logged::Child(parent, Some(child), None));
+            self.log_mut(super::world::Logged::Child(parent, Some(child), None));
         }
         if let ChildRef::Element(e) = child {
             if self.with_doc(|d| d.elements.get(e).is_some_and(|x| x.node.connected)).unwrap_or(false) {
@@ -348,7 +357,7 @@ impl Interp<'_> {
         if let Some(p) = from {
             self.dom_note(super::world::DomEv::Child(p, None, Some(child)));
             if !self.w().observers.is_empty() {
-                self.w().mut_log.push(super::world::Logged::Child(p, None, Some(child)));
+                self.log_mut(super::world::Logged::Child(p, None, Some(child)));
             }
         }
     }
@@ -530,6 +539,27 @@ impl Interp<'_> {
             }
             "removeChild" => self.dom_remove_child(i, &a0)?,
             "replaceChild" => self.dom_replace_child(i, &a0, &arg(args, 1))?,
+            // `select.add(option, before?)`: `before` is an option or its index
+            "add" if self.tag(i) == "select" => {
+                let r = arg(args, 1);
+                let before = match &r {
+                    V::Num(n) => self.with_doc(|d| crate::engine::select_options(d, i)).and_then(|o| o.get(*n as usize).copied()).map(|o| self.elem(o)),
+                    r if r.is_nullish() => None,
+                    r => Some(r.clone()),
+                };
+                self.dom_insert(i, &a0, before.as_ref())?;
+                V::Undef
+            }
+            // `select.remove(index)` takes out one option; without an argument it is `ChildNode.remove`
+            "remove" if self.tag(i) == "select" && !args.is_empty() => {
+                let n = self.to_num(&a0)?;
+                let opt = self.with_doc(|d| crate::engine::select_options(d, i)).and_then(|o| if n >= 0.0 { o.get(n as usize).copied() } else { None });
+                if let Some(o) = opt {
+                    let node = self.elem(o);
+                    self.dom_remove_self(&node);
+                }
+                V::Undef
+            }
             "remove" => {
                 self.dom_remove_self(this);
                 V::Undef
@@ -568,8 +598,9 @@ impl Interp<'_> {
             "getAnimations" => self.element_animations(i),
             "computedStyleMap" => self.computed_style_map(i),
             "toggleAttribute" => {
-                let n = self.to_str(&a0)?.to_ascii_lowercase();
-                let has = self.attr(i, &n).is_some();
+                let n = self.to_str(&a0)?;
+                let n = self.attr_key(i, &n);
+                let has = self.content_attr(i, &n).is_some();
                 let want = args.get(1).map_or(!has, V::truthy);
                 self.set_attr(i, &n, if want { Some(String::new()) } else { None });
                 V::Bool(want)
@@ -583,8 +614,8 @@ impl Interp<'_> {
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "createElement" | "createElementNS" => {
-                let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0 })?;
-                let el = self.create_element_node(&tag);
+                let tag = self.to_str(&if name == "createElementNS" { arg(args, 1) } else { a0.clone() })?;
+                let el = if name == "createElementNS" { self.create_element_ns(&a0, &tag) } else { self.create_element_node(&tag) };
                 if let Some(Host::Element(i)) = el.host_kind() {
                     self.ce_upgrade_if_defined(i)?;
                 }

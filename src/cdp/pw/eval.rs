@@ -1,358 +1,13 @@
 //! Tree-walking evaluator for the interpreted JavaScript subset.
+//!
+//! The interpreter's state (`Interp`, `Scope`, `Env`, `Ctl`) is in `interp.rs`; it is re-exported from here.
 
 use super::objects::Found;
 use super::value::*;
-use crate::engine::Engine;
-use std::cell::RefCell;
-use std::collections::HashMap;
+pub(super) use super::interp::*;
 use std::rc::Rc;
 
-pub(super) struct Scope {
-    vars: RefCell<HashMap<Rc<str>, V>>,
-    parent: Option<ScopeRef>,
-    /// A function (or global) scope: where `var` declarations land.
-    pub(super) is_fn: std::cell::Cell<bool>,
-}
-
-pub(super) type ScopeRef = Rc<Scope>;
-
-impl Drop for Scope {
-    /// A scope does not free what it holds recursively (see `value.rs`, "freeing deep structures").
-    fn drop(&mut self) {
-        let mut queued = false;
-        for v in self.vars.get_mut().values_mut() {
-            queued |= doom_value(v);
-        }
-        if let Some(p) = self.parent.as_mut() {
-            queued |= doom_scope(p);
-        }
-        if queued {
-            drain_doomed();
-        }
-    }
-}
-
-pub(super) enum Ctl {
-    Throw(V),
-    Return(V),
-    Break(Option<Rc<str>>),
-    Continue(Option<Rc<str>>),
-    /// Syntax or a host feature the interpreter does not implement. Never a silent success.
-    Unsupported(String),
-    /// The run was stopped by the host (the time budget, see `budget.rs`). Not a JavaScript exception: no `catch` sees it.
-    Abort(&'static str),
-}
-
-pub(super) type R<T = V> = Result<T, Ctl>;
-
-pub(super) enum Step {
-    Next,
-    Break,
-    Fail(Ctl),
-}
-
-/// What a loop does with the outcome of one pass over its body: `continue` and `break` aimed at it (unlabelled, or
-/// labelled with one of its own labels) are its business; anything else leaves it.
-pub(super) fn loop_step(labels: &[Rc<str>], r: R<()>) -> Step {
-    match r {
-        Ok(()) | Err(Ctl::Continue(None)) => Step::Next,
-        Err(Ctl::Continue(Some(l))) if labels.contains(&l) => Step::Next,
-        Err(Ctl::Break(None)) => Step::Break,
-        Err(Ctl::Break(Some(l))) if labels.contains(&l) => Step::Break,
-        Err(e) => Step::Fail(e),
-    }
-}
-
-/// Page-level facts the host objects need, gathered before the script runs.
-pub(in crate::cdp) struct Env {
-    pub(in crate::cdp) page: u64,
-    pub(in crate::cdp) viewport: (i64, i64),
-    pub(in crate::cdp) scroll: (i64, i64),
-    pub(in crate::cdp) media: crate::css::MediaFeatures,
-    pub(in crate::cdp) url: String,
-    pub(in crate::cdp) device_scale_factor: f64,
-    pub(in crate::cdp) user_agent: String,
-    /// `document.hasFocus()`.
-    pub(in crate::cdp) has_focus: bool,
-}
-
-pub(super) struct Interp<'a> {
-    /// The running code is strict (the innermost function's or the script's `'use strict'`).
-    pub strict: bool,
-    pub engine: &'a mut Engine,
-    pub env: Env,
-    pub global: ScopeRef,
-    /// The page's persistent world, lent for this run (returned to the page on drop).
-    pub world: Option<super::world::World>,
-    /// A `confirm`/`prompt` may stop this run to be replayed once the client answers (event dispatches only).
-    pub can_suspend: bool,
-    pub(super) steps: u64,
-    pub(super) depth: usize,
-    /// Rich layout, computed on first use and dropped when the document changes.
-    pub layout: Option<(Vec<crate::layout::ElementRect>, (i64, i64))>,
-    /// Scroll offset the script asked for (written back to the page state by the caller).
-    pub scroll_request: Option<(i64, i64)>,
-    /// Element whose whole value the script selected (`input.select()`); written back to the page.
-    pub selection_request: Option<Option<usize>>,
-    yield_stack: Vec<Vec<V>>,
-    /// Functions being run, innermost last (`fn.caller`).
-    pub fn_stack: Vec<V>,
-    /// The scope each of those functions runs in (for the debugger's call frames).
-    pub scope_stack: Vec<ScopeRef>,
-    /// A debugger client is attached: statements are checked for pauses.
-    pub dbg_active: bool,
-    /// Where the running statement is: `(script tag, line)`.
-    pub cur_pos: (u32, u32),
-    /// `cur_pos` of each caller at the time of its call, outermost first.
-    pub call_pos: Vec<(u32, u32)>,
-    /// Labels written on the loop statement about to run (`outer: for (...)`).
-    pending_labels: Vec<Rc<str>>,
-    /// A CPU profile is running: the call stack is sampled as steps go by.
-    pub profiling: bool,
-    /// The step count at which the clock is looked at next (`0`: every step, once the run is aborted).
-    next_check: u64,
-    /// The instant this run's budget runs out (`None`: no limit).
-    deadline: Option<std::time::Instant>,
-    /// The budget of one entry, in milliseconds (`0`: no limit).
-    budget_ms: u64,
-    /// The budget ran out: every further step fails at once.
-    aborted: bool,
-    /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
-    stack_floor: usize,
-    /// Levels of native recursion on page data in progress (see `MAX_NEST`).
-    nest: usize,
-    /// An exception a builtin could not return at once (the regex engine ran out of stack); thrown when it returns.
-    pub(super) deferred: Option<V>,
-    /// The arrays `toString` is inside of, so a cycle joins as an empty string instead of recursing for ever.
-    join_stack: Vec<*const Obj>,
-}
-
-/// The JavaScript call depth at which a call throws `RangeError: Maximum call stack size exceeded` (Chrome's is about
-/// 10,800 frames for a trivial function).
-///
-/// Measured native stack per JavaScript call level (`measure_stack_cost` in `tests/interp_limits.rs`, which lifts this
-/// limit and counts how deep a recursion gets before the stack guard stops it on the 512 MiB entry stack, `stack.rs`):
-///
-/// | shape of the recursion      | debug build  | optimised build |
-/// |-----------------------------|--------------|-----------------|
-/// | `function f(){f()}`         | ~23 KB/level | (see below)     |
-/// | arrow with an argument      | ~32 KB/level |                 |
-/// | method call `this.m()`      | ~26 KB/level |                 |
-/// | through `[1].map(cb)`       | ~43 KB/level |                 |
-/// | through `new C()`           | ~29 KB/level |                 |
-///
-/// The worst shape, 43 KB, times 10,000 levels is 430 MB of the 508 MB below the guard, so 10,000 levels fit with a
-/// margin of about 18% even for the fattest recursion measured in a debug build. A recursion through still fatter
-/// frames is stopped earlier by the guard (`tick`), as a `RangeError` like this limit. The stack is virtual: only the
-/// levels a script really reaches are committed.
-const MAX_CALL_DEPTH: usize = 10_000;
-/// How deep native recursion on page data may go (`toString` of nested arrays, a `JSON` reviver, `flat`).
-pub(super) const MAX_NEST: usize = 5000;
-
-impl Scope {
-    pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
-        Rc::new(Scope {
-            vars: RefCell::new(HashMap::new()),
-            parent,
-            is_fn: std::cell::Cell::new(false),
-        })
-    }
-
-    /// The function or global scope enclosing this one.
-    pub(super) fn var_scope(self: &Rc<Scope>) -> ScopeRef {
-        let mut cur = self.clone();
-        loop {
-            if cur.is_fn.get() {
-                return cur;
-            }
-            match cur.parent.clone() {
-                Some(p) => cur = p,
-                None => return cur,
-            }
-        }
-    }
-
-    pub(super) fn has_own(&self, name: &str) -> bool {
-        self.vars.borrow().contains_key(name)
-    }
-
-    pub(super) fn declare(&self, name: &str, v: V) {
-        self.vars.borrow_mut().insert(Rc::from(name), v);
-    }
-
-    /// The bindings declared directly in this scope.
-    pub(super) fn snapshot(&self) -> Vec<(Rc<str>, V)> {
-        self.vars.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
-    }
-
-    pub(super) fn lookup(&self, name: &str) -> Option<V> {
-        if let Some(v) = self.vars.borrow().get(name) {
-            return Some(v.clone());
-        }
-        self.parent.as_ref().and_then(|p| p.lookup(name))
-    }
-
-    pub(super) fn parent_scope(&self) -> Option<ScopeRef> {
-        self.parent.clone()
-    }
-
-    pub(super) fn assign(&self, name: &str, v: V) -> bool {
-        if let Some(slot) = self.vars.borrow_mut().get_mut(name) {
-            *slot = v;
-            return true;
-        }
-        match &self.parent {
-            Some(p) => p.assign(name, v),
-            None => false,
-        }
-    }
-}
-
-pub(super) fn throw<T>(interp: &Interp<'_>, name: &str, msg: &str) -> R<T> {
-    Err(Ctl::Throw(interp.make_error(name, msg)))
-}
-
 impl<'a> Interp<'a> {
-    pub(super) fn new(engine: &'a mut Engine, env: Env) -> Self {
-        let world = engine
-            .take_world(env.page)
-            .map(|b| *b.0)
-            .unwrap_or_else(super::world::World::new);
-        let global = world.global.clone();
-        let profiling = world.profile.is_some();
-        let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
-        super::stack::ensure_guard();
-        let budget_ms = engine.js_budget_ms();
-        let deadline = super::budget::deadline_after(budget_ms);
-        super::budget::set_thread_deadline(deadline);
-        Interp {
-            strict: false,
-            engine,
-            env,
-            global,
-            world: Some(world),
-            can_suspend: false,
-            steps: 0,
-            depth: 0,
-            fn_stack: Vec::new(),
-            scope_stack: Vec::new(),
-            dbg_active,
-            cur_pos: (0, 0),
-            call_pos: Vec::new(),
-            layout: None,
-            scroll_request: None,
-            selection_request: None,
-            yield_stack: Vec::new(),
-            pending_labels: Vec::new(),
-            profiling,
-            next_check: super::budget::CHECK_EVERY,
-            deadline,
-            budget_ms,
-            aborted: false,
-            stack_floor: super::stack::floor(),
-            nest: 0,
-            deferred: None,
-            join_stack: Vec::new(),
-        }
-    }
-
-    /// Enter one level of native recursion on page data; `RangeError` when it is too deep or the stack nearly used up.
-    pub(super) fn nest_enter(&mut self) -> R<()> {
-        self.nest += 1;
-        if self.nest > MAX_NEST || super::stack::low() {
-            self.nest -= 1;
-            return throw(self, "RangeError", "Maximum call stack size exceeded");
-        }
-        Ok(())
-    }
-
-    pub(super) fn nest_leave(&mut self) {
-        self.nest -= 1;
-    }
-
-    /// Start a fresh budget: a new entry (the next script of a document, the next timer callback) after a run that may
-    /// have used the old one up.
-    pub(super) fn reset_budget(&mut self) {
-        self.deadline = super::budget::deadline_after(self.budget_ms);
-        super::budget::set_thread_deadline(self.deadline);
-        self.aborted = false;
-        self.next_check = self.steps + super::budget::CHECK_EVERY;
-    }
-
-    pub(super) fn aborted(&self) -> bool {
-        self.aborted
-    }
-
-    /// Stop the run: this step and every later one fails with `Ctl::Abort` until the budget is reset.
-    pub(super) fn trip_budget(&mut self) {
-        self.aborted = true;
-        self.next_check = 0;
-    }
-
-    pub(super) fn make_error(&self, name: &str, msg: &str) -> V {
-        let o = Obj::new(Kind::Error);
-        let v = V::Obj(o);
-        v.set_own("name", V::str(name));
-        v.set_own("message", V::str(msg));
-        v.set_own("stack", V::str(&format!("{name}: {msg}")));
-        v
-    }
-
-    /// `new Error(message, { cause })`, and `new AggregateError(errors, message, { cause })`.
-    pub(super) fn error_construct(&mut self, name: &str, args: &[V]) -> R {
-        let (msg_at, opts_at) = if name == "AggregateError" { (1, 2) } else { (0, 1) };
-        let msg = match args.get(msg_at) {
-            Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
-            _ => String::new(),
-        };
-        let e = self.make_error(name, &msg);
-        if let Some(cause) = args.get(opts_at).and_then(|o| o.own("cause")) {
-            e.set_own("cause", cause);
-        }
-        if name == "AggregateError" {
-            let errors = match args.first() {
-                Some(v) if !v.is_nullish() => self.iterate(v)?,
-                _ => vec![],
-            };
-            e.set_own("errors", V::array(errors));
-        }
-        Ok(e)
-    }
-
-    pub(super) fn type_error<T>(&self, msg: &str) -> R<T> {
-        throw(self, "TypeError", msg)
-    }
-
-    /// One step of the evaluator: the step counter (kept for the CPU profiler) and, every `CHECK_EVERY` steps, the clock.
-    #[inline]
-    fn tick(&mut self) -> R<()> {
-        self.steps += 1;
-        if self.profiling {
-            self.profile_tick();
-        }
-        if self.steps >= self.next_check {
-            return self.slow_tick();
-        }
-        // the native stack: a deep recursion ends in a RangeError, never in a crash
-        if super::stack::sp() < self.stack_floor {
-            return throw(self, "RangeError", "Maximum call stack size exceeded");
-        }
-        Ok(())
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn slow_tick(&mut self) -> R<()> {
-        if !self.aborted {
-            self.next_check = self.steps + super::budget::CHECK_EVERY;
-            match self.deadline {
-                Some(d) if std::time::Instant::now() >= d => self.trip_budget(),
-                _ => return Ok(()),
-            }
-        }
-        Err(Ctl::Abort(super::budget::ABORT_MESSAGE))
-    }
-
     // ─────────────────────────────── bindings ───────────────────────────────
 
     pub(super) fn bind_pat(&mut self, pat: &Pat, v: V, scope: &ScopeRef, declare: bool) -> R<()> {
@@ -408,24 +63,7 @@ impl<'a> Interp<'a> {
                 }
                 Ok(())
             }
-            Pat::Array(elems, rest) => {
-                let items = self.iterate(&v)?;
-                for (i, el) in elems.iter().enumerate() {
-                    let Some((p, d)) = el else { continue };
-                    let mut val = items.get(i).cloned().unwrap_or(V::Undef);
-                    if matches!(val, V::Undef) {
-                        if let Some(d) = d {
-                            val = self.eval(d, scope)?;
-                        }
-                    }
-                    self.bind_pat(p, val, scope, declare)?;
-                }
-                if let Some(r) = rest {
-                    let tail = items.get(elems.len()..).unwrap_or(&[]).to_vec();
-                    self.bind_pat(r, V::array(tail), scope, declare)?;
-                }
-                Ok(())
-            }
+            Pat::Array(elems, rest) => self.bind_array_pat(elems, rest, &v, scope, declare),
         }
     }
 
@@ -519,7 +157,7 @@ impl<'a> Interp<'a> {
         Ok(())
     }
 
-    fn exec(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
+    pub(super) fn exec(&mut self, s: &Stmt, scope: &ScopeRef) -> R<()> {
         self.tick()?;
         if let Stmt::At(tag, line, inner) = s {
             self.at_hook(*tag, *line, scope)?;
@@ -605,14 +243,11 @@ impl<'a> Interp<'a> {
                 is_in,
             } => {
                 let labels = std::mem::take(&mut self.pending_labels);
+                if !*is_in {
+                    return self.exec_for_of(*is_await, pat, iter, body, scope, &labels);
+                }
                 let it = self.eval(iter, scope)?;
-                let items = if *is_in {
-                    self.for_in_keys(&it)
-                } else {
-                    self.iterate(&it)?
-                };
-                for item in items {
-                    let item = if *is_await { self.await_value(item)? } else { item };
+                for item in self.for_in_keys(&it) {
                     let inner = Scope::new(Some(scope.clone()));
                     self.bind_pat(pat, item, &inner, true)?;
                     match loop_step(&labels, self.exec(body, &inner)) {
@@ -790,6 +425,9 @@ impl<'a> Interp<'a> {
             Target::Bound(t, n) if matches!(t.host_kind(), Some(Host::Proto(_))) => {
                 self.call_proto_method(&t, &n, this, args)
             }
+            Target::Bound(t, n) if matches!(t.host_kind(), Some(Host::Global("TypedArray"))) => {
+                self.typed_shared_static(&n, &this, &args)
+            }
             Target::Bound(t, n) => self.call_method(&t, &n, args),
             Target::Global(g) => self.call_global(g, args),
             Target::Other => self.type_error("value is not a function"),
@@ -834,14 +472,6 @@ impl<'a> Interp<'a> {
         if self.dbg_active {
             self.dbg_return()?;
         }
-        if def.is_async && !def.generator {
-            // an async function reports its outcome through a promise
-            return match r {
-                Ok(v) => Ok(self.promise_resolved(v)),
-                Err(Ctl::Throw(e)) => Ok(self.promise_rejected(e)),
-                Err(other) => Err(other),
-            };
-        }
         r
     }
 
@@ -881,47 +511,37 @@ impl<'a> Interp<'a> {
             // below shadow it
             scope.declare(n, callee.clone());
         }
+        let bound = self.bind_params(def, &scope, &args);
+        if def.is_async && !def.generator {
+            // an async function reports a bad parameter through its promise
+            return match bound {
+                Err(Ctl::Throw(e)) => Ok(self.promise_rejected(e)),
+                Err(other) => Err(other),
+                Ok(()) => self.start_async(def, scope),
+            };
+        }
+        bound?;
+        if def.generator {
+            return self.make_generator(def, scope, callee);
+        }
+        self.run_body(def, &scope)
+    }
+
+    fn bind_params(&mut self, def: &Rc<FuncDef>, scope: &ScopeRef, args: &[V]) -> R<()> {
         for (i, (pat, default)) in def.params.iter().enumerate() {
             let mut v = args.get(i).cloned().unwrap_or(V::Undef);
             if matches!(v, V::Undef) {
                 if let Some(d) = default {
-                    v = self.eval(d, &scope)?;
+                    v = self.eval(d, scope)?;
                 }
             }
-            self.bind_pat(pat, v, &scope, true)?;
+            self.bind_pat(pat, v, scope, true)?;
         }
         if let Some(r) = &def.rest {
             let tail = args.get(def.params.len()..).unwrap_or(&[]).to_vec();
-            self.bind_pat(r, V::array(tail), &scope, true)?;
+            self.bind_pat(r, V::array(tail), scope, true)?;
         }
-        if def.generator {
-            // Generators run eagerly: every yielded value is collected, then handed out one
-            // `next()` at a time. Enough for finite generators (what the clients send).
-            self.yield_stack.push(Vec::new());
-            let ran = match &def.body {
-                Body::Expr(e) => self.eval(e, &scope).map(|_| ()),
-                Body::Block(b) => match self.exec_block(b, &scope) {
-                    Ok(()) | Err(Ctl::Return(_)) => Ok(()),
-                    Err(e) => Err(e),
-                },
-            };
-            let items = self.yield_stack.pop().unwrap_or_default();
-            ran?;
-            let kind = if def.is_async { "AsyncGenerator" } else { "Generator" };
-            return Ok(V::object(vec![
-                ("%gen_items", V::array(items)),
-                ("%gen_pos", V::Num(0.0)),
-                ("%tag", V::str(kind)),
-            ]));
-        }
-        match &def.body {
-            Body::Expr(e) => self.eval(e, &scope),
-            Body::Block(b) => match self.exec_block(b, &scope) {
-                Ok(()) => Ok(V::Undef),
-                Err(Ctl::Return(v)) => Ok(v),
-                Err(e) => Err(e),
-            },
-        }
+        Ok(())
     }
 
     fn eval_args(&mut self, items: &[ArrayItem], scope: &ScopeRef) -> R<Vec<V>> {
@@ -1094,7 +714,7 @@ impl<'a> Interp<'a> {
             }
             Expr::Await(x) => {
                 let v = self.eval(x, scope)?;
-                self.await_value(v)
+                self.co_await(v)
             }
             Expr::Class(def) => self.eval_class(def, scope),
             Expr::SuperCall(args) => {
@@ -1123,22 +743,7 @@ impl<'a> Interp<'a> {
                 };
                 self.call(&f, this, argv)
             }
-            Expr::Yield(arg, delegate) => {
-                let v = match arg {
-                    Some(a) => self.eval(a, scope)?,
-                    None => V::Undef,
-                };
-                let items = if *delegate {
-                    self.iterate(&v)?
-                } else {
-                    vec![v]
-                };
-                match self.yield_stack.last_mut() {
-                    Some(top) => top.extend(items),
-                    None => return Err(Ctl::Unsupported("yield outside a generator".into())),
-                }
-                Ok(V::Undef)
-            }
+            Expr::Yield(arg, delegate) => self.eval_yield(arg, *delegate, scope),
         }
     }
 
@@ -1153,7 +758,7 @@ impl<'a> Interp<'a> {
             // waiting on the client (a request held at `Fetch.requestPaused`): the promise is the result
             Err(Ctl::Unsupported(_)) if !self.w().paused_reqs.is_empty() => Ok(v),
             Err(Ctl::Unsupported(_)) => Err(Ctl::Unsupported(
-                "a promise that is still pending when the call returns".into(),
+                "a promise that nothing will settle is still pending when the call returns".into(),
             )),
             r => r,
         }
@@ -1416,13 +1021,42 @@ impl<'a> Interp<'a> {
                 // a property holding a function value that the by-name dispatch does not cover (`Function.prototype()`)
                 if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_)))) {
                     let f = self.get_member(this, name)?;
-                    if f.is_function() {
+                    // a name the global does not have reads back as a method bound to that very name: calling it would come here again
+                    let is_self = matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Bound(_, n) if &**n == name));
+                    if f.is_function() && !is_self {
                         return self.call(&f, this.clone(), args);
+                    }
+                }
+                // `Sub.from(...)` / `Sub.of(...)` of a class extending a typed array: the parent's static, on a `Sub`
+                if matches!(name, "from" | "of") {
+                    if let Some(g) = Self::typed_ancestor(this) {
+                        if let Some(r) = self.typed_static(g, name, &args)? {
+                            if let (V::Obj(ro), Some(p)) = (&r, self.function_prototype(this)) {
+                                *ro.proto.borrow_mut() = Some(p);
+                            }
+                            return Ok(r);
+                        }
                     }
                 }
                 self.type_error(&format!("{name} is not a function"))
             }
         }
+    }
+
+    /// The typed-array constructor a class extends, if any.
+    fn typed_ancestor(cls: &V) -> Option<&'static str> {
+        let mut cur = cls.clone();
+        for _ in 0..16 {
+            let next = match &cur {
+                V::Obj(o) => o.proto.borrow().clone()?,
+                _ => return None,
+            };
+            if let Some(Host::Global(g)) = next.host_kind() {
+                return super::webobjs::TYPED.iter().copied().find(|t| *t == g);
+            }
+            cur = next;
+        }
+        None
     }
 
     // ─────────────────────────────── operators ───────────────────────────────
@@ -1621,6 +1255,8 @@ impl<'a> Interp<'a> {
                             || self.find_prop(b, &key).is_some()
                             || b.array_items()
                                 .is_some_and(|i| key.parse::<usize>().is_ok_and(|n| n < i.len()))
+                            // a generator's `next`, `return`, `throw` and iterator method live on its prototype
+                            || (b.own("%coro").is_some() && self.coro_obj_get(b, &key).is_some())
                             // host objects answer for their computed properties; the rest only for their own chain
                             || (b.host_kind().is_some() && !matches!(self.get_member(b, &key)?, V::Undef))
                     }
@@ -1681,6 +1317,9 @@ impl<'a> Interp<'a> {
                         if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
                             return Ok(items);
                         }
+                        if super::generators::coro_of(v).is_some_and(|c| c.kind == super::coro::CoKind::Generator) {
+                            return self.gen_collect(v);
+                        }
                         if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
                             // the rest of a materialized iterator: what `next()` has not handed out yet
                             let pos = match v.own("%gen_pos") {
@@ -1695,16 +1334,6 @@ impl<'a> Interp<'a> {
                 }
             }
             _ => self.type_error("value is not iterable"),
-        }
-    }
-}
-
-impl Drop for Interp<'_> {
-    fn drop(&mut self) {
-        super::budget::set_thread_deadline(None);
-        if let Some(world) = self.world.take() {
-            self.engine
-                .put_world(self.env.page, crate::cdp::WorldBox(Box::new(world)));
         }
     }
 }

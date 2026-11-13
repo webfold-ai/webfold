@@ -53,6 +53,12 @@ pub(super) enum Job {
     Call { f: V, this: V, args: Vec<V> },
     /// A promise reaction: run `handler` on `arg` and settle `child` with the outcome.
     React { handler: V, arg: V, child: V, rejected: bool },
+    /// `NewPromiseResolveThenableJob` for a native promise: `p` follows `src` (one tick later than `src` settles).
+    Adopt { p: V, src: V },
+    /// The mutation-observer microtask: deliver the records of the edits made so far.
+    Scan,
+    /// The value thunk of `finally`: settle `p` with `v` (or reject it with `v`).
+    Settle { p: V, v: V, rejected: bool },
     /// `finally(f)`: run `f`, then settle `child` as the source settled.
     Finally { f: V, arg: V, child: V, rejected: bool },
 }
@@ -169,7 +175,31 @@ pub(super) fn challenge_of(headers: &[(String, String)]) -> (String, String) {
     (scheme, realm)
 }
 
+/// The memory an interpreter for this world is built in, allocated on first use and kept until the world goes.
+pub(super) struct Slot(std::cell::Cell<*mut std::mem::MaybeUninit<super::eval::Interp<'static>>>);
+
+impl Slot {
+    pub(super) fn ptr(&self) -> *mut super::eval::Interp<'static> {
+        if self.0.get().is_null() {
+            self.0.set(Box::into_raw(Box::new(std::mem::MaybeUninit::uninit())));
+        }
+        self.0.get().cast()
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let p = self.0.get();
+        if !p.is_null() {
+            // SAFETY: allocated by `ptr` as a `Box<MaybeUninit<_>>`, which frees the memory and drops nothing.
+            drop(unsafe { Box::from_raw(p) });
+        }
+    }
+}
+
 pub(crate) struct World {
+    /// Where this world's interpreter lives (see `Slot`).
+    pub(super) slot: Slot,
     pub(super) global: ScopeRef,
     pub(super) listeners: Vec<Listener>,
     pub(super) next_id: u64,
@@ -198,6 +228,8 @@ pub(crate) struct World {
     pub(super) observers: Vec<Observer>,
     /// `(text node, previous data)` for each character-data edit since the last checkpoint.
     pub(super) mut_log: Vec<Logged>,
+    /// A `Job::Scan` is queued (one per batch of edits, as the spec queues one microtask per observer set).
+    pub(super) scan_queued: bool,
     /// Edits since the DOM domain last looked (bounded).
     pub(super) dom_log: Vec<DomEv>,
     /// What a service worker posted to its clients during an event, for the page to receive.
@@ -228,6 +260,7 @@ impl World {
         let global = Scope::new(None);
         global.is_fn.set(true);
         World {
+            slot: Slot(std::cell::Cell::new(std::ptr::null_mut())),
             global,
             listeners: Vec::new(),
             next_id: 1,
@@ -247,6 +280,7 @@ impl World {
             intrinsic_ctors: Vec::new(),
             observers: Vec::new(),
             mut_log: Vec::new(),
+            scan_queued: false,
             dom_log: Vec::new(),
             sw_outbox: Vec::new(),
             lives: Vec::new(),
