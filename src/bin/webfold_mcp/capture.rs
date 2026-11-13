@@ -127,10 +127,14 @@ fn unused_path(path: std::path::PathBuf) -> std::path::PathBuf {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let stem = name.strip_suffix(".warc.gz").unwrap_or(&name).to_string();
-    (1..)
-        .map(|n| path.with_file_name(format!("{stem}-{n}.warc.gz")))
-        .find(|p| !p.exists())
-        .unwrap_or(path)
+    let mut n = 1_u64;
+    loop {
+        let candidate = path.with_file_name(format!("{stem}-{n}.warc.gz"));
+        if !candidate.exists() {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// Caller-controlled capture settings. `collection` names the archive

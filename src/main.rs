@@ -45,7 +45,6 @@ mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
     pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed,
-    read_source_with_timeout,
 };
 use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
@@ -1667,7 +1666,7 @@ fn verify_diff(new_path: &str, old_path: &str) {
 /// local path — a fixture file or directory — resolved to a `file://<absolute-path>` URL and
 /// served by `FileFetchBackend`, entirely offline. This is `index crawl|search|map`'s equivalent
 /// of the top-level `crawl` command's existing "a directory of `.html` files, or a live URL"
-/// convention (`gather()`), extended to the indexed/seeded commands.
+/// convention (`gather_with()`), extended to the indexed/seeded commands.
 fn resolve_seed(seed: &str) -> Result<String, String> {
     if seed.starts_with("http://") || seed.starts_with("https://") || seed.starts_with("file://") {
         return Ok(seed.to_string());
@@ -2378,11 +2377,7 @@ fn wants_jsonl(args: &[String]) -> bool {
 }
 
 /// Gather pages: a directory of `.html` files (offline crawl corpus), or a URL (fetch + follow
-/// same-host links, BFS up to `max`). Returns (name, html, base-url) per page.
-fn gather(target: &str, max: usize) -> Vec<(String, String, String)> {
-    gather_with(target, max, 400)
-}
-
+/// same-host links, BFS up to `max`, at most `shape_cap` per URL shape). Returns (name, html, base-url) per page.
 fn gather_with(target: &str, max: usize, shape_cap: usize) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     if std::path::Path::new(target).is_dir() {
@@ -2431,7 +2426,7 @@ fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, Strin
     frontier.push(target);
     // robots.txt: 4xx/missing -> allow everything (the body of an error page parses to no rules)
     let robots = match read_source_bytes_typed(&format!("{origin}/robots.txt"), "10") {
-        Ok((b, _, ct)) if ct.as_deref().map_or(true, |c| c.contains("text/plain") || !c.contains("html")) => {
+        Ok((b, _, ct)) if ct.as_deref().is_none_or(|c| c.contains("text/plain") || !c.contains("html")) => {
             cp::Robots::parse(&String::from_utf8_lossy(&b))
         }
         _ => cp::Robots::default(),

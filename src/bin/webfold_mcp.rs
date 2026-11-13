@@ -583,6 +583,7 @@ const OWN_STATE_TOOLS: &[&str] = &[
 /// A fresh, unguessable token for one tool result. Page content is fixed before the token exists, so it cannot contain it
 /// (the loop below makes that certain even by chance); `RandomState` is seeded per process from the operating system.
 fn untrusted_nonce(text: &str) -> String {
+    use std::fmt::Write;
     use std::hash::{BuildHasher, Hasher};
     loop {
         let mut out = String::new();
@@ -590,7 +591,7 @@ fn untrusted_nonce(text: &str) -> String {
             let mut h = std::collections::hash_map::RandomState::new().build_hasher();
             h.write_u8(round);
             h.write_u128(now_ms());
-            out.push_str(&format!("{:016x}", h.finish()));
+            let _ = write!(out, "{:016x}", h.finish());
         }
         if !text.contains(&out) {
             return out;

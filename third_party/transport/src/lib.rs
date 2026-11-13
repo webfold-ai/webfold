@@ -165,17 +165,20 @@ pub struct PeerAddr {
     pub port: u16,
 }
 
-impl PeerAddr {
-    pub fn new(peer_id: PeerId, host: impl Into<String>, port: u16) -> Self {
-        PeerAddr { peer_id, host: host.into(), port }
-    }
-
-    pub fn to_string(&self) -> String {
-        format!(
+impl std::fmt::Display for PeerAddr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
             "bedrock-transport://{}@{}:{}",
             self.peer_id.iter().map(|b| format!("{b:02x}")).collect::<String>(),
             self.host, self.port
         )
+    }
+}
+
+impl PeerAddr {
+    pub fn new(peer_id: PeerId, host: impl Into<String>, port: u16) -> Self {
+        PeerAddr { peer_id, host: host.into(), port }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -189,12 +192,6 @@ impl PeerAddr {
             peer_id[i] = u8::from_str_radix(&id_hex[i * 2..i * 2 + 2], 16).ok()?;
         }
         Some(PeerAddr { peer_id, host: host.to_string(), port })
-    }
-}
-
-impl std::fmt::Display for PeerAddr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_string())
     }
 }
 

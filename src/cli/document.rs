@@ -111,7 +111,6 @@ fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String
         )));
     }
     // split the trailer off: `\n<final url>\n<content-type>` after the body
-    let mut body = body;
     let split_ct = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
     let ctype = String::from_utf8_lossy(&body[split_ct..])
         .trim()
@@ -153,12 +152,20 @@ pub(super) fn read_source_with_timeout(
     if src.starts_with("http://") || src.starts_with("https://") {
         let (body, ctype, final_url) = curl_get(src, timeout)?;
         // An RTF document is converted, not read as markup: its source is control words and `\'hh` escapes in the codepage it names.
-        if ctype.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("rtf"))
+        if ctype
+            .as_deref()
+            .is_some_and(|c| c.to_ascii_lowercase().contains("rtf"))
             || body.starts_with(b"{\\rtf")
         {
             if let Ok(text) = webfold::document::convert_bytes("rtf", &body) {
-                let escaped = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-                return Ok((format!("<html><body><pre>{escaped}</pre></body></html>"), final_url));
+                let escaped = text
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;");
+                return Ok((
+                    format!("<html><body><pre>{escaped}</pre></body></html>"),
+                    final_url,
+                ));
             }
         }
         Ok((

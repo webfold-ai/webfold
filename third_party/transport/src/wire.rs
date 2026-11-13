@@ -46,13 +46,6 @@ impl Stream {
         Ok(())
     }
 
-    async fn read_to_end(&mut self, buf: &mut Vec<u8>) -> io::Result<usize> {
-        match self {
-            Stream::Plain(s) => s.read_to_end(buf).await,
-            Stream::Tls(s) => s.read_to_end(buf).await,
-        }
-    }
-
     fn into_reader(self) -> StreamReader {
         StreamReader {
             inner: self,
@@ -120,17 +113,6 @@ impl StreamReader {
             self.inner.read_exact_into(&mut buf[copied..]).await?;
         }
         Ok(buf)
-    }
-
-    async fn read_to_end(&mut self, out: &mut Vec<u8>) -> io::Result<usize> {
-        let before = out.len();
-        if self.pos < self.buf.len() {
-            out.extend_from_slice(&self.buf[self.pos..]);
-            self.buf.clear();
-            self.pos = 0;
-        }
-        self.inner.read_to_end(out).await?;
-        Ok(out.len() - before)
     }
 
     /// Read UP TO `max` bytes — whatever's already buffered first, else one read from the

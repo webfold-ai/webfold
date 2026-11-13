@@ -128,7 +128,7 @@ fn portal(expire_after: usize) -> (String, std::sync::Arc<std::sync::Mutex<Vec<S
                     .flatten()
             });
             let mut set_cookie = String::new();
-            let mut fresh = |sessions: &mut HashMap<String, Sess>, next: &mut usize| {
+            let fresh = |sessions: &mut HashMap<String, Sess>, next: &mut usize| {
                 *next += 1;
                 let id = format!("s{next}");
                 sessions.insert(
