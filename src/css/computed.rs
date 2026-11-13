@@ -710,10 +710,22 @@ pub fn computed_style_with_state(
 }
 
 /// Computed style of `el_idx` under an explicit match state (`ms.target` carries `:focus`/`:hover` for its ancestors too).
-pub fn computed_style_matching(doc: &Document, sheet: &Stylesheet, el_idx: usize, ms: &MatchState) -> ComputedStyle {
+pub fn computed_style_matching(
+    doc: &Document,
+    sheet: &Stylesheet,
+    el_idx: usize,
+    ms: &MatchState,
+) -> ComputedStyle {
     let mut parent: Option<ComputedStyle> = None;
     for idx in chain_to_root(doc, el_idx) {
-        parent = Some(compute_with_parent(doc, idx, sheet, None, ms, parent.as_ref()));
+        parent = Some(compute_with_parent(
+            doc,
+            idx,
+            sheet,
+            None,
+            ms,
+            parent.as_ref(),
+        ));
     }
     parent.unwrap_or_default()
 }

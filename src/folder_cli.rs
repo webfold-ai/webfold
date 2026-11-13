@@ -57,7 +57,10 @@ fn serve_cmd(args: &[String]) -> Result<(), String> {
         return Err(USAGE.to_string());
     };
     let refresh = value(args, "--refresh-ms")
-        .map(|v| v.parse::<u64>().map_err(|_| "--refresh-ms needs a number".to_string()))
+        .map(|v| {
+            v.parse::<u64>()
+                .map_err(|_| "--refresh-ms needs a number".to_string())
+        })
         .transpose()?
         .unwrap_or(1000);
     serve::run(

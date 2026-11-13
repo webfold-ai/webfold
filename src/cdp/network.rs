@@ -195,7 +195,12 @@ async fn request_headers(
         h.push(("Accept-Language".to_string(), l));
     }
     if post {
-        let ty = session.page_state(id).net.next_post_type.take().unwrap_or_else(|| "application/x-www-form-urlencoded".to_string());
+        let ty = session
+            .page_state(id)
+            .net
+            .next_post_type
+            .take()
+            .unwrap_or_else(|| "application/x-www-form-urlencoded".to_string());
         h.push(("Content-Type".to_string(), ty));
     }
     for (k, v) in session.page_state(id).net.extra_headers.clone() {
@@ -563,7 +568,13 @@ pub(super) async fn execute(
                 .page_url(id)
                 .filter(|u| !u.is_empty())
                 .map_or_else(|| nav.url.clone(), str::to_string);
-            emit_load_events(session, id, &final_url, &nav.loader_id, LoadKind::NewDocument);
+            emit_load_events(
+                session,
+                id,
+                &final_url,
+                &nav.loader_id,
+                LoadKind::NewDocument,
+            );
             flush_page_events(session, id).await;
             Ok(json!({
                 "frameId": frame_id,
@@ -582,7 +593,12 @@ pub(super) async fn execute(
 /// Store the response's `Set-Cookie` headers and `document.cookie` writes in the jar. Each
 /// `document.cookie` write is applied for the document that made it, which is not `url` when
 /// it was queued before this navigation.
-pub(super) async fn absorb_cookies(session: &mut Session, id: u64, url: &str, headers: &[(String, String)]) {
+pub(super) async fn absorb_cookies(
+    session: &mut Session,
+    id: u64,
+    url: &str,
+    headers: &[(String, String)],
+) {
     let ctx = session.context_of(id);
     let writes = session.engine.lock().await.take_page_cookie_writes(id);
     let Some(context) = session.contexts.get_mut(&ctx) else {
@@ -734,7 +750,9 @@ pub(super) fn network_get_request_post_data(
     params: &Value,
 ) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
-    let rid = params["requestId"].as_str().ok_or((-32602, "missing requestId".to_string()))?;
+    let rid = params["requestId"]
+        .as_str()
+        .ok_or((-32602, "missing requestId".to_string()))?;
     let post = session
         .page_state(id)
         .net
@@ -800,10 +818,31 @@ async fn resume(
         .ok_or((-32602, "missing requestId".to_string()))?
         .to_string();
     if let Some(rest) = fetch_id.strip_prefix("fetch-sub-") {
-        let (page, token) = rest.split_once('-').and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?))).ok_or((-32602, "Invalid InterceptionId.".to_string()))?;
+        let (page, token) = rest
+            .split_once('-')
+            .and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?)))
+            .ok_or((-32602, "Invalid InterceptionId.".to_string()))?;
         let d = match decision {
-            Decision::Continue { url, method, post, headers } => super::PausedDecision::Continue { url, method, post, headers },
-            Decision::Fulfill { status, headers, body } => super::PausedDecision::Fulfill { status, headers, body },
+            Decision::Continue {
+                url,
+                method,
+                post,
+                headers,
+            } => super::PausedDecision::Continue {
+                url,
+                method,
+                post,
+                headers,
+            },
+            Decision::Fulfill {
+                status,
+                headers,
+                body,
+            } => super::PausedDecision::Fulfill {
+                status,
+                headers,
+                body,
+            },
             Decision::Fail(r) => super::PausedDecision::Fail(r),
             Decision::Auth(a) => super::PausedDecision::Auth(a),
         };
@@ -884,39 +923,79 @@ pub(super) async fn fetch_fulfill_request(
 }
 
 /// `Fetch.continueResponse`: let a request held at the response stage through as it came.
-pub(super) async fn fetch_continue_response(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
-    resume(session, params, Decision::Continue { url: None, method: None, post: None, headers: None }).await
+pub(super) async fn fetch_continue_response(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    resume(
+        session,
+        params,
+        Decision::Continue {
+            url: None,
+            method: None,
+            post: None,
+            headers: None,
+        },
+    )
+    .await
 }
 
 /// `Fetch.continueWithAuth`: answer an authentication challenge.
-pub(super) async fn fetch_continue_with_auth(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+pub(super) async fn fetch_continue_with_auth(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
     let answer = &params["authChallengeResponse"];
-    let creds = match answer["response"].as_str() {
-        Some("ProvideCredentials") => Some((
-            answer["username"].as_str().unwrap_or("").to_string(),
-            answer["password"].as_str().unwrap_or("").to_string(),
-        )),
-        Some("Default" | "CancelAuth") => None,
-        _ => return Err((-32602, "authChallengeResponse.response must be Default, CancelAuth or ProvideCredentials".to_string())),
-    };
+    let creds =
+        match answer["response"].as_str() {
+            Some("ProvideCredentials") => Some((
+                answer["username"].as_str().unwrap_or("").to_string(),
+                answer["password"].as_str().unwrap_or("").to_string(),
+            )),
+            Some("Default" | "CancelAuth") => None,
+            _ => return Err((
+                -32602,
+                "authChallengeResponse.response must be Default, CancelAuth or ProvideCredentials"
+                    .to_string(),
+            )),
+        };
     resume(session, params, Decision::Auth(creds)).await
 }
 
 /// The body of a request held at the response stage, for `Fetch.getResponseBody` / `Fetch.takeResponseBodyAsStream`.
-async fn held_response_body(session: &mut Session, params: &Value) -> Result<Vec<u8>, (i64, String)> {
-    let fetch_id = params["requestId"].as_str().ok_or((-32602, "missing requestId".to_string()))?;
+async fn held_response_body(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Vec<u8>, (i64, String)> {
+    let fetch_id = params["requestId"]
+        .as_str()
+        .ok_or((-32602, "missing requestId".to_string()))?;
     let invalid = || (-32602, "Invalid InterceptionId.".to_string());
     let rest = fetch_id.strip_prefix("fetch-sub-").ok_or_else(invalid)?;
-    let (page, token) = rest.split_once('-').and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?))).ok_or_else(invalid)?;
-    pw::glue::paused_response_body(session, page, token).await.ok_or((-32000, "Can only get response body on HeadersReceived pattern matched requests.".to_string()))
+    let (page, token) = rest
+        .split_once('-')
+        .and_then(|(p, t)| Some((p.parse::<u64>().ok()?, t.parse::<u64>().ok()?)))
+        .ok_or_else(invalid)?;
+    pw::glue::paused_response_body(session, page, token)
+        .await
+        .ok_or((
+            -32000,
+            "Can only get response body on HeadersReceived pattern matched requests.".to_string(),
+        ))
 }
 
-pub(super) async fn fetch_get_response_body(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+pub(super) async fn fetch_get_response_body(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
     let body = held_response_body(session, params).await?;
     Ok(json!({"body": pw::base64(&body), "base64Encoded": true}))
 }
 
-pub(super) async fn fetch_take_response_body_as_stream(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
+pub(super) async fn fetch_take_response_body_as_stream(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
     let body = held_response_body(session, params).await?;
     Ok(json!({"stream": super::extras::new_stream(session, body)}))
 }

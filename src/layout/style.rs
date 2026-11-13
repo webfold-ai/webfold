@@ -660,7 +660,6 @@ fn has_marks(sheet: &crate::css::Stylesheet) -> bool {
     })
 }
 
-
 thread_local! {
     static FOCUSED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }

@@ -59,12 +59,19 @@ impl Interp<'_> {
 
     fn registration_object(&mut self, scope: &str, script: &str, active: bool) -> V {
         let worker = if active {
-            V::object(vec![("scriptURL", V::str(script)), ("state", V::str("activated")), ("%sw", V::Bool(true))])
+            V::object(vec![
+                ("scriptURL", V::str(script)),
+                ("state", V::str("activated")),
+                ("%sw", V::Bool(true)),
+            ])
         } else {
             V::Null
         };
         let push_manager = V::object(vec![("%pushmgr", V::str(scope))]);
-        let sync = V::object(vec![("%syncmgr", V::str(scope)), ("%tags", V::array(vec![]))]);
+        let sync = V::object(vec![
+            ("%syncmgr", V::str(scope)),
+            ("%tags", V::array(vec![])),
+        ]);
         V::object(vec![
             ("scope", V::str(scope)),
             ("active", worker),
@@ -79,14 +86,20 @@ impl Interp<'_> {
 
     /// `navigator.serviceWorker`.
     pub(super) fn sw_container(&mut self) -> V {
-        let c = self.window_singleton("%swc", || V::object(vec![("%swc", V::Bool(true)), ("%ls", V::array(vec![]))]));
+        let c = self.window_singleton("%swc", || {
+            V::object(vec![("%swc", V::Bool(true)), ("%ls", V::array(vec![]))])
+        });
         let page = self.env.page;
         let url = self.env.url.clone();
         match self.engine.sw_info(page, &url) {
             Some((scope, script, controlled)) => {
                 let reg = self.registration_object(&scope, &script, true);
                 let controller = if controlled {
-                    V::object(vec![("scriptURL", V::str(&script)), ("state", V::str("activated")), ("%sw", V::Bool(true))])
+                    V::object(vec![
+                        ("scriptURL", V::str(&script)),
+                        ("state", V::str("activated")),
+                        ("%sw", V::Bool(true)),
+                    ])
                 } else {
                     V::Null
                 };
@@ -126,14 +139,23 @@ impl Interp<'_> {
                 let url = self.env.url.clone();
                 let found = self.engine.sw_info(page, &url);
                 let list: Vec<V> = match found {
-                    Some((scope, script, _)) => vec![self.registration_object(&scope, &script, true)],
+                    Some((scope, script, _)) => {
+                        vec![self.registration_object(&scope, &script, true)]
+                    }
                     None => Vec::new(),
                 };
-                let v = if name == "getRegistrations" { V::array(list) } else { list.into_iter().next().unwrap_or(V::Undef) };
+                let v = if name == "getRegistrations" {
+                    V::array(list)
+                } else {
+                    list.into_iter().next().unwrap_or(V::Undef)
+                };
                 self.promise_resolved(v)
             }
             "addEventListener" => {
-                let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut ls = this
+                    .own("%ls")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 ls.push(V::array(vec![arg(args, 0), arg(args, 1)]));
                 this.set_own("%ls", V::array(ls));
                 V::Undef
@@ -154,7 +176,11 @@ impl Interp<'_> {
                 let removed = self.engine.sw_remove(page, &scope);
                 self.promise_resolved(V::Bool(removed))
             }
-            "update" | "showNotification" => self.promise_resolved(if name == "update" { this.clone() } else { V::Undef }),
+            "update" | "showNotification" => self.promise_resolved(if name == "update" {
+                this.clone()
+            } else {
+                V::Undef
+            }),
             "getNotifications" => self.promise_resolved(V::array(vec![])),
             _ => return Ok(None),
         }))
@@ -165,8 +191,15 @@ impl Interp<'_> {
         if let Some(V::Str(scope)) = this.own("%pushmgr") {
             return Ok(Some(match name {
                 "subscribe" => {
-                    let endpoint = format!("https://push.webfold.invalid/{}", super::sw::registration_id(&scope));
-                    let sub = V::object(vec![("endpoint", V::str(&endpoint)), ("expirationTime", V::Null), ("%pushsub", V::Bool(true))]);
+                    let endpoint = format!(
+                        "https://push.webfold.invalid/{}",
+                        super::sw::registration_id(&scope)
+                    );
+                    let sub = V::object(vec![
+                        ("endpoint", V::str(&endpoint)),
+                        ("expirationTime", V::Null),
+                        ("%pushsub", V::Bool(true)),
+                    ]);
                     self.promise_resolved(sub)
                 }
                 "getSubscription" => self.promise_resolved(V::Null),
@@ -178,13 +211,19 @@ impl Interp<'_> {
             return Ok(Some(match name {
                 "register" => {
                     let tag = self.to_str(&arg(args, 0))?;
-                    let mut tags = this.own("%tags").and_then(|a| a.array_items()).unwrap_or_default();
+                    let mut tags = this
+                        .own("%tags")
+                        .and_then(|a| a.array_items())
+                        .unwrap_or_default();
                     tags.push(V::str(&tag));
                     this.set_own("%tags", V::array(tags));
                     self.promise_resolved(V::Undef)
                 }
                 "getTags" => {
-                    let tags = this.own("%tags").and_then(|a| a.array_items()).unwrap_or_default();
+                    let tags = this
+                        .own("%tags")
+                        .and_then(|a| a.array_items())
+                        .unwrap_or_default();
                     self.promise_resolved(V::array(tags))
                 }
                 _ => return Ok(None),
@@ -204,14 +243,30 @@ impl Interp<'_> {
     pub(super) fn sw_post_message(&mut self, data: V) -> R<()> {
         let page = self.env.page;
         let url = self.env.url.clone();
-        let Some(idx) = self.engine.sw_controlling(page, &url, "") else { return Ok(()) };
+        let Some(idx) = self.engine.sw_controlling(page, &url, "") else {
+            return Ok(());
+        };
         let origin = self.live_origin();
-        let source = V::object(vec![("id", V::str(&page.to_string())), ("url", V::str(&url)), ("type", V::str("window")), ("%swclient", V::Bool(true))]);
-        let fields: Vec<(&str, V)> = vec![("data", data), ("origin", V::str(&origin)), ("source", source)];
+        let source = V::object(vec![
+            ("id", V::str(&page.to_string())),
+            ("url", V::str(&url)),
+            ("type", V::str("window")),
+            ("%swclient", V::Bool(true)),
+        ]);
+        let fields: Vec<(&str, V)> = vec![
+            ("data", data),
+            ("origin", V::str(&origin)),
+            ("source", source),
+        ];
         self.sw_dispatch_idx(idx, "message", fields)
     }
 
-    pub(super) fn sw_dispatch_event(&mut self, idx: usize, kind: &str, fields: Vec<(&str, V)>) -> R<()> {
+    pub(super) fn sw_dispatch_event(
+        &mut self,
+        idx: usize,
+        kind: &str,
+        fields: Vec<(&str, V)>,
+    ) -> R<()> {
         self.sw_dispatch_idx(idx, kind, fields)
     }
 
@@ -221,7 +276,9 @@ impl Interp<'_> {
         if self.engine.sw_is_dormant(idx) {
             self.sw_boot(idx)?;
         }
-        let Some(world) = self.engine.sw_take_world(idx) else { return Ok(()) };
+        let Some(world) = self.engine.sw_take_world(idx) else {
+            return Ok(());
+        };
         let (result, mut world) = self.in_worker(*world.0, |me| -> R<()> {
             let ev = me.make_event(kind, false, false, vec![]);
             ev.set_own("%wait", V::array(vec![]));
@@ -229,7 +286,11 @@ impl Interp<'_> {
                 ev.set_own(k, v);
             }
             me.dispatch_event_world(Tgt::Window, &ev)?;
-            for p in ev.own("%wait").and_then(|a| a.array_items()).unwrap_or_default() {
+            for p in ev
+                .own("%wait")
+                .and_then(|a| a.array_items())
+                .unwrap_or_default()
+            {
                 me.await_value(p)?;
             }
             Ok(())
@@ -239,20 +300,28 @@ impl Interp<'_> {
         for message in outbox {
             let c = self.sw_container();
             let origin = self.live_origin();
-            self.live_fire(&c, "message", vec![("data", message), ("origin", V::str(&origin))])?;
+            self.live_fire(
+                &c,
+                "message",
+                vec![("data", message), ("origin", V::str(&origin))],
+            )?;
         }
         result
     }
 
     /// Start a worker that is known but not running: its script runs again (no `install`: the worker is already installed).
     fn sw_boot(&mut self, idx: usize) -> R<()> {
-        let Some((scope, script)) = self.engine.sw_script_of(idx) else { return Ok(()) };
+        let Some((scope, script)) = self.engine.sw_script_of(idx) else {
+            return Ok(());
+        };
         let req = self.build_request(&V::str(&script), &V::Undef, "ServiceWorker")?;
         let text = match self.engine.net_fetch(&req) {
             Ok(f) if f.status < 400 => String::from_utf8_lossy(&f.body).into_owned(),
             _ => return Ok(()),
         };
-        let Ok(program) = super::parse::parse_program(&text) else { return Ok(()) };
+        let Ok(program) = super::parse::parse_program(&text) else {
+            return Ok(());
+        };
         let (result, worker) = self.in_worker(World::new(), |me| -> R<()> {
             let scope_ref = me.global.clone();
             let registration = me.registration_object(&scope, &script, true);
@@ -279,14 +348,18 @@ impl Interp<'_> {
                 self.promise_resolved(V::Undef)
             }
             "matchAll" => {
-                let client = V::object(vec![("id", V::str(&self.env.page.to_string())), ("url", V::str(&self.env.url)), ("type", V::str("window")), ("%swclient", V::Bool(true))]);
+                let client = V::object(vec![
+                    ("id", V::str(&self.env.page.to_string())),
+                    ("url", V::str(&self.env.url)),
+                    ("type", V::str("window")),
+                    ("%swclient", V::Bool(true)),
+                ]);
                 self.promise_resolved(V::array(vec![client]))
             }
             "get" => self.promise_resolved(V::Undef),
             _ => return Ok(None),
         }))
     }
-
 
     /// Fetch the worker script, run it, and take it through `install` and `activate`.
     fn sw_register(&mut self, script: &str, scope: Option<String>) -> R {
@@ -301,7 +374,9 @@ impl Interp<'_> {
         };
         let program = match super::parse::parse_program(&text) {
             Ok(p) => p,
-            Err(e) => return self.sw_register_failed(script, &format!("script evaluation failed: {e}")),
+            Err(e) => {
+                return self.sw_register_failed(script, &format!("script evaluation failed: {e}"))
+            }
         };
         let worker = World::new();
         let (claimed, worker) = {
@@ -315,7 +390,11 @@ impl Interp<'_> {
                     let ev = me.make_event(phase, false, false, vec![]);
                     ev.set_own("%wait", V::array(vec![]));
                     me.dispatch_event_world(Tgt::Window, &ev)?;
-                    for p in ev.own("%wait").and_then(|a| a.array_items()).unwrap_or_default() {
+                    for p in ev
+                        .own("%wait")
+                        .and_then(|a| a.array_items())
+                        .unwrap_or_default()
+                    {
                         me.await_value(p)?;
                     }
                 }
@@ -325,19 +404,24 @@ impl Interp<'_> {
         };
         let claimed = match claimed {
             Ok(c) => c,
-            Err(Ctl::Throw(_)) => return self.sw_register_failed(script, "script evaluation failed"),
+            Err(Ctl::Throw(_)) => {
+                return self.sw_register_failed(script, "script evaluation failed")
+            }
             Err(other) => return Err(other),
         };
         let page = self.env.page;
-        self.engine.sw_install(SwReg {
-            partition: String::new(),
-            scope: scope.clone(),
-            script: script.to_string(),
-            world: Some(WorldBox(Box::new(worker))),
-            active: true,
-            pending: if claimed { Vec::new() } else { vec![page] },
-            dormant: false,
-        }, page);
+        self.engine.sw_install(
+            SwReg {
+                partition: String::new(),
+                scope: scope.clone(),
+                script: script.to_string(),
+                world: Some(WorldBox(Box::new(worker))),
+                active: true,
+                pending: if claimed { Vec::new() } else { vec![page] },
+                dormant: false,
+            },
+            page,
+        );
         let reg = self.registration_object(&scope, script, true);
         if let Some(ready) = self.get_expando(&Tgt::Window, "%sw_ready") {
             self.resolve_promise(&ready, reg.clone());
@@ -346,7 +430,10 @@ impl Interp<'_> {
     }
 
     fn sw_register_failed(&mut self, script: &str, why: &str) -> R {
-        let e = self.make_error("TypeError", &format!("Failed to register a ServiceWorker for script ('{script}'): {why}"));
+        let e = self.make_error(
+            "TypeError",
+            &format!("Failed to register a ServiceWorker for script ('{script}'): {why}"),
+        );
         Ok(self.promise_rejected(e))
     }
 
@@ -380,18 +467,29 @@ impl Interp<'_> {
             ev.set_own("clientId", V::str(""));
             ev.set_own("%wait", V::array(vec![]));
             me.dispatch_event_world(Tgt::Window, &ev)?;
-            let Some(answer) = ev.own("%respond").filter(|v| !matches!(v, V::Undef)) else { return Ok(None) };
+            let Some(answer) = ev.own("%respond").filter(|v| !matches!(v, V::Undef)) else {
+                return Ok(None);
+            };
             let response = me.await_value(answer)?;
             let status = match response.own("status") {
                 Some(V::Num(n)) => n as u16,
                 _ => 200,
             };
-            let headers = response.own("headers").map(|h| Self::headers_pairs(&h)).unwrap_or_default();
+            let headers = response
+                .own("headers")
+                .map(|h| Self::headers_pairs(&h))
+                .unwrap_or_default();
             let body = match response.own("%body") {
                 Some(V::Str(s)) => s.as_bytes().to_vec(),
                 _ => Vec::new(),
             };
-            Ok(Some(Fetched { url: String::new(), status, headers, body, redirected: false }))
+            Ok(Some(Fetched {
+                url: String::new(),
+                status,
+                headers,
+                body,
+                redirected: false,
+            }))
         });
         self.engine.sw_put_world(key, WorldBox(Box::new(world)));
         match outcome {
@@ -404,8 +502,16 @@ impl Interp<'_> {
     }
 
     fn sw_request_object(&mut self, req: &SubReq) -> V {
-        let headers = self.make_headers(&req.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect::<Vec<_>>());
-        let body = req.body.as_ref().map_or(V::Null, |b| V::str(&String::from_utf8_lossy(b)));
+        let headers = self.make_headers(
+            &req.headers
+                .iter()
+                .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+                .collect::<Vec<_>>(),
+        );
+        let body = req
+            .body
+            .as_ref()
+            .map_or(V::Null, |b| V::str(&String::from_utf8_lossy(b)));
         V::object(vec![
             ("url", V::str(&req.url)),
             ("method", V::str(&req.method)),

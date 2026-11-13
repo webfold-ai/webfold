@@ -1598,5 +1598,4 @@ pub mod native {
             effective_url,
         })
     }
-
 }

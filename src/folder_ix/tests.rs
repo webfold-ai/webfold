@@ -104,22 +104,53 @@ fn a_saved_index_rereads_only_the_files_that_changed_and_keeps_positions() {
     fs::write(root.join("a.txt"), "the quick brown fox jumps over\n").unwrap();
     fs::write(root.join("b.txt"), "omega\n").unwrap();
     let e = open_saved(&root, &cache);
-    assert_eq!(e.stats(), RefreshStats { reused: 0, read: 2, removed: 0 });
+    assert_eq!(
+        e.stats(),
+        RefreshStats {
+            reused: 0,
+            read: 2,
+            removed: 0
+        }
+    );
     let e = open_saved(&root, &cache);
-    assert_eq!(e.stats(), RefreshStats { reused: 2, read: 0, removed: 0 });
+    assert_eq!(
+        e.stats(),
+        RefreshStats {
+            reused: 2,
+            read: 0,
+            removed: 0
+        }
+    );
     std::thread::sleep(Duration::from_millis(20));
     fs::write(root.join("c.txt"), "sigma tau\n").unwrap();
     fs::remove_file(root.join("b.txt")).unwrap();
     let mut e = open_saved(&root, &cache);
-    assert_eq!(e.stats(), RefreshStats { reused: 1, read: 1, removed: 1 });
+    assert_eq!(
+        e.stats(),
+        RefreshStats {
+            reused: 1,
+            read: 1,
+            removed: 1
+        }
+    );
     // a.txt came back out of the old index: its positions must have survived, so the phrase still aligns.
     let r = Reader::new(&e.data).unwrap();
     let ranked = search_weighted(&r, "quick brown fox", 3, Weights::DEFAULT).unwrap();
     let plain = search_weighted(&r, "quick brown fox", 3, Weights::BM25_ONLY).unwrap();
-    assert!(ranked[0].1 > plain[0].1, "the phrase boost applies to a reused file");
+    assert!(
+        ranked[0].1 > plain[0].1,
+        "the phrase boost applies to a reused file"
+    );
     assert!(e.query("omega", 3).unwrap().is_empty());
     // refresh() on an unchanged folder is a no-op that reuses everything.
-    assert_eq!(e.refresh().unwrap(), RefreshStats { reused: 2, read: 0, removed: 0 });
+    assert_eq!(
+        e.refresh().unwrap(),
+        RefreshStats {
+            reused: 2,
+            read: 0,
+            removed: 0
+        }
+    );
     let _ = fs::remove_dir_all(&d);
 }
 
@@ -203,14 +234,23 @@ fn serve_answers_json_and_plain_lines_and_survives_bad_ones() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     assert_eq!(lines.len(), 7, "{lines:?}");
-    assert!(lines[0]["hits"][0]["path"].as_str().unwrap().ends_with("a.txt"));
+    assert!(lines[0]["hits"][0]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("a.txt"));
     assert_eq!(lines[0]["hits"][0]["first_line"], 1);
-    assert!(lines[1]["hits"][0]["path"].as_str().unwrap().ends_with("b.txt"));
+    assert!(lines[1]["hits"][0]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("b.txt"));
     assert!(lines[2]["error"].as_str().unwrap().contains("searchable"));
     assert!(lines[3]["error"].as_str().unwrap().contains("bad request"));
     assert!(lines[4]["error"].as_str().unwrap().contains("\"q\""));
     assert!(lines[5]["error"].as_str().unwrap().contains("longer than"));
-    assert!(lines[6]["hits"][0]["path"].as_str().unwrap().ends_with("a.txt"));
+    assert!(lines[6]["hits"][0]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("a.txt"));
     let _ = fs::remove_dir_all(&d);
 }
 

@@ -39,7 +39,9 @@
 
 use std::sync::Mutex as StdMutex;
 
-use apeiron::map::hashtrinity::crypto::acme::{acme_key_authorization, b64url, jwk_thumbprint_ec_p256};
+use apeiron::map::hashtrinity::crypto::acme::{
+    acme_key_authorization, b64url, jwk_thumbprint_ec_p256,
+};
 use apeiron::map::hashtrinity::crypto::certgen::csr_ed25519;
 use apeiron::map::hashtrinity::crypto::jwt::jwt_sign_es256;
 use apeiron::map::hashtrinity::crypto::p256_pubkey;
@@ -73,12 +75,26 @@ impl std::fmt::Display for AcmeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AcmeError::Http(e) => write!(f, "talking to the ACME server: {e}"),
-            AcmeError::BadResponse(s) => write!(f, "ACME server returned a response this client could not parse: {s}"),
-            AcmeError::Rejected { status, detail } => write!(f, "ACME server rejected the request ({status}): {detail}"),
-            AcmeError::MissingNonce => write!(f, "no Replay-Nonce header on a response that was supposed to carry one"),
-            AcmeError::AuthorizationFailed(url) => write!(f, "authorization {url} did not reach the valid state"),
-            AcmeError::OrderNotValid => write!(f, "order did not reach the valid state after finalization"),
-            AcmeError::ChallengeSetup => write!(f, "ACME challenge responder rejected publishing the proof"),
+            AcmeError::BadResponse(s) => write!(
+                f,
+                "ACME server returned a response this client could not parse: {s}"
+            ),
+            AcmeError::Rejected { status, detail } => {
+                write!(f, "ACME server rejected the request ({status}): {detail}")
+            }
+            AcmeError::MissingNonce => write!(
+                f,
+                "no Replay-Nonce header on a response that was supposed to carry one"
+            ),
+            AcmeError::AuthorizationFailed(url) => {
+                write!(f, "authorization {url} did not reach the valid state")
+            }
+            AcmeError::OrderNotValid => {
+                write!(f, "order did not reach the valid state after finalization")
+            }
+            AcmeError::ChallengeSetup => {
+                write!(f, "ACME challenge responder rejected publishing the proof")
+            }
         }
     }
 }
@@ -216,7 +232,11 @@ pub struct AcmeChallenge {
 /// own [`crate::Connection`]/[`crate::Transport`] traits use the same [`crate::BoxFuture`]
 /// pattern rather than pulling in an `async-trait` dependency).
 pub trait Http01Responder: Send + Sync {
-    fn serve_token<'a>(&'a self, token: &'a str, key_authorization: &'a str) -> crate::BoxFuture<'a, Result<(), AcmeError>>;
+    fn serve_token<'a>(
+        &'a self,
+        token: &'a str,
+        key_authorization: &'a str,
+    ) -> crate::BoxFuture<'a, Result<(), AcmeError>>;
     fn remove_token<'a>(&'a self, token: &'a str) -> crate::BoxFuture<'a, ()>;
 }
 
@@ -224,7 +244,11 @@ pub trait Http01Responder: Send + Sync {
 /// return only once the CA can query the authoritative DNS server for the value.
 /// Removing one value must preserve any other concurrent challenge at that name.
 pub trait Dns01Responder: Send + Sync {
-    fn publish_txt<'a>(&'a self, name: &'a str, value: &'a str) -> crate::BoxFuture<'a, Result<(), AcmeError>>;
+    fn publish_txt<'a>(
+        &'a self,
+        name: &'a str,
+        value: &'a str,
+    ) -> crate::BoxFuture<'a, Result<(), AcmeError>>;
     fn remove_txt<'a>(&'a self, name: &'a str, value: &'a str) -> crate::BoxFuture<'a, ()>;
 }
 
@@ -234,7 +258,10 @@ enum ChallengeResponder<'a> {
 }
 
 fn header_str(resp: &crate::http_types::Response, name: &str) -> Option<String> {
-    resp.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string)
+    resp.headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
 }
 
 /// One ACME account + its live nonce, driving the order/authorization/challenge/finalize state
@@ -252,11 +279,26 @@ impl AcmeClient {
     ///
     /// # Errors
     /// Any transport failure, or the CA rejecting account creation.
-    pub async fn new(directory_url: &str, account: AccountKey, contact_email: Option<&str>) -> Result<Self, AcmeError> {
-        let body = Client::new().get(directory_url).send().await?.text().await?;
-        let directory: Directory = serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
+    pub async fn new(
+        directory_url: &str,
+        account: AccountKey,
+        contact_email: Option<&str>,
+    ) -> Result<Self, AcmeError> {
+        let body = Client::new()
+            .get(directory_url)
+            .send()
+            .await?
+            .text()
+            .await?;
+        let directory: Directory =
+            serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
 
-        let client = AcmeClient { directory, account, kid: StdMutex::new(None), nonce: StdMutex::new(None) };
+        let client = AcmeClient {
+            directory,
+            account,
+            kid: StdMutex::new(None),
+            nonce: StdMutex::new(None),
+        };
         client.refresh_nonce().await?;
         client.create_account(contact_email).await?;
         Ok(client)
@@ -270,7 +312,11 @@ impl AcmeClient {
     }
 
     fn take_nonce(&self) -> Result<String, AcmeError> {
-        self.nonce.lock().unwrap().take().ok_or(AcmeError::MissingNonce)
+        self.nonce
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or(AcmeError::MissingNonce)
     }
 
     fn store_nonce_from(&self, resp: &crate::http_types::Response) {
@@ -298,15 +344,24 @@ impl AcmeClient {
         let kid = header_str(&resp, header::LOCATION);
         let body = resp.text().await?;
         if !(200..300).contains(&status) {
-            return Err(AcmeError::Rejected { status, detail: body });
+            return Err(AcmeError::Rejected {
+                status,
+                detail: body,
+            });
         }
-        let kid = kid.ok_or_else(|| AcmeError::BadResponse("newAccount response had no Location".to_string()))?;
+        let kid = kid.ok_or_else(|| {
+            AcmeError::BadResponse("newAccount response had no Location".to_string())
+        })?;
         *self.kid.lock().unwrap() = Some(kid);
         Ok(())
     }
 
     fn kid(&self) -> Result<String, AcmeError> {
-        self.kid.lock().unwrap().clone().ok_or_else(|| AcmeError::BadResponse("no account kid yet".to_string()))
+        self.kid
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| AcmeError::BadResponse("no account kid yet".to_string()))
     }
 
     /// POST a JWS-signed request and return `(status, body)`. `payload_json` is `""` for a
@@ -316,7 +371,12 @@ impl AcmeClient {
         let kid = self.kid()?;
         let protected = protected_header_kid(&kid, &nonce, url);
         let jws = flattened_jws(&self.account, &protected, payload_json);
-        let resp = Client::new().post(url).header(header::CONTENT_TYPE, "application/jose+json").body(jws.into_bytes()).send().await?;
+        let resp = Client::new()
+            .post(url)
+            .header(header::CONTENT_TYPE, "application/jose+json")
+            .body(jws.into_bytes())
+            .send()
+            .await?;
         self.store_nonce_from(&resp);
         let status = resp.status().as_u16();
         let body = resp.text().await?;
@@ -325,12 +385,21 @@ impl AcmeClient {
 
     /// Same as [`Self::post_signed`] but also returns the `Location` header — `newOrder` and
     /// `newAccount` are the only two calls that need it.
-    async fn post_signed_with_location(&self, url: &str, payload_json: &str) -> Result<(u16, Option<String>, String), AcmeError> {
+    async fn post_signed_with_location(
+        &self,
+        url: &str,
+        payload_json: &str,
+    ) -> Result<(u16, Option<String>, String), AcmeError> {
         let nonce = self.take_nonce()?;
         let kid = self.kid()?;
         let protected = protected_header_kid(&kid, &nonce, url);
         let jws = flattened_jws(&self.account, &protected, payload_json);
-        let resp = Client::new().post(url).header(header::CONTENT_TYPE, "application/jose+json").body(jws.into_bytes()).send().await?;
+        let resp = Client::new()
+            .post(url)
+            .header(header::CONTENT_TYPE, "application/jose+json")
+            .body(jws.into_bytes())
+            .send()
+            .await?;
         self.store_nonce_from(&resp);
         let status = resp.status().as_u16();
         let location = header_str(&resp, header::LOCATION);
@@ -344,23 +413,48 @@ impl AcmeClient {
     /// # Errors
     /// Any transport failure, a rejected order, an authorization that never validates, or the
     /// responder refusing to serve the challenge token.
-    pub async fn issue(&self, domains: &[&str], responder: &dyn Http01Responder) -> Result<CertMaterial, AcmeError> {
-        self.issue_with(domains, ChallengeResponder::Http(responder)).await
+    pub async fn issue(
+        &self,
+        domains: &[&str],
+        responder: &dyn Http01Responder,
+    ) -> Result<CertMaterial, AcmeError> {
+        self.issue_with(domains, ChallengeResponder::Http(responder))
+            .await
     }
 
     /// Issue a certificate via DNS-01, including wildcard names.
-    pub async fn issue_dns01(&self, domains: &[&str], responder: &dyn Dns01Responder) -> Result<CertMaterial, AcmeError> {
-        self.issue_with(domains, ChallengeResponder::Dns(responder)).await
+    pub async fn issue_dns01(
+        &self,
+        domains: &[&str],
+        responder: &dyn Dns01Responder,
+    ) -> Result<CertMaterial, AcmeError> {
+        self.issue_with(domains, ChallengeResponder::Dns(responder))
+            .await
     }
 
-    async fn issue_with(&self, domains: &[&str], responder: ChallengeResponder<'_>) -> Result<CertMaterial, AcmeError> {
-        let identifiers: Vec<Value> = domains.iter().map(|d| json!({ "type": "dns", "value": d })).collect();
-        let (status, order_location, body) =
-            self.post_signed_with_location(&self.directory.new_order, &json!({ "identifiers": identifiers }).to_string()).await?;
+    async fn issue_with(
+        &self,
+        domains: &[&str],
+        responder: ChallengeResponder<'_>,
+    ) -> Result<CertMaterial, AcmeError> {
+        let identifiers: Vec<Value> = domains
+            .iter()
+            .map(|d| json!({ "type": "dns", "value": d }))
+            .collect();
+        let (status, order_location, body) = self
+            .post_signed_with_location(
+                &self.directory.new_order,
+                &json!({ "identifiers": identifiers }).to_string(),
+            )
+            .await?;
         if !(200..300).contains(&status) {
-            return Err(AcmeError::Rejected { status, detail: body });
+            return Err(AcmeError::Rejected {
+                status,
+                detail: body,
+            });
         }
-        let order: OrderResponse = serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
+        let order: OrderResponse =
+            serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
 
         for authz_url in &order.authorizations {
             self.complete_authorization(authz_url, &responder).await?;
@@ -371,11 +465,17 @@ impl AcmeClient {
         cert_sk_arr.copy_from_slice(&cert_sk);
         let csr = csr_ed25519(&cert_sk_arr, domains);
         let csr_b64 = b64url(&csr);
-        let (status, body) = self.post_signed(&order.finalize, &json!({ "csr": csr_b64 }).to_string()).await?;
+        let (status, body) = self
+            .post_signed(&order.finalize, &json!({ "csr": csr_b64 }).to_string())
+            .await?;
         if !(200..300).contains(&status) {
-            return Err(AcmeError::Rejected { status, detail: body });
+            return Err(AcmeError::Rejected {
+                status,
+                detail: body,
+            });
         }
-        let mut finalized: OrderResponse = serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
+        let mut finalized: OrderResponse =
+            serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
 
         // Finalization is async on the CA's side — poll the order URL (POST-as-GET) until it
         // reports `valid` (a certificate URL appears) or `invalid`.
@@ -389,25 +489,40 @@ impl AcmeClient {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             if let Some(url) = &order_location {
                 let (_, body) = self.post_signed(url, "").await?;
-                finalized = serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
+                finalized = serde_json::from_str(&body)
+                    .map_err(|e| AcmeError::BadResponse(e.to_string()))?;
             }
         }
         let cert_url = finalized.certificate.ok_or(AcmeError::OrderNotValid)?;
         let (status, chain_pem) = self.post_signed(&cert_url, "").await?;
         if !(200..300).contains(&status) {
-            return Err(AcmeError::Rejected { status, detail: chain_pem });
+            return Err(AcmeError::Rejected {
+                status,
+                detail: chain_pem,
+            });
         }
 
-        Ok(CertMaterial { chain_pem, key_pem: ed25519_key_to_pkcs8_pem(&cert_sk_arr) })
+        Ok(CertMaterial {
+            chain_pem,
+            key_pem: ed25519_key_to_pkcs8_pem(&cert_sk_arr),
+        })
     }
 
-    async fn complete_authorization(&self, authz_url: &str, responder: &ChallengeResponder<'_>) -> Result<(), AcmeError> {
+    async fn complete_authorization(
+        &self,
+        authz_url: &str,
+        responder: &ChallengeResponder<'_>,
+    ) -> Result<(), AcmeError> {
         let (_, body) = self.post_signed(authz_url, "").await?;
-        let authz: AuthorizationResponse = serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
+        let authz: AuthorizationResponse =
+            serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
         if authz.status == "valid" {
             return Ok(());
         }
-        let kind = match responder { ChallengeResponder::Http(_) => "http-01", ChallengeResponder::Dns(_) => "dns-01" };
+        let kind = match responder {
+            ChallengeResponder::Http(_) => "http-01",
+            ChallengeResponder::Dns(_) => "dns-01",
+        };
         let challenge = authz
             .challenges
             .iter()
@@ -416,7 +531,9 @@ impl AcmeClient {
 
         let key_auth = acme_key_authorization(&challenge.token, &self.account.thumbprint());
         let dns_name = authz.identifier.value.trim_start_matches("*.");
-        let dns_value = b64url(&apeiron::map::hashtrinity::crypto::sha256(key_auth.as_bytes()));
+        let dns_value = b64url(&apeiron::map::hashtrinity::crypto::sha256(
+            key_auth.as_bytes(),
+        ));
         match responder {
             ChallengeResponder::Http(r) => r.serve_token(&challenge.token, &key_auth).await?,
             ChallengeResponder::Dns(r) => r.publish_txt(dns_name, &dns_value).await?,
@@ -427,10 +544,14 @@ impl AcmeClient {
         let result = async {
             let (status, body) = self.post_signed(&challenge.url, "{}").await?;
             if !(200..300).contains(&status) {
-                return Err(AcmeError::Rejected { status, detail: body });
+                return Err(AcmeError::Rejected {
+                    status,
+                    detail: body,
+                });
             }
             self.poll_authorization(authz_url).await
-        }.await;
+        }
+        .await;
         match responder {
             ChallengeResponder::Http(r) => r.remove_token(&challenge.token).await,
             ChallengeResponder::Dns(r) => r.remove_txt(dns_name, &dns_value).await,
@@ -441,7 +562,8 @@ impl AcmeClient {
     async fn poll_authorization(&self, authz_url: &str) -> Result<(), AcmeError> {
         for _ in 0..20 {
             let (_, body) = self.post_signed(authz_url, "").await?;
-            let authz: AuthorizationResponse = serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
+            let authz: AuthorizationResponse =
+                serde_json::from_str(&body).map_err(|e| AcmeError::BadResponse(e.to_string()))?;
             match authz.status.as_str() {
                 "valid" => return Ok(()),
                 "invalid" => return Err(AcmeError::AuthorizationFailed(authz_url.to_string())),
@@ -458,8 +580,10 @@ fn ed25519_key_to_pkcs8_pem(sk: &[u8; 32]) -> String {
     // PKCS#8 PrivateKeyInfo { version 0, AlgorithmIdentifier{id-Ed25519}, OCTET STRING(OCTET STRING(sk)) }
     // — the fixed, well-known 16-byte prefix every ed25519 PKCS#8 key shares, followed by the
     // raw 32-byte seed. No general ASN.1 writer needed: the structure never varies in shape.
-    const PKCS8_ED25519_PREFIX: [u8; 16] =
-        [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
+    const PKCS8_ED25519_PREFIX: [u8; 16] = [
+        0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04,
+        0x20,
+    ];
     let mut der = Vec::with_capacity(48);
     der.extend_from_slice(&PKCS8_ED25519_PREFIX);
     der.extend_from_slice(sk);
@@ -487,8 +611,16 @@ fn base64_standard(d: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         s.push(A[((n >> 18) & 63) as usize] as char);
         s.push(A[((n >> 12) & 63) as usize] as char);
-        s.push(if chunk.len() > 1 { A[((n >> 6) & 63) as usize] as char } else { '=' });
-        s.push(if chunk.len() > 2 { A[(n & 63) as usize] as char } else { '=' });
+        s.push(if chunk.len() > 1 {
+            A[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        s.push(if chunk.len() > 2 {
+            A[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     s
 }
@@ -505,7 +637,8 @@ mod tests {
     #[test]
     fn flattened_jws_has_three_string_fields_not_the_compact_dot_form() {
         let account = test_account();
-        let protected = protected_header_jwk(&account, "test-nonce", "https://example.test/new-account");
+        let protected =
+            protected_header_jwk(&account, "test-nonce", "https://example.test/new-account");
         let jws = flattened_jws(&account, &protected, "{}");
         let parsed: Value = serde_json::from_str(&jws).unwrap();
         assert!(parsed["protected"].is_string());
@@ -614,7 +747,10 @@ mod tests {
                 _ => 0,
             }
         }
-        let clean: Vec<u8> = s.bytes().filter(|&b| b != b'=' && !b.is_ascii_whitespace()).collect();
+        let clean: Vec<u8> = s
+            .bytes()
+            .filter(|&b| b != b'=' && !b.is_ascii_whitespace())
+            .collect();
         let mut out = Vec::new();
         for chunk in clean.chunks(4) {
             let n = chunk.iter().fold(0u32, |acc, &c| (acc << 6) | val(c));

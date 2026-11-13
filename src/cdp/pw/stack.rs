@@ -150,16 +150,19 @@ pub(in crate::cdp) fn on_big_stack<R>(f: impl FnOnce() -> R) -> R {
         let taken = &mut slot;
         let out = std::thread::scope(|s| {
             let job = Handoff((taken, live));
-            let spawned = std::thread::Builder::new().name("webfold-js".into()).stack_size(size).spawn_scoped(s, move || {
-                let job = job;
-                let (taken, live) = job.0;
-                let f = taken.take().expect("the entry is run once").0;
-                install(size);
-                super::bytes::set_live_now(live);
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-                let live = super::bytes::live_now();
-                Handoff((r, live))
-            });
+            let spawned = std::thread::Builder::new()
+                .name("webfold-js".into())
+                .stack_size(size)
+                .spawn_scoped(s, move || {
+                    let job = job;
+                    let (taken, live) = job.0;
+                    let f = taken.take().expect("the entry is run once").0;
+                    install(size);
+                    super::bytes::set_live_now(live);
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+                    let live = super::bytes::live_now();
+                    Handoff((r, live))
+                });
             match spawned {
                 Ok(h) => Some(h.join()),
                 Err(_) => None,

@@ -100,7 +100,12 @@ async fn stealth_navigation_sends_one_chrome_user_agent_with_matching_client_hin
     assert_eq!(lines.len(), 1, "{}", requests[0]);
     assert!(lines[0].contains("Chrome/"), "{lines:?}");
     let head = requests[0].to_ascii_lowercase();
-    assert!(head.contains("sec-ch-ua:") && head.contains("sec-ch-ua-platform:") && head.contains("sec-fetch-mode: navigate"), "{head}");
+    assert!(
+        head.contains("sec-ch-ua:")
+            && head.contains("sec-ch-ua-platform:")
+            && head.contains("sec-fetch-mode: navigate"),
+        "{head}"
+    );
     let _ = stealth;
 }
 
@@ -119,23 +124,51 @@ async fn tiered_empty_response_reaches_headless_fallback_once() {
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 2);
     for request in requests.iter() {
-        assert_eq!(user_agent_lines(request).len(), 1, "exactly one agent line: {request}");
-        assert!(!request.contains("bedrock/"), "the transport's own agent never reaches the wire: {request}");
+        assert_eq!(
+            user_agent_lines(request).len(),
+            1,
+            "exactly one agent line: {request}"
+        );
+        assert!(
+            !request.contains("bedrock/"),
+            "the transport's own agent never reaches the wire: {request}"
+        );
     }
 }
 
 #[tokio::test]
 async fn direct_headless_navigation_sends_the_custom_user_agent_once() {
     for (config, want) in [
-        (webfold::headless::Browser::config().user_agent("custom-agent/1"), "custom-agent/1"),
-        (webfold::headless::Browser::config().user_agent("custom-agent/2").stealth(true), "custom-agent/2"),
+        (
+            webfold::headless::Browser::config().user_agent("custom-agent/1"),
+            "custom-agent/1",
+        ),
+        (
+            webfold::headless::Browser::config()
+                .user_agent("custom-agent/2")
+                .stealth(true),
+            "custom-agent/2",
+        ),
     ] {
-        let (url, requests, server, _policy) = fixture(vec![b"<html><body><main>custom agent page</main></body></html>"]).await;
+        let (url, requests, server, _policy) = fixture(vec![
+            b"<html><body><main>custom agent page</main></body></html>",
+        ])
+        .await;
         let mut browser = config.build();
         let page_id = browser.new_page();
-        browser.page_mut(page_id).unwrap().goto_async(&url).await.unwrap();
+        browser
+            .page_mut(page_id)
+            .unwrap()
+            .goto_async(&url)
+            .await
+            .unwrap();
         server.await.unwrap();
         let requests = requests.lock().unwrap();
-        assert_eq!(user_agent_lines(&requests[0]), [format!("User-Agent: {want}")], "{}", requests[0]);
+        assert_eq!(
+            user_agent_lines(&requests[0]),
+            [format!("User-Agent: {want}")],
+            "{}",
+            requests[0]
+        );
     }
 }

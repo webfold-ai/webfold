@@ -20,7 +20,9 @@ impl Interp<'_> {
             "parentNode" | "parentElement" | "previousSibling" | "nextSibling" => V::Null,
             "styleSheets" => self.document_style_sheets(),
             "implementation" => V::object(vec![("%impl", V::Bool(true))]),
-            "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Document, key).unwrap_or_else(|| V::array(vec![])),
+            "adoptedStyleSheets" => self
+                .get_expando(&super::world::Tgt::Document, key)
+                .unwrap_or_else(|| V::array(vec![])),
             "documentElement" => root.map_or(V::Null, |i| self.elem(i)),
             "body" => first_tag(self, "body"),
             "head" => first_tag(self, "head"),
@@ -39,7 +41,11 @@ impl Interp<'_> {
                         .as_str(),
                 )
             }
-            "readyState" => V::str(if self.engine.page_loading(self.env.page) { "loading" } else { "complete" }),
+            "readyState" => V::str(if self.engine.page_loading(self.env.page) {
+                "loading"
+            } else {
+                "complete"
+            }),
             "cookie" => match self.engine.evaluate_once(self.env.page, "document.cookie") {
                 Ok(crate::substrate::Value::Str(c)) => V::str(&c),
                 _ => V::str(""),
@@ -48,18 +54,39 @@ impl Interp<'_> {
             "location" => V::host(Host::Location),
             "defaultView" => V::host(Host::Window),
             "ownerDocument" => V::Null,
-            "characterSet" | "charset" => V::str(&self.with_doc(|d| d.character_set.clone()).unwrap_or_else(|| "UTF-8".to_string())),
-            "forms" => self.collection(self.with_doc(|d| d.get_elements_by_tag_name("form")).unwrap_or_default()),
-            "images" => self.collection(self.with_doc(|d| d.get_elements_by_tag_name("img")).unwrap_or_default()),
-            "scripts" => self.collection(self.with_doc(|d| d.get_elements_by_tag_name("script")).unwrap_or_default()),
+            "characterSet" | "charset" => V::str(
+                &self
+                    .with_doc(|d| d.character_set.clone())
+                    .unwrap_or_else(|| "UTF-8".to_string()),
+            ),
+            "forms" => self.collection(
+                self.with_doc(|d| d.get_elements_by_tag_name("form"))
+                    .unwrap_or_default(),
+            ),
+            "images" => self.collection(
+                self.with_doc(|d| d.get_elements_by_tag_name("img"))
+                    .unwrap_or_default(),
+            ),
+            "scripts" => self.collection(
+                self.with_doc(|d| d.get_elements_by_tag_name("script"))
+                    .unwrap_or_default(),
+            ),
             "links" | "anchors" => {
                 let want_name = key == "anchors";
                 self.collection(
                     self.with_doc(|d| {
                         let mut out = Vec::new();
-                        for a in d.get_elements_by_tag_name("a").into_iter().chain(d.get_elements_by_tag_name("area")) {
+                        for a in d
+                            .get_elements_by_tag_name("a")
+                            .into_iter()
+                            .chain(d.get_elements_by_tag_name("area"))
+                        {
                             let el = &d.elements[a];
-                            let ok = if want_name { el.attr("name").is_some() } else { el.attr("href").is_some() };
+                            let ok = if want_name {
+                                el.attr("name").is_some()
+                            } else {
+                                el.attr("href").is_some()
+                            };
                             if ok {
                                 out.push(a);
                             }
@@ -129,19 +156,31 @@ impl Interp<'_> {
             "clipboard" => self.clipboard_object(),
             "serviceWorker" => self.sw_container(),
             "clients" => self.sw_clients(),
-            "permissions" => self.window_singleton("%permissions", || V::object(vec![("%perm", V::Bool(true))])),
+            "permissions" => {
+                self.window_singleton("%permissions", || V::object(vec![("%perm", V::Bool(true))]))
+            }
             "language" => V::str(&self.page_locale()),
             "languages" => {
                 let l = self.page_locale();
                 let base = l.split('-').next().unwrap_or("en").to_string();
-                V::array(if base == l { vec![V::str(&l)] } else { vec![V::str(&l), V::str(&base)] })
+                V::array(if base == l {
+                    vec![V::str(&l)]
+                } else {
+                    vec![V::str(&l), V::str(&base)]
+                })
             }
-            "geolocation" => self.window_singleton("%geolocation", || V::object(vec![("%geo", V::Bool(true))])),
+            "geolocation" => {
+                self.window_singleton("%geolocation", || V::object(vec![("%geo", V::Bool(true))]))
+            }
             "platform" => V::str("Linux x86_64"),
             "vendor" => V::str("Google Inc."),
             "hardwareConcurrency" => V::Num(8.0),
             "deviceMemory" => V::Num(8.0),
-            "maxTouchPoints" => V::Num(self.engine.page_env(self.env.page).map_or(0, |e| e.max_touch_points) as f64),
+            "maxTouchPoints" => V::Num(
+                self.engine
+                    .page_env(self.env.page)
+                    .map_or(0, |e| e.max_touch_points) as f64,
+            ),
             "onLine" | "cookieEnabled" | "pdfViewerEnabled" => V::Bool(true),
             "webdriver" => V::Bool(false),
             "width" | "availWidth" => V::Num(vw as f64),
@@ -198,9 +237,15 @@ impl Interp<'_> {
             | "blur" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             "performance" | "navigator" | "history" | "screen" => this.clone(),
             "innerHTML" => V::Undef,
-            name if self.global.lookup(name).is_some() => self.global.lookup(name).unwrap_or(V::Undef),
+            name if self.global.lookup(name).is_some() => {
+                self.global.lookup(name).unwrap_or(V::Undef)
+            }
             name if super::builtins::GLOBALS.contains(&name) => {
-                let g = super::builtins::GLOBALS.iter().find(|g| **g == name).copied().unwrap_or("Object");
+                let g = super::builtins::GLOBALS
+                    .iter()
+                    .find(|g| **g == name)
+                    .copied()
+                    .unwrap_or("Object");
                 self.intrinsic_ctor(g)
             }
             name if name.starts_with("on") && name.len() > 2 && !name.starts_with("__") => {

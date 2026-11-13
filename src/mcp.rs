@@ -1787,7 +1787,8 @@ async fn handle_tool(
             };
             let rt = tokio::runtime::Handle::current();
             let host = url_host(start);
-            let mut visited: apeiron::map::hashtrinity::Table<String, bool> = apeiron::map::hashtrinity::Table::new();
+            let mut visited: apeiron::map::hashtrinity::Table<String, bool> =
+                apeiron::map::hashtrinity::Table::new();
             let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
             queue.push_back(start.to_string());
             let (mut pages, mut fails, mut warns) = (0usize, 0usize, 0usize);
@@ -2106,7 +2107,6 @@ fn urlencode_query(q: &str) -> String {
     }
     out
 }
-
 
 #[cfg(feature = "native")]
 /// Converts one [`crate::jobs::CheckResult`] into this module's `JsonValue` shape, for the

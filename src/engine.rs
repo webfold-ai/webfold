@@ -28,8 +28,8 @@ use tokio::{sync::mpsc, time};
 
 pub(crate) mod cdp_hooks;
 pub use cdp_hooks::{
-    can_receive_focus, select_options, select_value, selected_positions, DialogRequest, DownloadAttr, PageEnv,
-    PendingDownload,
+    can_receive_focus, select_options, select_value, selected_positions, DialogRequest,
+    DownloadAttr, PageEnv, PendingDownload,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -86,7 +86,8 @@ pub struct Engine {
 }
 
 /// `localStorage` of every origin: origin → key → value.
-pub type LocalStorageSnapshot = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+pub type LocalStorageSnapshot =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
 
 impl Engine {
     pub fn new() -> Self {
@@ -132,13 +133,21 @@ impl Engine {
         let mut out: LocalStorageSnapshot = self
             .origin_storage
             .iter()
-            .map(|(o, kv)| (o.clone(), kv.iter().map(|(k, v)| (k.clone(), v.clone())).collect()))
+            .map(|(o, kv)| {
+                (
+                    o.clone(),
+                    kv.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                )
+            })
             .collect();
         for page in self.pages.values() {
             if !page.origin.is_empty() {
                 out.insert(
                     page.origin.clone(),
-                    page.local_storage.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    page.local_storage
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect(),
                 );
             }
         }
@@ -271,7 +280,9 @@ impl Engine {
     /// Navigate a page with an `application/x-www-form-urlencoded` POST (a form submission), blocking like [`Engine::goto`].
     pub fn goto_post(&mut self, page_id: u64, url: &str, body: &str) -> Result<String, String> {
         if tokio::runtime::Handle::try_current().is_ok() {
-            return Err("cannot block inside a running Tokio runtime; use goto_post_async".to_string());
+            return Err(
+                "cannot block inside a running Tokio runtime; use goto_post_async".to_string(),
+            );
         }
         tokio::runtime::Builder::new_current_thread()
             .enable_io()
@@ -456,7 +467,8 @@ impl Engine {
             None => Ok(self.take_download(page_id)),
             Some((body, headers)) => {
                 let (html, encoding) = crate::headless::decode_document(&headers, &body);
-                self.install_document(page_id, url, html, encoding, status, headers).await?;
+                self.install_document(page_id, url, html, encoding, status, headers)
+                    .await?;
                 Ok(None)
             }
         }
@@ -474,14 +486,27 @@ impl Engine {
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
         // `html` is text already: whatever it was decoded from, it is UTF-8 here
-        self.install_document(page_id, url, html.to_string(), encoding_rs::UTF_8, status, headers)
-            .await
+        self.install_document(
+            page_id,
+            url,
+            html.to_string(),
+            encoding_rs::UTF_8,
+            status,
+            headers,
+        )
+        .await
     }
 
     /// The script texts a document runs, in document order. An external script is fetched through the connection's
     /// network context (and its cache) when the connection lent one; without one, or under an enforced Content-Security-
     /// Policy that refuses them, external scripts are not run.
-    fn document_script_texts(&mut self, page_id: u64, url: &str, items: Vec<ScriptItem>, enforce: bool) -> Vec<String> {
+    fn document_script_texts(
+        &mut self,
+        page_id: u64,
+        url: &str,
+        items: Vec<ScriptItem>,
+        enforce: bool,
+    ) -> Vec<String> {
         let mut texts = Vec::new();
         for item in items {
             match item {
@@ -490,13 +515,25 @@ impl Engine {
                     if self.net.is_none() {
                         continue;
                     }
-                    let Some(target) = url::Url::parse(url).ok().and_then(|base| base.join(&src).ok()) else { continue };
+                    let Some(target) = url::Url::parse(url)
+                        .ok()
+                        .and_then(|base| base.join(&src).ok())
+                    else {
+                        continue;
+                    };
                     if !matches!(target.scheme(), "http" | "https") {
                         continue;
                     }
                     // the page's Content-Security-Policy decides whether this script may load at all
                     if enforce {
-                        let refused = self.pages.get(&page_id).and_then(|p| crate::csp::check_external(&p.csp, target.as_str(), url, nonce.as_deref()));
+                        let refused = self.pages.get(&page_id).and_then(|p| {
+                            crate::csp::check_external(
+                                &p.csp,
+                                target.as_str(),
+                                url,
+                                nonce.as_deref(),
+                            )
+                        });
                         if let Some(v) = refused {
                             if let Some(p) = self.pages.get_mut(&page_id) {
                                 p.csp_violations.push(v);
@@ -560,9 +597,14 @@ impl Engine {
             // entering has (including what other pages of that origin stored since).
             if !page.origin.is_empty() {
                 let leaving = std::mem::take(&mut page.local_storage);
-                self.origin_storage.insert(ctx_storage_key(&page.partition, &page.origin), leaving);
+                self.origin_storage
+                    .insert(ctx_storage_key(&page.partition, &page.origin), leaving);
             }
-            page.local_storage = self.origin_storage.get(&ctx_storage_key(&page.partition, &new_origin)).cloned().unwrap_or_default();
+            page.local_storage = self
+                .origin_storage
+                .get(&ctx_storage_key(&page.partition, &new_origin))
+                .cloned()
+                .unwrap_or_default();
             page.origin = new_origin;
             page_push_history(page, url);
 
@@ -594,7 +636,8 @@ impl Engine {
                 if !enforce {
                     return true;
                 }
-                match crate::csp::check_inline(&policies, kind, &crate::csp::Inline { nonce, body }) {
+                match crate::csp::check_inline(&policies, kind, &crate::csp::Inline { nonce, body })
+                {
                     Some(v) => {
                         refused.push(v);
                         false
@@ -739,7 +782,8 @@ impl Engine {
             None => return self.evaluate_async(page_id, src).await, // not an arrow — plain eval
         };
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
-        let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();
+        let mut scope: apeiron::map::hashtrinity::Table<String, usize> =
+            apeiron::map::hashtrinity::Table::new();
         let mut next = 0usize;
         for (i, p) in params.iter().enumerate() {
             let argv = args.get(i).cloned().unwrap_or(Value::Null);
@@ -819,7 +863,9 @@ impl Engine {
 
     /// The client's `Fetch` patterns ask to see this request's response before the page does.
     pub(crate) fn net_intercepts_response(&self, req: &crate::cdp::SubReq) -> bool {
-        self.net.as_ref().is_some_and(|c| c.intercepts_response(req))
+        self.net
+            .as_ref()
+            .is_some_and(|c| c.intercepts_response(req))
     }
 
     /// An HTTP authentication challenge is the client's to answer (`Fetch.enable` `handleAuthRequests`).
@@ -844,7 +890,10 @@ impl Engine {
         self.net.as_ref().and_then(|c| c.cookie_header(url))
     }
 
-    pub(crate) fn net_fetch(&mut self, req: &crate::cdp::SubReq) -> Result<crate::cdp::Fetched, String> {
+    pub(crate) fn net_fetch(
+        &mut self,
+        req: &crate::cdp::SubReq,
+    ) -> Result<crate::cdp::Fetched, String> {
         match self.net.as_mut() {
             Some(ctx) => ctx.fetch(req),
             None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
@@ -877,13 +926,21 @@ impl Engine {
     }
 
     /// Traverse to `entry` if every step to it stays in one document; returns the URLs before and after.
-    pub(crate) fn traverse_same_document(&mut self, page_id: u64, entry: usize) -> Option<(String, String)> {
+    pub(crate) fn traverse_same_document(
+        &mut self,
+        page_id: u64,
+        entry: usize,
+    ) -> Option<(String, String)> {
         let p = self.pages.get_mut(&page_id)?;
         if entry >= p.history.len() || entry == p.history_index {
             return None;
         }
         p.history_same.resize(p.history.len(), false);
-        let (lo, hi) = if entry < p.history_index { (entry + 1, p.history_index) } else { (p.history_index + 1, entry) };
+        let (lo, hi) = if entry < p.history_index {
+            (entry + 1, p.history_index)
+        } else {
+            (p.history_index + 1, entry)
+        };
         if !(lo..=hi).all(|i| p.history_same[i]) {
             return None;
         }
@@ -896,11 +953,15 @@ impl Engine {
     }
 
     pub(crate) fn history_position(&self, page_id: u64) -> (usize, usize) {
-        self.pages.get(&page_id).map_or((0, 1), |p| (p.history_index, p.history.len().max(1)))
+        self.pages
+            .get(&page_id)
+            .map_or((0, 1), |p| (p.history_index, p.history.len().max(1)))
     }
 
     pub(crate) fn history_len(&self, page_id: u64) -> usize {
-        self.pages.get(&page_id).map_or(1, |p| p.history.len().max(1))
+        self.pages
+            .get(&page_id)
+            .map_or(1, |p| p.history.len().max(1))
     }
 
     /// `history.replaceState` / `location.replace` within the document: the current entry now names `url`.
@@ -922,12 +983,20 @@ impl Engine {
     pub(crate) fn request_navigation(&mut self, page_id: u64, url: &str, replace: bool) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::Url(url.to_string(), replace));
-            p.notes.push(PageNote::RequestedNavigation(url.to_string(), "scriptInitiated"));
+            p.notes.push(PageNote::RequestedNavigation(
+                url.to_string(),
+                "scriptInitiated",
+            ));
         }
     }
 
     /// A page script asked to submit `form` (see `NavRequest::Submit`); the CDP server sends it once the script's call returns.
-    pub(crate) fn request_form_submit(&mut self, page_id: u64, form: usize, submitter: Option<usize>) {
+    pub(crate) fn request_form_submit(
+        &mut self,
+        page_id: u64,
+        form: usize,
+        submitter: Option<usize>,
+    ) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::Submit(form, submitter));
         }
@@ -947,7 +1016,10 @@ impl Engine {
     }
 
     pub(crate) fn take_notes(&mut self, page_id: u64) -> Vec<PageNote> {
-        self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.notes)).unwrap_or_default()
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.notes))
+            .unwrap_or_default()
     }
 
     pub(crate) fn request_history_navigation(&mut self, page_id: u64, delta: i64) {
@@ -957,7 +1029,9 @@ impl Engine {
     }
 
     pub(crate) fn has_navigation_request(&self, page_id: u64) -> bool {
-        self.pages.get(&page_id).is_some_and(|p| p.nav_request.is_some())
+        self.pages
+            .get(&page_id)
+            .is_some_and(|p| p.nav_request.is_some())
     }
 
     pub(crate) fn take_navigation_request(&mut self, page_id: u64) -> Option<NavRequest> {
@@ -1154,17 +1228,30 @@ impl Engine {
 
     /// The items of page `page_id`'s `localStorage` (or `sessionStorage`), sorted by key.
     pub fn storage_items(&self, page_id: u64, local: bool) -> Vec<(String, String)> {
-        let Some(p) = self.pages.get(&page_id) else { return Vec::new() };
-        let map = if local { &p.local_storage } else { &p.session_storage };
-        let mut items: Vec<(String, String)> = map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let Some(p) = self.pages.get(&page_id) else {
+            return Vec::new();
+        };
+        let map = if local {
+            &p.local_storage
+        } else {
+            &p.session_storage
+        };
+        let mut items: Vec<(String, String)> =
+            map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         items.sort();
         items
     }
 
     /// Set (`Some`) or remove (`None`) one storage key; `None` with an empty key clears the area.
     pub fn storage_set(&mut self, page_id: u64, local: bool, key: &str, value: Option<&str>) {
-        let Some(p) = self.pages.get_mut(&page_id) else { return };
-        let map = if local { &mut p.local_storage } else { &mut p.session_storage };
+        let Some(p) = self.pages.get_mut(&page_id) else {
+            return;
+        };
+        let map = if local {
+            &mut p.local_storage
+        } else {
+            &mut p.session_storage
+        };
         match value {
             Some(v) => {
                 map.insert(key.to_string(), v.to_string());
@@ -1180,10 +1267,15 @@ impl Engine {
             let partition = p.partition.clone();
             let area = p.local_storage.clone();
             if !origin.is_empty() && origin != "null" {
-                for other in self.pages.values_mut().filter(|o| o.id != page_id && o.origin == origin && o.partition == partition) {
+                for other in self
+                    .pages
+                    .values_mut()
+                    .filter(|o| o.id != page_id && o.origin == origin && o.partition == partition)
+                {
                     other.local_storage = area.clone();
                 }
-                self.origin_storage.insert(ctx_storage_key(&partition, &origin), area);
+                self.origin_storage
+                    .insert(ctx_storage_key(&partition, &origin), area);
             }
         }
     }
@@ -1191,7 +1283,11 @@ impl Engine {
     /// Forget a page's navigation history except the current entry (`Page.resetNavigationHistory`).
     pub fn reset_history(&mut self, page_id: u64) {
         if let Some(p) = self.pages.get_mut(&page_id) {
-            let cur = p.history.get(p.history_index).cloned().unwrap_or_else(|| p.url.clone());
+            let cur = p
+                .history
+                .get(p.history_index)
+                .cloned()
+                .unwrap_or_else(|| p.url.clone());
             p.history = vec![cur];
             p.history_index = 0;
         }
@@ -1199,7 +1295,15 @@ impl Engine {
 
     /// An `about:srcdoc` frame takes its embedder's origin, and with it the origin's `localStorage`.
     pub fn inherit_origin(&mut self, child: u64, parent: u64) {
-        let Some((origin, storage, part)) = self.pages.get(&parent).map(|p| (p.origin.clone(), p.local_storage.clone(), p.partition.clone())) else { return };
+        let Some((origin, storage, part)) = self.pages.get(&parent).map(|p| {
+            (
+                p.origin.clone(),
+                p.local_storage.clone(),
+                p.partition.clone(),
+            )
+        }) else {
+            return;
+        };
         if let Some(c) = self.pages.get_mut(&child) {
             c.partition = part;
             c.origin = origin;
@@ -1210,21 +1314,39 @@ impl Engine {
     /// Put page `page_id` in browser context `partition` (before it loads anything).
     pub fn set_partition(&mut self, page_id: u64, partition: &str) {
         if let Some(p) = self.pages.get_mut(&page_id) {
-            p.partition = if partition == "default" { String::new() } else { partition.to_string() };
+            p.partition = if partition == "default" {
+                String::new()
+            } else {
+                partition.to_string()
+            };
         }
     }
 
     /// The ids of every page of `origin` (frames included) other than `except`, ascending.
     pub fn pages_of_origin(&self, origin: &str, except: u64) -> Vec<u64> {
-        let part = self.pages.get(&except).map(|p| p.partition.clone()).unwrap_or_default();
-        let mut ids: Vec<u64> = self.pages.iter().filter(|(k, p)| **k != except && p.origin == origin && p.partition == part).map(|(k, _)| *k).collect();
+        let part = self
+            .pages
+            .get(&except)
+            .map(|p| p.partition.clone())
+            .unwrap_or_default();
+        let mut ids: Vec<u64> = self
+            .pages
+            .iter()
+            .filter(|(k, p)| **k != except && p.origin == origin && p.partition == part)
+            .map(|(k, _)| *k)
+            .collect();
         ids.sort_unstable();
         ids
     }
 
     /// The ids of the open pages, ascending.
     pub fn page_ids(&self) -> Vec<u64> {
-        let mut ids: Vec<u64> = self.pages.iter().filter(|(_, p)| p.frame_parent.is_none()).map(|(k, _)| *k).collect();
+        let mut ids: Vec<u64> = self
+            .pages
+            .iter()
+            .filter(|(_, p)| p.frame_parent.is_none())
+            .map(|(k, _)| *k)
+            .collect();
         ids.sort_unstable();
         ids
     }
@@ -1244,26 +1366,35 @@ impl Engine {
 
     /// The page's document is being replaced: the documents of its iframes go with it.
     fn drop_frames(&mut self, page_id: u64) {
-        let slots = self.pages.get_mut(&page_id).map(|p| std::mem::take(&mut p.frame_slots)).unwrap_or_default();
+        let slots = self
+            .pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.frame_slots))
+            .unwrap_or_default();
         for (_, child) in slots {
             self.close_page(child);
         }
-        self.frame_requests.retain(|(_, parent, _)| *parent != page_id);
+        self.frame_requests
+            .retain(|(_, parent, _)| *parent != page_id);
     }
 
     /// The `<iframe>`/`<frame>` elements of page `page_id`'s document, in tree order.
     fn iframe_elements(&self, page_id: u64) -> Vec<usize> {
-        let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else { return Vec::new() };
+        let Some(doc) = self.pages.get(&page_id).and_then(|p| p.document.as_ref()) else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         // Nearly every page has no frame: one flat pass over the element table settles that, where walking the tree
         // costs a recursive visit of every element on each command (this runs before and after every one).
-        let is_frame = |t: &str| t.eq_ignore_ascii_case("iframe") || t.eq_ignore_ascii_case("frame");
+        let is_frame =
+            |t: &str| t.eq_ignore_ascii_case("iframe") || t.eq_ignore_ascii_case("frame");
         if !doc.elements.iter().any(|e| is_frame(&e.tag_name)) {
             return out;
         }
         fn walk(d: &Document, el: usize, out: &mut Vec<usize>) {
             let Some(e) = d.elements.get(el) else { return };
-            if e.tag_name.eq_ignore_ascii_case("iframe") || e.tag_name.eq_ignore_ascii_case("frame") {
+            if e.tag_name.eq_ignore_ascii_case("iframe") || e.tag_name.eq_ignore_ascii_case("frame")
+            {
                 out.push(el);
             }
             for c in &e.node.children {
@@ -1285,7 +1416,11 @@ impl Engine {
             return Vec::new();
         }
         let order = self.iframe_elements(page_id);
-        let old = self.pages.get(&page_id).map(|p| p.frame_slots.clone()).unwrap_or_default();
+        let old = self
+            .pages
+            .get(&page_id)
+            .map(|p| p.frame_slots.clone())
+            .unwrap_or_default();
         // child frames keep the order they were created in (as `window.frames` does), whatever their place in the tree
         let mut slots: Vec<(usize, u64)> = Vec::new();
         for (el, child) in &old {
@@ -1315,7 +1450,10 @@ impl Engine {
 
     /// The child pages of `page_id` as last synced.
     pub(crate) fn frame_children(&self, page_id: u64) -> Vec<(usize, u64)> {
-        self.pages.get(&page_id).map(|p| p.frame_slots.clone()).unwrap_or_default()
+        self.pages
+            .get(&page_id)
+            .map(|p| p.frame_slots.clone())
+            .unwrap_or_default()
     }
 
     pub(crate) fn frame_parent(&self, page_id: u64) -> Option<(u64, usize)> {
@@ -1336,7 +1474,11 @@ impl Engine {
         let mut out = vec![page_id];
         let mut i = 0;
         while i < out.len() {
-            let kids: Vec<u64> = self.frame_children(out[i]).into_iter().map(|(_, c)| c).collect();
+            let kids: Vec<u64> = self
+                .frame_children(out[i])
+                .into_iter()
+                .map(|(_, c)| c)
+                .collect();
             out.extend(kids);
             i += 1;
         }
@@ -1809,7 +1951,12 @@ fn dom_get(page: &mut Page, path: &str) -> Result<Value, String> {
             return Ok(Value::Str(
                 page.url
                     .split_once("://")
-                    .map(|(_, r)| r.split(['/', '?', '#', ':']).next().unwrap_or("").to_string())
+                    .map(|(_, r)| {
+                        r.split(['/', '?', '#', ':'])
+                            .next()
+                            .unwrap_or("")
+                            .to_string()
+                    })
                     .unwrap_or_default(),
             ))
         }
@@ -2082,15 +2229,30 @@ pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_ur
     // the fragment is parsed in the context of `parent`: inside an SVG or MathML element (not an integration point) the
     // markup is foreign content, so the wrapper is a foreign element too
     let wrapper = match doc.elements.get(parent) {
-        Some(p) if !p.is_html() && !p.is_html_integration_point() && !p.is_mathml_text_integration_point() => {
-            if p.namespace_uri.as_deref() == Some(crate::dom::SVG_NS) { "svg" } else { "math" }
+        Some(p)
+            if !p.is_html()
+                && !p.is_html_integration_point()
+                && !p.is_mathml_text_integration_point() =>
+        {
+            if p.namespace_uri.as_deref() == Some(crate::dom::SVG_NS) {
+                "svg"
+            } else {
+                "math"
+            }
         }
         _ => "div",
     };
     let wrapped = format!("<{wrapper} id=\"__wf_frag\">{html}</{wrapper}>");
     let parsed = build_dom_tree(&wrapped, base_url);
-    let before = doc.elements.get(parent).map_or(0, |e| e.node.children.len());
-    let Some(root) = parsed.elements.iter().position(|e| e.attr("id") == Some("__wf_frag")) else {
+    let before = doc
+        .elements
+        .get(parent)
+        .map_or(0, |e| e.node.children.len());
+    let Some(root) = parsed
+        .elements
+        .iter()
+        .position(|e| e.attr("id") == Some("__wf_frag"))
+    else {
         return before;
     };
     for k in parsed.elements[root].node.children.clone() {
@@ -2111,7 +2273,12 @@ pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_ur
 }
 
 /// Replace element `idx` with the elements `html` parses to, in place (`DOM.setOuterHTML`). `false` when `idx` has no parent.
-pub(crate) fn replace_with_html(doc: &mut Document, idx: usize, html: &str, base_url: &str) -> bool {
+pub(crate) fn replace_with_html(
+    doc: &mut Document,
+    idx: usize,
+    html: &str,
+    base_url: &str,
+) -> bool {
     let Some(parent) = doc.elements.get(idx).and_then(|e| e.node.parent) else {
         return false;
     };
@@ -2128,7 +2295,10 @@ pub(crate) fn replace_with_html(doc: &mut Document, idx: usize, html: &str, base
     }
     let kids = &mut doc.elements[parent].node.children;
     let fresh = kids.split_off(before);
-    match kids.iter().position(|c| *c == crate::dom::ChildRef::Element(idx)) {
+    match kids
+        .iter()
+        .position(|c| *c == crate::dom::ChildRef::Element(idx))
+    {
         Some(pos) => {
             kids.remove(pos);
             for (n, c) in fresh.into_iter().enumerate() {
@@ -2167,7 +2337,10 @@ pub(crate) fn clone_fragment_element(
             }
             ChildRef::Text(text_idx) => {
                 if let Some(text) = src.nodes.get(text_idx) {
-                    let idx = dst.create_text_node(&format!("{}{}{}", text.ws_lead, text.node_value, text.ws_trail));
+                    let idx = dst.create_text_node(&format!(
+                        "{}{}{}",
+                        text.ws_lead, text.node_value, text.ws_trail
+                    ));
                     dst.append_text_child(new_idx, idx);
                 }
             }
@@ -3263,7 +3436,8 @@ fn apply_closure_src(page: &mut Page, src: &str, args: Vec<Value>) -> Result<Val
         Some(b) => b,
         None => return Ok(Value::Null),
     };
-    let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();
+    let mut scope: apeiron::map::hashtrinity::Table<String, usize> =
+        apeiron::map::hashtrinity::Table::new();
     let mut next = page.system.locals_len();
     for (i, p) in params.iter().enumerate() {
         let argv = args.get(i).cloned().unwrap_or(Value::Null);
@@ -3593,7 +3767,11 @@ struct PropertyDescriptor {
 
 /// The key of one origin's `localStorage` in one browser context (the default context's keys are the bare origins).
 fn ctx_storage_key(partition: &str, origin: &str) -> String {
-    if partition.is_empty() { origin.to_string() } else { format!("{partition}\u{1}{origin}") }
+    if partition.is_empty() {
+        origin.to_string()
+    } else {
+        format!("{partition}\u{1}{origin}")
+    }
 }
 
 /// A navigation a page script asked for.
@@ -3657,7 +3835,11 @@ fn tag_attr(tag: &str, name: &str) -> Option<String> {
             let v = rest[1..].trim_start();
             return Some(match v.chars().next() {
                 Some(q @ ('"' | '\'')) => v[1..].split(q).next().unwrap_or("").to_string(),
-                _ => v.split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or("").to_string(),
+                _ => v
+                    .split(|c: char| c.is_whitespace() || c == '>')
+                    .next()
+                    .unwrap_or("")
+                    .to_string(),
             });
         }
         from = at + name.len();
@@ -3682,14 +3864,22 @@ fn classic_script_type(ty: Option<&str>) -> bool {
             t.is_empty()
                 || matches!(
                     t.as_str(),
-                    "text/javascript" | "application/javascript" | "text/ecmascript" | "application/ecmascript" | "text/jscript" | "text/livescript"
+                    "text/javascript"
+                        | "application/javascript"
+                        | "text/ecmascript"
+                        | "application/ecmascript"
+                        | "text/jscript"
+                        | "text/livescript"
                 )
         }
     }
 }
 
 /// Inline script bodies of a document, as [`scan_scripts_gated`] keeps them, without external scripts.
-fn extract_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool) -> Vec<String> {
+fn extract_scripts_gated(
+    html: &str,
+    allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool,
+) -> Vec<String> {
     scan_scripts_gated(html, allow)
         .into_iter()
         .filter_map(|item| match item {
@@ -3699,7 +3889,10 @@ fn extract_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Opt
         .collect()
 }
 
-fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool) -> Vec<ScriptItem> {
+fn scan_scripts_gated(
+    html: &str,
+    allow: &mut dyn FnMut(crate::csp::Kind, Option<&str>, &str) -> bool,
+) -> Vec<ScriptItem> {
     let mut scripts = Vec::new();
     let b = html.as_bytes();
     let n = b.len();
@@ -3720,7 +3913,11 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
 
             let lower = tag.to_ascii_lowercase();
             // a template's content is inert: its scripts never run
-            if lower.starts_with(b"template") && lower.get(8).is_none_or(|c| c.is_ascii_whitespace() || *c == b'/') {
+            if lower.starts_with(b"template")
+                && lower
+                    .get(8)
+                    .is_none_or(|c| c.is_ascii_whitespace() || *c == b'/')
+            {
                 if let Some(end) = find_ascii_ci(html, i, "</template") {
                     i = end;
                 }
@@ -3737,12 +3934,19 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
                         // a `src` script's own body is ignored, as in a browser
                         Some(src) => {
                             let nomodule = tag_text.to_ascii_lowercase().contains("nomodule");
-                            if classic_script_type(tag_attr(&tag_text, "type").as_deref()) && !nomodule {
-                                scripts.push(ScriptItem::External(src.trim().to_string(), nonce.clone()));
+                            if classic_script_type(tag_attr(&tag_text, "type").as_deref())
+                                && !nomodule
+                            {
+                                scripts.push(ScriptItem::External(
+                                    src.trim().to_string(),
+                                    nonce.clone(),
+                                ));
                             }
                         }
                         None => {
-                            if !content.is_empty() && allow(crate::csp::Kind::Element, nonce.as_deref(), content) {
+                            if !content.is_empty()
+                                && allow(crate::csp::Kind::Element, nonce.as_deref(), content)
+                            {
                                 scripts.push(ScriptItem::Inline(content.to_string()));
                             }
                         }
@@ -3763,7 +3967,9 @@ fn scan_scripts_gated(html: &str, allow: &mut dyn FnMut(crate::csp::Kind, Option
                                 let handler =
                                     std::str::from_utf8(&after_eq[val_start..val_start + val_end])
                                         .unwrap_or("");
-                                if !handler.is_empty() && allow(crate::csp::Kind::Attribute, None, handler) {
+                                if !handler.is_empty()
+                                    && allow(crate::csp::Kind::Attribute, None, handler)
+                                {
                                     scripts.push(ScriptItem::Inline(handler.to_string()));
                                 }
                             }
@@ -3790,7 +3996,10 @@ fn find_ascii_ci(html: &str, from: usize, needle: &str) -> Option<usize> {
     let first = *nd.first()?;
     let mut i = from;
     while i + nd.len() <= h.len() {
-        match h[i..=h.len() - nd.len()].iter().position(|&c| c.to_ascii_lowercase() == first) {
+        match h[i..=h.len() - nd.len()]
+            .iter()
+            .position(|&c| c.to_ascii_lowercase() == first)
+        {
             None => return None,
             Some(p) => {
                 i += p;
@@ -4129,7 +4338,16 @@ mod script_scan_tests {
     fn scripts_and_handlers_are_still_collected_and_templates_stay_inert() {
         let html = "<p>İ</p><SCRIPT>one()</SCRIPT><template><script>never()</script></TEMPLATE><button onclick=\"two()\">b</button><script>three()</script>";
         let items = scan_scripts_gated(html, &mut |_, _, _| true);
-        let inline: Vec<&str> = items.iter().filter_map(|i| if let ScriptItem::Inline(s) = i { Some(s.as_str()) } else { None }).collect();
+        let inline: Vec<&str> = items
+            .iter()
+            .filter_map(|i| {
+                if let ScriptItem::Inline(s) = i {
+                    Some(s.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(inline, ["one()", "two()", "three()"]);
         assert_eq!(find_on_event(b"td"), None);
         assert_eq!(find_on_event(b"button onclick=\"x()\""), Some(7));

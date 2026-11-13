@@ -11,7 +11,11 @@ fn md(fixture: &str) -> String {
         .args(["md", &path, "https://example.test/", "--json"])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     v["markdown"].as_str().unwrap().to_string()
 }
@@ -27,7 +31,10 @@ fn deeply_nested_unclosed_strong_does_not_discard_the_page() {
     );
     assert!(markdown.contains("Preparation"), "{markdown:.300}");
     // Nested emphasis of the same kind collapses instead of emitting 2 x depth asterisks.
-    assert!(!markdown.contains("*******"), "runaway asterisks: {markdown:.600}");
+    assert!(
+        !markdown.contains("*******"),
+        "runaway asterisks: {markdown:.600}"
+    );
 }
 
 #[test]
@@ -50,7 +57,12 @@ fn inline_display_none_still_hides_descendants() {
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_webfold"))
-        .args(["md", file.to_str().unwrap(), "https://example.test/", "--json"])
+        .args([
+            "md",
+            file.to_str().unwrap(),
+            "https://example.test/",
+            "--json",
+        ])
         .output()
         .unwrap();
     std::fs::remove_dir_all(&dir).ok();
@@ -72,7 +84,12 @@ fn nested_same_emphasis_collapses() {
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_webfold"))
-        .args(["md", file.to_str().unwrap(), "https://example.test/", "--json"])
+        .args([
+            "md",
+            file.to_str().unwrap(),
+            "https://example.test/",
+            "--json",
+        ])
         .output()
         .unwrap();
     std::fs::remove_dir_all(&dir).ok();
@@ -89,7 +106,11 @@ fn block_nesting_past_the_bound_is_still_refused() {
     assert!(counts_toward_depth(b"div"));
     assert!(counts_toward_depth(b"section"));
     for inline in [&b"strong"[..], b"b", b"em", b"i", b"u", b"code", b"font"] {
-        assert!(!counts_toward_depth(inline), "{}", String::from_utf8_lossy(inline));
+        assert!(
+            !counts_toward_depth(inline),
+            "{}",
+            String::from_utf8_lossy(inline)
+        );
     }
     let deep = format!(
         "{}deepest{}",

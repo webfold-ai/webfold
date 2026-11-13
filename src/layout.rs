@@ -329,16 +329,26 @@ fn paint_focus_outline(cx: &mut Cx, viewport_w: i64) {
     if cx.rich.is_none() {
         return;
     }
-    let Some(f) = style::focused_element() else { return };
+    let Some(f) = style::focused_element() else {
+        return;
+    };
     if cx.outlined.contains(&f) {
         return;
     }
-    let Some(rect) = cx.geo.get(&f).copied() else { return };
+    let Some(rect) = cx.geo.get(&f).copied() else {
+        return;
+    };
     let res = cx.resolve(f, viewport_w, &Inh::default());
     if res.own.hidden {
         return;
     }
-    if let Some(op) = outline_op(&res.rich, &res.style, &res.own, true, (rect.x, rect.y, rect.w, rect.h)) {
+    if let Some(op) = outline_op(
+        &res.rich,
+        &res.style,
+        &res.own,
+        true,
+        (rect.x, rect.y, rect.w, rect.h),
+    ) {
         cx.ops.push(op);
     }
 }
@@ -1206,7 +1216,13 @@ fn layout_block(cx: &mut Cx, el_idx: usize, x: i64, y: i64, avail_w: i64, inh: &
                     styles: [borders[0].1, borders[1].1, borders[2].1, borders[3].1],
                 });
             }
-            if let Some(op) = outline_op(rstyle, &style, &rs.own, style::focused_element() == Some(el_idx), (box_x, box_y, bw, bh)) {
+            if let Some(op) = outline_op(
+                rstyle,
+                &style,
+                &rs.own,
+                style::focused_element() == Some(el_idx),
+                (box_x, box_y, bw, bh),
+            ) {
                 cx.outlined.insert(el_idx);
                 border_ops.push(op);
             }

@@ -325,7 +325,15 @@ impl RData {
             RData::A(ip) => out.extend_from_slice(&ip.octets()),
             RData::Aaaa(ip) => out.extend_from_slice(&ip.octets()),
             RData::Ns(n) | RData::Cname(n) => n.encode(out),
-            RData::Soa { mname, rname, serial, refresh, retry, expire, minimum } => {
+            RData::Soa {
+                mname,
+                rname,
+                serial,
+                refresh,
+                retry,
+                expire,
+                minimum,
+            } => {
                 mname.encode(out);
                 rname.encode(out);
                 for v in [serial, refresh, retry, expire, minimum] {
@@ -338,7 +346,12 @@ impl RData {
                     out.extend_from_slice(&s[..s.len().min(255)]);
                 }
             }
-            RData::Srv { priority, weight, port, target } => {
+            RData::Srv {
+                priority,
+                weight,
+                port,
+                target,
+            } => {
                 out.extend_from_slice(&priority.to_be_bytes());
                 out.extend_from_slice(&weight.to_be_bytes());
                 out.extend_from_slice(&port.to_be_bytes());
@@ -445,7 +458,12 @@ impl Record {
     /// An IN-class record with `ttl` seconds.
     #[must_use]
     pub fn new(name: Name, ttl: u32, data: RData) -> Self {
-        Record { name, class: 1, ttl, data }
+        Record {
+            name,
+            class: 1,
+            ttl,
+            data,
+        }
     }
 }
 
@@ -461,7 +479,11 @@ impl Question {
     /// An IN-class question.
     #[must_use]
     pub fn new(name: Name, qtype: RecordType) -> Self {
-        Question { name, qtype, qclass: 1 }
+        Question {
+            name,
+            qtype,
+            qclass: 1,
+        }
     }
 }
 
@@ -577,7 +599,10 @@ impl Message {
     pub fn response(id: u16) -> Self {
         Message {
             id,
-            flags: Flags { response: true, ..Flags::default() },
+            flags: Flags {
+                response: true,
+                ..Flags::default()
+            },
             ..Message::default()
         }
     }
@@ -588,7 +613,12 @@ impl Message {
     pub fn error(id: u16, opcode: u8, code: ResponseCode) -> Self {
         Message {
             id,
-            flags: Flags { response: true, opcode, response_code: code, ..Flags::default() },
+            flags: Flags {
+                response: true,
+                opcode,
+                response_code: code,
+                ..Flags::default()
+            },
             ..Message::default()
         }
     }
@@ -664,7 +694,12 @@ impl Message {
                 let ttl = u32::from_be_bytes([h[4], h[5], h[6], h[7]]);
                 let rdlen = usize::from(u16::from_be_bytes([h[8], h[9]]));
                 let data = RData::decode(buf, next + 10, rdlen, rtype)?;
-                out.push(Record { name, class, ttl, data });
+                out.push(Record {
+                    name,
+                    class,
+                    ttl,
+                    data,
+                });
                 *pos = next + 10 + rdlen;
             }
             Ok(out)
@@ -673,7 +708,14 @@ impl Message {
         let authorities = read_section(nauth, &mut pos)?;
         let additionals = read_section(nadd, &mut pos)?;
 
-        Ok(Message { id, flags, questions, answers, authorities, additionals })
+        Ok(Message {
+            id,
+            flags,
+            questions,
+            answers,
+            authorities,
+            additionals,
+        })
     }
 }
 
@@ -718,8 +760,17 @@ mod tests {
             RData::Ns(n("ns1.example.com")),
             RData::Cname(n("target.example.com")),
             RData::Txt(vec![b"v=spf1 -all".to_vec()]),
-            RData::Srv { priority: 10, weight: 5, port: 8443, target: n("svc.example.com") },
-            RData::Caa { flags: 0, tag: "issue".into(), value: b"letsencrypt.org".to_vec() },
+            RData::Srv {
+                priority: 10,
+                weight: 5,
+                port: 8443,
+                target: n("svc.example.com"),
+            },
+            RData::Caa {
+                flags: 0,
+                tag: "issue".into(),
+                value: b"letsencrypt.org".to_vec(),
+            },
             RData::Soa {
                 mname: n("ns1.example.com"),
                 rname: n("hostmaster.example.com"),
@@ -733,7 +784,8 @@ mod tests {
         ];
         for data in cases {
             let mut m = Message::response(0x1234);
-            m.answers.push(Record::new(n("example.com"), 300, data.clone()));
+            m.answers
+                .push(Record::new(n("example.com"), 300, data.clone()));
             let back = Message::from_bytes(&m.to_bytes()).expect("round trip");
             assert_eq!(back.answers.len(), 1, "{data:?}");
             assert_eq!(back.answers[0].data, data, "{data:?}");
@@ -746,7 +798,8 @@ mod tests {
     fn txt_keeps_its_strings_separate() {
         let data = RData::Txt(vec![b"part-one".to_vec(), b"part-two".to_vec()]);
         let mut m = Message::response(1);
-        m.answers.push(Record::new(n("x.example.com"), 60, data.clone()));
+        m.answers
+            .push(Record::new(n("x.example.com"), 60, data.clone()));
         let back = Message::from_bytes(&m.to_bytes()).unwrap();
         assert_eq!(back.answers[0].data, data);
     }
@@ -758,7 +811,8 @@ mod tests {
         m.flags.recursion_desired = true;
         m.flags.recursion_available = false;
         m.flags.response_code = ResponseCode::NxDomain;
-        m.questions.push(Question::new(n("example.com"), RecordType::A));
+        m.questions
+            .push(Question::new(n("example.com"), RecordType::A));
         let back = Message::from_bytes(&m.to_bytes()).unwrap();
         assert_eq!(back.id, 0xBEEF);
         assert_eq!(back.flags, m.flags);
@@ -780,7 +834,7 @@ mod tests {
         n("example.com").encode(&mut buf);
         buf.extend_from_slice(&1u16.to_be_bytes()); // A
         buf.extend_from_slice(&1u16.to_be_bytes()); // IN
-        // the answer's name is a POINTER back to the question's name
+                                                    // the answer's name is a POINTER back to the question's name
         buf.push(0xC0);
         buf.push(u8::try_from(qname_at).unwrap());
         buf.extend_from_slice(&1u16.to_be_bytes());
@@ -821,7 +875,11 @@ mod tests {
     #[test]
     fn a_truncated_message_is_an_error_not_a_panic() {
         let mut m = Message::response(7);
-        m.answers.push(Record::new(n("example.com"), 60, RData::A(Ipv4Addr::LOCALHOST)));
+        m.answers.push(Record::new(
+            n("example.com"),
+            60,
+            RData::A(Ipv4Addr::LOCALHOST),
+        ));
         let full = m.to_bytes();
         for cut in 0..full.len() {
             // must never panic; the only acceptable outcomes are Ok or a DnsError
@@ -834,13 +892,20 @@ mod tests {
     #[test]
     fn encoding_is_deterministic() {
         let mut m = Message::response(42);
-        m.answers.push(Record::new(n("a.example.com"), 300, RData::A(Ipv4Addr::LOCALHOST)));
+        m.answers.push(Record::new(
+            n("a.example.com"),
+            300,
+            RData::A(Ipv4Addr::LOCALHOST),
+        ));
         m.answers.push(Record::new(
             n("b.example.com"),
             300,
             RData::Txt(vec![b"hello".to_vec()]),
         ));
         assert_eq!(m.to_bytes(), m.to_bytes());
-        assert_eq!(Message::from_bytes(&m.to_bytes()).unwrap().to_bytes(), m.to_bytes());
+        assert_eq!(
+            Message::from_bytes(&m.to_bytes()).unwrap().to_bytes(),
+            m.to_bytes()
+        );
     }
 }

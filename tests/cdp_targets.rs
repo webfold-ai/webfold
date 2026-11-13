@@ -171,7 +171,10 @@ async fn disposing_a_context_closes_exactly_its_pages() {
         .collect();
     // the browser's own initial page is listed too (as in Chrome); the context's pages are gone
     assert!(left.contains(&keep.as_str()), "{left:?}");
-    assert!(!left.contains(&t1.as_str()) && !left.contains(&t2.as_str()), "{left:?}");
+    assert!(
+        !left.contains(&t1.as_str()) && !left.contains(&t2.as_str()),
+        "{left:?}"
+    );
     assert!(c
         .call("Target.getBrowserContexts", json!({}))
         .await

@@ -202,7 +202,6 @@ impl Pixel {
         };
         Some(Pixel(b, g, r, a))
     }
-
 }
 
 /// BGRA pixel with position and scale used during rendering.
@@ -216,7 +215,6 @@ struct PixelAt {
     #[expect(dead_code, reason = "unconnected: see docs/DISCONNECTED-CODE.md")]
     color: Pixel,
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rendering core

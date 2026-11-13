@@ -359,9 +359,16 @@ impl Interp<'_> {
             "namedItem" if this.is_collection() => {
                 let key = self.to_str(&a0)?;
                 let named = |me: &Self, x: &V| {
-                    x.element().is_some_and(|i| me.attr(i, "id").as_deref() == Some(key.as_str()) || me.attr(i, "name").as_deref() == Some(key.as_str()))
+                    x.element().is_some_and(|i| {
+                        me.attr(i, "id").as_deref() == Some(key.as_str())
+                            || me.attr(i, "name").as_deref() == Some(key.as_str())
+                    })
                 };
-                items.iter().find(|x| named(self, x)).cloned().unwrap_or(V::Null)
+                items
+                    .iter()
+                    .find(|x| named(self, x))
+                    .cloned()
+                    .unwrap_or(V::Null)
             }
             "at" => {
                 let i = self.to_num(&a0)?;
@@ -468,7 +475,11 @@ impl Interp<'_> {
                     None | Some(V::Undef) => 1.0,
                     Some(v) => {
                         let n = self.to_num(v)?;
-                        if n.is_nan() { 0.0 } else { n }
+                        if n.is_nan() {
+                            0.0
+                        } else {
+                            n
+                        }
                     }
                 };
                 let mut out = Vec::new();
@@ -482,7 +493,11 @@ impl Interp<'_> {
                     match x.array_items().filter(|_| x.is_array() && level < depth) {
                         Some(inner) => {
                             if path.len() > MAX_NEST || super::stack::low() {
-                                return throw(self, "RangeError", "Maximum call stack size exceeded");
+                                return throw(
+                                    self,
+                                    "RangeError",
+                                    "Maximum call stack size exceeded",
+                                );
                             }
                             path.push(inner.into_iter());
                         }
@@ -809,7 +824,11 @@ impl Interp<'_> {
             }
             ("Array", "from") => {
                 // anything with an `@@iterator` (a generator, a user iterable) is iterated, not read as an array-like
-                let iterable = matches!(&a0, V::Obj(_)) && !a0.is_array() && self.get_member(&a0, super::objects::SYM_ITERATOR).is_ok_and(|f| f.is_function());
+                let iterable = matches!(&a0, V::Obj(_))
+                    && !a0.is_array()
+                    && self
+                        .get_member(&a0, super::objects::SYM_ITERATOR)
+                        .is_ok_and(|f| f.is_function());
                 let items = match &a0 {
                     V::Obj(_)
                         if !iterable
@@ -866,15 +885,19 @@ impl Interp<'_> {
             },
             ("Promise", "resolve") => self.promise_resolved(a0),
             ("Promise", "withResolvers") => self.promise_with_resolvers(),
-            ("Promise", "try") => match self.call(&a0, V::Undef, args.iter().skip(1).cloned().collect()) {
-                Ok(v) => self.promise_resolved(v),
-                Err(Ctl::Throw(e)) => self.promise_rejected(e),
-                Err(c) => return Err(c),
-            },
+            ("Promise", "try") => {
+                match self.call(&a0, V::Undef, args.iter().skip(1).cloned().collect()) {
+                    Ok(v) => self.promise_resolved(v),
+                    Err(Ctl::Throw(e)) => self.promise_rejected(e),
+                    Err(c) => return Err(c),
+                }
+            }
             ("Object", "groupBy") => self.group_by(false, &a0, &arg(args, 1))?,
             ("Map", "groupBy") => self.group_by(true, &a0, &arg(args, 1))?,
             ("Promise", "reject") => self.promise_rejected(a0),
-            ("Promise", "all" | "allSettled" | "race" | "any") => self.promise_combinator(name, &a0)?,
+            ("Promise", "all" | "allSettled" | "race" | "any") => {
+                self.promise_combinator(name, &a0)?
+            }
             _ => return Ok(None),
         }))
     }
@@ -894,7 +917,9 @@ impl Interp<'_> {
                 "null".into()
             }),
             V::Str(s) => Some(serde_json::to_string(&**s).unwrap_or_else(|_| "\"\"".into())),
-            V::BigInt(_) => return throw(self, "TypeError", "Do not know how to serialize a BigInt"),
+            V::BigInt(_) => {
+                return throw(self, "TypeError", "Do not know how to serialize a BigInt")
+            }
             V::Obj(_) if v.is_function() => None,
             V::Obj(_) => {
                 if let Some(items) = v.array_items() {
@@ -926,7 +951,6 @@ impl Interp<'_> {
         Ok(out)
     }
 }
-
 
 pub(super) fn json_to_v(j: &serde_json::Value) -> V {
     match j {

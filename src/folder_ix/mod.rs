@@ -179,11 +179,17 @@ impl<'a> Reader<'a> {
         if u32h(4) != VERSION {
             return None;
         }
-        let (n_files, n_chunks, n_terms) =
-            (u32h(8) as usize, u32h(12) as usize, u32h(16) as usize);
+        let (n_files, n_chunks, n_terms) = (u32h(8) as usize, u32h(12) as usize, u32h(16) as usize);
         let off = |o: usize| usize::try_from(u64h(o)).unwrap_or(usize::MAX);
-        let (files, chunks, dict, docs, pos, strings, end) =
-            (off(32), off(40), off(48), off(56), off(64), off(72), off(80));
+        let (files, chunks, dict, docs, pos, strings, end) = (
+            off(32),
+            off(40),
+            off(48),
+            off(56),
+            off(64),
+            off(72),
+            off(80),
+        );
         let ok = end == b.len()
             && HEADER <= files
             && files.checked_add(n_files.checked_mul(FILE_REC)?)? <= chunks
@@ -433,7 +439,15 @@ fn serialize(files: &[build::FileData]) -> Result<Vec<u8>, String> {
     put_u32(&mut out, postings.len() as u32);
     put_u32(&mut out, 0);
     put_u64(&mut out, total_len);
-    for o in [files_off, chunks_off, dict_off, docs_off, pos_off, strings_off, end] {
+    for o in [
+        files_off,
+        chunks_off,
+        dict_off,
+        docs_off,
+        pos_off,
+        strings_off,
+        end,
+    ] {
         put_u64(&mut out, o as u64);
     }
     out.resize(HEADER, 0);
@@ -535,8 +549,8 @@ impl Engine {
         }
         // An old index that cannot be decoded is not an error: start from nothing.
         let t = Instant::now();
-        let (files, stats) = build::assemble(reader.as_ref(), walked)
-            .or_else(|_| build::assemble(None, walked))?;
+        let (files, stats) =
+            build::assemble(reader.as_ref(), walked).or_else(|_| build::assemble(None, walked))?;
         self.times.read = ms(t);
         let t = Instant::now();
         let bytes = serialize(&files)?;

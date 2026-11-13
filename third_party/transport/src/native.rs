@@ -40,7 +40,9 @@
 
 use super::{BiStream, BoxFuture, Connection, PeerId, Transport};
 use apeiron::map::hashtrinity::crypto::blake3;
-use apeiron::map::hashtrinity::crypto::chacha_poly::{chacha20poly1305_decrypt, chacha20poly1305_encrypt};
+use apeiron::map::hashtrinity::crypto::chacha_poly::{
+    chacha20poly1305_decrypt, chacha20poly1305_encrypt,
+};
 use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, x25519};
 use std::collections::HashMap;
 use std::io;
@@ -48,8 +50,8 @@ use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{TcpListener, TcpStream};
 
 /// The handshake message each side sends first: static identity + a fresh ephemeral X25519
 /// public key + a signature binding the two (proves the sender holds the static secret key).
@@ -70,7 +72,11 @@ impl HandshakeMsg {
     pub(super) fn build(static_secret: &[u8; 32], ephemeral_pubkey: &[u8; 32]) -> Self {
         let static_pubkey = ed25519_pubkey(static_secret);
         let signature = ed25519_sign(static_secret, ephemeral_pubkey);
-        HandshakeMsg { static_pubkey, ephemeral_pubkey: *ephemeral_pubkey, signature }
+        HandshakeMsg {
+            static_pubkey,
+            ephemeral_pubkey: *ephemeral_pubkey,
+            signature,
+        }
     }
 
     pub(super) fn to_bytes(&self) -> [u8; HANDSHAKE_MSG_LEN] {
@@ -88,9 +94,16 @@ impl HandshakeMsg {
         static_pubkey.copy_from_slice(&buf[..32]);
         ephemeral_pubkey.copy_from_slice(&buf[32..64]);
         signature.copy_from_slice(&buf[64..128]);
-        let msg = HandshakeMsg { static_pubkey, ephemeral_pubkey, signature };
+        let msg = HandshakeMsg {
+            static_pubkey,
+            ephemeral_pubkey,
+            signature,
+        };
         if !ed25519_verify(&msg.static_pubkey, &msg.ephemeral_pubkey, &msg.signature) {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "handshake signature verification failed"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "handshake signature verification failed",
+            ));
         }
         Ok(msg)
     }
@@ -100,7 +113,11 @@ impl HandshakeMsg {
 /// binds both sides' static + ephemeral public keys — domain-separated per direction so
 /// client→server and server→client frames never share a nonce space, and per-transcript so a
 /// key can't be replayed against a different pair of peers/sessions.
-pub(super) fn derive_session_keys(shared_secret: &[u8; 32], client: &HandshakeMsg, server: &HandshakeMsg) -> ([u8; 32], [u8; 32]) {
+pub(super) fn derive_session_keys(
+    shared_secret: &[u8; 32],
+    client: &HandshakeMsg,
+    server: &HandshakeMsg,
+) -> ([u8; 32], [u8; 32]) {
     let mut transcript = Vec::with_capacity(32 * 4 + 3);
     transcript.extend_from_slice(shared_secret);
     transcript.extend_from_slice(&client.static_pubkey);
@@ -141,9 +158,17 @@ pub(super) fn resolve_session_keys(
     is_client: bool,
 ) -> (PeerId, [u8; 32], [u8; 32]) {
     let shared_secret = x25519(ephemeral_secret, &peer_msg.ephemeral_pubkey);
-    let (client_msg, server_msg) = if is_client { (own_msg, peer_msg) } else { (peer_msg, own_msg) };
+    let (client_msg, server_msg) = if is_client {
+        (own_msg, peer_msg)
+    } else {
+        (peer_msg, own_msg)
+    };
     let (c2s_key, s2c_key) = derive_session_keys(&shared_secret, client_msg, server_msg);
-    let (send_key, recv_key) = if is_client { (c2s_key, s2c_key) } else { (s2c_key, c2s_key) };
+    let (send_key, recv_key) = if is_client {
+        (c2s_key, s2c_key)
+    } else {
+        (s2c_key, c2s_key)
+    };
     (peer_msg.static_pubkey, send_key, recv_key)
 }
 
@@ -173,7 +198,12 @@ async fn run_handshake(
         peer_msg
     };
 
-    Ok(resolve_session_keys(&ephemeral_secret, &own_msg, &peer_msg, is_client))
+    Ok(resolve_session_keys(
+        &ephemeral_secret,
+        &own_msg,
+        &peer_msg,
+        is_client,
+    ))
 }
 
 /// Seal one frame: `[u32 stream_id][u64 len][payload]` sealed as a whole under
@@ -218,7 +248,10 @@ async fn read_sealed_frame(
     // counter can ever equal it afterwards.
     let prev = last_counter.load(Ordering::SeqCst);
     if counter <= prev {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "replayed or out-of-order frame counter"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "replayed or out-of-order frame counter",
+        ));
     }
 
     let mut len_buf = [0u8; 4];
@@ -232,16 +265,24 @@ async fn read_sealed_frame(
 
     let nonce = nonce_from_counter(counter);
     let plaintext = chacha20poly1305_decrypt(key, &nonce, &ct, &tag, b"bedrock-transport-native")
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "frame authentication failed"))?;
+        .ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, "frame authentication failed")
+    })?;
     last_counter.store(counter, Ordering::SeqCst);
 
     if plaintext.len() < 12 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "sealed frame too short"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "sealed frame too short",
+        ));
     }
     let stream_id = u32::from_le_bytes(plaintext[..4].try_into().unwrap());
     let payload_len = u64::from_le_bytes(plaintext[4..12].try_into().unwrap()) as usize;
     if plaintext.len() != 12 + payload_len {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "sealed frame length mismatch"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "sealed frame length mismatch",
+        ));
     }
     Ok((stream_id, plaintext[12..].to_vec()))
 }
@@ -296,14 +337,19 @@ impl Transport for NativeEndpoint {
         self.peer_id
     }
 
-    fn connect<'a>(&'a self, addr: &'a str, _alpn: &'a [u8]) -> BoxFuture<'a, io::Result<NativeConnection>> {
+    fn connect<'a>(
+        &'a self,
+        addr: &'a str,
+        _alpn: &'a [u8],
+    ) -> BoxFuture<'a, io::Result<NativeConnection>> {
         let addr = addr.to_string();
         let connections = self.connections.clone();
         let secret_key = self.secret_key;
         Box::pin(async move {
             let mut stream = TcpStream::connect(&addr).await?;
             let peer_addr = stream.peer_addr().ok();
-            let (peer_id, send_key, recv_key) = run_handshake(&mut stream, &secret_key, true).await?;
+            let (peer_id, send_key, recv_key) =
+                run_handshake(&mut stream, &secret_key, true).await?;
             let (read_half, write_half) = stream.into_split();
             let conn = NativeConnection::new(
                 read_half,
@@ -323,7 +369,8 @@ impl Transport for NativeEndpoint {
         let secret_key = self.secret_key;
         Box::pin(async move {
             let (mut stream, peer_addr) = listener.accept().await.ok()?;
-            let (peer_id, send_key, recv_key) = run_handshake(&mut stream, &secret_key, false).await.ok()?;
+            let (peer_id, send_key, recv_key) =
+                run_handshake(&mut stream, &secret_key, false).await.ok()?;
             let (read_half, write_half) = stream.into_split();
             Some(NativeConnection::new(
                 read_half,
@@ -413,15 +460,25 @@ impl Connection for NativeConnection {
         let recv_last_counter = self.recv_last_counter.clone();
         Box::pin(async move {
             let stream_id: u32 = 0; // simplified: single stream per open_bi call
-            let send: Box<dyn BiStream> = Box::new(SealedStreamSend { write, stream_id, key: send_key, counter: send_counter });
-            let recv: Box<dyn BiStream> = Box::new(SealedStreamRecv { read, stream_id, key: recv_key, last_counter: recv_last_counter });
+            let send: Box<dyn BiStream> = Box::new(SealedStreamSend {
+                write,
+                stream_id,
+                key: send_key,
+                counter: send_counter,
+            });
+            let recv: Box<dyn BiStream> = Box::new(SealedStreamRecv {
+                read,
+                stream_id,
+                key: recv_key,
+                last_counter: recv_last_counter,
+            });
             Ok((send, recv))
         })
     }
 
-
-
-    fn accept_bi<'a>(&'a self) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
+    fn accept_bi<'a>(
+        &'a self,
+    ) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
         self.open_bi()
     }
 
@@ -448,11 +505,21 @@ struct SealedStreamSend {
 
 impl BiStream for SealedStreamSend {
     fn read<'a>(&'a mut self, _buf: &'a mut [u8]) -> BoxFuture<'a, io::Result<usize>> {
-        Box::pin(async { Err(io::Error::new(io::ErrorKind::InvalidInput, "cannot read from send stream")) })
+        Box::pin(async {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "cannot read from send stream",
+            ))
+        })
     }
 
     fn read_exact<'a>(&'a mut self, _buf: &'a mut [u8]) -> BoxFuture<'a, io::Result<()>> {
-        Box::pin(async { Err(io::Error::new(io::ErrorKind::InvalidInput, "cannot read from send stream")) })
+        Box::pin(async {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "cannot read from send stream",
+            ))
+        })
     }
 
     fn write_all<'a>(&'a mut self, data: &'a [u8]) -> BoxFuture<'a, io::Result<()>> {
@@ -496,7 +563,10 @@ impl BiStream for SealedStreamRecv {
             let mut r = read.lock().await;
             let (frame_stream_id, payload) = read_sealed_frame(&mut r, &key, &last_counter).await?;
             if frame_stream_id != stream_id {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "stream id mismatch"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "stream id mismatch",
+                ));
             }
             let to_copy = payload.len().min(buf.len());
             buf[..to_copy].copy_from_slice(&payload[..to_copy]);
@@ -513,10 +583,16 @@ impl BiStream for SealedStreamRecv {
             let mut r = read.lock().await;
             let (frame_stream_id, payload) = read_sealed_frame(&mut r, &key, &last_counter).await?;
             if frame_stream_id != stream_id {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "stream id mismatch"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "stream id mismatch",
+                ));
             }
             if payload.len() != buf.len() {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "frame size mismatch"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "frame size mismatch",
+                ));
             }
             buf.copy_from_slice(&payload);
             Ok(())
@@ -524,7 +600,12 @@ impl BiStream for SealedStreamRecv {
     }
 
     fn write_all<'a>(&'a mut self, _data: &'a [u8]) -> BoxFuture<'a, io::Result<()>> {
-        Box::pin(async { Err(io::Error::new(io::ErrorKind::InvalidInput, "cannot write to recv stream")) })
+        Box::pin(async {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "cannot write to recv stream",
+            ))
+        })
     }
 
     fn finish<'a>(&'a mut self) -> BoxFuture<'a, io::Result<()>> {
@@ -604,22 +685,30 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let secret_a = {
             let b = apeiron::map::hashtrinity::crypto::rand_bytes(32);
-            let mut s = [0u8; 32]; s.copy_from_slice(&b); s
+            let mut s = [0u8; 32];
+            s.copy_from_slice(&b);
+            s
         };
         let secret_b = {
             let b = apeiron::map::hashtrinity::crypto::rand_bytes(32);
-            let mut s = [0u8; 32]; s.copy_from_slice(&b); s
+            let mut s = [0u8; 32];
+            s.copy_from_slice(&b);
+            s
         };
 
         let server_task = tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
-            let (_, send_key, recv_key) = run_handshake(&mut stream, &secret_b, false).await.unwrap();
+            let (_, send_key, recv_key) =
+                run_handshake(&mut stream, &secret_b, false).await.unwrap();
             (stream, send_key, recv_key)
         });
 
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         let mut client_stream = TcpStream::connect(addr).await.unwrap();
-        let (_, client_send_key, _client_recv_key) = run_handshake(&mut client_stream, &secret_a, true).await.unwrap();
+        let (_, client_send_key, _client_recv_key) =
+            run_handshake(&mut client_stream, &secret_a, true)
+                .await
+                .unwrap();
 
         let secret_payload = b"the quick brown fox jumps over the lazy dog - top secret";
         let sealed = seal_frame(&client_send_key, 0, 0, secret_payload);
@@ -649,7 +738,9 @@ mod tests {
 
         let sealed_5 = seal_frame(&key, 5, 0, b"five");
         client_write.write_all(&sealed_5).await.unwrap();
-        let (_, payload) = read_sealed_frame(&mut server_read, &key, &last_counter).await.unwrap();
+        let (_, payload) = read_sealed_frame(&mut server_read, &key, &last_counter)
+            .await
+            .unwrap();
         assert_eq!(payload, b"five");
         assert_eq!(last_counter.load(Ordering::SeqCst), 5);
 
@@ -660,7 +751,9 @@ mod tests {
     }
 
     fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
-        if needle.is_empty() || haystack.len() < needle.len() { return false; }
+        if needle.is_empty() || haystack.len() < needle.len() {
+            return false;
+        }
         haystack.windows(needle.len()).any(|w| w == needle)
     }
 }

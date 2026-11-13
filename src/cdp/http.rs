@@ -75,7 +75,9 @@ async fn list(engine: &Arc<Mutex<Engine>>, host: &str) -> Vec<Value> {
         .into_iter()
         .map(|id| {
             let url = eng.page_url(id).unwrap_or("about:blank").to_string();
-            let title = eng.with_document(id, |d| d.title.clone()).unwrap_or_default();
+            let title = eng
+                .with_document(id, |d| d.title.clone())
+                .unwrap_or_default();
             descriptor(id, host, &url, &title)
         })
         .collect()
@@ -95,8 +97,14 @@ pub(super) async fn route(
     let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/"));
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     // Playwright asks for `/json/version/`; Chrome answers with or without the slash.
-    let path = if path.len() > 1 { path.trim_end_matches('/') } else { path };
-    let host = header(&head, "host").unwrap_or("127.0.0.1:9222").to_string();
+    let path = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        path
+    };
+    let host = header(&head, "host")
+        .unwrap_or("127.0.0.1:9222")
+        .to_string();
 
     if header(&head, "upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket")) {
         let page = path
@@ -131,15 +139,31 @@ pub(super) async fn route(
                 "WebKit-Version": "537.36 (@7ab03afd1c9903523ed81ffbb459a307bcb8a0bf)",
                 "webSocketDebuggerUrl": format!("ws://{host}/devtools/browser/{browser_id}"),
             });
-            respond(stream, "200 OK", "application/json; charset=UTF-8", &json_ok(body)).await;
+            respond(
+                stream,
+                "200 OK",
+                "application/json; charset=UTF-8",
+                &json_ok(body),
+            )
+            .await;
         }
         (_, "/json" | "/json/list") => {
             let body = Value::Array(list(engine, &host).await);
-            respond(stream, "200 OK", "application/json; charset=UTF-8", &json_ok(body)).await;
+            respond(
+                stream,
+                "200 OK",
+                "application/json; charset=UTF-8",
+                &json_ok(body),
+            )
+            .await;
         }
         ("PUT" | "GET", "/json/new") => {
             // Chrome's `/json/new?<url>` takes the URL as the whole query string.
-            let url = if query.is_empty() { "about:blank" } else { query };
+            let url = if query.is_empty() {
+                "about:blank"
+            } else {
+                query
+            };
             let url = url.replace("%3A", ":").replace("%2F", "/");
             let id = engine.lock().await.new_page("about:blank");
             if url != "about:blank" {
@@ -147,8 +171,16 @@ pub(super) async fn route(
             }
             let eng = engine.lock().await;
             let cur = eng.page_url(id).unwrap_or("about:blank").to_string();
-            let title = eng.with_document(id, |d| d.title.clone()).unwrap_or_default();
-            respond(stream, "200 OK", "application/json; charset=UTF-8", &json_ok(descriptor(id, &host, &cur, &title))).await;
+            let title = eng
+                .with_document(id, |d| d.title.clone())
+                .unwrap_or_default();
+            respond(
+                stream,
+                "200 OK",
+                "application/json; charset=UTF-8",
+                &json_ok(descriptor(id, &host, &cur, &title)),
+            )
+            .await;
         }
         (_, p) if p.starts_with("/json/close/") => {
             let id = p["/json/close/".len()..].parse::<u64>().ok();
@@ -176,7 +208,13 @@ pub(super) async fn route(
             }
         }
         (_, "/json/protocol") => {
-            respond(stream, "200 OK", "application/json; charset=UTF-8", &json_ok(super::caps::capability_report())).await;
+            respond(
+                stream,
+                "200 OK",
+                "application/json; charset=UTF-8",
+                &json_ok(super::caps::capability_report()),
+            )
+            .await;
         }
         _ => respond(stream, "404 Not Found", "text/plain", "Not found").await,
     }

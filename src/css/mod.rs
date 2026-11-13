@@ -44,7 +44,8 @@ pub mod selector;
 
 pub use color::{parse_css_color, parse_length_px, Rgba};
 pub use computed::{
-    computed_style, computed_style_matching, computed_style_with_state, ComputedStyle, StyleResolver, VISUAL_PROPERTIES,
+    computed_style, computed_style_matching, computed_style_with_state, ComputedStyle,
+    StyleResolver, VISUAL_PROPERTIES,
 };
 pub use media::{ColorScheme, MediaFeatures, MediaQueryList};
 pub use selector::{
@@ -338,7 +339,12 @@ fn parse_block(
                     parse_block(body, ctx, &stack, layer, rules);
                 }
                 ("@property", Some(body)) => {
-                    let mut def = PropertyDef { name: rest.trim().to_string(), syntax: "*".into(), inherits: false, initial: None };
+                    let mut def = PropertyDef {
+                        name: rest.trim().to_string(),
+                        syntax: "*".into(),
+                        inherits: false,
+                        initial: None,
+                    };
                     for (p, v, _) in parse_declaration_block(body) {
                         let v = v.trim().trim_matches(|c| c == '"' || c == '\'').to_string();
                         match p.as_str() {
@@ -455,7 +461,9 @@ pub fn collect_stylesheet(doc: &Document) -> Stylesheet {
         });
     }
     let mut sheet = parse_stylesheet(&css);
-    sheet.properties.extend(doc.registered_props.iter().cloned());
+    sheet
+        .properties
+        .extend(doc.registered_props.iter().cloned());
     sheet
 }
 
@@ -475,19 +483,40 @@ pub fn matches_syntax(syntax: &str, value: &str) -> bool {
                 "<length>" => color::parse_length_px(s, 16.0).is_some() && !s.ends_with('%'),
                 "<number>" => s.parse::<f64>().is_ok(),
                 "<integer>" => s.parse::<i64>().is_ok(),
-                "<percentage>" => s.strip_suffix('%').is_some_and(|n| n.trim().parse::<f64>().is_ok()),
-                "<length-percentage>" => (color::parse_length_px(s, 16.0).is_some()) || s.strip_suffix('%').is_some_and(|n| n.trim().parse::<f64>().is_ok()),
+                "<percentage>" => s
+                    .strip_suffix('%')
+                    .is_some_and(|n| n.trim().parse::<f64>().is_ok()),
+                "<length-percentage>" => {
+                    (color::parse_length_px(s, 16.0).is_some())
+                        || s.strip_suffix('%')
+                            .is_some_and(|n| n.trim().parse::<f64>().is_ok())
+                }
                 "<color>" => color::parse_css_color(s).is_some(),
-                "<angle>" => ["deg", "rad", "grad", "turn"].iter().any(|u| s.strip_suffix(u).is_some_and(|n| n.parse::<f64>().is_ok())),
-                "<time>" => ["ms", "s"].iter().any(|u| s.strip_suffix(u).is_some_and(|n| n.parse::<f64>().is_ok())),
+                "<angle>" => ["deg", "rad", "grad", "turn"]
+                    .iter()
+                    .any(|u| s.strip_suffix(u).is_some_and(|n| n.parse::<f64>().is_ok())),
+                "<time>" => ["ms", "s"]
+                    .iter()
+                    .any(|u| s.strip_suffix(u).is_some_and(|n| n.parse::<f64>().is_ok())),
                 "<url>" => s.starts_with("url("),
                 "<image>" => s.starts_with("url(") || s.contains("gradient("),
-                "<string>" => (s.starts_with('"') && s.ends_with('"') && s.len() >= 2) || (s.starts_with('\'') && s.ends_with('\'') && s.len() >= 2),
-                "<custom-ident>" => !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_'),
+                "<string>" => {
+                    (s.starts_with('"') && s.ends_with('"') && s.len() >= 2)
+                        || (s.starts_with('\'') && s.ends_with('\'') && s.len() >= 2)
+                }
+                "<custom-ident>" => {
+                    !s.is_empty()
+                        && s.chars()
+                            .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+                }
                 kw => kw.eq_ignore_ascii_case(s),
             }
         };
-        if multi { v.split_whitespace().all(one) && !v.is_empty() } else { one(v) }
+        if multi {
+            v.split_whitespace().all(one) && !v.is_empty()
+        } else {
+            one(v)
+        }
     })
 }
 
@@ -960,7 +989,11 @@ mod tests {
     fn pseudo_elements_and_unknown_pseudo_classes_are_rejected() {
         assert!(parse_selector_list("a::before").is_empty());
         assert!(parse_selector_list("a:not-a-real-pseudo").is_empty());
-        assert_eq!(parse_selector_list("a:has(img)").len(), 1, ":has() is supported");
+        assert_eq!(
+            parse_selector_list("a:has(img)").len(),
+            1,
+            ":has() is supported"
+        );
         assert!(parse_selector_list("a:has(").is_empty());
     }
 
@@ -1006,13 +1039,21 @@ mod tests {
             r#"<html><body><input id="inp" type="text" value="" oninput="a()" onchange="b()" data-z="1" data-a="2"></body></html>"#,
         );
         let i = doc.get_elements_by_tag_name("input")[0];
-        let names = |d: &Document| -> Vec<String> { d.elements[i].attrs().map(|(k, _)| k.clone()).collect() };
-        assert_eq!(names(&doc), ["id", "type", "value", "oninput", "onchange", "data-z", "data-a"]);
+        let names = |d: &Document| -> Vec<String> {
+            d.elements[i].attrs().map(|(k, _)| k.clone()).collect()
+        };
+        assert_eq!(
+            names(&doc),
+            ["id", "type", "value", "oninput", "onchange", "data-z", "data-a"]
+        );
         // Rewriting a value keeps its place; removing and re-adding moves it to the end.
         doc.set_attribute(i, "type", Some("search"));
         doc.set_attribute(i, "id", None);
         doc.set_attribute(i, "id", Some("again"));
-        assert_eq!(names(&doc), ["type", "value", "oninput", "onchange", "data-z", "data-a", "id"]);
+        assert_eq!(
+            names(&doc),
+            ["type", "value", "oninput", "onchange", "data-z", "data-a", "id"]
+        );
     }
 
     #[test]

@@ -954,7 +954,10 @@ async fn mixed_content_is_audited_for_an_https_document() {
     domains::audit_document(&mut s, id, "https://a.test/").await;
     let issues: Vec<Value> = drain(&mut rx)
         .into_iter()
-        .filter(|e| e["method"] == "Audits.issueAdded" && e["params"]["issue"]["code"] == "MixedContentIssue")
+        .filter(|e| {
+            e["method"] == "Audits.issueAdded"
+                && e["params"]["issue"]["code"] == "MixedContentIssue"
+        })
         .collect();
     assert_eq!(
         issues.len(),
@@ -1561,7 +1564,10 @@ async fn replaced_content_is_audited_for_mixed_content() {
     .unwrap();
     let issues = drain(&mut rx)
         .into_iter()
-        .filter(|e| e["method"] == "Audits.issueAdded" && e["params"]["issue"]["code"] == "MixedContentIssue")
+        .filter(|e| {
+            e["method"] == "Audits.issueAdded"
+                && e["params"]["issue"]["code"] == "MixedContentIssue"
+        })
         .count();
     assert_eq!(issues, 1, "the replaced content is audited");
 }
@@ -1642,10 +1648,22 @@ async fn page_requests_complete_against_a_server_that_keeps_connections_alive() 
     let (mut s, _rx, id) = page_session();
     s.target_id = Some(id.to_string());
     for round in 0..3 {
-        dispatch(&mut s, "Page.navigate", json!({"url": format!("{base}/app{round}")})).await.unwrap();
+        dispatch(
+            &mut s,
+            "Page.navigate",
+            json!({"url": format!("{base}/app{round}")}),
+        )
+        .await
+        .unwrap();
         let mut title = String::new();
         for _ in 0..200 {
-            let r = dispatch(&mut s, "Runtime.evaluate", json!({"expression": "document.title", "returnByValue": true})).await.unwrap();
+            let r = dispatch(
+                &mut s,
+                "Runtime.evaluate",
+                json!({"expression": "document.title", "returnByValue": true}),
+            )
+            .await
+            .unwrap();
             title = r["result"]["value"].as_str().unwrap_or("").to_string();
             if title != "loading" {
                 break;

@@ -59,7 +59,9 @@ fn make_time(y: f64, mo: f64, d: f64, h: f64, mi: f64, s: f64, ms: f64) -> f64 {
 }
 
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 /// Parse the forms `Date.parse` meets in practice: ISO 8601 and `YYYY-MM-DD HH:MM:SS`.
 fn parse_date(s: &str) -> f64 {
@@ -70,7 +72,11 @@ fn parse_date(s: &str) -> f64 {
     };
     let dp: Vec<&str> = date.split('-').collect();
     let num = |x: Option<&&str>| x.and_then(|v| v.parse::<f64>().ok());
-    let (Some(y), mo, d) = (num(dp.first()), num(dp.get(1)).unwrap_or(1.0), num(dp.get(2)).unwrap_or(1.0)) else {
+    let (Some(y), mo, d) = (
+        num(dp.first()),
+        num(dp.get(1)).unwrap_or(1.0),
+        num(dp.get(2)).unwrap_or(1.0),
+    ) else {
         return f64::NAN;
     };
     let mut offset = 0.0;
@@ -91,12 +97,23 @@ fn parse_date(s: &str) -> f64 {
     let mi = num(tp.get(1)).unwrap_or(0.0);
     let sec_part = tp.get(2).copied().unwrap_or("0");
     let sec: f64 = sec_part.parse().unwrap_or(0.0);
-    make_time(y, mo - 1.0, d, h, mi, sec.floor(), ((sec - sec.floor()) * 1000.0).round()) - offset
+    make_time(
+        y,
+        mo - 1.0,
+        d,
+        h,
+        mi,
+        sec.floor(),
+        ((sec - sec.floor()) * 1000.0).round(),
+    ) - offset
 }
 
 fn iso_string(ms: f64) -> String {
     let (y, mo, d, h, mi, s, milli, _) = civil(ms);
-    format!("{y:04}-{:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{milli:03}Z", mo + 1)
+    format!(
+        "{y:04}-{:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{milli:03}Z",
+        mo + 1
+    )
 }
 
 impl Interp<'_> {
@@ -127,7 +144,11 @@ impl Interp<'_> {
                 for (i, a) in many.iter().take(7).enumerate() {
                     n[i] = self.to_num(a)?;
                 }
-                let y = if (0.0..100.0).contains(&n[0]) { 1900.0 + n[0] } else { n[0] };
+                let y = if (0.0..100.0).contains(&n[0]) {
+                    1900.0 + n[0]
+                } else {
+                    n[0]
+                };
                 make_time(y, n[1], n[2], n[3], n[4], n[5], n[6])
             }
         };
@@ -153,8 +174,18 @@ impl Interp<'_> {
 
     pub(super) fn date_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
         let ms = Self::date_ms(this);
-        let parts = if ms.is_nan() { (0, 0, 0, 0, 0, 0, 0, 0) } else { civil(ms) };
-        let n = |v: i64| if ms.is_nan() { V::Num(f64::NAN) } else { V::Num(v as f64) };
+        let parts = if ms.is_nan() {
+            (0, 0, 0, 0, 0, 0, 0, 0)
+        } else {
+            civil(ms)
+        };
+        let n = |v: i64| {
+            if ms.is_nan() {
+                V::Num(f64::NAN)
+            } else {
+                V::Num(v as f64)
+            }
+        };
         Ok(Some(match name {
             "getTime" | "valueOf" => V::Num(ms),
             "getFullYear" | "getUTCFullYear" => n(parts.0),
@@ -189,7 +220,12 @@ impl Interp<'_> {
             "toLocaleDateString" => V::str(&format!("{}/{}/{}", parts.1 + 1, parts.2, parts.0)),
             "toLocaleTimeString" => {
                 let h12 = if parts.3 % 12 == 0 { 12 } else { parts.3 % 12 };
-                V::str(&format!("{h12}:{:02}:{:02} {}", parts.4, parts.5, if parts.3 < 12 { "AM" } else { "PM" }))
+                V::str(&format!(
+                    "{h12}:{:02}:{:02} {}",
+                    parts.4,
+                    parts.5,
+                    if parts.3 < 12 { "AM" } else { "PM" }
+                ))
             }
             "toLocaleString" => {
                 let h12 = if parts.3 % 12 == 0 { 12 } else { parts.3 % 12 };
@@ -208,11 +244,19 @@ impl Interp<'_> {
                 this.set_own("%date", V::Num(v));
                 V::Num(v)
             }
-            "setFullYear" | "setMonth" | "setDate" | "setHours" | "setMinutes" | "setSeconds" | "setMilliseconds"
-            | "setUTCFullYear" | "setUTCMonth" | "setUTCDate" | "setUTCHours" | "setUTCMinutes" | "setUTCSeconds"
-            | "setUTCMilliseconds" => {
+            "setFullYear" | "setMonth" | "setDate" | "setHours" | "setMinutes" | "setSeconds"
+            | "setMilliseconds" | "setUTCFullYear" | "setUTCMonth" | "setUTCDate"
+            | "setUTCHours" | "setUTCMinutes" | "setUTCSeconds" | "setUTCMilliseconds" => {
                 let v = self.to_num(&arg(args, 0))?;
-                let mut f = [parts.0 as f64, parts.1 as f64, parts.2 as f64, parts.3 as f64, parts.4 as f64, parts.5 as f64, parts.6 as f64];
+                let mut f = [
+                    parts.0 as f64,
+                    parts.1 as f64,
+                    parts.2 as f64,
+                    parts.3 as f64,
+                    parts.4 as f64,
+                    parts.5 as f64,
+                    parts.6 as f64,
+                ];
                 let slot = match name.trim_start_matches("setUTC").trim_start_matches("set") {
                     "FullYear" => 0,
                     "Month" => 1,
@@ -269,7 +313,12 @@ impl Interp<'_> {
     fn usp_store(this: &V, pairs: &[(String, String)]) {
         this.set_own(
             "%usp",
-            V::array(pairs.iter().map(|(k, v)| V::array(vec![V::str(k), V::str(v)])).collect()),
+            V::array(
+                pairs
+                    .iter()
+                    .map(|(k, v)| V::array(vec![V::str(k), V::str(v)]))
+                    .collect(),
+            ),
         );
     }
 
@@ -279,7 +328,9 @@ impl Interp<'_> {
         match init {
             V::Str(s) => {
                 let q = s.strip_prefix('?').unwrap_or(s);
-                pairs = url::form_urlencoded::parse(q.as_bytes()).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+                pairs = url::form_urlencoded::parse(q.as_bytes())
+                    .map(|(k, v)| (k.into_owned(), v.into_owned()))
+                    .collect();
             }
             V::Obj(_) if init.own("%usp").is_some() => pairs = Self::usp_pairs(init),
             V::Obj(_) if init.is_array() => {
@@ -301,10 +352,23 @@ impl Interp<'_> {
 
     pub(super) fn usp_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
         let mut pairs = Self::usp_pairs(this);
-        let a0 = if args.is_empty() { String::new() } else { self.to_str(&args[0])? };
+        let a0 = if args.is_empty() {
+            String::new()
+        } else {
+            self.to_str(&args[0])?
+        };
         Ok(Some(match name {
-            "get" => pairs.iter().find(|(k, _)| *k == a0).map_or(V::Null, |(_, v)| V::str(v)),
-            "getAll" => V::array(pairs.iter().filter(|(k, _)| *k == a0).map(|(_, v)| V::str(v)).collect()),
+            "get" => pairs
+                .iter()
+                .find(|(k, _)| *k == a0)
+                .map_or(V::Null, |(_, v)| V::str(v)),
+            "getAll" => V::array(
+                pairs
+                    .iter()
+                    .filter(|(k, _)| *k == a0)
+                    .map(|(_, v)| V::str(v))
+                    .collect(),
+            ),
             "has" => V::Bool(pairs.iter().any(|(k, _)| *k == a0)),
             "append" => {
                 pairs.push((a0, self.to_str(&arg(args, 1))?));
@@ -350,10 +414,19 @@ impl Interp<'_> {
             }
             "keys" => V::array(pairs.iter().map(|(k, _)| V::str(k)).collect()),
             "values" => V::array(pairs.iter().map(|(_, v)| V::str(v)).collect()),
-            "entries" => V::array(pairs.iter().map(|(k, v)| V::array(vec![V::str(k), V::str(v)])).collect()),
+            "entries" => V::array(
+                pairs
+                    .iter()
+                    .map(|(k, v)| V::array(vec![V::str(k), V::str(v)]))
+                    .collect(),
+            ),
             "forEach" => {
                 for (k, v) in pairs {
-                    self.call(&arg(args, 0), V::Undef, vec![V::str(&v), V::str(&k), this.clone()])?;
+                    self.call(
+                        &arg(args, 0),
+                        V::Undef,
+                        vec![V::str(&v), V::str(&k), this.clone()],
+                    )?;
                 }
                 V::Undef
             }
@@ -400,7 +473,11 @@ impl Interp<'_> {
         };
         match parsed {
             Ok(u) => self.url_object(&u),
-            Err(_) => throw(self, "TypeError", &format!("Failed to construct 'URL': Invalid URL")),
+            Err(_) => throw(
+                self,
+                "TypeError",
+                &format!("Failed to construct 'URL': Invalid URL"),
+            ),
         }
     }
 
@@ -432,7 +509,12 @@ impl Interp<'_> {
     /// Change one key (`None` removes it; an empty key with `None` clears the area) and raise `storage` in the origin's other pages.
     fn storage_change(&mut self, local: bool, key: &str, value: Option<&str>) {
         let page = self.env.page;
-        let old = self.engine.storage_items(page, local).into_iter().find(|(k, _)| k == key).map(|(_, v)| v);
+        let old = self
+            .engine
+            .storage_items(page, local)
+            .into_iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v);
         self.engine.storage_set(page, local, key, value);
         if !local || old.as_deref() == value && !key.is_empty() {
             return;
@@ -445,9 +527,24 @@ impl Interp<'_> {
             let (key, old, new, url) = (key.clone(), old.clone(), new.clone(), url.clone());
             self.with_page(other, move |it| {
                 let opt = |s: Option<String>| s.map_or(V::Null, |s| V::str(&s));
-                let k = if key.is_empty() { V::Null } else { V::str(&key) };
-                let ev = it.make_event("storage", false, false, vec![("key".into(), k), ("oldValue".into(), opt(old)), ("newValue".into(), opt(new)), ("url".into(), V::str(&url))]);
-                if let Err(Ctl::Throw(e)) = it.dispatch_event_world(super::world::Tgt::Window, &ev) {
+                let k = if key.is_empty() {
+                    V::Null
+                } else {
+                    V::str(&key)
+                };
+                let ev = it.make_event(
+                    "storage",
+                    false,
+                    false,
+                    vec![
+                        ("key".into(), k),
+                        ("oldValue".into(), opt(old)),
+                        ("newValue".into(), opt(new)),
+                        ("url".into(), V::str(&url)),
+                    ],
+                );
+                if let Err(Ctl::Throw(e)) = it.dispatch_event_world(super::world::Tgt::Window, &ev)
+                {
                     it.report_uncaught(&e);
                 }
             });
@@ -504,9 +601,13 @@ impl Interp<'_> {
     pub(super) fn history_get(&mut self, this: &V, key: &str) -> R {
         Ok(match key {
             "length" => V::Num(self.engine.history_len(self.env.page) as f64),
-            "state" => self.get_expando(&super::world::Tgt::Window, "%history_state").unwrap_or(V::Null),
+            "state" => self
+                .get_expando(&super::world::Tgt::Window, "%history_state")
+                .unwrap_or(V::Null),
             "scrollRestoration" => V::str("auto"),
-            k if HISTORY_METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
+            k if HISTORY_METHODS.contains(&k) => {
+                V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k))))
+            }
             _ => V::Undef,
         })
     }
@@ -523,7 +624,8 @@ impl Interp<'_> {
                     }
                     None => self.env.url.clone(),
                 };
-                let same_origin = crate::syscall::url_to_origin(&url) == crate::syscall::url_to_origin(&self.env.url);
+                let same_origin = crate::syscall::url_to_origin(&url)
+                    == crate::syscall::url_to_origin(&self.env.url);
                 if !same_origin {
                     return throw(self, "SecurityError", "A history state object with URL cannot be created in a document with a different origin.").map(Some);
                 }
@@ -532,10 +634,17 @@ impl Interp<'_> {
                 } else {
                     self.engine.replace_history_entry(page, &url);
                 }
-                self.engine.note(page, crate::engine::PageNote::WithinDocument(url.clone(), "historyApi"));
+                self.engine.note(
+                    page,
+                    crate::engine::PageNote::WithinDocument(url.clone(), "historyApi"),
+                );
                 self.env.url = url;
                 let (idx, _) = self.engine.history_position(page);
-                self.set_expando(super::world::Tgt::Window, &format!("__hs:{idx}"), state.clone());
+                self.set_expando(
+                    super::world::Tgt::Window,
+                    &format!("__hs:{idx}"),
+                    state.clone(),
+                );
                 self.set_expando(super::world::Tgt::Window, "%history_state", state);
                 V::Undef
             }
@@ -570,11 +679,16 @@ impl Interp<'_> {
             "hash" => {
                 let base = self.env.url.split('#').next().unwrap_or("").to_string();
                 let frag = s.strip_prefix('#').unwrap_or(&s);
-                let url = if frag.is_empty() { base } else { format!("{base}#{frag}") };
+                let url = if frag.is_empty() {
+                    base
+                } else {
+                    format!("{base}#{frag}")
+                };
                 self.navigate_or_hash(&url, false)
             }
             "search" | "pathname" => {
-                let mut u = url::Url::parse(&self.env.url).map_err(|e| Ctl::Throw(self.make_error("Error", &e.to_string())))?;
+                let mut u = url::Url::parse(&self.env.url)
+                    .map_err(|e| Ctl::Throw(self.make_error("Error", &e.to_string())))?;
                 if key == "search" {
                     u.set_query(Some(s.strip_prefix('?').unwrap_or(&s)));
                 } else {
@@ -592,19 +706,27 @@ impl Interp<'_> {
         let page = self.env.page;
         let old = self.env.url.clone();
         let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
-        if strip(&old) == strip(url) && url.contains('#') || (strip(&old) == strip(url) && !url.contains('#') && old.contains('#')) {
+        if strip(&old) == strip(url) && url.contains('#')
+            || (strip(&old) == strip(url) && !url.contains('#') && old.contains('#'))
+        {
             if replace {
                 self.engine.replace_history_entry(page, url);
             } else {
                 self.engine.push_same_document_entry(page, url);
             }
             self.env.url = url.to_string();
-            self.engine.note(page, crate::engine::PageNote::WithinDocument(url.to_string(), "fragment"));
+            self.engine.note(
+                page,
+                crate::engine::PageNote::WithinDocument(url.to_string(), "fragment"),
+            );
             let ev = self.make_event(
                 "hashchange",
                 false,
                 false,
-                vec![("oldURL".into(), V::str(&old)), ("newURL".into(), V::str(url))],
+                vec![
+                    ("oldURL".into(), V::str(&old)),
+                    ("newURL".into(), V::str(url)),
+                ],
             );
             self.dispatch_event_world(super::world::Tgt::Window, &ev)?;
             return Ok(());

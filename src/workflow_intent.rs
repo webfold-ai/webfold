@@ -508,7 +508,6 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
-
     /// A workflow executor that runs against a real loopback HTTP
     /// server. Holds the loopback base URL (set by the test); the
     /// executor's `Goto` step redirects to that base URL regardless

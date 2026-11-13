@@ -12,9 +12,14 @@ use crate::dom::Document;
 mod forms;
 mod keyboard;
 
-pub(super) use forms::{ancestors_or_self, click_default_action, download_attr_honoured, implicit_submit, resolve_url};
+pub(super) use forms::{
+    ancestors_or_self, click_default_action, download_attr_honoured, implicit_submit, resolve_url,
+};
+pub(crate) use forms::{
+    click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault,
+    Submission,
+};
 pub(in crate::cdp) use forms::{form_controls, is_submit_control, owner_form, send_form};
-pub(crate) use forms::{click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault, Submission};
 pub(super) use keyboard::{
     input_dispatch_key_event, input_insert_text, insert_into, set_control_value,
 };

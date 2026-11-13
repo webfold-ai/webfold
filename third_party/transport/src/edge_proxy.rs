@@ -31,8 +31,8 @@
 use super::edge::{normalize, EdgeRegistry, HostnameState, Route};
 use super::load_balance::HealthEstimator;
 use super::{Connection, PeerId};
-use apeiron::map::hashtrinity::Table;
 use apeiron::map::hashtrinity::crypto::to_hex;
+use apeiron::map::hashtrinity::Table;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -176,7 +176,10 @@ impl Default for ConnectorPool {
 impl ConnectorPool {
     #[must_use]
     pub fn new() -> Self {
-        ConnectorPool { conns: Table::new(), cursor: AtomicUsize::new(0) }
+        ConnectorPool {
+            conns: Table::new(),
+            cursor: AtomicUsize::new(0),
+        }
     }
 
     /// Take a newly-accepted, already-authenticated connection into the pool.
@@ -215,7 +218,8 @@ impl ConnectorPool {
     /// estimator.
     #[must_use]
     pub fn pick(&self, peer: PeerId) -> Option<Arc<dyn Connection>> {
-        self.pick_with(peer, crate::load_balance::LoadBalance::RoundRobin).map(|(conn, _)| conn)
+        self.pick_with(peer, crate::load_balance::LoadBalance::RoundRobin)
+            .map(|(conn, _)| conn)
     }
 
     /// Pick one of `peer`'s connections by `algo`, returning it along with its passive latency
@@ -239,7 +243,15 @@ impl ConnectorPool {
         let weights = vec![1u32; list.len()];
         let health: Vec<Arc<HealthEstimator>> = list.iter().map(|(_, h)| h.clone()).collect();
         let active = vec![Arc::new(AtomicBool::new(true)); list.len()];
-        let idx = crate::load_balance::pick_index(algo, &node_coords, &weights, &health, &active, 0, &self.cursor)?;
+        let idx = crate::load_balance::pick_index(
+            algo,
+            &node_coords,
+            &weights,
+            &health,
+            &active,
+            0,
+            &self.cursor,
+        )?;
         list.get(idx).map(|(conn, h)| (conn.clone(), h.clone()))
     }
 
@@ -439,11 +451,11 @@ pub mod flow_count {
 
     /// Wrap `conn` for counting — the one-liner the pool's `register` call site uses.
     #[must_use]
-    pub fn counted(
-        conn: Arc<dyn Connection>,
-        counters: Arc<RouteCounters>,
-    ) -> Arc<dyn Connection> {
-        Arc::new(CountingConnection { inner: conn, counters })
+    pub fn counted(conn: Arc<dyn Connection>, counters: Arc<RouteCounters>) -> Arc<dyn Connection> {
+        Arc::new(CountingConnection {
+            inner: conn,
+            counters,
+        })
     }
 
     impl Connection for CountingConnection {
@@ -455,7 +467,10 @@ pub mod flow_count {
             Box::pin(async move {
                 let (send, recv) = inner.open_bi().await?;
                 counters.count_flow();
-                Ok((wrap(send, counters.clone(), Half::Send), wrap(recv, counters, Half::Recv)))
+                Ok((
+                    wrap(send, counters.clone(), Half::Send),
+                    wrap(recv, counters, Half::Recv),
+                ))
             })
         }
 
@@ -467,7 +482,10 @@ pub mod flow_count {
             Box::pin(async move {
                 let (send, recv) = inner.accept_bi().await?;
                 counters.count_flow();
-                Ok((wrap(send, counters.clone(), Half::Send), wrap(recv, counters, Half::Recv)))
+                Ok((
+                    wrap(send, counters.clone(), Half::Send),
+                    wrap(recv, counters, Half::Recv),
+                ))
             })
         }
 
@@ -479,11 +497,18 @@ pub mod flow_count {
             let inner = self.inner.clone();
             Box::pin(async move { inner.close().await })
         }
-
     }
 
-    fn wrap(stream: Box<dyn BiStream>, counters: Arc<RouteCounters>, half: Half) -> Box<dyn BiStream> {
-        Box::new(CountingBiStream { inner: stream, counters, half })
+    fn wrap(
+        stream: Box<dyn BiStream>,
+        counters: Arc<RouteCounters>,
+        half: Half,
+    ) -> Box<dyn BiStream> {
+        Box::new(CountingBiStream {
+            inner: stream,
+            counters,
+            half,
+        })
     }
 
     #[cfg(test)]
@@ -507,7 +532,10 @@ pub mod flow_count {
                     Ok(n)
                 })
             }
-            fn read_exact<'a>(&'a mut self, buf: &'a mut [u8]) -> BoxFuture<'a, std::io::Result<()>> {
+            fn read_exact<'a>(
+                &'a mut self,
+                buf: &'a mut [u8],
+            ) -> BoxFuture<'a, std::io::Result<()>> {
                 Box::pin(async move {
                     let mut src = self.incoming.lock().unwrap();
                     assert!(src.len() >= buf.len(), "pipe underflow in test");
@@ -536,7 +564,8 @@ pub mod flow_count {
         impl Connection for PipeConnection {
             fn open_bi<'a>(
                 &'a self,
-            ) -> BoxFuture<'a, std::io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
+            ) -> BoxFuture<'a, std::io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>>
+            {
                 Box::pin(async move {
                     let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
                     let send: Box<dyn BiStream> = Box::new(PipeStream {
@@ -553,7 +582,8 @@ pub mod flow_count {
             }
             fn accept_bi<'a>(
                 &'a self,
-            ) -> BoxFuture<'a, std::io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
+            ) -> BoxFuture<'a, std::io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>>
+            {
                 self.open_bi()
             }
             fn peer_id(&self) -> PeerId {
@@ -565,7 +595,9 @@ pub mod flow_count {
         }
 
         fn rt() -> tokio::runtime::Runtime {
-            tokio::runtime::Builder::new_current_thread().build().unwrap()
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
         }
 
         /// Reads and writes cross the wrapper and land in the right counters; a stream pair is
@@ -573,7 +605,10 @@ pub mod flow_count {
         #[test]
         fn reads_writes_and_flows_are_counted() {
             let counters = Arc::new(RouteCounters::new("t7", "tun-1"));
-            let conn = counted(Arc::new(PipeConnection { peer: [0u8; 32] }), counters.clone());
+            let conn = counted(
+                Arc::new(PipeConnection { peer: [0u8; 32] }),
+                counters.clone(),
+            );
             let rt = rt();
             rt.block_on(async {
                 let (mut send, mut recv) = conn.open_bi().await.unwrap();
@@ -583,9 +618,20 @@ pub mod flow_count {
                 assert_eq!(n, 11);
             });
             let d = counters.drain();
-            assert_eq!((d.tenant_id.as_str(), d.tunnel_id.as_str()), ("t7", "tun-1"));
-            assert_eq!((d.tx_bytes, d.tx_packets), (100, 1), "send half counts writes");
-            assert_eq!((d.rx_bytes, d.rx_packets), (11, 1), "recv half counts reads");
+            assert_eq!(
+                (d.tenant_id.as_str(), d.tunnel_id.as_str()),
+                ("t7", "tun-1")
+            );
+            assert_eq!(
+                (d.tx_bytes, d.tx_packets),
+                (100, 1),
+                "send half counts writes"
+            );
+            assert_eq!(
+                (d.rx_bytes, d.rx_packets),
+                (11, 1),
+                "recv half counts reads"
+            );
             assert_eq!(d.flows, 1, "one open_bi = one flow");
         }
 
@@ -609,8 +655,14 @@ pub mod flow_count {
         #[test]
         fn redundant_connectors_sum_into_one_route_total() {
             let counters = Arc::new(RouteCounters::new("t7", "tun-1"));
-            let conn_a = counted(Arc::new(PipeConnection { peer: [1u8; 32] }), counters.clone());
-            let conn_b = counted(Arc::new(PipeConnection { peer: [1u8; 32] }), counters.clone());
+            let conn_a = counted(
+                Arc::new(PipeConnection { peer: [1u8; 32] }),
+                counters.clone(),
+            );
+            let conn_b = counted(
+                Arc::new(PipeConnection { peer: [1u8; 32] }),
+                counters.clone(),
+            );
             let rt = rt();
             rt.block_on(async {
                 for conn in [conn_a, conn_b] {
@@ -619,7 +671,11 @@ pub mod flow_count {
                 }
             });
             let d = counters.drain();
-            assert_eq!((d.tx_bytes, d.flows), (20, 2), "two connectors, one route total");
+            assert_eq!(
+                (d.tx_bytes, d.flows),
+                (20, 2),
+                "two connectors, one route total"
+            );
         }
     }
 }
@@ -659,7 +715,9 @@ pub mod sni {
     impl MemoryCertSource {
         #[must_use]
         pub fn new() -> Self {
-            MemoryCertSource { certs: Mutex::new(Table::new()) }
+            MemoryCertSource {
+                certs: Mutex::new(Table::new()),
+            }
         }
 
         /// Install or replace the certificate for `cert_name`. Replacement is how renewal
@@ -680,7 +738,10 @@ pub mod sni {
         /// Certificate names currently held.
         #[must_use]
         pub fn names(&self) -> Vec<String> {
-            let certs = self.certs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let certs = self
+                .certs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut out: Vec<String> = certs.iter().map(|(k, _)| k.to_string()).collect();
             out.sort();
             out
@@ -738,10 +799,14 @@ mod tests {
     }
 
     impl Connection for StubConnection {
-        fn open_bi<'a>(&'a self) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
+        fn open_bi<'a>(
+            &'a self,
+        ) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
             Box::pin(async { Err(io::Error::other("stub")) })
         }
-        fn accept_bi<'a>(&'a self) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
+        fn accept_bi<'a>(
+            &'a self,
+        ) -> BoxFuture<'a, io::Result<(Box<dyn BiStream>, Box<dyn BiStream>)>> {
             Box::pin(async { Err(io::Error::other("stub")) })
         }
         fn peer_id(&self) -> PeerId {
@@ -766,7 +831,9 @@ mod tests {
     fn live() -> (EdgeRegistry, ConnectorPool, String) {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.cloud").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
         let mut pool = ConnectorPool::new();
         let peer = rec.route.peer;
         pool.register(peer, Arc::new(StubConnection { peer, label: "a" }));
@@ -788,7 +855,13 @@ mod tests {
         let (reg, pool, fqdn) = live();
         // A reused connection addressing a different tenant's hostname. Serving this would
         // let one tenant's TLS session reach another tenant's origin.
-        let decision = decide(&reg, &pool, Some(&fqdn), "someone-else.twnstack.cloud", true);
+        let decision = decide(
+            &reg,
+            &pool,
+            Some(&fqdn),
+            "someone-else.twnstack.cloud",
+            true,
+        );
         assert_eq!(decision, Decision::Misdirected);
         assert_eq!(decision.status(), 421);
     }
@@ -799,8 +872,20 @@ mod tests {
         // mismatched request for an existing one would answer 421 — a probe that reveals
         // which hostnames exist.
         let (reg, pool, fqdn) = live();
-        let real = decide(&reg, &pool, Some(&fqdn), "definitely-not-registered.twnstack.cloud", true);
-        let fake = decide(&reg, &pool, Some("also-not-registered.twnstack.cloud"), "other.twnstack.cloud", true);
+        let real = decide(
+            &reg,
+            &pool,
+            Some(&fqdn),
+            "definitely-not-registered.twnstack.cloud",
+            true,
+        );
+        let fake = decide(
+            &reg,
+            &pool,
+            Some("also-not-registered.twnstack.cloud"),
+            "other.twnstack.cloud",
+            true,
+        );
         assert_eq!(real, fake, "a mismatch must answer identically either way");
     }
 
@@ -849,13 +934,23 @@ mod tests {
     fn an_unvalidated_custom_hostname_is_never_served() {
         let mut reg = EdgeRegistry::new(b"s".to_vec());
         let rec = reg
-            .add_custom("app.example.com.au", "x.twnstack.cloud", route("acme", "tun-1"))
+            .add_custom(
+                "app.example.com.au",
+                "x.twnstack.cloud",
+                route("acme", "tun-1"),
+            )
             .unwrap();
         let mut pool = ConnectorPool::new();
         let peer = rec.route.peer;
         pool.register(peer, Arc::new(StubConnection { peer, label: "a" }));
 
-        let d = decide(&reg, &pool, Some("app.example.com.au"), "app.example.com.au", true);
+        let d = decide(
+            &reg,
+            &pool,
+            Some("app.example.com.au"),
+            "app.example.com.au",
+            true,
+        );
         assert!(matches!(d, Decision::NotValidated(_)), "got {d:?}");
         assert_eq!(d.status(), 403);
     }
@@ -864,12 +959,24 @@ mod tests {
     fn a_live_hostname_without_a_certificate_is_503_not_a_plaintext_serve() {
         let apex = APEXES.iter().find(|a| a.zone == "twnstack.app").unwrap();
         let mut reg = EdgeRegistry::new(b"s".to_vec());
-        let rec = reg.claim_managed(apex, "dk-1", route("acme", "tun-1")).unwrap();
+        let rec = reg
+            .claim_managed(apex, "dk-1", route("acme", "tun-1"))
+            .unwrap();
         let mut pool = ConnectorPool::new();
-        pool.register(rec.route.peer, Arc::new(StubConnection { peer: rec.route.peer, label: "a" }));
+        pool.register(
+            rec.route.peer,
+            Arc::new(StubConnection {
+                peer: rec.route.peer,
+                label: "a",
+            }),
+        );
 
         let d = decide(&reg, &pool, Some(&rec.fqdn), &rec.fqdn, false);
-        assert_eq!(d, Decision::CertPending, "an HSTS-preloaded apex has no plaintext fallback");
+        assert_eq!(
+            d,
+            Decision::CertPending,
+            "an HSTS-preloaded apex has no plaintext fallback"
+        );
     }
 
     #[test]
@@ -877,7 +984,11 @@ mod tests {
         let (_, mut pool, _) = live();
         let peer = crate::dialkey::peer_id("tun-1");
         pool.register(peer, Arc::new(StubConnection { peer, label: "b" }));
-        assert_eq!(pool.connector_count(peer), 2, "a redundant connector must not evict the first");
+        assert_eq!(
+            pool.connector_count(peer),
+            2,
+            "a redundant connector must not evict the first"
+        );
 
         let picks: Vec<&'static str> = (0..4)
             .filter_map(|_| pool.pick(peer))
@@ -888,18 +999,28 @@ mod tests {
                 "picked"
             })
             .collect();
-        assert_eq!(picks.len(), 4, "every pick must return a connection while any are online");
+        assert_eq!(
+            picks.len(),
+            4,
+            "every pick must return a connection while any are online"
+        );
     }
 
     #[test]
     fn eviction_takes_effect_immediately() {
         let (reg, mut pool, fqdn) = live();
         let peer = crate::dialkey::peer_id("tun-1");
-        assert!(matches!(decide(&reg, &pool, Some(&fqdn), &fqdn, true), Decision::Serve(_)));
+        assert!(matches!(
+            decide(&reg, &pool, Some(&fqdn), &fqdn, true),
+            Decision::Serve(_)
+        ));
 
         // This is what makes token revocation immediate rather than effective-at-reconnect.
         pool.evict(peer);
-        assert_eq!(decide(&reg, &pool, Some(&fqdn), &fqdn, true), Decision::NoConnector);
+        assert_eq!(
+            decide(&reg, &pool, Some(&fqdn), &fqdn, true),
+            Decision::NoConnector
+        );
         assert!(pool.is_empty());
     }
 
@@ -917,8 +1038,17 @@ mod tests {
         let (reg, _, fqdn) = live();
         let mut pool = ConnectorPool::new();
         let impostor = crate::dialkey::peer_id("some-other-tunnel");
-        pool.register(impostor, Arc::new(StubConnection { peer: impostor, label: "x" }));
+        pool.register(
+            impostor,
+            Arc::new(StubConnection {
+                peer: impostor,
+                label: "x",
+            }),
+        );
 
-        assert_eq!(decide(&reg, &pool, Some(&fqdn), &fqdn, true), Decision::NoConnector);
+        assert_eq!(
+            decide(&reg, &pool, Some(&fqdn), &fqdn, true),
+            Decision::NoConnector
+        );
     }
 }

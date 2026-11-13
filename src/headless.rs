@@ -378,10 +378,12 @@ impl Page {
                 .map(|b| b.user_agent())
                 .unwrap_or_else(|| config.user_agent.clone()),
             proxy: config.proxy.clone().or_else(|| match &config.proxy_target {
-                Some(t @ (ProxyTarget::Country(_) | ProxyTarget::Zip { .. })) => crate::residential_proxy::resolve(
-                    &crate::residential_proxy::GeoTarget::from_proxy_target(t),
-                    &crate::residential_proxy::Provider::from_env(),
-                ),
+                Some(t @ (ProxyTarget::Country(_) | ProxyTarget::Zip { .. })) => {
+                    crate::residential_proxy::resolve(
+                        &crate::residential_proxy::GeoTarget::from_proxy_target(t),
+                        &crate::residential_proxy::Provider::from_env(),
+                    )
+                }
                 _ => None,
             }),
             bot_identity: config.bot_identity.clone(),
@@ -432,13 +434,20 @@ impl Page {
     ) -> Result<&str, String> {
         // A user agent the caller set wins; only the default is replaced by the stealth profile's Chrome agent (which
         // agrees with the client hints sent beside it).
-        if self.proxy.is_none() && matches!(self.proxy_target, Some(ProxyTarget::Country(_) | ProxyTarget::Zip { .. })) {
+        if self.proxy.is_none()
+            && matches!(
+                self.proxy_target,
+                Some(ProxyTarget::Country(_) | ProxyTarget::Zip { .. })
+            )
+        {
             return Err(format!(
                 "proxy target {:?} requested but no residential provider is configured (WEBFOLD_RESIDENTIAL_PROVIDER, _USER, _PASSWORD); refusing to go direct",
                 self.proxy_target.as_ref().unwrap()
             ));
         }
-        let ua = if self.stealth.is_enabled() && self.user_agent == concat!("webfold/", env!("CARGO_PKG_VERSION")) {
+        let ua = if self.stealth.is_enabled()
+            && self.user_agent == concat!("webfold/", env!("CARGO_PKG_VERSION"))
+        {
             self.stealth.user_agent()
         } else {
             self.user_agent.clone()
@@ -675,12 +684,25 @@ pub(crate) async fn fetch_bytes_traced(
     }
 
     // On the shared network runtime, so a connection pooled here is usable by the next request wherever it is made.
-    let (url, cookie_header, post_body) = (url.to_string(), cookie_header.map(str::to_string), post_body.map(str::to_string));
+    let (url, cookie_header, post_body) = (
+        url.to_string(),
+        cookie_header.map(str::to_string),
+        post_body.map(str::to_string),
+    );
     let (extra_headers, bot_identity) = (extra_headers.to_vec(), bot_identity.cloned());
     let (ua, hints) = (ua.to_string(), stealth.client_hint_headers());
     net_runtime()
         .spawn(async move {
-            fetch_via_transport(&url, &ua, &hints, cookie_header.as_deref(), post_body.as_deref(), &extra_headers, bot_identity.as_ref()).await
+            fetch_via_transport(
+                &url,
+                &ua,
+                &hints,
+                cookie_header.as_deref(),
+                post_body.as_deref(),
+                &extra_headers,
+                bot_identity.as_ref(),
+            )
+            .await
         })
         .await
         .map_err(|e| format!("fetch task join: {e}"))?
@@ -717,7 +739,11 @@ async fn fetch_via_transport(
     // still threads those cookies into the next request.
     // One client per hop: its own jar would replace the caller's `Cookie` header on every hop after the first,
     // so cookies are threaded below instead (`HopJar`).
-    let new_client = || transport::http_client::Client::builder().redirect(false).build();
+    let new_client = || {
+        transport::http_client::Client::builder()
+            .redirect(false)
+            .build()
+    };
 
     // The transport writes exactly one `User-Agent`, the caller's when one is supplied (transport 30fdaf7). The agent
     // goes in the header map, and a stealth profile's client hints go with it so the two agree: a Chrome agent without
@@ -796,7 +822,10 @@ async fn fetch_via_transport(
         let request = match &post {
             Some(body) => {
                 hop_headers.insert("Content-Type", post_content_type(body).as_str());
-                client.post(&current).headers(&hop_headers).body(body.clone())
+                client
+                    .post(&current)
+                    .headers(&hop_headers)
+                    .body(body.clone())
             }
             None => client.get(&current).headers(&hop_headers),
         };
@@ -846,7 +875,11 @@ async fn fetch_via_transport(
 fn origin_of(url: &str) -> String {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    format!("{}://{}", scheme.to_ascii_lowercase(), rest[..end].to_ascii_lowercase())
+    format!(
+        "{}://{}",
+        scheme.to_ascii_lowercase(),
+        rest[..end].to_ascii_lowercase()
+    )
 }
 
 /// Cookies set by the hops of one navigation, sent on the hops that follow. Host-bound, or domain-bound when
@@ -860,11 +893,15 @@ impl HopJar {
     fn store(&mut self, request_url: &str, set_cookie: &str) {
         let host = host_of(request_url);
         let mut parts = set_cookie.split(';');
-        let Some((name, value)) = parts.next().and_then(|nv| nv.split_once('=')) else { return };
+        let Some((name, value)) = parts.next().and_then(|nv| nv.split_once('=')) else {
+            return;
+        };
         let (name, value) = (name.trim().to_string(), value.trim().to_string());
         let (mut domain, mut path, mut secure, mut delete) = (None, "/".to_string(), false, false);
         for attr in parts {
-            let (k, v) = attr.split_once('=').map_or((attr.trim(), ""), |(k, v)| (k.trim(), v.trim()));
+            let (k, v) = attr
+                .split_once('=')
+                .map_or((attr.trim(), ""), |(k, v)| (k.trim(), v.trim()));
             match k.to_ascii_lowercase().as_str() {
                 "domain" => domain = Some(v.trim_start_matches('.').to_ascii_lowercase()),
                 "path" if v.starts_with('/') => path = v.to_string(),
@@ -878,23 +915,33 @@ impl HopJar {
             Some(_) => return, // a cookie for a domain the setter is not in
             None => (host, false),
         };
-        self.cookies.retain(|c| !(c.0 == scope && c.1 == is_domain && c.2 == path && c.3 == name));
+        self.cookies
+            .retain(|c| !(c.0 == scope && c.1 == is_domain && c.2 == path && c.3 == name));
         if !delete {
-            self.cookies.push((scope, is_domain, path, name, value, secure));
+            self.cookies
+                .push((scope, is_domain, path, name, value, secure));
         }
     }
 
     fn header_for(&self, url: &str) -> Option<String> {
         let host = host_of(url);
         let https = url.starts_with("https://");
-        let path = url.split_once("://").and_then(|(_, r)| r.find('/').map(|i| &r[i..])).unwrap_or("/");
+        let path = url
+            .split_once("://")
+            .and_then(|(_, r)| r.find('/').map(|i| &r[i..]))
+            .unwrap_or("/");
         let path = path.split(['?', '#']).next().unwrap_or("/");
         let pairs: Vec<String> = self
             .cookies
             .iter()
             .filter(|(scope, is_domain, cpath, _, _, secure)| {
-                (if *is_domain { host == *scope || host.ends_with(&format!(".{scope}")) } else { host == *scope })
-                    && (path == cpath || path.starts_with(&format!("{}/", cpath.trim_end_matches('/'))) || cpath == "/")
+                (if *is_domain {
+                    host == *scope || host.ends_with(&format!(".{scope}"))
+                } else {
+                    host == *scope
+                }) && (path == cpath
+                    || path.starts_with(&format!("{}/", cpath.trim_end_matches('/')))
+                    || cpath == "/")
                     && (!*secure || https)
             })
             .map(|(_, _, _, n, v, _)| format!("{n}={v}"))
@@ -907,7 +954,10 @@ fn host_of(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let auth = rest[..end].rsplit('@').next().unwrap_or("");
-    auth.rsplit_once(':').filter(|(_, p)| p.chars().all(|c| c.is_ascii_digit())).map_or(auth, |(h, _)| h).to_ascii_lowercase()
+    auth.rsplit_once(':')
+        .filter(|(_, p)| p.chars().all(|c| c.is_ascii_digit()))
+        .map_or(auth, |(h, _)| h)
+        .to_ascii_lowercase()
 }
 
 /// `location` resolved against `base`, for the origin-form and absolute forms a `Location` takes.
@@ -915,7 +965,9 @@ fn resolve_location(base: &str, location: &str) -> Result<String, String> {
     if location.starts_with("http://") || location.starts_with("https://") {
         return Ok(location.to_string());
     }
-    let (scheme, rest) = base.split_once("://").ok_or("redirect from a non-http URL")?;
+    let (scheme, rest) = base
+        .split_once("://")
+        .ok_or("redirect from a non-http URL")?;
     let (authority, path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
     if let Some(abs) = location.strip_prefix("//") {
         return Ok(format!("{scheme}://{abs}"));
@@ -924,7 +976,11 @@ fn resolve_location(base: &str, location: &str) -> Result<String, String> {
         return Ok(format!("{scheme}://{authority}{location}"));
     }
     let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
-    let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+    let dir = if dir.is_empty() {
+        String::new()
+    } else {
+        format!("{dir}/")
+    };
     Ok(format!("{scheme}://{authority}/{dir}{location}"))
 }
 
@@ -975,8 +1031,16 @@ fn fetch_with_curl(
     post_body: Option<&str>,
     extra_headers: &[(String, String)],
 ) -> Result<(Vec<u8>, u16, Vec<(String, String)>), String> {
-    fetch_with_curl_traced(url, ua, proxy, stealth, cookie_header, post_body, extra_headers)
-        .map(|(b, s, h, _)| (b, s, h))
+    fetch_with_curl_traced(
+        url,
+        ua,
+        proxy,
+        stealth,
+        cookie_header,
+        post_body,
+        extra_headers,
+    )
+    .map(|(b, s, h, _)| (b, s, h))
 }
 
 /// [`fetch_with_curl`] plus the URL curl ended on after following redirects (`None` when it did not move). Curl's cookie
@@ -999,7 +1063,18 @@ fn fetch_with_curl_traced(
     let header_path = header_dir.path().join("headers.txt");
     let body_path = header_dir.path().join("body.bin");
     let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-sL", "--max-time", "30", "-A", ua, "-b", "", "-w", "%{url_effective}", "-o"]);
+    cmd.args([
+        "-sL",
+        "--max-time",
+        "30",
+        "-A",
+        ua,
+        "-b",
+        "",
+        "-w",
+        "%{url_effective}",
+        "-o",
+    ]);
     cmd.arg(&body_path);
     cmd.arg("-D");
     cmd.arg(&header_path);
@@ -1163,9 +1238,6 @@ pub(crate) fn inject_stealth(mut html: String, stealth: &StealthConfig) -> Strin
     html
 }
 
-
-
-
 #[allow(dead_code)]
 fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {
     fetch_with_stealth(url, ua, proxy, &StealthConfig::new())
@@ -1175,7 +1247,6 @@ fn fetch(url: &str, ua: &str, proxy: Option<&str>) -> Result<String, String> {
 // §5. DOM TREE BUILDER — parse raw HTML into a Document (Lightpanda pattern fold)
 // ─────────────────────────────────────────────────────────────────────────────
 
-
 /// The document white space characters of CSS Text 3 section 4 (space, tab, line feed, carriage
 /// return).
 fn is_doc_ws(c: char) -> bool {
@@ -1183,7 +1254,10 @@ fn is_doc_ws(c: char) -> bool {
 }
 
 /// Tags that belong in `<head>`: seeing anything else (or text) starts the body.
-const HEAD_TAGS: &[&str] = &["html", "head", "base", "link", "meta", "title", "style", "script", "noscript", "template", "body"];
+const HEAD_TAGS: &[&str] = &[
+    "html", "head", "base", "link", "meta", "title", "style", "script", "noscript", "template",
+    "body",
+];
 
 /// The document HTML parsing would make of `html`: the `<html>`, `<head>` and `<body>` elements the author left out are
 /// implied (a page of `<title>x</title><div>…</div>` has all three). Only a source with no `<body` tag is touched, so a
@@ -1232,7 +1306,9 @@ pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
         i = end;
         if !close && matches!(name.as_str(), "script" | "style" | "title") {
             let pat = format!("</{name}");
-            i = has(&pat, i).and_then(|e| memchr_byte(b, e, b'>')).map_or(n, |e| e + 1);
+            i = has(&pat, i)
+                .and_then(|e| memchr_byte(b, e, b'>'))
+                .map_or(n, |e| e + 1);
         }
     }
     let Some(first_body) = first_body else {
@@ -1269,7 +1345,9 @@ pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
         }
     } else if has_html {
         // keep `<html …>` ahead of the implied head
-        match find_byte_range_ci(mid.as_bytes(), 0, b"<html").and_then(|e| memchr_byte(mid.as_bytes(), e, b'>')) {
+        match find_byte_range_ci(mid.as_bytes(), 0, b"<html")
+            .and_then(|e| memchr_byte(mid.as_bytes(), e, b'>'))
+        {
             Some(e) => {
                 out.push_str(&mid[..=e]);
                 out.push_str("<head>");
@@ -1298,13 +1376,19 @@ pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
 /// [`build_dom_tree`] for a whole document: its implied `<html>`, `<head>` and `<body>` are created first.
 pub fn build_document(html: &str, base_uri: &str) -> Document {
     let mut doc = build_dom_tree(&normalize_document(html), base_uri);
-    doc.has_doctype = html.trim_start().get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"));
+    doc.has_doctype = html
+        .trim_start()
+        .get(..9)
+        .is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"));
     doc
 }
 
 /// The encoding of a document served with `headers` and `body` (WHATWG HTML "determine the encoding"): a byte order
 /// mark, else the `charset` of the Content-Type header, else a `<meta>` prescan of the first 1024 bytes, else UTF-8.
-pub(crate) fn document_encoding(headers: &[(String, String)], body: &[u8]) -> &'static encoding_rs::Encoding {
+pub(crate) fn document_encoding(
+    headers: &[(String, String)],
+    body: &[u8],
+) -> &'static encoding_rs::Encoding {
     if let Some((enc, _)) = encoding_rs::Encoding::for_bom(body) {
         return enc;
     }
@@ -1323,7 +1407,10 @@ pub(crate) fn document_encoding(headers: &[(String, String)], body: &[u8]) -> &'
 }
 
 /// The document `body` as text, decoded in the encoding `document_encoding` determines, and that encoding.
-pub(crate) fn decode_document(headers: &[(String, String)], body: &[u8]) -> (String, &'static encoding_rs::Encoding) {
+pub(crate) fn decode_document(
+    headers: &[(String, String)],
+    body: &[u8],
+) -> (String, &'static encoding_rs::Encoding) {
     let (text, used, _) = document_encoding(headers, body).decode(body);
     (text.into_owned(), used)
 }
@@ -1332,8 +1419,12 @@ pub(crate) fn decode_document(headers: &[(String, String)], body: &[u8]) -> (Str
 fn charset_label(s: &str) -> Option<String> {
     let lower = s.to_ascii_lowercase();
     let at = lower.find("charset=")? + "charset=".len();
-    let rest = s[at..].trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
-    let label: String = rest.chars().take_while(|c| !matches!(c, ';' | '"' | '\'') && !c.is_ascii_whitespace()).collect();
+    let rest =
+        s[at..].trim_start_matches(|c: char| c == '"' || c == '\'' || c.is_ascii_whitespace());
+    let label: String = rest
+        .chars()
+        .take_while(|c| !matches!(c, ';' | '"' | '\'') && !c.is_ascii_whitespace())
+        .collect();
     (!label.is_empty()).then_some(label)
 }
 
@@ -1343,7 +1434,10 @@ fn meta_charset(bytes: &[u8]) -> Option<String> {
     let mut from = 0;
     while let Some(p) = lower[from..].windows(5).position(|w| w == b"<meta") {
         let start = from + p + 5;
-        let end = lower[start..].iter().position(|&b| b == b'>').map_or(lower.len(), |e| start + e);
+        let end = lower[start..]
+            .iter()
+            .position(|&b| b == b'>')
+            .map_or(lower.len(), |e| start + e);
         let attrs = tag_attrs(&String::from_utf8_lossy(&lower[start..end]));
         let attr = |n: &str| attrs.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
         if let Some(c) = attr("charset").filter(|c| !c.is_empty()) {
@@ -1368,7 +1462,9 @@ fn tag_attrs(tag: &str) -> Vec<(String, String)> {
         if rest.is_empty() {
             break;
         }
-        let name_end = rest.find(|c: char| c.is_ascii_whitespace() || c == '=' || c == '/').unwrap_or(rest.len());
+        let name_end = rest
+            .find(|c: char| c.is_ascii_whitespace() || c == '=' || c == '/')
+            .unwrap_or(rest.len());
         let name = rest[..name_end].to_string();
         rest = rest[name_end..].trim_start();
         let mut value = String::new();
@@ -1398,7 +1494,9 @@ fn tag_attrs(tag: &str) -> Vec<(String, String)> {
 /// (no `url=` part means the page itself).
 pub(crate) fn meta_refresh(doc: &Document, base: &str) -> Option<(f64, String)> {
     let meta = doc.elements.iter().find(|e| {
-        e.tag_name.eq_ignore_ascii_case("meta") && e.attr("http-equiv").is_some_and(|h| h.eq_ignore_ascii_case("refresh"))
+        e.tag_name.eq_ignore_ascii_case("meta")
+            && e.attr("http-equiv")
+                .is_some_and(|h| h.eq_ignore_ascii_case("refresh"))
     })?;
     let content = meta.attr("content")?;
     let (delay, rest) = match content.find([';', ',']) {
@@ -1419,7 +1517,9 @@ pub(crate) fn meta_refresh(doc: &Document, base: &str) -> Option<(f64, String)> 
     let target = if target.is_empty() {
         base.to_string()
     } else {
-        url::Url::parse(base).and_then(|b| b.join(target)).map_or_else(|_| target.to_string(), |u| u.to_string())
+        url::Url::parse(base)
+            .and_then(|b| b.join(target))
+            .map_or_else(|_| target.to_string(), |u| u.to_string())
     };
     Some((delay, target))
 }
@@ -1510,7 +1610,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                         if is_style || json_ld {
                             let el_idx =
                                 doc.create_element(if json_ld { "script" } else { "style" });
-                            if let Some(ns) = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region) {
+                            if let Some(ns) =
+                                foreign_namespace(&doc, &mut stack, &tag_lower, attr_region)
+                            {
                                 doc.elements[el_idx].namespace_uri = Some(ns.to_string());
                             }
                             doc.elements[el_idx].node.space_before =
@@ -1572,7 +1674,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                     doc.document_element = Some(el_idx);
                 }
 
-                if !self_close && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes())) {
+                if !self_close
+                    && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes()))
+                {
                     // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): an element opened at the cap is a child of the
                     // element at the cap, not of the one just opened, and its end tag still pops, so a hostile document of
                     // 100,000 nested <div> or a million unclosed <b> cannot recurse the tree's consumers off the stack.
@@ -1640,19 +1744,29 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
 /// builder's "foreign content" rules: `<svg>`/`<math>` start a foreign subtree whose elements take their parent's
 /// namespace; an HTML integration point (SVG `foreignObject`/`desc`/`title`, MathML text and `annotation-xml`) hands its
 /// children back to HTML, and an HTML-only start tag (`div`, `p`, ...) pops the foreign elements first.
-fn foreign_namespace(doc: &Document, stack: &mut Vec<usize>, tag: &str, attrs: &[u8]) -> Option<&'static str> {
+fn foreign_namespace(
+    doc: &Document,
+    stack: &mut Vec<usize>,
+    tag: &str,
+    attrs: &[u8],
+) -> Option<&'static str> {
     let own = |t: &str| match t {
         "svg" => Some(crate::dom::SVG_NS),
         "math" => Some(crate::dom::MATHML_NS),
         _ => None,
     };
     loop {
-        let Some(&top) = stack.last() else { return own(tag) };
-        let Some(p) = doc.elements.get(top) else { return own(tag) };
+        let Some(&top) = stack.last() else {
+            return own(tag);
+        };
+        let Some(p) = doc.elements.get(top) else {
+            return own(tag);
+        };
         if p.is_html() {
             return own(tag);
         }
-        let in_text_ip = p.is_mathml_text_integration_point() && !matches!(tag, "mglyph" | "malignmark");
+        let in_text_ip =
+            p.is_mathml_text_integration_point() && !matches!(tag, "mglyph" | "malignmark");
         if in_text_ip || p.is_html_integration_point() {
             return own(tag);
         }
@@ -1753,7 +1867,9 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
         if let Some(el) = doc.elements.get_mut(el_idx) {
             // an SVG or MathML element's attribute names get the spec's camel case back (`viewbox` -> `viewBox`)
             let name = match el.namespace_uri.as_deref() {
-                Some(ns @ (crate::dom::SVG_NS | crate::dom::MATHML_NS)) => crate::dom::foreign_attr_adjust(ns, &key).to_string(),
+                Some(ns @ (crate::dom::SVG_NS | crate::dom::MATHML_NS)) => {
+                    crate::dom::foreign_attr_adjust(ns, &key).to_string()
+                }
                 _ => key.clone(),
             };
             el.set_attr(&name, &crate::dom::decode_html_entities(&val));
@@ -1811,7 +1927,9 @@ impl Crawl {
     /// and return clean content per page.
     pub fn run(&mut self, urls: &[String], config: &BrowserConfig) -> Vec<(String, String)> {
         for url in urls {
-            let ua = if config.stealth.is_enabled() && config.user_agent == concat!("webfold/", env!("CARGO_PKG_VERSION")) {
+            let ua = if config.stealth.is_enabled()
+                && config.user_agent == concat!("webfold/", env!("CARGO_PKG_VERSION"))
+            {
                 config.stealth.user_agent()
             } else {
                 config.user_agent.clone()
@@ -2395,13 +2513,33 @@ mod proxy_target_tests {
     #[test]
     fn a_geo_target_with_no_provider_is_refused_never_sent_direct() {
         // No WEBFOLD_RESIDENTIAL_* in the environment (a CI run sets none); the fetch is never attempted.
-        for k in ["WEBFOLD_RESIDENTIAL_PROVIDER", "WEBFOLD_RESIDENTIAL_USER", "WEBFOLD_RESIDENTIAL_PASSWORD", "WEBFOLD_RESIDENTIAL_PASSWORD_FILE"] {
+        for k in [
+            "WEBFOLD_RESIDENTIAL_PROVIDER",
+            "WEBFOLD_RESIDENTIAL_USER",
+            "WEBFOLD_RESIDENTIAL_PASSWORD",
+            "WEBFOLD_RESIDENTIAL_PASSWORD_FILE",
+        ] {
             std::env::remove_var(k);
         }
-        let mut browser = BrowserConfig::default().target_proxy(ProxyTarget::Zip { country: "US".into(), zip: "10001".into() }).build();
+        let mut browser = BrowserConfig::default()
+            .target_proxy(ProxyTarget::Zip {
+                country: "US".into(),
+                zip: "10001".into(),
+            })
+            .build();
         let id = browser.new_page();
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let err = rt.block_on(browser.page_mut(id).unwrap().goto_async("http://127.0.0.1:1/never")).unwrap_err();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let err = rt
+            .block_on(
+                browser
+                    .page_mut(id)
+                    .unwrap()
+                    .goto_async("http://127.0.0.1:1/never"),
+            )
+            .unwrap_err();
         assert!(err.contains("refusing to go direct"), "{err}");
     }
 
@@ -2412,7 +2550,11 @@ mod proxy_target_tests {
             &crate::residential_proxy::GeoTarget::from_proxy_target(&target),
             &crate::residential_proxy::Provider::from_parts("smartproxy", "u", "p"),
         );
-        assert!(url.as_deref().is_some_and(|u| u.contains("u-country-au") && u.contains("gate.smartproxy.com")), "{url:?}");
+        assert!(
+            url.as_deref()
+                .is_some_and(|u| u.contains("u-country-au") && u.contains("gate.smartproxy.com")),
+            "{url:?}"
+        );
     }
 
     #[test]
@@ -2554,11 +2696,26 @@ mod redirect_location_tests {
     #[test]
     fn resolves_each_location_form_against_the_requested_url() {
         let base = "https://example.com/a/b?q=1";
-        assert_eq!(resolve_location(base, "https://other.test/x").unwrap(), "https://other.test/x");
-        assert_eq!(resolve_location(base, "//cdn.test/x").unwrap(), "https://cdn.test/x");
-        assert_eq!(resolve_location(base, "/login").unwrap(), "https://example.com/login");
-        assert_eq!(resolve_location(base, "c").unwrap(), "https://example.com/a/c");
-        assert_eq!(resolve_location("http://h:8080", "next").unwrap(), "http://h:8080/next");
+        assert_eq!(
+            resolve_location(base, "https://other.test/x").unwrap(),
+            "https://other.test/x"
+        );
+        assert_eq!(
+            resolve_location(base, "//cdn.test/x").unwrap(),
+            "https://cdn.test/x"
+        );
+        assert_eq!(
+            resolve_location(base, "/login").unwrap(),
+            "https://example.com/login"
+        );
+        assert_eq!(
+            resolve_location(base, "c").unwrap(),
+            "https://example.com/a/c"
+        );
+        assert_eq!(
+            resolve_location("http://h:8080", "next").unwrap(),
+            "http://h:8080/next"
+        );
         assert!(resolve_location("about:blank", "/x").is_err());
     }
 }
@@ -2571,8 +2728,15 @@ mod hop_cookie_tests {
     fn cookies_set_on_one_hop_are_sent_to_the_next_same_host_hop() {
         let mut j = HopJar::default();
         j.store("http://a.test/login", "sid=1; Path=/; HttpOnly");
-        assert_eq!(j.header_for("http://a.test/account").as_deref(), Some("sid=1"));
-        assert_eq!(j.header_for("http://b.test/account"), None, "host-only cookie stays on its host");
+        assert_eq!(
+            j.header_for("http://a.test/account").as_deref(),
+            Some("sid=1")
+        );
+        assert_eq!(
+            j.header_for("http://b.test/account"),
+            None,
+            "host-only cookie stays on its host"
+        );
     }
 
     #[test]
@@ -2581,14 +2745,36 @@ mod hop_cookie_tests {
         j.store("https://www.a.test/x", "d=1; Domain=a.test; Path=/");
         j.store("https://www.a.test/x", "p=1; Path=/admin");
         j.store("https://www.a.test/x", "s=1; Secure");
-        assert_eq!(j.header_for("https://api.a.test/").as_deref(), Some("d=1"), "host-only cookies stay on their host");
-        assert_eq!(j.header_for("https://www.a.test/").as_deref(), Some("d=1; s=1"));
-        assert_eq!(j.header_for("http://www.a.test/"), Some("d=1".into()), "Secure is not sent over http");
-        assert!(j.header_for("https://www.a.test/admin/x").unwrap().contains("p=1"));
+        assert_eq!(
+            j.header_for("https://api.a.test/").as_deref(),
+            Some("d=1"),
+            "host-only cookies stay on their host"
+        );
+        assert_eq!(
+            j.header_for("https://www.a.test/").as_deref(),
+            Some("d=1; s=1")
+        );
+        assert_eq!(
+            j.header_for("http://www.a.test/"),
+            Some("d=1".into()),
+            "Secure is not sent over http"
+        );
+        assert!(j
+            .header_for("https://www.a.test/admin/x")
+            .unwrap()
+            .contains("p=1"));
         j.store("https://www.a.test/x", "d=; Domain=a.test; Max-Age=0");
-        assert!(!j.header_for("https://api.a.test/").unwrap_or_default().contains("d=1"));
+        assert!(!j
+            .header_for("https://api.a.test/")
+            .unwrap_or_default()
+            .contains("d=1"));
         j.store("https://evil.test/", "x=1; Domain=a.test");
-        assert!(!j.header_for("https://www.a.test/").unwrap_or_default().contains("x=1"), "a foreign Domain is refused");
+        assert!(
+            !j.header_for("https://www.a.test/")
+                .unwrap_or_default()
+                .contains("x=1"),
+            "a foreign Domain is refused"
+        );
     }
 
     #[test]
@@ -2596,13 +2782,16 @@ mod hop_cookie_tests {
         assert_eq!(origin_of("HTTP://Ex.com:8080/a?b"), "http://ex.com:8080");
         assert_eq!(host_of("https://u:p@Ex.com:8443/x"), "ex.com");
         let dump = "HTTP/1.1 303 See Other\r\nSet-Cookie: sid=1\r\nLocation: /next\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n";
-        assert_eq!(earlier_set_cookies(dump), vec![("Set-Cookie".to_string(), "sid=1".to_string())]);
+        assert_eq!(
+            earlier_set_cookies(dump),
+            vec![("Set-Cookie".to_string(), "sid=1".to_string())]
+        );
     }
 }
 
 #[cfg(test)]
 mod implicit_structure_tests {
-    use super::{normalize_document, build_dom_tree};
+    use super::{build_dom_tree, normalize_document};
 
     #[test]
     fn explicit_structure_is_left_alone_and_fragments_without_content_are_not_wrapped() {
@@ -2614,10 +2803,16 @@ mod implicit_structure_tests {
 
     #[test]
     fn partial_structure_is_completed() {
-        let d = super::build_document("<html lang=en><title>t</title><p id=p>hi</p></html>", "http://x.test/");
+        let d = super::build_document(
+            "<html lang=en><title>t</title><p id=p>hi</p></html>",
+            "http://x.test/",
+        );
         assert_eq!(d.get_elements_by_tag_name("head").len(), 1);
         assert!(d.get_element_by_id("p").is_some());
-        let d = super::build_document("<html><head><title>t</title></head><p id=p>hi</p></html>", "http://x.test/");
+        let d = super::build_document(
+            "<html><head><title>t</title></head><p id=p>hi</p></html>",
+            "http://x.test/",
+        );
         assert_eq!(d.get_elements_by_tag_name("body").len(), 1);
         assert!(d.get_element_by_id("p").is_some());
         let d = super::build_document("hello <b id=b>world</b>", "http://x.test/");
@@ -2632,7 +2827,10 @@ mod implicit_structure_tests {
             "http://x.test/",
         );
         assert_eq!(d.title, "Probe");
-        assert!(d.get_element_by_id("a").is_some(), "element after <title> must be in the document");
+        assert!(
+            d.get_element_by_id("a").is_some(),
+            "element after <title> must be in the document"
+        );
         assert_eq!(d.get_elements_by_tag_name("li").len(), 2);
         let body = d.get_elements_by_tag_name("body");
         assert_eq!(body.len(), 1, "an implicit <body> exists");
@@ -2652,7 +2850,6 @@ mod implicit_structure_tests {
         assert!(inside, "the div is inside the implicit body");
     }
 }
-
 
 /// The `Content-Type` of a form body: a `multipart/form-data` body (as the CDP server's form submission builds it) names
 /// its boundary on its first line; anything else is urlencoded.
@@ -2676,11 +2873,26 @@ mod document_encoding_tests {
     #[test]
     fn the_encoding_follows_the_bom_then_the_header_then_the_meta_then_utf8() {
         let meta = b"<html><head><meta charset=\"windows-1252\"></head>";
-        assert_eq!(document_encoding(&header("text/html; charset=windows-1252"), meta).name(), "windows-1252");
-        assert_eq!(document_encoding(&header("text/html"), meta).name(), "windows-1252", "a meta charset applies without a header");
+        assert_eq!(
+            document_encoding(&header("text/html; charset=windows-1252"), meta).name(),
+            "windows-1252"
+        );
+        assert_eq!(
+            document_encoding(&header("text/html"), meta).name(),
+            "windows-1252",
+            "a meta charset applies without a header"
+        );
         let bom = b"\xEF\xBB\xBF<meta charset=windows-1252>";
-        assert_eq!(document_encoding(&header("text/html; charset=windows-1252"), bom).name(), "UTF-8", "a BOM wins over the header");
-        assert_eq!(document_encoding(&[], b"<p>plain</p>").name(), "UTF-8", "no label is UTF-8");
+        assert_eq!(
+            document_encoding(&header("text/html; charset=windows-1252"), bom).name(),
+            "UTF-8",
+            "a BOM wins over the header"
+        );
+        assert_eq!(
+            document_encoding(&[], b"<p>plain</p>").name(),
+            "UTF-8",
+            "no label is UTF-8"
+        );
     }
 
     #[test]
@@ -2689,14 +2901,25 @@ mod document_encoding_tests {
         assert_eq!(document_encoding(&[], equiv).name(), "windows-1252");
         let mut late = vec![b' '; 1100];
         late.extend_from_slice(b"<meta charset=windows-1252>");
-        assert_eq!(document_encoding(&[], &late).name(), "UTF-8", "only the first 1024 bytes are prescanned");
+        assert_eq!(
+            document_encoding(&[], &late).name(),
+            "UTF-8",
+            "only the first 1024 bytes are prescanned"
+        );
         let utf16_meta = b"<meta charset=utf-16>";
-        assert_eq!(document_encoding(&[], utf16_meta).name(), "UTF-8", "a meta that names UTF-16 is read as UTF-8");
+        assert_eq!(
+            document_encoding(&[], utf16_meta).name(),
+            "UTF-8",
+            "a meta that names UTF-16 is read as UTF-8"
+        );
     }
 
     #[test]
     fn windows_1252_bytes_decode_to_their_characters() {
-        let (text, enc) = decode_document(&header("text/html; charset=windows-1252"), b"<title>a \x96 b</title>");
+        let (text, enc) = decode_document(
+            &header("text/html; charset=windows-1252"),
+            b"<title>a \x96 b</title>",
+        );
         assert_eq!(enc.name(), "windows-1252");
         assert_eq!(text, "<title>a \u{2013} b</title>");
     }
@@ -2709,10 +2932,23 @@ mod document_encoding_tests {
                 "http://a.test/Default.aspx",
             )
         };
-        assert_eq!(meta_refresh(&doc("0;url=/results?q=x"), "http://a.test/Default.aspx"), Some((0.0, "http://a.test/results?q=x".to_string())));
-        assert_eq!(meta_refresh(&doc("5; URL='next.html'"), "http://a.test/dir/page"), Some((5.0, "http://a.test/dir/next.html".to_string())));
-        assert_eq!(meta_refresh(&doc("3"), "http://a.test/p"), Some((3.0, "http://a.test/p".to_string())), "no url part refreshes the page");
-        let none = build_document("<html><head><title>x</title></head></html>", "http://a.test/");
+        assert_eq!(
+            meta_refresh(&doc("0;url=/results?q=x"), "http://a.test/Default.aspx"),
+            Some((0.0, "http://a.test/results?q=x".to_string()))
+        );
+        assert_eq!(
+            meta_refresh(&doc("5; URL='next.html'"), "http://a.test/dir/page"),
+            Some((5.0, "http://a.test/dir/next.html".to_string()))
+        );
+        assert_eq!(
+            meta_refresh(&doc("3"), "http://a.test/p"),
+            Some((3.0, "http://a.test/p".to_string())),
+            "no url part refreshes the page"
+        );
+        let none = build_document(
+            "<html><head><title>x</title></head></html>",
+            "http://a.test/",
+        );
         assert_eq!(meta_refresh(&none, "http://a.test/"), None);
     }
 }

@@ -50,17 +50,38 @@ pub(super) struct Timer {
 
 /// A queued unit of work for the microtask checkpoint.
 pub(super) enum Job {
-    Call { f: V, this: V, args: Vec<V> },
+    Call {
+        f: V,
+        this: V,
+        args: Vec<V>,
+    },
     /// A promise reaction: run `handler` on `arg` and settle `child` with the outcome.
-    React { handler: V, arg: V, child: V, rejected: bool },
+    React {
+        handler: V,
+        arg: V,
+        child: V,
+        rejected: bool,
+    },
     /// `NewPromiseResolveThenableJob` for a native promise: `p` follows `src` (one tick later than `src` settles).
-    Adopt { p: V, src: V },
+    Adopt {
+        p: V,
+        src: V,
+    },
     /// The mutation-observer microtask: deliver the records of the edits made so far.
     Scan,
     /// The value thunk of `finally`: settle `p` with `v` (or reject it with `v`).
-    Settle { p: V, v: V, rejected: bool },
+    Settle {
+        p: V,
+        v: V,
+        rejected: bool,
+    },
     /// `finally(f)`: run `f`, then settle `child` as the source settled.
-    Finally { f: V, arg: V, child: V, rejected: bool },
+    Finally {
+        f: V,
+        arg: V,
+        child: V,
+        rejected: bool,
+    },
 }
 
 /// How the client answered a dialog the page opened.
@@ -98,14 +119,22 @@ pub(super) struct Snap {
 pub(super) enum Logged {
     Char(usize, String),
     Attr(usize, String, Option<String>),
-    Child(usize, Option<crate::dom::ChildRef>, Option<crate::dom::ChildRef>),
+    Child(
+        usize,
+        Option<crate::dom::ChildRef>,
+        Option<crate::dom::ChildRef>,
+    ),
 }
 
 /// A page edit the DOM domain reports to a client that mirrors the tree.
 pub(crate) enum DomEv {
     Char(usize),
     Attr(usize, String),
-    Child(usize, Option<crate::dom::ChildRef>, Option<crate::dom::ChildRef>),
+    Child(
+        usize,
+        Option<crate::dom::ChildRef>,
+        Option<crate::dom::ChildRef>,
+    ),
     /// The document was replaced (`document.open`/`close`).
     Doc,
 }
@@ -165,12 +194,27 @@ pub(crate) struct PauseInfo {
 
 /// `(scheme, realm)` of a `WWW-Authenticate` challenge.
 pub(super) fn challenge_of(headers: &[(String, String)]) -> (String, String) {
-    let Some((_, v)) = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("www-authenticate")) else { return Default::default() };
-    let scheme = v.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+    let Some((_, v)) = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("www-authenticate"))
+    else {
+        return Default::default();
+    };
+    let scheme = v
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let realm = v
         .split("realm=")
         .nth(1)
-        .map(|r| r.trim_start_matches('"').split(['"', ',']).next().unwrap_or("").to_string())
+        .map(|r| {
+            r.trim_start_matches('"')
+                .split(['"', ','])
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
         .unwrap_or_default();
     (scheme, realm)
 }
@@ -181,7 +225,8 @@ pub(super) struct Slot(std::cell::Cell<*mut std::mem::MaybeUninit<super::eval::I
 impl Slot {
     pub(super) fn ptr(&self) -> *mut super::eval::Interp<'static> {
         if self.0.get().is_null() {
-            self.0.set(Box::into_raw(Box::new(std::mem::MaybeUninit::uninit())));
+            self.0
+                .set(Box::into_raw(Box::new(std::mem::MaybeUninit::uninit())));
         }
         self.0.get().cast()
     }
@@ -327,11 +372,18 @@ impl WorldBox {
     }
 
     pub(crate) fn release_group(&mut self, group: &str) {
-        self.0.handles.retain(|_, h| h.group.as_deref() != Some(group));
+        self.0
+            .handles
+            .retain(|_, h| h.group.as_deref() != Some(group));
     }
 
     pub(crate) fn global_names(&self) -> Vec<String> {
-        self.0.global.snapshot().iter().map(|(k, _)| k.to_string()).collect()
+        self.0
+            .global
+            .snapshot()
+            .iter()
+            .map(|(k, _)| k.to_string())
+            .collect()
     }
 
     pub(crate) fn push_dialog_answer(&mut self, kind: &str, accept: bool, text: Option<String>) {
@@ -377,10 +429,19 @@ impl WorldBox {
                 url: p.req.url.clone(),
                 method: p.req.method.clone(),
                 headers: p.req.headers.clone(),
-                post: p.req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                post: p
+                    .req
+                    .body
+                    .as_ref()
+                    .map(|b| String::from_utf8_lossy(b).into_owned()),
                 resource_type: p.req.resource_type,
                 response: p.response.as_ref().map(|r| (r.status, r.headers.clone())),
-                auth: p.auth.then(|| p.response.as_ref().map(|r| challenge_of(&r.headers)).unwrap_or_default()),
+                auth: p.auth.then(|| {
+                    p.response
+                        .as_ref()
+                        .map(|r| challenge_of(&r.headers))
+                        .unwrap_or_default()
+                }),
             });
         }
         out
@@ -389,7 +450,8 @@ impl WorldBox {
     /// Timers or microtasks are waiting.
     /// Timers or jobs are waiting and nothing holds them back (a dialog the client has yet to answer does).
     pub(crate) fn ticking(&self) -> bool {
-        !self.0.dialog_blocked && (!self.0.timers.is_empty() || !self.0.jobs.is_empty() || !self.0.lives.is_empty())
+        !self.0.dialog_blocked
+            && (!self.0.timers.is_empty() || !self.0.jobs.is_empty() || !self.0.lives.is_empty())
     }
 
     pub(crate) fn has_work(&self) -> bool {
