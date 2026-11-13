@@ -94,8 +94,14 @@ fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String
         let stderr = String::from_utf8_lossy(&out.stderr);
         let code = out.status.code();
         let why = match code {
-            Some(63) => format!("response is larger than the {} MiB limit (set WEBFOLD_MAX_BODY_MB to change it)", cap >> 20),
-            Some(47) => "too many redirects (limit 10; a redirect loop or a chain that is too long)".to_string(),
+            Some(63) => format!(
+                "response is larger than the {} MiB limit (set WEBFOLD_MAX_BODY_MB to change it)",
+                cap >> 20
+            ),
+            Some(47) => {
+                "too many redirects (limit 10; a redirect loop or a chain that is too long)"
+                    .to_string()
+            }
             Some(28) => format!("timed out after {timeout} s"),
             _ => stderr.trim().to_string(),
         };
@@ -107,12 +113,20 @@ fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String
     // split the trailer off: `\n<final url>\n<content-type>` after the body
     let mut body = body;
     let split_ct = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
-    let ctype = String::from_utf8_lossy(&body[split_ct..]).trim().to_string();
+    let ctype = String::from_utf8_lossy(&body[split_ct..])
+        .trim()
+        .to_string();
     body.truncate(split_ct);
     let split_url = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
-    let final_url = String::from_utf8_lossy(&body[split_url..]).trim().to_string();
+    let final_url = String::from_utf8_lossy(&body[split_url..])
+        .trim()
+        .to_string();
     body.truncate(split_url);
-    let final_url = if final_url.is_empty() { src.to_string() } else { final_url };
+    let final_url = if final_url.is_empty() {
+        src.to_string()
+    } else {
+        final_url
+    };
     Ok((body, (!ctype.is_empty()).then_some(ctype), final_url))
 }
 
@@ -138,7 +152,10 @@ pub(super) fn read_source_with_timeout(
     // meta, or detected), with mislabelled, mixed and double-encoded text repaired (src/charset.rs), not as lossy UTF-8.
     if src.starts_with("http://") || src.starts_with("https://") {
         let (body, ctype, final_url) = curl_get(src, timeout)?;
-        Ok((webfold::charset::decode_reporting(src, ctype.as_deref(), &body), final_url))
+        Ok((
+            webfold::charset::decode_reporting(src, ctype.as_deref(), &body),
+            final_url,
+        ))
     } else {
         let bytes = read_file_capped(src).map_err(|e| {
             std::io::Error::new(
@@ -148,7 +165,10 @@ pub(super) fn read_source_with_timeout(
                 ),
             )
         })?;
-        Ok((webfold::charset::decode_reporting(src, None, &bytes), format!("file://{src}")))
+        Ok((
+            webfold::charset::decode_reporting(src, None, &bytes),
+            format!("file://{src}"),
+        ))
     }
 }
 
@@ -195,7 +215,12 @@ pub(super) fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, 
     }
     if is_ext(src, &["md", "markdown", "txt"]) {
         return read_file_capped(src)
-            .map(|b| (webfold::charset::decode_reporting(src, Some("text/plain"), &b), format!("file://{src}")))
+            .map(|b| {
+                (
+                    webfold::charset::decode_reporting(src, Some("text/plain"), &b),
+                    format!("file://{src}"),
+                )
+            })
             .map_err(|e| format!("read error: {e}"));
     }
     if is_ext(src, &["pdf"]) {
