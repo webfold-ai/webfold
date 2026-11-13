@@ -152,6 +152,15 @@ pub(super) fn read_source_with_timeout(
     // meta, or detected), with mislabelled, mixed and double-encoded text repaired (src/charset.rs), not as lossy UTF-8.
     if src.starts_with("http://") || src.starts_with("https://") {
         let (body, ctype, final_url) = curl_get(src, timeout)?;
+        // An RTF document is converted, not read as markup: its source is control words and `\'hh` escapes in the codepage it names.
+        if ctype.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("rtf"))
+            || body.starts_with(b"{\\rtf")
+        {
+            if let Ok(text) = webfold::document::convert_bytes("rtf", &body) {
+                let escaped = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+                return Ok((format!("<html><body><pre>{escaped}</pre></body></html>"), final_url));
+            }
+        }
         Ok((
             webfold::charset::decode_reporting(src, ctype.as_deref(), &body),
             final_url,

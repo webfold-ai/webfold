@@ -242,18 +242,22 @@ impl Run {
             self.st.expired_seen = false;
             self.click_default(Some(idx))?;
             self.landed = Some(k);
-            self.after_move()?;
+            if self.after_move()? {
+                // the session was rebuilt: the page is page 1 again and the move starts over
+                last = None;
+            }
         }
         Err(format!("could not reach page {n} in 200 pager clicks"))
     }
 
     /// What a pager click leaves behind: a landing on the expired-session page is recovered from (without the return to a page,
     /// which the caller's own loop does).
-    fn after_move(&mut self) -> Result<(), String> {
+    fn after_move(&mut self) -> Result<bool, String> {
         if self.st.expired_seen {
             self.recover_session()?;
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     fn page_marker(&self) -> usize {

@@ -139,6 +139,12 @@ fn windows_1250_marks(bytes: &[u8]) -> (usize, usize) {
             }
         }
     }
+    // Hungarian: 0xF5 and 0xD5 are ő and Ő in windows-1250 and õ and Õ in windows-1252, where they are Portuguese. Portuguese text
+    // with an õ also has ã (0xE3, 0xC3), which Hungarian never has (it is ă in windows-1250, a Romanian letter), so an õ counts
+    // for windows-1250 only when there is no ã. Portuguese with õ and no ã at all (a few words) is still read as windows-1250.
+    if !bytes.iter().any(|&b| b == 0xE3 || b == 0xC3) {
+        sym += chars.iter().filter(|&&c| c == 'õ' || c == 'Õ').count();
+    }
     let undefined_1252 = bytes
         .iter()
         .filter(|b| matches!(b, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D))
@@ -368,6 +374,22 @@ mod tests {
         let mut doc = b"<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1250\"></head><body>".to_vec();
         doc.extend(cp1250(CZ));
         assert!(decode(None, &doc).text.contains(CZ));
+    }
+
+    #[test]
+    fn hungarian_windows_1250_is_not_read_as_portuguese_windows_1252() {
+        let hu = "Kov\u{e1}cs \u{c1}rp\u{e1}d \u{e9}s \u{150}ri Ferenc szerint a \u{201e}szerz\u{151}d\u{e9}s\u{201d} \u{e9}rv\u{e9}nytelen. Gy\u{151}r, T\u{171}zolt\u{f3} utca.";
+        assert_eq!(
+            decode(Some("text/html; charset=utf-8"), &cp1250(hu)).text,
+            hu
+        );
+        assert_eq!(decode(Some("text/html"), &cp1250(hu)).text, hu);
+        // Portuguese keeps its õ: it appears before an e ("põe", "nações")
+        let pt = "As nações e as opiniões: ele põe a lição \u{201c}já\u{201d} em ação.";
+        assert_eq!(
+            decode(Some("text/html; charset=utf-8"), &cp1252(pt)).text,
+            pt
+        );
     }
 
     #[test]

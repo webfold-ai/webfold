@@ -270,13 +270,16 @@ fn core_tools() -> Value {
         ),
         tool(
             "webfold_workflow",
-            "Run navigation, click, bounded wait, evaluation and structured extraction. Accepts the supported where/what rule subset; unsupported actions return an error.",
+            "Run navigation, click, bounded wait, evaluation and structured extraction, form actions (fill, select, check, uncheck, submit with a chosen button), pager walks (paginate, goto_page, for_each) and Web Forms postbacks. A `session` rule (expired-page text or URL, recover steps) re-establishes an expired session and resumes; a `pager` rule says how pages are linked. A run that fails after capturing returns the captures with status \"error\". Accepts the supported where/what rule subset; unsupported actions return an error.",
             json!({
                 "start_url": string_schema(),
                 "url": string_schema(),
                 "params": { "type": "object" },
                 "steps": { "type": "array" },
-                "workflow": { "type": "array" }
+                "workflow": { "type": "array" },
+                "session": { "type": "object" },
+                "pager": { "type": "object" },
+                "download_dir": string_schema()
             }),
             &[]
         ),

@@ -417,6 +417,16 @@ fn main() {
                     return;
                 }
             }
+            if matches!(dump.as_str(), "text" | "markdown")
+                && (ctype.as_deref().is_some_and(|c| c.to_ascii_lowercase().contains("rtf"))
+                    || bytes.starts_with(b"{\\rtf"))
+            {
+                // an RTF document is converted, not read as markup (its `\'hh` escapes are in the codepage it names)
+                if let Ok(text) = webfold::document::convert_bytes("rtf", &bytes) {
+                    print!("{text}");
+                    return;
+                }
+            }
             let html = webfold::charset::decode_reporting(src, ctype.as_deref(), &bytes);
             match dump.as_str() {
                 "html" | "original" => print!("{html}"),
