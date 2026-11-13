@@ -2938,7 +2938,7 @@ dependencies = [
 [[package]]
 name = "kleis"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/sangdb?rev=8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16#8c7e3f34fe7076f5a84d7fc60ec4cafdc3a77b16"
+source = "git+https://github.com/Ptyktos/sangdb?rev=21101bdc49bc1a0c30dfe65099397c55091960b9#21101bdc49bc1a0c30dfe65099397c55091960b9"
 
 [[package]]
 name = "landlock"
