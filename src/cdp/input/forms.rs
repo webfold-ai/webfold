@@ -440,6 +440,76 @@ pub(crate) fn plan_submission(doc: &Document, form: usize, submitter: Option<usi
     }
 }
 
+/// `code` when it is exactly one call of ASP.NET Web Forms' `__doPostBack('<target>', '<argument>')` (what a `javascript:` pager,
+/// sort, row-command or link-button href contains): the two string arguments, unescaped.
+pub(crate) fn parse_postback(code: &str) -> Option<(String, String)> {
+    let c = code.trim().trim_start_matches("javascript:").trim().trim_end_matches(';').trim();
+    let inner = c.strip_prefix("__doPostBack")?.trim_start().strip_prefix('(')?.strip_suffix(')')?;
+    let mut args = Vec::new();
+    let mut chars = inner.chars().peekable();
+    loop {
+        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+            chars.next();
+        }
+        let quote = chars.next().filter(|q| *q == '\'' || *q == '"')?;
+        let mut s = String::new();
+        loop {
+            match chars.next()? {
+                '\\' => match chars.next()? {
+                    'n' => s.push('\n'),
+                    't' => s.push('\t'),
+                    other => s.push(other),
+                },
+                q if q == quote => break,
+                other => s.push(other),
+            }
+        }
+        args.push(s);
+        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+            chars.next();
+        }
+        match chars.next() {
+            Some(',') => continue,
+            None => break,
+            _ => return None,
+        }
+    }
+    (args.len() == 2).then(|| (args.remove(0), args.remove(0)))
+}
+
+/// The form a `__doPostBack` submits: the one that carries the `__EVENTTARGET` hidden field (Web Forms renders exactly one, the page's
+/// server form), else the form around `from`.
+pub(crate) fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize> {
+    let by_field = descendants_with_tag(doc, doc.document_element?, &["input"])
+        .into_iter()
+        .find(|&i| attr_of(doc, i, "name").is_some_and(|n| n == "__EVENTTARGET"))
+        .and_then(|i| owner_form(doc, i));
+    by_field.or_else(|| from.and_then(|f| owner_form(doc, f)))
+}
+
+/// `plan_submission` of `form` after WebForms.js's `__doPostBack(target, argument)` has set the two hidden fields: the form's own
+/// controls (viewstate, event validation, the user's values) plus `__EVENTTARGET` and `__EVENTARGUMENT`.
+pub(crate) fn plan_postback(doc: &Document, form: usize, base: &str, target: &str, argument: &str) -> Result<Submission, String> {
+    let mut pairs = form_pairs(doc, form, None);
+    for (name, value) in [("__EVENTTARGET", target), ("__EVENTARGUMENT", argument)] {
+        match pairs.iter_mut().find(|(k, _)| k == name) {
+            Some(p) => p.1 = value.to_string(),
+            None => pairs.push((name.to_string(), value.to_string())),
+        }
+    }
+    let action = attr_of(doc, form, "action").unwrap_or_default();
+    let method = attr_of(doc, form, "method").unwrap_or_default().to_ascii_lowercase();
+    let url = resolve_url(base, &action);
+    let body = encode_pairs(&pairs, form_encoding(doc));
+    let url = url.split('#').next().unwrap_or("").to_string();
+    if method == "post" {
+        Ok(Submission { method: "post".into(), url, body })
+    } else {
+        let no_query = url.split('?').next().unwrap_or("").to_string();
+        Ok(Submission { method: "get".into(), url: format!("{no_query}?{body}"), body: String::new() })
+    }
+}
+
 /// What activating (clicking) element `idx` does when no script has already asked for a navigation: follow a link, run a
 /// `javascript:` link's code, or submit the form of a submit control.
 pub(crate) enum ClickDefault {

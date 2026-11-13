@@ -20,6 +20,8 @@ struct RunState {
     jar: Vec<(String, String)>,
     downloads: usize,
     download_dir: Option<PathBuf>,
+    /// A `__doPostBack(target, argument)` waiting to be sent with the form's own fields (see `request_postback`).
+    postback: Option<(String, String)>,
 }
 
 impl RunState {
@@ -65,6 +67,18 @@ impl RunState {
         }
     }
 
+    /// Web Forms' `__doPostBack(target, argument)`: the page's own function sets two hidden fields and submits the server form. The
+    /// workflow engine runs page script in a restricted evaluator that cannot call a page-defined function, so the call is carried
+    /// out directly: the form (the one with `__EVENTTARGET`, else the one around `from`) is submitted with those two fields set.
+    /// Returns false when `code` is not a postback call or the page has no form for it.
+    fn request_postback(&mut self, engine: &mut Engine, page_id: u64, code: &str, from: Option<usize>) -> bool {
+        let Some((target, argument)) = crate::cdp::parse_postback(code) else { return false };
+        let Some(form) = engine.page_document(page_id).and_then(|doc| crate::cdp::postback_form(doc, from)) else { return false };
+        self.postback = Some((target, argument));
+        engine.request_form_submit(page_id, form, None);
+        true
+    }
+
     /// Carry out the navigations the page asked for (a form submitted by `form.submit()` or a submit button, a `javascript:` link,
     /// `location` changes), as a browser does after the call that asked for them returns. Bounded at 16 per action.
     fn settle(&mut self, engine: &mut Engine, page_id: u64, captures: &mut Vec<JsonValue>) -> Result<(), String> {
@@ -74,9 +88,13 @@ impl RunState {
             self.apply(engine, page_id);
             match req {
                 NavRequest::Submit(form, submitter) => {
+                    let postback = self.postback.take();
                     let sub = {
                         let doc = engine.page_document(page_id).ok_or_else(|| "form submitted with no document".to_string())?;
-                        crate::cdp::plan_submission(doc, form, submitter, &base)?
+                        match &postback {
+                            Some((t, a)) => crate::cdp::plan_postback(doc, form, &base, t, a)?,
+                            None => crate::cdp::plan_submission(doc, form, submitter, &base)?,
+                        }
                     };
                     if sub.method == "post" {
                         engine.goto_post(page_id, &sub.url, &sub.body)?;
@@ -86,7 +104,9 @@ impl RunState {
                 }
                 NavRequest::Url(u, _) => {
                     if let Some(code) = u.strip_prefix("javascript:") {
-                        engine.evaluate(page_id, code)?;
+                        if !self.request_postback(engine, page_id, code, None) {
+                            engine.evaluate(page_id, code)?;
+                        }
                         continue;
                     }
                     let target = crate::crawl_plan::resolve(&base, &u).unwrap_or(u);
@@ -203,7 +223,10 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                         });
                         match act {
                             Some(crate::cdp::ClickDefault::RunScript(code)) => {
-                                engine.evaluate(page_id, &code)?;
+                                let from = engine.page_document(page_id).and_then(|doc| crate::css::select_first(doc, &selector));
+                                if !run_state.request_postback(&mut engine, page_id, &code, from) {
+                                    engine.evaluate(page_id, &code)?;
+                                }
                             }
                             Some(crate::cdp::ClickDefault::Navigate(url)) => engine.request_navigation(page_id, &url, false),
                             Some(crate::cdp::ClickDefault::Submit(form, submitter)) => engine.request_form_submit(page_id, form, Some(submitter)),
@@ -246,7 +269,9 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
                                 .and_then(JsonValue::as_str)
                         })
                         .ok_or_else(|| "evaluate action requires script".to_string())?;
-                    engine.evaluate(page_id, js)?;
+                    if !run_state.request_postback(&mut engine, page_id, js, None) {
+                        engine.evaluate(page_id, js)?;
+                    }
                     run_state.settle(&mut engine, page_id, &mut captures)?;
                 }
                 "extract" | "scrapeSchema" | "scrape_schema" => {
@@ -648,7 +673,7 @@ mod tests {
                 let has_cookie = head.to_ascii_lowercase().contains("cookie: sid=abc123");
                 let page = |label: &str, vs: &str, extra: &str| {
                     format!(
-                        "<html><body><form id=\"f\" method=\"post\" action=\"/Search\"><input type=\"hidden\" name=\"__EVENTTARGET\" id=\"__EVENTTARGET\" value=\"\"><input type=\"hidden\" name=\"__EVENTARGUMENT\" id=\"__EVENTARGUMENT\" value=\"\"><input type=\"hidden\" name=\"__VS\" value=\"{vs}\"><h1>{label}</h1><p>row one</p><a id=\"next\" href=\"javascript:__doPostBack('gv','Page$2')\">next</a><a id=\"dl\" href=\"javascript:__doPostBack('dl','')\">download</a>{extra}<input type=\"submit\" name=\"btn\" value=\"Go\" id=\"go\"></form><script>var theForm = document.getElementById('f'); function __doPostBack(t, a) {{ theForm.__EVENTTARGET.value = t; theForm.__EVENTARGUMENT.value = a; theForm.submit(); }}</script></body></html>"
+                        "<html><body><h1>{label}</h1><p>row one</p><form id=\"f\" method=\"post\" action=\"/Search\"><input type=\"hidden\" name=\"__EVENTTARGET\" id=\"__EVENTTARGET\" value=\"\"><input type=\"hidden\" name=\"__EVENTARGUMENT\" id=\"__EVENTARGUMENT\" value=\"\"><input type=\"hidden\" name=\"__VS\" value=\"{vs}\"><a id=\"next\" href=\"javascript:__doPostBack('gv','Page$2')\">next</a><a id=\"dl\" href=\"javascript:__doPostBack('dl','')\">download</a>{extra}<input type=\"submit\" name=\"btn\" value=\"Go\" id=\"go\"></form><script>var theForm = document.getElementById('f'); function __doPostBack(t, a) {{ theForm.__EVENTTARGET.value = t; theForm.__EVENTARGUMENT.value = a; theForm.submit(); }}</script></body></html>"
                     )
                 };
                 let (status, headers, payload): (&str, String, Vec<u8>) = if head.starts_with("GET") {
