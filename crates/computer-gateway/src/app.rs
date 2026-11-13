@@ -91,7 +91,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/metrics", get(metrics))
-        .route("/v1/computers", post(create))
+        .route("/v1/computers", post(create).get(list_computers))
         .route("/v1/computers/{id}", get(status).delete(destroy))
         .route("/v1/computers/{id}/tokens", post(mint).get(list_tokens))
         .route(
@@ -575,6 +575,24 @@ async fn create(
         }
         Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "create_failed"),
     }
+}
+
+/// `GET /v1/computers`: the live Computers of the authenticated tenant, in id order. The tenant comes from
+/// the trusted header only (never a query or path), and each entry is the same `status_json` the single-
+/// Computer route returns, which carries no token, path or pid.
+async fn list_computers(
+    State(state): State<Arc<AppState>>,
+    Extension(peer): Extension<Peer>,
+    headers: HeaderMap,
+) -> Response {
+    let ctx = match prelude(&state, peer, &headers, false) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let mut live = state.mgr.list(&ctx.tenant);
+    live.sort_by_key(|c| c.status().id);
+    let computers: Vec<Value> = live.iter().map(status_json).collect();
+    respond(StatusCode::OK, &json!({ "computers": computers }))
 }
 
 async fn status(

@@ -219,3 +219,110 @@ async fn metrics_are_exposed_to_the_proxy_only_and_never_contain_tokens() {
         "metrics must not carry tokens or ids"
     );
 }
+
+#[tokio::test]
+async fn list_is_tenant_scoped_empty_when_none_and_excludes_destroyed() {
+    let f = Fixture::start().await;
+    let list = |tenant: &'static str| {
+        let addr = f.addr;
+        async move {
+            http(
+                addr,
+                "GET",
+                "/v1/computers",
+                &[("x-ptyktos-tenant", tenant)],
+                None,
+            )
+            .await
+        }
+    };
+
+    // A tenant with nothing live gets an empty list, not an error.
+    let r = list(TENANT).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json(), json!({ "computers": [] }));
+
+    // Two Computers for `acme`, one for another tenant.
+    let mut mine = Vec::new();
+    for _ in 0..2 {
+        let (s, v) = f
+            .create(json!({ "workload": "sleeper", "width": 640, "height": 480 }))
+            .await;
+        assert_eq!(s, 201, "{v}");
+        mine.push(v["id"].as_str().unwrap().to_string());
+    }
+    mine.sort();
+    let r = http(
+        f.addr,
+        "POST",
+        "/v1/computers",
+        &[("x-ptyktos-tenant", "other-tenant")],
+        Some(
+            json!({ "workload": "sleeper", "width": 640, "height": 480 })
+                .to_string()
+                .as_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, 201);
+    let theirs = r.json()["id"].as_str().unwrap().to_string();
+
+    let r = list(TENANT).await;
+    assert_eq!(r.status, 200);
+    let v = r.json();
+    let ids: Vec<String> = v["computers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids, mine, "own Computers only, in id order");
+    assert!(
+        !ids.contains(&theirs),
+        "another tenant's Computer is never listed"
+    );
+    // Each entry is the single-Computer status; nothing secret or host-internal is exposed.
+    assert_eq!(
+        v["computers"][0]["size"],
+        json!({ "width": 640, "height": 480 })
+    );
+    let text = v.to_string();
+    assert!(
+        !text.contains("Xauthority")
+            && !text.contains("cookie")
+            && !text.contains("token")
+            && !text.contains("\"pid\"")
+            && !text.contains("\"pids\"")
+    );
+
+    // The other tenant sees exactly its own.
+    let r = list("other-tenant").await;
+    assert_eq!(r.status, 200);
+    let v = r.json();
+    assert_eq!(v["computers"].as_array().unwrap().len(), 1);
+    assert_eq!(v["computers"][0]["id"], theirs.as_str());
+
+    // A destroyed Computer drops out.
+    let r = http(
+        f.addr,
+        "DELETE",
+        &format!("/v1/computers/{}", mine[0]),
+        &[("x-ptyktos-tenant", TENANT)],
+        None,
+    )
+    .await;
+    assert_eq!(r.status, 200);
+    let v = list(TENANT).await.json();
+    assert_eq!(v["computers"].as_array().unwrap().len(), 1);
+    assert_eq!(v["computers"][0]["id"], mine[1].as_str());
+}
+
+#[tokio::test]
+async fn list_requires_the_trusted_tenant_header() {
+    let f = Fixture::start().await;
+    let r = http(f.addr, "GET", "/v1/computers", &[], None).await;
+    assert_eq!(r.status, 401);
+    // The tenant is never taken from the query string.
+    let r = http(f.addr, "GET", "/v1/computers?tenant=acme", &[], None).await;
+    assert_eq!(r.status, 401);
+}
