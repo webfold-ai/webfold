@@ -39,6 +39,7 @@ mod intrinsics;
 mod protos;
 mod dom_ops;
 mod eval;
+mod calls;
 mod eval_bigint;
 mod bigint_builtins;
 mod fetchapi;

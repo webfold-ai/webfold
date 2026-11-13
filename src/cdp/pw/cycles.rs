@@ -45,7 +45,12 @@ impl Graph {
             self.gave_up = true;
             return (0, false);
         }
-        self.nodes.push(Node { ptr, strong, internal: 0, edges: Vec::new() });
+        self.nodes.push(Node {
+            ptr,
+            strong,
+            internal: 0,
+            edges: Vec::new(),
+        });
         (self.nodes.len() - 1, true)
     }
 
@@ -105,7 +110,12 @@ impl Graph {
     }
 
     fn object(&mut self, i: usize, o: &Rc<Obj>) {
-        let (Ok(props), Ok(kind), Ok(acc), Ok(proto)) = (o.props.try_borrow(), o.kind.try_borrow(), o.accessors.try_borrow(), o.proto.try_borrow()) else {
+        let (Ok(props), Ok(kind), Ok(acc), Ok(proto)) = (
+            o.props.try_borrow(),
+            o.kind.try_borrow(),
+            o.accessors.try_borrow(),
+            o.proto.try_borrow(),
+        ) else {
             self.gave_up = true;
             return;
         };
@@ -153,7 +163,10 @@ pub(super) fn release(scope: &ScopeRef) {
     if Rc::strong_count(scope) <= 1 {
         return;
     }
-    let mut g = Graph { nodes: Vec::new(), gave_up: false };
+    let mut g = Graph {
+        nodes: Vec::new(),
+        gave_up: false,
+    };
     let (root, _) = g.intern(Rc::as_ptr(scope) as usize, Rc::strong_count(scope) - 1);
     g.expand_scope(root, scope);
     if g.gave_up {

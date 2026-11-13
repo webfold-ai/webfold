@@ -82,7 +82,10 @@ async fn ten_million_iterations_that_allocate_do_not_grow_memory() {
     assert!(r.get("exceptionDetails").is_none(), "{r}");
     let grew = rss_kib().saturating_sub(before);
     eprintln!("resident set grew by {grew} KiB");
-    assert!(grew < 150_000, "10M iterations of garbage grew RSS by {grew} KiB");
+    assert!(
+        grew < 150_000,
+        "10M iterations of garbage grew RSS by {grew} KiB"
+    );
 }
 
 /// Appending in a loop is stopped by the size cap, not by the machine: the array, the string, and the run stay bounded.
@@ -141,7 +144,10 @@ async fn a_loop_that_leaks_cycles_is_stopped_by_the_memory_allowance() {
     );
     let grew = rss_kib().saturating_sub(before);
     eprintln!("resident set grew by {grew} KiB");
-    assert!(grew < 1_500_000, "RSS grew by {grew} KiB with a 512 MiB allowance");
+    assert!(
+        grew < 1_500_000,
+        "RSS grew by {grew} KiB with a 512 MiB allowance"
+    );
     let r = evaluate(&mut c, "[1,2,3].length").await;
     assert_eq!(value(&r), json!(3));
 }
@@ -162,14 +168,21 @@ async fn closures_that_stay_in_their_scope_are_freed() {
         ("recursive local function", "(()=>{let s=0;function g(n){const r=m=>m?r(m-1)+1:0;return r(n)}for(let i=0;i<N;i++){s+=g(3)}return s})()"),
     ];
     // warm up
-    evaluate(&mut c, "(()=>{let s=0;for(let i=0;i<200000;i++){const f=()=>i;s+=f()}return s})()").await;
+    evaluate(
+        &mut c,
+        "(()=>{let s=0;for(let i=0;i<200000;i++){const f=()=>i;s+=f()}return s})()",
+    )
+    .await;
     for (shape, code) in shapes {
         let before = rss_kib();
         let r = evaluate(&mut c, &code.replace('N', "1000000")).await;
         assert!(r.get("exceptionDetails").is_none(), "{shape}: {r}");
         let grew = rss_kib().saturating_sub(before);
         eprintln!("{shape}: resident set grew by {grew} KiB");
-        assert!(grew < 120_000, "{shape}: 1,000,000 iterations grew RSS by {grew} KiB");
+        assert!(
+            grew < 120_000,
+            "{shape}: 1,000,000 iterations grew RSS by {grew} KiB"
+        );
     }
     // a closure that does escape keeps its scope, and what it sees is intact
     let r = evaluate(

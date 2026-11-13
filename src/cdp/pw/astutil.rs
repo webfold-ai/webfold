@@ -5,14 +5,24 @@ use std::rc::Rc;
 
 /// Does a block declare anything that lives in a scope of its own (`let`, `const`, `class`, a function declaration)?
 pub(super) fn block_declares(stmts: &[Stmt]) -> bool {
-    stmts.iter().any(|s| matches!(bare(s), Stmt::Var(_, false) | Stmt::ClassDecl(..) | Stmt::FuncDecl(..)))
+    stmts.iter().any(|s| {
+        matches!(
+            bare(s),
+            Stmt::Var(_, false) | Stmt::ClassDecl(..) | Stmt::FuncDecl(..)
+        )
+    })
 }
 
 /// A short source-like name for an expression, for error messages.
 pub(super) fn describe_expr(e: &Expr) -> String {
     match e {
         Expr::Ident(n) => n.to_string(),
-        Expr::Member { obj, prop, computed: false, .. } => match &**prop {
+        Expr::Member {
+            obj,
+            prop,
+            computed: false,
+            ..
+        } => match &**prop {
             Expr::Str(p) => format!("{}.{p}", describe_expr(obj)),
             _ => describe_expr(obj),
         },
@@ -72,8 +82,15 @@ pub(super) fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
                 collect_vars(std::slice::from_ref(body), out);
             }
             Stmt::ForOf { body, .. } => collect_vars(std::slice::from_ref(body), out),
-            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => collect_vars(std::slice::from_ref(b), out),
-            Stmt::Try { block, handler, finalizer, .. } => {
+            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => {
+                collect_vars(std::slice::from_ref(b), out)
+            }
+            Stmt::Try {
+                block,
+                handler,
+                finalizer,
+                ..
+            } => {
                 collect_vars(block, out);
                 if let Some(h) = handler {
                     collect_vars(h, out);
