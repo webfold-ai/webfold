@@ -498,7 +498,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "calamine"
 version = "0.36.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=35aa3c2a3c5251762e09cd4422d3605fb0c439d2#35aa3c2a3c5251762e09cd4422d3605fb0c439d2"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4#402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4"
 dependencies = [
  "apeiron",
  "atoi_simd",
@@ -651,6 +651,19 @@ name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
+name = "corosensei"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6886a0c0f263965933c438626e7179139a62b978a33aa18281cbf0cd5a975f34"
+dependencies = [
+ "autocfg",
+ "cfg-if",
+ "libc",
+ "scopeguard",
+ "windows-sys 0.59.0",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -3003,7 +3016,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.9.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=35aa3c2a3c5251762e09cd4422d3605fb0c439d2#35aa3c2a3c5251762e09cd4422d3605fb0c439d2"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4#402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4"
 dependencies = [
  "apeiron",
  "calamine",
@@ -3633,6 +3646,7 @@ dependencies = [
  "calamine",
  "cbc",
  "chrono",
+ "corosensei",
  "encoding_rs",
  "flate2",
  "futures-util",
@@ -3755,6 +3769,15 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.59.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]

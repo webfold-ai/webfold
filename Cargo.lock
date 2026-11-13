@@ -867,7 +867,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "calamine"
 version = "0.36.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=35aa3c2a3c5251762e09cd4422d3605fb0c439d2#35aa3c2a3c5251762e09cd4422d3605fb0c439d2"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4#402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4"
 dependencies = [
  "apeiron",
  "atoi_simd",
@@ -4786,7 +4786,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.9.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=35aa3c2a3c5251762e09cd4422d3605fb0c439d2#35aa3c2a3c5251762e09cd4422d3605fb0c439d2"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4#402111c7afb1c96b17ca7ff4efa28d8cc0ed66c4"
 dependencies = [
  "apeiron",
  "calamine",
