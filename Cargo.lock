@@ -867,7 +867,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "calamine"
 version = "0.36.1"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=2aaec131c9d2fa011b6013e35014eec3e553e53f#2aaec131c9d2fa011b6013e35014eec3e553e53f"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=5253682ac133246911c2f089d10e32bb82950c88#5253682ac133246911c2f089d10e32bb82950c88"
 dependencies = [
  "apeiron",
  "atoi_simd",
@@ -4773,9 +4773,10 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superdocuments"
 version = "0.9.0"
-source = "git+https://github.com/Ptyktos/superdocuments?rev=2aaec131c9d2fa011b6013e35014eec3e553e53f#2aaec131c9d2fa011b6013e35014eec3e553e53f"
+source = "git+https://github.com/Ptyktos/superdocuments?rev=5253682ac133246911c2f089d10e32bb82950c88#5253682ac133246911c2f089d10e32bb82950c88"
 dependencies = [
  "apeiron",
+ "calamine",
  "encoding_rs",
  "quick-xml 0.42.0",
  "serde",
