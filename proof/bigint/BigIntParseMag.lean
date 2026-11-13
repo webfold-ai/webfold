@@ -4,6 +4,7 @@ open Aeneas Aeneas.Std Result ControlFlow
 
 namespace webfold_bigint
 
+-- HEADLINE webfold_bigint.group_value_spec
 @[step] theorem group_value_spec (bytes : Slice Std.U8) (pos take : Std.Usize) (radix : Std.U32)
     (h2 : 2 ≤ radix.val) (hk : radix.val ^ take.val ≤ 2 ^ 32 - 1)
     (hpt : pos.val + take.val ≤ bytes.length) :
@@ -40,6 +41,7 @@ theorem push_carry_len_spec (out : alloc.vec.Vec Std.U32) (carry : Std.U64) (n :
     rw [this] at hv; exact ⟨by simpa using hv, by omega⟩
 
 /-- `mul_small_add` with the length bound `r.length <= a.length + 1`. -/
+-- HEADLINE webfold_bigint.mul_small_add_len_spec
 theorem mul_small_add_len_spec (a : Slice Std.U32) (m add : Std.U32)
     (ha : a.length < Std.Usize.max) :
     bigint.mul_small_add a m add ⦃ r =>
@@ -59,6 +61,7 @@ def PMPost (radix cap : Nat) (bytes : List Std.U8) : bigint.MagParse → Prop
   | .Syntax => ¬ Valid radix bytes
   | .TooLarge => ∃ n ≤ bytes.length, Valid radix (bytes.take n)
 
+-- HEADLINE webfold_bigint.parse_mag_loop_spec
 theorem parse_mag_loop_spec (bytes : Slice Std.U8) (radix : Std.U32) (k : Std.Usize)
     (cap_bits : Std.U64) (mag : alloc.vec.Vec Std.U32) (pos take : Std.Usize)
     (h2 : 2 ≤ radix.val) (hk : radix.val ^ k.val ≤ 2 ^ 32 - 1) (hcap : cap_bits.val + 32 < 2 ^ 32)

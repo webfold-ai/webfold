@@ -15,6 +15,7 @@ def digr (radix b : Nat) : Option Nat :=
   else if 65 ≤ b ∧ b ≤ 90 then (if b - 55 < radix then some (b - 55) else none)
   else none
 
+-- HEADLINE webfold_bigint.digit_value_spec
 @[step] theorem digit_value_spec (b : Std.U8) (radix : Std.U32) :
     bigint.digit_value b radix ⦃ r => r.map (fun x => x.val) = digr radix.val b.val ⦄ := by
   unfold bigint.digit_value
@@ -86,6 +87,7 @@ theorem valB_lt (radix : Nat) (hr : 2 ≤ radix) (l : List Std.U8) (hv : Valid r
 /-- Spec of `digit_char`: lowercase digit characters. -/
 def chr36 (d : Nat) : Nat := if d < 10 then 48 + d else 87 + d
 
+-- HEADLINE webfold_bigint.digit_char_spec
 @[step] theorem digit_char_spec (d : Std.U32) (hd : d.val < 36) :
     bigint.digit_char d ⦃ r => r.val = chr36 d.val ⦄ := by
   unfold bigint.digit_char
@@ -138,6 +140,7 @@ theorem digits_valid_loop_spec (bytes : Slice Std.U8) (radix : Std.U32) (i : Std
   · exact ⟨hi, hv⟩
 
 
+-- HEADLINE webfold_bigint.digits_valid_spec
 @[step] theorem digits_valid_spec (bytes : Slice Std.U8) (radix : Std.U32) :
     bigint.digits_valid bytes radix ⦃ r => (r = true ↔ Valid radix.val bytes.val) ⦄ := by
   unfold bigint.digits_valid
@@ -168,6 +171,7 @@ theorem zero_prefix_loop_spec (bytes : Slice Std.U8) (i : Std.Usize)
       · simp at h; subst h; rw [← i2_post]; assumption
   · exact ⟨hi, hz⟩
 
+-- HEADLINE webfold_bigint.zero_prefix_spec
 @[step] theorem zero_prefix_spec (bytes : Slice Std.U8) :
     bigint.zero_prefix bytes ⦃ r =>
       r.val ≤ bytes.length ∧ (∀ b ∈ bytes.val.take r.val, b = 48#u8) ∧
@@ -223,6 +227,7 @@ theorem chunk_for_loop_spec (radix : Std.U32) (k : Std.Usize) (p : Std.U64)
       omega
   · exact ⟨hp, hple⟩
 
+-- HEADLINE webfold_bigint.chunk_for_spec
 theorem chunk_for_spec (radix : Std.U32) (h2 : 2 ≤ radix.val) :
     bigint.chunk_for radix ⦃ r =>
       r.1.val = radix.val ^ r.2.val ∧ r.1.val ≤ 2 ^ 32 - 1 ∧ 2 ^ 32 - 1 < r.1.val * radix.val ⦄ := by
@@ -248,6 +253,7 @@ def GVPost (radix take : Nat) (s : List Std.U8) : Option (Std.U32 × Std.U32) �
   | none => ¬ Valid radix s
   | some (v, c) => Valid radix s ∧ v.val = valB radix s ∧ c.val = radix ^ take
 
+-- HEADLINE webfold_bigint.group_value_loop_spec
 theorem group_value_loop_spec (bytes : Slice Std.U8) (pos take : Std.Usize) (radix : Std.U32)
     (val scale : Std.U32) (i : Std.Usize)
     (h2 : 2 ≤ radix.val) (hk : radix.val ^ take.val ≤ 2 ^ 32 - 1)
