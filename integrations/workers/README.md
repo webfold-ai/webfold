@@ -1,93 +1,92 @@
-# Webfold Workers adapter — initial runnable slice
+# Webfold workers-rs adapter
 
-Tracking: `webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4`.
+Tracking: `webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4`. Partial port; not complete browser parity.
 
-This is a real workers-rs WASM Worker, not a native executable wrapped in a process launcher.
-It currently runs HTML conversion, bounded standalone lifted expressions and an operator-origin-scoped
-Workers Fetch backend locally. It is **not yet the complete Webfold browser running in an isolate**.
+## Runs inside the Worker
 
-## Routes
+All routes require the `WORKER_KEY` secret via `x-webfold-key`. No public default route or preview URL.
 
-All routes require `x-webfold-key`, compared against the `WORKER_KEY` secret. Missing configuration
-fails closed. Set secrets with Wrangler's documented secret mechanism, never commit real credentials.
+| Route | Execution |
+| --- | --- |
+| `GET /health` | Explicit local/host capability split |
+| `POST /convert` | Raw UTF-8 HTML -> real Webfold Markdown |
+| `POST /evaluate` | Supported standalone expressions through the existing lifter/VM; NOT a page DOM environment |
+| `POST /fetch` | Workers Fetch -> Webfold extraction; operator-owned canonical HTTPS `FETCH_ORIGIN` only |
+| `POST /dom` | Shared Webfold DOM parser -> serialized DOM; explicitly `scripts_executed: false` |
+| `POST /screenshot` | Shared CSS/layout/font/PNG renderer -> 320x240 PNG, inside WASM, not a host screenshot proxy |
 
-- `GET /health`: reports local capabilities and host requirements.
-- `POST /convert`: raw UTF-8 HTML body; returns real Webfold Markdown/block counts.
-- `POST /evaluate`: raw supported expression body; invokes the real lifter and VM, not JavaScript eval
-  on the Worker's host global. Limited to 16 KiB and 256 reduction steps. This does not provide a DOM,
-  browser timers or arbitrary page-script compatibility; VM reduction steps do not bound all parser
-  recursion. Treat this as a restricted authenticated interface, not an arbitrary-script sandbox.
-- `POST /fetch`: raw HTTPS URL body; fetches through Workers and extracts the result. Configure a
-  canonical HTTPS `FETCH_ORIGIN`. Every redirect must remain on that operator-configured origin;
-  redirects are manual, capped at five; response body capped at 512 KiB; acquisition deadline 20 s.
-  UTF-8 only. The allowlist is not a DNS-pinning SSRF implementation: operators must select a trusted
-  public origin. Request body cap is 512 KiB, enforced while reading the stream.
-- `/cdp`, `/mcp`, `/v1/computers` and descendants: streaming/upgrade-preserving dispatch through
-  `WEBFOLD_HOST`, a Workers service binding. `HOST_TENANT` is operator-owned; caller tenant headers
-  are overwritten, Worker secret removed, underlying capability credentials preserved. Missing binding
-  or tenant returns 503. No caller-selected host URL or bus socket address is accepted.
+Body cap: 512 KiB, checked while streaming. Screenshot input: 64 KiB. Standalone script: 16 KiB,
+256 reduction steps; those steps do not bound all parser recursion. Do not treat it as a general
+arbitrary-script sandbox. Screenshots use inline styles/style blocks and the renderer's no-external-images
+path; no external stylesheet/image acquisition is claimed. Snapshot DOM is not a recording.
 
-## Desktop/AT-SPI2 placement
+Fetch manually checks each redirect against the configured origin, with five-hop/512 KiB/20 s limits.
+Only UTF-8 content is converted. Origin allowlisting is not DNS-pinning: configure a trusted public origin.
+Proxying, backend rate limiting and cache bypass fail explicitly rather than silently dropping options.
 
-Webfold already owns private accessibility buses: `computer-session::a11y::A11yBackend`,
-`computer-session::a11y::authorize`, and `mcp_server::tools::Toolbox::for_bus`. Reuse those boundaries.
-The Worker can have authenticated access to that bus through its host service, without moving the bus,
-its applications or its Unix EXTERNAL-auth identity into the Worker. Do not export a raw unauthenticated
-D-Bus TCP port. Reads/actions must retain per-Computer token scope, fencing, takeover and revocation.
+## Real private AT-SPI2 access
 
-`WEBFOLD_HOST` binds another Worker service, not an arbitrary native URL. That service must expose the
-existing host protocols through the appropriate controlled ingress/Container path. **No such binding
-was configured in this validation, and the live AT-SPI round trip is not established by this adapter.**
-Nor does this route declaration create an HTTP endpoint for an existing stdio-only MCP process.
+The Worker forwards streaming bodies/WebSocket upgrades through `WEBFOLD_HOST`, retaining capability
+tokens, replacing caller tenant selection with `HOST_TENANT`, and removing its own secret and spoofable
+forwarded-client identity. A service binding designates another Worker service; production native-host
+routing needs the appropriate controlled ingress/Container adapter. It is not an arbitrary bus URL.
 
-## Build and local validation
+Build `computer-gateway` with `--features a11y`. For the process backend, `POST /v1/computers` with
+`{"a11y":true}` uses the existing `A11yBackend` private bus. Other backends fail explicitly for this option.
+`GET /v1/computers/{id}/a11y` upgrades to a WebSocket carrying JSON-RPC messages and requires the ordinary
+tenant/peer/Origin checks plus a Bearer Computer token. It embeds the existing `Toolbox::for_bus`, not a
+parallel action implementation. View/control tokens remain read-only; operator actions retain the
+Computer's takeover gate. Connections reauthenticate during requests and idle periods, honor revocation,
+share connection limits, rate-limit messages and refuse tree depths over 32. No raw D-Bus TCP listener
+or caller-selected bus address exists.
 
-Install `wasm32-unknown-unknown`, `worker-build 0.9.0`, and run `npm ci` here.
+The live test exercises **workers-rs WASM -> workerd external service binding -> native gateway -> real
+private D-Bus/AT-SPI registry**. It reads a real private bus tree and checks read-only denial. It does not
+establish new GTK/Qt action coverage: existing library action tests remain the evidence for those effects.
+
+## Commands
+
+Install the WASM target, `worker-build 0.9.0`, and `npm ci` here.
 
 ```
 cargo test --lib
 cargo clippy --lib --target wasm32-unknown-unknown --no-deps -- -D warnings
 worker-build --release
 npm run check:deploy
-npm run dev -- --ip 127.0.0.1 --port 8798 --inspector-port 9298
 ```
 
-Create an ignored `.dev.vars` only for the finite local smoke probes:
+From the repository root, after building the Worker:
 
 ```
-WORKER_KEY=local-test-only
-FETCH_ORIGIN=https://example.com
+TMPDIR=<short-owned-cache-dir> cargo test -p computer-gateway --features a11y --test a11y_worker_bridge -- --include-ignored --nocapture
 ```
 
-Then `python3 smoke.py`. This credential is synthetic and is not a production secret. Public fetching
-is a connectivity probe, not a deterministic fixture benchmark. No cloud deployment was performed;
-`workers_dev` and preview URLs are disabled. Deployment needs real authentication/bindings configured.
+The native test creates/cleans its own gateway, Computers and buses; Miniflare receives scoped test
+credentials through child environment variables. `bridge-smoke.mjs` also checks local DOM and actual PNG
+pixels: red and blue CSS must produce different PNGs. The opt-in test is ignored by default because it
+requires the separately built Worker/npm dependencies; the recorded validation explicitly included it.
 
-## Verification and remaining work
+For standalone local probes create ignored `.dev.vars` with synthetic `WORKER_KEY=local-test-only`
+and `FETCH_ORIGIN=https://example.com`, run `npm run dev -- --ip 127.0.0.1 --port 8798`, then
+`python3 smoke.py`. No production secret or cloud deployment is supplied by this repository.
 
-Observed on this worktree:
-- Baseline `origin/main@26dcdf6`: core WASM build fails at Apeiron's 32-bit `MAX_K` constant.
-- Upstream Apeiron `85b404b` fixes that constant; a further key-packing fix in the submodule widens
-  before a 42-bit shift. Two new boundary tests pass. This dependency change is local/unpushed.
-- Portable core WASM check passes with `workers-core,bundled-fonts`; native-only modules no longer
-  leak into that selected surface. Plain no-default builds without `workers-core` are not claimed fixed.
-- Adapter: 4 tests pass (new target, no prior adapter tests); 0 adapter Clippy warnings with `--no-deps`.
-  Dependencies emit 43 Webfold and 42 Apeiron WASM warnings; this is not a clean full-workspace gate.
-- Real release WASM packaging and Wrangler deployment dry-run pass: 782.50 KiB upload, 269.92 KiB gzip
-  at the recorded dry run. This is package size, not runtime RSS or throughput.
-- Local workerd: 8 probes pass. Wrong/missing auth gives 401; unconfigured host gives 503; oversized
-  input gives 413; unauthorized origin gives 502; conversion/expression/allowed fetch execute.
-- Negative control replaces secret comparison with self-comparison: wrong-key test fails; restoring
-  original comparison returns 4/4 green. Local listener was stopped before mutation.
+## Evidence and remaining boundary
 
-Remaining to satisfy the full six-step request:
-1. Separate portable DOM construction/page execution from native Engine/CDP host coupling.
-2. Implement session/timer lifecycle in the Workers host without per-request state leakage.
-3. Exercise full CDP interaction, screenshots and DOM recording with the actual engine, not only
-   forward declarations or an arithmetic-expression probe.
-4. Configure and verify the live host-service/private-AT-SPI bus connection, including revocation,
-   cross-Computer denial, read-only access and takeover-fenced actions.
-5. Run native regression gates and compare results against a named pre-change baseline before merge.
+Named baseline: `63e6032`, reconstructed as a read-only archive using the same pinned Apeiron source.
+- Webfold library: 1,895 passed / 4 ignored before and after parser relocation; headless subset 44 passed.
+- Gateway library: 18 -> 19 passed; 3 new native/workerd bridge integration tests passed, including the opt-in.
+- Worker adapter: 4 -> 6 passed. MCP library: 17 passed.
+- Gateway Clippy: 0 -> 0 warnings, adapter Clippy: 0 warnings. Dependencies still emit portable-core warnings;
+  this is not a clean full-workspace claim.
+- Negative controls: removing private-bus wrapping fails the bus test; replacing screenshot input with
+  constant HTML fails the CSS/pixel test. Both sources restored, clean tests pass.
+- Release WASM + deployment dry-run pass: 2,062.78 KiB upload / 877.38 KiB gzip after adding rendering.
 
-No claim of Kitesurf parity, complete browser portability, deployment readiness or benchmark superiority.
-Partial evidence was recorded on Operately using parent_type=project_task. The task remains incomplete.
+Remaining: extract the existing native Engine/CDP page interpreter and timer/session lifecycle for actual
+page-JavaScript execution in Workers; wire existing DOM recording/replay there without creating a parallel
+recorder; finish production host binding configuration. The existing Engine still depends on native
+NetCtx/Hub/service-worker/IndexedDB/runtime components (`src/engine.rs`), so `/evaluate` is not misrepresented
+as that port. The resolved native recording capability is not reopened or declared absent.
+
+Apeiron submodule fix `595d783` is local/unpushed; publish that dependency before distributing a clean
+clone. No paid deployment, push, Kitesurf parity or performance-superiority claim has been made.
