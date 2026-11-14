@@ -5,10 +5,31 @@ session. No native host binding, isolate-global session map, durable object or p
 is involved. Closing/disconnecting discards its document, recording state, timers and SDK listeners.
 Every output carries a fresh `session` UUID; document epochs and recording sequences never wrap.
 
-This is `webfold.session.v1`, not CDP or a claim that arbitrary page JavaScript is ported. Deferred
-callbacks currently execute the typed `set_text` operation on Webfold's actual DOM. Existing native
-recording is not replaced: this wires the portable DOM's explicit mutations into a streamed recording
-format. Page-script mutations require the separate interpreter port before they can be captured here.
+This is `webfold.session.v1`, not CDP. Deferred callbacks and `eval_js` run arbitrary lifted
+JavaScript through the lifter/spectral-fold/substrate pipeline — the same statement discipline as
+the native engine's `evaluate_once` (`var` binds locals that persist across entries within one
+document epoch; mid-script control flow is a named refusal). DOM coverage is explicit:
+`document.title`, `document.body.textContent`, and
+`document.getElementById(<id>).textContent/.innerHTML` (get) / `.textContent` (set). Every other
+DOM path — `document.cookie`, `querySelector`, method calls, `navigator.*` — is a named refusal,
+never a placeholder. Timers can carry either a `set_text` payload or a full lifted script
+(`schedule_js`). The DOM recording stream captures every one of these mutations.
+
+## Durability (opt-in KV)
+
+With an operator-provisioned `STORE` KV namespace binding, transport-level `checkpoint` and
+`restore` messages persist and reload document snapshots:
+
+```json
+{"id":1,"op":"checkpoint","epoch":2,"key":"snap-1"}
+{"id":2,"op":"restore","key":"snap-1"}
+```
+
+A checkpoint stores `{epoch, sequence, recording, html}`; restore advances the epoch exactly like
+`Load`, so outstanding timers and commands stay stale. A missing binding or key is a named error,
+never silent data loss. Only the latest snapshot is persisted — the recording stream itself is
+not durably retained, and no cross-request session resurrection is claimed: checkpoints are
+named, caller-visible documents, not hidden state.
 
 ## Protocol
 

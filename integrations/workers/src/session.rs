@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use webfold::acquisition::session as rules;
 use webfold::dom::Document;
+use webfold::substrate::System;
 
 const MAX_TIMERS: usize = 32;
 const MAX_HTML: usize = 64 * 1024;
@@ -22,10 +23,21 @@ pub enum Command {
         node: usize,
         text: String,
     },
+    /// Arbitrary lifted page script against this session's document and script world.
+    EvalJs {
+        epoch: u32,
+        script: String,
+    },
     Schedule {
         epoch: u32,
         node: usize,
         text: String,
+        delay_ms: u64,
+    },
+    /// A deferred lifted page script (a timer whose payload is JS).
+    ScheduleJs {
+        epoch: u32,
+        script: String,
         delay_ms: u64,
     },
     Cancel {
@@ -40,12 +52,16 @@ pub enum Command {
     Close,
 }
 
+enum TimerPayload {
+    SetText { node: usize, text: String },
+    Js(String),
+}
+
 struct Timer {
     id: u32,
     epoch: u32,
     due: u64,
-    node: usize,
-    text: String,
+    payload: TimerPayload,
 }
 
 pub struct Session {
@@ -55,6 +71,11 @@ pub struct Session {
     next_timer: u32,
     recording: bool,
     document: Option<Document>,
+    /// The persistent script world: `var` bindings survive across `eval_js` calls
+    /// within one document epoch, as page globals do across script entries.
+    system: System,
+    scope: apeiron::map::hashtrinity::Table<String, usize>,
+    next_idx: usize,
     timers: [Option<Timer>; MAX_TIMERS],
 }
 
@@ -72,6 +93,9 @@ impl Session {
             next_timer: 0,
             recording: false,
             document: None,
+            system: System::new(65536, "https://worker.invalid"),
+            scope: apeiron::map::hashtrinity::Table::new(),
+            next_idx: 0,
             timers: std::array::from_fn(|_| None),
         }
     }
@@ -130,6 +154,40 @@ impl Session {
         }
     }
 
+    /// Serializable document snapshot for durability (checkpoint/restore).
+    /// Returns the same serialized form recordings carry, with the live counters.
+    pub fn checkpoint(&self, epoch: u32) -> Result<Value, String> {
+        if !self.open || epoch != self.epoch {
+            return Err("closed or stale document epoch".into());
+        }
+        let html = self
+            .document
+            .as_ref()
+            .ok_or("no document")?
+            .serialize_html();
+        if html.len() > 128 * 1024 {
+            return Err("DOM exceeds 128 KiB".into());
+        }
+        Ok(json!({"epoch":self.epoch, "sequence":self.sequence,
+            "recording":self.recording, "html":html}))
+    }
+
+    /// Replace the live document with a checkpoint produced by [`Session::checkpoint`].
+    /// Advances the epoch exactly like `Load`, so outstanding timers/commands stay stale.
+    pub fn restore(&mut self, checkpoint: &Value, now: u64) -> Result<Outcome, String> {
+        let html = checkpoint["html"]
+            .as_str()
+            .ok_or("checkpoint has no html")?;
+        let recording = checkpoint["recording"].as_bool().unwrap_or(false);
+        self.command(
+            Command::Load {
+                html: html.to_string(),
+                recording,
+            },
+            now,
+        )
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -169,6 +227,9 @@ impl Session {
                     return Err("DOM exceeds 2048 elements".into());
                 }
                 self.clear_timers();
+                self.system = System::new(65536, "https://worker.invalid");
+                self.scope = apeiron::map::hashtrinity::Table::new();
+                self.next_idx = 0;
                 self.epoch = next;
                 self.document = Some(document);
                 self.recording = enabled;
@@ -184,6 +245,53 @@ impl Session {
                     .set_text_content(node, &text);
                 recording = self.capture("set_text", epoch, now)?;
                 json!({"epoch":epoch})
+            }
+            Command::EvalJs { epoch, script } => {
+                self.require_epoch(epoch)?;
+                let value = {
+                    let document = self.document.as_mut().ok_or("no document")?;
+                    crate::js::run_script_scoped(
+                        &mut self.system,
+                        document,
+                        &mut self.scope,
+                        &mut self.next_idx,
+                        &script,
+                    )
+                    .map_err(|e| format!("page script: {e}"))?
+                };
+                recording = self.capture("eval_js", epoch, now)?;
+                json!({"epoch":epoch, "value_debug":format!("{value:?}")})
+            }
+            Command::ScheduleJs {
+                epoch,
+                script,
+                delay_ms,
+            } => {
+                self.require_epoch(epoch)?;
+                if script.len() > 16 * 1024 {
+                    return Err("script exceeds 16 KiB".into());
+                }
+                if delay_ms > 10_000 {
+                    return Err("timer exceeds 10 seconds".into());
+                }
+                let due = now.checked_add(delay_ms).ok_or("deadline overflow")?;
+                let id = rules::next_counter(self.next_timer);
+                if id == self.next_timer {
+                    return Err("timer identity exhausted".into());
+                }
+                let slot = self
+                    .timers
+                    .iter_mut()
+                    .find(|slot| slot.is_none())
+                    .ok_or("timer limit")?;
+                *slot = Some(Timer {
+                    id,
+                    epoch,
+                    due,
+                    payload: TimerPayload::Js(script),
+                });
+                self.next_timer = id;
+                json!({"timer":id, "epoch":epoch, "due_ms":due})
             }
             Command::Schedule {
                 epoch,
@@ -210,8 +318,7 @@ impl Session {
                     id,
                     epoch,
                     due,
-                    node,
-                    text,
+                    payload: TimerPayload::SetText { node, text },
                 });
                 self.next_timer = id;
                 json!({"timer":id, "epoch":epoch, "due_ms":due})
@@ -269,11 +376,26 @@ impl Session {
             if rules::pending_after(true, false, true) {
                 return Err("consumed timer stayed pending".into());
             }
-            self.target(timer.node, &timer.text)?;
-            self.document
-                .as_mut()
-                .ok_or("no document")?
-                .set_text_content(timer.node, &timer.text);
+            match timer.payload {
+                TimerPayload::SetText { node, text } => {
+                    self.target(node, &text)?;
+                    self.document
+                        .as_mut()
+                        .ok_or("no document")?
+                        .set_text_content(node, &text);
+                }
+                TimerPayload::Js(script) => {
+                    let document = self.document.as_mut().ok_or("no document")?;
+                    crate::js::run_script_scoped(
+                        &mut self.system,
+                        document,
+                        &mut self.scope,
+                        &mut self.next_idx,
+                        &script,
+                    )
+                    .map_err(|e| format!("timer script: {e}"))?;
+                }
+            }
             if let Some(mut event) = self.capture("timer", timer.epoch, now)? {
                 event["timer"] = json!(timer.id);
                 events.push(event);
@@ -408,6 +530,69 @@ mod tests {
             .is_err());
         assert!(!session.is_open());
         assert!(session.next_due().is_none());
+    }
+    #[test]
+    fn page_scripts_run_in_the_session_world_and_timers_can_carry_js() {
+        let mut session = loaded();
+        let out = session
+            .command(
+                Command::EvalJs {
+                    epoch: 1,
+                    script: "document.title = \"js\"; var counter = 41; counter + 1".into(),
+                },
+                0,
+            )
+            .unwrap();
+        assert_eq!(out.result["value_debug"], "Num(42)");
+        assert_eq!(session.document.as_ref().unwrap().title, "js");
+        // The script world persists across entries, like page globals.
+        let out = session
+            .command(
+                Command::EvalJs {
+                    epoch: 1,
+                    script: "counter + 1".into(),
+                },
+                1,
+            )
+            .unwrap();
+        assert_eq!(out.result["value_debug"], "Num(42)");
+        session
+            .command(
+                Command::ScheduleJs {
+                    epoch: 1,
+                    script: "document.title = \"timed-js\"; document.body.textContent = \"timed-body\"; counter + 1".into(),
+                    delay_ms: 10,
+                },
+                2,
+            )
+            .unwrap();
+        assert!(session.fire(9).unwrap().is_empty());
+        let events = session.fire(12).unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(events[0]["html"].as_str().unwrap().contains("timed-body"));
+        assert_eq!(session.document.as_ref().unwrap().title, "timed-js");
+        // Navigation resets the script world.
+        session
+            .command(
+                Command::Load {
+                    html: "<html><body>x</body></html>".into(),
+                    recording: false,
+                },
+                13,
+            )
+            .unwrap();
+        // Navigation resets the script world: `counter` is no longer bound, so it
+        // lowers as a DOM-path string (the lifter's unknown-identifier rule).
+        let out = session
+            .command(
+                Command::EvalJs {
+                    epoch: 2,
+                    script: "counter + 1".into(),
+                },
+                14,
+            )
+            .unwrap();
+        assert_eq!(out.result["value_debug"], "Str(\"counter1\")");
     }
     #[test]
     fn recording_is_explicit_and_counter_exhaustion_never_wraps() {

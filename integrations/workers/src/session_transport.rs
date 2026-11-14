@@ -8,11 +8,11 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use worker::*;
 
-pub fn upgrade() -> Result<Response> {
+pub fn upgrade(env: Env) -> Result<Response> {
     let pair = WebSocketPair::new()?;
     pair.server.accept()?;
     wasm_bindgen_futures::spawn_local(async move {
-        if run(&pair.server).await.is_err() {
+        if run(&pair.server, env).await.is_err() {
             let _ = pair.server.close(Some(1011), Some("session failed"));
         }
     });
@@ -40,7 +40,7 @@ fn emit(socket: &WebSocket, output: &mut Output, value: &Value) -> Result<()> {
     socket.send_with_str(text)
 }
 
-async fn run(socket: &WebSocket) -> Result<()> {
+async fn run(socket: &WebSocket, env: Env) -> Result<()> {
     let mut output_budget = Output {
         remaining: 4 * 1024 * 1024,
         session_id: uuid::Uuid::new_v4().to_string(),
@@ -115,6 +115,115 @@ async fn run(socket: &WebSocket) -> Result<()> {
             Err(_) => break,
         };
         let id = value.get("id").cloned().unwrap_or(Value::Null);
+        // Durability: caller-named snapshots in an operator-provisioned KV namespace.
+        // Unconfigured binding is a named refusal, never silent data loss.
+        if value.get("command").is_none() {
+            let op = value.get("op").and_then(|v| v.as_str()).unwrap_or("");
+            match op {
+                "checkpoint" => {
+                    let key = value.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                    let epoch = value.get("epoch").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                    if key.is_empty() || key.len() > 256 {
+                        emit(
+                            socket,
+                            &mut output_budget,
+                            &json!({"id":id,"error":"checkpoint key required (<=256 chars)"}),
+                        )?;
+                        continue;
+                    }
+                    let store = match env.kv("STORE") {
+                        Ok(store) => store,
+                        Err(_) => {
+                            emit(
+                                socket,
+                                &mut output_budget,
+                                &json!({"id":id,"error":"STORE KV binding is not configured"}),
+                            )?;
+                            continue;
+                        }
+                    };
+                    match session.checkpoint(epoch) {
+                        Ok(snapshot) => {
+                            let stored = snapshot.clone();
+                            let put = store.put(
+                                key,
+                                serde_json::to_string(&stored)
+                                    .map_err(|e| Error::RustError(e.to_string()))?,
+                            )?;
+                            match put.execute().await {
+                                Ok(()) => emit(
+                                    socket,
+                                    &mut output_budget,
+                                    &json!({"id":id,"result":{"checkpoint":key,"epoch":snapshot["epoch"]}}),
+                                )?,
+                                Err(e) => emit(
+                                    socket,
+                                    &mut output_budget,
+                                    &json!({"id":id,"error":format!("kv put: {e}")}),
+                                )?,
+                            }
+                        }
+                        Err(e) => emit(socket, &mut output_budget, &json!({"id":id,"error":e}))?,
+                    }
+                    continue;
+                }
+                "restore" => {
+                    let key = value.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                    let store = match env.kv("STORE") {
+                        Ok(store) => store,
+                        Err(_) => {
+                            emit(
+                                socket,
+                                &mut output_budget,
+                                &json!({"id":id,"error":"STORE KV binding is not configured"}),
+                            )?;
+                            continue;
+                        }
+                    };
+                    match store.get(key).text().await {
+                        Ok(Some(text)) => match serde_json::from_str::<Value>(&text) {
+                            Ok(checkpoint) => {
+                                now = clock(now);
+                                match session.restore(&checkpoint, now) {
+                                    Ok(outcome) => {
+                                        emit(
+                                            socket,
+                                            &mut output_budget,
+                                            &json!({"id":id,"result":outcome.result}),
+                                        )?;
+                                        if let Some(recording) = outcome.recording {
+                                            emit(socket, &mut output_budget, &recording)?;
+                                        }
+                                    }
+                                    Err(e) => emit(
+                                        socket,
+                                        &mut output_budget,
+                                        &json!({"id":id,"error":e}),
+                                    )?,
+                                }
+                            }
+                            Err(_) => emit(
+                                socket,
+                                &mut output_budget,
+                                &json!({"id":id,"error":"checkpoint is corrupt"}),
+                            )?,
+                        },
+                        Ok(None) => emit(
+                            socket,
+                            &mut output_budget,
+                            &json!({"id":id,"error":"no such checkpoint"}),
+                        )?,
+                        Err(e) => emit(
+                            socket,
+                            &mut output_budget,
+                            &json!({"id":id,"error":format!("kv get: {e}")}),
+                        )?,
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+        }
         let command: Command =
             match serde_json::from_value(value.get("command").cloned().unwrap_or(Value::Null)) {
                 Ok(command) => command,

@@ -17,6 +17,7 @@ futures-util = "0.3"
 subtle = "2.6"
 uuid = { version = "1", features = ["v4", "js"] }
 webfold = { path = "../..", default-features = false, features = ["workers-core", "bundled-fonts"] }
+apeiron = { path = "../../third_party/apeiron" }
 
 [patch."https://github.com/webfold-ai/apeiron"]
 apeiron = { path = "../../third_party/apeiron" }

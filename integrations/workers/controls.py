@@ -30,8 +30,8 @@ def main():
         ('rules::record_eligible(self.open, self.recording, self.epoch, epoch)',
          'rules::record_eligible(self.open, true, self.epoch, epoch)',
          'recording_is_explicit_and_counter_exhaustion_never_wraps'),
-        ('self.clear_timers();\n                self.epoch = next;',
-         '// negative control: retain old timer slots\n                self.epoch = next;',
+        ('self.clear_timers();\n                self.system = System::new(65536, "https://worker.invalid");',
+         '// negative control: retain old timer slots\n                self.system = System::new(65536, "https://worker.invalid");',
          'cancellation_navigation_close_and_other_sessions_prevent_old_effects'),
     ]
     try:

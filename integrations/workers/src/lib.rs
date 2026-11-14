@@ -1,5 +1,6 @@
 //! Workers host adapter. Native browser/AT-SPI operations retain their host-side gates.
 mod fetch;
+mod js;
 mod page;
 mod session;
 mod session_transport;
@@ -67,7 +68,7 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         {
             return Response::error("WebSocket upgrade required", 426);
         }
-        return session_transport::upgrade();
+        return session_transport::upgrade(env);
     }
     if req.method() == Method::Get && path == "/health" {
         return Response::from_json(&json!({
