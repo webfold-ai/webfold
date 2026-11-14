@@ -8,6 +8,7 @@ assert.ok(WEBFOLD_GATEWAY_ADDR && WEBFOLD_COMPUTER_ID && WEBFOLD_VIEW_TOKEN);
 const root = fileURLToPath(new URL('./', import.meta.url));
 const mf = new Miniflare(convertV4MiniflareOptions({
   rootPath: root,
+  cf: false,
   modulesRoot: root,
   modules: [
     { type: 'ESModule', path: `${root}build/worker/shim.mjs` },
