@@ -3491,7 +3491,7 @@
          "o": [
           {
            "k": "log",
-           "v": "  locator resolved to <input value=\"\" id=\"inp\" type=\"text\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
+           "v": "  locator resolved to <input id=\"inp\" value=\"\" type=\"text\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
           },
           {
            "k": "success",
@@ -3604,7 +3604,7 @@
       "result": {
        "result": {
         "type": "string",
-        "value": "JSHandle@<input value=\"\" id=\"inp\" type=\"text\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
+        "value": "JSHandle@<input id=\"inp\" value=\"\" type=\"text\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
        }
       }
      }
@@ -3875,7 +3875,7 @@
          "o": [
           {
            "k": "log",
-           "v": "  locator resolved to <input id=\"inp\" type=\"text\" value=\"abc\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
+           "v": "  locator resolved to <input id=\"inp\" value=\"\" type=\"text\" oninput=\"document.getElementById('ev').textContent='input-fired'\" onchange=\"document.getElementById('ev2').textContent='change-fired'\"/>"
           },
           {
            "k": "success",
@@ -5035,7 +5035,7 @@
          "o": [
           {
            "k": "log",
-           "v": "  locator resolved to <input checked id=\"chk\" type=\"checkbox\"/>"
+           "v": "  locator resolved to <input id=\"chk\" type=\"checkbox\"/>"
           },
           {
            "k": "success",
@@ -10005,7 +10005,7 @@
          "type",
          "text",
          "value",
-         "hi",
+         "",
          "oninput",
          "document.getElementById('ev').textContent='input-fired'",
          "onchange",

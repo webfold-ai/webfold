@@ -111,6 +111,8 @@ native = [
     "dep:rusqlite", "dep:ring", "dep:aes", "dep:cbc", "dep:pbkdf2", "dep:hmac", "dep:sha1",
     # Document and form encodings (WHATWG labels, windows-1252 and the rest): src/headless.rs and src/cdp/input/forms.rs.
     "dep:encoding_rs",
+    # Generators and async functions of the page-script interpreter (src/cdp/pw/coro.rs).
+    "dep:corosensei",
 ]
 # The `residential_proxy` module (src/residential_proxy.rs) is always compiled now: it has no dependencies, and gating it
 # off by default meant `BrowserConfig::target_proxy(Country/Zip)` could never resolve and a geo-targeted request went
@@ -224,6 +226,9 @@ libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
 calamine = { version = "0.36.1",  git = "https://github.com/Ptyktos/superdocuments", rev = "68c216f70c1cb72a23773e4d68d37430d9e1b4b7", optional = true }
 encoding_rs = { version = "0.8", optional = true }
+# Stackful coroutines under the page-script interpreter: a generator or an async function suspends at `yield` / `await`
+# with its Rust frames intact (src/cdp/pw/coro.rs). Asymmetric context switch on one thread, no allocation per switch.
+corosensei = { version = "0.3", optional = true }
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left. Previously

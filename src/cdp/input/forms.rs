@@ -141,11 +141,12 @@ pub(in crate::cdp) fn owner_form(doc: &Document, idx: usize) -> Option<usize> {
 
 /// The listed controls of `form`, in document order (the `elements` of the form).
 pub(in crate::cdp) fn form_controls(doc: &Document, form: usize) -> Vec<usize> {
-    let all = descendants_with_tag(
-        doc,
-        doc.document_element.unwrap_or(form),
-        &["input", "select", "textarea", "button"],
-    );
+    // the tree the form is in: the document, or the detached subtree it was built in
+    let mut root = form;
+    while let Some(p) = doc.elements.get(root).and_then(|e| e.node.parent) {
+        root = p;
+    }
+    let all = descendants_with_tag(doc, root, &["input", "select", "textarea", "button"]);
     all.into_iter()
         .filter(|&c| owner_form(doc, c) == Some(form))
         .collect()
@@ -714,11 +715,8 @@ pub(in crate::cdp) async fn click_default_action(
         Plan::Checkbox(i) => {
             write_doc(session, id, |doc| {
                 if let Some(e) = doc.elements.get_mut(i) {
-                    if e.attr("checked").is_some() {
-                        e.remove_attr("checked");
-                    } else {
-                        e.set_attr("checked", "");
-                    }
+                    let on = e.attr("checked").is_some();
+                    e.set_control_checked(!on);
                 }
             })
             .await?;
@@ -739,13 +737,13 @@ pub(in crate::cdp) async fn click_default_action(
                                 && owner_form(doc, r) == form
                             {
                                 if let Some(e) = doc.elements.get_mut(r) {
-                                    e.remove_attr("checked");
+                                    e.set_control_checked(false);
                                 }
                             }
                         }
                     }
                     if let Some(e) = doc.elements.get_mut(i) {
-                        e.set_attr("checked", "");
+                        e.set_control_checked(true);
                     }
                 })
                 .await?;
@@ -809,13 +807,10 @@ pub(in crate::cdp) async fn select_option(
         for &o in &opts {
             if let Some(e) = doc.elements.get_mut(o) {
                 if o == option {
-                    if multiple && e.attr("selected").is_some() {
-                        e.remove_attr("selected");
-                    } else {
-                        e.set_attr("selected", "");
-                    }
+                    let off = multiple && e.attr("selected").is_some();
+                    e.set_control_selected(!off);
                 } else if !multiple {
-                    e.remove_attr("selected");
+                    e.set_control_selected(false);
                 }
             }
         }

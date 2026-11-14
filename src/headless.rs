@@ -1521,9 +1521,15 @@ pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, b
                             attrs.to_ascii_lowercase().contains("application/ld+json")
                         });
                     if overflow_depth == 0 && !text.trim().is_empty() {
-                        if is_style || json_ld {
+                        if stack.len() >= MAX_DOM_DEPTH {
+                            depth_exceeded = true;
+                            overflow_depth = 1;
+                        } else if is_style || json_ld {
                             let el_idx =
                                 doc.create_element(if json_ld { "script" } else { "style" });
+                            if let Some(ns) = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region) {
+                                doc.elements[el_idx].namespace_uri = Some(ns.to_string());
+                            }
                             doc.elements[el_idx].node.space_before =
                                 std::mem::take(&mut pending_ws);
                             doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
@@ -1554,51 +1560,56 @@ pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, b
             }
 
             if close {
-                // Close tags for discarded over-depth elements unwind the counter before the
-                // retained DOM stack. No nodes are allocated for that hostile subtree.
-                if overflow_depth > 0 {
-                    overflow_depth -= 1;
-                } else if !stack.is_empty() {
+                // Once overflow is detected, the rest of the document is discarded; it can no longer
+                // materialize nodes or unwind into the retained tree.
+                if overflow_depth == 0 && !stack.is_empty() {
                     stack.pop();
                 }
-            } else if overflow_depth > 0 {
-                if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
-                    overflow_depth = overflow_depth.saturating_add(1);
-                }
-            } else if !self_close
-                && !crate::dom::is_void_tag(tag_lower.as_bytes())
-                && stack.len() >= MAX_DOM_DEPTH
-            {
-                depth_exceeded = true;
-                overflow_depth = 1;
-            } else {
-                // Open tag — create only while the retained DOM remains within its depth bound.
-                let el_idx = doc.create_element(&tag_lower);
-                doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
-                doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
-
-                // Parse attributes into B Map
-                parse_attributes(&mut doc, el_idx, attr_region);
-
-                // Wire parent-child adjacency (4th Graph face)
-                if let Some(&parent_idx) = stack.last() {
-                    doc.append_child(parent_idx, el_idx);
-                } else if tag_lower != "template" && tag_lower != "script" {
-                    // Root element — skip template/script as root
-                    doc.document_element = Some(el_idx);
-                }
-
-                if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
-                    stack.push(el_idx);
-                }
-                // A newline right after the start tag of `pre`, `textarea` or `listing` is not
-                // content (HTML tree construction, "in body" and "in textarea" insertion modes).
-                if !self_close && matches!(tag_lower.as_str(), "pre" | "textarea" | "listing") {
-                    if b.get(i) == Some(&b'\r') {
-                        i += 1;
+            } else if overflow_depth == 0 {
+                // Foreign-content processing may pop out of SVG/MathML before deciding the child namespace.
+                let foreign = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region);
+                let should_push = !self_close
+                    && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes()));
+                if should_push && stack.len() >= MAX_DOM_DEPTH {
+                    depth_exceeded = true;
+                    overflow_depth = 1;
+                } else {
+                    let name = match foreign {
+                        Some(crate::dom::SVG_NS) => {
+                            crate::dom::svg_tag_adjust(&tag_lower).to_string()
+                        }
+                        _ => tag_lower.clone(),
+                    };
+                    let el_idx = doc.create_element(&name);
+                    if let Some(ns) = foreign {
+                        doc.elements[el_idx].namespace_uri = Some(ns.to_string());
                     }
-                    if b.get(i) == Some(&b'\n') {
-                        i += 1;
+                    doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
+                    doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
+
+                    // Parse attributes into B Map
+                    parse_attributes(&mut doc, el_idx, attr_region);
+
+                    // Wire parent-child adjacency (4th Graph face)
+                    if let Some(&parent_idx) = stack.last() {
+                        doc.append_child(parent_idx, el_idx);
+                    } else if tag_lower != "template" && tag_lower != "script" {
+                        // Root element — skip template/script as root
+                        doc.document_element = Some(el_idx);
+                    }
+
+                    if should_push {
+                        stack.push(el_idx);
+                    }
+                    // A newline right after the start tag of `pre`, `textarea` or `listing` is not
+                    // content (HTML tree construction, "in body" and "in textarea" insertion modes).
+                    if !self_close && matches!(tag_lower.as_str(), "pre" | "textarea" | "listing") {
+                        if b.get(i) == Some(&b'\r') {
+                            i += 1;
+                        }
+                        if b.get(i) == Some(&b'\n') {
+                            i += 1;
+                        }
                     }
                 }
             }
@@ -1645,6 +1656,48 @@ pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, b
     }
 
     (doc, depth_exceeded)
+}
+
+/// The namespace the start tag `tag` (lowercased, with its raw attributes) is created in: `None` for HTML. The tree
+/// builder's "foreign content" rules: `<svg>`/`<math>` start a foreign subtree whose elements take their parent's
+/// namespace; an HTML integration point (SVG `foreignObject`/`desc`/`title`, MathML text and `annotation-xml`) hands its
+/// children back to HTML, and an HTML-only start tag (`div`, `p`, ...) pops the foreign elements first.
+fn foreign_namespace(doc: &Document, stack: &mut Vec<usize>, tag: &str, attrs: &[u8]) -> Option<&'static str> {
+    let own = |t: &str| match t {
+        "svg" => Some(crate::dom::SVG_NS),
+        "math" => Some(crate::dom::MATHML_NS),
+        _ => None,
+    };
+    loop {
+        let Some(&top) = stack.last() else { return own(tag) };
+        let Some(p) = doc.elements.get(top) else { return own(tag) };
+        if p.is_html() {
+            return own(tag);
+        }
+        let in_text_ip = p.is_mathml_text_integration_point() && !matches!(tag, "mglyph" | "malignmark");
+        if in_text_ip || p.is_html_integration_point() {
+            return own(tag);
+        }
+        if p.tag_name == "annotation-xml" && tag == "svg" {
+            return Some(crate::dom::SVG_NS);
+        }
+        let font_attrs = tag == "font" && {
+            let a = String::from_utf8_lossy(attrs).to_ascii_lowercase();
+            a.contains("color") || a.contains("face") || a.contains("size")
+        };
+        if !crate::dom::breaks_out_of_foreign(tag, font_attrs) {
+            return match p.namespace_uri.as_deref() {
+                Some(crate::dom::SVG_NS) => Some(crate::dom::SVG_NS),
+                _ => Some(crate::dom::MATHML_NS),
+            };
+        }
+        // leave foreign content: pop until an HTML element or an integration point is current (the root of a fragment
+        // parse stands for its context element and stays)
+        if p.attr("id") == Some("__wf_frag") {
+            return own(tag);
+        }
+        stack.pop();
+    }
 }
 
 /// Parse raw attribute bytes into B Map (replace merge). Collapses the ×21
@@ -1720,7 +1773,12 @@ fn parse_attributes(doc: &mut Document, el_idx: usize, attrs: &[u8]) {
         };
 
         if let Some(el) = doc.elements.get_mut(el_idx) {
-            el.set_attr(&key, &crate::dom::decode_html_entities(&val));
+            // an SVG or MathML element's attribute names get the spec's camel case back (`viewbox` -> `viewBox`)
+            let name = match el.namespace_uri.as_deref() {
+                Some(ns @ (crate::dom::SVG_NS | crate::dom::MATHML_NS)) => crate::dom::foreign_attr_adjust(ns, &key).to_string(),
+                _ => key.clone(),
+            };
+            el.set_attr(&name, &crate::dom::decode_html_entities(&val));
         }
     }
 
@@ -1991,6 +2049,34 @@ mod tests {
             assert_eq!(elem.tag_name, "div");
             assert!(elem.has_class("content"));
         }
+    }
+
+    #[test]
+    fn foreign_namespace_stack_is_preserved_on_shallow_tree() {
+        let html = "<html><body><svg id=svg><foreignObject id=fo><div id=html>text</div></foreignObject><path id=path /></svg></body></html>";
+        let doc = build_dom_tree(html, "https://test/");
+        let svg = doc.get_element_by_id("svg").expect("svg root");
+        let fo = doc.get_element_by_id("fo").expect("SVG integration point");
+        let html_child = doc.get_element_by_id("html").expect("HTML integration child");
+        let path = doc.get_element_by_id("path").expect("SVG sibling");
+
+        assert_eq!(
+            doc.elements[svg].namespace_uri.as_deref(),
+            Some(crate::dom::SVG_NS)
+        );
+        assert_eq!(doc.elements[fo].tag_name, "foreignObject");
+        assert_eq!(
+            doc.elements[fo].namespace_uri.as_deref(),
+            Some(crate::dom::SVG_NS)
+        );
+        assert_eq!(
+            doc.elements[html_child].namespace_uri.as_deref(),
+            Some(crate::dom::HTML_NS)
+        );
+        assert_eq!(
+            doc.elements[path].namespace_uri.as_deref(),
+            Some(crate::dom::SVG_NS)
+        );
     }
 
     #[test]

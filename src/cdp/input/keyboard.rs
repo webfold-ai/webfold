@@ -97,7 +97,7 @@ pub(in crate::cdp) fn set_control_value(doc: &mut Document, idx: usize, value: &
     if is_ce {
         doc.set_text_content(idx, value);
     } else if let Some(e) = doc.elements.get_mut(idx) {
-        e.set_attr("value", value);
+        e.set_control_value(value);
     }
 }
 
