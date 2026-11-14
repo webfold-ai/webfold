@@ -2,7 +2,6 @@
 //!
 //! The interpreter's state (`Interp`, `Scope`, `Env`, `Ctl`) is in `interp.rs`; it is re-exported from here.
 
-use super::objects::Found;
 pub(super) use super::astutil::{bare, describe_expr};
 use super::astutil::{block_declares, collect_vars};
 use super::value::*;
