@@ -60,7 +60,12 @@ fn csv_keeps_quoted_newlines_pipes_and_ampersands() {
 #[test]
 fn docx_and_pptx_use_the_structure_readers() {
     let docx = convert("basic.docx");
-    assert!(docx.starts_with("# Quarterly Report"), "{docx}");
+    // superdocuments now writes DOCX in the Pandoc layout: the title is a YAML metadata block, not a level-1
+    // heading (its CHANGELOG, `convert_bytes`). The document is still the same content in the same order.
+    assert!(
+        docx.starts_with("---\ntitle: \"Quarterly Report\"\n---\n\n# Overview"),
+        "{docx}"
+    );
     assert!(
         docx.contains("- First bullet") && docx.contains("1. Step one"),
         "{docx}"
