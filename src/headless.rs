@@ -1330,10 +1330,19 @@ pub(crate) fn document_encoding(headers: &[(String, String)], body: &[u8]) -> &'
     header.or_else(meta).unwrap_or(encoding_rs::UTF_8)
 }
 
-/// The document `body` as text, decoded in the encoding `document_encoding` determines, and that encoding.
+/// The document `body` as text, decoded the way the retrieval paths decode it (`charset::decode`: the declaration first,
+/// then the repair of a mislabelled, mixed or double-encoded document), and the encoding the text was read in.
+///
+/// The engine navigates what the `fetch`/`chunk`/`scrape` paths fetch, so it decodes them the same way: a page served as
+/// windows-1252 under a UTF-8 label reads as windows-1252 here too, instead of arriving as U+FFFD.
 pub(crate) fn decode_document(headers: &[(String, String)], body: &[u8]) -> (String, &'static encoding_rs::Encoding) {
-    let (text, used, _) = document_encoding(headers, body).decode(body);
-    (text.into_owned(), used)
+    let content_type = headers
+        .iter()
+        .rfind(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .map(|(_, v)| v.as_str());
+    let decoded = crate::charset::decode(content_type, body);
+    let encoding = encoding_rs::Encoding::for_label(decoded.encoding.as_bytes()).unwrap_or(encoding_rs::UTF_8);
+    (decoded.text, encoding)
 }
 
 /// The label of a `charset=` parameter in a Content-Type value or a `<meta>` content attribute.
@@ -2760,6 +2769,27 @@ mod document_encoding_tests {
         let (text, enc) = decode_document(&header("text/html; charset=windows-1252"), b"<title>a \x96 b</title>");
         assert_eq!(enc.name(), "windows-1252");
         assert_eq!(text, "<title>a \u{2013} b</title>");
+    }
+
+    #[test]
+    fn the_engine_path_decodes_a_mislabelled_document_the_way_the_fetch_path_does() {
+        // windows-1250 bytes served under a UTF-8 label: the declaration is wrong, the bytes are not UTF-8.
+        let mut body = b"<html><body><p>".to_vec();
+        body.extend(encoding_rs::WINDOWS_1250.encode("Łukasz Żółkiewski a Šimek").0.into_owned());
+        body.extend_from_slice(b"</p></body></html>");
+        let (text, _enc) = decode_document(&header("text/html; charset=utf-8"), &body);
+        assert!(text.contains("Łukasz Żółkiewski a Šimek"), "text: {text}");
+        assert!(!text.contains('\u{fffd}'), "no replacement character: {text}");
+
+        // The same bytes under no label at all are read as the legacy encoding the bytes point to.
+        let (text, _enc) = decode_document(&header("text/html"), &body);
+        assert!(text.contains("Łukasz Żółkiewski a Šimek"), "text: {text}");
+
+        // A UTF-8 document double-encoded (read as windows-1252 and served again) is repaired.
+        let once = "Séan Ó Súilleabháin".as_bytes().to_vec();
+        let twice: Vec<u8> = encoding_rs::WINDOWS_1252.encode(&String::from_utf8_lossy(&once)).0.into_owned();
+        let (text, _enc) = decode_document(&header("text/html; charset=utf-8"), &twice);
+        assert!(text.contains("Séan Ó Súilleabháin"), "text: {text}");
     }
 
     #[test]

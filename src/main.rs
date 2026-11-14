@@ -91,7 +91,7 @@ Notes & sinks:
 
 Jobs & workflows:
   job run|watch <url> [--checks seo,tells,pii,brand] [--interval secs]
-  workflow <workflow.json>
+  workflow <workflow.json> [--timeout N] [--resume]
 
 Browser & network:
   headless|browser run <url> [--stealth] [--proxy host:port]
@@ -968,6 +968,25 @@ fn main() {
                 eprintln!("workflow JSON error: {e}");
                 std::process::exit(1)
             });
+            // `--timeout N` (seconds) bounds every navigation of the run; the spec's `timeout_ms` is the default.
+            // `--resume` continues from the spec's checkpoint instead of starting over.
+            let spec = match (arg_usize(&args, "--timeout"), arg_present(&args, "--resume")) {
+                (timeout, resume) => {
+                    let mut spec = spec;
+                    if let Some(object) = spec.as_object_mut() {
+                        if let Some(secs) = timeout {
+                            object.insert(
+                                "timeout_ms".to_string(),
+                                serde_json::json!(secs.saturating_mul(1000)),
+                            );
+                        }
+                        if resume {
+                            object.insert("resume".to_string(), serde_json::json!(true));
+                        }
+                    }
+                    spec
+                }
+            };
             let out = webfold::workflow::run(&spec).unwrap_or_else(|e| {
                 eprintln!("workflow error: {e}");
                 std::process::exit(1)

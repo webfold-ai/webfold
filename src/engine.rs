@@ -83,10 +83,34 @@ pub struct Engine {
     idb: crate::cdp::IdbData,
     /// The wall-clock budget of one entry into page script, in milliseconds (`0`: none). See `cdp/pw/budget.rs`.
     js_budget_ms: u64,
+    /// The wall-clock budget of one navigation (response and body). `Duration::ZERO` means no limit.
+    navigation_timeout: std::time::Duration,
 }
 
 /// `localStorage` of every origin: origin → key → value.
 pub type LocalStorageSnapshot = std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>;
+
+/// Wait for a navigation's response, bounded by `timeout`. A server that sends headers and then trickles the body
+/// forever is refused by name instead of hanging the caller. `Duration::ZERO` means no limit.
+async fn navigation_deadline<F, T>(
+    timeout: std::time::Duration,
+    future: F,
+    url: &str,
+) -> Result<Result<T, String>, String>
+where
+    F: std::future::Future<Output = Result<T, String>>,
+{
+    if timeout.is_zero() {
+        return Ok(future.await);
+    }
+    match tokio::time::timeout(timeout, future).await {
+        Ok(result) => Ok(result),
+        Err(_) => Err(format!(
+            "navigation timeout after {:.3}s: {url}",
+            timeout.as_secs_f64()
+        )),
+    }
+}
 
 impl Engine {
     pub fn new() -> Self {
@@ -111,7 +135,20 @@ impl Engine {
             inbox: Vec::new(),
             idb: Default::default(),
             js_budget_ms: crate::cdp::js_budget::initial_budget_ms(),
+            navigation_timeout: std::time::Duration::from_secs(60),
         }
+    }
+
+    /// The wall-clock budget of one navigation (the fetch of the response AND its body). A server that sends headers
+    /// and then trickles the body forever is refused with "navigation timeout after Ns" instead of hanging the caller.
+    /// Starts at 60 s; `0` means no limit.
+    pub fn navigation_timeout(&self) -> std::time::Duration {
+        self.navigation_timeout
+    }
+
+    /// Set the navigation budget (see [`Engine::navigation_timeout`]). `0` means no limit.
+    pub fn set_navigation_timeout(&mut self, timeout: std::time::Duration) {
+        self.navigation_timeout = timeout;
     }
 
     /// The wall-clock budget of one entry into page script (an evaluation, a script, a timer or event callback, a
@@ -365,11 +402,14 @@ impl Engine {
                 cache_disabled,
                 ..Default::default()
             };
-            let response = backend.fetch(url, &options).await?;
+            let response = match navigation_deadline(self.navigation_timeout, backend.fetch(url, &options), url).await {
+                Ok(result) => result?,
+                Err(e) => return Err(e),
+            };
             final_url = landed.lock().ok().and_then(|mut s| s.take());
             (response.body, response.status, response.headers)
         } else {
-            let (body, status, headers, landed) = crate::headless::fetch_bytes_traced(
+            let fetched = crate::headless::fetch_bytes_traced(
                 url,
                 &ua,
                 None,
@@ -378,8 +418,11 @@ impl Engine {
                 cookie.as_deref(),
                 post_body,
                 &extra,
-            )
-            .await?;
+            );
+            let (body, status, headers, landed) = match navigation_deadline(self.navigation_timeout, fetched, url).await {
+                Ok(result) => result?,
+                Err(e) => return Err(e),
+            };
             final_url = landed;
             (body, status, headers)
         };
@@ -1388,6 +1431,12 @@ impl Engine {
     /// Access a page's DOM Document (for CDP DOM domain).
     pub fn page_document(&self, page_id: u64) -> Option<&Document> {
         self.pages.get(&page_id)?.document.as_ref()
+    }
+
+    /// Mutate a page's DOM Document: what a workflow's form-value action does (setting the value a form
+    /// submission carries).
+    pub fn page_document_mut(&mut self, page_id: u64) -> Option<&mut Document> {
+        self.pages.get_mut(&page_id)?.document.as_mut()
     }
 
     /// Snapshot the page's same-tab navigation stack: `(entries, current_index)`.
