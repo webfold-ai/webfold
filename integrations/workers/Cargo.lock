@@ -1247,8 +1247,10 @@ name = "webfold-worker"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "serde",
  "serde_json",
  "subtle",
+ "uuid",
  "webfold",
  "worker",
 ]

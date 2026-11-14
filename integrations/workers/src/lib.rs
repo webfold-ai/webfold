@@ -1,6 +1,8 @@
 //! Workers host adapter. Native browser/AT-SPI operations retain their host-side gates.
 mod fetch;
 mod page;
+mod session;
+mod session_transport;
 
 use futures_util::StreamExt;
 use serde_json::json;
@@ -57,10 +59,23 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         return Response::error("unauthorized", 401);
     }
     let path = req.path();
+    if req.method() == Method::Get && path == "/session" {
+        if !req
+            .headers()
+            .get("upgrade")?
+            .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
+        {
+            return Response::error("WebSocket upgrade required", 426);
+        }
+        return session_transport::upgrade();
+    }
     if req.method() == Method::Get && path == "/health" {
         return Response::from_json(&json!({
             "runtime": "workers-rs", "local": ["html_conversion", "lifted_expression", "dom", "css_screenshots"],
-            "host_binding_required": ["cdp", "dom_recording", "atspi2"],
+            "host_binding_required": ["cdp", "atspi2"],
+            "session_protocol": "webfold.session.v1",
+            "session_effects": ["load", "set_text", "schedule_set_text", "cancel", "record_snapshots"],
+            "arbitrary_page_javascript": false,
             "full_browser_inside_worker": false
         }));
     }
