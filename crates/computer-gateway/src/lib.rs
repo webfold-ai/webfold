@@ -17,6 +17,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+#[cfg(feature = "a11y")]
+pub mod a11y;
 pub mod app;
 pub mod audit;
 pub mod backends;

@@ -99,6 +99,37 @@ impl Server {
         Ok(())
     }
 
+    /// Dispatch one transport-framed JSON-RPC message using the same tools as stdio.
+    /// Notifications produce no response; transport owners enforce message size and authority.
+    pub async fn handle_json(&mut self, message: Value) -> Result<Option<Value>> {
+        let req: Request = serde_json::from_value(message)?;
+        if req.jsonrpc != "2.0" {
+            anyhow::bail!("jsonrpc must be 2.0");
+        }
+        let Some(id) = req.id.clone() else {
+            // Initialized notifications do not invoke tools or create side effects.
+            return Ok(None);
+        };
+        let payload = match self.dispatch(req).await {
+            Ok(result) => Response {
+                jsonrpc: "2.0",
+                id,
+                result: Some(result),
+                error: None,
+            },
+            Err(e) => Response {
+                jsonrpc: "2.0",
+                id,
+                result: None,
+                error: Some(RpcError {
+                    code: -32000,
+                    message: e.to_string(),
+                }),
+            },
+        };
+        Ok(Some(serde_json::to_value(payload)?))
+    }
+
     async fn dispatch(&mut self, req: Request) -> Result<Value> {
         match req.method.as_str() {
             "initialize" => Ok(json!({

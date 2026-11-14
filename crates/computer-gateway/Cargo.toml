@@ -8,7 +8,11 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+a11y = ["computer-session/a11y", "dep:mcp-server"]
+
 [dependencies]
+mcp-server = { path = "../mcp-server", optional = true }
 computer-takeover = { path = "../computer-takeover" }
 computer-audit = { path = "../computer-audit" }
 computer-display = { path = "../computer-display" }
