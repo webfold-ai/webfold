@@ -88,7 +88,7 @@ impl AppState {
 
 /// Builds the router.
 pub fn router(state: Arc<AppState>) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/healthz", get(healthz))
         .route("/metrics", get(metrics))
         .route("/v1/computers", post(create).get(list_computers))
@@ -126,7 +126,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/v1/exec", post(crate::exec::submit))
         .route("/v1/exec/{id}/events", get(crate::exec::events))
         .route("/v1/exec/{id}/cancel", post(crate::exec::cancel))
-        .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") })
+        .fallback(|| async { err(StatusCode::NOT_FOUND, "not_found") });
+    #[cfg(feature = "a11y")]
+    let router = router.route("/v1/computers/{id}/a11y", get(crate::a11y::handler));
+    router
         .layer(axum::middleware::map_response(harden_headers))
         .with_state(state)
 }
@@ -434,6 +437,8 @@ async fn metrics(
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
 struct CreateBody {
+    /// Opt in to the existing private per-Computer accessibility bus.
+    a11y: bool,
     width: Option<u16>,
     height: Option<u16>,
     workload: Option<String>,
@@ -502,6 +507,14 @@ async fn create(
         Ok(()) => {}
         Err(code) => return err(StatusCode::BAD_REQUEST, code),
     }
+    if body.a11y
+        && (!cfg!(feature = "a11y")
+            || state.cfg.backend != crate::backends::BackendKind::Process
+            || spec.kind.is_mobile())
+    {
+        return err(StatusCode::SERVICE_UNAVAILABLE, "a11y_backend_unavailable");
+    }
+    spec.a11y = body.a11y;
     match crate::settings::spec_settings(&state.cfg, body.settings.as_ref()) {
         Ok(p) => spec.settings = p,
         Err(e) => return crate::settings::settings_error(&e),

@@ -377,6 +377,18 @@ pub fn build_with_probe(
             if reaped > 0 {
                 tracing::warn!(reaped, "removed sessions left by a previous gateway");
             }
+            #[cfg(feature = "a11y")]
+            let b = {
+                let backend = computer_session::a11y::A11yBackend::new(b, cfg.session_dir.clone());
+                let reaped = backend.reap_stale();
+                if reaped > 0 {
+                    tracing::warn!(
+                        reaped,
+                        "removed accessibility buses left by a previous gateway"
+                    );
+                }
+                backend
+            };
             Ok(Arc::new(b))
         }
         BackendKind::Container => {
