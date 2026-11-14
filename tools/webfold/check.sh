@@ -30,6 +30,8 @@ echo "PASS: Zero clippy warnings across workspace, all features compiled."
 
 echo "=== [3/5] Test Suite Gate (cargo test) ==="
 cargo test --workspace --locked
+cargo test --manifest-path integrations/workers/Cargo.toml --lib --locked
+cargo check --manifest-path integrations/workers/Cargo.toml --target wasm32-unknown-unknown --locked
 cargo test --manifest-path tools/corpus_review/Cargo.toml --locked --offline
 cargo check --locked --no-default-features
 cargo test --locked --no-default-features --lib
@@ -40,6 +42,7 @@ echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="
 timeout 240 ./proof/regen.sh --check
 timeout 180 ./proof/regen_acquisition.sh --check
 timeout 180 python3 proof/audit.py
+timeout 180 python3 proof/workers/check.py --check
 timeout 240 bash -c 'cd proof && lake build ScannerProofs'
 # PR-45: compile the standalone webfold-dag proof package too. Its current
 # proof file is an explicit status stub, not a verified engine refinement.
