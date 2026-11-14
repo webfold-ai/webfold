@@ -23,6 +23,9 @@
 //!   Append-only accumulator / Log = children insertion, inner_text concatenation
 //!   Tree adjacency (Graph)        = parent / child / sibling links
 
+/// Shared parser used by native acquisition and Workers rendering.
+pub mod parser;
+
 use std::collections::HashSet; // LOOP-EXEMPT: class_list needs .clear()/.remove()
 
 // ─────────────────────────────────────────────────────────────────────────────
