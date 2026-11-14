@@ -1,0 +1,39 @@
+{
+  "task": "webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4",
+  "status": "partial, not production-ready",
+  "baseline": {
+    "webfold_revision": "26dcdf6d5d87ebf5fae1d7a5faaeb5c1e81fcdd8",
+    "wasm_build": "failed: Apeiron MAX_K shifts usize by 55",
+    "worker_adapter_tests": 0,
+    "worker_adapter_existed": false,
+    "baseline_worker_clippy": "not applicable: no prior adapter"
+  },
+  "after": {
+    "worker_adapter_tests_passed": 4,
+    "apeiron_key_tests_passed": 2,
+    "local_workerd_http_probes_passed": 8,
+    "adapter_clippy_warnings": 0,
+    "webfold_dependency_wasm_warnings": 43,
+    "apeiron_dependency_wasm_warnings": 42,
+    "release_wasm_build": "passed",
+    "wrangler_deployment_dry_run": "passed",
+    "upload_kib": 782.50,
+    "upload_gzip_kib": 269.92
+  },
+  "negative_control": {
+    "mutation": "replace secret comparison with self-comparison",
+    "test": "secret_is_required_and_wrong_keys_fail",
+    "mutant_test_exit": 101,
+    "clean_after_restore_tests_passed": 4
+  },
+  "deployment": "local only; no cloud upload; validation listener stopped",
+  "unverified": [
+    "full browser DOM execution in Worker",
+    "browser session and timer lifecycle in Worker",
+    "CDP/screenshot/recording live host binding",
+    "AT-SPI2 round-trip through Worker to existing private Computer bus",
+    "native full-workspace regression gates"
+  ],
+  "operately_comment": "attempted; server returned Invalid params",
+  "dependency_note": "Apeiron submodule commit 595d783 is local/unpushed; publish dependency fix before sharing a clean clone of the parent branch"
+}
