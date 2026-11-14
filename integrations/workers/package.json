@@ -1,0 +1,6 @@
+{
+  "name": "webfold-worker-host",
+  "private": true,
+  "scripts": {"dev": "wrangler dev --local", "check:deploy": "wrangler deploy --dry-run"},
+  "devDependencies": {"wrangler": "4.162.0"}
+}
