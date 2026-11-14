@@ -220,11 +220,16 @@ enum Action {
         name: String,
         fields: JsonValue,
         into: Option<String>,
+        /// A pattern the extracted text is matched against; its groups become variables.
+        regex: Option<String>,
+        groups: Option<std::collections::BTreeMap<String, usize>>,
     },
     /// Capture the page as Markdown (`format: "text"` captures its raw text).
     Content { text_format: bool },
     /// Set a workflow variable.
     Set { name: String, value: JsonValue },
+    /// Add a number to a variable (`by` may be a template).
+    Inc { name: String, by: JsonValue },
     /// Set the value of a form control (an input, a textarea or a `<select>`): the value the next
     /// submission of that form carries.
     SetValue {
@@ -271,8 +276,14 @@ enum Cond {
 }
 
 /// Where a run is in its program: one entry per nesting level (`step`, `action`, and the loop iteration in progress).
+/// The `parent` fields say which action opened the program at this level, so another program at the same depth
+/// (the other branch of an `if`, another loop body) starts afresh instead of inheriting its position.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Level {
+    #[serde(default)]
+    parent_step: usize,
+    #[serde(default)]
+    parent_action: usize,
     #[serde(default)]
     step: usize,
     #[serde(default)]
@@ -367,7 +378,28 @@ fn parse_action(value: &JsonValue) -> Result<Action, String> {
                 .get("into")
                 .and_then(JsonValue::as_str)
                 .map(str::to_string);
-            Ok(Action::Extract { name, fields, into })
+            let regex = value
+                .get("regex")
+                .and_then(JsonValue::as_str)
+                .map(str::to_string);
+            let groups = match value.get("groups").and_then(JsonValue::as_object) {
+                Some(groups) => {
+                    let mut out = std::collections::BTreeMap::new();
+                    for (name, index) in groups {
+                        let index = index.as_u64().unwrap_or(0) as usize;
+                        out.insert(name.clone(), index);
+                    }
+                    Some(out)
+                }
+                None => None,
+            };
+            Ok(Action::Extract {
+                name,
+                fields,
+                into,
+                regex,
+                groups,
+            })
         }
         "content" | "markdown" => Ok(Action::Content {
             text_format: value.get("format").and_then(JsonValue::as_str) == Some("text"),
@@ -383,6 +415,15 @@ fn parse_action(value: &JsonValue) -> Result<Action, String> {
                 .cloned()
                 .ok_or("set action requires value")?;
             Ok(Action::Set { name, value })
+        }
+        "inc" | "increment" => {
+            let name = value
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .ok_or("inc action requires name")?
+                .to_string();
+            let by = value.get("by").cloned().unwrap_or_else(|| json!(1));
+            Ok(Action::Inc { name, by })
         }
         "set_value" | "fill" => {
             let selector = value
@@ -553,12 +594,28 @@ fn substitute(value: &JsonValue, vars: &Map<String, JsonValue>) -> JsonValue {
     }
 }
 
-/// The text of a value: a string as it is, anything else as its JSON text.
+/// The text of a value: a string as it is, anything else as its JSON text. A whole number reads as an integer
+/// ("2", not "2.0"), so a page number in a postback argument is the number the server rendered.
 fn as_text(value: &JsonValue) -> String {
     match value {
         JsonValue::String(text) => text.clone(),
         JsonValue::Null => String::new(),
+        JsonValue::Number(number) => match number.as_f64() {
+            Some(value) if value.fract() == 0.0 && value.abs() < 9.0e15 => {
+                format!("{}", value as i64)
+            }
+            _ => number.to_string(),
+        },
         other => other.to_string(),
+    }
+}
+
+/// A number as JSON: an integer when it is whole, so a counter reads "2" and not "2.0".
+fn number(value: f64) -> JsonValue {
+    if value.fract() == 0.0 && value.abs() < 9.0e15 {
+        json!(value as i64)
+    } else {
+        json!(value)
     }
 }
 
@@ -652,10 +709,13 @@ impl Runner {
         entry.iteration = iteration;
     }
 
-    /// Forget the cursor of a nesting level (a loop body starts afresh in its next iteration).
+    /// Start a nesting level afresh (a loop body begins again in its next iteration).
     fn reset_level(&mut self, level: usize) {
         if level < self.cursor.levels.len() {
-            self.cursor.levels.truncate(level);
+            let entry = &mut self.cursor.levels[level];
+            entry.step = 0;
+            entry.action = 0;
+            entry.iteration = 0;
         }
     }
 
@@ -705,6 +765,33 @@ impl Runner {
     /// The value of a variable, as text.
     fn var_text(&self, name: &str) -> Option<String> {
         self.vars.get(name).map(as_text)
+    }
+
+    /// The value an action assigns: the written value with its templates resolved, and its arithmetic
+    /// (`{"$add": [a, b]}`, `{"$sub": [a, b]}`) evaluated.
+    fn resolve_value(&self, value: &JsonValue) -> JsonValue {
+        let value = substitute(value, &self.vars);
+        if let Some(object) = value.as_object() {
+            if let Some(operands) = object.get("$add").and_then(JsonValue::as_array) {
+                let total: f64 = operands
+                    .iter()
+                    .map(|operand| operand.as_f64().unwrap_or(0.0))
+                    .sum();
+                return number(total);
+            }
+            if let Some(operands) = object.get("$sub").and_then(JsonValue::as_array) {
+                let first = operands
+                    .first()
+                    .and_then(JsonValue::as_f64)
+                    .unwrap_or(0.0);
+                let second = operands
+                    .get(1)
+                    .and_then(JsonValue::as_f64)
+                    .unwrap_or(0.0);
+                return number(first - second);
+            }
+        }
+        value
     }
 
     /// Does a condition hold?
@@ -775,7 +862,27 @@ impl Runner {
     }
 
     /// Run a program (the steps of the run, or of a loop body or a branch).
-    fn run_program(&mut self, steps: &[Step], level: usize) -> Result<(), String> {
+    fn run_program(
+        &mut self,
+        steps: &[Step],
+        level: usize,
+        parent: (usize, usize),
+    ) -> Result<(), String> {
+        // The cursor of this level belongs to the program that runs here: another program at the same depth (the
+        // other branch of an `if`, another loop body) starts afresh.
+        while self.cursor.levels.len() <= level {
+            self.cursor.levels.push(Level::default());
+        }
+        {
+            let entry = &mut self.cursor.levels[level];
+            if entry.parent_step != parent.0 || entry.parent_action != parent.1 {
+                *entry = Level {
+                    parent_step: parent.0,
+                    parent_action: parent.1,
+                    ..Level::default()
+                };
+            }
+        }
         let mut step_index = self.level_cursor(level).step;
         let mut action_index = self.level_cursor(level).action;
         while step_index < steps.len() {
@@ -899,9 +1006,36 @@ impl Runner {
                 }
                 Ok(())
             }
-            Action::Extract { name, fields, into } => {
+            Action::Extract { name, fields, into, regex, groups } => {
                 let fields = substitute(fields, &self.vars);
                 let result = extract_schema(&mut self.engine, self.page_id, &fields)?;
+                // A pattern over the extracted text: its groups become variables (the page number and the
+                // page count of a pager, for instance).
+                if let Some(pattern) = regex {
+                    let pattern = substitute(&JsonValue::String(pattern.clone()), &self.vars);
+                    let pattern = as_text(&pattern);
+                    let regex = Regex::new(&pattern)
+                        .map_err(|error| format!("invalid extract regex {pattern:?}: {error}"))?;
+                    let text = result
+                        .as_object()
+                        .map(|map| {
+                            map.values()
+                                .filter_map(|value| value.as_str())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .unwrap_or_default();
+                    if let Some(captures) = regex.captures(&text) {
+                        if let Some(groups) = groups {
+                            for (group, index) in groups {
+                                if let Some(matched) = captures.get(*index) {
+                                    self.vars
+                                        .insert(group.clone(), JsonValue::String(matched.as_str().to_string()));
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Some(into) = into {
                     if let Some(map) = result.as_object() {
                         for (key, value) in map {
@@ -931,8 +1065,16 @@ impl Runner {
                 Ok(())
             }
             Action::Set { name, value } => {
-                let value = substitute(value, &self.vars);
+                let value = self.resolve_value(value);
                 self.vars.insert(name.clone(), value);
+                Ok(())
+            }
+            Action::Inc { name, by } => {
+                let by = self.resolve_value(by);
+                let current = self.vars.get(name).cloned().unwrap_or(JsonValue::Null);
+                let current = current.as_f64().unwrap_or(0.0);
+                let step = by.as_f64().unwrap_or(1.0);
+                self.vars.insert(name.clone(), number(current + step));
                 Ok(())
             }
             Action::SetValue { selector, value } => {
@@ -965,7 +1107,7 @@ impl Runner {
                     self.vars
                         .insert("iteration".to_string(), json!(iteration + 1));
                     self.set_level_cursor(level, step_index, action_index, iteration);
-                    self.run_program(body, level + 1)?;
+                    self.run_program(body, level + 1, (step_index, action_index))?;
                     iteration += 1;
                     self.set_level_cursor(level, step_index, action_index, iteration);
                     self.reset_level(level + 1);
@@ -983,7 +1125,7 @@ impl Runner {
                 } else {
                     else_steps
                 };
-                self.run_program(branch, level + 1)
+                self.run_program(branch, level + 1, (step_index, action_index))
             }
         }
     }
@@ -1209,7 +1351,7 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
         runner.after_navigation()?;
     }
 
-    runner.run_program(&program, 0)?;
+    runner.run_program(&program, 0, (usize::MAX, usize::MAX))?;
 
     // `final` is the last explicitly requested capture. It never triggers an unrequested
     // post-action extraction, which would make a workflow appear to have scraped data it did
@@ -1219,6 +1361,7 @@ pub fn run(spec: &JsonValue) -> Result<JsonValue, String> {
         "url": runner.engine.page_url(page_id).unwrap_or(&initial),
         "captures": runner.captures,
         "final": final_result,
+        "vars": JsonValue::Object(runner.vars.clone()),
         "status": "ok"
     }))
 }
@@ -1944,6 +2087,48 @@ mod tests {
             "no capture is repeated: {pages:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_second_branch_at_the_same_depth_is_not_skipped_by_the_first() {
+        // Both branches run their own program: the second one does not inherit the first one's position.
+        let url = serve("<main><p id=present>ready</p></main>", 8);
+        let result = run(&json!({
+            "url": url,
+            "steps": [
+                {"action": "set", "name": "x", "value": 1},
+                {"action": "if", "when": {"var": "x", "op": "eq", "value": 1}, "then": [
+                    {"action": "content"}
+                ]},
+                {"action": "if", "when": {"var": "x", "op": "eq", "value": 1}, "then": [
+                    {"action": "content"}
+                ]}
+            ]
+        }))
+        .expect("two branches run");
+        assert_eq!(result["captures"].as_array().expect("captures").len(), 2);
+    }
+
+    #[test]
+    fn an_increment_and_a_pattern_put_numbers_into_variables() {
+        let url = serve(
+            "<main><p id=count>Results: 20 records (page 3 of 7)</p></main>",
+            8,
+        );
+        let result = run(&json!({
+            "url": url,
+            "steps": [
+                {"action": "set", "name": "page", "value": 3},
+                {"action": "inc", "name": "page", "by": 1},
+                {"action": "extract", "name": "count", "fields": {
+                    "label": {"selector": "#count", "attribute": "innerText"}
+                }, "regex": "page (\\d+) of (\\d+)", "groups": {"cur": 1, "total": 2}}
+            ]
+        }))
+        .expect("the workflow runs");
+        assert_eq!(result["vars"]["page"], json!(4));
+        assert_eq!(result["vars"]["cur"], json!("3"));
+        assert_eq!(result["vars"]["total"], json!("7"));
     }
 
     #[test]
