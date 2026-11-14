@@ -1,0 +1,18 @@
+name = "webfold-worker"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-11-14"
+workers_dev = false
+preview_urls = false
+
+[build]
+command = "worker-build --release"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+# Set WORKER_KEY using Wrangler secrets. No default public route or desktop binding.
+# Bind WEBFOLD_HOST to an authenticated service exposing the existing Webfold host
+# protocol; configure HOST_TENANT server-side. Never accept a caller-selected bus address.
