@@ -5,7 +5,6 @@ mod float;
 mod grid;
 mod rich_boxes;
 mod text_runs;
-use text_runs::x_of;
 use rich_boxes::{rich_box, rich_rects};
 
 fn ops_for(html: &str, w: i64) -> Vec<PaintOp> {

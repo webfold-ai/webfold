@@ -1,5 +1,3 @@
-use super::*;
-
 // §1. JS LEXER — zero-dependency tokenizer (same style as lib.rs HTML parser)
 
 #[derive(Debug, Clone, PartialEq)]

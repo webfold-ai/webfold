@@ -312,7 +312,7 @@ fn button_label_keeps_its_no_break_space() {
 }
 
 /// The left edge of the run whose text is `word` in rich mode, which must be drawn once.
-pub(super) fn x_of(runs: &[(i64, i64, i64, String)], word: &str) -> i64 {
+fn x_of(runs: &[(i64, i64, i64, String)], word: &str) -> i64 {
     let hits: Vec<i64> = runs.iter().filter(|r| r.3 == word).map(|r| r.0).collect();
     assert_eq!(
         hits.len(),
