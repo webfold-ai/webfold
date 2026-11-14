@@ -214,7 +214,7 @@ apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", re
 
 wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "98df8bfb8051fb24ca43ce3ddc446641684ef8f9", features = ["codec", "syntax"] }
 # kleis lives in the one sangdb repo now (auth/kleis); Ptyktos/kleis is archived.
-kleis = { version = "0.1.0", git = "https://github.com/Ptyktos/sangdb", rev = "21101bdc49bc1a0c30dfe65099397c55091960b9", package = "kleis", optional = true }
+kleis = { version = "0.1.0", git = "https://github.com/Ptyktos/sangdb", rev = "1d8f2a85ef20df77baf7cf40abaac3c4ea334862", package = "kleis", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
