@@ -454,6 +454,10 @@ impl Page {
         )
         .await
         .map_err(|e| format!("fetch {url}: {e}"))?;
+        let (document, depth_exceeded) = build_dom_tree_checked(&html, url);
+        if depth_exceeded {
+            return Err(format!("HTML exceeds the maximum DOM nesting depth of {MAX_DOM_DEPTH}"));
+        }
         self.url = url.to_string();
         self.raw_html = html.clone();
         self.status = status;
@@ -464,8 +468,8 @@ impl Page {
         let (md, _, _) = render(&self.blocks, None, 1);
         self.markdown = md;
 
-        // Pass 2: build DOM tree from the raw HTML (for query_selector etc.)
-        self.document = Some(build_dom_tree(&html, url));
+        // Pass 2: retain the bounded DOM tree for query_selector etc.
+        self.document = Some(document);
 
         Ok(self.markdown.as_str())
     }
@@ -1297,9 +1301,13 @@ pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
 
 /// [`build_dom_tree`] for a whole document: its implied `<html>`, `<head>` and `<body>` are created first.
 pub fn build_document(html: &str, base_uri: &str) -> Document {
-    let mut doc = build_dom_tree(&normalize_document(html), base_uri);
+    build_document_checked(html, base_uri).0
+}
+
+pub(crate) fn build_document_checked(html: &str, base_uri: &str) -> (Document, bool) {
+    let (mut doc, depth_exceeded) = build_dom_tree_checked(&normalize_document(html), base_uri);
     doc.has_doctype = html.trim_start().get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"));
-    doc
+    (doc, depth_exceeded)
 }
 
 /// The encoding of a document served with `headers` and `body` (WHATWG HTML "determine the encoding"): a byte order
@@ -1434,12 +1442,18 @@ pub const MAX_DOM_DEPTH: usize = 250;
 ///   B Map    = attributes, id→element
 ///   NB Set   = class list
 pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
+    build_dom_tree_checked(html, base_uri).0
+}
+
+pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, bool) {
     let mut doc = Document::new(base_uri);
     let b = html.as_bytes();
     let n = b.len();
     let mut i = 0;
     // Stack of element indices (the 4th Graph parent chain)
     let mut stack: Vec<usize> = Vec::new();
+    let mut overflow_depth = 0usize;
+    let mut depth_exceeded = false;
     // Document white space seen since the last node was created: it is the space before the next
     // node (see `Node::space_before`).
     let mut pending_ws = false;
@@ -1506,7 +1520,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                         && std::str::from_utf8(attr_region).is_ok_and(|attrs| {
                             attrs.to_ascii_lowercase().contains("application/ld+json")
                         });
-                    if !text.trim().is_empty() {
+                    if overflow_depth == 0 && !text.trim().is_empty() {
                         if is_style || json_ld {
                             let el_idx =
                                 doc.create_element(if json_ld { "script" } else { "style" });
@@ -1540,12 +1554,25 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             }
 
             if close {
-                // Close tag — pop parent stack (4th Graph: move up)
-                if !stack.is_empty() {
+                // Close tags for discarded over-depth elements unwind the counter before the
+                // retained DOM stack. No nodes are allocated for that hostile subtree.
+                if overflow_depth > 0 {
+                    overflow_depth -= 1;
+                } else if !stack.is_empty() {
                     stack.pop();
                 }
+            } else if overflow_depth > 0 {
+                if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
+                    overflow_depth = overflow_depth.saturating_add(1);
+                }
+            } else if !self_close
+                && !crate::dom::is_void_tag(tag_lower.as_bytes())
+                && stack.len() >= MAX_DOM_DEPTH
+            {
+                depth_exceeded = true;
+                overflow_depth = 1;
             } else {
-                // Open tag — create element
+                // Open tag — create only while the retained DOM remains within its depth bound.
                 let el_idx = doc.create_element(&tag_lower);
                 doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
                 doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
@@ -1562,15 +1589,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 }
 
                 if !self_close && !crate::dom::is_void_tag(tag_lower.as_bytes()) {
-                    // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): an element opened at the cap is a child of the
-                    // element at the cap, not of the one just opened, and its end tag still pops, so a hostile document of
-                    // 100,000 nested <div> or a million unclosed <b> cannot recurse the tree's consumers off the stack.
-                    if stack.len() >= MAX_DOM_DEPTH {
-                        let top = *stack.last().unwrap_or(&el_idx);
-                        stack.push(top);
-                    } else {
-                        stack.push(el_idx);
-                    }
+                    stack.push(el_idx);
                 }
                 // A newline right after the start tag of `pre`, `textarea` or `listing` is not
                 // content (HTML tree construction, "in body" and "in textarea" insertion modes).
@@ -1590,6 +1609,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 i += 1;
             }
             let text = &html[s..i];
+            if overflow_depth > 0 {
+                continue;
+            }
             // Document white space is the four CSS characters; a no-break space is content.
             let from_core = text.trim_start_matches(is_doc_ws);
             let core = from_core.trim_end_matches(is_doc_ws);
@@ -1622,7 +1644,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
         }
     }
 
-    doc
+    (doc, depth_exceeded)
 }
 
 /// Parse raw attribute bytes into B Map (replace merge). Collapses the ×21
@@ -1977,6 +1999,17 @@ mod tests {
         let doc = build_dom_tree(html, "https://test/");
         let ps = doc.get_elements_by_tag_name("p");
         assert_eq!(ps.len(), 2);
+    }
+
+    #[test]
+    fn dom_depth_overflow_is_reported_without_materializing_the_subtree() {
+        let opens = "<b>".repeat(1_000);
+        let closes = "</b>".repeat(1_000);
+        let html = format!("{opens}deep canary{closes}");
+        let (doc, exceeded) = build_dom_tree_checked(&html, "https://test/");
+
+        assert!(exceeded);
+        assert!(doc.elements.len() <= MAX_DOM_DEPTH);
     }
 
     /// Regression: void elements (`<img>`, `<hr>`, `<input>`, `<br>`, ...) written

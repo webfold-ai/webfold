@@ -542,6 +542,14 @@ impl Engine {
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
+        let (mut doc, depth_exceeded) = crate::headless::build_document_checked(&html, url);
+        if depth_exceeded {
+            return Err(format!(
+                "HTML exceeds the maximum DOM nesting depth of {}",
+                crate::headless::MAX_DOM_DEPTH
+            ));
+        }
+        doc.character_set = encoding.name().to_string();
         self.drop_frames(page_id);
         let (items, enforce) = {
             let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
@@ -579,9 +587,7 @@ impl Engine {
             page.held_scripts.clear();
             page.hooks.set_response_body(&html);
 
-            // Build DOM tree; `document.characterSet` is the encoding the bytes were decoded in.
-            let mut doc = crate::headless::build_document(&html, url);
-            doc.character_set = encoding.name().to_string();
+            // Install the bounded DOM tree; `document.characterSet` matches the decoded bytes.
             page.document = Some(doc);
 
             // `page`'s borrow ends here (NLL) — its last use is building the scripts list below,
