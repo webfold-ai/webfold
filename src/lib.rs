@@ -43,7 +43,9 @@ pub mod citation; // content-addressed Statement over the existing WARC/ArchiveR
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
 pub mod csp; // Content-Security-Policy: what a page's inline scripts are held to
 pub mod cookie_import; // Chrome/Firefox cookie-store import (SQLite copy read, AES-256-GCM for Chrome v10 with a supplied key)
+#[cfg(feature = "native")]
 pub mod corpus; // sources in, answers with citations out; a citation resolves to an archived snapshot
+#[cfg(feature = "native")]
 pub mod crawl_index;
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
@@ -68,7 +70,9 @@ pub mod fetch;
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod folder_cli; // the `webfold folder-search` command: one-shot, regex, semantic and `serve`
+#[cfg(feature = "native")]
 pub mod folder_ix; // the saved, memory-mapped, positional index behind folder search, and its `serve` loop
+#[cfg(feature = "native")]
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;
@@ -109,6 +113,7 @@ pub mod redoc;
 pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
 pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub mod render;
+#[cfg(feature = "native")]
 pub mod residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
@@ -177,6 +182,7 @@ pub mod streaming_crawl;
 pub mod dataset; // schema.org/Dataset harvesting, the harvested-record archive, dataset_search (docs/DATASETS.md)
 #[cfg(feature = "native")]
 pub mod au_l0; // AU-L0 open-data core connectors (CKAN/ABR/ASIC) — see au_l0/mod.rs
+#[cfg(feature = "native")]
 pub mod au_l2; // AU-L2 universities + research harvest (seed + OAI-PMH + rights) — see au_l2/mod.rs
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
 pub mod watch; // change/price watching over Record snapshots
