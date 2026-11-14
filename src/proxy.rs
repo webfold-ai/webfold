@@ -1448,8 +1448,10 @@ mod tests {
             Ok(Ok(_)) => "1.1.1.1:81 connected".to_string(),
             Err(_) => "connect still in flight".to_string(),
         };
+        // The guard's own refusals all begin "refused <host>:<port>"; an OS-level
+        // "Connection refused" from the dial is the network answering, not the guard.
         assert!(
-            !message.contains("refused"),
+            !message.starts_with("refused "),
             "a public destination was refused by the guard: {message}"
         );
         for public in ["1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"] {
