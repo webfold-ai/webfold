@@ -90,4 +90,4 @@ Remaining to satisfy the full six-step request:
 5. Run native regression gates and compare results against a named pre-change baseline before merge.
 
 No claim of Kitesurf parity, complete browser portability, deployment readiness or benchmark superiority.
-Operately comment attempts returned Invalid params; this record is not represented there as complete.
+Partial evidence was recorded on Operately using parent_type=project_task. The task remains incomplete.

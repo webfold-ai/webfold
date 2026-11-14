@@ -34,6 +34,6 @@
     "AT-SPI2 round-trip through Worker to existing private Computer bus",
     "native full-workspace regression gates"
   ],
-  "operately_comment": "attempted; server returned Invalid params",
+  "operately_comment": "partial evidence recorded using parent_type=project_task; task remains incomplete",
   "dependency_note": "Apeiron submodule commit 595d783 is local/unpushed; publish dependency fix before sharing a clean clone of the parent branch"
 }
