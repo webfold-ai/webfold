@@ -1,5 +1,6 @@
 //! Workers host adapter. Native browser/AT-SPI operations retain their host-side gates.
 mod fetch;
+mod page;
 
 use futures_util::StreamExt;
 use serde_json::json;
@@ -58,12 +59,16 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
     let path = req.path();
     if req.method() == Method::Get && path == "/health" {
         return Response::from_json(&json!({
-            "runtime": "workers-rs", "local": ["html_conversion", "lifted_expression"],
-            "host_binding_required": ["cdp", "screenshots", "dom_recording", "atspi2"],
+            "runtime": "workers-rs", "local": ["html_conversion", "lifted_expression", "dom", "css_screenshots"],
+            "host_binding_required": ["cdp", "dom_recording", "atspi2"],
             "full_browser_inside_worker": false
         }));
     }
-    if req.method() == Method::Post && matches!(path.as_str(), "/convert" | "/evaluate" | "/fetch")
+    if req.method() == Method::Post
+        && matches!(
+            path.as_str(),
+            "/convert" | "/evaluate" | "/fetch" | "/dom" | "/screenshot"
+        )
     {
         let body = match bounded_body(&mut req).await {
             Ok(bytes) => bytes,
@@ -73,6 +78,22 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
             Ok(text) => text,
             Err(_) => return Response::error("UTF-8 body required", 400),
         };
+        if path == "/dom" {
+            return Response::from_json(&page::dom(text));
+        }
+        if path == "/screenshot" {
+            return match page::screenshot(text) {
+                Ok(bytes) => {
+                    let headers = Headers::new();
+                    headers.set("Content-Type", "image/png")?;
+                    headers.set("Cache-Control", "no-store")?;
+                    Response::from_bytes(bytes).map(|response| response.with_headers(headers))
+                }
+                Err(message) => {
+                    Response::from_json(&json!({"error": message})).map(|r| r.with_status(422))
+                }
+            };
+        }
         if path == "/fetch" {
             let origin = match env.var("FETCH_ORIGIN") {
                 Ok(origin) => origin.to_string(),
@@ -127,6 +148,8 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         };
         let mut outbound = req.clone_mut()?;
         outbound.headers_mut()?.delete("x-webfold-key")?;
+        // Do not let callers choose the gateway's trusted-proxy rate-limit identity.
+        outbound.headers_mut()?.delete("x-forwarded-for")?;
         outbound.headers_mut()?.set("X-Ptyktos-Tenant", &tenant)?;
         return host.fetch_request(outbound).await;
     }
