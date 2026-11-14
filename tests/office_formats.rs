@@ -23,8 +23,10 @@ fn xlsx_has_workbook_names_in_tab_order_real_dates_and_booleans() {
             md.contains("| A & B | 2026-11-07 | 1234.5 | TRUE |"),
             "{name}: {md}"
         );
+        // The fixtures' number format is `yyyy-mm-dd h:mm:ss`: superdocuments now shows a cell the way its format shows it
+        // (Excel prints 3:04:05, not 03:04:05); its CHANGELOG, "cells show what their number format shows".
         assert!(
-            md.contains("| C<D | 2026-01-02 03:04:05 | 0.25 | FALSE |"),
+            md.contains("| C<D | 2026-01-02 3:04:05 | 0.25 | FALSE |"),
             "{name}: {md}"
         );
     }
