@@ -13,10 +13,8 @@ file-length  src/bin/webfold_mcp.rs 2850  legacy standalone MCP JSON-RPC server 
 file-length  src/mcp.rs             2650  legacy JSON-RPC MCP server tool dispatch surface
 file-length  src/document.rs        2400  legacy multi-format document parser (PDF/DOCX/XLSX)
 file-length  src/wasm.rs            2200  legacy WebAssembly runtime interpreter
-file-length  src/lift.rs            2000  legacy JS AST lifter and expression lowered forms
-file-length  src/layout.rs          1800  legacy CSS layout tree and formatting engine
+file-length  src/layout.rs          1650  legacy CSS layout tree and formatting engine
 file-length  src/main.rs            1600  legacy multi-command CLI surface and argument parser
-file-length  src/streaming_crawl.rs 2400  AU-MAP-1 W0 cross-host parallel crawl (crawl_cross_host + FailureCause + per-host HostState) and the AU-L0 fragment dedup fix; tests live inline and exercise a real loopback HTTP/1.1 fixture, which is what makes the per-host serialisation observable
 
 # Legacy flat directory structure
 dir-fanout   src                    50    legacy flat module layout awaiting domain modularization
