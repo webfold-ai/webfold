@@ -1,49 +1,34 @@
 {
   "task": "webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4",
-  "status": "partial: local CSS/DOM/screenshots and real private-bus bridge verified; page interpreter/timers/recording port unfinished",
-  "baseline": {
-    "revision": "63e6032",
-    "method": "read-only git archive with same pinned Apeiron source",
-    "webfold_library_passed": 1895,
-    "webfold_library_ignored": 4,
-    "gateway_library_passed": 18,
-    "gateway_clippy_warnings": 0,
-    "worker_adapter_passed": 4
-  },
-  "after": {
-    "webfold_library_passed": 1895,
-    "webfold_library_ignored": 4,
-    "headless_subset_passed": 44,
-    "gateway_library_passed": 19,
-    "new_gateway_bridge_integration_passed": 3,
-    "ignored_bridge_test_explicitly_included": true,
-    "worker_adapter_passed": 6,
-    "mcp_library_passed": 17,
-    "gateway_clippy_warnings": 0,
-    "adapter_clippy_warnings": 0,
-    "webfold_dependency_wasm_warnings": 43,
-    "local_workerd": {
-      "dom": true,
-      "css_changes_png_pixels": true,
-      "private_atspi_bus_read": true,
-      "invalid_token_denied": true,
-      "caller_tenant_overwritten": true,
-      "read_only_action_denied": true
+  "status": "partial: session/timer lifecycle + DOM recording wired and proved at scalar level; full page-script interpreter still native",
+  "session_protocol": "webfold.session.v1 (WebSocket, per-connection ownership, no isolate-global state)",
+  "runtime_evidence": {
+    "worker_unit_tests_passed": 10,
+    "workerd_session_smoke": {
+      "timer_fires_once": true, "cancellation": true, "navigation_invalidates_timers": true,
+      "stale_epoch_denied": true, "session_isolation": true, "recording_pause_resume": true,
+      "recording_replay_matches_live_dom": true, "close_cancels_callbacks": true,
+      "idle_expiry": true, "host_binding_used": false
     },
-    "release_wasm": "passed",
-    "deployment_dry_run": "passed",
-    "upload_kib": 2062.78,
-    "upload_gzip_kib": 877.38
+    "call_site_controls": "2 compiling mutants killed (recording gate forced on; navigation retains timers), source restored sha256 3aa8ef00...",
+    "webfold_library_passed": 1897,
+    "webfold_library_ignored": 4
   },
-  "negative_controls": [
-    {"mutation": "remove A11yBackend wrapper", "test": "private_bus_round_trip_and_view_token_cannot_act", "mutant_exit": 101, "restored": true},
-    {"mutation": "replace screenshot input with constant HTML", "test": "native_renderer_produces_png_and_obeys_css_inside_portable_core", "mutant_exit": 101, "restored": true}
-  ],
+  "formal_evidence": {
+    "extractor": "Charon preset aeneas -> Aeneas Lean backend; executing src/acquisition/session.rs via #[path] wrapper",
+    "charon_sha256": "99f392e8ebe70ae5114efaa3e463d0c9dace4c9cf0f92928f7f1dda4b0216129",
+    "aeneas_sha256": "323298295c2b351b4206c635450ecd87cfb102ccda23a3d055c62ac0094f96b7",
+    "roots": ["timer_eligible", "record_eligible", "next_counter", "pending_after", "session_alive"],
+    "required_contracts": 18,
+    "audited_source_declarations": 66,
+    "transitive_axioms": "empty (no allowlist; propext/Quot.sound/Classical.choice/sorryAx all fail)",
+    "proof_control": "inverting production closed-session guard fails Lean build; restored"
+  },
   "scope_limits": [
-    "Actual page-script DOM execution, timers and session lifecycle inside Worker are not yet ported",
-    "DOM recording/replay remains an existing native capability, not yet wired into Worker",
-    "Private-bus tests cover registry reads and denial boundaries, not new GTK/Qt action effects",
-    "No production service binding, cloud deployment or full-workspace regression claim",
+    "Deferred callbacks execute typed set_text on the real DOM; arbitrary page-script interpretation remains a native Engine port",
+    "Recording is a streamed full-snapshot format over explicit session mutations; no incremental delta codec or server-side history claimed",
+    "No durability, hibernation, production deployment or full-workspace gate claim",
+    "Scalar proofs exclude DOM, transport, clock, isolate CPU/RSS and scheduling placement",
     "Apeiron commit 595d783 remains local/unpushed"
   ]
 }
