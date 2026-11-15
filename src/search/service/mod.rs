@@ -1,6 +1,8 @@
 //! Self-hostable search machinery. Scope is supplied by a trusted caller after authentication.
 //! No cloud account, billing, provisioning, or credential approval is required here.
 pub mod fusion;
+pub mod host;
+pub mod http;
 pub mod index;
 pub mod meta;
 
@@ -165,6 +167,9 @@ where
             });
         }
         let lists = meta_lists(&meta, n, weights);
+        if !lists.is_empty() {
+            out.tiers.push("meta");
+        }
         out.operator_results.extend(lists.iter().flatten().cloned());
         out.lists.extend(lists);
         if !out.operator_results.is_empty() {
