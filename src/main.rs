@@ -63,6 +63,9 @@ webfold — high-performance web extraction (content/chrome separation).
 
 Core extraction:
   scrape <url|file> [base] [--chunk n] [--json] [--action-budget n] [--timeout n] [--include-form-text]
+
+Global: --allow-loopback (or WEBFOLD_ALLOW_LOOPBACK=1) lets this run reach a service on 127.0.0.1/::1.
+The default refuses loopback destinations (the SSRF guard).
   scrape <url> --recovery-json [--action-budget n] [--timeout n]
   scrape <url> --render [--recovery-json] [--wait-for text] [--wait-selector css]
          [--browser cdp-endpoint] [--screenshot] [--scroll-document] [--expand-disclosures css]
@@ -154,6 +157,16 @@ MCP server mode is the separate `webfold-mcp` binary, not a subcommand of this o
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // `--allow-loopback` (or `WEBFOLD_ALLOW_LOOPBACK=1`) lets this process reach a service bound on loopback:
+    // a local corpus, a fixture, a service on the same host. The default refuses loopback (the SSRF guard), and
+    // this is the ONE place a caller can widen it: the choice is the operator's, made on the command line.
+    if args.iter().any(|arg| arg == "--allow-loopback")
+        || std::env::var("WEBFOLD_ALLOW_LOOPBACK").is_ok_and(|v| v.trim() == "1")
+    {
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
+    }
     if args.len() > 1 && (args[1] == "--version" || args[1] == "version") {
         println!("webfold v{}", env!("CARGO_PKG_VERSION"));
         return;

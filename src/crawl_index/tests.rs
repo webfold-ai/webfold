@@ -702,3 +702,63 @@ fn from_html_leaves_archive_and_licence_as_none() {
     assert!(node.archive.is_none());
     assert!(node.license.is_none());
 }
+
+/// A backend that serves a robots.txt and two pages: one the robots file allows, one it disallows.
+/// The URLs it was asked for are recorded, so the test can see what the crawler fetched.
+struct RobotsBackend {
+    fetched: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl crate::fetch::FetchBackend for RobotsBackend {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        _options: &'a crate::fetch::FetchOptions,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            self.fetched.lock().expect("fetched urls").push(url.to_string());
+            let body = if url.ends_with("/robots.txt") {
+                "User-agent: *\nDisallow: /private/\n".to_string()
+            } else if url.contains("/private/") {
+                "<html><body><h1>PRIVATE PAGE</h1></body></html>".to_string()
+            } else {
+                "<html><body><h1>PUBLIC PAGE</h1><a href=\"/private/secret\">secret</a></body></html>"
+                    .to_string()
+            };
+            Ok(crate::fetch::FetchResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: body.into_bytes(),
+            })
+        })
+    }
+}
+
+/// The crawler reads robots.txt and does not fetch a path it disallows.
+#[tokio::test]
+async fn the_crawler_does_not_fetch_a_path_robots_disallows() {
+    let fetched = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let backend = RobotsBackend {
+        fetched: fetched.clone(),
+    };
+    let mut index = CrawlIndex::new(Arc::new(backend));
+    index
+        .crawl("https://site.test/", 10, 2)
+        .await
+        .expect("the crawl runs");
+    let fetched = fetched.lock().expect("fetched urls").clone();
+    assert!(
+        fetched.iter().any(|u| u.ends_with("/robots.txt")),
+        "robots.txt was read: {fetched:?}"
+    );
+    assert!(
+        !fetched.iter().any(|u| u.contains("/private/")),
+        "a disallowed path was fetched: {fetched:?}"
+    );
+    assert!(
+        fetched.iter().any(|u| u == "https://site.test/"),
+        "the seed was fetched: {fetched:?}"
+    );
+}

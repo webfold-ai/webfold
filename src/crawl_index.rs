@@ -250,6 +250,9 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         let origin = origin_of(seed);
         let mut queue: Vec<(String, usize)> = vec![(seed.to_string(), 0)];
         let mut fetched = Vec::new();
+        // robots.txt of the origin: the paths it disallows are not fetched. A missing or unreadable file allows
+        // everything, as the standard says.
+        let robots = self.robots(&origin).await;
 
         while let Some((url, depth)) = queue.pop() {
             if fetched.len() >= max_pages {
@@ -259,6 +262,10 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
                 continue;
             }
             if self.seen.has(&url) {
+                continue;
+            }
+            if !robots.allows(&path_and_query(&url)) {
+                self.seen.mark(url.clone());
                 continue;
             }
             self.seen.mark(url.clone());
@@ -357,6 +364,8 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         let mut queue: Vec<(String, usize)> = vec![(seed.to_string(), 0)];
         let mut fetched_count = 0usize;
         let mut discovered: Vec<String> = Vec::new();
+        // robots.txt of the origin: a path it disallows is not fetched (the same rule the crawl follows).
+        let robots = self.robots(&origin).await;
 
         while let Some((url, depth)) = queue.pop() {
             if fetched_count >= opts.max_crawl_pages {
@@ -366,6 +375,10 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
                 break;
             }
             if depth > opts.crawl_depth || self.seen.has(&url) {
+                continue;
+            }
+            if !robots.allows(&path_and_query(&url)) {
+                self.seen.mark(url.clone());
                 continue;
             }
             self.seen.mark(url.clone());
@@ -520,6 +533,26 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
     }
 
     /// Fetch raw HTML for a URL.
+    /// The origin's robots.txt, parsed. A missing, unreadable or non-text answer allows everything.
+    async fn robots(&self, origin: &str) -> crate::crawl_plan::Robots {
+        if !origin.starts_with("http://") && !origin.starts_with("https://") {
+            return crate::crawl_plan::Robots::default();
+        }
+        let url = format!("{origin}/robots.txt");
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 5,
+            timeout_ms: 10000,
+            ..Default::default()
+        };
+        match self.backend.fetch(&url, &opts).await {
+            Ok(response) if response.status < 400 => {
+                crate::crawl_plan::Robots::parse(&String::from_utf8_lossy(&response.body))
+            }
+            _ => crate::crawl_plan::Robots::default(),
+        }
+    }
+
     async fn fetch_html(&self, url: &str) -> Result<String, String> {
         let opts = FetchOptions {
             follow_redirects: true,
@@ -680,6 +713,18 @@ fn extract_title(html: &str, markdown: &str) -> String {
 /// `map()`'s sitemap-URL construction — `crawl()`'s `same_origin` never calls this for `file://`
 /// links (they're relative-by-definition per `same_origin`'s own non-http branch), so this is
 /// additive: zero behavior change for the existing http(s) path.
+/// The path and query of a URL, as robots.txt rules are matched against.
+fn path_and_query(url: &str) -> String {
+    let rest = match url.find("://") {
+        Some(index) => &url[index + 3..],
+        None => url,
+    };
+    match rest.find('/') {
+        Some(index) => rest[index..].to_string(),
+        None => "/".to_string(),
+    }
+}
+
 fn origin_of(url: &str) -> String {
     if let Some(rest) = url.strip_prefix("file://") {
         let dir_end = rest.rfind('/').unwrap_or(0);
