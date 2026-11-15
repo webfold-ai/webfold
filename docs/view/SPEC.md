@@ -36,8 +36,7 @@ from it.
 
 1.5 `webfold-view` is one component in the Ptyktos ecosystem. `webfold-view` acquires
 documents through `webfold`. `webfold-view` converts documents through
-`superdocuments`. `webfold-view` stores and hashes bytes through `apeiron` and
-`hashtrinity`.
+`superdocuments`. `webfold-view` stores and hashes bytes through `apeiron`.
 
 ---
 
@@ -79,7 +78,7 @@ layer.
 ### 3.1 L0 — Core Primitives
 
 L0 MUST sit on `apeiron` for raw-byte and hash operations. L0 MUST sit on
-`hashtrinity::Table` for content-addressed storage. L0 MUST NOT parse HTML.
+`apeiron::map::hashtrinity::Table` for content-addressed storage. L0 MUST NOT parse HTML.
 L0 MUST NOT execute script. L0 MUST NOT perform layout.
 
 ### 3.2 L1 — Parse/Layout Arena
@@ -178,7 +177,7 @@ or any other webfold runtime type through the host-embedding API.
 
 5.3 `webfold-view` MUST NOT design any L0–L1 component against webfold's
 runtime internals. L0–L1 may depend on `webfold`'s L0 primitives (BLAKE3,
-content addressing, structural fingerprints) only through `apeiron`/`hashtrinity`,
+content addressing, structural fingerprints) only through `apeiron`,
 not via the `engine`/`lift`/`substrate`/`dom` modules.
 
 5.4 `webfold-view` MUST NOT gate any milestone (`PLAN.md` M0–M3) on a future

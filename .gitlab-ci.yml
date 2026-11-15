@@ -3,8 +3,8 @@
 #  - windows: cross-compile (mingw) -> portable webfold.exe
 # Tag a release (e.g. v0.1.0) to stamp the version into the artifacts.
 #
-# webfold depends on private gitlab.tas.twn.network crates (transcode, ruler,
-# hashtrinity, bedrock). The `insteadOf` rewrite below makes cargo's git
+# webfold depends on private gitlab.tas.twn.network crates (transcode, ruler).
+# The `insteadOf` rewrite below makes cargo's git
 # fetches authenticate with this job's own CI_JOB_TOKEN instead of failing
 # anonymously. That only works if each of those sibling projects has this
 # project allow-listed under Settings -> CI/CD -> Token Access (or the

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Negative mutation control — M2.1 L0 primitives hash-table collision detection.
 #
-# Invariant under test: `L0Store::get` must use `hashtrinity::Table::get_exact`
+# Invariant under test: `L0Store::get` must use `apeiron::map::hashtrinity::Table::get_exact`
 # (which compares the stored key), never the bare `Table::get` (which trusts
 # the folded 64-bit coordinate alone and returns a different key's value on a
 # coordinate collision). PLAN.md M2.1's named mutation: "Mutate the hash-table

@@ -3,7 +3,7 @@
 //! The owner policy recorded in `webfold-exad/AGENTS.md` §2 bans two crates
 //! from this crate's adapter code:
 //!
-//! * `serde_json` — hashtrinity replaces it in the Ptyktos substrate
+//! * `serde_json` — the Ptyktos substrate's own JSON codec replaces it
 //! * `reqwest`   — Ptyktos/transport replaces it as the HTTP client
 //!
 //! This test enforces the ban at three layers:

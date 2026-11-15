@@ -102,7 +102,7 @@ impl CkanPackage {
 }
 
 /// One CKAN resource — the carrier for a real file URL. A package has
-/// many of these; the harvester dedups by `url` against the hashtrinity
+/// many of these; the harvester dedups by `url` against the apeiron
 /// count-face so the same resource listed under multiple packages does
 /// not get captured twice in one run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,7 +362,7 @@ fn build_resource(map: &[(String, Json)]) -> CkanResource {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Hashtrinity map-face helpers
+// apeiron map-face helpers
 // ─────────────────────────────────────────────────────────────────────────
 
 /// One memory-resident cursor for the harvest: URLs already yielded,
@@ -604,7 +604,7 @@ impl CkanHarvester {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Hashtrinity JSON field accessors — straight-line field reads against
+// apeiron JSON field accessors — straight-line field reads against
 // the `SyntaxTerm` tree, with the strict contracts (`is_str` /
 // `is_u64`) recorded explicitly. They return `None` on any mismatch
 // rather than panicking; the same shape shows up in flaresolverr.rs

@@ -186,7 +186,7 @@ fn doctor_reports_build_identity_and_exits_0() {
     let out = webfold().arg("doctor").output().unwrap();
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
-    for needle in ["webfold v", "git HEAD", "hashtrinity", "SourceId check"] {
+    for needle in ["webfold v", "git HEAD", "apeiron", "SourceId check"] {
         assert!(
             text.contains(needle),
             "doctor output missing {needle:?}:\n{text}"
@@ -208,7 +208,7 @@ fn doctor_json_is_valid_and_carries_the_same_facts() {
     let v: serde_json::Value = serde_json::from_str(lines[0]).expect("doctor --json is valid JSON");
     assert!(v["webfold_version"].is_string());
     assert!(v["git_head"].is_string());
-    assert!(v["pinned_deps"]["hashtrinity"].is_string());
+    assert!(v["pinned_deps"]["apeiron"].is_string());
     assert!(v["source_id_check"].is_string());
 }
 

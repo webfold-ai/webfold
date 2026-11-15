@@ -9,7 +9,7 @@
 //! bot-identity signing. It is NOT a general-purpose RFC 9421 signer for arbitrary covered
 //! components or algorithms; that's out of scope for what this module exists to do.
 //!
-//! Crypto/encoding primitives are `hashtrinity`'s (`ed25519_*`, `sha256`, `base64`) per the
+//! Crypto/encoding primitives are `apeiron`'s (`ed25519_*`, `sha256`, `base64`) per the
 //! Ptyktos standard-library directive — no new crate for this.
 
 use apeiron::map::hashtrinity::base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};

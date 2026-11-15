@@ -632,7 +632,7 @@ mod tests {
     }
 
     #[test]
-    fn key_authorization_matches_hashtrinitys_own_acme_helper() {
+    fn key_authorization_matches_apeirons_own_acme_helper() {
         let account = test_account();
         let key_auth = acme_key_authorization("test-token", &account.thumbprint());
         assert!(key_auth.starts_with("test-token."));

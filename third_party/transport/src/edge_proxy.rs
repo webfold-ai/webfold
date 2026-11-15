@@ -22,7 +22,7 @@
 //! address. This is `transport::bastion`'s default-deny discipline one layer up: presence in
 //! the pool is not authorization; matching the registry's expected peer is.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the online connector set (which peers are dialled in right now)
 //! - **B/Map** = the pool (PeerId → its connections — replace on reconnect)
 //! - **B/U** = the round-robin cursor (the accumulator that picks among them)
@@ -275,7 +275,7 @@ impl ConnectorPool {
 /// `Arc<RouteCounters>` per route, and the per-connection counts fuse into the route total —
 /// the monoid merge the sharded-collector case needs, with no second mechanism.
 ///
-/// The HashTrinity face: **B/U** — cumulative counters (the accumulator), drained by the
+/// The apeiron face: **B/U** — cumulative counters (the accumulator), drained by the
 /// opsfold collector over the existing transport path.
 pub mod flow_count {
     use std::sync::atomic::{AtomicU64, Ordering};

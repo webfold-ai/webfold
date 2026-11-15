@@ -15,7 +15,7 @@
 //!   Adjacency list (Graph)          = Term expression syntax tree
 
 use crate::substrate::{PrimOp, Term};
-use std::collections::VecDeque; // LOOP-EXEMPT: BFS pending-edge order, not a keyed lookup — hashtrinity has no ordered-queue face
+use std::collections::VecDeque; // LOOP-EXEMPT: BFS pending-edge order, not a keyed lookup — apeiron has no ordered-queue face
 
 // ─────────────────────────────────────────────────────────────────────────────
 // §1. CONE SPECTRUM — structural and graph analysis metrics

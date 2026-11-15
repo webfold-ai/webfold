@@ -4,17 +4,17 @@ Status: inventory, 2026-10-24. Built from file and module listings, not from run
 "have" means the module exists, not that it matches xerj's behaviour or speed; nothing here is a benchmark.
 
 Decision (owner, 2026-10-24): xerj is **not adopted**. It is Apache-2.0 and could be forked, but a fork would be a
-near-total rewrite on a hashtrinity basis, so xerj is used as a **capability checklist only**. No xerj code is copied
+near-total rewrite on the apeiron substrate, so xerj is used as a **capability checklist only**. No xerj code is copied
 into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-24.
 
 ## Where our pieces are
 
 | Piece | Home | Notes |
 |---|---|---|
-| tregex (regex over `Term`) | `hashtrinity/src/tregex.rs` | 1,586 lines |
-| swalk (`select` over `walk`: find/fd/grep/rg) | `hashtrinity/src/bin/swalk.rs` | has absorbed `qwalk` (its `bench` subcommand) |
+| tregex (regex over `Term`) | `apeiron::map::hashtrinity::tregex` | 1,586 lines |
+| swalk (`select` over `walk`: find/fd/grep/rg) | `apeiron` (`swalk` binary) | has absorbed `qwalk` (its `bench` subcommand) |
 | qwalk | history only | cited in sangdb (`src/ontology/store/mod.rs`), sdirstat `MAINTAINERS.md`; no standalone repo or crate found |
-| cwalk | **not found** | no file, commit or doc in hashtrinity, fold, sangdb, memoryfold, sdirstat or webfold mentions it |
+| cwalk | **not found** | no file, commit or doc in apeiron, fold, sangdb, memoryfold, sdirstat or webfold mentions it |
 | sangdb | `Ptyktos/sangdb` | store; has `lex_bm25.rs`, `vector.rs`, `mrl.rs`, `matryoshka.rs`, `lsh.rs`, `graph_vec.rs`, `ontology/` |
 | memoryfold | `webfold-ai/memoryfold` | `doctree`, `pyramid`, `journal`, `session_log`, `codegraph_index`, `git_history`, `qa` |
 | webfold | this repo | `postings` (BM25), `crawl_index`, `rrf`, `doctree`, `search/`, `corpus/`, MCP server, WARC |
@@ -28,9 +28,9 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 | `xerj-vector` | kNN / vector index | `sangdb::{vector, mrl, matryoshka, lsh, graph_vec}` | have in sangdb; **not exposed by webfold** |
 | `xerj-query` | query DSL, hybrid | `webfold::rrf` (rank fusion), `webfold::search` | partial: fusion yes, no query DSL |
 | `xerj-rerank` | reranking | none found | missing |
-| `xerj-storage` | segments, WAL | `sangdb` (durable_fs, partition, raw_sync), hashtrinity `Table` | have |
+| `xerj-storage` | segments, WAL | `sangdb` (durable_fs, partition, raw_sync), apeiron `Table` | have |
 | `xerj-compress` | compression | `zstd` in ee corpus; sangdb `codebook` | partial |
-| `xerj-autoindex` | zero-config folder indexing | `webfold folder-search <dir> <query>` and MCP `webfold_folder_search` (BM25 passages; saved under the user cache dir; only files whose size or mtime changed are re-read), `--regex` / `regex:true` for exact line matches via hashtrinity's `tregex`; `swalk` for name search | partial: JSON cache that is rewritten whole on any change, text files only (no PDFs/logs/CSV), embedding arm via an external endpoint (below), no in-process vector index |
+| `xerj-autoindex` | zero-config folder indexing | `webfold folder-search <dir> <query>` and MCP `webfold_folder_search` (BM25 passages; saved under the user cache dir; only files whose size or mtime changed are re-read), `--regex` / `regex:true` for exact line matches via apeiron's `tregex`; `swalk` for name search | partial: JSON cache that is rewritten whole on any change, text files only (no PDFs/logs/CSV), embedding arm via an external endpoint (below), no in-process vector index |
 | `xerj-mcp` (`def`, `map`, token budget) | MCP code search, go-to-definition | `webfold-mcp` (now 40 tools); memoryfold `codegraph_index` | partial: no code search or `def` over a folder |
 | `xerj-api` / `xerj-server` | Elasticsearch-compatible HTTP API | none | missing, and out of scope unless wanted |
 | `xerj-cluster` | multi-node | `sangdb::gossip`, `partition` | partial, unverified |

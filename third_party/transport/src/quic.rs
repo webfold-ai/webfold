@@ -1,8 +1,8 @@
 #![cfg(feature = "runtime-tokio")]
 
-//! Native QUIC transport — packet/frame layer on hashtrinity-crypto's crypto.
+//! Native QUIC transport — packet/frame layer on apeiron's crypto.
 //!
-//! hashtrinity-crypto already has the QUIC packet crypto (`quic_seal`/`quic_open`/`quic_hp_mask`,
+//! apeiron crypto already has the QUIC packet crypto (`quic_seal`/`quic_open`/`quic_hp_mask`,
 //! ChaCha20-Poly1305 AEAD, RFC 9001). This module implements the QUIC transport layer natively:
 //!
 //! - **Variable-length integer encoding** (RFC 9000 §16) — QUIC's VARINT
@@ -16,7 +16,7 @@
 //! The **connection state machine** (loss recovery, congestion control, ACK processing) is the
 //! named next rung — the hardest piece, pure state-machine work, no new crypto needed.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the stream set (which stream IDs are active — presence)
 //! - **B/Map** = the stream map (stream ID → buffered data — replace on each frame)
 //! - **B/U** = the packet accumulator (packet number space — monotone, ordered)
@@ -301,9 +301,9 @@ pub fn decode_payload(buf: &[u8]) -> Vec<Frame> {
     frames
 }
 
-// ── Packet protection (wraps hashtrinity-crypto's QUIC crypto) ───────────────────
+// ── Packet protection (wraps apeiron's QUIC crypto) ───────────────────
 
-/// Seal a QUIC packet: encrypt the payload + append tag, using hashtrinity-crypto's AEAD.
+/// Seal a QUIC packet: encrypt the payload + append tag, using apeiron's AEAD.
 pub fn seal_packet(key: &[u8; 32], iv: &[u8; 12], pn: u64, header: &[u8], payload: &[u8]) -> Vec<u8> {
     quic_seal(key, iv, pn, header, payload)
 }

@@ -1,11 +1,11 @@
 //! web — platform-agnostic web extraction + HTTP primitives.
 //!
 //! Subsumes the core of `webfold` (Block, the four merge faces, HTML chunking, FetchBackend)
-//! into bedrock, built on hashtrinity primitives instead of hand-rolled HashMaps.
+//! into bedrock, built on apeiron primitives instead of hand-rolled HashMaps.
 //! No duplicate `insert_with` — uses `apeiron::map::hashtrinity::Table::insert_with` directly.
 //! No hand-rolled crypto — uses `wirefold::codec` for content hashing.
 //!
-//! The four HashTrinity faces, instantiated for web:
+//! The four apeiron faces, instantiated for web:
 //!   NB (Set)     = presence — dropped subtrees (script, style, nav, ...)
 //!   B  (Map)     = replace — ChunkSeed table (last-write-wins)
 //!   Frequency counter            = Template frequency counting
@@ -28,7 +28,7 @@ pub struct Block {
     pub links: Vec<String>,
 }
 
-// ── The four merge faces (via hashtrinity Table, not hand-rolled HashMap) ─
+// ── The four merge faces (via apeiron Table, not hand-rolled HashMap) ─
 
 
 // ── Web extraction ─────────────────────────────────────────────
@@ -114,7 +114,7 @@ pub fn to_blocks(html: &str, base: &str) -> Vec<Block> {
         if !in_tag && drop_depth == 0 {
             in_content = true;
             text.push(bytes[i]);
-            // Update content hash (fnv1a-style rolling hash via hashtrinity coord)
+            // Update content hash (fnv1a-style rolling hash via apeiron coord)
             sig = sig.wrapping_mul(0x100000001b3) ^ bytes[i] as u64;
         }
         in_tag = false;
@@ -185,7 +185,7 @@ pub async fn extract<B: FetchBackend>(backend: &B, url: &str) -> Result<Vec<Bloc
     Ok(to_blocks(&resp.body, url))
 }
 
-// ── Chunking (uses hashtrinity codec for content hashing) ──────
+// ── Chunking (uses apeiron codec for content hashing) ──────
 
 /// Split markdown text into chunks of approximately `target_bytes` each.
 /// No parser, no serde — just paragraph/section boundary detection.

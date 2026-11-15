@@ -16,7 +16,7 @@
 //!    that is what we measured (the LLM-free tree arm failed its registered
 //!    criterion; the tree is for citation granularity and navigation).
 //!
-//! The types below are the contract. The handlers live in the `osint` face; the wire is transport + hashtrinity, never serde_json.
+//! The types below are the contract. The handlers live in the `osint` face; the wire is transport + apeiron, never serde_json.
 
 pub mod ask;
 pub mod citation;

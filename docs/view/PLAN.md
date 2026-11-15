@@ -118,13 +118,13 @@ once available.
 
 ## Milestone M2 — Rust implementation of the modelled core
 
-**Goal:** implement L0/L1 in Rust on `apeiron`/`hashtrinity`, satisfying the
+**Goal:** implement L0/L1 in Rust on `apeiron`, satisfying the
 M1 Lean models via Charon+Aeneas extraction. No component in this milestone
 starts implementation before its M1 model has 0 axioms and 0 sorries.
 
 | Task | Files (≤3) | Gate command | Negative mutation control |
 |---|---|---|---|
-| M2.1 L0 primitives on `apeiron`/`hashtrinity` | `src/l0_primitives.rs`, `Cargo.toml` | `cargo test -p webfold-view l0_primitives::` | Mutate the hash-table lookup to ignore key collisions; a collision test MUST go RED. |
+| M2.1 L0 primitives on `apeiron` | `src/l0_primitives.rs`, `Cargo.toml` | `cargo test -p webfold-view l0_primitives::` | Mutate the hash-table lookup to ignore key collisions; a collision test MUST go RED. |
 | M2.2 L1 tokenizer (Charon+Aeneas-verified) | `src/l1_tokenizer.rs`, `proof/extract_tokenizer.rs` | `cargo test -p webfold-view l1_tokenizer:: && (cd proof && lake build)` | Mutate the stack-depth guard from 64 to unbounded; both the Rust bounds test and the Lean-extracted proof obligation MUST go RED. |
 | M2.3 L1 arena allocator | `src/l1_arena.rs` | `cargo test -p webfold-view l1_arena::` | Mutate the arena to allow allocation past its declared bound; a bounds-overflow test MUST go RED. |
 | M2.4 L1 layout fold (Charon+Aeneas-verified) | `src/l1_layout.rs`, `proof/extract_layout.rs` | `cargo test -p webfold-view l1_layout:: && (cd proof && lake build)` | Mutate the fold to be order-dependent; a commutativity test MUST go RED. |

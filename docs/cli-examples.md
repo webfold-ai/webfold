@@ -210,10 +210,11 @@ $ webfold doctor
 ```
 webfold v0.1.0 (debug)
   git HEAD:                af8295ee4246b157b5f08da168b864a984b4ccd4
-  hashtrinity:             2c36b995c82c073c71df7c28b14c62665d62cbf0
+  wirefold:                ba9a71284844cd1a7f14ae3b7105ad972aaa9e07
+  apeiron:                 d0eda3226193542949306f767d7280404921546f
   superdocuments:          38ff1bedb05e5abc512f3aa63048ddde90b26799
   transport:               7d18e36924acc18922b51b41f9739c04a63547b6 (unpinned in Cargo.toml — tracks default branch)
   calamine (apeiron fork): 0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e (unpinned in Cargo.toml — tracks default branch)
-  SourceId check:          OK — 1 hashtrinity SourceId in the resolved dependency graph
+  SourceId check:          OK — 1 apeiron SourceId in the resolved dependency graph
 ```
 Covered by `tests/cli_ergonomics.rs::doctor_reports_build_identity_and_exits_0` and `::doctor_json_is_valid_and_carries_the_same_facts`.

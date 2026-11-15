@@ -5,7 +5,7 @@
 //! [`crate::postings`]' BM25, so a hit is a `path:first-last` range, not a whole file.
 //!
 //! [`Index`] is built once and can be saved under the user cache directory (never inside the searched folder). On the
-//! next use only files whose size or mtime changed are re-read; unchanged files, and their passages, are reused. [`grep_folder`] is the exact arm: hashtrinity's `tregex`
+//! next use only files whose size or mtime changed are re-read; unchanged files, and their passages, are reused. [`grep_folder`] is the exact arm: apeiron's `tregex`
 //! over each line, for patterns BM25 cannot express.
 //!
 //! Bounds (each is a refusal to read more, not an error): [`MAX_FILE_BYTES`] per file, [`MAX_FILES`] files, and

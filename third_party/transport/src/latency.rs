@@ -12,7 +12,7 @@
 //!   unavailable — the same local behavioral health signal Mesh-LLM's proxy uses, not gossiped,
 //!   not persisted as mesh trust.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the tracked peer set (which peers we've measured)
 //! - **B/Map** = the latency map (PeerId → RTT) — replace on new measurement
 //! - **B/U** = the error counter (PeerId → failure count) — the accumulator

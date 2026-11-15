@@ -4,7 +4,7 @@ An in-process, embeddable Rust crate that lets a host application acquire a
 document with [`webfold`](https://github.com/webfold-ai/webfold), convert it with
 [`superdocuments`](https://github.com/webfold-ai/superdocuments), and read a
 structured view of it, without shipping a browser. Built on Ptyktos primitives
-(`apeiron`, `hashtrinity`, `superdocuments`, `webfold`). Not a standalone
+(`apeiron`, `superdocuments`, `webfold`). Not a standalone
 browser. Not a Chromium embed: no CEF, no Electron.
 
 ## What it is, and what it is not
@@ -20,7 +20,7 @@ What exists in `src/` today (about 1,700 lines, all linked into one library):
 | L2 | `l2_ut_seam` | The `UtSeam` trait (script + DOM snapshot in, mutation list or error out) and `WebfoldEngineSeam`, which calls `webfold::engine::Engine::evaluate`. The JavaScript engine is webfold's, not ours. |
 | L1 | `l1_tokenizer`, `l1_arena` | Bounded open-tag stack (depth limit 64) and a bounded arena allocator. They are small, tested building blocks; no HTML parser is built on them yet. |
 | L1 | `l1_layout` | **A Lean-proved extent fold, not a paint engine.** `combine` takes the wider of two widths and stacks the heights; it is proved commutative and associative, so folding blocks is order-independent. It computes no boxes, positions or pixels. |
-| L0 | `l0_primitives` | Content-addressed storage on `hashtrinity::Table` and byte folding on `apeiron`. |
+| L0 | `l0_primitives` | Content-addressed storage on `apeiron::map::hashtrinity::Table` and byte folding on `apeiron`. |
 
 What it is not:
 
@@ -104,7 +104,7 @@ cargo run --release --bin provenance_record -- --verify
 (cd bench/fixtures && sha256sum -c registry.sha256)
 ```
 
-The git dependencies (`webfold`, `superdocuments`, `hashtrinity`, `apeiron`,
+The git dependencies (`webfold`, `superdocuments`, `apeiron`,
 `transport` and their own dependencies) resolve from `github.com/Ptyktos/*`, so a build needs
 read access to those repositories. CI reads a token from the job environment through a git
 credential helper (`.github/workflows/ci.yml`); no token is written to a URL or a file.

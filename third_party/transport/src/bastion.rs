@@ -8,7 +8,7 @@
 //! This was formerly `bindings::bastion` (iroh-backed). Now it's `transport::bastion` (native),
 //! using `transport::PeerId` ([u8; 32] Ed25519 pubkey) and `transport::Transport`/`Connection`.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the grant set (which peers may access which ports — presence, idempotent)
 //! - **B/Map** = the pin map (PeerId → label — the enrolled identity, replace)
 //! - **B/U** = the session counter (monotone session IDs — the accumulator)

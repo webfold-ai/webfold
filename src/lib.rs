@@ -123,7 +123,7 @@ pub mod search; // engines, consensus, passage ranking and cited answers, retrie
 #[cfg(feature = "secrets")]
 pub mod secrets; // TOTP codes from kleis-sealed secrets
 #[cfg(feature = "secrets")]
-pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from hashtrinity
+pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]

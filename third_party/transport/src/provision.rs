@@ -12,7 +12,7 @@
 //! and the MoA worker-set knob ("restrict worker pool by capability"). For CountLM/GBM
 //! distribution: GBM tree ranges, CountLM byte ranges, autofold guard+GBM pairs.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the eligible peer set (which peers match the constraints)
 //! - **B/Map** = the stage→peer assignment (stage index → [peer ids])
 //! - **B/U** = the workload accumulator (total trees/bytes assigned, per-peer)

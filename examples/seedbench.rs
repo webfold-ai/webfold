@@ -7,7 +7,7 @@
 //!
 //! Self-contained: every primitive lives in this file (or the inline `seed`
 //! module). The example talks to webfold for HTML extraction
-//! (`webfold::to_blocks` / `webfold::render`) and to hashtrinity for the
+//! (`webfold::to_blocks` / `webfold::render`) and to apeiron for the
 //! zero-copy layouts (Wire/Ragged/Sections in
 //! `wirefold::codec::web`). No new repo dependencies, no serde_json.
 //!
@@ -61,7 +61,7 @@ mod seed {
     //! O(1) length+alignment checks; get is a coordinate cast).
     //!
     //! Outer structure is `Sections` (count, starts, lens), but encoded with
-    //! little-endian u64s (hashtrinity's Sections is native-endian; the plan
+    //! little-endian u64s (apeiron's Sections is native-endian; the plan
     //! doc lists "fix header byte order" as a known issue — this seed format
     //! works around it by writing LE explicitly, so the file is portable to
     //! any LE platform and the byte-order marker can be checked on open).

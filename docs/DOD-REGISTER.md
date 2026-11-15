@@ -628,7 +628,7 @@ rejections. A quality figure for those files is therefore not the CLI's output o
   `superdocuments::epub::read` in three places.
 - **DoD (verbatim, from `b48e025`):**
   1. Superdocuments declares apeiron as a git dependency at a pinned revision.
-  2. `src/epub.rs` is present, with its manifest backed by a Table from hashtrinity or apeiron. This change is formally verified in Lean and Aeneas before it lands.
+  2. `src/epub.rs` is present, with its manifest backed by an apeiron Table. This change is formally verified in Lean and Aeneas before it lands.
   3. Webfold pins the new superdocuments commit and its `[patch]` is removed.
   4. `cargo check --bins`, `cargo check --lib` and `cargo test --lib` all exit 0 without the patch.
 - **Evidence (head `2c6e211`):**
@@ -782,7 +782,7 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 - **tesseract:** **not installed** (`command -v tesseract` finds nothing). Its absence is what exposes the G18 error-message defect.
 - **ruler:** `Cargo.toml:112` depends on `ruler` from GitHub, and `Cargo.toml:243` still carries a `[patch]`
   for `gitlab.tas.twn.network/twn/ptyktos/ruler.git`, a private mirror. **Open.**
-- **calamine-apeiron:** pinned fork; `apeiron` is a transitive git dependency of both calamine and hashtrinity. **Open.**
+- **calamine-apeiron:** pinned fork; `apeiron` is a transitive git dependency of calamine. **Open.**
 - **servelet:** private; used by `relayfold-control`, not by webfold's build. No action.
 - **transport:** webfold's network layer. The HTTP cache is a decorator (G8), not inside transport.
 - **AT-SPI2-cua:** the live suite needs a GNOME session; not run.

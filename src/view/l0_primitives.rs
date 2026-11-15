@@ -21,7 +21,7 @@ use apeiron::map::hashtrinity::{Coord, Table};
 pub struct ContentKey(Vec<u8>);
 
 impl ContentKey {
-    /// Address `bytes` via hashtrinity's `Coord` for `[u8]` (the apeiron raw-byte fold; SPEC.md §3.1's
+    /// Address `bytes` via apeiron's `Coord` for `[u8]` (the apeiron raw-byte fold; SPEC.md §3.1's
     /// raw-byte/hash operation).
     pub fn new(bytes: &[u8]) -> Self {
         Self(bytes.to_vec())

@@ -26,7 +26,7 @@
 //! Service names follow the dialkey convention (`<service>.<dialkey-peer-key>`): `s3`, `mqtt`,
 //! `queue` (alias), `resp`, `cache`, `meili`/`vector` (alias), `lorelake`, `logging`.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the service set (which services a dialkey advertises — presence)
 //! - **B/Map** = the service map (service name → port/metadata — replace on re-publish)
 //! - **B/U** = the peer directory (dialkey → services — the flow of a mount)
