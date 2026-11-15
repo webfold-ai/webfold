@@ -1,7 +1,23 @@
 # Production deployment
 
-Blocked on Cloudflare authentication on this host — `wrangler whoami` reports no valid token and
-no `CLOUDFLARE_API_TOKEN` exists in the environment. Deployment is therefore staged, not executed.
+**Deployed 2026-11-15** to `https://webfold-worker.dev-160.workers.dev` (account clay@twn.systems,
+version `dc46f953`). KV namespace `STORE` (`34c4677a3b4d46189bcf344b8f125cf7`) is bound; `WORKER_KEY`
+is a deployed secret (kept out of the repo; the operator holds it). `workers_dev` URL is enabled;
+every route still requires the secret.
+
+Post-deploy verification against the live URL (2026-11-15): 401 without the secret on all routes;
+`/health`, `/convert`, `/dom`, `/evaluate` return correct results; `/screenshot` returns a real PNG;
+WSS `/session` completes load, arbitrary `eval_js` (`Num(42)` with persistent globals), a JS timer
+whose mutation appears in the streamed recording, and KV `checkpoint`/`restore` with epoch advance.
+
+To redeploy:
+
+```bash
+cd integrations/workers
+PATH="$HOME/.cache/kitesurf-eval/tools/bin:$PATH" npx wrangler deploy
+```
+
+Original bootstrap sequence (kept for a fresh account):
 
 ```bash
 cd integrations/workers

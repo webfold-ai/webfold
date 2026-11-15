@@ -1,7 +1,7 @@
 name = "webfold-worker"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-11-14"
-workers_dev = false
+workers_dev = true
 preview_urls = false
 
 [build]
@@ -12,6 +12,10 @@ enabled = true
 
 [observability.traces]
 enabled = true
+
+[[kv_namespaces]]
+binding = "STORE"
+id = "34c4677a3b4d46189bcf344b8f125cf7"
 
 # Set WORKER_KEY using Wrangler secrets. No default public route or desktop binding.
 # Bind WEBFOLD_HOST to an authenticated service exposing the existing Webfold host
