@@ -702,3 +702,258 @@ fn from_html_leaves_archive_and_licence_as_none() {
     assert!(node.archive.is_none());
     assert!(node.license.is_none());
 }
+
+// ── crawl_report: fail-open crawling ─────────────────────────────────────────
+
+/// In-memory site: `pages` maps a URL to an HTTP status and a body; a URL in
+/// `errors` fails at the transport layer with that text. SYNTHETIC: no network.
+struct FakeSite {
+    pages: HashMap<String, (u16, String)>,
+    errors: HashMap<String, String>,
+    /// url -> (content-type header or None, body bytes): answered 200 with that header.
+    files: HashMap<String, (Option<String>, Vec<u8>)>,
+}
+
+impl crate::fetch::FetchBackend for FakeSite {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        _options: &'a FetchOptions,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            if let Some(e) = self.errors.get(url) {
+                return Err(e.clone());
+            }
+            if let Some((ct, body)) = self.files.get(url) {
+                return Ok(crate::fetch::FetchResponse {
+                    status: 200,
+                    headers: ct.iter().map(|c| ("Content-Type".to_string(), c.clone())).collect(),
+                    body: body.clone(),
+                });
+            }
+            match self.pages.get(url) {
+                Some((status, body)) => Ok(crate::fetch::FetchResponse {
+                    status: *status,
+                    headers: Vec::new(),
+                    body: body.clone().into_bytes(),
+                }),
+                None => Ok(crate::fetch::FetchResponse {
+                    status: 404,
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                }),
+            }
+        })
+    }
+}
+
+/// A hub-and-spoke site: `/` links to `/p/0..n`.
+fn fake_site(n: usize) -> FakeSite {
+    let mut pages = HashMap::new();
+    let mut hub = String::from("<html><body><h1>Home</h1>");
+    for i in 0..n {
+        hub.push_str(&format!("<a href=\"https://site.test/p/{i}\">page {i}</a> "));
+    }
+    hub.push_str("</body></html>");
+    pages.insert("https://site.test/".to_string(), (200, hub));
+    for i in 0..n {
+        pages.insert(
+            format!("https://site.test/p/{i}"),
+            (200, format!("<html><body><h1>Page {i}</h1><p>body {i}</p></body></html>")),
+        );
+    }
+    FakeSite { pages, errors: HashMap::new(), files: HashMap::new() }
+}
+
+#[test]
+fn failure_codes_are_classified_and_messages_are_short_sentences() {
+    use FailureCode::*;
+    let cases = [
+        ("HTTP 404", Http4xx),
+        ("HTTP 410", Http4xx),
+        ("HTTP 403", Blocked),
+        ("HTTP 429", Blocked),
+        ("HTTP 500", Http5xx),
+        ("HTTP 503", Http5xx),
+        ("HTTP 413", TooLarge),
+        ("operation timed out", Timeout),
+        ("request timeout after 30000ms", Timeout),
+        ("dns error: failed to lookup address", Dns),
+        ("invalid peer certificate: UnknownIssuer", Tls),
+        ("destination policy blocked 10.0.0.1", Blocked),
+        ("invalid utf-8", NotHtml),
+        ("something odd", Other),
+    ];
+    for (raw, want) in cases {
+        assert_eq!(FailureCode::classify(raw), want, "{raw}");
+        let m = want.message();
+        assert!(m.len() < 80 && m.ends_with('.'), "{m}");
+        assert!(!m.contains(raw), "raw backend text must not leak: {m}");
+    }
+}
+
+#[tokio::test]
+async fn asking_for_more_pages_than_the_site_has_returns_every_page() {
+    let mut index = CrawlIndex::new(Arc::new(fake_site(29)));
+    let r = index.crawl_report("https://site.test/", Some(50), 3).await;
+    assert_eq!(r.fetched.len(), 30, "home + 29 pages, not an error");
+    assert!(r.failed.is_empty());
+    assert!(!r.capped, "the site ran out before the limit");
+    assert_eq!(r.discovered, 30);
+    assert_eq!(r.parents.get("https://site.test/p/3").map(String::as_str), Some("https://site.test/"));
+    assert_eq!(r.depths["https://site.test/p/3"], 1);
+}
+
+#[tokio::test]
+async fn failing_pages_are_reported_and_the_rest_is_kept() {
+    let mut site = fake_site(29);
+    for i in 0..3 {
+        site.pages.insert(format!("https://site.test/p/{i}"), (500, String::new()));
+    }
+    site.errors.insert("https://site.test/p/3".into(), "operation timed out".into());
+    site.errors.insert("https://site.test/p/4".into(), "dns error: lookup failed".into());
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert_eq!(r.fetched.len(), 25, "30 - 5 failures");
+    assert_eq!(r.failed.len(), 5);
+    let codes: HashMap<_, _> = r.failed.iter().map(|f| (f.url.as_str(), f.code)).collect();
+    assert_eq!(codes["https://site.test/p/0"], FailureCode::Http5xx);
+    assert_eq!(codes["https://site.test/p/3"], FailureCode::Timeout);
+    assert_eq!(codes["https://site.test/p/4"], FailureCode::Dns);
+    assert!(r.failed.iter().all(|f| f.message.len() < 80));
+    // The old API still works and still skips failures.
+    let mut again = CrawlIndex::new(Arc::new({
+        let mut s = fake_site(29);
+        s.errors.insert("https://site.test/p/3".into(), "boom".into());
+        s
+    }));
+    let urls = again.crawl("https://site.test/", 50, 3).await.expect("crawl never errors on a page");
+    assert_eq!(urls.len(), 29);
+}
+
+#[tokio::test]
+async fn a_dead_seed_is_a_report_not_an_error() {
+    let mut site = fake_site(2);
+    site.errors.insert("https://site.test/".into(), "dns error".into());
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert!(r.fetched.is_empty());
+    assert_eq!(r.failed.len(), 1);
+    assert_eq!(r.failed[0].code, FailureCode::Dns);
+}
+
+#[tokio::test]
+async fn the_page_cap_is_reported_and_the_frontier_is_breadth_first() {
+    // 10 children; each child links to one grandchild. Cap 5 must take home + 4
+    // children (depth 1), not dive into a grandchild first.
+    let mut site = fake_site(10);
+    for i in 0..10 {
+        let body = format!("<html><body><a href=\"https://site.test/g/{i}\">g</a></body></html>");
+        site.pages.insert(format!("https://site.test/p/{i}"), (200, body));
+        site.pages.insert(format!("https://site.test/g/{i}"), (200, "<html><body>leaf</body></html>".into()));
+    }
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", Some(5), 3).await;
+    assert_eq!(r.fetched.len(), 5);
+    assert!(r.capped);
+    assert!(
+        r.fetched.iter().all(|u| !u.contains("/g/")),
+        "breadth-first: {:?}",
+        r.fetched
+    );
+}
+
+/// A hub linking to the given extra URLs, on the fake site.
+fn site_with_files(links: &[&str], files: Vec<(&str, Option<&str>, Vec<u8>)>) -> FakeSite {
+    let mut site = fake_site(0);
+    let mut hub = String::from("<html><body><h1>Home</h1>");
+    for l in links {
+        hub.push_str(&format!("<a href=\"{l}\">x</a> "));
+    }
+    hub.push_str("</body></html>");
+    site.pages.insert("https://site.test/".into(), (200, hub));
+    for (u, ct, b) in files {
+        site.files.insert(u.to_string(), (ct.map(str::to_string), b));
+    }
+    site
+}
+
+#[test]
+fn media_types_and_sniffing() {
+    for ct in ["application/pdf", "image/png", "IMAGE/JPEG", "audio/mpeg", "video/mp4"] {
+        assert!(is_media_type(ct), "{ct}");
+    }
+    for ct in ["text/html", "application/json", "application/octet-stream", ""] {
+        assert!(!is_media_type(ct), "{ct}");
+    }
+    assert_eq!(sniff_content_type(b"%PDF-1.7 ..."), Some("application/pdf"));
+    assert_eq!(sniff_content_type(b"\x89PNG\r\n\x1a\n.."), Some("image/png"));
+    assert_eq!(sniff_content_type(b"\xff\xd8\xff\xe0.."), Some("image/jpeg"));
+    assert_eq!(sniff_content_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+    assert_eq!(sniff_content_type(b"\0\0\0\x18ftypmp42"), Some("video/mp4"));
+    assert_eq!(sniff_content_type(b"<html>"), None);
+    assert_eq!(sniff_content_type(b""), None);
+}
+
+#[test]
+fn the_fetch_deadline_is_honoured_not_floored_at_thirty_seconds() {
+    use crate::fetch::native::fetch_deadline_ms as d;
+    assert_eq!(d(0), 30_000, "unset means the default");
+    assert_eq!(d(20_000), 20_000);
+    assert_eq!(d(1), 1_000, "a floor of one second, not thirty");
+}
+
+#[tokio::test]
+async fn a_pdf_is_recorded_as_media_with_its_original_bytes_not_failed_as_not_html() {
+    let pdf: Vec<u8> = b"%PDF-1.4\n\x00\xff\xfe binary \x80\x81 tail".to_vec();
+    let site = site_with_files(
+        &["https://site.test/a.pdf", "https://site.test/b"],
+        vec![
+            ("https://site.test/a.pdf", Some("application/pdf; charset=binary"), pdf.clone()),
+            // No usable header: the bytes say it is a PNG.
+            ("https://site.test/b", Some("application/octet-stream"), b"\x89PNG\r\n\x1a\nxxxx".to_vec()),
+        ],
+    );
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert_eq!(r.fetched, vec!["https://site.test/".to_string()], "media is not a read page");
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    assert_eq!(r.media.len(), 2);
+    let a = r.media.iter().find(|m| m.url.ends_with("a.pdf")).unwrap();
+    assert_eq!(a.content_type, "application/pdf");
+    assert_eq!(a.bytes.as_deref(), Some(pdf.as_slice()), "byte-identical");
+    assert!(!a.truncated);
+    let b = r.media.iter().find(|m| m.url.ends_with("/b")).unwrap();
+    assert_eq!(b.content_type, "image/png", "sniffed past application/octet-stream");
+    assert_eq!(r.content_types["https://site.test/a.pdf"], "application/pdf");
+}
+
+#[tokio::test]
+async fn a_text_page_that_is_not_utf8_fails_as_not_html_with_its_content_type() {
+    let site = site_with_files(
+        &["https://site.test/latin"],
+        vec![("https://site.test/latin", Some("text/html"), vec![0x3c, 0x70, 0x3e, 0xe9, 0xff, 0x3c])],
+    );
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert_eq!(r.failed.len(), 1);
+    assert_eq!(r.failed[0].code, FailureCode::NotHtml);
+    assert_eq!(r.failed[0].content_type.as_deref(), Some("text/html"));
+}
+
+#[tokio::test]
+async fn an_oversize_media_file_is_recorded_without_bytes_and_flagged() {
+    let big = vec![0u8; MEDIA_CAP_BYTES + 1];
+    let mut big_pdf = b"%PDF-".to_vec();
+    big_pdf.extend_from_slice(&big);
+    let site = site_with_files(
+        &["https://site.test/big.pdf"],
+        vec![("https://site.test/big.pdf", Some("application/pdf"), big_pdf)],
+    );
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    let m = &r.media[0];
+    assert!(m.truncated && m.bytes.is_none() && m.size > MEDIA_CAP_BYTES);
+}

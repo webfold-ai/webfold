@@ -656,7 +656,7 @@ pub mod native {
             // body read share it, so a slow head cannot buy a second full budget for the
             // body, and redirects do not reset it.
             let expires =
-                tokio::time::Instant::now() + Duration::from_millis(options.timeout_ms.max(30_000));
+                tokio::time::Instant::now() + Duration::from_millis(fetch_deadline_ms(options.timeout_ms));
             // The origin the caller's credential headers belong to, fixed at hop 0 and
             // carried forward. A redirect to another origin refuses rather than carrying
             // the credential off-origin (see `hop_client`).
@@ -702,6 +702,16 @@ pub mod native {
             Err(format!(
                 "redirect hop budget of {hop_budget} exhausted for {url}"
             ))
+        }
+    }
+
+    /// The whole-fetch deadline for a `timeout_ms` option: unset (0) means the 30 s default, anything else is honoured
+    /// down to one second (it used to be floored at 30 s, so a caller could not ask for a shorter deadline).
+    pub(crate) fn fetch_deadline_ms(timeout_ms: u64) -> u64 {
+        if timeout_ms == 0 {
+            30_000
+        } else {
+            timeout_ms.max(1_000)
         }
     }
 
