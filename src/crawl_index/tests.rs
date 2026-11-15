@@ -702,3 +702,156 @@ fn from_html_leaves_archive_and_licence_as_none() {
     assert!(node.archive.is_none());
     assert!(node.license.is_none());
 }
+
+// ── crawl_report: fail-open crawling ─────────────────────────────────────────
+
+/// In-memory site: `pages` maps a URL to an HTTP status and a body; a URL in
+/// `errors` fails at the transport layer with that text. SYNTHETIC: no network.
+struct FakeSite {
+    pages: HashMap<String, (u16, String)>,
+    errors: HashMap<String, String>,
+}
+
+impl crate::fetch::FetchBackend for FakeSite {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        _options: &'a FetchOptions,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            if let Some(e) = self.errors.get(url) {
+                return Err(e.clone());
+            }
+            match self.pages.get(url) {
+                Some((status, body)) => Ok(crate::fetch::FetchResponse {
+                    status: *status,
+                    headers: Vec::new(),
+                    body: body.clone().into_bytes(),
+                }),
+                None => Ok(crate::fetch::FetchResponse {
+                    status: 404,
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                }),
+            }
+        })
+    }
+}
+
+/// A hub-and-spoke site: `/` links to `/p/0..n`.
+fn fake_site(n: usize) -> FakeSite {
+    let mut pages = HashMap::new();
+    let mut hub = String::from("<html><body><h1>Home</h1>");
+    for i in 0..n {
+        hub.push_str(&format!("<a href=\"https://site.test/p/{i}\">page {i}</a> "));
+    }
+    hub.push_str("</body></html>");
+    pages.insert("https://site.test/".to_string(), (200, hub));
+    for i in 0..n {
+        pages.insert(
+            format!("https://site.test/p/{i}"),
+            (200, format!("<html><body><h1>Page {i}</h1><p>body {i}</p></body></html>")),
+        );
+    }
+    FakeSite { pages, errors: HashMap::new() }
+}
+
+#[test]
+fn failure_codes_are_classified_and_messages_are_short_sentences() {
+    use FailureCode::*;
+    let cases = [
+        ("HTTP 404", Http4xx),
+        ("HTTP 410", Http4xx),
+        ("HTTP 403", Blocked),
+        ("HTTP 429", Blocked),
+        ("HTTP 500", Http5xx),
+        ("HTTP 503", Http5xx),
+        ("HTTP 413", TooLarge),
+        ("operation timed out", Timeout),
+        ("request timeout after 30000ms", Timeout),
+        ("dns error: failed to lookup address", Dns),
+        ("invalid peer certificate: UnknownIssuer", Tls),
+        ("destination policy blocked 10.0.0.1", Blocked),
+        ("invalid utf-8", NotHtml),
+        ("something odd", Other),
+    ];
+    for (raw, want) in cases {
+        assert_eq!(FailureCode::classify(raw), want, "{raw}");
+        let m = want.message();
+        assert!(m.len() < 80 && m.ends_with('.'), "{m}");
+        assert!(!m.contains(raw), "raw backend text must not leak: {m}");
+    }
+}
+
+#[tokio::test]
+async fn asking_for_more_pages_than_the_site_has_returns_every_page() {
+    let mut index = CrawlIndex::new(Arc::new(fake_site(29)));
+    let r = index.crawl_report("https://site.test/", Some(50), 3).await;
+    assert_eq!(r.fetched.len(), 30, "home + 29 pages, not an error");
+    assert!(r.failed.is_empty());
+    assert!(!r.capped, "the site ran out before the limit");
+    assert_eq!(r.discovered, 30);
+    assert_eq!(r.parents.get("https://site.test/p/3").map(String::as_str), Some("https://site.test/"));
+    assert_eq!(r.depths["https://site.test/p/3"], 1);
+}
+
+#[tokio::test]
+async fn failing_pages_are_reported_and_the_rest_is_kept() {
+    let mut site = fake_site(29);
+    for i in 0..3 {
+        site.pages.insert(format!("https://site.test/p/{i}"), (500, String::new()));
+    }
+    site.errors.insert("https://site.test/p/3".into(), "operation timed out".into());
+    site.errors.insert("https://site.test/p/4".into(), "dns error: lookup failed".into());
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert_eq!(r.fetched.len(), 25, "30 - 5 failures");
+    assert_eq!(r.failed.len(), 5);
+    let codes: HashMap<_, _> = r.failed.iter().map(|f| (f.url.as_str(), f.code)).collect();
+    assert_eq!(codes["https://site.test/p/0"], FailureCode::Http5xx);
+    assert_eq!(codes["https://site.test/p/3"], FailureCode::Timeout);
+    assert_eq!(codes["https://site.test/p/4"], FailureCode::Dns);
+    assert!(r.failed.iter().all(|f| f.message.len() < 80));
+    // The old API still works and still skips failures.
+    let mut again = CrawlIndex::new(Arc::new({
+        let mut s = fake_site(29);
+        s.errors.insert("https://site.test/p/3".into(), "boom".into());
+        s
+    }));
+    let urls = again.crawl("https://site.test/", 50, 3).await.expect("crawl never errors on a page");
+    assert_eq!(urls.len(), 29);
+}
+
+#[tokio::test]
+async fn a_dead_seed_is_a_report_not_an_error() {
+    let mut site = fake_site(2);
+    site.errors.insert("https://site.test/".into(), "dns error".into());
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert!(r.fetched.is_empty());
+    assert_eq!(r.failed.len(), 1);
+    assert_eq!(r.failed[0].code, FailureCode::Dns);
+}
+
+#[tokio::test]
+async fn the_page_cap_is_reported_and_the_frontier_is_breadth_first() {
+    // 10 children; each child links to one grandchild. Cap 5 must take home + 4
+    // children (depth 1), not dive into a grandchild first.
+    let mut site = fake_site(10);
+    for i in 0..10 {
+        let body = format!("<html><body><a href=\"https://site.test/g/{i}\">g</a></body></html>");
+        site.pages.insert(format!("https://site.test/p/{i}"), (200, body));
+        site.pages.insert(format!("https://site.test/g/{i}"), (200, "<html><body>leaf</body></html>".into()));
+    }
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", Some(5), 3).await;
+    assert_eq!(r.fetched.len(), 5);
+    assert!(r.capped);
+    assert!(
+        r.fetched.iter().all(|u| !u.contains("/g/")),
+        "breadth-first: {:?}",
+        r.fetched
+    );
+}
