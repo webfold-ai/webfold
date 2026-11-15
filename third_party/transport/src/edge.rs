@@ -36,7 +36,7 @@
 //! next slice and slots in behind the same trait. Claiming automated issuance before that
 //! exists would be claiming a thing that isn't here.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the hostname set (which names the edge admits at all — presence)
 //! - **B/Map** = the route map (hostname → tenant/tunnel/peer — last write wins)
 //! - **B/U** = the validation attempt counter (how many probes a pending name has cost)

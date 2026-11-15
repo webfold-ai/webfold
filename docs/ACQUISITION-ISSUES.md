@@ -13,7 +13,7 @@
 `docs/plans/07-session12-parity-faces.md`). The original author attributed these issues to those runs; the current
 review cannot independently reconstruct every observation from retained artifacts.
 **Conformance:** fixes SHALL conform to `docs/rust-implementation-spec.md`
-(hashtrinity faces, LOOP-EXEMPT discipline, REG-1 three-column gates) and slot
+(apeiron faces, LOOP-EXEMPT discipline, REG-1 three-column gates) and slot
 into the component model in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 Failure classes are labeled **S** (search/discovery), **P** (page acquisition),
@@ -106,7 +106,7 @@ a pool, not a single session.
 
 **Requirement.** webfold SHALL provide an `identity` face: a
 `Table<identity_id, Identity{proxy, cookie_jar, ua_profile, pacing_state}>`
-(hashtrinity per the spec). `search`/`fetch`/`scrape` SHALL borrow the
+(apeiron per the spec). `search`/`fetch`/`scrape` SHALL borrow the
 next-best identity (least-recently-used, lowest failure rate — reuse
 `modelfold::switchyard::Health`, the measured-latency fold, per identity),
 persist its cookie jar across runs, and retire identities that trip
@@ -147,7 +147,7 @@ across runs; every agent rerun re-paid network + rate-limit cost for identical
 URLs.
 
 **Requirement.** `fetch`/`scrape` SHALL cache by (normalized URL + fetch date)
-in a content-addressed store (hashtrinity `Table` over the sangdb/S3 face per
+in a content-addressed store (apeiron `Table` over the sangdb/S3 face per
 the spec), with `--fresh` override and TTL. Cache hits SHALL be reported.
 
 **Gate.** Second identical run: 100% cache hits, zero network calls.

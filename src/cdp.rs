@@ -16,7 +16,7 @@
 //! PNG/JPEG via `transcode`), not a desktop capture; see `page_capture_screenshot` for its
 //! fidelity limit (no images/gradients/border-radius, inherited from `PaintOp`).
 //!
-//! HashTrinity faces:
+//! apeiron faces:
 //!   NB (Set)    = enabled domains, blocked origins
 //!   B  (Map)    = session id → Session, target id → Page
 //!   Event log (buffer)           = events, console messages, network log

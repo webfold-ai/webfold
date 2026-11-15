@@ -50,7 +50,7 @@ cost stays constant.
 User call, 2026-09-20: **prefer apeiron constraints** (exact, algebraic integration with
 `apeiron::Map` / `WordSet` / `CountTable`) over the per-query speed advantage of the
 pii-svc Bloom-style bit-array. The bit-array's FP rate, lack of algebraic integration,
-and standalone carrier make it the wrong primitive for Ptyktos' hashtrinity-successor
+and standalone carrier make it the wrong primitive for Ptyktos' apeiron
 direction. Future agents: do not re-litigate this. If a future task needs faster
 per-query on small corpora, reach for an open-addressed set with perfect hashing built
 offline, not the bloom baseline.

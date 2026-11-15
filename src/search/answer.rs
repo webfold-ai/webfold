@@ -372,7 +372,7 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
 /// Rank the passages of the sections the tree walk reached in all `sources` for `query` and pick
 /// `k` with MMR (lambda 0.7). A passage scores by its BM25 against the query, weighted by how many
 /// independent index families returned its source and by how well its section scored in the walk.
-/// The per-source tree walks run in parallel on hashtrinity's worker pool (they share nothing, and
+/// The per-source tree walks run in parallel on apeiron's worker pool (they share nothing, and
 /// the pool's static partition is schedule-free, so the result does not depend on the schedule).
 pub fn rank_with(
     query: &str,

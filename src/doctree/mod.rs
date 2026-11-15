@@ -8,7 +8,7 @@
 //! Adopted from `github.com/VectifyAI/PageIndex` (MIT, 2026-08) but **vectorless and
 //! LLM-free**: PageIndex OSS asks an LLM to propose a section tree and answers queries by
 //! walking it; this module derives the tree deterministically from heading structure and
-//! scores the walk with BM25 over hashtrinity `Table`s. No network, no model, no vector store
+//! scores the walk with BM25 over apeiron `Table`s. No network, no model, no vector store
 //! — the whole path is `apeiron::map::hashtrinity::Table` + closed-form extractive summaries from
 //! [`pyramid`].
 //!
@@ -600,7 +600,7 @@ pub struct DocTree {
     index: DocIndex,
 }
 
-/// BM25 over `title·3 + summary·2 + subtree`, with all counts held in hashtrinity `Table`s.
+/// BM25 over `title·3 + summary·2 + subtree`, with all counts held in apeiron `Table`s.
 #[derive(Clone, Debug, Default)]
 pub struct DocIndex {
     /// Weighted per-node term frequencies.

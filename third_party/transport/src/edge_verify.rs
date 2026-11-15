@@ -16,7 +16,7 @@
 //! `/etc/resolv.conf`, and [`HickoryProbe::from_system`] exists only for operators who
 //! deliberately run their own trusted recursor.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the observed record set (what the customer's DNS actually publishes)
 //! - **B/Map** = the sweep result (hostname → resulting state)
 //! - **B/U** = the probe counter, kept by the registry

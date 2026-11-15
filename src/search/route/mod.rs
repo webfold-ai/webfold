@@ -1,6 +1,6 @@
 //! The router: link extraction, de-duplication, per-host queues and the policy-driven fetch loop.
 //!
-//! Blocks of an answer are scanned for links on the hashtrinity worker pool (no async needed for
+//! Blocks of an answer are scanned for links on the apeiron worker pool (no async needed for
 //! CPU work), merged into a [`UrlSet`] in block order so ids are deterministic, then each distinct
 //! URL is resolved to candidates and fetched under its host's [`HostPolicy`]. Network work runs on
 //! tokio with two bounds: a per-host semaphore (the host's own concurrency, so one slow host never
@@ -92,7 +92,7 @@ pub fn extract_links(block: &str) -> Vec<String> {
     out
 }
 
-/// Extract links from every block in parallel on the hashtrinity pool, then build the [`UrlSet`] in block order.
+/// Extract links from every block in parallel on the apeiron pool, then build the [`UrlSet`] in block order.
 #[must_use]
 pub fn build_urlset(blocks: &[String]) -> (UrlSet, Vec<usize>) {
     let slots: Vec<Mutex<Vec<String>>> = blocks.iter().map(|_| Mutex::new(Vec::new())).collect();

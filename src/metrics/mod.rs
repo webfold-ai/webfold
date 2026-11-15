@@ -155,7 +155,7 @@ pub const DEFAULT_LATENCY_BOUNDS: [f64; 11] = [
 /// The registry — named counters/gauges, rendered in Prometheus text exposition format.
 /// `Clone` is cheap (every field is `Arc`-shared): clone it into as many handlers/call sites as
 /// needed, they all observe and mutate the SAME underlying metrics. Keyed by
-/// `apeiron::map::hashtrinity::Table<String, _>` (the `Stored` key store, hashtrinity's own general-purpose
+/// `apeiron::map::hashtrinity::Table<String, _>` (the `Stored` key store, apeiron's own general-purpose
 /// map face) rather than `std::collections::HashMap`, matching this crate's convention elsewhere
 /// (`crawl_index::CrawlIndex`, `dom::Element::attributes`).
 #[derive(Clone)]

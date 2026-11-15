@@ -157,7 +157,7 @@ New module, `src/webbotauth.rs`:
 
 - Key generation / loading (Ed25519 via whatever crate the workspace
   standard-library directive prefers over ad hoc deps — check
-  `transport`/`hashtrinity` for an existing Ed25519 primitive before
+  `transport`/`apeiron` for an existing Ed25519 primitive before
   reaching for a new one).
 - `/.well-known/http-message-signatures-directory` JWKS response builder
   — this is server-side (something webfold's *operator* serves from their
@@ -195,7 +195,7 @@ Chrome. `signing: Some(...)` is the full guarantee.
 ## Open questions for implementation
 
 1. Which Ed25519 crate/primitive is already vendored somewhere in the
-   Ptyktos stack (transport? hashtrinity?) before adding a new dependency.
+   Ptyktos stack (transport? apeiron?) before adding a new dependency.
 2. Whether `BotIdentityConfig` belongs on `BrowserConfig` (headless.rs,
    alongside `stealth: StealthConfig`) as a parallel field, an enum swap,
    or a separate top-level API entry point (`webfold identify <url>` as a

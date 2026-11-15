@@ -1,8 +1,8 @@
 # nix/: reproducible Crane builds for webfold
 
 This reuses the `tas-nix-build` layer from Tasmanian-Cloud/hosting-runtime (`nix/`, Crane flake).
-`lib/toolchain.nix`, `lib/pipeline.nix`, `scripts/repro-check.sh` and `scripts/pin-input.sh` are vendored
-**unchanged**, each with its source commit (c6bda8e) in the header. Change behaviour in hosting-runtime and
+`lib/toolchain.nix`, `lib/pipeline.nix` (minus its unused `slice` function), `scripts/repro-check.sh` and `scripts/pin-input.sh` are vendored,
+each with its source commit (c6bda8e) in the header. Change behaviour in hosting-runtime and
 re-vendor; do not fork it here. `rust-toolchain.toml` pins the compiler (1.97.0); the flake reads it, so
 rustup and Nix cannot disagree. (CI's `dtolnay/rust-toolchain@stable` floats; moving it to the same pin is a
 separate change.)
@@ -37,7 +37,7 @@ When a rev in `Cargo.toml`/`Cargo.lock` changes, change the matching `rev=` in `
 
 ## Status: not yet built
 
-This layer was written in a session that has no read access to those eight repositories, so
+This layer was written in a session that has no read access to those seven repositories, so
 `flake.lock` is absent and **nothing here has been evaluated end to end, built, or gated**. What was checked:
 the flake and the vendored library parse, and the inputs, revs and binary names were taken from `Cargo.lock`
 and `Cargo.toml`. Expect the first real run to find things (this is what the same layer found in AT-SPI2-cua:

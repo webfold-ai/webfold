@@ -4,7 +4,7 @@
 //! universalLift → Term → fromTerm(substrate)`. There is one ingestion, no per-format
 //! parser — the opcodes ARE the alphabet α, mapped to the Term algebra.
 //!
-//! HashTrinity faces:
+//! apeiron faces:
 //!   NB (Set)     = reserved keywords (presence check for identifier disambiguation)
 //!   B  (Map)     = scope: name → de Bruijn index (replace on entry)
 //!   Stream buffer                = JS expression sequence → combinator composition chain
@@ -319,7 +319,7 @@ use parser::*;
 // §4. JS AST → TERM (the universalLift)
 
 /// Lift a JS expression into a Term combinator tree.
-/// HashTrinity B Map: scope chain (name → de Bruijn index).
+/// apeiron B Map: scope chain (name → de Bruijn index).
 pub fn lift_js(js: &str) -> Result<Term, String> {
     let stmts = parse_js(js)?;
     let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();

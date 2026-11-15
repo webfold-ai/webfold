@@ -80,11 +80,11 @@ pub struct SourceOrigin {
 impl SourceOrigin {
     /// Epoch seconds of `last_modified`, or [`SystemTime::UNIX_EPOCH`]
     /// when the field is absent. Stable across the dataset; safe to use
-    /// as a hashtrinity map-face key.
+    /// as a apeiron map-face key.
     pub fn last_modified_epoch(&self) -> u64 {
         // deliberately simple: we don't pull in chrono here to keep the
         // au_l0 source crate dep-free of `chrono`; the checksum-style
-        // freshness check happens on the hashtrinity codec side.
+        // freshness check happens on the apeiron codec side.
         let _ = self.last_modified.as_ref();
         0
     }
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn source_kind_is_stable_and_hashable() {
-        // Stable hashing matters for hashtrinity's count-face dedup.
+        // Stable hashing matters for apeiron's count-face dedup.
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
         let k = SourceKind::Asic {

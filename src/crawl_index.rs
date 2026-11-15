@@ -1,6 +1,6 @@
 //! webfold crawl index — a local web graph built on webfold's own browser.
 //!
-//! The web is a primitive: nodes are pages, edges are links (HashTrinity's 4th face).
+//! The web is a primitive: nodes are pages, edges are links (apeiron's 4th face).
 //! The crawl indexes the graph once; search runs off an INVERTED INDEX built
 //! at insert time — a postings map from term to the pages containing it — so a
 //! query touches only the pages that mention a query term, never every page in

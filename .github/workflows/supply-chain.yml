@@ -22,8 +22,8 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
-  # Private substrate dependencies (Ptyktos/hashtrinity,
-  # Ptyktos/calamine-apeiron) are fetched with the git CLI so the credential
+  # Private substrate dependencies (the Ptyktos and webfold-ai git sources in
+  # Cargo.lock) are fetched with the git CLI so the credential
   # rewrite below applies.
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 

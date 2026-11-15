@@ -35,7 +35,7 @@
 //! - **Queries for zones we do not serve get REFUSED**, never a recursive lookup. An open
 //!   resolver is a reflection-attack amplifier.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the zone set (which apexes we answer for at all)
 //! - **B/Map** = the ACME token map (challenge name → tokens, last write wins)
 //! - **B/U** = the query counter (per-qtype volume — the accumulator)

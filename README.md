@@ -124,7 +124,7 @@ let blocks = webfold::to_blocks("<h1>Hello</h1><p>World</p>", "https://example.c
 let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 ```
 
-The crate has Rust dependencies, including HashTrinity. Native features add
+The crate has Rust dependencies, including the apeiron and wirefold substrate crates. Native features add
 networking and document libraries. A reproducible build also needs a resolved
 Cargo lockfile, now included here. The
 [review](docs/ADVERSARIAL-REVIEW.md) records clean-copy validation and the

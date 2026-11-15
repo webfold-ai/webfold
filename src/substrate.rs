@@ -102,7 +102,7 @@ impl Value {
 }
 
 /// Linear memory — a WASM-style byte array. The carrier for all substrate state.
-/// HashTrinity B Map face: byte offset → byte value, replace-on-write.
+/// apeiron B Map face: byte offset → byte value, replace-on-write.
 #[derive(Debug, Clone)]
 pub struct Memory {
     bytes: Vec<u8>,

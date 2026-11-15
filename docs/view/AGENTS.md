@@ -1,7 +1,7 @@
 # webfold-view: working agreement
 
 Embedded, in-application browser-like render engine. Rust, built on Ptyktos
-primitives (apeiron, hashtrinity, transport, superdocuments, webfold). Not a
+primitives (apeiron, transport, superdocuments, webfold). Not a
 standalone browser. Not a Chromium embed.
 
 This file governs engineering workflow, quality standards, definition of
@@ -37,7 +37,7 @@ not a reason to edit the gate.
 - Document/HTML conversion (`DocumentGraph`, HTML→Markdown, PDF/DOCX/XLSX
   parsing) — owned by `superdocuments`.
 - Base data structures (hashing, content-addressed storage, arena/monoid
-  primitives) — owned by `apeiron` and `hashtrinity`.
+  primitives) — owned by `apeiron`.
 - A general-purpose JavaScript engine — the UT-seam (see `SPEC.md` §5)
   provides script execution; `webfold-view` does not implement its own JS engine.
 - WCAG audit computed from render (`webfold::a11y`) — owned by
@@ -63,7 +63,7 @@ in execution order (mirrors `webfold`'s L0–L4 stratification; see `SPEC.md`
 §3 for the normative definition):
 
 1. **L0 Core Primitives:** raw bytes, hashing, and content-addressed storage
-   on `apeiron`/`hashtrinity`. No parsing, no layout.
+   on `apeiron`. No parsing, no layout.
 2. **L1 Parse/Layout Arena:** tokenizer, DOM arena, structural node
    fingerprints, layout computation. Bounded-memory, no network, no script
    execution.
@@ -327,7 +327,7 @@ the way `webfold`'s does:
 - Every Ptyktos crate resolves from its GitHub URL at a pinned revision or
   tag: `{ git = "https://github.com/Ptyktos/<crate>", rev = "<sha>" }` or
   `tag = "vX.Y.Z"`.
-- `hashtrinity` and `apeiron` MUST resolve to the exact same Cargo `SourceId`
+- `apeiron` MUST resolve to the exact same Cargo `SourceId`
   as every other consumer in the dependency graph (`webfold`, `superdocuments`,
   `transport` all share one pinned revision) — a divergent `SourceId` for the
   same crate produces two incompatible Rust types from one logical crate.
@@ -336,7 +336,7 @@ the way `webfold`'s does:
   (`[patch]` section, commented as temporary, never committed as the
   default resolution for a release branch).
 - A GitLab-mirror `[patch]` section (as `webfold`'s own `Cargo.toml` carries
-  for `hashtrinity`) is permitted when the Ptyktos internal GitLab and
+  for `ruler`) is permitted when the Ptyktos internal GitLab and
   GitHub both host the same crate; the GitHub URL is canonical.
 
 ---

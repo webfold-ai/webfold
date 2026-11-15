@@ -14,7 +14,7 @@
 //! says whether the rewrite moved the number (`REG-1`: density before vs after on the
 //! same text — see the Lisbon test below, using humanizer's own published pair).
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //!
 //! Counts live in one `Table<&'static str, i64>` (the counter face). The scan is a
 //! single pass over the text; each detector contributes `add(name, hits)`. The table
