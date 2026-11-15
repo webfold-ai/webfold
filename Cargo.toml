@@ -175,6 +175,11 @@ path = "src/bin/webfold_scanner.rs"
 required-features = ["native"]
 
 [[bin]]
+name = "webfold-api"
+path = "src/bin/webfold_api.rs"
+required-features = ["native"]
+
+[[bin]]
 name = "webfold-mcp"
 path = "src/bin/webfold_mcp.rs"
 required-features = ["native"]
