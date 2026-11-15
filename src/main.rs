@@ -301,7 +301,11 @@ fn main() {
                     let page_url = format!("file://{}", abs.display());
                     index.add(
                         page_url.clone(),
-                        webfold::crawl_index::PageNode::from_html(&page_url, &html),
+                        webfold::crawl_index::PageNode::from_html_with_options(
+                            &page_url,
+                            &html,
+                            &cli_extraction_options(&args),
+                        ),
                     );
                     pages += 1;
                 }

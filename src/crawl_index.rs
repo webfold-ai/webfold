@@ -107,7 +107,17 @@ impl PageNode {
     /// Build a page node from raw HTML and its URL. No archive, no
     /// licence — tests and synthetic builders land here.
     pub fn from_html(url: &str, html: &str) -> Self {
-        let blocks = to_blocks(html, url);
+        Self::from_html_with_options(url, html, &crate::html_extract::ExtractionOptions::default())
+    }
+
+    /// [`PageNode::from_html`] with an explicit extraction policy: `IncludeNonControlText` keeps the text of an
+    /// ordinary form (its controls stay excluded), for pages whose content is wrapped in a form.
+    pub fn from_html_with_options(
+        url: &str,
+        html: &str,
+        options: &crate::html_extract::ExtractionOptions,
+    ) -> Self {
+        let blocks = crate::html_extract::to_blocks_with_options(html, url, options);
         let (markdown, _, _) = render(&blocks, None, 1);
         let title = extract_title(html, &markdown);
         let mut term_freq = apeiron::map::hashtrinity::Table::new();
