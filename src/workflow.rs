@@ -224,8 +224,12 @@ enum Action {
         regex: Option<String>,
         groups: Option<std::collections::BTreeMap<String, usize>>,
     },
-    /// Capture the page as Markdown (`format: "text"` captures its raw text).
-    Content { text_format: bool },
+    /// Capture the page as Markdown (`format: "text"` captures its raw text). With `include_form_text`, the text
+    /// of an ordinary form is part of the capture (its controls stay excluded).
+    Content {
+        text_format: bool,
+        include_form_text: bool,
+    },
     /// Set a workflow variable.
     Set { name: String, value: JsonValue },
     /// Add a number to a variable (`by` may be a template).
@@ -403,6 +407,10 @@ fn parse_action(value: &JsonValue) -> Result<Action, String> {
         }
         "content" | "markdown" => Ok(Action::Content {
             text_format: value.get("format").and_then(JsonValue::as_str) == Some("text"),
+            include_form_text: value
+                .get("include_form_text")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false),
         }),
         "set" | "set_var" => {
             let name = value
@@ -1048,15 +1056,29 @@ impl Runner {
                 self.capture(capture);
                 Ok(())
             }
-            Action::Content { text_format } => {
+            Action::Content {
+                text_format,
+                include_form_text,
+            } => {
                 let content = if *text_format {
                     self.engine.page_text(self.page_id)
                 } else {
                     self.engine.page_document(self.page_id).map(|doc| {
-                        let blocks = crate::to_blocks(
-                            &doc.serialize_html(),
-                            self.engine.page_url(self.page_id).unwrap_or(""),
-                        );
+                        let html = doc.serialize_html();
+                        let url = self.engine.page_url(self.page_id).unwrap_or("");
+                        let blocks = if *include_form_text {
+                            crate::html_extract::to_blocks_with_options(
+                                &html,
+                                url,
+                                &crate::html_extract::ExtractionOptions {
+                                    form_content:
+                                        crate::html_extract::FormContentPolicy::IncludeNonControlText,
+                                    ..Default::default()
+                                },
+                            )
+                        } else {
+                            crate::to_blocks(&html, url)
+                        };
                         crate::render(&blocks, None, 1).0
                     })
                 }
@@ -2087,6 +2109,30 @@ mod tests {
             "no capture is repeated: {pages:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_capture_can_ask_for_the_text_of_a_form() {
+        // A page whose content is wrapped in an ordinary form: the default policy drops it, the explicit
+        // request keeps the text (the controls stay excluded).
+        let html = "<html><body><form><h2>Notice</h2><p>REFUSED for 2026.</p><input name=\"secret\" value=\"PRIVATE\"></form></body></html>";
+        let url = serve(html, 8);
+        let default = run(&json!({
+            "url": url,
+            "steps": [{"action": "content"}]
+        }))
+        .expect("the workflow runs");
+        let default_text = default["captures"][0]["markdown"].as_str().unwrap_or("");
+        assert!(!default_text.contains("REFUSED"), "{default_text}");
+
+        let included = run(&json!({
+            "url": url,
+            "steps": [{"action": "content", "include_form_text": true}]
+        }))
+        .expect("the workflow runs");
+        let included_text = included["captures"][0]["markdown"].as_str().unwrap_or("");
+        assert!(included_text.contains("REFUSED"), "{included_text}");
+        assert!(!included_text.contains("PRIVATE"), "{included_text}");
     }
 
     #[test]

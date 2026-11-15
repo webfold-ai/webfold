@@ -203,6 +203,20 @@ pub(super) fn read_source_bytes_with_timeout(
 }
 
 pub(super) fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, String), String> {
+    markdown_source_with_options(
+        src,
+        base,
+        &webfold::html_extract::ExtractionOptions::default(),
+    )
+}
+
+/// [`markdown_source`] with an explicit extraction policy: `IncludeNonControlText` keeps the text of an ordinary
+/// form (its controls stay excluded), for pages whose content is wrapped in a form.
+pub(super) fn markdown_source_with_options(
+    src: &str,
+    base: Option<&str>,
+    options: &webfold::html_extract::ExtractionOptions,
+) -> Result<(String, String), String> {
     if is_ext(
         src,
         &[
@@ -247,7 +261,7 @@ pub(super) fn markdown_source(src: &str, base: Option<&str>) -> Result<(String, 
         None if b.starts_with("file://") => declared_page_url(&html).unwrap_or_default(),
         None => b.clone(),
     };
-    let blocks = webfold::to_blocks(&html, &base);
+    let blocks = webfold::html_extract::to_blocks_with_options(&html, &base, options);
     let (md, _, _) = webfold::render(&blocks, None, 1);
     Ok((md, if base.is_empty() { b } else { base }))
 }
