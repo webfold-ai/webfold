@@ -1082,5 +1082,7 @@ fn append_crawl_discovered(
     }
 }
 
+pub mod json_records;
+
 #[cfg(test)]
 mod tests;
