@@ -710,6 +710,8 @@ fn from_html_leaves_archive_and_licence_as_none() {
 struct FakeSite {
     pages: HashMap<String, (u16, String)>,
     errors: HashMap<String, String>,
+    /// url -> (content-type header or None, body bytes): answered 200 with that header.
+    files: HashMap<String, (Option<String>, Vec<u8>)>,
 }
 
 impl crate::fetch::FetchBackend for FakeSite {
@@ -723,6 +725,13 @@ impl crate::fetch::FetchBackend for FakeSite {
         Box::pin(async move {
             if let Some(e) = self.errors.get(url) {
                 return Err(e.clone());
+            }
+            if let Some((ct, body)) = self.files.get(url) {
+                return Ok(crate::fetch::FetchResponse {
+                    status: 200,
+                    headers: ct.iter().map(|c| ("Content-Type".to_string(), c.clone())).collect(),
+                    body: body.clone(),
+                });
             }
             match self.pages.get(url) {
                 Some((status, body)) => Ok(crate::fetch::FetchResponse {
@@ -755,7 +764,7 @@ fn fake_site(n: usize) -> FakeSite {
             (200, format!("<html><body><h1>Page {i}</h1><p>body {i}</p></body></html>")),
         );
     }
-    FakeSite { pages, errors: HashMap::new() }
+    FakeSite { pages, errors: HashMap::new(), files: HashMap::new() }
 }
 
 #[test]
@@ -854,4 +863,97 @@ async fn the_page_cap_is_reported_and_the_frontier_is_breadth_first() {
         "breadth-first: {:?}",
         r.fetched
     );
+}
+
+/// A hub linking to the given extra URLs, on the fake site.
+fn site_with_files(links: &[&str], files: Vec<(&str, Option<&str>, Vec<u8>)>) -> FakeSite {
+    let mut site = fake_site(0);
+    let mut hub = String::from("<html><body><h1>Home</h1>");
+    for l in links {
+        hub.push_str(&format!("<a href=\"{l}\">x</a> "));
+    }
+    hub.push_str("</body></html>");
+    site.pages.insert("https://site.test/".into(), (200, hub));
+    for (u, ct, b) in files {
+        site.files.insert(u.to_string(), (ct.map(str::to_string), b));
+    }
+    site
+}
+
+#[test]
+fn media_types_and_sniffing() {
+    for ct in ["application/pdf", "image/png", "IMAGE/JPEG", "audio/mpeg", "video/mp4"] {
+        assert!(is_media_type(ct), "{ct}");
+    }
+    for ct in ["text/html", "application/json", "application/octet-stream", ""] {
+        assert!(!is_media_type(ct), "{ct}");
+    }
+    assert_eq!(sniff_content_type(b"%PDF-1.7 ..."), Some("application/pdf"));
+    assert_eq!(sniff_content_type(b"\x89PNG\r\n\x1a\n.."), Some("image/png"));
+    assert_eq!(sniff_content_type(b"\xff\xd8\xff\xe0.."), Some("image/jpeg"));
+    assert_eq!(sniff_content_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+    assert_eq!(sniff_content_type(b"\0\0\0\x18ftypmp42"), Some("video/mp4"));
+    assert_eq!(sniff_content_type(b"<html>"), None);
+    assert_eq!(sniff_content_type(b""), None);
+}
+
+#[test]
+fn the_fetch_deadline_is_honoured_not_floored_at_thirty_seconds() {
+    use crate::fetch::native::fetch_deadline_ms as d;
+    assert_eq!(d(0), 30_000, "unset means the default");
+    assert_eq!(d(20_000), 20_000);
+    assert_eq!(d(1), 1_000, "a floor of one second, not thirty");
+}
+
+#[tokio::test]
+async fn a_pdf_is_recorded_as_media_with_its_original_bytes_not_failed_as_not_html() {
+    let pdf: Vec<u8> = b"%PDF-1.4\n\x00\xff\xfe binary \x80\x81 tail".to_vec();
+    let site = site_with_files(
+        &["https://site.test/a.pdf", "https://site.test/b"],
+        vec![
+            ("https://site.test/a.pdf", Some("application/pdf; charset=binary"), pdf.clone()),
+            // No usable header: the bytes say it is a PNG.
+            ("https://site.test/b", Some("application/octet-stream"), b"\x89PNG\r\n\x1a\nxxxx".to_vec()),
+        ],
+    );
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert_eq!(r.fetched, vec!["https://site.test/".to_string()], "media is not a read page");
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    assert_eq!(r.media.len(), 2);
+    let a = r.media.iter().find(|m| m.url.ends_with("a.pdf")).unwrap();
+    assert_eq!(a.content_type, "application/pdf");
+    assert_eq!(a.bytes.as_deref(), Some(pdf.as_slice()), "byte-identical");
+    assert!(!a.truncated);
+    let b = r.media.iter().find(|m| m.url.ends_with("/b")).unwrap();
+    assert_eq!(b.content_type, "image/png", "sniffed past application/octet-stream");
+    assert_eq!(r.content_types["https://site.test/a.pdf"], "application/pdf");
+}
+
+#[tokio::test]
+async fn a_text_page_that_is_not_utf8_fails_as_not_html_with_its_content_type() {
+    let site = site_with_files(
+        &["https://site.test/latin"],
+        vec![("https://site.test/latin", Some("text/html"), vec![0x3c, 0x70, 0x3e, 0xe9, 0xff, 0x3c])],
+    );
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    assert_eq!(r.failed.len(), 1);
+    assert_eq!(r.failed[0].code, FailureCode::NotHtml);
+    assert_eq!(r.failed[0].content_type.as_deref(), Some("text/html"));
+}
+
+#[tokio::test]
+async fn an_oversize_media_file_is_recorded_without_bytes_and_flagged() {
+    let big = vec![0u8; MEDIA_CAP_BYTES + 1];
+    let mut big_pdf = b"%PDF-".to_vec();
+    big_pdf.extend_from_slice(&big);
+    let site = site_with_files(
+        &["https://site.test/big.pdf"],
+        vec![("https://site.test/big.pdf", Some("application/pdf"), big_pdf)],
+    );
+    let mut index = CrawlIndex::new(Arc::new(site));
+    let r = index.crawl_report("https://site.test/", None, 3).await;
+    let m = &r.media[0];
+    assert!(m.truncated && m.bytes.is_none() && m.size > MEDIA_CAP_BYTES);
 }
