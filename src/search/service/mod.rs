@@ -1,5 +1,8 @@
 //! Self-hostable search machinery. Scope is supplied by a trusted caller after authentication.
 //! No cloud account, billing, provisioning, or credential approval is required here.
+#[cfg(test)]
+#[path = "tests.rs"]
+mod contract_tests;
 pub mod fusion;
 pub mod host;
 pub mod http;
