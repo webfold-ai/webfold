@@ -144,6 +144,35 @@ async fn restart_scenario(durable: bool) {
         !b.search("rust compiler", 10).await.unwrap().cached,
         "cache scope isolation"
     );
+    let private = super::SearchResult {
+        url: "https://private.example/paid".into(),
+        title: "Paid result".into(),
+        snippet: "Customer-owned".into(),
+        engine: "private-google".into(),
+        score: 1.0,
+        freshness_secs: None,
+    };
+    let core = super::search_tiers(
+        a.fetcher.clone(),
+        &[],
+        &Default::default(),
+        "rust compiler",
+        10,
+        &a.corpus,
+        None,
+        Some(vec![private]),
+        async { Vec::new() },
+    )
+    .await
+    .unwrap();
+    assert!(
+        core.operator_results.is_empty(),
+        "private results must never enter public writeback"
+    );
+    assert!(core
+        .ranked("rust compiler", 10)
+        .iter()
+        .any(|r| r.url == "https://private.example/paid"));
     drop(r);
     drop(a);
     drop(b);

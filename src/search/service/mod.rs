@@ -124,15 +124,15 @@ where
         out.lists.push(rows);
     }
     let own = crawl_index.search(query, n).await?;
-    out.reports.push(EngineReport {
-        engine: "webfold-index".into(),
-        ok: true,
-        count: own.len(),
-        error: None,
-        family: None,
-        verdict: None,
-    });
     if !own.is_empty() {
+        out.reports.push(EngineReport {
+            engine: "webfold-index".into(),
+            ok: true,
+            count: own.len(),
+            error: None,
+            family: None,
+            verdict: None,
+        });
         out.tiers.push("index");
         out.lists.push(own);
     }
