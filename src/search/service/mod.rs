@@ -81,7 +81,7 @@ pub fn meta_lists(
 }
 
 /// Calibrate heterogeneous providers by position, not incomparable raw BM25/flat scores.
-fn rank_votes(rows: &mut [SearchResult], weight: f64) {
+pub fn rank_votes(rows: &mut [SearchResult], weight: f64) {
     for (rank, row) in rows.iter_mut().enumerate() {
         row.score = weight / (rank + 1) as f64;
     }

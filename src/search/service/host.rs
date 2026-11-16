@@ -109,7 +109,7 @@ impl<F: FetchBackend + 'static> HostService<F> {
         }
         let n = n.clamp(1, 50);
         let key = format!(
-            "webfold:search:v1:{}",
+            "webfold:search:rank-v2:{}",
             hex(
                 &serde_json::to_vec(&(&self.scope, query, n, &self.engines, &self.weights))
                     .map_err(|_| io_err("cache key encoding failed"))?
