@@ -166,6 +166,46 @@ fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
+/// Every `<meta>` tag's key and `content`, in page order: the key is the `property` attribute (OpenGraph,
+/// `product:price:amount`, ...) or else `name` (`description`, `twitter:*`), lowercased; tags without a key or a
+/// content are skipped. Attribute order and quoting do not matter (it uses the same tokenizer as JSON-LD and
+/// microdata), unlike a substring search.
+pub fn meta_tags(html: &str) -> Vec<(String, String)> {
+    tokenize(html)
+        .into_iter()
+        .filter_map(|t| match t {
+            Tok::Start(name, attrs) if name == "meta" => {
+                let key = attr(&attrs, "property")
+                    .or_else(|| attr(&attrs, "name"))?
+                    .trim()
+                    .to_ascii_lowercase();
+                let content = attr(&attrs, "content")?.trim().to_string();
+                if key.is_empty() || content.is_empty() {
+                    return None;
+                }
+                Some((key, content))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The `<title>` text, whitespace collapsed (`None` when there is none or it is empty).
+pub fn title_text(html: &str) -> Option<String> {
+    let mut inside = false;
+    let mut out = String::new();
+    for t in tokenize(html) {
+        match t {
+            Tok::Start(name, _) if name == "title" => inside = true,
+            Tok::End(name) if name == "title" => break,
+            Tok::Text(text) if inside => out.push_str(&text),
+            _ => {}
+        }
+    }
+    let t = collapse_ws(&out);
+    (!t.is_empty()).then_some(t)
+}
+
 /// Decode the entities that occur in real attribute and text values.
 pub fn decode_entities(s: &str) -> String {
     if !s.contains('&') {
