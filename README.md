@@ -4,6 +4,14 @@ Webfold is a Rust library and CLI for converting HTML and documents to Markdown,
 removing repeated blocks across pages, and running selected crawl and browser
 workflows.
 
+## Self-hosted search and crawl
+
+The `webfold-api` binary serves authenticated `/v1/search` and `/v1/crawl` with
+scope-private durable storage in [iotaDB](https://github.com/webfold-ai/iotadb).
+It runs without the SaaS platform, billing, identity services, or a SearXNG sidecar.
+See [self-hosting](docs/SELF-HOSTING.md) for builds, startup, security, persistence,
+and the core/hosted ownership boundary.
+
 ## Measured HTML conversion
 
 On the 54 public fixtures from Firecrawl's **Rust `html-extractor`** at
