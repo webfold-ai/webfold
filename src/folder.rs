@@ -2,7 +2,7 @@
 //!
 //! The local-folder counterpart of [`crate::crawl_index`]: nothing is fetched, nothing leaves the machine, and the
 //! walk never follows a symlink. Files are split into [`WINDOW`]-line passages and scored with
-//! [`crate::postings`]' BM25, so a hit is a `path:first-last` range, not a whole file.
+//! `iotadb_bm25` (the one BM25, owned by iotaDB), so a hit is a `path:first-last` range, not a whole file.
 //!
 //! [`Index`] is built once and can be saved under the user cache directory (never inside the searched folder). On the
 //! next use only files whose size or mtime changed are re-read; unchanged files, and their passages, are reused. [`grep_folder`] is the exact arm: apeiron's `tregex`
@@ -12,7 +12,6 @@
 //! directories named in [`SKIP_DIRS`] are not entered. Non-UTF-8 files are skipped.
 
 use crate::embed::{cosine, Embedder};
-use crate::postings::{bm25_term, Bm25Params};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -280,13 +279,13 @@ impl Index {
             };
             let df = list.len() as f32;
             for &(doc, tf) in list {
-                let s = bm25_term(
+                let s = iotadb_bm25::term(
                     tf as f32,
                     df,
-                    n_docs,
-                    self.chunk(doc).1.len,
+                    n_docs as f32,
+                    self.chunk(doc).1.len as f32,
                     avgdl,
-                    Bm25Params::default(),
+                    iotadb_bm25::Params::default(),
                 );
                 *scores.entry(doc).or_insert(0.0) += s;
             }

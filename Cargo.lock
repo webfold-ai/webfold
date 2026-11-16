@@ -2795,6 +2795,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "iotadb-bm25"
+version = "0.1.0"
+source = "git+https://github.com/webfold-ai/iotadb?rev=4d4e5afaa419f11012b2cdf2f6c52e3eb82dd6c9#4d4e5afaa419f11012b2cdf2f6c52e3eb82dd6c9"
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6003,6 +6008,7 @@ dependencies = [
  "hmac",
  "iceberg",
  "iceberg-catalog-rest",
+ "iotadb-bm25",
  "kleis",
  "landlock",
  "libc",
@@ -6775,3 +6781,11 @@ dependencies = [
  "syn 3.0.6",
  "winnow",
 ]
+
+[[patch.unused]]
+name = "guardfold"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "modelfold"
+version = "0.1.0"

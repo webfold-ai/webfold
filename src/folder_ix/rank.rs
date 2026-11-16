@@ -8,7 +8,6 @@
 
 use super::build::for_each_token;
 use super::{read_positions, skip_varints, Reader, TermRec};
-use crate::postings::{bm25_idf, bm25_tf_norm, Bm25Params};
 
 /// How much the positional evidence adds to BM25.
 #[derive(Debug, Clone, Copy)]
@@ -76,14 +75,14 @@ pub(crate) fn search_weighted(
     }
     let n_docs = r.n_chunks as u32;
     let avgdl = (r.total_len as f32 / r.n_chunks as f32).max(1.0);
-    let params = Bm25Params::default();
+    let params = iotadb_bm25::Params::default();
 
     // The words the folder contains.
     let mut terms: Vec<QTerm> = words
         .into_iter()
         .filter_map(|(w, qpos)| {
             r.term(&w).map(|rec| QTerm {
-                idf: bm25_idf(rec.df as f32, n_docs),
+                idf: iotadb_bm25::idf(rec.df as f32, n_docs as f32),
                 rec,
                 qpos,
                 docs: Vec::new(),
@@ -98,7 +97,7 @@ pub(crate) fn search_weighted(
         q.docs = r.docs(&q.rec)?;
         for &(doc, tf) in &q.docs {
             let d = doc as usize;
-            scores[d] += q.idf * bm25_tf_norm(tf as f32, r.chunk_len(d), avgdl, params);
+            scores[d] += q.idf * iotadb_bm25::tf_norm(tf as f32, r.chunk_len(d) as f32, avgdl, params);
             if count[d] == 0 {
                 touched.push(doc);
             }
