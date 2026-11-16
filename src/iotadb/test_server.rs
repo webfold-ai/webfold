@@ -23,7 +23,10 @@ impl Server {
         Self::start_on(data_dir, None).await
     }
 
-    pub async fn start_on(data_dir: Option<&std::path::Path>, ports: Option<(u16, u16, u16)>) -> Server {
+    pub async fn start_on(
+        data_dir: Option<&std::path::Path>,
+        ports: Option<(u16, u16, u16)>,
+    ) -> Server {
         let bin = std::env::var("IOTADB_SERVER_BIN")
             .or_else(|_| std::env::var("SANGDB_SERVER_BIN"))
             .expect("IOTADB_SERVER_BIN (or the deprecated SANGDB_SERVER_BIN)");

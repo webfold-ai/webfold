@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
-use crate::iotadb::{read_reply, Reply, IotadbClient as SangdbClient};
 use crate::iotadb::test_server::{live_dir, Server};
+use crate::iotadb::{read_reply, IotadbClient as SangdbClient, Reply};
 
 /// The fake-server tests free a port and rebind it to simulate a restart; run alone, another test's listener cannot
 /// take the port in the gap.
@@ -38,7 +38,10 @@ struct Fake {
 }
 
 /// A server that handles connection number `n` with `script(n)`.
-async fn fake_on(listener: TcpListener, script: impl Fn(usize) -> Act + Send + Sync + 'static) -> Fake {
+async fn fake_on(
+    listener: TcpListener,
+    script: impl Fn(usize) -> Act + Send + Sync + 'static,
+) -> Fake {
     let addr = listener.local_addr().unwrap().to_string();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let counter = Arc::new(AtomicU64::new(0));
@@ -46,13 +49,17 @@ async fn fake_on(listener: TcpListener, script: impl Fn(usize) -> Act + Send + S
     let (seen2, counter2) = (seen.clone(), counter.clone());
     let task = tokio::spawn(async move {
         loop {
-            let Ok((s, _)) = listener.accept().await else { return };
+            let Ok((s, _)) = listener.accept().await else {
+                return;
+            };
             let n = conns.fetch_add(1, Ordering::SeqCst);
             let act = script(n);
             let (seen, counter) = (seen2.clone(), counter2.clone());
             tokio::spawn(async move {
                 let mut r = BufReader::new(s);
-                let Ok(Reply::Array(items)) = read_reply(&mut r).await else { return };
+                let Ok(Reply::Array(items)) = read_reply(&mut r).await else {
+                    return;
+                };
                 let name = match items.first() {
                     Some(Reply::Bulk(Some(b))) => String::from_utf8_lossy(b).to_uppercase(),
                     _ => return,
@@ -76,7 +83,12 @@ async fn fake_on(listener: TcpListener, script: impl Fn(usize) -> Act + Send + S
             });
         }
     });
-    Fake { task, addr, seen, counter }
+    Fake {
+        task,
+        addr,
+        seen,
+        counter,
+    }
 }
 
 impl Fake {
@@ -92,27 +104,59 @@ async fn fake(script: impl Fn(usize) -> Act + Send + Sync + 'static) -> Fake {
 }
 
 fn count(f: &Fake, cmd: &str) -> usize {
-    f.seen.lock().unwrap().iter().filter(|c| c.as_str() == cmd).count()
+    f.seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.as_str() == cmd)
+        .count()
 }
 
 #[tokio::test]
 async fn a_safe_command_is_sent_again_once_when_the_connection_dies_after_it_was_sent() {
     let _serial = SERIAL.lock().await;
-    let f = fake(|n| if n == 0 { Act::ApplyThenDrop } else { Act::ApplyAndReply }).await;
+    let f = fake(|n| {
+        if n == 0 {
+            Act::ApplyThenDrop
+        } else {
+            Act::ApplyAndReply
+        }
+    })
+    .await;
     let c = SangdbClient::new(f.addr.clone());
-    c.hset("k", &[("f", b"v".as_slice())]).await.expect("the retry on a fresh connection succeeds");
-    assert_eq!(count(&f, "HSET"), 2, "HSET is state-idempotent, so the one retry is allowed");
+    c.hset("k", &[("f", b"v".as_slice())])
+        .await
+        .expect("the retry on a fresh connection succeeds");
+    assert_eq!(
+        count(&f, "HSET"),
+        2,
+        "HSET is state-idempotent, so the one retry is allowed"
+    );
 }
 
 #[tokio::test]
 async fn incr_is_never_sent_twice_even_when_its_answer_was_lost() {
     let _serial = SERIAL.lock().await;
-    let f = fake(|n| if n == 0 { Act::ApplyThenDrop } else { Act::ApplyAndReply }).await;
+    let f = fake(|n| {
+        if n == 0 {
+            Act::ApplyThenDrop
+        } else {
+            Act::ApplyAndReply
+        }
+    })
+    .await;
     let c = SangdbClient::new(f.addr.clone());
-    let err = c.incr("seq").await.expect_err("the answer was lost, so the caller is told (an id may be skipped)");
+    let err = c
+        .incr("seq")
+        .await
+        .expect_err("the answer was lost, so the caller is told (an id may be skipped)");
     assert!(!err.to_string().is_empty());
     assert_eq!(count(&f, "INCR"), 1, "the command was sent exactly once");
-    assert_eq!(f.counter.load(Ordering::SeqCst), 1, "so the counter moved exactly once: no double application");
+    assert_eq!(
+        f.counter.load(Ordering::SeqCst),
+        1,
+        "so the counter moved exactly once: no double application"
+    );
     // The next call is a new allocation and works: a skipped number is fine, a reused or doubled one would not be.
     assert_eq!(c.incr("seq").await.unwrap(), 2);
 }
@@ -120,10 +164,21 @@ async fn incr_is_never_sent_twice_even_when_its_answer_was_lost() {
 #[tokio::test]
 async fn hdel_is_not_resent_either() {
     let _serial = SERIAL.lock().await;
-    let f = fake(|n| if n == 0 { Act::ApplyThenDrop } else { Act::ApplyAndReply }).await;
+    let f = fake(|n| {
+        if n == 0 {
+            Act::ApplyThenDrop
+        } else {
+            Act::ApplyAndReply
+        }
+    })
+    .await;
     let c = SangdbClient::new(f.addr.clone());
     assert!(c.hdel("h", &["a"]).await.is_err());
-    assert_eq!(count(&f, "HDEL"), 1, "a retried HDEL would answer 0 for a field the first one removed");
+    assert_eq!(
+        count(&f, "HDEL"),
+        1,
+        "a retried HDEL would answer 0 for a field the first one removed"
+    );
 }
 
 #[tokio::test]
@@ -134,7 +189,11 @@ async fn a_refused_connection_is_waited_out_for_every_command_including_incr_and
     let addr = listener.local_addr().unwrap().to_string();
     let mut first = fake_on(listener, |_| Act::ApplyAndReply).await;
     let c = SangdbClient::new(addr.clone());
-    assert_eq!(c.incr("seq").await.unwrap(), 1, "the client has now seen the store answer");
+    assert_eq!(
+        c.incr("seq").await.unwrap(),
+        1,
+        "the client has now seen the store answer"
+    );
     first.stop().await;
 
     let again = addr.clone();
@@ -144,11 +203,22 @@ async fn a_refused_connection_is_waited_out_for_every_command_including_incr_and
         fake_on(l, |_| Act::ApplyAndReply).await
     });
     let t = Instant::now();
-    let n = c.incr("seq").await.expect("INCR while the store restarts waits for it instead of failing");
-    assert!(t.elapsed() >= Duration::from_millis(400), "it did wait: {:?}", t.elapsed());
+    let n = c
+        .incr("seq")
+        .await
+        .expect("INCR while the store restarts waits for it instead of failing");
+    assert!(
+        t.elapsed() >= Duration::from_millis(400),
+        "it did wait: {:?}",
+        t.elapsed()
+    );
     let second = restarted.await.unwrap();
     assert_eq!(n, 1, "the restarted store's counter answered");
-    assert_eq!(count(&second, "INCR"), 1, "nothing was sent while it was refusing, so exactly one INCR arrived");
+    assert_eq!(
+        count(&second, "INCR"),
+        1,
+        "nothing was sent while it was refusing, so exactly one INCR arrived"
+    );
     assert_eq!(second.counter.load(Ordering::SeqCst), 1);
 }
 
@@ -158,16 +228,28 @@ async fn a_store_known_to_be_down_waits_the_window_once_then_fails_fast() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let mut f = fake_on(listener, |_| Act::ApplyAndReply).await;
-    let c = SangdbClient::new(addr).with_timeouts(Duration::from_secs(8), Duration::from_millis(1500), Duration::from_millis(600));
+    let c = SangdbClient::new(addr).with_timeouts(
+        Duration::from_secs(8),
+        Duration::from_millis(1500),
+        Duration::from_millis(600),
+    );
     c.hset("k", &[("f", b"v".as_slice())]).await.unwrap();
     f.stop().await;
     let t = Instant::now();
     assert!(c.hset("k", &[("f", b"v".as_slice())]).await.is_err());
-    assert!(t.elapsed() >= Duration::from_millis(400), "the first failure waited for a restart: {:?}", t.elapsed());
+    assert!(
+        t.elapsed() >= Duration::from_millis(400),
+        "the first failure waited for a restart: {:?}",
+        t.elapsed()
+    );
     assert!(!c.is_up());
     let t = Instant::now();
     assert!(c.hset("k", &[("f", b"v".as_slice())]).await.is_err());
-    assert!(t.elapsed() < Duration::from_millis(300), "once marked down, the next call fails fast: {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < Duration::from_millis(300),
+        "once marked down, the next call fails fast: {:?}",
+        t.elapsed()
+    );
 }
 #[tokio::test]
 async fn the_deadline_is_long_enough_for_a_slow_first_write() {
@@ -176,7 +258,9 @@ async fn the_deadline_is_long_enough_for_a_slow_first_write() {
     let f = fake(|_| Act::ApplyStallReply(Duration::from_millis(2200))).await;
     let c = SangdbClient::new(f.addr.clone());
     let t = Instant::now();
-    c.hset("k", &[("f", b"v".as_slice())]).await.expect("a slow answer inside the deadline is not an error");
+    c.hset("k", &[("f", b"v".as_slice())])
+        .await
+        .expect("a slow answer inside the deadline is not an error");
     assert!(t.elapsed() >= Duration::from_millis(2000));
     assert_eq!(count(&f, "HSET"), 1, "and it was not sent twice");
 }
@@ -191,12 +275,17 @@ async fn a_client_that_never_reached_the_store_fails_at_once() {
     let c = SangdbClient::new(closed);
     let t = Instant::now();
     assert!(c.incr("seq").await.is_err());
-    assert!(t.elapsed() < Duration::from_millis(500), "a wrong address must not wait: {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < Duration::from_millis(500),
+        "a wrong address must not wait: {:?}",
+        t.elapsed()
+    );
 }
 
 #[tokio::test]
 #[ignore = "needs SANGDB_SERVER_BIN"]
-async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_the_caller_and_incr_applies_once() {
+async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_the_caller_and_incr_applies_once(
+) {
     let dir = live_dir("reconnect");
     let s1 = Server::start(Some(&dir)).await;
     let ports = s1.ports;
@@ -204,7 +293,9 @@ async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_
     for want in 1..=3 {
         assert_eq!(c.incr("wf:test:seq").await.unwrap(), want);
     }
-    c.hset("wf:test:h", &[("a", b"1".as_slice())]).await.unwrap();
+    c.hset("wf:test:h", &[("a", b"1".as_slice())])
+        .await
+        .unwrap();
 
     // Kill -9 the store, and bring it back on the SAME address 600 ms later, like a restart does.
     s1.crash();
@@ -214,8 +305,15 @@ async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_
         Server::start_on(Some(&dir2), Some(ports)).await
     });
     // The very next calls must succeed: no 503, no retry by the caller.
-    assert_eq!(c.incr("wf:test:seq").await.expect("INCR right after the restart"), 4);
-    c.hset("wf:test:h", &[("b", b"2".as_slice())]).await.expect("HSET right after the restart");
+    assert_eq!(
+        c.incr("wf:test:seq")
+            .await
+            .expect("INCR right after the restart"),
+        4
+    );
+    c.hset("wf:test:h", &[("b", b"2".as_slice())])
+        .await
+        .expect("HSET right after the restart");
     let s2 = starter.await.unwrap();
 
     assert_eq!(
@@ -224,7 +322,11 @@ async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_
         "the counter moved exactly once across the restart"
     );
     let h = c.hgetall("wf:test:h").await.unwrap();
-    assert_eq!(h.len(), 2, "the pre-restart write survived and the post-restart write landed: {h:?}");
+    assert_eq!(
+        h.len(),
+        2,
+        "the pre-restart write survived and the post-restart write landed: {h:?}"
+    );
     s2.crash();
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -245,9 +347,14 @@ async fn another_callers_failure_during_the_restart_does_not_stop_the_wait() {
     let again = addr.clone();
     let restarted = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(500)).await;
-        fake_on(TcpListener::bind(&again).await.unwrap(), |_| Act::ApplyAndReply).await
+        fake_on(TcpListener::bind(&again).await.unwrap(), |_| {
+            Act::ApplyAndReply
+        })
+        .await
     });
-    c.hset("k", &[("f", b"v".as_slice())]).await.expect("it waited for the restart despite the cleared flag");
+    c.hset("k", &[("f", b"v".as_slice())])
+        .await
+        .expect("it waited for the restart despite the cleared flag");
     let second = restarted.await.unwrap();
     assert_eq!(count(&second, "HSET"), 1);
 }

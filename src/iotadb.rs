@@ -423,11 +423,11 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-#[cfg(test)]
-pub(crate) mod test_server;
+pub mod posting;
 #[cfg(test)]
 mod reconnect_tests;
-pub mod posting;
+#[cfg(test)]
+pub(crate) mod test_server;
 pub use posting::{valid_table, PostingClient, PostingDoc, PostingHit};
 
 #[cfg(test)]
