@@ -213,6 +213,9 @@ superdocuments = { version = "0.9.0",  git = "https://github.com/Ptyktos/superdo
 apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
 
 wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "98df8bfb8051fb24ca43ce3ddc446641684ef8f9", features = ["codec", "syntax"] }
+# The ONE BM25 formula (owner rule 2026-11-16): iotaDB owns BM25; webfold keeps its postings/index structures and
+# scores through this dependency-free crate from the iotaDB workspace (pinned to the iotaDB commit that adds it).
+iotadb-bm25 = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", rev = "fdcdf1c86f2e44e63cada8d37e54d671b4f9bb72" }
 # kleis lives in the one sangdb repo now (auth/kleis); Ptyktos/kleis is archived.
 kleis = { version = "0.1.0", git = "https://github.com/Ptyktos/sangdb", rev = "1d8f2a85ef20df77baf7cf40abaac3c4ea334862", package = "kleis", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }

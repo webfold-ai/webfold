@@ -1,7 +1,7 @@
 //! Local paper index: ranked search over title, authors, abstract and categories.
 //!
 //! Terms go into the crate's own `postings::Postings` (term -> sorted `(doc, tf)`), and scoring
-//! uses `postings::bm25_term`, so the formula is the one the crate already tests. The index
+//! uses `iotadb_bm25::term`, the one BM25 formula (iotaDB owns it). The index
 //! stores papers and rebuilds postings on load: the file holds only metadata, so its format
 //! cannot drift from the scorer. Std plus serde, so the scratch harness compiles it unchanged.
 
@@ -12,7 +12,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::atom::Paper;
-use crate::postings::{bm25_term, Bm25Params, Postings};
+use crate::postings::Postings;
 
 /// Version written to, and required from, a snapshot file.
 pub const SNAPSHOT_VERSION: u32 = 1;
@@ -73,7 +73,7 @@ pub struct PaperIndex {
     doc_len: Vec<u32>,
     total_len: u64,
     postings: Postings,
-    params: Bm25Params,
+    params: iotadb_bm25::Params,
 }
 
 /// Whether `add` inserted a new paper or replaced one with the same id.
@@ -157,7 +157,7 @@ impl PaperIndex {
             let df = plist.len() as f32;
             for p in plist {
                 let len = self.doc_len.get(p.doc_id as usize).copied().unwrap_or(0);
-                let s = bm25_term(p.term_freq as f32, df, n_docs_u32, len, avgdl, self.params);
+                let s = iotadb_bm25::term(p.term_freq as f32, df, n_docs_u32 as f32, len as f32, avgdl, self.params);
                 *acc.entry(p.doc_id).or_insert(0.0) += s;
             }
         }
