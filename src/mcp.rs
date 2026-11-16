@@ -1349,29 +1349,13 @@ async fn handle_tool(
                     .collect(),
                 _ => crate::jobs::CheckKind::all().to_vec(),
             };
-            let rt = tokio::runtime::Handle::current();
-            let report = rt
-                .block_on(crate::jobs::run_job(backend.as_ref(), url, &checks))
+            // Awaited, not `Handle::current().block_on`: this function already runs on the
+            // runtime, and blocking on it from inside panics ("cannot start a runtime from within
+            // a runtime").
+            let report = crate::jobs::run_job(backend.as_ref(), url, &checks)
+                .await
                 .map_err(|e| e.to_string())?;
-
-            let results: Vec<JsonValue> = report
-                .results
-                .iter()
-                .map(|(kind, result)| {
-                    JsonValue::Object(vec![
-                        (
-                            "check".to_string(),
-                            JsonValue::String(kind.label().to_string()),
-                        ),
-                        ("result".to_string(), check_result_to_json(result)),
-                    ])
-                })
-                .collect();
-
-            Ok(JsonValue::Object(vec![
-                ("url".to_string(), JsonValue::String(report.url)),
-                ("results".to_string(), JsonValue::Array(results)),
-            ]))
+            Ok(job_report_value(&report))
         }
 
         "capture_screenshot" => {
@@ -2110,6 +2094,35 @@ fn urlencode_query(q: &str) -> String {
 
 
 #[cfg(feature = "native")]
+/// A job report as `{"url": ..., "results": [{"check": label, "result": ...}]}`: the `run_job`
+/// tool's answer, shared so a server renders the same shape without a second renderer.
+pub fn job_report_value(report: &crate::jobs::JobReport) -> JsonValue {
+    let results: Vec<JsonValue> = report
+        .results
+        .iter()
+        .map(|(kind, result)| {
+            JsonValue::Object(vec![
+                (
+                    "check".to_string(),
+                    JsonValue::String(kind.label().to_string()),
+                ),
+                ("result".to_string(), check_result_to_json(result)),
+            ])
+        })
+        .collect();
+    JsonValue::Object(vec![
+        ("url".to_string(), JsonValue::String(report.url.clone())),
+        ("results".to_string(), JsonValue::Array(results)),
+    ])
+}
+
+#[cfg(feature = "native")]
+/// [`job_report_value`] as a compact JSON string.
+pub fn job_report_json(report: &crate::jobs::JobReport) -> String {
+    json_value_to_string(&job_report_value(report))
+}
+
+#[cfg(feature = "native")]
 /// Converts one [`crate::jobs::CheckResult`] into this module's `JsonValue` shape, for the
 /// `run_job` tool. mcp.rs is `native`-only (see `lib.rs`), so `CheckResult::Dns`/`Whois` are
 /// always their `native`-feature shape here — no `#[cfg]` needed in this matcher itself.
@@ -2555,4 +2568,22 @@ pub fn run_with_defaults() {
     let fetcher = crate::http_cache::with_http_cache(Arc::new(NativeFetcher::new()), None);
     let rt = tokio::runtime::Runtime::new().unwrap();
     rt.block_on(serve(fetcher));
+}
+
+#[cfg(all(test, feature = "native"))]
+mod job_report_json_tests {
+    use super::job_report_json;
+    use crate::jobs::{CheckKind, CheckResult, JobReport};
+
+    #[test]
+    fn a_report_renders_as_url_plus_labelled_results() {
+        let report = JobReport {
+            url: "https://example.com/".to_string(),
+            results: vec![(CheckKind::Pii, CheckResult::Pii(Vec::new()))],
+        };
+        assert_eq!(
+            job_report_json(&report),
+            r#"{"url":"https://example.com/","results":[{"check":"pii","result":[]}]}"#
+        );
+    }
 }

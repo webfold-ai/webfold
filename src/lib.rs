@@ -161,6 +161,8 @@ pub mod diff; // Record snapshot comparison
 pub mod extract; // LLM → structured JSON + summarize
 pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
 #[cfg(feature = "native")]
+pub mod verify; // batch URL liveness probe (status, type, length, latency, redirects)
+#[cfg(feature = "native")]
 pub mod mcp; // MCP server + tools
 pub mod net_policy; // network authority: destination class, resolution binding, credential scope
 #[cfg(feature = "native")]
