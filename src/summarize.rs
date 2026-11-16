@@ -17,6 +17,10 @@ pub struct SummarizeOptions {
     pub max_content_chars: usize,
     /// Max completion tokens for the summary.
     pub max_tokens: u32,
+    /// LLM endpoint base URL. Empty means the environment default (`OPENAI_BASE_URL`, else OpenAI).
+    pub llm_base_url: String,
+    /// LLM bearer token. Empty means the environment default (`OPENAI_API_KEY`).
+    pub llm_api_key: String,
 }
 
 impl Default for SummarizeOptions {
@@ -26,6 +30,8 @@ impl Default for SummarizeOptions {
             base_url: String::new(),
             max_content_chars: 16_000,
             max_tokens: 256,
+            llm_base_url: String::new(),
+            llm_api_key: String::new(),
         }
     }
 }
@@ -37,16 +43,23 @@ pub fn summarize_page(html: &str, opts: &SummarizeOptions) -> Result<String, Str
         return Err("no content extracted from page".into());
     }
     let prompt = format!("Summarize the following web page content in 2-3 sentences: {content}");
-    let llm_opts = ChatOptions {
+    let mut llm_opts = ChatOptions {
         model: opts.model.clone(),
         max_tokens: opts.max_tokens,
         ..Default::default()
     };
+    if !opts.llm_base_url.is_empty() {
+        llm_opts.base_url = opts.llm_base_url.clone();
+    }
+    if !opts.llm_api_key.is_empty() {
+        llm_opts.api_key = opts.llm_api_key.clone();
+    }
     chat_completion(&prompt, &llm_opts)
 }
 
-/// HTML → trimmed, capped markdown content. Empty when no content was extracted.
-fn extract_content(html: &str, opts: &SummarizeOptions) -> String {
+/// HTML → trimmed, capped markdown content. Empty when no content was extracted. Public so a caller can show or
+/// reuse exactly the text the summary was made from.
+pub fn extract_content(html: &str, opts: &SummarizeOptions) -> String {
     let blocks = crate::to_blocks(html, &opts.base_url);
     let (md, _, _) = crate::render(&blocks, None, 1);
     let md = md.trim();

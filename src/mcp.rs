@@ -1215,6 +1215,7 @@ async fn handle_tool(
                 base_url: url.to_string(),
                 max_content_chars: max_words * 5,
                 max_tokens: 256,
+                ..Default::default()
             };
             let summary = crate::summarize::summarize_page(&html, &summarize_opts)
                 .unwrap_or_else(|_| "Summary unavailable".to_string());

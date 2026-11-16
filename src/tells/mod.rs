@@ -466,6 +466,23 @@ impl TellReport {
     pub fn count(&self, detector: &str) -> i64 {
         self.counts.count(&detector.to_string())
     }
+
+    /// Every detector with a non-zero count, in the fixed detector order (see [`detector_names`]).
+    #[must_use]
+    pub fn hits(&self) -> Vec<(&'static str, i64)> {
+        detector_names()
+            .into_iter()
+            .map(|n| (n, self.count(n)))
+            .filter(|(_, c)| *c > 0)
+            .collect()
+    }
+}
+
+/// The names of every detector [`scan`] runs, in a fixed order. A caller that reports per-detector results reads
+/// the names from here instead of copying the list.
+#[must_use]
+pub fn detector_names() -> Vec<&'static str> {
+    detectors().into_iter().map(|d| d.name).collect()
 }
 
 /// Scan `text` for the 35 AI-tell patterns. One pass, no model call.
@@ -562,5 +579,21 @@ mod tests {
         let r = scan("plain sentence with no tells at all in it");
         assert_eq!(r.count("emojis"), 0);
         assert_eq!(r.count("never-ran-detector"), 0);
+    }
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::*;
+
+    #[test]
+    fn detector_names_cover_every_detector_and_hits_report_only_nonzero() {
+        let names = detector_names();
+        assert_eq!(names.len(), detectors().len());
+        let r = scan("This is a pivotal moment — not just a change, it's a vibrant shift.");
+        let hits = r.hits();
+        assert!(!hits.is_empty());
+        assert!(hits.iter().all(|(n, c)| *c > 0 && names.contains(n)));
+        assert_eq!(hits.iter().map(|(_, c)| *c).sum::<i64>(), r.total);
     }
 }
