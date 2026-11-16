@@ -83,6 +83,8 @@ curl --fail http://127.0.0.1:8080/v1/search \
   native providers. Results carry provider diagnostics. Empty corpus is distinct from
   unreachable storage (503). Corpus hits and independent native-family votes participate
   in the same fusion; repeated copies from one voter do not increase its weight.
+  Each voter contributes `weight / (rank + 1)`, so raw BM25 and flat external scores
+  cannot bury one another solely because their units differ.
 - `q` is 1–512 bytes; `n` is clamped to 1–50. Crawl accepts HTTP(S) URLs without credentials.
 - Scope is **trusted startup configuration**, not a request parameter. Changing
   `WEBFOLD_SCOPE` selects another corpus/cache namespace. For multi-user embedding,
@@ -94,11 +96,13 @@ Optional operator configuration:
 
 ```sh
 export WEBFOLD_SEARCH_ENGINES=wikipedia,hn,crossref,openalex,arxiv,duckduckgo,bing
-export WEBFOLD_SEARCH_FAMILY_WEIGHTS=crossref=1.2,openalex=0.8
+export WEBFOLD_SEARCH_FAMILY_WEIGHTS=crossref=1.2,openalex=0.8,webfold-index=1.2
 ```
 
 An empty engine list is corpus-only. Weights must be positive and finite; unspecified
-families weigh 1.0. Family agreement is linear, not squared. Native results are cached
+families weigh 1.0. `webfold-index` sets the corpus voter's weight. Family agreement
+is linear, not squared; the leading result gets the family weight, lower ranks get
+its reciprocal-rank fraction. Native results are cached
 for six hours in RESP with an explicit expiry envelope; query, count, scope, engine
 configuration and weights participate in the cache key. Crawls are searchable immediately
 because the live corpus is consulted even on a native-cache hit. Cache failures are
