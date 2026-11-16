@@ -26,13 +26,16 @@ impl FetchBackend for Fixture {
     fn fetch<'a>(
         &'a self,
         url: &'a str,
-        _: &'a FetchOptions,
+        options: &'a FetchOptions,
     ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async move {
             let body = if url.contains("wikipedia.org") {
                 r#"{"query":{"search":[{"title":"Rust language","snippet":"rust compiler language","pageid":1},{"title":"Rust runtime","snippet":"rust runtime","pageid":2}]}}"#
             } else if url == "https://fixture.example/article" {
+                if options.rate_limit_ms == 0 {
+                    return Err("crawl robots gate was not enabled".into());
+                }
                 "<html><title>Rust local corpus</title><main><h1>Rust local corpus</h1><p>Rust compiler ownership guarantees memory safety. A durable local corpus document about the Rust language and runtime.</p></main></html>"
             } else {
                 return Err("fixture has no route".into());
@@ -124,6 +127,14 @@ async fn restart_scenario(durable: bool) {
         .iter()
         .any(|r| r.url == "https://fixture.example/article"));
     assert!(!before.results.iter().all(|r| r.engine == "webfold-index"));
+    assert!(
+        before
+            .results
+            .iter()
+            .take(2)
+            .any(|r| r.url == "https://fixture.example/article"),
+        "best corpus hit must compete with the best independent web vote"
+    );
     let calls = a.fetcher.calls.load(Ordering::Relaxed);
     assert!(a.search("rust compiler", 10).await.unwrap().cached);
     assert_eq!(

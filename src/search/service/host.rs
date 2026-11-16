@@ -3,7 +3,7 @@
 use super::{
     family_weights,
     index::{SearchIndex, CRAWL_TABLE},
-    meta, search_tiers, SearchResult,
+    search_tiers, SearchResult,
 };
 use crate::{
     fetch::FetchBackend,
@@ -36,6 +36,34 @@ pub struct SearchAnswer {
 struct CacheRecord {
     expires: u64,
     rows: Vec<SearchResult>,
+}
+/// Crawl-only adapter: enable NativeFetcher's robots gate and enforce a deadline
+/// even for embedding backends that ignore FetchOptions.
+struct CrawlBackend<F>(Arc<F>);
+impl<F: FetchBackend> FetchBackend for CrawlBackend<F> {
+    fn fetch<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a crate::fetch::FetchOptions,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let mut options = options.clone();
+            options.rate_limit_ms = options.rate_limit_ms.max(250);
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            tokio::time::timeout(
+                std::time::Duration::from_millis(options.timeout_ms.max(1)),
+                self.0.fetch(url, &options),
+            )
+            .await
+            .map_err(|_| "crawl page deadline exceeded".to_string())?
+        })
+    }
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -150,7 +178,8 @@ impl<F: FetchBackend + 'static> HostService<F> {
             return Err("crawl requires an HTTP(S) URL without credentials".into());
         }
         let mut crawler =
-            crate::crawl_index::CrawlIndex::new(self.fetcher.clone()).with_fetch_timeout_ms(10000);
+            crate::crawl_index::CrawlIndex::new(Arc::new(CrawlBackend(self.fetcher.clone())))
+                .with_fetch_timeout_ms(10000);
         let report = tokio::time::timeout(
             std::time::Duration::from_secs(120),
             crawler.crawl_report(url, Some(max_pages.clamp(1, 100)), depth.min(4)),

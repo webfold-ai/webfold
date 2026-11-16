@@ -70,7 +70,21 @@ pub fn meta_lists(
             });
         }
     }
-    lists.into_values().collect()
+    lists
+        .into_values()
+        .map(|mut rows| {
+            let weight = rows.first().map_or(1.0, |r| r.score);
+            rank_votes(&mut rows, weight);
+            rows
+        })
+        .collect()
+}
+
+/// Calibrate heterogeneous providers by position, not incomparable raw BM25/flat scores.
+fn rank_votes(rows: &mut [SearchResult], weight: f64) {
+    for (rank, row) in rows.iter_mut().enumerate() {
+        row.score = weight / (rank + 1) as f64;
+    }
 }
 
 pub struct TieredResult {
@@ -123,7 +137,11 @@ where
         out.cached = true;
         out.lists.push(rows);
     }
-    let own = crawl_index.search(query, n).await?;
+    let mut own = crawl_index.search(query, n).await?;
+    rank_votes(
+        &mut own,
+        weights.get("webfold-index").copied().unwrap_or(1.0),
+    );
     if !own.is_empty() {
         out.reports.push(EngineReport {
             engine: "webfold-index".into(),
@@ -141,8 +159,9 @@ where
         out.operator_ran = !engines.is_empty() || !ran.is_empty();
         for (engine, result) in ran {
             let (ok, count, error) = match result {
-                Ok(r) => {
+                Ok(mut r) => {
                     let count = r.results.len();
+                    rank_votes(&mut r.results, weights.get(&engine).copied().unwrap_or(1.0));
                     out.operator_results.extend(r.results.clone());
                     out.lists.push(r.results);
                     (true, count, None)
