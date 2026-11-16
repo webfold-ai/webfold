@@ -25,11 +25,12 @@ Build the authoritative store separately:
 ```sh
 git clone https://github.com/webfold-ai/iotadb.git
 cd iotadb
-git checkout e5e3798cd066ab8e2d0bd3ce07bc9150dc595431
+git checkout 7313947d79ebc6538202be5028a30caad57f8e2a
 cargo build --release -p sangdb-server
 ```
 
-That is the merge of iotaDB PR #24 (durable HTTP posting/BM25). The repository is iotaDB;
+That includes iotaDB PR #24 (durable HTTP posting/BM25) and #25 (event log), and is the
+source used for the final verification. The repository is iotaDB;
 its current binary and durability variables retain the internal `sangdb` names. Do not
 substitute an older RESP-only server: search and crawl require the posting face too.
 
@@ -136,3 +137,5 @@ This exercises the real posting and RESP faces, scope separation, auth rejection
 behavior, SIGKILL/reopen recovery, and a RAM-only negative control. A source mutation that
 removes index scope separation must fail `live_selfhost_survives_sigkill_and_separates_scopes`.
 No relevance or latency superiority over other metasearch products is claimed here.
+See the [verification report](SELF-HOSTING-VERIFICATION.md) for pinned identities,
+measured test/baseline counts, negative controls, the native smoke, and outstanding release gates.
