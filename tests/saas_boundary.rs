@@ -1,0 +1,248 @@
+//! The self-host / SaaS boundary, asserted by the engine's own gate.
+//!
+//! `webfold` is the product. The SaaS is a *deployment* of it: a console, a billing
+//! plane and a tenant resolver in front of an engine that already works on its own.
+//! The written decision is `docs/SAAS-BOUNDARY.md`; this file is that decision's
+//! enforcement.
+//!
+//! The failure mode of a split like this is not a bad first cut — it is slow erosion
+//! in both directions, one convenient `use` at a time, usually by someone who only
+//! wants the build green:
+//!
+//! * the **engine** grows a tenancy, billing or portal dependency. It stops being
+//!   self-hostable, and the "self-host" story becomes a marketing claim.
+//! * a **second copy** of a shared primitive appears — a second Standard Webhooks
+//!   signer, a second destination policy. Two implementations of one wire contract
+//!   drift, and then the two halves of the system stop interoperating.
+//!
+//! Both are slow, both are invisible in review, and both are cheap to make
+//! impossible. So the boundary is a diff check, and this is that diff check. It is a
+//! test rather than a script so it runs in the same gate as correctness and cannot be
+//! skipped by anyone with build access.
+//!
+//! Each assertion fails loudly if the corresponding drift comes back. If a capability
+//! genuinely belongs in the core, delete its assertion in the same commit that
+//! explains why — do not leave it commented out.
+
+use std::path::{Path, PathBuf};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+}
+
+fn read(rel: &str) -> String {
+    let path = repo_root().join(rel);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{} must be readable: {e}", path.display()))
+}
+
+/// Every file under `root` with the given extension, as (repo-relative path, text).
+///
+/// `target`, `.git` and `node_modules` are skipped: they are build output and
+/// vendored trees, not source, and reading them would make the check slow and
+/// non-deterministic.
+fn files_with_extension(root: &str, ext: &str) -> Vec<(String, String)> {
+    let base = repo_root();
+    let mut out = Vec::new();
+    let mut stack = vec![base.join(root)];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name == "target" || name == ".git" || name == "node_modules" {
+                continue;
+            }
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|x| x == ext) {
+                let rel = path
+                    .strip_prefix(&base)
+                    .unwrap_or(path.as_path())
+                    .to_string_lossy()
+                    .to_string();
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    out.push((rel, text));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// True for a path that is a test rather than a definition.
+///
+/// A test file may *mention* a type name or a wire header — this file mentions both —
+/// so the scans below skip the test trees. A definition that lives in a test is not a
+/// second implementation of anything.
+fn is_test_path(rel: &str) -> bool {
+    rel.starts_with("tests/")
+        || rel.contains("/tests/")
+        || rel.ends_with("_test.rs")
+        || rel.ends_with("_tests.rs")
+}
+
+/// The names that would mean the engine has taken a dependency on the control plane.
+///
+/// The dependency runs one way only: the control plane depends on the engine. A
+/// `webfold -> saas-api` edge is not a cycle today, but it is the edge that makes
+/// "self-host this" false.
+const CONTROL_PLANE_CRATES: &[&str] = &[
+    "webfold-saas-api",
+    "saas-api",
+    "ptyktos-api",
+    "webfold-api",
+    "hosting-runtime",
+    "tasmanian-cloud",
+    "openmeter",
+    "stripe",
+    "meteroid",
+];
+
+#[test]
+fn the_engine_does_not_depend_on_the_control_plane() {
+    let mut checked = 0usize;
+    for (rel, text) in files_with_extension(".", "toml") {
+        let lower = text.to_lowercase();
+        for needle in CONTROL_PLANE_CRATES {
+            assert!(
+                !lower.contains(needle),
+                "{rel} names `{needle}`. The engine must not depend on the SaaS control \
+                 plane (tenancy, billing, portal, hosting runtime): a self-hosted webfold \
+                 has none of those. The edge runs the other way."
+            );
+        }
+        checked += 1;
+    }
+    assert!(
+        checked > 1,
+        "only {checked} manifest(s) were read; the walk did not reach the workspace"
+    );
+}
+
+/// The markers that would mean a billing concern leaked into the engine.
+///
+/// The engine meters nothing and prices nothing. Usage events are produced by the
+/// control plane from the requests it saw; the engine never learns a price, a
+/// customer or an invoice.
+const BILLING_MARKERS: &[&str] = &[
+    "OPENMETER_URL",
+    "OPENMETER_API_KEY",
+    "OPENMETER_CREDITS_FEATURE",
+    "STRIPE_API_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "STRIPE_PRICE_IDS",
+    "meteroid",
+];
+
+#[test]
+fn the_engine_knows_nothing_about_billing() {
+    let sources = files_with_extension("src", "rs");
+    let sources = sources
+        .into_iter()
+        .chain(files_with_extension("crates", "rs"))
+        .collect::<Vec<_>>();
+    assert!(
+        !sources.is_empty(),
+        "no engine sources were read; the walk did not reach src/"
+    );
+    for (rel, text) in sources {
+        for needle in BILLING_MARKERS {
+            assert!(
+                !text.contains(needle),
+                "{rel} mentions `{needle}`. Billing belongs to the control plane; the \
+                 engine must run with no billing configuration of any kind."
+            );
+        }
+    }
+}
+
+#[test]
+fn the_shared_primitives_are_not_duplicated() {
+    // 1. The Standard Webhooks wire contract (`webhook-id`, `webhook-timestamp`,
+    //    `webhook-signature: v1,<base64 HMAC-SHA256 of "{id}.{ts}.{body}">`) is
+    //    implemented once, in `crates/computer-audit`. A second signer is a second
+    //    wire contract, and a customer whose receiver verifies one will fail on the
+    //    other.
+    let owners: Vec<String> = files_with_extension(".", "rs")
+        .into_iter()
+        .filter(|(_, text)| text.contains("webhook-signature"))
+        .map(|(rel, _)| rel)
+        .filter(|rel| !is_test_path(rel) && !rel.starts_with("proof/"))
+        .collect();
+    assert!(
+        !owners.is_empty(),
+        "the Standard Webhooks wire contract is no longer implemented anywhere in the tree; \
+         `crates/computer-audit` was supposed to keep it"
+    );
+    for rel in &owners {
+        assert!(
+            rel.starts_with("crates/computer-audit/"),
+            "{rel} implements the Standard Webhooks wire contract a second time. The one \
+             implementation lives in `crates/computer-audit`; call it instead of copying it."
+        );
+    }
+
+    // 2. The destination policy (what a fetch is allowed to reach) is defined once,
+    //    in the engine. A second classifier is a second answer to "is this address
+    //    public", and the two answers will disagree about exactly the cases that
+    //    matter (IPv4-mapped IPv6, CGNAT, benchmark space).
+    let classifiers: Vec<String> = files_with_extension(".", "rs")
+        .into_iter()
+        .filter(|(_, text)| text.contains("enum DestinationClass"))
+        .map(|(rel, _)| rel)
+        .filter(|rel| !is_test_path(rel))
+        .collect();
+    assert_eq!(
+        classifiers.len(),
+        1,
+        "the destination policy is defined more than once: {classifiers:?}. `src/net_policy.rs` \
+         is the engine's answer to 'may this fetch reach that address'; a second classifier \
+         makes the answer depend on which crate you asked."
+    );
+    assert_eq!(classifiers[0], "src/net_policy.rs");
+}
+
+#[test]
+fn the_self_host_surface_is_still_declared() {
+    let manifest = read("Cargo.toml");
+    // The CLI and the MCP server are the self-host surfaces. If they are ever
+    // renamed out of the build, "self-hostable" stops being a thing you can do.
+    assert!(
+        manifest.contains("name = \"webfold\"\npath = \"src/main.rs\""),
+        "the `webfold` CLI binary is no longer declared in Cargo.toml"
+    );
+    assert!(
+        manifest.contains("name = \"webfold-mcp\"\npath = \"src/bin/webfold_mcp.rs\""),
+        "the `webfold-mcp` server binary is no longer declared in Cargo.toml"
+    );
+    assert!(
+        repo_root().join("src/main.rs").exists(),
+        "src/main.rs is gone; the self-host CLI has no entry point"
+    );
+    assert!(
+        repo_root().join("src/bin/webfold_mcp.rs").exists(),
+        "src/bin/webfold_mcp.rs is gone; the self-host MCP server has no entry point"
+    );
+}
+
+#[test]
+fn the_decision_is_written_down_in_the_repository() {
+    let doc = read("docs/SAAS-BOUNDARY.md");
+    assert!(
+        doc.contains("self-host"),
+        "docs/SAAS-BOUNDARY.md must state the self-host rule, not only its consequences"
+    );
+    assert!(
+        doc.contains("saas-api"),
+        "docs/SAAS-BOUNDARY.md must name the control-plane repository"
+    );
+    assert!(
+        doc.contains("webhook-signature"),
+        "docs/SAAS-BOUNDARY.md must name the one wire contract the event plane uses"
+    );
+}
