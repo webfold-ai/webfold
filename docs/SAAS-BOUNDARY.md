@@ -16,12 +16,15 @@ portal, no required account, no dependency on Tasmanian Cloud. The SaaS is a *de
 of the product — a console, a control plane that prices and meters, and a tenant
 resolver — and the dependency runs **one way**: control plane → engine.
 
-The event plane (webhooks out, an inbox in) is **not** a Tasmanian Cloud export and
-**not** a new project. This repository already contains its hard half, under a name
-nobody connected: `crates/computer-audit` implements the Standard Webhooks wire
-contract, a scheme-strict outbound HTTP transport, a tenant-scoped tamper-evident
-anchor chain and a signed batch receiver. Tasmanian Cloud contains a second,
-heavier implementation of the same ideas. **One of them is copied; the other is not.**
+The event plane (webhooks out, an inbox in) is **not** a Tasmanian Cloud export, **not**
+a new project, and **not** a Hookdeck import. This repository already contains its
+hard half, under a name nobody connected: `crates/computer-audit` implements the
+Standard Webhooks wire contract, a scheme-strict outbound HTTP transport, a
+tenant-scoped tamper-evident anchor chain and a signed batch receiver. Tasmanian Cloud
+contains a second, heavier implementation of the same ideas. **One of them is copied;
+the other is not.** The upstream list — every repository in the `hookdeck` organisation,
+what we take from it, and what we rewrite in Rust — is
+`docs/EVENT-PLANE-UPSTREAM-REVIEW.md`.
 
 ---
 
@@ -129,7 +132,8 @@ source of truth for the decision is its own documentation
 
 | From | What | Why it is worth copying |
 |---|---|---|
-| `webhook-delivery` | **The retry ladder.** Svix cadence: immediate, 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h. | A measured schedule, not code. Copying a table costs nothing and gets the behaviour right. The current `computer-audit` backoff doubles from an interval to a cap; the customer-facing ladder should be the Svix one. |
+| `webhook-delivery` | **The retry ladder.** Svix cadence: immediate, 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h. | A measured schedule, not code. Copying a table costs nothing and gets the behaviour right. The current `computer-audit` backoff doubles from an interval to a cap; the customer-facing ladder should be the Svix one. **Note:** MCP Events (SEP-3415) asks for 3–5 attempts over 10–15 minutes, so the two ladders are not the same ladder — see the upstream review. |
+| **MCP Events (SEP-3415)** | **The AI-inbox protocol**: the subscription model, the envelope, the client-supplied secret, the cursor watermark, the TTL grant and the endpoint-verification handshake. | This is the one thing we do not have and should. It is re-derived in Rust on top of `crates/computer-audit`'s signer — not imported. See `docs/EVENT-PLANE-UPSTREAM-REVIEW.md` §2. |
 | `tas-events-gateway` | **The tenant-resolution rule.** The tenant comes only from the credential — never from a path, a query string or a body field. Bodies are parsed with unknown fields denied. The request body is *rebuilt* from validated values; upstream error bodies are never forwarded. Every response carries `x-request-id`, `cache-control: no-store`, `x-content-type-options: nosniff`. | These are rules, they are cheap, and they are the difference between a multi-tenant surface and a hopeful one. `saas-api` already resolves the tenant from the API key (`src/auth.rs`), so the rule is already half-held. |
 | `tas-events-gateway` (`destination.rs`) | **The destination grammar.** https only; a DNS name, never an IP literal; port 443 or 8443; no userinfo, no fragment, no secret-looking query; not `localhost`, `*.local`, `.internal`, `.lan`, `.home.arpa`, `.corp`, `.onion`, single-label, or a platform-internal suffix. A webhook's signing secret is returned **once**. | A closed grammar is what makes "the customer named this destination" checkable. |
 | `notification-service` | **The preference matrix and the digest fold.** Per-category cadence (`instant`, `digest-daily`, `digest-weekly`, `off`), channel toggles, a digest contact address, and the rule that a failed digest submit *un-claims* its rows so the next tick retries the same batch. | The inbox is where a human or an agent reads what happened. The cadence matrix is the difference between an inbox and a firehose. |
@@ -140,7 +144,7 @@ source of truth for the decision is its own documentation
 |---|---|
 | `safe-fetch` | **The engine already has a stronger policy.** Tasmanian Cloud's own document records the gap: *"`safe_fetch::validate_tenant_url` accepts `https://[::ffff:169.254.169.254]/` today"*. `src/net_policy.rs` canonicalises an IPv4-mapped address first and refuses it. Importing `safe-fetch` would be a **regression**, and it would be a second answer to "may this fetch reach that address". |
 | `svix-wire` | The wire contract is already implemented in `crates/computer-audit`. A second signer is a second contract; a customer's receiver verifies one and fails on the other. `tests/saas_boundary.rs` now asserts there is exactly one. |
-| `Outpost` v1.6.0 (the patched Go fan-out) | Go, PostgreSQL, Valkey and NATS, with its own tenant model. The multi-tenant half we need is a destination table, a worker and an attempt log — a few hundred lines against a database we already have. Outpost is a different product. |
+| `Outpost` v1.6.0 (the patched Go fan-out) | Go, PostgreSQL, Valkey and NATS, with its own tenant model. The multi-tenant half we need is a destination table, a worker and an attempt log — a few hundred lines against a database we already have. Outpost is a different product. (It is Hookdeck's open-source engine, `hookdeck/outpost` — see `docs/EVENT-PLANE-UPSTREAM-REVIEW.md`.) |
 | `tas-events-egress` (the CONNECT proxy) | Tasmanian Cloud's own document states the limit plainly: *"per-tenant egress policy cannot be enforced at the proxy"* because Outpost presents one credential for every tenant. The engine's per-request `net_policy::authorize` → `connect_to` (connect to the *validated* addresses, no second lookup, so rebinding has no window) is strictly better and already exists. |
 | `email-actions` | It needs Stalwart (SMTP), age envelopes, RustFS and Valkey to be a *mail host*. That is the `tas-mail` hosting product. Webfold does not host mail. See §5. |
 

@@ -230,6 +230,38 @@ fn the_self_host_surface_is_still_declared() {
     );
 }
 
+/// The event plane is re-derived in Rust, not vendored.
+///
+/// Hookdeck's Outpost is the reference implementation of the MCP Events protocol (the
+/// "webhook to AI inbox" contract) and it is Apache-2.0, so copying it would be legal.
+/// It would still be wrong: a Go tree in this repository would bring a second wire
+/// contract, a second destination policy and a second runtime with it, and the house
+/// style is to lift the algorithm and re-derive it in our own types. See
+/// `docs/EVENT-PLANE-UPSTREAM-REVIEW.md` for what is taken and what is not.
+#[test]
+fn the_engine_does_not_vendor_a_third_party_event_plane() {
+    let go = files_with_extension(".", "go");
+    assert!(
+        go.is_empty(),
+        "a Go source file appeared in the tree: {go:?}. The event plane is re-derived in \
+         Rust; a vendored Go tree would carry a second wire contract and a second \
+         destination policy into the build."
+    );
+    for dir in [
+        "hookdeck",
+        "outpost",
+        "third_party/hookdeck",
+        "third_party/outpost",
+        "vendor/hookdeck",
+    ] {
+        assert!(
+            !repo_root().join(dir).exists(),
+            "{dir} is a vendored copy of a third-party event plane. Take the algorithm, \
+             re-derive it in our own types."
+        );
+    }
+}
+
 #[test]
 fn the_decision_is_written_down_in_the_repository() {
     let doc = read("docs/SAAS-BOUNDARY.md");
@@ -244,5 +276,14 @@ fn the_decision_is_written_down_in_the_repository() {
     assert!(
         doc.contains("webhook-signature"),
         "docs/SAAS-BOUNDARY.md must name the one wire contract the event plane uses"
+    );
+    let upstream = read("docs/EVENT-PLANE-UPSTREAM-REVIEW.md");
+    assert!(
+        upstream.contains("MCP Events"),
+        "docs/EVENT-PLANE-UPSTREAM-REVIEW.md must state the upstream protocol we take"
+    );
+    assert!(
+        upstream.contains("take") && upstream.contains("drop"),
+        "docs/EVENT-PLANE-UPSTREAM-REVIEW.md must say what we take and what we drop"
     );
 }
