@@ -1,0 +1,3117 @@
+[
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 217,
+    "detail": "retired name \"hashtrinity\": # One apeiron for the whole graph: its `map::hashtrinity::Table<K, V>` is the hash map across webfold,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 245,
+    "detail": "retired name \"bedrock\": # `bedrock::Client` — moved 2026-09-21: bedrock's own `ops.rs`/`ontology/codebase_memory.rs`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 248,
+    "detail": "retired name \"bedrock\": # HTTP-client code under its real name (the crate was renamed from `bedrock-transport`,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 249,
+    "detail": "retired name \"bedrock\": # bedrock's copy is the stale leftover) — `dom.rs` was un-hoisted back to `src/dom.rs` in the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 251,
+    "detail": "retired name \"bedrock\": # only lived in bedrock to dodge a cycle in an unrelated crate (`appfold`), not because it"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 252,
+    "detail": "retired name \"bedrock\": # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 254,
+    "detail": "retired name \"bedrock\": # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 256,
+    "detail": "retired name \"bedrock\": # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 258,
+    "detail": "retired name \"bedrock\": # over the client half (it's the renamed `bedrock-transport`); the server/router half has no"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "Cargo.toml",
+    "line": 260,
+    "detail": "retired name \"bedrock\": # helpers extracted from bedrock\") but its `lib.rs` opens with `#![cfg(feature ="
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "build.rs",
+    "line": 60,
+    "detail": "retired name \"hashtrinity\": // One apeiron for the whole graph: `apeiron::map::hashtrinity::Table<K, V>` crosses the API of"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "crates/computer-audit/src/anchor.rs",
+    "line": 7,
+    "detail": "retired name \"bedrock\": //! [C2SP tlog-checkpoint](https://c2sp.org/tlog-checkpoint), which is also what `bedrock`'s"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "crates/computer-audit/src/anchor.rs",
+    "line": 692,
+    "detail": "retired name \"bedrock\": // Go's x/mod/sumdb/note example, also pinned in bedrock's signed_note tests. Ed25519 is"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "crates/computer-audit/src/keys.rs",
+    "line": 1,
+    "detail": "retired name \"bedrock\": //! Signing keys for anchors, in the C2SP signed-note key encoding (the one `bedrock`'s"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "crates/qa/src/gateway/proxy.rs",
+    "line": 770,
+    "detail": "retired name \"bedrock\": pub fn translate_bedrock_to_openai(req: &BedrockConverseRequest) -> ChatCompletionRequest {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/BENCHMARKS.md",
+    "line": 13,
+    "detail": "retired name \"hashtrinity\": - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/DISCONNECTED-CODE.md",
+    "line": 28,
+    "detail": "retired name \"bedrock\": bedrock/0.1.0` itself, so webfold refused every custom agent on the direct path and every direct request announced"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/DISCONNECTED-CODE.md",
+    "line": 29,
+    "detail": "retired name \"bedrock\": `bedrock/0.1.0` (fixed upstream in transport `30fdaf7`; webfold's pin was older). The pin is bumped and the refusals"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/ENGINE-RECONCILE.md",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": | tregex (regex over `Term`) | `apeiron::map::hashtrinity::tregex` | 1,586 lines |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 33,
+    "detail": "retired name \"hashtrinity\": | **State / dedup** | `Ptyktos/hashtrinity` | `Table<K,V>` with four merge faces (set / map / count / graph), no hash for coordinate keys, HashDOS-immune. Lean-proved count/map dedup. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 36,
+    "detail": "retired name \"sangorm\": | **Lakehouse write library** | `webfold-ai/iotadb` | The sangorm/data store engine; the lake's metadata plane. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 57,
+    "detail": "retired name \"hashtrinity\": | `Dedup` (MinHash/LSH/exact) | **Exact-hash dedup**: `corpusforge corpus` + `chunkfold` boundary reads. **Jaccard coreset**: `guardfold` Jaccard sketch. **Hash substrate**: hashtrinity Table count-face. | `corpusforge/src/lib.rs:298`, `guardfold/README.md`, `hashtrinity/hashtrinity/src/lib.rs` | MinHash/LSH near-dedup at scale is **not** present. The Ptyktos-native path (§3) is SimHash via hashtrinity + the spectral fold in `modelfold::speclane`. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 96,
+    "detail": "retired name \"sangorm\": | Distributed URL frontier (prioritisation, revisit scheduling, per-host policy) | `webfold/src/crawl_index.rs` (single-process); `webfold-fleet` Pool for fleet-level session management | **Genuine gap.** A distributed frontier service that fronts many webfold workers, backed by iotadb or sangorm, is **not** shipped. **This is the highest-leverage piece to build next** (§3). |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 105,
+    "detail": "retired name \"hashtrinity\": | Dedupe | corpusforge + guardfold + hashtrinity (exact + Jaccard coreset) | MinHash/LSH near-dedup at scale (NeMo's `gpu_dedup`) — **gap**, addressed by the SimHash/spectral fold (§3). |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 131,
+    "detail": "retired name \"hashtrinity\": | `arxiv-extract`, `github-extract`, `openalex-extract`, `doaj-extract`, `trove-extract`, `oai-pmh-harvest`, `huggingface-extract`, `arcgis-extract`, `wfs-pull`, `bom-tap`, `nemweb-tap`, `acma-rrl`, `ckan-harvest`, `dataset-watch`, `web-extract` | **Thin webfold source configs.** Each becomes a `webfold source <kind>` subcommand (or a `ptyktos-source` crate under webfold) implementing the existing `SourceKind` dispatch — using webfold's transport for HTTP, hashtrinity for state/cache/dedup (count-face for seen URLs, map-face for parse state, ETag table), apeiron for BLAKE3 identity + magic-byte sniffing on payloads, and `webfold sink` for output. The \"extract4llm crate\" becomes a TOML/source-config + the URL templates + the record schema. | Format webfold already produces. Do not rebuild. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 136,
+    "detail": "retired name \"hashtrinity\": ### 2.2 Ptyktos rebase (hashtrinity + apeiron + transport)"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 146,
+    "detail": "retired name \"hashtrinity\": | `tokio` runtime | `Ptyktos/hashtrinity/runtime` (the substrate's runtime) | One runtime. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 147,
+    "detail": "retired name \"hashtrinity\": | `serde_json` record codecs | `hashtrinity/codec` (the canonical codecs, already used by transport/modelfold) | One codec. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 149,
+    "detail": "retired name \"hashtrinity\": | `chrono` | `hashtrinity::seed::CoordSeed` + the runtime clock | One time substrate. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 150,
+    "detail": "retired name \"hashtrinity\": | Ad-hoc `HashMap` state / dedup indexes | `hashtrinity::Table<K,V>` (count-face for seen sets, map-face for state) | One state substrate; HashDOS-immune; Lean-proved. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 161,
+    "detail": "retired name \"hashtrinity\": | **W2** | `webfold fmtx` (move `fmtx` crate verbatim) + `webfold source feed` (the simplest adapter; RSS/Atom over webfold transport, hashtrinity count-face for seen-URL dedup). | `webfold/src/fmtx.rs`, `webfold/src/source/{mod,feed}.rs`, `webfold/Cargo.toml` | `cargo test -p webfold source::feed` + hashtrinity seen-set test. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 193,
+    "detail": "retired name \"hashtrinity\": State on hashtrinity:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 225,
+    "detail": "retired name \"hashtrinity\": 1. **SimHash via hashtrinity + modelfold spectral fold.** The Ptyktos"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 226,
+    "detail": "retired name \"hashtrinity\": path: chunkfold chunks → `hashtrinity::FreqMap` of hashed shingles →"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 228,
+    "detail": "retired name \"hashtrinity\": eigenmodes → SimHash signature per chunk → hashtrinity Table (count"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 232,
+    "detail": "retired name \"hashtrinity\": hashtrinity Table so the band count is configurable per tenant."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 261,
+    "detail": "retired name \"hashtrinity\": A `hashtrinity`-native FastText-style lang-id (model file small enough to"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
+    "line": 280,
+    "detail": "retired name \"hashtrinity\": - **No rewrite of the existing Ptyktos substrate.** apeiron, hashtrinity,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REPAIR-LEDGER.json",
+    "line": 7580,
+    "detail": "retired name \"bedrock\": \"title\": \"bedrock-htmlfold-enospc\","
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/REPAIR-LEDGER.md",
+    "line": 268,
+    "detail": "retired name \"bedrock\": | COMP-03 | historical_unverified | bedrock-htmlfold-enospc | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SEARCH-ROADMAP.md",
+    "line": 47,
+    "detail": "retired name \"bedrock\": | The dashboards it feeds | `bedrock::ui::dashboard` — a 30-panel renderer fed by `to_query_result`, with SSE `livewatch`; `opsfold` as the pipeline orchestrator | referenced from `experiment.rs` |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SELF-HOSTING-VERIFICATION.md",
+    "line": 14,
+    "detail": "retired name \"sangdb\": with `cargo build --offline -p sangdb-server`. Its committed lock required refreshing"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SELF-HOSTING-VERIFICATION.md",
+    "line": 67,
+    "detail": "retired name \"sangdb\": --iotadb-bin /path/to/sangdb-server \\"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SELF-HOSTING.md",
+    "line": 29,
+    "detail": "retired name \"sangdb\": cargo build --release -p sangdb-server"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SELF-HOSTING.md",
+    "line": 34,
+    "detail": "retired name \"sangdb\": its current binary and durability variables retain the internal `sangdb` names. Do not"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SELF-HOSTING.md",
+    "line": 42,
+    "detail": "retired name \"sangdb\": /path/to/iotadb/target/release/sangdb-server 8081 6379 5433"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SELF-HOSTING.md",
+    "line": 132,
+    "detail": "retired name \"sangdb\": IOTADB_SERVER_BIN=/path/to/sangdb-server \\"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SUPER-STACK-INVENTORY-2026-10-11.md",
+    "line": 8,
+    "detail": "retired name \"hashtrinity\": biota, transport, hashtrinity, AT-SPI2-cua) carrying the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SUPER-STACK-INVENTORY-2026-10-11.md",
+    "line": 151,
+    "detail": "retired name \"hashtrinity\": | In-memory (ephemeral) | fast-path | `iotadb::Log` + `hashtrinity::Table` | **Substrate** → **webfold** |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SUPER-STACK-INVENTORY-2026-10-11.md",
+    "line": 267,
+    "detail": "retired name \"hashtrinity\": | Provenance + content hash | `hashtrinity` | [`hashtrinity/`](https://github.com/Ptyktos/hashtrinity) |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/SUPER-STACK-INVENTORY-2026-10-11.md",
+    "line": 391,
+    "detail": "retired name \"hashtrinity\": - `hashtrinity` is no longer a webfold dependency (2026-11-09); `wirefold` (wire format, codec, text"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/au-l2-report-2026-10-10.md",
+    "line": 28,
+    "detail": "retired name \"hashtrinity\": | `src/au_l2/oai_pmh.rs` | OAI-PMH 2.0 reader (Identify, ListSets, ListRecords with resumptionToken). Reuses `transport::http_client::Client` (no reqwest), `hashtrinity::codec::syntax` (no serde_json), `au_l0::rights::SourceRights`. UA string, polite delay, conditional `If-Modified-Since`. 332 lines including 4 unit tests. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/desktop/computers/audit.md",
+    "line": 87,
+    "detail": "retired name \"bedrock\": The key encoding is the C2SP one (`name+<8 hex>+base64(0x01 || public key)`), identical to `bedrock`'s"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/desktop/computers/audit.md",
+    "line": 94,
+    "detail": "retired name \"bedrock\": format to reuse; the nearest existing one is `bedrock`'s signed-note/tlog-checkpoint, which is what the anchor is."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/view/README.md",
+    "line": 23,
+    "detail": "retired name \"hashtrinity\": | L0 | `l0_primitives` | Content-addressed storage on `apeiron::map::hashtrinity::Table` and byte folding on `apeiron`. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "docs/view/SPEC.md",
+    "line": 81,
+    "detail": "retired name \"hashtrinity\": `apeiron::map::hashtrinity::Table` for content-addressed storage. L0 MUST NOT parse HTML."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part1.md",
+    "line": 12,
+    "detail": "retired name \"hashtrinity\": | `src/sink/` (`SinkRecord::new`, `JsonlSink`, `ParquetSink`) | Raw-landing shape: `source / record / extracted_at` (3 fields) | Each adapter's record shape maps onto `SinkRecord`'s `record: serde_json::Value` at the existing sink boundary (brief note: per the coordinator's earlier steer, the only `serde_json` use stays at the sink boundary; AU-L0 itself parses with `hashtrinity::codec::syntax`) | the heavy parquet/iceberg/arrow deps stay in `native`; AU-L0 does not touch them |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part1.md",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": | `hashtrinity::codec::syntax` (`parse_surface(Surface::Json, …)`) | std-only JSON parser + `Atom::Str / Num / Bool / Fourth / Bu / Nb` AST | CKAN's `package_search` and `package_show` JSON are parsed here; no `serde_json` in the adapter code | we do not wrap these AST nodes in `serde_json::Value`; the downstream sink is the only place `serde_json` is read |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part1.md",
+    "line": 16,
+    "detail": "retired name \"hashtrinity\": | `hashtrinity::Table<K, V>` (count-face, map-face) | the existing dedup substrate | `Cursor.seen` (CKAN URLs seen this run) and `Cursor.etag` (per-package ETag) | we do not introduce a new dedup table; map-face entries are short-lived, read after a relay crash |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part1.md",
+    "line": 20,
+    "detail": "retired name \"hashtrinity\": The connector trait AU-L0 implements is **`SourceRights`** (`src/au_l0/rights.rs`), returning `Result<(), RightsError>`; the sink-side call from `src/sink/mod.rs` is unchanged. **No `serde_json`** in any AU-L0 adapter (matches the standing rule: \"no serde_json or reqwest in our adapter code; hashtrinity replaces serde_json; transport replaces reqwest\", see `webfold-exad/AGENTS.md`). Rust only (R3). No forks (R7)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part1.md",
+    "line": 54,
+    "detail": "retired name \"hashtrinity\": `src/au_l0/` modules: `mod.rs` (root + PubUse), `portal.rs` (14-row `&'static [Portal]` const slice), `source.rs` (`License`, `SourceOrigin`, `SourceKind`, `AsicDataset`), `rights.rs` (`SourceRights` trait + `RefuseUnknown` + `RightsError` + licence-pointer detection), `ckan.rs` (`CkanHarvester`, `CkanPackage`, `parse_package_search` — pure, hashtrinity codec::syntax only), `abr.rs` (streaming XML hand-rolled walker, `AbrRecord`, `IndividualsPolicy`), `asic.rs` (streaming CSV reader)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part3.md",
+    "line": 17,
+    "detail": "retired name \"hashtrinity\": The brief's word on the home: \"find the home before building anything new\", satisfied. The brief's word on reuse: \"what you reuse\", satisfied (SinkRecord shape, FetchBackend transport, hashtrinity codec::syntax, hashtrinity Table, pii policy deferred to downstream lane, citation::Statement deferred to downstream lane). The brief's word on the trait: \"which trait you implement\", satisfied (SourceRights)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "fixtures/au_l0/au_l0_report_part3.md",
+    "line": 24,
+    "detail": "retired name \"hashtrinity\": │  parse_package_search (hashtrinity)         │   polite UA,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "proof/extract_acquisition.rs",
+    "line": 34,
+    "detail": "retired name \"hashtrinity\": //     `hashtrinity` extern behind `Template`/`ChunkSeed` — 38 errors, exit 2."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "proof/scan_algebra.rs",
+    "line": 8,
+    "detail": "retired name \"hashtrinity\": //! and re-implemented on the apeiron + hashtrinity primitives — nothing of"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "proof/scan_algebra.rs",
+    "line": 10,
+    "detail": "retired name \"hashtrinity\": //! not modify hashtrinity or apeiron."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "proof/scan_algebra.rs",
+    "line": 68,
+    "detail": "retired name \"hashtrinity\": /// Pack a `(ip, port, proto)` observation into one hashtrinity address. The key"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "screenpipe-bench-doc.md",
+    "line": 74,
+    "detail": "retired name \"hashtrinity\": | `twn/ptyktos/spbench` | `89fac54c577ca955b5d15a9813a3b9706b86b685` (`main`) | Persona-driven web/LLM benchmark runner. It depends on `personafold`, `webfold`, `hashtrinity`, and `modelfold`; it calls an OpenAI-compatible `/v1/chat/completions` endpoint and does not expose a Screenpipe or text-redaction benchmark seam. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "screenpipe-bench-doc.md",
+    "line": 271,
+    "detail": "retired name \"bedrock\": `bedrock::httpsrv::httpx::openapi`, and the comparison reader must consume the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "screenpipe-bench-doc.md",
+    "line": 350,
+    "detail": "retired name \"bedrock\": at the real `bedrock::openapi` compatibility boundary before the two small"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/au_l0/ckan.rs",
+    "line": 12,
+    "detail": "retired name \"hashtrinity\": //! 3. Records `seen` URL dedup against a [`apeiron::map::hashtrinity::Table`] (count-"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/au_l0/ckan.rs",
+    "line": 56,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/bin/bench.rs",
+    "line": 25,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/bin/webfold_mcp.rs",
+    "line": 2047,
+    "detail": "retired name \"hashtrinity\": let mut urls = apeiron::map::hashtrinity::Table::<String, bool>::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/bin/webfold_mcp.rs",
+    "line": 2087,
+    "detail": "retired name \"hashtrinity\": let mut by_url = apeiron::map::hashtrinity::Table::<String, Value>::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/bin/webfold_mcp.rs",
+    "line": 2215,
+    "detail": "retired name \"hashtrinity\": let mut by_url = apeiron::map::hashtrinity::Table::<String, Value>::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cdp/extras.rs",
+    "line": 376,
+    "detail": "retired name \"hashtrinity\": let re = apeiron::map::hashtrinity::tregex::Regex::new(&query).map_err(|e| bad(&format!(\"Invalid regular expression: {e}\")))?;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cdp/session.rs",
+    "line": 12,
+    "detail": "retired name \"hashtrinity\": pub(super) enabled_domains: apeiron::map::hashtrinity::Table<String, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cdp/session.rs",
+    "line": 24,
+    "detail": "retired name \"hashtrinity\": pub(super) attached: apeiron::map::hashtrinity::Table<String, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cdp/session.rs",
+    "line": 368,
+    "detail": "retired name \"hashtrinity\": enabled_domains: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cdp/session.rs",
+    "line": 376,
+    "detail": "retired name \"hashtrinity\": attached: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/claim_ledger.rs",
+    "line": 179,
+    "detail": "retired name \"hashtrinity\": let hash = apeiron::map::hashtrinity::crypto::blake3(input.as_bytes());"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/claim_ledger.rs",
+    "line": 180,
+    "detail": "retired name \"hashtrinity\": apeiron::map::hashtrinity::hex::encode(&hash)"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/claim_ledger.rs",
+    "line": 508,
+    "detail": "retired name \"hashtrinity\": let hash = apeiron::map::hashtrinity::crypto::blake3(&canonical.as_bytes());"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/claim_ledger.rs",
+    "line": 509,
+    "detail": "retired name \"hashtrinity\": let content_hash = apeiron::map::hashtrinity::hex::encode(&hash);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cli/report.rs",
+    "line": 152,
+    "detail": "retired name \"hashtrinity\": apeiron::map::hashtrinity::crypto::blake3(self.canonical.as_bytes())"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cli/report.rs",
+    "line": 267,
+    "detail": "retired name \"hashtrinity\": let hash = apeiron::map::hashtrinity::crypto::blake3(input.as_bytes());"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/cli/report.rs",
+    "line": 314,
+    "detail": "retired name \"hashtrinity\": let h = apeiron::map::hashtrinity::crypto::blake3(&now.to_be_bytes());"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/clients/Cargo.toml",
+    "line": 6,
+    "detail": "retired name \"bedrock\": description = \"Browser automation / CDP client (extracted from bedrock).\""
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/clients/mod.rs",
+    "line": 4,
+    "detail": "retired name \"bedrock\": //! into bedrock, built on apeiron primitives instead of hand-rolled HashMaps."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/clients/mod.rs",
+    "line": 5,
+    "detail": "retired name \"hashtrinity\": //! No duplicate `insert_with` — uses `apeiron::map::hashtrinity::Table::insert_with` directly."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 199,
+    "detail": "retired name \"hashtrinity\": pub term_freq: apeiron::map::hashtrinity::Table<String, u32>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 297,
+    "detail": "retired name \"hashtrinity\": let mut term_freq = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 345,
+    "detail": "retired name \"hashtrinity\": node.term_freq = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 372,
+    "detail": "retired name \"hashtrinity\": pages: apeiron::map::hashtrinity::Table<String, PageNode>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 374,
+    "detail": "retired name \"hashtrinity\": adj: apeiron::map::hashtrinity::Table<String, Vec<String>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 376,
+    "detail": "retired name \"hashtrinity\": seen: apeiron::map::hashtrinity::Table<String, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 380,
+    "detail": "retired name \"hashtrinity\": /// query term. A plain `HashMap` rather than a `apeiron::map::hashtrinity::Table`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 418,
+    "detail": "retired name \"hashtrinity\": pages: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 419,
+    "detail": "retired name \"hashtrinity\": adj: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/crawl_index.rs",
+    "line": 420,
+    "detail": "retired name \"hashtrinity\": seen: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/doctree/mod.rs",
+    "line": 12,
+    "detail": "retired name \"hashtrinity\": //! — the whole path is `apeiron::map::hashtrinity::Table` + closed-form extractive summaries from"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/doctree/mod.rs",
+    "line": 57,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/doctree/pyramid.rs",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/document/cache.rs",
+    "line": 17,
+    "detail": "retired name \"hashtrinity\": entries: apeiron::map::hashtrinity::Table<u64, Entry>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/document/cache.rs",
+    "line": 51,
+    "detail": "retired name \"hashtrinity\": entries: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/document/cache.rs",
+    "line": 77,
+    "detail": "retired name \"hashtrinity\": self.entries = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/dom.rs",
+    "line": 1,
+    "detail": "retired name \"bedrock\": //! dom — the live, mutable DOM. Un-hoisted back from bedrock (2026-09-21): bedrock's own"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/dom.rs",
+    "line": 4,
+    "detail": "retired name \"bedrock\": //! it rather than beside them\") — bedrock has since accumulated ~113 orphan-impl errors from"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/dom.rs",
+    "line": 143,
+    "detail": "retired name \"hashtrinity\": pub attributes: apeiron::map::hashtrinity::Table<String, String>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/dom.rs",
+    "line": 195,
+    "detail": "retired name \"hashtrinity\": attributes: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/dom.rs",
+    "line": 348,
+    "detail": "retired name \"hashtrinity\": pub id_map: apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/dom.rs",
+    "line": 369,
+    "detail": "retired name \"hashtrinity\": id_map: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 267,
+    "detail": "retired name \"hashtrinity\": js_cache: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 270,
+    "detail": "retired name \"hashtrinity\": event_rotors: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 622,
+    "detail": "retired name \"hashtrinity\": page.event_rotors = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 791,
+    "detail": "retired name \"hashtrinity\": let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 1033,
+    "detail": "retired name \"hashtrinity\": let mut scope = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 3119,
+    "detail": "retired name \"hashtrinity\": let mut scope = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 3229,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 3259,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 3321,
+    "detail": "retired name \"hashtrinity\": let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 3587,
+    "detail": "retired name \"hashtrinity\": js_cache: apeiron::map::hashtrinity::Table<u64, Term>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine.rs",
+    "line": 3593,
+    "detail": "retired name \"hashtrinity\": event_rotors: apeiron::map::hashtrinity::Table<String, String>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/engine/cdp_hooks.rs",
+    "line": 1404,
+    "detail": "retired name \"hashtrinity\": page.event_rotors = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/fetch.rs",
+    "line": 432,
+    "detail": "retired name \"bedrock\": // caller-supplied one wins (transport 30fdaf7); before that fix every direct request said `bedrock/0.1.0`."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/fold.rs",
+    "line": 37,
+    "detail": "retired name \"hashtrinity\": pub cone_set: apeiron::map::hashtrinity::Table<usize, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/fold.rs",
+    "line": 242,
+    "detail": "retired name \"hashtrinity\": fn identify_cone(graph: &TermGraph) -> apeiron::map::hashtrinity::Table<usize, bool> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/fold.rs",
+    "line": 244,
+    "detail": "retired name \"hashtrinity\": let mut cone: apeiron::map::hashtrinity::Table<usize, bool> = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/fold.rs",
+    "line": 316,
+    "detail": "retired name \"hashtrinity\": cone: &apeiron::map::hashtrinity::Table<usize, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/folder.rs",
+    "line": 373,
+    "detail": "retired name \"hashtrinity\": let re = apeiron::map::hashtrinity::tregex::Regex::new(pattern)?;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/headless.rs",
+    "line": 189,
+    "detail": "retired name \"hashtrinity\": cookie_jar: apeiron::map::hashtrinity::Table<String, String>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/headless.rs",
+    "line": 203,
+    "detail": "retired name \"hashtrinity\": cookie_jar: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/headless.rs",
+    "line": 228,
+    "detail": "retired name \"hashtrinity\": pub fn cookies(&self) -> &apeiron::map::hashtrinity::Table<String, String> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/headless.rs",
+    "line": 307,
+    "detail": "retired name \"hashtrinity\": pub fn cookies(&self) -> apeiron::map::hashtrinity::Table<String, String> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/headless.rs",
+    "line": 728,
+    "detail": "retired name \"bedrock\": // `sec-ch-ua`, or the reverse, is a tell. (Before that fix every request here said `bedrock/0.1.0` and carried"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/html_extract.rs",
+    "line": 73,
+    "detail": "retired name \"hashtrinity\": pub fn insert_with<K: apeiron::map::hashtrinity::Coord + Eq, V>("
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/html_extract.rs",
+    "line": 74,
+    "detail": "retired name \"hashtrinity\": m: &mut apeiron::map::hashtrinity::Table<K, V>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/html_extract.rs",
+    "line": 1120,
+    "detail": "retired name \"hashtrinity\": pub freq: apeiron::map::hashtrinity::Table<u64, u32>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/html_extract.rs",
+    "line": 1130,
+    "detail": "retired name \"hashtrinity\": let mut seen = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/html_extract.rs",
+    "line": 1212,
+    "detail": "retired name \"hashtrinity\": chunks: apeiron::map::hashtrinity::Table<usize, TextChunk>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/cascade.rs",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/css.rs",
+    "line": 9,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/emit.rs",
+    "line": 7,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 490,
+    "detail": "retired name \"hashtrinity\": cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 512,
+    "detail": "retired name \"hashtrinity\": image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 614,
+    "detail": "retired name \"hashtrinity\": image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 656,
+    "detail": "retired name \"hashtrinity\": image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 680,
+    "detail": "retired name \"hashtrinity\": image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 819,
+    "detail": "retired name \"hashtrinity\": image_cache: &mut apeiron::map::hashtrinity::Table<String, std::rc::Rc<crate::htmlfold::image::JpegImage>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 1000,
+    "detail": "retired name \"hashtrinity\": &mut apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 1037,
+    "detail": "retired name \"hashtrinity\": &mut apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 1070,
+    "detail": "retired name \"hashtrinity\": &mut apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 1097,
+    "detail": "retired name \"hashtrinity\": &mut apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 1146,
+    "detail": "retired name \"hashtrinity\": &mut apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/layout.rs",
+    "line": 1213,
+    "detail": "retired name \"hashtrinity\": &mut apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/pdf.rs",
+    "line": 11,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/htmlfold/pdf.rs",
+    "line": 148,
+    "detail": "retired name \"hashtrinity\": let mut offsets: apeiron::map::hashtrinity::CoordMap<u32, usize> ="
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 1,
+    "detail": "retired name \"sangdb\": //! The one RESP2 client the API uses to talk to iotaDB's application server (`sangdb-server`, webfold-ai/iotadb)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 3,
+    "detail": "retired name \"sangdb\": //! It was part of `sangdb_cache.rs`; it is shared now so the result cache and the bookmark/collection store, the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 5,
+    "detail": "retired name \"sangdb\": //! sangdb journals each write before it answers (`sangdb::resp_durable`, strings, lists, sorted sets and"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 107,
+    "detail": "retired name \"sangdb\": /// How long a command may take while the store has been answering. sangdb compacts its journal inside the first"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 111,
+    "detail": "retired name \"sangdb\": /// How long a connection refusal is retried, once the store has been answering. A restart of sangdb refuses"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 149,
+    "detail": "retired name \"sangdb\": /// A client for one sangdb RESP address. It opens a connection per command (the store is on the API's own"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 321,
+    "detail": "retired name \"sangdb\": /// `HSET key field value [field value ..]`: all pairs in one command, which sangdb journals as ONE record, so"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb.rs",
+    "line": 382,
+    "detail": "retired name \"sangdb\": /// `INCR key`: a durable counter (the new value is journaled before sangdb answers)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/reconnect_tests.rs",
+    "line": 3,
+    "detail": "retired name \"sangdb\": //! The fake servers below script exactly one misbehaviour each, so the rules in `sangdb_client::Retry` are checked"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/reconnect_tests.rs",
+    "line": 5,
+    "detail": "retired name \"sangdb\": //! `INCR` is never applied twice. The live test restarts a REAL `sangdb-server` (`SANGDB_SERVER_BIN`, `--ignored`)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/reconnect_tests.rs",
+    "line": 287,
+    "detail": "retired name \"sangdb\": async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_the_caller_and_incr_applies_once("
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/reconnect_tests.rs",
+    "line": 337,
+    "detail": "retired name \"sangdb\": // The live bug: the API's own background writes fail while sangdb is down and clear the up flag, so the request"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/test_server.rs",
+    "line": 1,
+    "detail": "retired name \"sangdb\": //! A REAL `sangdb-server` process for the tests that must prove state survives a restart."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/test_server.rs",
+    "line": 3,
+    "detail": "retired name \"sangdb\": //! Needs the binary: `IOTADB_SERVER_BIN=/path/to/sangdb-server cargo test -- --ignored`. The server is killed with"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/test_server.rs",
+    "line": 55,
+    "detail": "retired name \"sangdb\": child: cmd.spawn().expect(\"start sangdb-server\"),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/iotadb/test_server.rs",
+    "line": 66,
+    "detail": "retired name \"sangdb\": panic!(\"sangdb-server did not come up on {addr}\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 46,
+    "detail": "retired name \"hashtrinity\": fn arg_node(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<ArgNode> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 230,
+    "detail": "retired name \"hashtrinity\": pub fn literal_local(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<ArgNode> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 248,
+    "detail": "retired name \"hashtrinity\": scope: &apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 269,
+    "detail": "retired name \"hashtrinity\": scope: &apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 325,
+    "detail": "retired name \"hashtrinity\": let mut scope: apeiron::map::hashtrinity::Table<String, usize> = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 334,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 362,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 449,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 830,
+    "detail": "retired name \"hashtrinity\": fn dom_arg_scoped(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<String> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 1051,
+    "detail": "retired name \"hashtrinity\": fn dom_path_scoped(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<String> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 1168,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift.rs",
+    "line": 1177,
+    "detail": "retired name \"hashtrinity\": scope: &mut apeiron::map::hashtrinity::Table<String, usize>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/lift/tests.rs",
+    "line": 260,
+    "detail": "retired name \"hashtrinity\": let mut scope = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/mcp.rs",
+    "line": 1775,
+    "detail": "retired name \"hashtrinity\": let mut visited: apeiron::map::hashtrinity::Table<String, bool> = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/mcp.rs",
+    "line": 2013,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/metrics/mod.rs",
+    "line": 2,
+    "detail": "retired name \"bedrock\": //! bedrock's `runtime::metrics` (2026-09-21, see webfold's Cargo.toml comment on why bedrock"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/metrics/mod.rs",
+    "line": 6,
+    "detail": "retired name \"bedrock\": //! `transport::http_types`) instead of bedrock's own copy — `biota-http-server` (the obvious"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/metrics/mod.rs",
+    "line": 7,
+    "detail": "retired name \"bedrock\": //! \"extracted from bedrock\" successor) turned out to compile to an empty crate (its `lib.rs`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/metrics/mod.rs",
+    "line": 20,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/metrics/mod.rs",
+    "line": 158,
+    "detail": "retired name \"hashtrinity\": /// `apeiron::map::hashtrinity::Table<String, _>` (the `Stored` key store, apeiron's own general-purpose"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/node_signature.rs",
+    "line": 76,
+    "detail": "retired name \"hashtrinity\": let digest = apeiron::map::hashtrinity::crypto::blake3::blake3(&bytes);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/registry.rs",
+    "line": 630,
+    "detail": "retired name \"bedrock\": // transport 30fdaf7 the direct transport refused a custom agent and always said `bedrock/0.1.0`, so this"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/search/answer.rs",
+    "line": 12,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/search/answer.rs",
+    "line": 391,
+    "detail": "retired name \"hashtrinity\": apeiron::map::hashtrinity::par::Pool::global().dispatch(sources.len(), |i| {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/search/route/mod.rs",
+    "line": 99,
+    "detail": "retired name \"hashtrinity\": apeiron::map::hashtrinity::par::Pool::global().dispatch(blocks.len(), |i| {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/search/service/index.rs",
+    "line": 1,
+    "detail": "retired name \"sangdb\": //! The search and crawl indexes, stored in iotaDB's durable posting face (`webfold-ai/iotadb`, server binary `sangdb-server`)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/search/urlset.rs",
+    "line": 13,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/social.rs",
+    "line": 440,
+    "detail": "retired name \"hashtrinity\": let mut seen = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/stealth.rs",
+    "line": 19,
+    "detail": "retired name \"hashtrinity\": impl apeiron::map::hashtrinity::Coord for StealthFlag {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/stealth.rs",
+    "line": 45,
+    "detail": "retired name \"hashtrinity\": pub enabled_flags: apeiron::map::hashtrinity::Table<StealthFlag, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/stealth.rs",
+    "line": 60,
+    "detail": "retired name \"hashtrinity\": enabled_flags: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/syscall.rs",
+    "line": 79,
+    "detail": "retired name \"hashtrinity\": handlers: apeiron::map::hashtrinity::Table<String, SyscallHandler>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/syscall.rs",
+    "line": 83,
+    "detail": "retired name \"hashtrinity\": pub blocked_origins: apeiron::map::hashtrinity::Table<String, bool>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/syscall.rs",
+    "line": 85,
+    "detail": "retired name \"hashtrinity\": pub contact_graph: apeiron::map::hashtrinity::Table<(String, String), Friction>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/syscall.rs",
+    "line": 91,
+    "detail": "retired name \"hashtrinity\": handlers: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/syscall.rs",
+    "line": 93,
+    "detail": "retired name \"hashtrinity\": blocked_origins: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/syscall.rs",
+    "line": 94,
+    "detail": "retired name \"hashtrinity\": contact_graph: apeiron::map::hashtrinity::Table::new(),"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/tells/mod.rs",
+    "line": 25,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/totp.rs",
+    "line": 19,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::{ct_eq, hmac_sha256, hmac_sha512};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/view/l0_primitives.rs",
+    "line": 2,
+    "detail": "retired name \"hashtrinity\": //! `apeiron`, content-addressed storage on `apeiron::map::hashtrinity::Table`. No parsing,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/view/l0_primitives.rs",
+    "line": 6,
+    "detail": "retired name \"hashtrinity\": //! `apeiron::map::hashtrinity::Table::get` trusts its 64-bit fold as identity (a 2⁻⁶⁴"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/view/l0_primitives.rs",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::{Coord, Table};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/view/l0_primitives.rs",
+    "line": 37,
+    "detail": "retired name \"hashtrinity\": /// L0's content-addressed store: a `apeiron::map::hashtrinity::Table` keyed by `K`, with a"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/mod.rs",
+    "line": 19,
+    "detail": "retired name \"hashtrinity\": //! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `apeiron::map::hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `Ptyktos/apeiron` |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/mod.rs",
+    "line": 20,
+    "detail": "retired name \"bedrock\": //! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `Ptyktos/bedrock` |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/reader.rs",
+    "line": 128,
+    "detail": "retired name \"hashtrinity\": /// (`apeiron::map::hashtrinity::tregex::mem::find_literal`). Returns `true` if"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/reader.rs",
+    "line": 176,
+    "detail": "retired name \"hashtrinity\": // The substrate SIMD path (apeiron::map::hashtrinity::tregex::mem::find_literal)"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/reader.rs",
+    "line": 334,
+    "detail": "retired name \"hashtrinity\": // `apeiron::map::hashtrinity::tregex::mem::find_literal` is the substrate's"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/reader.rs",
+    "line": 345,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::tregex::simd;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/warc/reader_tests.rs",
+    "line": 151,
+    "detail": "retired name \"hashtrinity\": // `apeiron::map::hashtrinity::tregex::mem::find_literal` is the substrate's"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 3,
+    "detail": "retired name \"bedrock\": //! else: bedrock hand-rolls its own HTTP client/server, engine.rs hand-rolls JS execution"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 26,
+    "detail": "retired name \"hashtrinity\": // mutable reference each time WASM invokes an import — `apeiron::map::hashtrinity::Table` has no `get_mut`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 323,
+    "detail": "retired name \"hashtrinity\": jumps: apeiron::map::hashtrinity::Table<usize, JumpTarget>, // block/loop/if opcode offset -> matching end/else"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 375,
+    "detail": "retired name \"hashtrinity\": exports: apeiron::map::hashtrinity::Table<String, ExportDesc>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 441,
+    "detail": "retired name \"hashtrinity\": let mut exports = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 713,
+    "detail": "retired name \"hashtrinity\": fn precompute_jumps(code: &[u8]) -> Result<apeiron::map::hashtrinity::Table<usize, JumpTarget>, WasmError> {"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 714,
+    "detail": "retired name \"hashtrinity\": let mut table = apeiron::map::hashtrinity::Table::new();"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/wasm.rs",
+    "line": 1115,
+    "detail": "retired name \"hashtrinity\": jumps: &'a apeiron::map::hashtrinity::Table<usize, JumpTarget>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/webbotauth.rs",
+    "line": 15,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/webbotauth.rs",
+    "line": 16,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, sha256};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/webbotauth.rs",
+    "line": 131,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::base64::engine::general_purpose::STANDARD;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "src/webbotauth.rs",
+    "line": 152,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::base64::engine::general_purpose::STANDARD;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 16,
+    "detail": "retired name \"hashtrinity\": (hashtrinity faces, LOOP-EXEMPT discipline, REG-1 three-column gates) and slot"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 109,
+    "detail": "retired name \"hashtrinity\": (hashtrinity per the spec). `search`/`fetch`/`scrape` SHALL borrow the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 150,
+    "detail": "retired name \"hashtrinity\": in a content-addressed store (hashtrinity `Table` over the iotadb/S3 face per"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 471,
+    "detail": "retired name \"hashtrinity\": - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 647,
+    "detail": "retired name \"hashtrinity\": `transport`/`hashtrinity` for an existing Ed25519 primitive before"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 685,
+    "detail": "retired name \"hashtrinity\": Ptyktos stack (transport? hashtrinity?) before adding a new dependency."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 1295,
+    "detail": "retired name \"hashtrinity\": `[patch]` to work around the path. `apeiron` also arrives transitively through hashtrinity at"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 1299,
+    "detail": "retired name \"hashtrinity\": 2. `src/epub.rs` is present, with its manifest backed by a Table from hashtrinity or apeiron."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/fixtures/text/shaping-corpus-100k.txt",
+    "line": 1370,
+    "detail": "retired name \"hashtrinity\": hashtrinity."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/headless_response_review.rs",
+    "line": 97,
+    "detail": "retired name \"bedrock\": // `sec-ch-ua` (or the reverse) is itself a tell, and before the transport fix this said `bedrock/0.1.0` with none."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tests/headless_response_review.rs",
+    "line": 123,
+    "detail": "retired name \"bedrock\": assert!(!request.contains(\"bedrock/\"), \"the transport's own agent never reaches the wire: {request}\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/README.md",
+    "line": 20,
+    "detail": "retired name \"sangdb\": - `gossip` — PUB/SUB gossip broadcast (used by sangdb's sync protocol)"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 11,
+    "detail": "retired name \"hashtrinity\": //! **The crypto is not reinvented here.** `apeiron::map::hashtrinity::crypto::{jwt,acme,certgen}` already"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 42,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::acme::{acme_key_authorization, b64url, jwk_thumbprint_ec_p256};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 43,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::certgen::csr_ed25519;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 44,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::jwt::jwt_sign_es256;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 45,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::p256_pubkey;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 369,
+    "detail": "retired name \"hashtrinity\": let cert_sk = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/acme.rs",
+    "line": 419,
+    "detail": "retired name \"hashtrinity\": let dns_value = b64url(&apeiron::map::hashtrinity::crypto::sha256(key_auth.as_bytes()));"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/base32.rs",
+    "line": 3,
+    "detail": "retired name \"hashtrinity\": //! Built from a measured need, like [`apeiron::map::hashtrinity::base64`] beside it: a 32-byte Ed25519 public key"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/base32.rs",
+    "line": 5,
+    "detail": "retired name \"bedrock\": //! signed-record world agreed on (`bedrock::transport::pkarr`). The `base32` crate arrived here"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/bastion.rs",
+    "line": 171,
+    "detail": "retired name \"hashtrinity\": let v = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/control.rs",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/control.rs",
+    "line": 15,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::to_hex;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/dialkey.rs",
+    "line": 28,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::sha256;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/dialkey.rs",
+    "line": 550,
+    "detail": "retired name \"hashtrinity\": let expect = apeiron::map::hashtrinity::crypto::sha256(b\"meteroid:pkarr\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/discovery.rs",
+    "line": 17,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/discovery.rs",
+    "line": 18,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::to_hex;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/discovery.rs",
+    "line": 26,
+    "detail": "retired name \"hashtrinity\": /// Re-export `apeiron::map::hashtrinity::crypto::to_hex` so provision.rs and other callers can format"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/discovery.rs",
+    "line": 28,
+    "detail": "retired name \"hashtrinity\": pub use apeiron::map::hashtrinity::crypto::to_hex as peer_key_hex;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/dns.rs",
+    "line": 4,
+    "detail": "retired name \"hashtrinity\": //! handshake built on `apeiron::map::hashtrinity::crypto`, and this one replaces the external DNS stacks with"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/dns.rs",
+    "line": 12,
+    "detail": "retired name \"hashtrinity\": //! the same argument `apeiron::map::hashtrinity::base64`'s own header makes."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge.rs",
+    "line": 46,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge.rs",
+    "line": 47,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::{sha256, to_hex};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge_proxy.rs",
+    "line": 34,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge_proxy.rs",
+    "line": 35,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::to_hex;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge_proxy.rs",
+    "line": 261,
+    "detail": "retired name \"bedrock\": /// Byte/flow counters for one tunnel route — the bedrock leg of the flow-accounting plane"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge_proxy.rs",
+    "line": 643,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/edge_verify.rs",
+    "line": 176,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/federation.rs",
+    "line": 55,
+    "detail": "retired name \"bedrock\": /// The same name whether the backend is `bedrock::serve::server` (native, the `Engine` over"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/federation.rs",
+    "line": 131,
+    "detail": "retired name \"sangdb\": /// The message queue service (a `sangdb::mqtt` listener)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/federation.rs",
+    "line": 145,
+    "detail": "retired name \"sangdb\": /// The RESP (Redis-compatible, `sangdb::resp`) database service."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/federation.rs",
+    "line": 155,
+    "detail": "retired name \"sangdb\": /// The vector service (`sangdb::meili` / LSH face)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/gossip.rs",
+    "line": 7,
+    "detail": "retired name \"sangdb\": //! This is the same algorithm Bedrock's existing `sangdb::gossip` uses, but on the native"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/gossip.rs",
+    "line": 22,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::blake3;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/gossip.rs",
+    "line": 190,
+    "detail": "retired name \"bedrock\": pub const GOSSIP_ALPN: &[u8] = b\"bedrock/gossip/0\";"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/gossip.rs",
+    "line": 216,
+    "detail": "retired name \"sangdb\": /// consumer is the one drainer, which is also what `sangdb::gossip::GossipLog`'s own pump"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/gossip.rs",
+    "line": 244,
+    "detail": "retired name \"bedrock\": /// dialled by `host:port`; `PeerAddr`'s own string form is a `bedrock-transport://` URL, which"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 5,
+    "detail": "retired name \"bedrock\": // Ported from bedrock's `native_lib::client` (originally `include!`d into `native_lib.rs`,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 19,
+    "detail": "retired name \"bedrock\": /// Small non-cryptographic PRNG step for the multipart boundary — same as bedrock's"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 174,
+    "detail": "retired name \"hashtrinity\": // The outer (per-domain) map uses `apeiron::map::hashtrinity::Table` -- the framework's own map face, the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 181,
+    "detail": "retired name \"hashtrinity\": by_domain: apeiron::map::hashtrinity::Table<String, std::collections::HashMap<String, StoredCookie>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 333,
+    "detail": "retired name \"bedrock\": Form { parts: Vec::new(), boundary: format!(\"bedrock-{a:016x}{b:016x}\") }"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 432,
+    "detail": "retired name \"bedrock\": let span = tracing::debug_span!(target: \"bedrock::client\", \"http.client_request\", method = %self.method, uri = %uri, status = tracing::field::Empty);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 456,
+    "detail": "retired name \"bedrock\": tracing::warn!(target: \"bedrock::client\", error = %e, attempt, \"request attempt failed\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 505,
+    "detail": "retired name \"bedrock\": tracing::debug!(target: \"bedrock::client\", \"pooled connection failed on first use, retrying fresh\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_client.rs",
+    "line": 568,
+    "detail": "retired name \"bedrock\": // scheme/host/port, since bedrock's Uri has no separate \"resolve against base\" op."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_types.rs",
+    "line": 5,
+    "detail": "retired name \"bedrock\": // Ported from bedrock's `native_lib::http_types` (originally `include!`d into `native_lib.rs`,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_types.rs",
+    "line": 11,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::{CoordMap, PHI};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_types.rs",
+    "line": 15,
+    "detail": "retired name \"hashtrinity\": // `apeiron::map::hashtrinity::Error`'s derive (the thiserror-compatible `#[error(\"...\")]`/`#[from]` subset)"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_types.rs",
+    "line": 735,
+    "detail": "retired name \"hashtrinity\": /// Uses `apeiron::map::hashtrinity::Table` (the exact-key-storing variant), NOT `CoordMap` — `CoordMap`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_types.rs",
+    "line": 745,
+    "detail": "retired name \"hashtrinity\": map: apeiron::map::hashtrinity::Table<u64, Box<dyn CloneAny>>,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/http_types.rs",
+    "line": 762,
+    "detail": "retired name \"hashtrinity\": Extensions { map: apeiron::map::hashtrinity::Table::new() }"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/latency.rs",
+    "line": 22,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::Table;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/latency.rs",
+    "line": 23,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::to_hex;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/lib.rs",
+    "line": 58,
+    "detail": "retired name \"bedrock\": /// bedrock's `native_lib::http_types`, paired with [`http_client`]."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/lib.rs",
+    "line": 61,
+    "detail": "retired name \"bedrock\": /// [`http_client`]. Lifted verbatim from bedrock's `native_lib::wire`."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/lib.rs",
+    "line": 160,
+    "detail": "retired name \"bedrock\": /// Format: `bedrock-transport://<peer_id_hex>@<host>:<port>`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/lib.rs",
+    "line": 175,
+    "detail": "retired name \"bedrock\": \"bedrock-transport://{}@{}:{}\","
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/lib.rs",
+    "line": 182,
+    "detail": "retired name \"bedrock\": let rest = s.strip_prefix(\"bedrock-transport://\")?;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/load_balance.rs",
+    "line": 5,
+    "detail": "retired name \"hashtrinity\": //! `apeiron::map::hashtrinity::Coord` and a weight) plus per-candidate health state, pick one index."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/load_balance.rs",
+    "line": 10,
+    "detail": "retired name \"bedrock\": //! extraction out of `bedrock::native_lib`. Reconciled 2026-09-23: `relayfold` is the superset (it"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/load_balance.rs",
+    "line": 12,
+    "detail": "retired name \"bedrock\": //! didn't) and is already what `bedrock` itself re-exports on both remotes, so it's canonical —"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 6,
+    "detail": "retired name \"bedrock\": //! apeiron crypto — not IETF TLS 1.3 wire format (bedrock's own peers don't need to"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 42,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::blake3;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 43,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::chacha_poly::{chacha20poly1305_decrypt, chacha20poly1305_encrypt};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 44,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, x25519};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 127,
+    "detail": "retired name \"hashtrinity\": let ephemeral_secret_bytes = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 188,
+    "detail": "retired name \"bedrock\": let (ct, tag) = chacha20poly1305_encrypt(key, &nonce, &plaintext, b\"bedrock-transport-native\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 234,
+    "detail": "retired name \"bedrock\": let plaintext = chacha20poly1305_decrypt(key, &nonce, &ct, &tag, b\"bedrock-transport-native\")"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 262,
+    "detail": "retired name \"hashtrinity\": let secret_key_bytes = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 265,
+    "detail": "retired name \"hashtrinity\": let peer_id = apeiron::map::hashtrinity::crypto::ed25519_pubkey(&secret_key);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 277,
+    "detail": "retired name \"hashtrinity\": let peer_id = apeiron::map::hashtrinity::crypto::ed25519_pubkey(&secret_key);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 606,
+    "detail": "retired name \"hashtrinity\": let b = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/native.rs",
+    "line": 610,
+    "detail": "retired name \"hashtrinity\": let b = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/pkarr.rs",
+    "line": 10,
+    "detail": "retired name \"hashtrinity\": //! Ed25519-signed BEP44 record), on `apeiron::map::hashtrinity::crypto` and this crate's own HTTP client —"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/pkarr.rs",
+    "line": 14,
+    "detail": "retired name \"bedrock\": //! bedrock's 165 normal crates**, half the graph, through its `relays` feature — `reqwest` →"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/pkarr.rs",
+    "line": 31,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::sha256;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/provision.rs",
+    "line": 24,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::to_hex;"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/provision.rs",
+    "line": 27,
+    "detail": "retired name \"bedrock\": /// side); bedrock's `runtime::cluster` consumes this same shape via `Cluster::pipelined_pmap`."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/provision.rs",
+    "line": 28,
+    "detail": "retired name \"bedrock\": /// Kept local rather than imported from bedrock to avoid a cycle (bedrock already depends on"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 25,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::quic::{quic_seal, quic_open, quic_hp_mask};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 478,
+    "detail": "retired name \"hashtrinity\": let key = apeiron::map::hashtrinity::crypto::blake3(b\"bedrock-quic-initial-key-v1 (public, not secret)\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 478,
+    "detail": "retired name \"bedrock\": let key = apeiron::map::hashtrinity::crypto::blake3(b\"bedrock-quic-initial-key-v1 (public, not secret)\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 479,
+    "detail": "retired name \"hashtrinity\": let iv_src = apeiron::map::hashtrinity::crypto::blake3(b\"bedrock-quic-initial-iv-v1 (public, not secret)\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 479,
+    "detail": "retired name \"bedrock\": let iv_src = apeiron::map::hashtrinity::crypto::blake3(b\"bedrock-quic-initial-iv-v1 (public, not secret)\");"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 492,
+    "detail": "retired name \"hashtrinity\": let h = apeiron::map::hashtrinity::crypto::blake3(&input);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 816,
+    "detail": "retired name \"hashtrinity\": let secret_key_bytes = apeiron::map::hashtrinity::crypto::rand_bytes(32);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/quic.rs",
+    "line": 819,
+    "detail": "retired name \"hashtrinity\": let peer_id = apeiron::map::hashtrinity::crypto::ed25519_pubkey(&secret_key);"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "third_party/transport/src/signed_dns.rs",
+    "line": 41,
+    "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify};"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "tools/webfold-view/mutants/m2_1_collision_detection_uses_get_exact.sh",
+    "line": 4,
+    "detail": "retired name \"hashtrinity\": # Invariant under test: `L0Store::get` must use `apeiron::map::hashtrinity::Table::get_exact`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "video-contract.md",
+    "line": 21,
+    "detail": "retired name \"bedrock\": - `Ptyktos/bedrock`: Resolves at commit `1b95df0a`."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "video-contract.md",
+    "line": 37,
+    "detail": "retired name \"hashtrinity\": - **Hashtrinity Boundary**: Screenpipe is an independent Rust application, not a Fold repository. Fold-specific `hashtrinity` rules (`Table` replacing `std::collections`) are not forced into Screenpipe crates."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/02-SWOT.md",
+    "line": 28,
+    "detail": "retired name \"hashtrinity\": | Strengths | The pre-rendered JS path; the batch API; the webhook system. The structured extraction schema is the headline. | We match the LLM-free path; the LLM-free path is hashtrinity `Table` lookups, not a model call. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/02-SWOT.md",
+    "line": 72,
+    "detail": "retired name \"hashtrinity\": | 3 | **No per-host rate limiter.** | parse.bot, exa.ai. | New `operation::rate_limit::HostLimiter` (hashtrinity `Table<host, next_allowed_ms>`); the W3 call site consults the limiter before dispatch. 1 file. | Named for the next slice. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/02-SWOT.md",
+    "line": 78,
+    "detail": "retired name \"hashtrinity\": | 9 | **The body-parse path doesn't share state across calls** — every call re-parses. | Real perf. | The LLM-free path is hashtrinity `Table` lookups; we can cache the page tree (not the body) per (site, op) for a TTL. | Named for the next slice. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/06-the-k4-combinator-executor.md",
+    "line": 64,
+    "detail": "retired name \"hashtrinity\": | `S_Comb` | state update | `hashtrinity::Table::merge_a` (then) `merge_b` |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/06-the-k4-combinator-executor.md",
+    "line": 67,
+    "detail": "retired name \"hashtrinity\": | `Payload<args>` | carrier of row keys + scores | one `hashtrinity::Table::get_at` per key |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/06-the-k4-combinator-executor.md",
+    "line": 84,
+    "detail": "retired name \"hashtrinity\": `hashtrinity::Table<String, ScoreState>`) and runs combinators"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/blog/06-the-k4-combinator-executor.md",
+    "line": 175,
+    "detail": "retired name \"hashtrinity\": The hashtrinity `Table::merge_a` / `merge_b` is set-semantic,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json",
+    "line": 46,
+    "detail": "retired name \"hashtrinity\": \"url\": \"https://github.com/Ptyktos/hashtrinity\","
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/capacity-per-tenant-per-tier.md",
+    "line": 19,
+    "detail": "retired name \"hashtrinity\": The tier names are the four faces of the hashtrinity `Table`:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/capacity-per-tenant-per-tier.md",
+    "line": 81,
+    "detail": "retired name \"hashtrinity\": The hashtrinity `Table` is O(1) amortized; the bottleneck is"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/capacity-per-tenant-per-tier.md",
+    "line": 143,
+    "detail": "retired name \"hashtrinity\": - **Memory:** the hashtrinity `Table` plus the in-memory"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 31,
+    "detail": "retired name \"hashtrinity\": map (a hashtrinity `Table` over the iotaDB lake)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 52,
+    "detail": "retired name \"hashtrinity\": - `iotadb/durable-open/src/lib.rs:1-20`: 5 faces of one hashtrinity"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 76,
+    "detail": "retired name \"bedrock\": signing, the bedrock migration, and the new `config-rollout`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 78,
+    "detail": "retired name \"hashtrinity\": kleis::rel + hashtrinity::Table)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 129,
+    "detail": "retired name \"hashtrinity\": column in the hashtrinity `Table`; the consolidation is the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 161,
+    "detail": "retired name \"hashtrinity\": hashtrinity `Table` is replicated across regions; the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 200,
+    "detail": "retired name \"hashtrinity\": hashtrinity `Table` is already content-addressed; the work"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 221,
+    "detail": "retired name \"hashtrinity\": + hashtrinity-native; the lift is a deterministic fold over"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/planning/roadmap.md",
+    "line": 280,
+    "detail": "retired name \"hashtrinity\": moves chunks from per-service hashtrinity `Table`s onto a"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-tantivy.md",
+    "line": 182,
+    "detail": "retired name \"hashtrinity\": | `Ptyktos/faultbox` | the TCP chaos proxy: toxiproxy-shape on `transport` + `hashtrinity` + `relayfold`; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the ptyktos-evals `bot_failure` layer uses (`navigator_consistency`, `stealth_5`); the Tantivy bench's \"stability\" mode exercises this | `faultbox/crates/` (the proxy) |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vector-dbs.md",
+    "line": 71,
+    "detail": "retired name \"hashtrinity\": `transport` + `hashtrinity` + `relayfold`; zero serde / reqwest /"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vector-dbs.md",
+    "line": 216,
+    "detail": "retired name \"bedrock\": | `Ptyktos/ptyktos-evals` | the 12-layer × 4-mode × 51-bench registry; the 4 modes are Stability / Failure / Performance / Coverage, the signals are PASS / DRIFT / DEGRADED / FAIL / CRITICAL | the bench harness for memory (scifact_rerank, jev_as_judge, countlm_ridge_niah, ridge_recall, niah_two_memory, niah_bedrock, memory_scaling), search (beir_suite, beir_msmarco), web_agent (reachable_50, wall_time_50), bot_failure (stealth_5, navigator_consistency), retrieval, rag, and 6 more | `ptyktos-evals/registry.toml` (12 layers × 51+ benches, single source of truth) |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vector-dbs.md",
+    "line": 221,
+    "detail": "retired name \"hashtrinity\": | `Ptyktos/faultbox` | the TCP chaos proxy: toxiproxy-shape on the `transport` + `hashtrinity` + `relayfold` substrate; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener in front of an upstream, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the ptyktos-evals `bot_failure` layer uses (`navigator_consistency`, `stealth_5`) | `faultbox/crates/` (the proxy) |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 42,
+    "detail": "retired name \"hashtrinity\": h2h axis is: how does webfold-dag's **one hashtrinity Table per face**"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 84,
+    "detail": "retired name \"hashtrinity\": ### 2.1 One typed hashtrinity Table per face"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 86,
+    "detail": "retired name \"hashtrinity\": webfold-dag's substrate is **one hashtrinity Table per iotaDB face**:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 87,
+    "detail": "retired name \"hashtrinity\": - `row` face: hashtrinity `Table<Seed, RowValue>` (the seed-to-row map)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 88,
+    "detail": "retired name \"hashtrinity\": - `column` face: hashtrinity `Table<FoldKey, ColumnValue>` (the fold-key-to-column map)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 89,
+    "detail": "retired name \"hashtrinity\": - `posting` face: hashtrinity `Table<Term, Postings>` (the term-to-postings map)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 90,
+    "detail": "retired name \"hashtrinity\": - `vector` face: hashtrinity `Table<VectorId, Vector>` (the vector-id-to-vector map)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 91,
+    "detail": "retired name \"hashtrinity\": - `edge` face: hashtrinity `Table<Predicate, Edges>` (the predicate-to-edges map)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 95,
+    "detail": "retired name \"hashtrinity\": attribute level** (per-attribute schema); webfold-dag's hashtrinity"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 101,
+    "detail": "retired name \"hashtrinity\": - webfold-dag: five faces, each a single hashtrinity Table; schema"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/h2h-webfold-dag-vs-vespa.md",
+    "line": 175,
+    "detail": "retired name \"hashtrinity\": | **schema**           | 5 hashtrinity Tables, per-face typed                                   | N attribute-strict columns, per-attribute typed                            | untyped `serde_json::Value` = 5× slower per query   |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 19,
+    "detail": "retired name \"hashtrinity\": | **iotaDB** (the lake) | `iotadb/durable-open` (the engine) + `iotadb/g4-s3-loop` (the wire) | `iotadb/g3-iotadb-integration/REPORT_G4.md` | Content-addressed, deduplicated, BLAKE3-addressed object store. The hashtrinity `Table` is the substrate; the S3 wire is the durability layer. The runbook is `webfold-dag/sre/runbook-lake-durability.md`. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 49,
+    "detail": "retired name \"hashtrinity\": │  (hashtrinity::Table on kvlog AOF)  │"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 53,
+    "detail": "retired name \"hashtrinity\": All five components share the iotadb substrate. The hashtrinity"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 71,
+    "detail": "retired name \"hashtrinity\": (the rel graph is a hashtrinity `Table`; the `rel::reach`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 81,
+    "detail": "retired name \"hashtrinity\": coordinates for the query. The pageindex tree is a hashtrinity"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 126,
+    "detail": "retired name \"hashtrinity\": | 1 | kleis OIDC verify | < 5 ms | < 20 ms | `kleis/src/lib.rs` (the `verify` is a single `kv::get` + `rel::reach`; both are hashtrinity O(1) probes) |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 154,
+    "detail": "retired name \"hashtrinity\": | **iotaDB** (the lake) | All reads and writes fail (the lake is the only durable store). | None — the system is fully down at the storage layer. | Restart iotaDB. The S3 store is the durable layer; the hashtrinity `Table` is rebuilt from the lake on restart. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 198,
+    "detail": "retired name \"hashtrinity\": - `runbook-hashtrinity-fold.md` covers hashtrinity fold failures"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/integration-end-to-end.md",
+    "line": 207,
+    "detail": "retired name \"hashtrinity\": substrate (the hashtrinity `Table` on the `.kvlog` AOF). A"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-corpus-rights.md",
+    "line": 21,
+    "detail": "retired name \"hashtrinity\": | 2 | `Ptyktos/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-corpus-rights.md",
+    "line": 21,
+    "detail": "retired name \"bedrock\": | 2 | `Ptyktos/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-corpus-rights.md",
+    "line": 81,
+    "detail": "retired name \"hashtrinity\": - `hashtrinity`: the `test-data/` directory is not vendored. The `proof/` directory is included only for the documentation, not for the executable proof."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md",
+    "line": 7,
+    "detail": "retired name \"hashtrinity\": The previous memos specified the hashtrinity `Table` shape and the face-call ladder for swh-graph's six `NodeType`s and ~10 edge types. Two more things are needed before a real implementation can start: (a) the **ontology catalogue** that names those types, the link types, and the cardinality of each edge in Ptyktos's `Ontology` / `ObjectType` / `LinkType` vocabulary; and (b) the **ingest path** that takes an swh-graph archive (the on-disk `compressed/` or `parquet/` form) and turns it into the hashtrinity `Table` rows. The OWL/Turtle round-trip on the substrate's ontology store is the cleanest way to publish the catalogue, because `OntologyStore` already has `lift_owl` / `import` (per the substrate's ontology module doc)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md",
+    "line": 96,
+    "detail": "retired name \"hashtrinity\": - No `ot:person`. The swh-graph `_sensitive` example dataset has person hashes; the architecture memo §6.1 said they would either go on a separate `person` hashtrinity `Table` or be elided. The v1 catalogue elides them."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md",
+    "line": 113,
+    "detail": "retired name \"hashtrinity\": The ingest is the path that turns swh-graph's on-disk `compressed/`, `orc/`, or `parquet/` files into the hashtrinity `Table` rows and edge rows. The substrate's `Db` API already does the row/column side; this section is about the edge side and about the order of writes."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md",
+    "line": 130,
+    "detail": "retired name \"hashtrinity\": The substrate's `Ontology` derives `hashtrinity::Term` (per `foundry.rs:33-50` et al.), so the round-trip is a term-level operation, not a JSON parse:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 7,
+    "detail": "retired name \"hashtrinity\": The architecture memo gave the face-by-face mapping. This memo is the next layer down: the hashtrinity `Table` names, the column shapes, the key types, and the face calls a real implementation would emit. It is the document to hand to the person who will wire this on the iotaDB substrate, before any code is written."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 9,
+    "detail": "retired name \"hashtrinity\": ## 1. iotaDB's hashtrinity `Table` contract, restated"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 11,
+    "detail": "retired name \"hashtrinity\": From `projects/.agent-work/factory/iotadb/src/lib.rs:7761` (\"the five faces this crate exposes\") and the substrate's hashtrinity-backed row/column/posting/vector/edge face definitions (visible in the iotadb `src/vector.rs` posting/vector face examples and the `Ontology` edge face at `lib.rs:3581`), every face is a single hashtrinity `Table` keyed by an explicit typed key. A face call takes a key and returns a `Term`; a face call that needs to walk more than one row uses the trichotomy two-channel cell carry from `webfold-dag/docs/diagrams-engine.md:150-160`."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 13,
+    "detail": "retired name \"hashtrinity\": The five tables a code-search on the swh shape needs are listed below. The names are `snake_case` hashtrinity `Table` names; the `key` column is the table's primary key, all the other columns are typed hashtrinity columns. The `archive_ref` column is the Webfold `ArchiveRef` (path + record id + byte offset) of the original record on disk. The `swhid` column is the SWHID, content-addressed by definition, and is therefore redundant with the key; it is included so a face call that has a `NodeId` can still recover the textual SWHID without an extra lookup."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 23,
+    "detail": "retired name \"hashtrinity\": | `key` | `NodeId` | hashtrinity row key | the BFS entry point |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 39,
+    "detail": "retired name \"hashtrinity\": | `key` | `NodeId` | hashtrinity row key | |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 55,
+    "detail": "retired name \"hashtrinity\": | `key` | `NodeId` | hashtrinity row key | |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 73,
+    "detail": "retired name \"hashtrinity\": | `key` | `NodeId` | hashtrinity row key | |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 97,
+    "detail": "retired name \"hashtrinity\": | `directory` | `key` | `NodeId` | hashtrinity row key | |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 101,
+    "detail": "retired name \"hashtrinity\": | `content` | `key` | `NodeId` | hashtrinity row key | |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 165,
+    "detail": "retired name \"hashtrinity\": - **No `Person` table.** swh-graph has a `_sensitive` variant of the example dataset with person hashes (`swh/graph/example_dataset_sensitive/`). The base schema does not store person data on the row face; it would either go on a separate `person` hashtrinity `Table` or be elided. The architecture memo did not add a sixth face, and that constraint still holds."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 166,
+    "detail": "retired name \"hashtrinity\": - **No swh-graph compressed files in the substrate.** The swh-graph on-disk format (`*.ef`, `*.graph`, `*.offsets`, `*.properties`, `*.fmphgo`, `*.pthash`, `*.fcl`, `*.zst_dir`, `*.mph`) is reproduced as the **input** to a future ingest pipeline, not as our serving format. The serving format is hashtrinity `Table` per face."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-code-search-table-schema-memo.md",
+    "line": 168,
+    "detail": "retired name \"hashtrinity\": - **No graph compression algorithm vendored.** webgraph / dsi / sux / ph are not adopted; iotaDB's existing hashtrinity-backed row/column/posting/vector/edge is the substrate."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-github-code-search-architecture-memo.md",
+    "line": 7,
+    "detail": "retired name \"hashtrinity\": `we can just make iotadb use the same faces that swh-graph would. we dont need to use their code.` Read literally, the constraint is: do not depend on swh-graph Rust or Python code; build the equivalent surface on iotaDB's existing five faces (row, column, posting, vector, edge), with swh-graph's data-model as the target shape so the rest of the Webfold/AGENTS.md machinery (faces, hashtrinity tables, Lean proofs) stays the substrate."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-github-code-search-architecture-memo.md",
+    "line": 55,
+    "detail": "retired name \"hashtrinity\": The substrate, in `projects/.agent-work/factory/iotadb/src/lib.rs:7761`, says \"the five faces this crate exposes.\" `lib.rs:7881` calls them \"the trinity (row, column, posting) and the extensions (vector, edge).\" The reusable primitives each face is supposed to give us, on the same hashtrinity `Table` and `.seed`:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-github-code-search-architecture-memo.md",
+    "line": 63,
+    "detail": "retired name \"hashtrinity\": The Webfold/iotadb substrate promises that **every face is a single hashtrinity `Table` with a content-addressed `ArchiveRef` per record**, not five engines. That is the property we want to keep when we add code-search on top."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-github-code-search-architecture-memo.md",
+    "line": 67,
+    "detail": "retired name \"hashtrinity\": swh-graph's storage shape, in iotaDB's five faces, looks like this. Each row is a hashtrinity `Table`; the face call is the typed column, vector, or edge key into the same substrate."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/iotadb-github-code-search-architecture-memo.md",
+    "line": 123,
+    "detail": "retired name \"hashtrinity\": 1. **A row-face micro-benchmark on the swh-graph example dataset.** The `swh/graph/example_dataset` ships compressed, edges, ORC, and parquet variants. Pick the compressed variant, read the `Origin(url) → Snapshot(visit_timestamp) → Revision(parents, root_dir) → Directory(entries) → Content(length, status)` chain as a series of `row::scan` + `edge::reach` calls on a single hashtrinity `Table`, and measure per-call latency. Quality = ground truth from the bundled dataset; speed = p50/p95 over N=200 repeated reads; baseline = the original `swh-graph` `Traverse` RPC over its bundled example (same machine, same procedure). DoD: three-column report and a negative control (one column changed makes the comparison red)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/quality-roadmap-closed-form.md",
+    "line": 31,
+    "detail": "retired name \"hashtrinity\": is in `RoutingCollapse.lean` in the hashtrinity proof corpus"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/reports/quality-roadmap-closed-form.md",
+    "line": 32,
+    "detail": "retired name \"hashtrinity\": (`~/projects/.agent-work/fold-demofold-clean-room/hashtrinity/proof/HashTrinity/RoutingCollapse.lean`)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 1,
+    "detail": "retired name \"hashtrinity\": # hashtrinity fold — SRE runbook"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 3,
+    "detail": "retired name \"hashtrinity\": > Owner: Platform team. Pairs with `hashtrinity/BENCH.md` and"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 4,
+    "detail": "retired name \"hashtrinity\": > `hashtrinity/MASQUERADE.md`. The hashtrinity `Table` is the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 9,
+    "detail": "retired name \"hashtrinity\": ## What hashtrinity::Table is"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 11,
+    "detail": "retired name \"hashtrinity\": `hashtrinity::Table<K, V, KS = Stored<K>>` is the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 13,
+    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 31,
+    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:505-515`)."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 47,
+    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:1011`:"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 61,
+    "detail": "retired name \"hashtrinity\": and order-free (`hashtrinity` BENCH.md and the iotadb"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 71,
+    "detail": "retired name \"hashtrinity\": The hashtrinity `Table` is the storage; the merge function is the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 84,
+    "detail": "retired name \"hashtrinity\": | **KMS gap (key derivation not deterministic)** | The hashtrinity `Table` is content-addressed at the coord level; the value is opaque. The KMS gap is at the value layer (e.g. sealed blobs in the lake): if the key-derivation seed is rotated mid-fold, the old and new folds produce different value bytes for the same coord. The table is still consistent at the coord level; the value bytes are simply different. | Audit the KMS rotation; re-derive the value bytes for the post-rotation coord set; if the value bytes were idempotent under derivation, the fold is unchanged. If not, this is a data-loss event for the value layer; the coord layer is fine. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 86,
+    "detail": "retired name \"hashtrinity\": | **OOM during grow** (`Table::insert_with` calls `grow` when the load factor passes 7/8; `lib.rs:1016-1020`) | The `Box<[u64]>` is reallocated; if the grow fails (out of memory), the existing `Table` is still valid (the grow path is fallible in newer hashtrinity versions, infallible in current). | If fallible, the caller's `Result` carries the OOM; the caller can retry. If infallible, the OOM is a process-level crash; restart and replay the fold from the durable source. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 93,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli inspect --table <name>"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 94,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli tombstones --table <name>"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 98,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli fold --table <name> --from <manifest> --merge count"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 102,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli collisions --table <name>"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 110,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli fold --table <new_name> --from <manifest> --merge count"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 111,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli switch-readers --table <new_name> --cutover <ts>"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 115,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli rebuild --table <name>"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 122,
+    "detail": "retired name \"hashtrinity\": hashtrinity-cli rederive --table <name> --seed <new_seed>"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 134,
+    "detail": "retired name \"hashtrinity\": | **Memory ceiling** | < 1.5× the key count (live + tombstones) | The hashtrinity `Table` keeps `coords: Box<[u64]>` plus a `MaybeUninit<V>` per slot. The tombstone build-up is the only way to exceed this; `forget_and_rebuild` reclaims it. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 141,
+    "detail": "retired name \"hashtrinity\": | `table-open-handles` (gauge) | > 1.5× the live coord count | Tombstones have accumulated. Run `hashtrinity-cli rebuild --table <name>` to reclaim. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 148,
+    "detail": "retired name \"hashtrinity\": durability proof: the hashtrinity `Table`'s collision probability"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 178,
+    "detail": "retired name \"hashtrinity\": 2. Audit: find the two keys that share the coord. The hashtrinity"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 205,
+    "detail": "retired name \"hashtrinity\": | **quality** | Each section has file:line refs | This runbook cites `hashtrinity/src/lib.rs:388` (Table type), `:505-515` (KS parameter), `:1011` (insert_with), `:1013-1015` (load factor), `:1016-1020` (grow path), `durable-open/src/lib.rs:212-220` (fold_group helper), `hashtrinity/BENCH.md`, `hashtrinity/MASQUERADE.md`. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
+    "line": 207,
+    "detail": "retired name \"hashtrinity\": | **baseline** | README of hashtrinity | `hashtrinity/README.md` plus `BENCH.md` for the O(1) probe and grow-path measurements. This runbook is the SRE-facing runbook for the substrate described there. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 4,
+    "detail": "retired name \"hashtrinity\": > `iotadb/durable-open/src/lib.rs` (the 5-face hashtrinity engine the"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 13,
+    "detail": "retired name \"hashtrinity\": underlying hashtrinity `Table` is in"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 14,
+    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 24,
+    "detail": "retired name \"hashtrinity\": The 5-face hashtrinity `Table` the lake is built on (row, column, posting,"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 27,
+    "detail": "retired name \"hashtrinity\": the **5 faces of one hashtrinity `Table`, all `.seed`**, on the S3 wire."
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 37,
+    "detail": "retired name \"hashtrinity\": bytes (`s3_loop.rs:71-73`). The hashtrinity S3 client has no"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 75,
+    "detail": "retired name \"hashtrinity\": | **Rebalance (a node joins or leaves)** | Chunks are content-addressed so rebalance is just `LIST manifests+refs` and `FETCH` only the missing chunks. The hashtrinity S3 client uses a Ketama consistent-hash ring (`durable-open/src/lib.rs:113-127`) so chunk-to-node placement is stable across membership changes. | `pct rebalance-status` (if available) or `pct list` to confirm chunks are on the right nodes. The rebalance is automatic; manual re-sharding is only required for the rare case of a node permanently lost without replacement. |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 121,
+    "detail": "retired name \"hashtrinity\": | **Write latency p50** | < 100 ms (single-chunk PUT, intra-region) | The hashtrinity S3 client's signed-request shape; the conditional verbs are added at the SigV4 layer (`s3_loop.rs:393-410`). |"
+  },
+  {
+    "code": "DRIFT001",
+    "severity": "error",
+    "path": "webfold-dag/sre/runbook-lake-durability.md",
+    "line": 181,
+    "detail": "retired name \"hashtrinity\": | **quality** | Each section has file:line refs | This runbook cites `s3_loop.rs:8-25` (protocol), `:32-34` (wire format), `:71-80` (capabilities), `:95-96` (rejected-not-overwritten), `:113-127` (consistent-hash ring), `:393-410` (SigV4 conditional verbs), `:618-625` (PutOutcome), `durable-open/src/lib.rs:1-20` (5-face hashtrinity), `:113-127` (Ketama ring), `hashtrinity/src/lib.rs:388-516` (Table type). |"
+  }
+]
