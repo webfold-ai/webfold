@@ -7,7 +7,7 @@
 //! propagation. One `PeerDirectory::discover()` call merges all four sources, deduplicates by
 //! `PeerId`, and returns a unified peer capability map.
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the peer set per source (which peers each channel knows about)
 //! - **B/Map** = the capability map (PeerId → PeerCapability) — last-write-wins per source
 //! - **B/U** = the discovery accumulator (stats: how many peers per source, merged total)
@@ -24,7 +24,7 @@ use iroh::{EndpointAddr, EndpointId, address_lookup::memory::MemoryLookup};
 use std::sync::{Arc, RwLock};
 
 /// Re-export `apeiron::map::hashtrinity::crypto::to_hex` so provision.rs and other callers can format
-/// PeerId keys without importing hashtrinity-crypto themselves.
+/// PeerId keys without importing apeiron crypto themselves.
 pub use apeiron::map::hashtrinity::crypto::to_hex as peer_key_hex;
 
 /// What kind of compute substrate a peer runs on — used for mixed-cluster placement

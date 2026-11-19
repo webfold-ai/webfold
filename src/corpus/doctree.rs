@@ -24,8 +24,8 @@ use std::collections::HashMap;
 
 /// BM25 parameters. Named, not buried: k1 and b are the two numbers a reader
 /// will want to argue with, so they are constants with names.
-pub const K1: f32 = 1.2;
-pub const B: f32 = 0.75;
+pub const K1: f32 = iotadb_bm25::K1 as f32;
+pub const B: f32 = iotadb_bm25::B as f32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
@@ -158,13 +158,13 @@ impl NodeIndex {
                 continue;
             };
             let df = post.entries.len() as f32;
-            // BM25 idf, the standard non-negative variant.
-            let idf = (((n_docs - df + 0.5) / (df + 0.5)) + 1.0).ln();
+            // The one BM25 formula (iotadb-bm25); this index only gathers tf, df and lengths.
+            let idf = iotadb_bm25::idf(df, n_docs);
+            let params = iotadb_bm25::Params { k1: f64::from(K1), b: f64::from(B) };
             for (gid, freq) in &post.entries {
                 let tf = *freq as f32;
                 let dl = *self.lengths.get(gid).unwrap_or(&1) as f32;
-                let denom = tf + K1 * (1.0 - B + B * (dl / avg));
-                let s = idf * (tf * (K1 + 1.0)) / denom;
+                let s = idf * iotadb_bm25::tf_norm(tf, dl, avg, params);
                 *scores.entry(*gid).or_insert(0.0) += s;
             }
         }

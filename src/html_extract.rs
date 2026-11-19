@@ -63,7 +63,7 @@ pub struct Block {
 }
 
 
-/// HashTrinity update operation: update one key by merging the new value with the old.
+/// apeiron update operation: update one key by merging the new value with the old.
 /// Four standard merge patterns:
 ///   Presence set (HashSet)          = `\|_, old\| old \|\| new`          → presence (template fold)
 ///   Key-value map (Table)           = `\|new, _old\| new`               → ChunkSeed push
@@ -1224,7 +1224,7 @@ impl ChunkSeed {
         self.count += 1;
     }
 
-    /// Read chunk `i` in O(1): HashTrinity `get` on the chunk table.
+    /// Read chunk `i` in O(1): apeiron `get` on the chunk table.
     #[inline]
     pub fn chunk(&self, i: usize) -> Option<&TextChunk> {
         self.chunks.get(&i)

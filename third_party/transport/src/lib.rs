@@ -1,15 +1,15 @@
 //! # transport — the native P2P transport layer (subsumes iroh)
 //!
 //! iroh provides QUIC connections, Ed25519 identity, NAT traversal, gossip, and blob transfer.
-//! The crypto primitives are already in `hashtrinity-crypto` (QUIC packet seal/open, Ed25519,
+//! The crypto primitives are already in `apeiron crypto` (QUIC packet seal/open, Ed25519,
 //! AES-GCM, HKDF, BLAKE3). This module provides the **transport layer** natively, cutting iroh:
 //!
 //! - **Phase 1**: the Transport/Connection/BiStream traits (the abstraction cut)
-//! - **Phase 2**: TCP+TLS implementation (`NativeEndpoint`, tokio TcpStream + hashtrinity-rustls)
+//! - **Phase 2**: TCP+TLS implementation (`NativeEndpoint`, tokio TcpStream + apeiron rustls)
 //! - **Phase 3**: native gossip protocol (`GossipBus`, epidemic broadcast on any Transport)
-//! - **Phase 4**: native QUIC transport (packet/frame layer on hashtrinity-crypto's crypto)
+//! - **Phase 4**: native QUIC transport (packet/frame layer on apeiron's crypto)
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the peer set (known peers — presence, the address book)
 //! - **B/Map** = the connection map (PeerId → Connection — replace on new connection)
 //! - **B/U** = the stream accumulator (bytes read/written — the flow)
@@ -40,7 +40,7 @@ pub mod discovery;
 /// so the two proxies pick from one algorithm set, not two that could quietly drift apart.
 pub mod load_balance;
 /// tas-edge — the SaaS hostname layer (managed subdomains, BYO custom hostnames). Pure
-/// registry logic over hashtrinity, so it is always compiled; only the DNS halves need a dep.
+/// registry logic over apeiron, so it is always compiled; only the DNS halves need a dep.
 pub mod edge;
 #[cfg(feature = "bind-edge-dns")]
 pub mod edge_dns;

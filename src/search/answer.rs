@@ -8,7 +8,7 @@
 //! answer, `check_citations` tests each `[n]` against the passage it points at.
 
 use crate::doctree::tokenize;
-use crate::postings::{bm25_term, Bm25Params, Postings};
+use crate::postings::Postings;
 use apeiron::map::hashtrinity::Table;
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -227,7 +227,7 @@ impl PassageIndex {
         let n = passages.len() as u32;
         let avgdl = (self.lengths.iter().map(|&l| f64::from(l)).sum::<f64>() / f64::from(n.max(1)))
             .max(1.0) as f32;
-        let params = Bm25Params::default();
+        let params = iotadb_bm25::Params::default();
         let mut score = vec![0.0f64; passages.len()];
         let mut seen: Table<String, bool> = Table::with_capacity(terms.len() * 2);
         for t in terms {
@@ -239,11 +239,11 @@ impl PassageIndex {
             let df = list.len() as f32;
             for p in list {
                 let d = p.doc_id as usize;
-                score[d] += f64::from(bm25_term(
+                score[d] += f64::from(iotadb_bm25::term(
                     p.term_freq as f32,
                     df,
-                    n,
-                    self.lengths[d],
+                    n as f32,
+                    self.lengths[d] as f32,
                     avgdl,
                     params,
                 ));
@@ -372,7 +372,7 @@ pub fn rank(query: &str, sources: &[Source], k: usize, max_words: usize) -> Vec<
 /// Rank the passages of the sections the tree walk reached in all `sources` for `query` and pick
 /// `k` with MMR (lambda 0.7). A passage scores by its BM25 against the query, weighted by how many
 /// independent index families returned its source and by how well its section scored in the walk.
-/// The per-source tree walks run in parallel on hashtrinity's worker pool (they share nothing, and
+/// The per-source tree walks run in parallel on apeiron's worker pool (they share nothing, and
 /// the pool's static partition is schedule-free, so the result does not depend on the schedule).
 pub fn rank_with(
     query: &str,

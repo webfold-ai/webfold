@@ -2,8 +2,8 @@
 //! copy at `src/dom.rs` was itself lifted straight out of `webfold::dom` in the first place
 //! (its own doc comment: "Hoisted from `webfold::dom` so it sits BELOW the crates that need
 //! it rather than beside them") — bedrock has since accumulated ~113 orphan-impl errors from
-//! an unrelated sangdb API migration it hasn't caught up to, so depending on it just to reach
-//! this one self-contained module (zero deps beyond `std` + `hashtrinity`, both webfold
+//! an unrelated iotadb API migration it hasn't caught up to, so depending on it just to reach
+//! this one self-contained module (zero deps beyond `std` + `apeiron`, both webfold
 //! already carries directly) was pure liability. Restoring the original, pre-workaround home.
 //!
 //! Distinct from `htmlfold::dom` (447 ln, parse-tree, zero `&mut self`): that one PARSES,

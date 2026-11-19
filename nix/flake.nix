@@ -1,5 +1,5 @@
 # Reproducible, sandboxed Crane builds for webfold, reusing the tas-nix-build library from
-# Tasmanian-Cloud/hosting-runtime (nix/lib is vendored unchanged; see README.md).
+# Tasmanian-Cloud/hosting-runtime (nix/lib is vendored; see README.md).
 #
 # Use from a checkout:   nix build ./nix#webfold
 #
@@ -9,7 +9,7 @@
 #  * Every git source in Cargo.lock must have a matching input below, at the same rev. A missing or
 #    mismatched one is an evaluation error in lib/pipeline.nix (fail closed), never a network fetch.
 #
-# All eight git dependencies are PRIVATE. They are locked from a credentialed checkout with
+# All seven git dependencies are PRIVATE. They are locked from a credentialed checkout with
 # scripts/pin-input.sh (README.md, "Private dependencies"); no credential is read by this flake.
 {
   description = "webfold: reproducible, sandboxed Crane builds (tas-nix-build pattern)";
@@ -30,16 +30,21 @@
     };
 
     # ---- git dependencies named in Cargo.lock (revs must equal the locked revs).
-    transport = {
-      url = "git+https://github.com/Ptyktos/transport?rev=7d18e36924acc18922b51b41f9739c04a63547b6&shallow=1";
+    # One apeiron and one wirefold for the whole graph; transport is a path member (third_party/transport), not an input.
+    wirefold = {
+      url = "git+https://github.com/webfold-ai/wirefold?rev=ba9a71284844cd1a7f14ae3b7105ad972aaa9e07&shallow=1";
+      flake = false;
+    };
+    apeiron = {
+      url = "git+https://github.com/webfold-ai/apeiron?rev=d0eda3226193542949306f767d7280404921546f&shallow=1";
       flake = false;
     };
     transcode = {
-      url = "git+https://github.com/Ptyktos/transcode?rev=f855e4217105863354f58c1d1c840685fff6e44b&shallow=1";
+      url = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=786e8bd30a94e31c31867ff158249e68c69f8505&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=68c216f70c1cb72a23773e4d68d37430d9e1b4b7&shallow=1";
       flake = false;
     };
     ruler = {
@@ -47,19 +52,11 @@
       flake = false;
     };
     relayfold = {
-      url = "git+https://github.com/Ptyktos/relayfold?rev=39538daedeccd5933e022f9929ae5d9586d129f6&shallow=1";
+      url = "git+https://github.com/Ptyktos/relayfold?rev=b50b9e198f41fa9f2c2a7c86cc5dc14ad97e41e4&shallow=1";
       flake = false;
     };
-    hashtrinity = {
-      url = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0&shallow=1";
-      flake = false;
-    };
-    calamine-apeiron = {
-      url = "git+https://github.com/Ptyktos/calamine-apeiron?rev=0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e&shallow=1";
-      flake = false;
-    };
-    apeiron = {
-      url = "git+https://github.com/Ptyktos/apeiron?rev=a2b50938679888cba22e5174e8dce92dfb6414cc&shallow=1";
+    iotadb = {
+      url = "git+https://github.com/webfold-ai/iotadb?rev=21101bdc49bc1a0c30dfe65099397c55091960b9&shallow=1";
       flake = false;
     };
   };
@@ -79,14 +76,13 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems f;
 
       gitInputs = {
-        "https://github.com/Ptyktos/transport" = inputs.transport;
+        "https://github.com/webfold-ai/wirefold" = inputs.wirefold;
+        "https://github.com/webfold-ai/apeiron" = inputs.apeiron;
         "https://github.com/Ptyktos/transcode" = inputs.transcode;
         "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
         "https://github.com/Ptyktos/ruler" = inputs.ruler;
         "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
-        "https://github.com/Ptyktos/hashtrinity" = inputs.hashtrinity;
-        "https://github.com/Ptyktos/calamine-apeiron" = inputs.calamine-apeiron;
-        "https://github.com/Ptyktos/apeiron" = inputs.apeiron;
+        "https://github.com/webfold-ai/iotadb" = inputs.iotadb;
       };
 
       perSystem =

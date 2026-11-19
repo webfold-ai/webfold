@@ -8,18 +8,18 @@ The prior memos in this worktree treat the AU metadata comparison and the GitHub
 
 ## 1. The shared surface
 
-The iotaDB substrate (Ptyktos/sangdb) is the same store for both task families. The same five faces (row, column, posting, vector, edge) carry:
+The iotaDB substrate (webfold-ai/iotadb) is the same store for both task families. The same five faces (row, column, posting, vector, edge) carry:
 
 - The AU metadata records (`origin` rows for CKAN datasets, `posting` face for title/abstract tokenization, `column` face for license/language/jurisdiction).
 - The swh-shape code-search records (`origin` rows for source repositories, `directory` and `content` rows for tree and blob nodes, `edge` face for the SWHID DAG, `posting` face for identifier and license tokenization).
 
-The same `OntologyStore` (per `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-720`) carries the `ObjectType` / `LinkType` / `ActionType` / `ValueType` catalogue. The AU metadata's v1 catalogue (with `ot:ckan_dataset`, `ot:ckan_resource`, `ot:ckan_organisation`, link types for `dataset → resource`, `dataset → organisation`, etc.) and the swh-shape code-search's v1 catalogue (with `ot:origin`, `ot:snapshot`, `ot:release`, `ot:revision`, `ot:directory`, `ot:content`, eight `lt:*` link types per the ontology-generation memo) are independent in their own spaces, but they live on the same `OntologyStore`, and a single `OntologyStore::load_ontology` call writes them all.
+The same `OntologyStore` (per `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-720`) carries the `ObjectType` / `LinkType` / `ActionType` / `ValueType` catalogue. The AU metadata's v1 catalogue (with `ot:ckan_dataset`, `ot:ckan_resource`, `ot:ckan_organisation`, link types for `dataset → resource`, `dataset → organisation`, etc.) and the swh-shape code-search's v1 catalogue (with `ot:origin`, `ot:snapshot`, `ot:release`, `ot:revision`, `ot:directory`, `ot:content`, eight `lt:*` link types per the ontology-generation memo) are independent in their own spaces, but they live on the same `OntologyStore`, and a single `OntologyStore::load_ontology` call writes them all.
 
-The same `PostingIndex` (per `projects/.agent-work/factory/sangdb/src/lib.rs:8198-8250`) carries the BM25 face for both families. AU queries are "metadata text search"; code-search queries are "identifier / token / license text search"; both go through `Db::search` / `Db::search_prefix` and get the same inverted-index-and-trie structure. The `cone_fraction` (or its iotaDB equivalent on the substrate) decides which posting entries to keep at query time; the same machinery decides the AU metadata's posting list depth and the code-search's per-language identifier posting list depth.
+The same `PostingIndex` (per `projects/.agent-work/factory/iotadb/src/lib.rs:8198-8250`) carries the BM25 face for both families. AU queries are "metadata text search"; code-search queries are "identifier / token / license text search"; both go through `Db::search` / `Db::search_prefix` and get the same inverted-index-and-trie structure. The `cone_fraction` (or its iotaDB equivalent on the substrate) decides which posting entries to keep at query time; the same machinery decides the AU metadata's posting list depth and the code-search's per-language identifier posting list depth.
 
-The same `LshIndex` and `QuantIndex` (per `projects/.agent-work/factory/sangdb/src/vector.rs:1529-2161`) carry the vector face. The dense arm is optional for both families; the architecture memo §0 said the vector arm is "not a primary lift" for the AU metadata search, and the table-schema memo §2.5 said the vector arm is "an optional" for the swh-shape content search. Adding the dense arm is the same decision for both.
+The same `LshIndex` and `QuantIndex` (per `projects/.agent-work/factory/iotadb/src/vector.rs:1529-2161`) carry the vector face. The dense arm is optional for both families; the architecture memo §0 said the vector arm is "not a primary lift" for the AU metadata search, and the table-schema memo §2.5 said the vector arm is "an optional" for the swh-shape content search. Adding the dense arm is the same decision for both.
 
-The same `Lorelake` and `merge_from` sandbox (per `projects/.agent-work/factory/sangdb/src/lib.rs:3623-3690`) carry the ingest path. The DoD contract for the freeze + ingest is the same in both task families: fork the lake, ingest into the fork, run the integrity check, then `merge_from` if the check passes.
+The same `Lorelake` and `merge_from` sandbox (per `projects/.agent-work/factory/iotadb/src/lib.rs:3623-3690`) carry the ingest path. The DoD contract for the freeze + ingest is the same in both task families: fork the lake, ingest into the fork, run the integrity check, then `merge_from` if the check passes.
 
 ## 2. The shared DoD discipline
 
@@ -90,10 +90,10 @@ The bullets are the same; the implementer is different. The shared harness skele
 - AU metadata candidate snapshot: `~/.cache/au-open-data-search/data-sa-cc-by-50-20261010/`. Manifest SHA-256 `bd03f4e6ead97bd419a8a53ae06cdae69aeb0a8cb66f04d2957887176230697a`. Legal-review brief SHA-256 `e183e49294c22172b09270e43c7b6f1425ade7e64743d29e7f88247c6e03e84a`.
 - AU comparison blocker report: `webfold-dag/reports/au-comparison-readiness-blocker.md` (commit `b2db109`).
 - Code-search design memos: `webfold-dag/reports/github-scale-code-search-research-memo.md` (commit `aea9d34`), `webfold-dag/reports/iotadb-github-code-search-architecture-memo.md` (commit `7839a23`), `webfold-dag/reports/iotadb-code-search-table-schema-memo.md` (commit `9924dab`), `webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md` (commit `f900298`), `webfold-dag/reports/iotadb-code-search-corpus-dod-memo.md` (commit `3a9f93d`).
-- Substrate ontology store: `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-720`.
-- Substrate `Db` API: `projects/.agent-work/factory/sangdb/src/lib.rs:8198-8250`.
-- Substrate vector face: `projects/.agent-work/factory/sangdb/src/vector.rs:1529-2161`.
-- Substrate `Lorelake::merge_from`: `projects/.agent-work/factory/sangdb/src/lib.rs:3623-3690`.
+- Substrate ontology store: `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-720`.
+- Substrate `Db` API: `projects/.agent-work/factory/iotadb/src/lib.rs:8198-8250`.
+- Substrate vector face: `projects/.agent-work/factory/iotadb/src/vector.rs:1529-2161`.
+- Substrate `Lorelake::merge_from`: `projects/.agent-work/factory/iotadb/src/lib.rs:3623-3690`.
 
 ## 8. DoD for this memo
 

@@ -4,6 +4,14 @@ Webfold is a Rust library and CLI for converting HTML and documents to Markdown,
 removing repeated blocks across pages, and running selected crawl and browser
 workflows.
 
+## Self-hosted search and crawl
+
+The `webfold-api` binary serves authenticated `/v1/search` and `/v1/crawl` with
+scope-private durable storage in [iotaDB](https://github.com/webfold-ai/iotadb).
+It runs without the SaaS platform, billing, identity services, or a SearXNG sidecar.
+See [self-hosting](docs/SELF-HOSTING.md) for builds, startup, security, persistence,
+and the core/hosted ownership boundary.
+
 ## Measured HTML conversion
 
 On the 54 public fixtures from Firecrawl's **Rust `html-extractor`** at
@@ -124,7 +132,7 @@ let blocks = webfold::to_blocks("<h1>Hello</h1><p>World</p>", "https://example.c
 let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 ```
 
-The crate has Rust dependencies, including HashTrinity. Native features add
+The crate has Rust dependencies, including the apeiron and wirefold substrate crates. Native features add
 networking and document libraries. A reproducible build also needs a resolved
 Cargo lockfile, now included here. The
 [review](docs/ADVERSARIAL-REVIEW.md) records clean-copy validation and the
@@ -229,7 +237,9 @@ been validated because its pinned source is inaccessible in this environment.
 Benchmark ownership is separate: web acquisition and competitive runs are in
 [webfold-bench](https://github.com/webfold-ai/webfold-bench), while conversion
 quality/latency belongs in
-[superdocuments-bench](https://github.com/webfold-ai/superdocuments-bench). The
+[`superdocuments/benches`](https://github.com/webfold-ai/superdocuments/tree/main/benches)
+(the standalone `superdocuments-bench` repo was folded in there, with its history
+preserved, and archived). The
 local competitive directory at benchmarks/competitive/ is a historical-only
 compatibility subset, not the active benchmark suite. Pre-merge receipts and
 metrics remain tied to their original source pins.
@@ -243,6 +253,80 @@ metrics remain tied to their original source pins.
 - [Security boundaries](SECURITY.md) and [maintainer gates](MAINTAINERS.md)
 - [Desktop and mobile computer use](docs/desktop/README.md) (the `crates/` workspace) and the [browser tier](docs/BROWSER.md)
 
+## Where the rest of the stack lives
+
+This repository is one part of the Webfold stack. The parts you need are **not** here:
+
+| what | where |
+|---|---|
+| **the evals** — one binary, 101 benchmarks, closed-form scoring, zero model calls in the judging path | [`webfold-ai/agent-evals`](https://github.com/webfold-ai/agent-evals) |
+| **the gates** — the caretakers that refuse work (policy, provenance, scope) | [`webfold-ai/caretaker`](https://github.com/webfold-ai/caretaker) |
+| **the store** — the substrate; new storage code belongs here | [`webfold-ai/iotadb`](https://github.com/webfold-ai/iotadb) |
+| **the training** — the distributed fleet and the Gram/RidgeFold shards | [`webfold-ai/webtrainer`](https://github.com/webfold-ai/webtrainer) |
+| **the models** — the model crates and the checkpoint format | [`webfold-ai/modelfold`](https://github.com/webfold-ai/modelfold), [`webfold-ai/seed-format`](https://github.com/webfold-ai/seed-format) |
+| **the serving** — the engine, the gateway and the admission guard | [`webfold-ai/peregrine-ng`](https://github.com/webfold-ai/peregrine-ng), [`webfold-ai/ai-gateway`](https://github.com/webfold-ai/ai-gateway), [`webfold-ai/guardfold`](https://github.com/webfold-ai/guardfold) |
+| **the statistics** — the monoid, the Gram, the significance tests | [`webfold-ai/statfold`](https://github.com/webfold-ai/statfold) |
+| **the product** — the engine | [`webfold-ai/webfold`](https://github.com/webfold-ai/webfold) |
+| **the agent** — the coding agent the harness adapters are written for | [`webfold-ai/webfold-coding-agent`](https://github.com/webfold-ai/webfold-coding-agent) |
+
+**The evals are the gate.** A change is measured by `agent-evals` (or by the benchmark
+harness in this repository), never by a private script:
+
+```sh
+git clone https://github.com/webfold-ai/agent-evals && cd agent-evals
+cargo build --release
+./target/release/agent_evals list                    # every benchmark it knows
+./target/release/agent_evals run <bench> --dataset=<file>.jsonl
+```
+
+If a benchmark you need does not exist there, add it there — not in a scratch
+directory next to the code.
+
 ## License
 
 Licensed under [Apache-2.0](LICENSE).
+
+<!-- webfold-release:start -->
+## What this is
+
+**webfold** is the Rust library and CLI that converts HTML and documents to
+Markdown, removes repeated blocks across pages, and runs the selected crawl and
+browser workflows — the engine the product's retrieval path is built on.
+
+## Quick start
+
+```sh
+cargo build --release
+```
+
+```sh
+cargo run --release --bin webfold -- --help
+```
+
+## Status
+
+Merged on `main`: the extraction, the crawl and browser workflows, the self-host/SaaS
+boundary and its tests, the search roadmap and the capture lane.
+
+## Upstream and attribution
+
+Extracted from the **fold monorepo** (Apache-2.0) — the upstream authors are
+credited in `LICENSE`/`NOTICE`.
+
+## Authors and attribution
+
+- **Lucas 'Paperboy' Rose-Winters** — creator of the fold/machine-proof framework this
+  repository's algebra and kernels are derived from; his work inspired and underpins it.
+- **Clay Townsend** and **Liam Lloyd** — core of the pre-print and of the benchmark narrative.
+- **Webfold AI** (Launceston, Tasmania, Australia) — platform integration, production
+  services, release engineering, and the business framing.
+
+## License
+
+See `LICENSE` in this repository. Third-party datasets, models and upstreams keep their own
+terms; the licence and the attribution for each are named above and in `NOTICE`.
+
+## Part of
+
+**Webfold AI** — an Australian AI lab based in Tasmania, Australia. <https://webfold.ai>
+<!-- webfold-release:end -->

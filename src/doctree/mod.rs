@@ -8,7 +8,7 @@
 //! Adopted from `github.com/VectifyAI/PageIndex` (MIT, 2026-08) but **vectorless and
 //! LLM-free**: PageIndex OSS asks an LLM to propose a section tree and answers queries by
 //! walking it; this module derives the tree deterministically from heading structure and
-//! scores the walk with BM25 over hashtrinity `Table`s. No network, no model, no vector store
+//! scores the walk with BM25 over apeiron `Table`s. No network, no model, no vector store
 //! — the whole path is `apeiron::map::hashtrinity::Table` + closed-form extractive summaries from
 //! [`pyramid`].
 //!
@@ -72,9 +72,9 @@ pub const SUMMARY_WEIGHT: i64 = 2;
 /// Summary width in terms — pyramid level 8 (the survey level `PyramidStore` also defaults to).
 pub const SUMMARY_TERMS: usize = LEVELS[2];
 /// BM25 term-frequency saturation.
-pub const BM25_K1: f64 = 1.2;
+pub const BM25_K1: f64 = iotadb_bm25::K1;
 /// BM25 length normalisation.
-pub const BM25_B: f64 = 0.75;
+pub const BM25_B: f64 = iotadb_bm25::B;
 /// Score multiplier applied to a node that has already been expanded, when it is re-queued so
 /// that a match in its own (non-child) text can still surface as a hit below its children.
 pub const PARENT_SELF_PENALTY: f64 = 0.5;
@@ -600,7 +600,7 @@ pub struct DocTree {
     index: DocIndex,
 }
 
-/// BM25 over `title·3 + summary·2 + subtree`, with all counts held in hashtrinity `Table`s.
+/// BM25 over `title·3 + summary·2 + subtree`, with all counts held in apeiron `Table`s.
 #[derive(Clone, Debug, Default)]
 pub struct DocIndex {
     /// Weighted per-node term frequencies.
@@ -1332,14 +1332,13 @@ impl DocIndex {
             }
             let df_v = self.df.count(term) as f64;
             let n = self.n_docs as f64;
-            let idf = (1.0 + (n - df_v + 0.5) / (df_v + 0.5)).ln();
             let avg = if self.avg_len > 0.0 {
                 self.avg_len
             } else {
                 1.0
             };
-            let denom = tf_v + BM25_K1 * (1.0 - BM25_B + BM25_B * len / avg);
-            score += idf * (tf_v * (BM25_K1 + 1.0)) / denom;
+            // The one BM25 formula (iotadb-bm25); this method only gathers tf, df and lengths.
+            score += iotadb_bm25::term(tf_v, df_v, n, len, avg, iotadb_bm25::Params::default());
         }
         score
     }

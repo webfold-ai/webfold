@@ -345,6 +345,17 @@ fn core_tools() -> Value {
             &["path", "seed_url"]
         ),
         tool(
+            "webfold_index_ingest_json",
+            "Ingest a source that publishes JSON records (DevEx Compass: data.json + source_ids.json + sitemap) into a persistent Webfold index JSONL, one document per metric with resolved related metrics and references, source tag, attribution and fetched-at.",
+            json!({
+                "path": string_schema(),
+                "data_url": string_schema(),
+                "source_ids_url": string_schema(),
+                "sitemap_url": string_schema()
+            }),
+            &["path"]
+        ),
+        tool(
             "webfold_index_stats",
             "Inspect a persistent Webfold index JSONL artifact.",
             json!({
@@ -680,6 +691,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         "webfold_index_map" => index_map(args),
         "webfold_index_file_search" => index_file_search(args),
         "webfold_index_update" => index_update(args),
+        "webfold_index_ingest_json" => index_ingest_json(args),
         "webfold_index_stats" => index_stats(args),
         "webfold_index_prune" => index_prune(args),
         "webfold_crawl" => {
@@ -1944,51 +1956,39 @@ fn index_file_search(args: &Value) -> Result<String, String> {
     let top = opt_u64(args, "top").unwrap_or(10) as usize;
     let text = std::fs::read_to_string(path).map_err(|e| format!("read index: {e}"))?;
     let terms = tokenize(query);
+    let records: Vec<Value> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .collect();
+    // Scoring and the exact-name boost live in `json_records::rank_records`.
     let mut results = Vec::new();
-    for line in text.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        let markdown = v.get("markdown").and_then(Value::as_str).unwrap_or("");
-        let term_freq = record_term_freq(&v);
-        let matches = if term_freq.is_empty() {
-            let hay = markdown.to_lowercase();
-            terms
-                .iter()
-                .map(|t| hay.matches(t).count() as u64)
-                .sum::<u64>()
-        } else {
-            terms
-                .iter()
-                .map(|t| u64::from(*term_freq.get(t).unwrap_or(&0)))
-                .sum::<u64>()
-        };
-        if matches == 0 {
-            continue;
-        }
-        let total = tokenize(markdown).len().max(1) as f64;
-        results.push(json!({
+    for (rank, hit) in webfold::crawl_index::json_records::rank_records(&records, query, top)
+        .into_iter()
+        .enumerate()
+    {
+        let v = &records[hit.index];
+        let text_of = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
+        let mut row = json!({
             "kind": "page",
-            "url": v.get("url").and_then(Value::as_str).unwrap_or(""),
-            "title": v.get("title").and_then(Value::as_str).unwrap_or(""),
+            "rank": rank,
+            "url": text_of("url"),
+            "title": text_of("title"),
             "source": "webfold_index_file",
             "community": "",
             "author": "",
             "timestamp": 0,
-            "score": matches as f64 / total.ln_1p(),
-            "matches": matches,
+            "score": hit.score,
+            "matches": hit.matches,
             "stance": 0.0,
-            "snippet": snippet(markdown, &terms)
-        }));
-    }
-    results.sort_by(|a, b| {
-        let aa = a.get("score").and_then(Value::as_f64).unwrap_or(0.0);
-        let bb = b.get("score").and_then(Value::as_f64).unwrap_or(0.0);
-        bb.partial_cmp(&aa).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    results.truncate(top);
-    for (rank, row) in results.iter_mut().enumerate() {
-        row["rank"] = json!(rank);
+            "snippet": snippet(text_of("markdown"), &terms)
+        });
+        if let Some(tag) = v.get("source").and_then(Value::as_str) {
+            row["record_source"] = json!(tag);
+            row["attribution"] = json!(text_of("attribution"));
+            row["license"] = json!(text_of("license"));
+            row["name_match"] = json!(hit.name_boost > 0.0);
+        }
+        results.push(row);
     }
     Ok(json!({ "path": path, "query": query, "results": results }).to_string())
 }
@@ -2009,6 +2009,34 @@ fn index_update(args: &Value) -> Result<String, String> {
         "records_before": before,
         "records_after": after,
         "deduped": true
+    })
+    .to_string())
+}
+
+fn index_ingest_json(args: &Value) -> Result<String, String> {
+    use webfold::crawl_index::json_records as jr;
+    let path = required(args, "path")?;
+    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
+    let backend = native_backend();
+    let ingest = rt.block_on(jr::ingest_devex(
+        &*backend,
+        opt_str(args, "data_url").unwrap_or(jr::DATA_URL),
+        opt_str(args, "source_ids_url").unwrap_or(jr::SOURCE_IDS_URL),
+        opt_str(args, "sitemap_url").unwrap_or(jr::SITEMAP_URL),
+        now_ms() as u64,
+    ))?;
+    let before = read_index_records(path)?.len();
+    let after = merge_index_records(path, ingest.records)?;
+    Ok(json!({
+        "path": path,
+        "source": jr::SOURCE_TAG,
+        "format": jr::FORMAT,
+        "metrics_ingested": ingest.metrics,
+        "taxonomy_nodes_skipped": ingest.taxonomy_nodes,
+        "canonical_library_pages": ingest.canonical_pages,
+        "unresolved_refs": ingest.unresolved,
+        "records_before": before,
+        "records_after": after
     })
     .to_string())
 }
@@ -2165,23 +2193,6 @@ fn read_index_records(path: &str) -> Result<Vec<Value>, String> {
         }
     }
     Ok(records)
-}
-
-fn record_term_freq(record: &Value) -> apeiron::map::hashtrinity::Table<String, u32> {
-    let mut out = apeiron::map::hashtrinity::Table::new();
-    let Some(rows) = record.get("term_freq").and_then(Value::as_array) else {
-        return out;
-    };
-    for row in rows {
-        let Some(term) = row.get(0).and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(count) = row.get(1).and_then(Value::as_u64) else {
-            continue;
-        };
-        out.put(term.to_string(), count.min(u64::from(u32::MAX)) as u32);
-    }
-    out
 }
 
 fn write_index_records(path: &str, mut records: Vec<Value>) -> Result<usize, String> {

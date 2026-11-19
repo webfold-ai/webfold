@@ -72,6 +72,8 @@ pub mod folder_ix; // the saved, memory-mapped, positional index behind folder s
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;
+#[cfg(feature = "native")]
+pub mod iotadb; // iotaDB durable row and posting clients (webfold-ai/iotadb)
 pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
@@ -123,12 +125,12 @@ pub mod search; // engines, consensus, passage ranking and cited answers, retrie
 #[cfg(feature = "secrets")]
 pub mod secrets; // TOTP codes from kleis-sealed secrets
 #[cfg(feature = "secrets")]
-pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from hashtrinity
+pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
-pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
+pub mod site_evidence; // per-(target, config) evidence ledger on the (iotadb_core-shaped) Log<T> face (R-1)
 pub mod social;
 pub mod stealth;
 pub mod substrate;
@@ -161,6 +163,8 @@ pub mod diff; // Record snapshot comparison
 pub mod extract; // LLM → structured JSON + summarize
 pub mod jobs; // one fetch, many pluggable checks (seo/tells/pii/brand), one-shot or recurring
 #[cfg(feature = "native")]
+pub mod verify; // batch URL liveness probe (status, type, length, latency, redirects)
+#[cfg(feature = "native")]
 pub mod mcp; // MCP server + tools
 pub mod net_policy; // network authority: destination class, resolution binding, credential scope
 #[cfg(feature = "native")]
@@ -179,6 +183,8 @@ pub mod dataset; // schema.org/Dataset harvesting, the harvested-record archive,
 pub mod au_l0; // AU-L0 open-data core connectors (CKAN/ABR/ASIC) — see au_l0/mod.rs
 pub mod au_l2; // AU-L2 universities + research harvest (seed + OAI-PMH + rights) — see au_l2/mod.rs
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
+#[cfg(feature = "native")]
+pub mod catalogue; // typed saved items (product, listing, job, event ...) from JSON-LD, microdata and meta tags
 pub mod watch; // change/price watching over Record snapshots
 pub mod whois; // WHOIS lookup via IANA referral (registrar/dates/nameservers, best-effort)
 

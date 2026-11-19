@@ -121,10 +121,14 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
     reader: &mut BufReader<R>,
 ) -> Result<Request, String> {
     let mut line_buf = Vec::new();
-    reader
+    (&mut *reader)
+        .take(8193)
         .read_until(b'\n', &mut line_buf)
         .await
         .map_err(|e| e.to_string())?;
+    if line_buf.len() > 8192 {
+        return Err("request line too large".into());
+    }
     if line_buf.is_empty() {
         return Err("empty request".to_string());
     }
@@ -148,12 +152,19 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
 
     let mut request = Request::new(method, uri);
     let mut content_length = 0usize;
+    let mut saw_length = false;
+    let mut header_bytes = 0usize;
     loop {
         line_buf.clear();
-        reader
+        (&mut *reader)
+            .take(8193)
             .read_until(b'\n', &mut line_buf)
             .await
             .map_err(|e| e.to_string())?;
+        header_bytes += line_buf.len();
+        if line_buf.len() > 8192 || header_bytes > 32768 {
+            return Err("headers too large".into());
+        }
         if line_buf == b"\r\n" || line_buf == b"\n" || line_buf.is_empty() {
             break;
         }
@@ -166,12 +177,22 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
                 .trim()
                 .parse()
                 .map_err(|e: transport::http_types::Error| e.to_string())?;
-            if name.as_str() == header::CONTENT_LENGTH {
+            if name.as_str().eq_ignore_ascii_case("transfer-encoding") {
+                return Err("transfer encoding is unsupported".into());
+            }
+            if name.as_str().eq_ignore_ascii_case(header::CONTENT_LENGTH) {
+                if saw_length {
+                    return Err("duplicate content length".into());
+                }
+                saw_length = true;
                 content_length = value
                     .to_str()
                     .ok()
                     .and_then(|s| s.parse().ok())
-                    .unwrap_or(0);
+                    .ok_or("invalid content length")?;
+                if content_length > 8 * 1024 * 1024 {
+                    return Err("request body too large".into());
+                }
             }
             request.headers_mut().insert(name, value);
         }
@@ -190,7 +211,13 @@ async fn read_request_buffered<R: tokio::io::AsyncRead + Unpin>(
 
 pub async fn serve<A: ToSocketAddrs>(addr: A, router: Router) -> Result<(), String> {
     let listener = TcpListener::bind(addr).await.map_err(|e| e.to_string())?;
+    let permits = Arc::new(tokio::sync::Semaphore::new(64));
     loop {
+        let permit = permits
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|e| e.to_string())?;
         let (stream, peer) = match listener.accept().await {
             Ok(v) => v,
             Err(e) => {
@@ -200,7 +227,10 @@ pub async fn serve<A: ToSocketAddrs>(addr: A, router: Router) -> Result<(), Stri
         };
         let _ = stream.set_nodelay(true);
         let router = router.clone();
-        tokio::spawn(serve_connection(stream, router, Some(peer)));
+        tokio::spawn(async move {
+            let _permit = permit;
+            serve_connection(stream, router, Some(peer)).await;
+        });
     }
 }
 
@@ -211,7 +241,12 @@ async fn serve_connection(
 ) {
     let mut reader = BufReader::with_capacity(8192, stream);
     loop {
-        let req = match read_request_buffered(&mut reader).await {
+        let read = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            read_request_buffered(&mut reader),
+        )
+        .await;
+        let req = match read.unwrap_or_else(|_| Err("request deadline exceeded".into())) {
             Ok(req) => match peer_addr {
                 Some(addr) => req.with_peer_addr(addr),
                 None => req,
@@ -219,7 +254,15 @@ async fn serve_connection(
             Err(_) => break, // connection closed, or an unparseable request — either way, done
         };
         let keep_alive = !connection_close(req.headers());
-        let resp = router.handle(req).await;
+        let resp =
+            match tokio::time::timeout(std::time::Duration::from_secs(125), router.handle(req))
+                .await
+            {
+                Ok(resp) => resp,
+                Err(_) => {
+                    Response::new(StatusCode::SERVICE_UNAVAILABLE, "request deadline exceeded")
+                }
+            };
         if write_response(reader.get_mut(), resp).await.is_err() || !keep_alive {
             break;
         }
@@ -272,4 +315,35 @@ async fn write_response<W: AsyncWriteExt + Unpin>(
     writer.write_all(&buf).await.map_err(|e| e.to_string())?;
     writer.flush().await.map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn rejects_oversized_and_ambiguous_requests_before_allocating_body() {
+        for headers in [
+            "Content-Length: 8388609",
+            "Content-Length: 1\r\nContent-Length: 1",
+            "Transfer-Encoding: chunked",
+            "Content-Length: nope",
+        ] {
+            let bytes = format!("POST /v1/search HTTP/1.1\r\n{headers}\r\n\r\n");
+            assert!(
+                read_request_buffered(&mut BufReader::new(bytes.as_bytes()))
+                    .await
+                    .is_err(),
+                "{headers}"
+            );
+        }
+    }
+    #[tokio::test]
+    async fn accepts_bounded_json_request() {
+        let mut reader =
+            BufReader::new(&b"POST /v1/search HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}"[..]);
+        assert_eq!(
+            read_request_buffered(&mut reader).await.unwrap().body(),
+            b"{}"
+        );
+    }
 }

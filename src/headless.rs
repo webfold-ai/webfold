@@ -1446,7 +1446,7 @@ pub const MAX_DOM_DEPTH: usize = 250;
 
 /// dup in Node/Element/Document into a generic tag-stack walk.
 ///
-/// HashTrinity faces:
+/// apeiron faces:
 ///   4th Graph = parent/child adjacency via insert_with on children Vec
 ///   B Map    = attributes, id→element
 ///   NB Set   = class list

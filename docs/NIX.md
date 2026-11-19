@@ -27,17 +27,17 @@ Only git-tracked files are visible to Nix: `git add` new files first. Builders n
 
 No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.lock` and this file were added.
 
-- The git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`hashtrinity`, `relayfold`, `ruler`,
-  `superdocuments`, `transcode`, `transport`, and `apeiron`, which is the `apeiron` branch of Ptyktos/hashtrinity
-  because Ptyktos/apeiron is gone). The lock names hashtrinity at two revs, so the second is keyed `"<url>#<rev>"`
-  in `gitInputs` (needs hosting-runtime#73). `rustChannel = "1.99.0"` (no
+- The git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`wirefold`, `apeiron`, `relayfold`, `ruler`,
+  `superdocuments`, `transcode` and `iotadb`; wirefold and apeiron are the webfold-ai repositories). `transport` is a
+  path member (`third_party/transport`), not an input. `rustChannel = "1.99.0"` (no
   `rust-toolchain.toml`; CI uses `stable`). `cleanSource = false`: the tests read `fixtures/`, `tests/**`, `assets/`
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).
 - Three pipelines are composed because of tas-nix defect 06 (a `--workspace` in `cargoExtraArgs` breaks the doc
   gate): binaries/SBOM/images/clippy/fmt/deny/audit with `--locked --workspace` (AGENTS.md section 6), `doc` with
   the defaults, `test` with `--locked --workspace` and the sandbox skips.
-- One `TEMPORARY` input wrapper in `flake.nix`, for tas-nix defect 02 (below): the same tree at the same rev with
-  one path made loadable. (The defect-07 wrapper is gone: superdocuments@3eaa826 has no path dependency.)
+- No input wrapper is needed: every git dependency in the lock is vendorable as is. (An earlier wrapper, for a dependency
+  crate that reached outside its own directory, went away with that dependency; the defect-07 wrapper is gone too:
+  superdocuments@3eaa826 has no path dependency.)
 - `crateNativeBuildInputs = [ curl ]`: `src/headless.rs` shells out to `curl`; its test blocks forever on a loopback
   listener when `curl` is missing. The two OCI images carry `curl` and the CA bundle for the same reason.
 - `testSkip` (28 tests, reasons at the call site): no Chromium (22 in `tests/browser_acquisition_review.rs`), no
@@ -87,13 +87,13 @@ the `fetch` tool schema); `flaresolverr` on 127.0.0.1:8191 (`request.get` for a 
 
 ## Known limits (tas-nix defects found while doing this; patches are in the lead's report)
 
-- 02: a git dependency whose crate reaches outside its own directory cannot be vendored (hashtrinity's
-  `hashtrinity_derive`); `hashtrinity-vendorable` hands the lib the same tree with the file inside the crate.
+- 02 (no longer hit): a git dependency whose crate reaches outside its own directory cannot be vendored by Crane; the
+  graph no longer contains one.
 - 06: `--workspace` in `cargoExtraArgs` breaks the doc gate (hence the three pipelines).
 - 07 (no longer hit): `superdocuments@786e8bd` declared a developer-machine path dependency that Crane's vendoring
   could not load; superdocuments@3eaa826 takes apeiron from git, so the wrapper was removed.
 - 08 (fixed in hosting-runtime#73, same key as #72): `gitInputs` took one input per URL, so a lock naming one repository at two
-  revs (hashtrinity `main` and its `apeiron` branch) could not be vendored.
+  revs could not be vendored. The `"<url>#<rev>"` key remains available; the current lock needs none.
 - `relayfold` and `ruler` have no `rev` in `Cargo.toml` (they track the default branch; `Cargo.lock` records
   `39538da` and `bb42d5e`). `39538da` is not an ancestor of relayfold's default branch in the local checkout; whether
   `bb42d5e` is on ruler's was not checked (shallow clone). The library wants default-branch revs: pin both in

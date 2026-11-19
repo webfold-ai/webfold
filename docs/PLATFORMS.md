@@ -52,7 +52,7 @@ column.
 | Landlock sandbox (`sandbox` feature, not default) | Linux only | **gated off** by feature (do not enable) | **gated off** by feature (do not enable) | `src/lib.rs:105`, `src/sandbox/mod.rs:44` (`cfg(feature="sandbox")`, no target gate); `landlock` is Linux-only |
 | Browser profile (`--profile`, `src/profile.rs`) | works | works; `restrict` applies unix mode | works; permission calls are no-ops (`src/profile.rs:265,273`) | `src/profile.rs:260-275` |
 | Profile sealing with `WEBFOLD_PROFILE_SEED` (`secrets` feature) | works | runtime gap: reads `/dev/urandom` | runtime gap: reads `/dev/urandom` | `src/profile.rs:205` (the read is not `cfg`-gated; macOS has `/dev/urandom`, Windows does not) |
-| Secrets and TOTP (`secrets` default feature: `kleis`, `hashtrinity` totp) | unverified | unverified | unverified | `Cargo.toml` `kleis` and `hashtrinity_totp` git deps |
+| Secrets and TOTP (`secrets` default feature: `kleis`, apeiron totp) | unverified | unverified | unverified | `Cargo.toml` `kleis` git dep; `src/totp.rs` on `apeiron` |
 | Parquet and Iceberg sink (`src/sink`, default feature `native`) | unverified | unverified | unverified | `Cargo.toml` `parquet`, `iceberg`, `arrow-*` |
 | Bundled fonts for render (`bundled-fonts`) | works | works | works | `assets/fonts/*.ttf` via `include_bytes!`; the renderer never reads host fonts |
 | SQLite cookie store (`rusqlite` bundled) | works (needs a C compiler) | works (needs a C compiler) | unverified (MSVC C build of SQLite) | `Cargo.toml` `rusqlite` bundled |
@@ -207,10 +207,8 @@ Hits that were **not** changed, and why:
 
 ## 9. Open questions for the orchestrator
 
-- **Duplicate hashtrinity.** `Cargo.lock` has two `hashtrinity` packages (rev `2c36b99…` and rev
-  `71af824…`). `build.rs` counts them and will print `FAIL — 2 hashtrinity SourceIds` in `webfold doctor`.
-  This predates this work. It is not a build error, but it contradicts the invariant the comment
-  describes.
+- **Duplicate apeiron.** Resolved: `Cargo.lock` now holds one `apeiron` package and no second substrate crate is in
+  the graph, so `webfold doctor` reports `OK — 1 apeiron SourceId`.
 - **`examples/seedbench.rs`** (section 7). Decide how to gate or remove it.
 - **Private dependencies in packaging.** The Homebrew formula and winget manifests in `packaging/`
   are templates. A public build needs the Ptyktos git dependencies to be public, or vendored.

@@ -1,11 +1,10 @@
-# VENDORED UNCHANGED from Tasmanian-Cloud/hosting-runtime nix/lib/pipeline.nix @ c6bda8ebff2bffb6e72791e5616d8db6816355a4.
-# Do not fork behaviour here: change it in hosting-runtime and re-vendor (nix/README.md).
+# Derived from Tasmanian-Cloud/hosting-runtime nix/lib/pipeline.nix @ c6bda8ebff2bffb6e72791e5616d8db6816355a4, minus its
+# `slice` function (hosting-runtime workspace slicing; unused here, and the only code naming a retired sibling crate).
 # The Crane pipeline: one deps derivation, one package per binary, and one derivation per gate.
 #
 #   pipeline { name; src; lockFile; denyConfig; bins }   a self-contained workspace
-#   slice    { name; members; siblings; lockFile; bins }  a slice of hosting-runtime's workspace
 #
-# Both return { deps; bins; checks; sbom; vendorDir }.
+# It returns { deps; bins; checks; sbom; vendorDir }.
 {
   pkgs,
   lib,
@@ -119,7 +118,7 @@ let
           common
           // {
             cargoArtifacts = deps;
-            # --no-deps: path dependencies outside this workspace (hashtrinity, saga) are not
+            # --no-deps: path dependencies outside this workspace are not
             # ours to lint here. Every warning is an error, as in the repo's CI convention.
             cargoClippyExtraArgs = "--all-targets --no-deps -- --deny warnings";
           }
@@ -191,87 +190,4 @@ let
 in
 {
   pipeline = args: mkCore (args // { extraArgs = { }; });
-
-  slice =
-    {
-      name,
-      members,
-      siblings,
-      lockFile,
-      bins,
-    }:
-    let
-      root = builtins.readFile (self + "/Cargo.toml");
-      rootDeny = builtins.readFile (self + "/deny.toml");
-
-      # The workspace manifest says `members = [ ...all 50 crates... ]` and reaches sibling
-      # checkouts through relative paths. A slice keeps everything else (versions, lints,
-      # workspace.dependencies) verbatim, narrows `members`, and moves the pinned siblings to
-      # vendor/<name> inside the source root. `exclude = ["vendor"]` stops cargo from promoting
-      # them to workspace members (path dependencies under the root otherwise are).
-      beforePatch = lib.head (lib.splitString "\n[patch." root);
-      mParts = lib.splitString "members = [" beforePatch;
-      afterMembers = lib.concatStringsSep "\n]" (lib.tail (lib.splitString "\n]" (lib.elemAt mParts 1)));
-      memberList = lib.concatMapStringsSep ", " (m: "\"crates/${m}\"") members;
-      narrowed = "${lib.head mParts}members = [ ${memberList} ]\nexclude = [ \"vendor\" ]${afterMembers}";
-      rewritten = builtins.replaceStrings
-        [ "../../../hashtrinity" "../../../saga" ]
-        [ "vendor/hashtrinity" "vendor/saga" ]
-        narrowed;
-      patches = ''
-
-        # tas-nix-build: flake-owned [patch] section. The workspace's own [patch] sections point
-        # at sibling checkouts whose layout has drifted from the pinned revs (see
-        # docs/tas-nix-build.md). The GitHub hashtrinity URL is redirected to the one pinned
-        # hashtrinity input so the types unify. (servelet used to name a self-hosted GitLab URL for
-        # hashtrinity that builders cannot reach and needed a second section; it names the GitHub
-        # rev now.)
-        [patch."https://github.com/Ptyktos/hashtrinity"]
-        hashtrinity = { path = "vendor/hashtrinity" }
-        hashtrinity_derive = { path = "vendor/hashtrinity/hashtrinity_derive" }
-      '';
-      manifest =
-        pkgs.runCommand "Cargo.toml"
-          {
-            text = rewritten + patches;
-            passAsFile = [ "text" ];
-          }
-          "cp $textPath $out";
-
-      # cargo-deny `sources`: allow exactly the git repositories that are flake inputs.
-      allowGit = lib.concatMapStringsSep ", " (u: "\"${u}\"") (lib.attrNames gitInputs);
-      denyFile = builtins.toFile "deny.toml" (
-        builtins.replaceStrings [ "allow-git = []" ] [ "allow-git = [ ${allowGit} ]" ] rootDeny
-      );
-
-      src = pkgs.runCommand "${name}-src" { } ''
-        mkdir -p $out/crates $out/vendor
-        ${lib.concatMapStrings (m: "cp -r ${self + "/crates/${m}"} $out/crates/${m}\n") members}
-        ${lib.concatMapStrings (s: "cp -r ${inputs.${s}} $out/vendor/${s}\n") siblings}
-        cp ${manifest} $out/Cargo.toml
-        cp ${lockFile} $out/Cargo.lock
-        cp ${self + "/rust-toolchain.toml"} $out/rust-toolchain.toml
-        cp ${denyFile} $out/deny.toml
-        chmod -R u+w $out
-      '';
-    in
-    mkCore {
-      inherit name src lockFile bins;
-      denyConfig = denyFile;
-      # Crane's dependency-only build replaces the source of EVERY package in the source tree
-      # with an empty stub, so that only the dependency graph is built and cached. The pinned
-      # siblings under vendor/ are path dependencies, so they were stubbed too: `hashtrinity`
-      # compiled as an empty crate and `relayfold` then failed with E0432 "no `Coord` in the
-      # root" (decision record F1; the pinned revisions are consistent, cargo builds them fine).
-      # The siblings are third-party code pinned by rev and narHash, not our workspace, so the
-      # dependency build gets them verbatim. A change to a sibling input rebuilds the
-      # dependencies, which is correct.
-      depsExtraArgs.extraDummyScript = ''
-        rm -rf $out/vendor
-        cp -r ${src}/vendor $out/vendor
-        chmod -R u+w $out/vendor
-      '';
-      # `cargo fmt --all` also formats path dependencies (vendor/*); format only our members.
-      fmtArgs = lib.concatMapStringsSep " " (m: "-p ${m}") members;
-    };
 }

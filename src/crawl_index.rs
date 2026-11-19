@@ -1,6 +1,6 @@
 //! webfold crawl index — a local web graph built on webfold's own browser.
 //!
-//! The web is a primitive: nodes are pages, edges are links (HashTrinity's 4th face).
+//! The web is a primitive: nodes are pages, edges are links (apeiron's 4th face).
 //! The crawl indexes the graph once; search runs off an INVERTED INDEX built
 //! at insert time — a postings map from term to the pages containing it — so a
 //! query touches only the pages that mention a query term, never every page in
@@ -14,6 +14,180 @@ use crate::sitemap;
 use crate::{links, render, resolve, to_blocks};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// Why one URL could not be read. Closed set so callers can group and filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FailureCode {
+    Timeout,
+    Blocked,
+    Http4xx,
+    Http5xx,
+    Dns,
+    Tls,
+    NotHtml,
+    TooLarge,
+    Other,
+}
+
+impl FailureCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FailureCode::Timeout => "timeout",
+            FailureCode::Blocked => "blocked",
+            FailureCode::Http4xx => "http_4xx",
+            FailureCode::Http5xx => "http_5xx",
+            FailureCode::Dns => "dns",
+            FailureCode::Tls => "tls",
+            FailureCode::NotHtml => "not_html",
+            FailureCode::TooLarge => "too_large",
+            FailureCode::Other => "other",
+        }
+    }
+
+    /// One short sentence a person can read; never the raw backend error.
+    pub fn message(self) -> &'static str {
+        match self {
+            FailureCode::Timeout => "The site took too long to answer.",
+            FailureCode::Blocked => "The site refused the request (blocked or rate limited).",
+            FailureCode::Http4xx => "The page was not found or is not available.",
+            FailureCode::Http5xx => "The site had a server error on this page.",
+            FailureCode::Dns => "The site's address could not be found.",
+            FailureCode::Tls => "A secure connection to the site could not be made.",
+            FailureCode::NotHtml => "The page is not readable text.",
+            FailureCode::TooLarge => "The page is too large to read.",
+            FailureCode::Other => "The page could not be read.",
+        }
+    }
+
+    /// Classify a backend error string. Backend errors are free text, so this is a
+    /// best-effort match on the stable parts: `HTTP <status>` from `fetch_html` and
+    /// the usual transport words.
+    pub fn classify(err: &str) -> FailureCode {
+        let e = err.to_ascii_lowercase();
+        if let Some(rest) = e.strip_prefix("http ") {
+            let status: u16 = rest
+                .split(|c: char| !c.is_ascii_digit())
+                .next()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            return match status {
+                401 | 403 | 407 | 429 => FailureCode::Blocked,
+                413 => FailureCode::TooLarge,
+                400..=499 => FailureCode::Http4xx,
+                500..=599 => FailureCode::Http5xx,
+                _ => FailureCode::Other,
+            };
+        }
+        if e.contains("timed out") || e.contains("timeout") || e.contains("deadline") {
+            FailureCode::Timeout
+        } else if e.contains("too large") || e.contains("exceeds") || e.contains("too big") {
+            FailureCode::TooLarge
+        } else if e.contains("blocked") || e.contains("policy") || e.contains("denied") {
+            FailureCode::Blocked
+        } else if e.contains("dns") || e.contains("resolve") || e.contains("lookup") {
+            FailureCode::Dns
+        } else if e.contains("tls") || e.contains("certificate") || e.contains("ssl") {
+            FailureCode::Tls
+        } else if e.contains("utf-8") || e.contains("content-type") || e.contains("not html") {
+            FailureCode::NotHtml
+        } else {
+            FailureCode::Other
+        }
+    }
+}
+
+/// Default per-page fetch deadline (the native fetcher applies it to every hop and the body read together).
+pub const DEFAULT_FETCH_TIMEOUT_MS: u64 = 20_000;
+/// Largest original file a crawl keeps bytes for; a larger media file is recorded with `bytes: None`.
+pub const MEDIA_CAP_BYTES: usize = 25 * 1024 * 1024;
+
+struct RawFetch {
+    content_type: Option<String>,
+    body: Vec<u8>,
+}
+
+/// `true` for the content types a crawl records as media instead of reading as text: pdf, image, audio, video.
+pub fn is_media_type(content_type: &str) -> bool {
+    let ct = content_type.trim().to_ascii_lowercase();
+    ct == "application/pdf"
+        || ct.starts_with("image/")
+        || ct.starts_with("audio/")
+        || ct.starts_with("video/")
+}
+
+/// Content type from the first bytes, for responses that carry none (or `application/octet-stream`).
+pub fn sniff_content_type(b: &[u8]) -> Option<&'static str> {
+    let starts = |p: &[u8]| b.len() >= p.len() && &b[..p.len()] == p;
+    if starts(b"%PDF-") {
+        Some("application/pdf")
+    } else if starts(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if starts(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if starts(b"GIF87a") || starts(b"GIF89a") {
+        Some("image/gif")
+    } else if b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WAVE" {
+        Some("audio/wav")
+    } else if starts(b"ID3") || starts(b"\xff\xfb") {
+        Some("audio/mpeg")
+    } else if starts(b"OggS") {
+        Some("audio/ogg")
+    } else if starts(b"fLaC") {
+        Some("audio/flac")
+    } else if b.len() >= 12 && &b[4..8] == b"ftyp" {
+        Some("video/mp4")
+    } else if starts(b"\x1a\x45\xdf\xa3") {
+        Some("video/webm")
+    } else {
+        None
+    }
+}
+
+/// A non-text file the crawl reached (pdf, image, audio, video). Its original bytes are kept up to
+/// [`MEDIA_CAP_BYTES`]; a larger file has `bytes: None` and `truncated: true`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CrawlMedia {
+    pub url: String,
+    pub content_type: String,
+    /// Size of the whole response body.
+    pub size: usize,
+    pub bytes: Option<Vec<u8>>,
+    pub truncated: bool,
+}
+
+/// A URL the crawl reached for but could not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CrawlFailure {
+    pub url: String,
+    /// What the response said it was, when there was a response.
+    pub content_type: Option<String>,
+    pub code: FailureCode,
+    /// One short sentence (see [`FailureCode::message`]).
+    pub message: String,
+}
+
+/// Everything a fail-open crawl learned, including what it could not read.
+#[derive(Clone, Debug, Default)]
+pub struct CrawlReport {
+    /// URLs read, in the order they were read.
+    pub fetched: Vec<String>,
+    /// URLs that could not be read, with why.
+    pub failed: Vec<CrawlFailure>,
+    /// Non-text files reached (pdf, image, audio, video), with their original bytes. Not in `fetched`.
+    pub media: Vec<CrawlMedia>,
+    /// Content type of every URL that answered (HTML pages and media).
+    pub content_types: HashMap<String, String>,
+    /// For each discovered URL, the page it was first linked from (the seed has none).
+    pub parents: HashMap<String, String>,
+    /// Link depth of every URL that was attempted.
+    pub depths: HashMap<String, usize>,
+    /// Distinct URLs found (read, failed, or still queued).
+    pub discovered: usize,
+    /// The page limit stopped the crawl while readable URLs were still queued.
+    pub capped: bool,
+}
 
 /// One page in the local web graph.
 #[derive(Clone, Debug)]
@@ -192,6 +366,8 @@ pub struct SearchResult {
 /// against the old `B: Sized` field, which never compiled — this is the repair.
 pub struct CrawlIndex<B: FetchBackend + ?Sized> {
     backend: Arc<B>,
+    /// Per-page deadline passed to the backend (whole fetch: every hop and the body read).
+    fetch_timeout_ms: u64,
     /// Pages keyed by normalized URL — the B face (Map replace).
     pages: apeiron::map::hashtrinity::Table<String, PageNode>,
     /// Adjacency list — the 4th face (graph, loop-merge `++`).
@@ -238,6 +414,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
     pub fn new(backend: Arc<B>) -> Self {
         Self {
             backend,
+            fetch_timeout_ms: DEFAULT_FETCH_TIMEOUT_MS,
             pages: apeiron::map::hashtrinity::Table::new(),
             adj: apeiron::map::hashtrinity::Table::new(),
             seen: apeiron::map::hashtrinity::Table::new(),
@@ -249,23 +426,54 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         }
     }
 
+    /// Per-page fetch deadline in milliseconds (default [`DEFAULT_FETCH_TIMEOUT_MS`]). A page that does not
+    /// answer in time is a `timeout` failure in the report, not a failed crawl.
+    pub fn with_fetch_timeout_ms(mut self, ms: u64) -> Self {
+        self.fetch_timeout_ms = ms.max(1);
+        self
+    }
+
     /// Crawl from `seed` up to `max_pages` within `max_depth` hops, staying on the
-    /// same origin. Returns the URLs that were actually fetched.
+    /// same origin. Returns the URLs that were actually fetched. Pages that fail
+    /// are skipped; use [`CrawlIndex::crawl_report`] to see which and why.
     pub async fn crawl(
         &mut self,
         seed: &str,
         max_pages: usize,
         max_depth: usize,
     ) -> Result<Vec<String>, String> {
-        let origin = origin_of(seed);
-        let mut queue: Vec<(String, usize)> = vec![(seed.to_string(), 0)];
-        let mut fetched = Vec::new();
-        // robots.txt of the origin: the paths it disallows are not fetched. A missing or unreadable file allows
-        // everything, as the standard says.
-        let robots = self.robots(&origin).await;
+        Ok(self
+            .crawl_report(seed, Some(max_pages), max_depth)
+            .await
+            .fetched)
+    }
 
-        while let Some((url, depth)) = queue.pop() {
-            if fetched.len() >= max_pages {
+    /// Fail-open crawl: never returns an error for a page problem. Every URL that
+    /// could not be read is reported in [`CrawlReport::failed`] with a classified
+    /// code and a one-sentence message, and everything that could be read is kept.
+    /// `max_pages = None` crawls until the frontier is empty (still bounded by
+    /// `max_depth`); asking for more pages than the site has simply ends the crawl.
+    /// The frontier is breadth-first, so a page cap samples the whole site near the
+    /// seed instead of following one deep branch.
+    pub async fn crawl_report(
+        &mut self,
+        seed: &str,
+        max_pages: Option<usize>,
+        max_depth: usize,
+    ) -> CrawlReport {
+        let origin = origin_of(seed);
+        let mut queue: std::collections::VecDeque<(String, usize)> =
+            std::collections::VecDeque::new();
+        queue.push_back((seed.to_string(), 0));
+        let mut report = CrawlReport::default();
+        let mut known: HashSet<String> = HashSet::new();
+        known.insert(seed.to_string());
+        let limit = max_pages.unwrap_or(usize::MAX);
+
+        while let Some((url, depth)) = queue.pop_front() {
+            if report.fetched.len() >= limit {
+                // Put it back so `capped` sees the unread frontier.
+                queue.push_front((url, depth));
                 break;
             }
             if depth > max_depth {
@@ -280,10 +488,46 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             }
             self.seen.mark(url.clone());
 
-            let html = match self.fetch_html(&url).await {
+            let raw = match self.fetch_raw(&url).await {
+                Ok(r) => r,
+                Err((e, content_type)) => {
+                    let code = FailureCode::classify(&e);
+                    report.failed.push(CrawlFailure {
+                        url: url.clone(),
+                        content_type,
+                        code,
+                        message: code.message().to_string(),
+                    });
+                    report.depths.insert(url, depth);
+                    continue;
+                }
+            };
+            if let Some(ct) = &raw.content_type {
+                report.content_types.insert(url.clone(), ct.clone());
+            }
+            if raw.content_type.as_deref().is_some_and(is_media_type) {
+                let size = raw.body.len();
+                let keep = size <= MEDIA_CAP_BYTES;
+                report.media.push(CrawlMedia {
+                    url: url.clone(),
+                    content_type: raw.content_type.clone().unwrap_or_default(),
+                    size,
+                    bytes: keep.then_some(raw.body),
+                    truncated: !keep,
+                });
+                report.depths.insert(url, depth);
+                continue;
+            }
+            let html = match String::from_utf8(raw.body) {
                 Ok(h) => h,
-                Err(e) => {
-                    eprintln!("crawl fetch failed: {url}: {e}");
+                Err(_) => {
+                    report.failed.push(CrawlFailure {
+                        url: url.clone(),
+                        content_type: raw.content_type,
+                        code: FailureCode::NotHtml,
+                        message: FailureCode::NotHtml.message().to_string(),
+                    });
+                    report.depths.insert(url, depth);
                     continue;
                 }
             };
@@ -319,16 +563,25 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
                     merged.dedup();
                     merged
                 });
-            fetched.push(url.clone());
+            report.depths.insert(url.clone(), depth);
+            report.fetched.push(url.clone());
 
             for link in outlinks {
                 if !self.seen.has(&link) {
-                    queue.push((link, depth + 1));
+                    if known.insert(link.clone()) {
+                        report.parents.insert(link.clone(), url.clone());
+                    }
+                    queue.push_back((link, depth + 1));
                 }
             }
         }
 
-        Ok(fetched)
+        report.discovered = known.len();
+        // Capped = we stopped because of the page limit with readable frontier left.
+        report.capped = queue
+            .iter()
+            .any(|(u, d)| *d <= max_depth && !self.seen.has(u));
+        report
     }
 
     /// Layered URL discovery, ported from webclaw's `map.rs`
@@ -542,6 +795,32 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         results
     }
 
+    /// Fetch a URL keeping the status, content type and original bytes. A transport error or an HTTP status >= 400
+    /// is `Err((message, content_type))`; the content type is what the response said, when there was a response.
+    async fn fetch_raw(&self, url: &str) -> Result<RawFetch, (String, Option<String>)> {
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 10,
+            timeout_ms: self.fetch_timeout_ms,
+            ..Default::default()
+        };
+        let resp = self.backend.fetch(url, &opts).await.map_err(|e| (e, None))?;
+        let header_ct = resp
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+            .filter(|v| !v.is_empty());
+        let content_type = match header_ct {
+            Some(ct) if ct != "application/octet-stream" && ct != "binary/octet-stream" => Some(ct),
+            other => sniff_content_type(&resp.body).map(str::to_string).or(other),
+        };
+        if resp.status >= 400 {
+            return Err((format!("HTTP {}", resp.status), content_type));
+        }
+        Ok(RawFetch { content_type, body: resp.body })
+    }
+
     /// Fetch raw HTML for a URL.
     /// The origin's robots.txt, parsed. A missing, unreadable or non-text answer allows everything.
     async fn robots(&self, origin: &str) -> crate::crawl_plan::Robots {
@@ -662,7 +941,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
 
     /// Project the internal postings map to the public
     /// [`crate::postings::Postings`] shape. This is the bridge for
-    /// sangdb, modelfold, and ptyktos-api: those crates consume
+    /// iotadb, modelfold, and ptyktos-api: those crates consume
     /// the stable public API without depending on
     /// `CrawlIndex`'s internal HashMap<String, Vec<(u32, u32)>>.
     ///
@@ -854,6 +1133,8 @@ fn append_crawl_discovered(
         }
     }
 }
+
+pub mod json_records;
 
 #[cfg(test)]
 mod tests;

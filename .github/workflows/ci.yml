@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 env:
-  # Ptyktos/hashtrinity and Ptyktos/calamine-apeiron are private; fetch them
-  # with the git CLI so the credential rewrite in the first step applies.
+  # The pinned Ptyktos and webfold-ai git dependencies (wirefold, apeiron, relayfold, ruler, iotadb, superdocuments,
+  # transcode) are private; fetch them with the git CLI so the credential
+  # rewrite in the first step applies.
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 jobs:
@@ -31,7 +32,7 @@ jobs:
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          # The `transport` crate declares hashtrinity from the private gitlab
+          # A dependency manifest may still name the private gitlab
           # mirror, which runners cannot reach; the mirror's commits live on
           # github under the same org and rev.
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"

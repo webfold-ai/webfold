@@ -19,7 +19,4 @@ codegen-units = 1
 [patch."https://github.com/firecrawl/html-extractor"]
 html-extractor = { path = "/tmp/webfold-review-html-extractor/crates/html-extractor" }
 
-[patch."https://gitlab.tas.twn.network/twn/ptyktos/ruler.git"]
-ruler = { git = "https://github.com/Ptyktos/ruler" }
-
 [workspace]

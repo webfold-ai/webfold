@@ -41,17 +41,17 @@ substrate. Stable.
   `webfold-dag/sre/runbook-intent-retry.md`.
 
 **kleis (the credential plane)** — kv + rel + seal + fold on
-sangdb. Stable.
+iotadb. Stable.
 - `kleis/README.md`: three faces of one engine, byte-identical
-  to `SangDb.lean §3` and §5.
+  to `Iotadb.lean §3` and §5.
 - The rotation procedure is documented in
   `webfold-dag/sre/runbook-kleis-rotation.md`.
 
 **iotaDB (the lake)** — BLAKE3-addressed content store on S3.
 Stable.
-- `sangdb/durable-open/src/lib.rs:1-20`: 5 faces of one hashtrinity
+- `iotadb/durable-open/src/lib.rs:1-20`: 5 faces of one hashtrinity
   `Table`.
-- `sangdb/g3-sangdb-integration/REPORT_G4.md`: the g4 S3 loop
+- `iotadb/g3-iotadb-integration/REPORT_G4.md`: the g4 S3 loop
   (chunks + manifests + refs, atomic CAS, hash-IS-the-key).
 - The durability runbook is
   `webfold-dag/sre/runbook-lake-durability.md`.
@@ -61,14 +61,14 @@ contract)** — saga-pipeline::runner + saga-pipeline::alias +
 saga-pipeline::intake + saga-pipeline::run. Stable.
 - PR #2 (`Tasmanian-Cloud/saga#2`): the runnerd thin slice.
 - PR #5 (`Tasmanian-Cloud/saga#5`): the LeaseBookStore trait +
-  InMemoryLeaseBookStore + SangDbLeaseBookStore (the stateful
+  InMemoryLeaseBookStore + IotadbLeaseBookStore (the stateful
   binding for the lease book).
 - 95 saga-pipeline tests + 7 saga-runner-backend tests on the
   standalone workspace at
   `~/projects/.agent-work/scratch/saga-pipeline-standalone`.
 
 **hosting-runtime (the deploy spine)** — 35+ crates. The
-stateful substrate is sangdb; the runners are tofu-runner /
+stateful substrate is iotadb; the runners are tofu-runner /
 ansible-runner / helm-runner; the providers are proxmox-client /
 cozystack-client / binarylane-provider.
 - PR #55 (`Tasmanian-Cloud/hosting-runtime#55`): the config-rollout
@@ -100,7 +100,7 @@ comments.
   storage (currently the bench transcript is a placeholder;
   PR `g4-s3-loop` is the work). Close out the S3 loop's
   ability-aware protocol against RustFS and AWS S3; ship a
-  conformance test that runs against both. Owner: sangdb
+  conformance test that runs against both. Owner: iotadb
   working group. Operately: `g4-s3-loop` (in progress).
 - **M2 — kleis auth path on production.** The kleis `rel` and
   `seal` faces are real but not yet wired at the HTTP edge of
@@ -114,7 +114,7 @@ comments.
   hosting-runtime config-rollout rebase (PR #55) brings the
   kleis-backed authz. Wire the runnerd to the saga-orchestrator
   end-to-end on a staging tenant: a recipe push → saga
-  intake → runnerd (with LeaseBookStore on sangdb) →
+  intake → runnerd (with LeaseBookStore on iotadb) →
   deploy-api (with the new authz) → edge-lb (with the live
   alias). Owner: CI/CD orchestrator (this session's
   follow-on). Operately: `saga-pipeline-staging-end-to-end`
@@ -133,7 +133,7 @@ comments.
 - **M5 — embed-serve GA.** The current `webfold` extractor is
   per-page; the pageindex tree is per-page; the embedding
   cache is per-page. Embed-serve is a single vector index over
-  the whole corpus: one `LSHIndex` (`sangdb/durable-open/src/lib.rs`),
+  the whole corpus: one `LSHIndex` (`iotadb/durable-open/src/lib.rs`),
   one recall@10 target (the h2h reports' 1.00 floor from Lucene
   / Quickwit exact, or 0.97 from Vespa BM25-only), one
   embedding API. The trichotomy-collapse blog already names
@@ -146,7 +146,7 @@ comments.
   freighter::lore (PR #1 landed), hands the qcow2 to
   proxmox-client for the Proxmox template, and records the
   signed digest in the registry. The substrate (freighter::
-  lore) is on the platform's sangdb. The runner (PR #2
+  lore) is on the platform's iotadb. The runner (PR #2
   runnerd) drives the build. Owner: CI/CD orchestrator.
   Operately: `b-image-builder-packer-in-9DF4j5KXLrCJo2AKbrD9a`
   (in progress, queued behind PR #5's LeaseBookStore wire).
@@ -159,7 +159,7 @@ scale.**
 - **Multi-region.** The iotaDB lake is currently single-region
   (the S3 bucket is one region). Multi-region means the
   hashtrinity `Table` is replicated across regions; the
-  Ketama consistent-hash ring (`sangdb/durable-open/src/lib.rs:113-127`)
+  Ketama consistent-hash ring (`iotadb/durable-open/src/lib.rs:113-127`)
   becomes a per-region ring with a cross-region merge protocol.
   The dedup ratio is preserved across regions (BLAKE3 is
   content-addressed). The trade: write latency p99 goes from
@@ -238,9 +238,9 @@ explicitly off the roadmap.
   abandoned because the WASM runtime was heavier than the
   native binary. Off the roadmap.
 - **Apache Kafka for the saga workflow queue.** The current
-  queue is the sangdb `.kvlog` AOF (the saga-executor pulls
+  queue is the iotadb `.kvlog` AOF (the saga-executor pulls
   jobs from the durable log). Kafka would add a distributed
-  log that we'd have to operate. The sangdb AOF is the
+  log that we'd have to operate. The iotadb AOF is the
   same shape (append-only, replay-on-start) and the saga-
   executor's idempotency model is built on it. Off the roadmap.
 - **Tantivy or Quickwit as the search backend instead of
@@ -255,12 +255,12 @@ explicitly off the roadmap.
 | Risk | Mitigation | Operately task |
 |---|---|---|
 | The hosting-runtime workspace at HEAD does not build (path-dep layout doesn't match the local clone). | Symlink the missing repos; the production CI has the right layout. One PR to revert the root Cargo.toml diff or migrate the 37 of 40 crates off anyhow/thiserror. | `platform-health-hosting-EImvjvjjEAZ8LlNPTCr75r` (filed this turn). |
-| The saga-pipeline::runner module's lease book was an in-memory BTreeMap (a toy). | PR #5 lands the `LeaseBookStore` trait + `SangDbLeaseBookStore` (stub today; sangdb::Table calls are the next step). The runnerd binary's `RunnerService<S: LeaseBookStore>` generic refactor is the follow-up. | `a-runnerd-cirun-self-BM4g62otGSYNpY1SNCVOjt` (in progress, PR #5 lands the contract). |
+| The saga-pipeline::runner module's lease book was an in-memory BTreeMap (a toy). | PR #5 lands the `LeaseBookStore` trait + `IotadbLeaseBookStore` (stub today; iotadb::Table calls are the next step). The runnerd binary's `RunnerService<S: LeaseBookStore>` generic refactor is the follow-up. | `a-runnerd-cirun-self-BM4g62otGSYNpY1SNCVOjt` (in progress, PR #5 lands the contract). |
 | The hosting-runtime deploy-api was fail-open (per the authz.rs's own doc comment: "every production deploy request went through ungated"). | PR #55 lands the kleis-backed authz (the new authz.rs + grants.rs + the actor assertion verifier). The fix is on the same branch as the config-rollout rebase. | `5-merge-5-config-rollout-GsUZRI3B5iBddZXbZgSKVy` (PR #55 open). |
 | The hosting-runtime is on 41 crates with 35 members where the doc says 35+; the actual count has been moving as the workspace consolidates. | The CRATE_MAP at `hosting-runtime/docs/CRATE_MAP.md` is the source of truth. Updates to that file are reviewed on every PR. | Per-PR review. |
 | The embed-serve GA is dependent on a 0.05 recall gain from the reranker; if the reranker doesn't deliver, the 0.99 target is missed. | The h2h reports' 0.99 is a conservative target (Matryoshka-512 + no quantisation). The 2-stage design is a fallback: even without the reranker, the ANN-only design can hit 0.99 with the relaxed quantisation. | `embed-serve-ga` (to be filed). |
 | The intent retry protocol is at-least-once, not exactly-once. A dropped idempotency key degrades to a fresh attempt. | The dispatch-log reconciliation step is the operator's recovery. The `kleis::kvlog` AOF is the durability boundary for the cache. | `webfold-dag-sre-runbook-BVFB34oKeppLhtoCDrO2Qs` (this turn's SRE runbook). |
-| The iotaDB lake's g4 S3 loop has a box-side measurement gap (the `10.0.63.45` build box was unreachable when the integration run was attempted). | The protocol, code, and unit-test evidence are in `g3-sangdb-integration/REPORT_G4.md`. The on-box driver is `tools/box/run_bench.sh`. Re-run when the box is reachable. | `g4-s3-loop` (in progress, on hold). |
+| The iotaDB lake's g4 S3 loop has a box-side measurement gap (the `10.0.63.45` build box was unreachable when the integration run was attempted). | The protocol, code, and unit-test evidence are in `g3-iotadb-integration/REPORT_G4.md`. The on-box driver is `tools/box/run_bench.sh`. Re-run when the box is reachable. | `g4-s3-loop` (in progress, on hold). |
 | The kleis `rel::reach` is a transitive closure; an unbounded depth could surface as a per-request latency spike. | The rel face has a depth limit (set in the config). The limit is reviewed on every rel graph schema change. | Per-PR review. |
 | The hosting-runtime build health blocker means every new PR has to use the standalone reproduction pattern. | The hosting-runtime build is a one-PR fix. After that, the standard `cargo check -p <crate>` works for every PR. | `platform-health-hosting-EImvjvjjEAZ8LlNPTCr75r`. |
 
@@ -273,7 +273,7 @@ saves.
 
 M3 wires the saga-pipeline end-to-end on a staging substrate.
 The runnerd is on a separate coord map (its in-memory
-LeaseBookStore, eventually SangDbLeaseBookStore); the deploy-
+LeaseBookStore, eventually IotadbLeaseBookStore); the deploy-
 api's authz is on the kleis `rel` graph; the iotaDB lake holds
 the chunk + manifest + ref for the recipe artifacts. If the
 iotaDB consolidation (M4) lands after M3, the consolidation
@@ -317,7 +317,7 @@ M3 (saga-pipeline end-to-end) is also Q1 2027 but is sequenced
 after M4 within the quarter. The Q1 2027 work is M4 first, then
 M3, then M5 (embed-serve GA), then M6 (image-builder ship).
 
-The key invariant: every stateful surface lives on the sangdb
+The key invariant: every stateful surface lives on the iotadb
 substrate, and the substrate is unified before any new
 stateful surface is built on top. The iotaDB consolidation
 is the substrate unification; the saga-pipeline end-to-end
@@ -328,6 +328,6 @@ substrate.
 
 | Dimension | Target | Evidence |
 |---|---|---|
-| **quality** | Each section has file:line refs | This roadmap cites `webfold/README.md`, `memoryfold/mf-durable/README.md`, `intent/README.md`, `kleis/README.md`, `sangdb/durable-open/src/lib.rs:1-20`, `sangdb/g3-sangdb-integration/REPORT_G4.md`, the four SRE runbooks, the worktree's `webfold-dag/blog/01-*.md` and the four h2h reports, the Operately task ids for the §6 contradiction decisions, the §5 triage, the platform-wide tasks, and the deliverable tasks. |
+| **quality** | Each section has file:line refs | This roadmap cites `webfold/README.md`, `memoryfold/mf-durable/README.md`, `intent/README.md`, `kleis/README.md`, `iotadb/durable-open/src/lib.rs:1-20`, `iotadb/g3-iotadb-integration/REPORT_G4.md`, the four SRE runbooks, the worktree's `webfold-dag/blog/01-*.md` and the four h2h reports, the Operately task ids for the §6 contradiction decisions, the §5 triage, the platform-wide tasks, and the deliverable tasks. |
 | **speed** | 8-12 minute read | This roadmap is ~400 lines including the tables; the M1-M6 sequence is the quarterly summary, the explicit-NOT-doing list is the anti-loop record, the key-risks table is the operational summary, the M3-before-M4 negative control is the planning proof. |
 | **baseline** | What's done now (section 1) and the Operately task ids for the in-progress work | The M1-M6 sequence names the next 2 quarters; the multi-region / ML re-ranker / federated embeddings section names what's after; the explicit-NOT-doing list records the anti-loop decisions; the key-risks table records the Operately task ids. The roadmap is the single source of truth for "what we are working on" at the platform level; the per-component SRE runbooks are the source of truth for "what the components do." |

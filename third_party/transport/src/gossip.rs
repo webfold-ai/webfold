@@ -12,7 +12,7 @@
 //! 2. On receiving a message: check seen-set, if new → deliver + re-broadcast to fanout peers
 //! 3. Periodic `gossip`: exchange known-peers lists (membership propagation)
 //!
-//! ## The HashTrinity face
+//! ## The apeiron face
 //! - **NB/Set** = the seen-set (which messages we've already relayed — idempotent)
 //! - **B/Map** = the peer map (PeerId → Connection — the known peers)
 //! - **B/U** = the message counter (how many messages we've sent/received)

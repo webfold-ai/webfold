@@ -3,7 +3,7 @@
 //!
 //! The internal `CrawlIndex` already has the postings map; this
 //! module exposes it as a stable, audit-friendly surface that
-//! other crates (sangdb, modelfold, ptyktos-api) can build on
+//! other crates (iotadb, modelfold, ptyktos-api) can build on
 //! without going through `crawl_index::CrawlIndex` directly.
 //!
 //! # The data shape
@@ -24,8 +24,9 @@
 //! - `intersect` (the AND of two postings lists) is a merge, not
 //!   a hash join — O(p1 + p2).
 //! - `union` (the OR) is the same merge with the boolean flipped.
-//! - `bm25_score` is a forward scan over the postings list with
-//!   the doc's term frequencies in hand.
+//! - `bm25_score` is a lookup of the doc's term frequency followed by
+//!   the ONE BM25 formula, `iotadb_bm25::term` (iotaDB owns BM25; this
+//!   module only owns the postings structure).
 //!
 //! # Fail-closed on input
 //!
@@ -43,8 +44,8 @@
 //!   `(doc_id, tf)` pairs by summing the term frequencies.
 //! - `intersect` is the boolean AND.
 //! - `union` is the boolean OR.
-//! - `bm25_score` produces the standard BM25 formula:
-//!   `idf(t) * tf(t,d) * (k1+1) / (tf(t,d) + k1 * (1 - b + b * |d|/avgdl))`.
+//! - `bm25_score` returns 0 for an unknown term or doc and a positive
+//!   score otherwise (the formula itself is tested in `iotadb-bm25`).
 //! - `Postings::len` and `Postings::terms` are the right size.
 
 use std::collections::BTreeMap;
@@ -59,25 +60,10 @@ pub struct Posting {
     pub term_freq: u32,
 }
 
-/// BM25 hyperparameters. Defaults are the standard tuning.
-#[derive(Debug, Clone, Copy)]
-pub struct Bm25Params {
-    /// `k1` — the term-frequency saturation. Standard: 1.2.
-    pub k1: f32,
-    /// `b` — the length-normalisation. Standard: 0.75.
-    pub b: f32,
-}
-
-impl Default for Bm25Params {
-    fn default() -> Self {
-        Self { k1: 1.2, b: 0.75 }
-    }
-}
-
 /// The inverted index: term -> sorted postings. The internal
 /// `BTreeMap` keeps the per-term postings sorted by `doc_id`
 /// automatically; the public API is a stable surface for
-/// sangdb / modelfold / ptyktos-api to build on.
+/// iotadb / modelfold / ptyktos-api to build on.
 #[derive(Debug, Default, Clone)]
 pub struct Postings {
     inner: BTreeMap<String, Vec<Posting>>,
@@ -208,7 +194,7 @@ impl Postings {
         doc_length: u32,
         avgdl: f32,
         n_docs: u32,
-        params: Bm25Params,
+        params: iotadb_bm25::Params,
     ) -> f32 {
         let postings = match self.inner.get(term) {
             Some(p) => p,
@@ -219,40 +205,10 @@ impl Postings {
             Ok(idx) => postings[idx].term_freq as f32,
             Err(_) => return 0.0,
         };
-        bm25_term(tf, postings.len() as f32, n_docs, doc_length, avgdl, params)
+        iotadb_bm25::term(tf, postings.len() as f32, n_docs as f32, doc_length as f32, avgdl, params)
     }
 }
 
-/// The BM25 contribution of one term to one document, from its parts: `tf` occurrences in a
-/// document of `doc_length` tokens, `df` documents holding the term out of `n_docs`, corpus mean
-/// length `avgdl`. [`Postings::bm25_score`] is this plus a lookup; a caller that walks a term's
-/// postings itself (term-at-a-time scoring over only the documents that hold it) calls this
-/// directly, so there is one formula.
-#[must_use]
-pub fn bm25_term(
-    tf: f32,
-    df: f32,
-    n_docs: u32,
-    doc_length: u32,
-    avgdl: f32,
-    params: Bm25Params,
-) -> f32 {
-    bm25_idf(df, n_docs) * bm25_tf_norm(tf, doc_length, avgdl, params)
-}
-
-/// The inverse-document-frequency half of [`bm25_term`]: `ln((N - df + 0.5) / (df + 0.5) + 1)`. A caller scoring
-/// every posting of one term computes it once and multiplies by [`bm25_tf_norm`].
-#[must_use]
-pub fn bm25_idf(df: f32, n_docs: u32) -> f32 {
-    ((n_docs as f32 - df + 0.5) / (df + 0.5) + 1.0).ln()
-}
-
-/// The saturating, length-normalised term-frequency half of [`bm25_term`].
-#[must_use]
-pub fn bm25_tf_norm(tf: f32, doc_length: u32, avgdl: f32, params: Bm25Params) -> f32 {
-    let length_norm = 1.0 - params.b + params.b * (doc_length as f32 / avgdl);
-    (tf * (params.k1 + 1.0)) / (tf + params.k1 * length_norm)
-}
 
 // ─── Tests ────────────────────────────────────────────────────────
 
@@ -338,14 +294,14 @@ mod tests {
     #[test]
     fn bm25_score_returns_zero_for_unknown_term() {
         let p = sample();
-        let s = p.bm25_score("unknown", 1, 4, 3.0, 2, Bm25Params::default());
+        let s = p.bm25_score("unknown", 1, 4, 3.0, 2, iotadb_bm25::Params::default());
         assert_eq!(s, 0.0);
     }
 
     #[test]
     fn bm25_score_returns_zero_for_unknown_doc() {
         let p = sample();
-        let s = p.bm25_score("rust", 999, 4, 3.0, 2, Bm25Params::default());
+        let s = p.bm25_score("rust", 999, 4, 3.0, 2, iotadb_bm25::Params::default());
         assert_eq!(s, 0.0);
     }
 
@@ -353,7 +309,7 @@ mod tests {
     fn bm25_score_is_positive_for_known_term_and_doc() {
         let p = sample();
         // "rust" in doc 1 with tf=2, n=2 docs.
-        let s = p.bm25_score("rust", 1, 4, 3.0, 2, Bm25Params::default());
+        let s = p.bm25_score("rust", 1, 4, 3.0, 2, iotadb_bm25::Params::default());
         // idf = ln((2 - 2 + 0.5) / (2 + 0.5) + 1) = ln(1.2) ~ 0.182
         // length_norm = 1 - 0.75 + 0.75 * (4/3) = 0.25 + 1.0 = 1.25
         // tf_norm = (2 * 2.2) / (2 + 1.2 * 1.25) = 4.4 / 3.5 ~ 1.257

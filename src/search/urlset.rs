@@ -6,7 +6,7 @@
 //! remembers every block that mentioned it.
 //!
 //! Membership is two-level: a [`Bloom`] filter answers "definitely new" in a handful of bit probes
-//! with no allocation, and only a "maybe" is confirmed against the exact table (a hashtrinity
+//! with no allocation, and only a "maybe" is confirmed against the exact table (a apeiron
 //! `Table` keyed by the 64-bit hash of the canonical string, with the string compared on a hit, so
 //! a Bloom false positive or a 64-bit collision never merges two different URLs).
 

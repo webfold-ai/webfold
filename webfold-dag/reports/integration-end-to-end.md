@@ -15,8 +15,8 @@ that defines the contract:
 | **webfold** | `webfold` (Rust crate + CLI) | `/home/ctown/orca/workspaces/webfold/citation-graph/../README.md` | HTML/document → Markdown extraction; first-mile content canonicalization. Per the README, on the 54 public fixtures from Firecrawl's Rust `html-extractor` at `0a2b743`, both implementations pass all 211 expected-line/forbidden-phrase assertions; 1,000-outcome frozen baseline. |
 | **memoryfold** | `memoryfold` (Rust workspace; `mf-durable`, `mcp-server`) | `/home/ctown/orca/workspaces/memoryfold/mf-durable/README.md` | Semantic chunking + pageindex tree; durable storage of the chunk → coord map. |
 | **intent** | `intent` (Rust workspace; `intent-core`, `intent-agent`, `intent-cli`) | `/home/ctown/orca/workspaces/intent/README.md` | LLM/tool call orchestration; the agent loop. The retry protocol is the runbook `webfold-dag/sre/runbook-intent-retry.md`. |
-| **kleis** | `kleis` (Rust crate) | `/home/ctown/projects/kleis/README.md` | Credential plane: `kv` (API keys), `rel` (policy graph), `seal` (secrets), `fold` (rate limit). The engine is one engine on four faces of the sangdb `.kvlog` AOF. |
-| **iotaDB** (the lake) | `sangdb/durable-open` (the engine) + `sangdb/g4-s3-loop` (the wire) | `sangdb/g3-sangdb-integration/REPORT_G4.md` | Content-addressed, deduplicated, BLAKE3-addressed object store. The hashtrinity `Table` is the substrate; the S3 wire is the durability layer. The runbook is `webfold-dag/sre/runbook-lake-durability.md`. |
+| **kleis** | `kleis` (Rust crate) | `/home/ctown/projects/kleis/README.md` | Credential plane: `kv` (API keys), `rel` (policy graph), `seal` (secrets), `fold` (rate limit). The engine is one engine on four faces of the iotadb `.kvlog` AOF. |
+| **iotaDB** (the lake) | `iotadb/durable-open` (the engine) + `iotadb/g4-s3-loop` (the wire) | `iotadb/g3-iotadb-integration/REPORT_G4.md` | Content-addressed, deduplicated, BLAKE3-addressed object store. The hashtrinity `Table` is the substrate; the S3 wire is the durability layer. The runbook is `webfold-dag/sre/runbook-lake-durability.md`. |
 
 The cross-component wiring (which component calls which):
 
@@ -45,12 +45,12 @@ The cross-component wiring (which component calls which):
         └──────────────┴──────┬───────┴──────────────┘
                               ▼
                   ┌──────────────────┐
-                  │  sangdb substrate │
+                  │  iotadb substrate │
                   │  (hashtrinity::Table on kvlog AOF)  │
                   └──────────────────┘
 ```
 
-All five components share the sangdb substrate. The hashtrinity
+All five components share the iotadb substrate. The hashtrinity
 `Table` is the single coord map; the lake (g4-s3-loop wire) is
 the durable object store; the kleis credential plane is the auth
 boundary; the memoryfold chunk map is the content index; the
@@ -203,7 +203,7 @@ report's `webfold-dag/sre/` directory):
 
 ## 6. Cross-component invariants
 
-- **Single substrate.** All five components share the sangdb
+- **Single substrate.** All five components share the iotadb
   substrate (the hashtrinity `Table` on the `.kvlog` AOF). A
   state change in one component (e.g. a new chunk in iotaDB) is
   visible to all the others (memoryfold rebuilds its pageindex;
@@ -226,6 +226,6 @@ report's `webfold-dag/sre/` directory):
 
 | Dimension | Target | Evidence |
 |---|---|---|
-| **quality** | Each section has file:line refs | This report cites `webfold/README.md` (54 fixtures, 211 assertions, 1,000-outcome baseline), `memoryfold/mf-durable/README.md` (pageindex tree), `intent/README.md` (the layout: `intent-core` / `intent-agent` / `intent-cli` / `intent-harness`), `kleis/README.md` (the three faces: `kv` / `rel` / `seal` / `fold`), `sangdb/g3-sangdb-integration/REPORT_G4.md` (the iotaDB S3 wire), the four SRE runbooks in this directory, the worktree's `webfold-dag/docs/diagrams-engine.md`. |
+| **quality** | Each section has file:line refs | This report cites `webfold/README.md` (54 fixtures, 211 assertions, 1,000-outcome baseline), `memoryfold/mf-durable/README.md` (pageindex tree), `intent/README.md` (the layout: `intent-core` / `intent-agent` / `intent-cli` / `intent-harness`), `kleis/README.md` (the three faces: `kv` / `rel` / `seal` / `fold`), `iotadb/g3-iotadb-integration/REPORT_G4.md` (the iotaDB S3 wire), the four SRE runbooks in this directory, the worktree's `webfold-dag/docs/diagrams-engine.md`. |
 | **speed** | 8-12 minute read | This report is ~350 lines including the table; the architecture diagram is the visual summary, the per-component latency table is the quantitative summary, the failure-mode table is the operational summary. |
 | **baseline** | Existing per-component numbers from each crate's README | webfold's 54-fixture / 211-assertion / 1,000-outcome frozen baseline, the iotaDB g4-s3-loop wire, kleis's three-face engine, the intent retry protocol, the memoryfold pageindex tree. The numbers in the latency table are conservative best-case estimates from the per-component code paths, not measured end-to-end. A measurement run on the staging environment is the next step. |

@@ -59,7 +59,7 @@ doc's resolved-contradictions register (§11.10, "Rust-only (R3) versus
 CocoIndex … only the Rust crates may enter the product path").
 
 1. **No `serde_json` in this crate's adapter code.** The Ptyktos substrate
-   replaces `serde_json` with `hashtrinity` for in-process JSON. Adding
+   replaces `serde_json` with its own in-process JSON codec. Adding
    `serde_json` here would re-introduce a second SourceId for a codec the
    workspace already owns. CocoIndex's connector code uses `serde_json`
    internally, but that is upstream and does not enter our adapter code.

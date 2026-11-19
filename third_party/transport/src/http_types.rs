@@ -13,7 +13,7 @@ use apeiron::map::hashtrinity::{CoordMap, PHI};
 // -- Error ---------------------------------------------------------------
 
 // `apeiron::map::hashtrinity::Error`'s derive (the thiserror-compatible `#[error("...")]`/`#[from]` subset)
-// needs hashtrinity's `derive` feature, which transitively pulls in `codec` -> `apeiron`, and
+// needs apeiron's `derive` feature, which transitively pulls in `codec` -> `apeiron`, and
 // the pinned `apeiron` revision doesn't build (`apeiron::Words` missing) — a pre-existing,
 // separate breakage out of scope here. Hand-written instead; it's the same boilerplate the
 // derive exists to remove, just not worth a broken transitive dependency to avoid.
@@ -728,7 +728,7 @@ fn type_id_coord(id: std::any::TypeId) -> u64 {
 /// stashes arbitrary typed data (a parsed auth identity, a request id, a trace span) for
 /// downstream handlers/layers to read back by type, without a bespoke field on `Request`/
 /// `Response` for every such use — exactly what `axum`'s `Extension<T>` extractor and `actix-web`
-/// equivalents both build on. Honest gap vs. the real crate: no `get_mut` — hashtrinity's
+/// equivalents both build on. Honest gap vs. the real crate: no `get_mut` — apeiron's
 /// `Table` has no `get_mut` to build it on; every other operation (`get`/`insert`/`remove`, the
 /// shapes `FromRequestParts`-style extractors and middleware actually use) is exact.
 ///

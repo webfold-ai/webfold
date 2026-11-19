@@ -98,7 +98,7 @@ shard handles its slice of the hash ring). At 100 shards,
 **~ 500,000 QPS**.
 
 The shard placement is the Ketama consistent-hash ring at
-`sangdb/durable-open/src/lib.rs:113-127`. A query's chunks are
+`iotadb/durable-open/src/lib.rs:113-127`. A query's chunks are
 on the ring's nodes; a rebalance (node add or remove) re-places
 chunks but does not invalidate them. The rebalance is bounded by
 the number of chunks moved (the new node takes ~ 1/N of the ring;
@@ -260,6 +260,6 @@ dedup_ratio_actual parameter is the self-update.
 
 | Dimension | Target | Evidence |
 |---|---|---|
-| **quality** | Each section has file:line refs | This plan cites `kleis/src/fold.rs:18-32` (rate limit face), `kleis/src/lib.rs:1-50` (the engine), `sangdb/durable-open/src/lib.rs:113-127` (Ketama consistent-hash ring), `sangdb/g3-sangdb-integration/REPORT_G4.md` (the S3 wire), the integration report `webfold-dag/reports/integration-end-to-end.md`, and the four SRE runbooks. |
+| **quality** | Each section has file:line refs | This plan cites `kleis/src/fold.rs:18-32` (rate limit face), `kleis/src/lib.rs:1-50` (the engine), `iotadb/durable-open/src/lib.rs:113-127` (Ketama consistent-hash ring), `iotadb/g3-iotadb-integration/REPORT_G4.md` (the S3 wire), the integration report `webfold-dag/reports/integration-end-to-end.md`, and the four SRE runbooks. |
 | **speed** | 8-12 minute read | This plan is ~350 lines including the tables; the per-tier cost breakdown and the capacity model formulas are the quantitative summary, the SLO ladder is the qualitative summary. |
 | **baseline** | Existing per-component numbers from each crate's README | webfold's 54-fixture / 211-assertion / 1,000-outcome baseline, iotaDB's g4-s3-loop throughput (~ 5,000 QPS per shard), kleis's three-face engine, memoryfold's pageindex tree, the intent retry protocol. The numbers in the SLO table are conservative best-case estimates, not measured. A capacity planning run on the staging environment is the next step. |

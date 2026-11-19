@@ -12,7 +12,7 @@ treating the plan as done.
 
 ## UNIT
 
-**Scope:** `apeiron`/`hashtrinity` invariants as consumed by `webfold-view`'s L0;
+**Scope:** `apeiron` invariants as consumed by `webfold-view`'s L0;
 lexer/arena bounds in L1; monoid folds in L1's layout accumulation.
 
 **Oracle:** the invariant's own formal statement (post-M1, the Lean proof in
@@ -156,7 +156,7 @@ and the leak-check negative control (beyond `host_api` unit tests) have not run.
 - **Per-run `.provenance.json`**, matching the best existing example
   (`document-vs-incumbents-2026-09-25.provenance.json`'s schema, per
   `REGRESSION-PLAN.md` §3): git commit for every repo involved (`webfold-view`,
-  `webfold`, `superdocuments`, `hashtrinity`, `apeiron`), `dirty_entries`
+  `webfold`, `superdocuments`, `apeiron`), `dirty_entries`
   count disclosed honestly, rustc/tool version, CPU model, exact command,
   Chromium version resolved to an exact binary path, SHA-256 of fixture
   manifest and built binary.

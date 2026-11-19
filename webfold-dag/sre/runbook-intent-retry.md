@@ -195,8 +195,8 @@ returns the two responses' hashes; if they differ, the operator
 knows the dropped key was observable.
 
 The mitigation: the dispatch cache is durable (the storage is
-the sangdb workflow's `.kvlog` AOF, `kleis::kvlog` /
-`sangdb/src/lib.rs`). The cache-loss rate is bounded by the
+the iotadb workflow's `.kvlog` AOF, `kleis::kvlog` /
+`iotadb/src/lib.rs`). The cache-loss rate is bounded by the
 AOF's fsync frequency. A cache loss means the AOF was lost, not
 the model call; the recovery is the dispatch-log reconciliation
 above.

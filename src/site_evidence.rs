@@ -1,12 +1,12 @@
 //! webfold::site_evidence — per-(target, config) measurement ledger.
 //!
 //! The per-target evidence the registry decision (src/registry.rs, R-2) reads.
-//! Modeled after the `sangdb_core::Log<T>` face so that, when the iotaDB
+//! Modeled after the `iotadb_core::Log<T>` face so that, when the iotaDB
 //! consolidation lands, this module becomes a thin re-export wrapper and the
-//! in-process record storage moves into the real sangdb engine. AGENTS.md MIG-4
+//! in-process record storage moves into the real iotadb engine. AGENTS.md MIG-4
 //! applies: no `HashMap`/`Vec` is introduced as primary state in a server —
 //! the in-crate `Vec<SiteEvidenceEntry>` is a deliberately-scoped in-process
-//! record store whose seam to sangdb_core is the public API below.
+//! record store whose seam to iotadb_core is the public API below.
 //!
 //! Measurement dimensions (R-1 schema, anchored against kernel.sh/ai-library/
 //! bypass-bot-detection-ai-agents-2026, 2026):
@@ -164,7 +164,7 @@ pub struct SiteEvidenceEntry {
 }
 
 /// Summary across all records that match a (url, browser_config) pair.
-/// `trial_count` excludes poison records (the `sangdb_core::Law`
+/// `trial_count` excludes poison records (the `iotadb_core::Law`
 /// pattern). `success_count` is a strict subset of `trial_count`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceSummary {
@@ -191,14 +191,14 @@ impl EvidenceSummary {
 
 /// The site evidence store. Append-only; reads are full-scan over
 /// `records`. Replace `records: Vec<...>` with
-/// `sangdb_core::Log<SiteEvidenceEntry>` when the iotaDB consolidation
+/// `iotadb_core::Log<SiteEvidenceEntry>` when the iotaDB consolidation
 /// lands — the public API below is shaped to make that migration
 /// mechanical.
 pub struct SiteEvidence {
     records: Vec<SiteEvidenceEntry>,
     /// Per-consumer-group offsets: each `(url, browser_config_hash)` group
     /// has its own offset into `records` so a query reads only its own
-    /// slice. Mirrors `sangdb_core::ConsumerGroup::offset`.
+    /// slice. Mirrors `iotadb_core::ConsumerGroup::offset`.
     group_offsets: HashMap<(Hash32, Hash32), usize>,
 }
 
@@ -276,7 +276,7 @@ impl SiteEvidence {
 
     /// Read this consumer group's slice of new records (since its last
     /// `group_advance`). Splits valid (`observed_at_ms > 0`) from poison
-    /// (`observed_at_ms == 0`) following the `sangdb_core::Law` pattern.
+    /// (`observed_at_ms == 0`) following the `iotadb_core::Law` pattern.
     /// A poison record is still consumed (flagged, not left to be
     /// re-read forever), never silently dropped either — it comes
     /// back in `poison`, the caller decides what to do with it.
@@ -299,7 +299,7 @@ impl SiteEvidence {
     }
 
     /// Advance the consumer group's offset past the end of the log.
-    /// Mirrors `sangdb_core::ConsumerGroup::poll` advancing the
+    /// Mirrors `iotadb_core::ConsumerGroup::poll` advancing the
     /// group's offset past everything just read.
     pub fn group_advance(&mut self, url: &Hash32, browser_config_hash: &Hash32) {
         let key = (*url, *browser_config_hash);
@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn group_advance_consumes_records_so_next_poll_is_empty() {
-        // Mirrors `sangdb_core::ConsumerGroup::poll` advancing the
+        // Mirrors `iotadb_core::ConsumerGroup::poll` advancing the
         // group's offset past everything just read. After
         // `group_advance`, a follow-up `group_poll` returns empty.
         let mut se = SiteEvidence::new();

@@ -506,7 +506,7 @@ fn walk_uses_tree_optimize_costs() {
 /// collapses would test the law instead of the index.
 /// Determinism: the same query over the same tree returns the same hits, in the same
 /// order, with the same scores — run to run and in any order within one run. The index
-/// folds hashtrinity `Table`s, whose iteration order is not guaranteed, so this is worth
+/// folds apeiron `Table`s, whose iteration order is not guaranteed, so this is worth
 /// pinning rather than assuming.
 /// A headingless document exports as an empty "Document" wrapper. Re-reading our own
 /// export must give back that root-only tree — not NoNodes — or a dump/replay ablation

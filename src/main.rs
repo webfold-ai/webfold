@@ -7,7 +7,6 @@ use std::io::BufRead;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
-use webfold::fetch::AcquisitionLimits;
 use webfold::{chunk_markdown, links, render, to_blocks, Template};
 
 #[path = "acquisition/cli.rs"]
@@ -1487,93 +1486,23 @@ fn verify_probe_parallel(urls: Vec<String>, parallel: usize, timeout_ms: u64) ->
         }
     };
     let fetcher = std::sync::Arc::new(webfold::fetch::native::NativeFetcher::new());
-    let timeout = std::time::Duration::from_millis(timeout_ms);
-    // The default agent is webfold's own (or the stealth profile's Chrome agent when stealth is on); the transport sends
-    // exactly one User-Agent line. The 403s on bot-protected sites come from the *curl* path, not from this one.
-    let limits = AcquisitionLimits {
-        max_body_bytes: 1_048_576, // 1 MiB cap on the verify probe (we don't want the body)
-        deadline_ms: timeout_ms,
-        stream_body: false,
-    };
-    let results: Vec<serde_json::Value> = runtime.block_on(async move {
-        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(parallel));
-        let mut joins = Vec::with_capacity(urls.len());
-        for url in urls {
-            let permit = sem.clone().acquire_owned().await.unwrap();
-            let fetcher = fetcher.clone();
-            let limits = limits;
-            joins.push(tokio::spawn(async move {
-                let _permit = permit;
-                let t0 = std::time::Instant::now();
-                let opts = webfold::fetch::FetchOptions {
-                    follow_redirects: true,
-                    max_redirects: 5,
-                    timeout_ms,
-                    ..Default::default()
-                };
-                let outcome =
-                    tokio::time::timeout(timeout, fetcher.acquire(&url, &opts, &limits)).await;
-                let ms = t0.elapsed().as_millis() as u64;
-                match outcome {
-                    Ok(Ok(env)) => {
-                        let ct = env
-                            .response
-                            .headers
-                            .iter()
-                            .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-                            .map(|(_, v)| v.clone())
-                            .unwrap_or_default();
-                        let cl = env
-                            .response
-                            .headers
-                            .iter()
-                            .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
-                            .and_then(|(_, v)| v.parse::<u64>().ok())
-                            .unwrap_or(0);
-                        serde_json::json!({
-                            "url": env.final_url,
-                            "status": env.response.status,
-                            "content_type": ct,
-                            "content_length": cl,
-                            "latency_ms": ms,
-                            "redirect_count": env.hops.len(),
-                            "error": "",
-                        })
-                    }
-                    Ok(Err(e)) => serde_json::json!({
-                        "url": url,
-                        "status": 0,
-                        "content_type": "",
-                        "content_length": 0,
-                        "latency_ms": ms,
-                        "redirect_count": 0,
-                        "error": classify_error(&e),
-                    }),
-                    Err(_) => serde_json::json!({
-                        "url": url,
-                        "status": 0,
-                        "content_type": "",
-                        "content_length": 0,
-                        "latency_ms": ms,
-                        "redirect_count": 0,
-                        "error": "timeout",
-                    }),
-                }
-            }));
-        }
-        let mut out = Vec::with_capacity(joins.len());
-        for j in joins {
-            match j.await {
-                Ok(v) => out.push(v),
-                Err(e) => out.push(serde_json::json!({
-                    "url": "", "status": 0, "content_type": "", "content_length": 0,
-                    "latency_ms": 0, "redirect_count": 0, "error": format!("join: {e}"),
-                })),
-            }
-        }
-        out
-    });
-    serde_json::Value::Array(results)
+    let results = runtime.block_on(webfold::verify::probe(fetcher, urls, parallel, timeout_ms));
+    serde_json::Value::Array(
+        results
+            .into_iter()
+            .map(|r| {
+                serde_json::json!({
+                    "url": r.url,
+                    "status": r.status,
+                    "content_type": r.content_type,
+                    "content_length": r.content_length,
+                    "latency_ms": r.latency_ms,
+                    "redirect_count": r.redirect_count,
+                    "error": r.error,
+                })
+            })
+            .collect(),
+    )
 }
 
 fn collect_urls(args: &[String]) -> Vec<String> {
@@ -1602,30 +1531,6 @@ fn collect_urls(args: &[String]) -> Vec<String> {
         }
     }
     urls
-}
-
-fn classify_error(msg: &str) -> String {
-    let lower = msg.to_ascii_lowercase();
-    if lower.contains("tls") || lower.contains("handshake") || lower.contains("certificate") {
-        "tls".into()
-    } else if lower.contains("timeout") || lower.contains("timed out") {
-        "timeout".into()
-    } else if lower.contains("dns") || lower.contains("name resolve") || lower.contains("no route")
-    {
-        "dns".into()
-    } else if lower.contains("403") {
-        "forbidden".into()
-    } else if lower.contains("404") {
-        "not-found".into()
-    } else if lower.contains("400") {
-        "bad-request".into()
-    } else if lower.contains("401") {
-        "unauthorized".into()
-    } else if lower.contains("connect") {
-        "connect".into()
-    } else {
-        msg.chars().take(80).collect()
-    }
 }
 
 fn summarize(results: &serde_json::Value) -> Vec<(&'static str, usize)> {

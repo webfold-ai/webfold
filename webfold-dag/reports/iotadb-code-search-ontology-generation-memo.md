@@ -8,7 +8,7 @@ The previous memos specified the hashtrinity `Table` shape and the face-call lad
 
 ## 1. The Ptyktos-side ontology types the substrate already provides
 
-From `projects/.agent-work/factory/sangdb/src/ontology/mod.rs:120-225` (the schema and instance half) and `projects/.agent-work/factory/sangdb/src/ontology/foundry.rs:1-100` (the Foundry vocabulary, which the substrate re-exports as `crate::ontology::*`):
+From `projects/.agent-work/factory/iotadb/src/ontology/mod.rs:120-225` (the schema and instance half) and `projects/.agent-work/factory/iotadb/src/ontology/foundry.rs:1-100` (the Foundry vocabulary, which the substrate re-exports as `crate::ontology::*`):
 
 | Foundry type | field set | substrate location |
 |---|---|---|
@@ -23,7 +23,7 @@ From `projects/.agent-work/factory/sangdb/src/ontology/mod.rs:120-225` (the sche
 | `Entity` | `entity_id`, `schema_id`, `source_id`, `properties: Vec<Property>`, `confidence`, `extracted_at` | `mod.rs:289-298` |
 | `Relationship` | `relationship_id`, `from_entity_id`, `to_entity_id`, `relationship_type`, `properties: Vec<Property>` | `foundry.rs:902-911` |
 
-The substrate also has the **store** that puts rows on the row face and edges on the edge face. From `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-478` (`put_row`) and `:566-578` (`put_relationship`), `OntologyStore::put_row(kind, id, value)` writes a single row keyed by `(kind, id)`, and `put_relationship` writes an edge keyed by `(from_entity_id, to_entity_id)`. The `(kind, id)` key matches the swh-shape's `origin / snapshot / release / revision / directory / content` Tables, and the edge key matches the eight edge tables in the table-schema memo.
+The substrate also has the **store** that puts rows on the row face and edges on the edge face. From `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-478` (`put_row`) and `:566-578` (`put_relationship`), `OntologyStore::put_row(kind, id, value)` writes a single row keyed by `(kind, id)`, and `put_relationship` writes an edge keyed by `(from_entity_id, to_entity_id)`. The `(kind, id)` key matches the swh-shape's `origin / snapshot / release / revision / directory / content` Tables, and the edge key matches the eight edge tables in the table-schema memo.
 
 `OntologyStore::load_ontology(&Ontology)` (substrate `store/mod.rs:687-720`) is the one-shot write of an entire ontology: it walks `Ontology.object_types` and writes each as a `put_row("object_type", id, &ot)`, the same for `space`, `value_type`, `link_type`, `action_type`, `function`, and the `entity` rows. This is the call that publishes the swh-shape ontology as rows on the row face, ready for `column::fold(object_type, ...)` queries.
 
@@ -149,11 +149,11 @@ These are still not executed in this commit. When they are, the three files beco
 
 ## 7. Evidence pointers
 
-- Substrate ontology types: `projects/.agent-work/factory/sangdb/src/ontology/mod.rs:120-225` (the schema and instance half) and `projects/.agent-work/factory/sangdb/src/ontology/foundry.rs:32-99,487-518,902-911` (the Foundry vocabulary and the `Ontology` value).
-- Substrate store: `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-478` (`put_row`), `:566-578` (`put_relationship`), `:687-720` (`load_ontology`), `:906-947` (`build_features`, the typed feature builder that reads edges then row properties).
-- Substrate `Relationships`: `projects/.agent-work/factory/sangdb/src/ontology/relationships.rs:32-280` (the Zanzibar-style `Tuple` + `Relationships` store, the `expand` / `objects_of` / `relations_of` walks, the `check` membership oracle, the `forget` erasure primitive).
-- Substrate reasoning: `projects/.agent-work/factory/sangdb/src/ontology/reasoning.rs:1-160` (`reachable_object_types` and `reachable`, the schema-level and instance-level walks; both port `SangDb.lean`'s `reach` fixpoint shape with the honesty caveat from the module doc).
-- Substrate merge primitive: `projects/.agent-work/factory/sangdb/src/lib.rs:3623-3690` (`Lorelake::merge_from`, the sandbox-pattern fork primitive).
+- Substrate ontology types: `projects/.agent-work/factory/iotadb/src/ontology/mod.rs:120-225` (the schema and instance half) and `projects/.agent-work/factory/iotadb/src/ontology/foundry.rs:32-99,487-518,902-911` (the Foundry vocabulary and the `Ontology` value).
+- Substrate store: `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-478` (`put_row`), `:566-578` (`put_relationship`), `:687-720` (`load_ontology`), `:906-947` (`build_features`, the typed feature builder that reads edges then row properties).
+- Substrate `Relationships`: `projects/.agent-work/factory/iotadb/src/ontology/relationships.rs:32-280` (the Zanzibar-style `Tuple` + `Relationships` store, the `expand` / `objects_of` / `relations_of` walks, the `check` membership oracle, the `forget` erasure primitive).
+- Substrate reasoning: `projects/.agent-work/factory/iotadb/src/ontology/reasoning.rs:1-160` (`reachable_object_types` and `reachable`, the schema-level and instance-level walks; both port `Iotadb.lean`'s `reach` fixpoint shape with the honesty caveat from the module doc).
+- Substrate merge primitive: `projects/.agent-work/factory/iotadb/src/lib.rs:3623-3690` (`Lorelake::merge_from`, the sandbox-pattern fork primitive).
 - swh-graph types and edges: `SoftwareHeritage/swh-graph` at `master`, `rust/src/swhtype.rs:8-50` (six `NodeType`s), `rust/src/labels.rs` (the `EdgeLabel` variants and `VisitType` / `VisitStatus` / `Permission` enums), `proto/swhgraph.proto:1-200` (the RPC surface and the `StatsResponse.num_arcs_by_type` field).
 - swh-graph ingest sources: `swh/graph/example_dataset/compressed/` (the bundled example), `swh/graph/example_dataset/parquet/` (the alternative layout), `meta/e2e-check.json` (the integrity check).
 - Ptyktos engine priors: `webfold-dag/docs/diagrams-engine.md:122-125` (the five face call names), `:150-160` (the trichotomy two-channel cancel), `:246-247` (the unimplemented-planner caveat).

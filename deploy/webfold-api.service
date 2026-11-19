@@ -1,0 +1,28 @@
+# Install the built binary as /usr/local/bin/webfold-api, create a webfold system user,
+# and supply a root-owned 0600 /etc/webfold-api.env with the variables from SELF-HOSTING.md.
+# Run iotaDB separately with a persistent data directory and firewall its ports.
+[Unit]
+Description=Webfold standalone search and crawl data plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=webfold
+Group=webfold
+EnvironmentFile=/etc/webfold-api.env
+ExecStart=/usr/local/bin/webfold-api
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

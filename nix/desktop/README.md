@@ -1,7 +1,7 @@
 # nix/: reproducible Crane builds for AT-SPI2-cua
 
 This reuses the `tas-nix-build` layer from Tasmanian-Cloud/hosting-runtime (`nix/`, Crane flake).
-`lib/toolchain.nix`, `lib/pipeline.nix` and `scripts/repro-check.sh` are vendored **unchanged**, each
+`lib/toolchain.nix`, `lib/pipeline.nix` and `scripts/repro-check.sh` are vendored (`lib/pipeline.nix` minus its unused `slice` function), each
 with its source commit in the header. Change behaviour in hosting-runtime and re-vendor; do not fork it here.
 This workspace is self-contained (no git dependencies), so only the `pipeline` builder is used.
 

@@ -37,8 +37,8 @@
       url = "git+https://github.com/Ptyktos/ruler?rev=bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673&shallow=1";
       flake = false;
     };
-    sangdb = {
-      url = "git+https://github.com/Ptyktos/sangdb?rev=21101bdc49bc1a0c30dfe65099397c55091960b9&shallow=1";
+    iotadb = {
+      url = "git+https://github.com/webfold-ai/iotadb?rev=21101bdc49bc1a0c30dfe65099397c55091960b9&shallow=1";
       flake = false;
     };
     superdocuments = {
@@ -83,7 +83,7 @@
           "https://github.com/webfold-ai/wirefold" = inputs.wirefold;
           "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
           "https://github.com/Ptyktos/ruler" = inputs.ruler;
-          "https://github.com/Ptyktos/sangdb" = inputs.sangdb;
+          "https://github.com/webfold-ai/iotadb" = inputs.iotadb;
           "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
           "https://github.com/Ptyktos/transcode" = inputs.transcode;
         };

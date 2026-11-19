@@ -7,7 +7,7 @@
 //!
 //! Self-contained: every primitive lives in this file (or the inline `seed`
 //! module). The example talks to webfold for HTML extraction
-//! (`webfold::to_blocks` / `webfold::render`) and to hashtrinity for the
+//! (`webfold::to_blocks` / `webfold::render`) and to apeiron for the
 //! zero-copy layouts (Wire/Ragged/Sections in
 //! `wirefold::codec::web`). No new repo dependencies, no serde_json.
 //!
@@ -61,7 +61,7 @@ mod seed {
     //! O(1) length+alignment checks; get is a coordinate cast).
     //!
     //! Outer structure is `Sections` (count, starts, lens), but encoded with
-    //! little-endian u64s (hashtrinity's Sections is native-endian; the plan
+    //! little-endian u64s (apeiron's Sections is native-endian; the plan
     //! doc lists "fix header byte order" as a known issue — this seed format
     //! works around it by writing LE explicitly, so the file is portable to
     //! any LE platform and the byte-order marker can be checked on open).
@@ -686,13 +686,11 @@ impl RamIndex {
         if let Some(list) = self.postings.get(term) {
             let df = list.len() as f64;
             let n = self.n_docs as f64;
-            let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
-            let k1 = 1.2_f64;
-            let b = 0.75_f64;
+            let idf = iotadb_bm25::idf(df, n);
             for &(doc_id, tf) in list {
                 let dl = self.docs[doc_id as usize].0.token_count as f64;
                 let tf_norm =
-                    (tf as f64) * (k1 + 1.0) / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                    iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
                 scores.push((idf * tf_norm, doc_id));
             }
         }
@@ -713,19 +711,16 @@ impl RamIndex {
             return Vec::new();
         }
         let n = self.n_docs as f64;
-        let k1 = 1.2_f64;
-        let b = 0.75_f64;
         match mode {
             MultiMode::Or => {
                 let mut acc: HashMap<u32, f64> = HashMap::new();
                 for t in terms {
                     if let Some(list) = self.postings.get(*t) {
                         let df = list.len() as f64;
-                        let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
+                        let idf = iotadb_bm25::idf(df, n);
                         for &(doc_id, tf) in list {
                             let dl = self.docs[doc_id as usize].0.token_count as f64;
-                            let tf_norm = (tf as f64) * (k1 + 1.0)
-                                / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                            let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
                             *acc.entry(doc_id).or_insert(0.0) += idf * tf_norm;
                         }
                     }
@@ -771,7 +766,7 @@ impl RamIndex {
                     let mut s = 0.0;
                     for (_t, l) in terms.iter().zip(lists.iter()) {
                         let df = l.len() as f64;
-                        let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
+                        let idf = iotadb_bm25::idf(df, n);
                         // Binary search within `l` (Vec<(u32, u8)>, sorted by doc_id).
                         let pos = match l.binary_search_by_key(&doc_id, |&(d, _)| d) {
                             Ok(p) => p,
@@ -779,8 +774,7 @@ impl RamIndex {
                         };
                         let tf = l[pos].1;
                         let dl = self.docs[doc_id as usize].0.token_count as f64;
-                        let tf_norm = (tf as f64) * (k1 + 1.0)
-                            / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                        let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
                         s += idf * tf_norm;
                     }
                     v.push((s, doc_id));
@@ -1164,9 +1158,7 @@ impl SeedIndex {
         let hi = range.end;
         let df = (hi - lo) as f64;
         let n = self.n_docs as f64;
-        let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
-        let k1 = 1.2_f64;
-        let b = 0.75_f64;
+        let idf = iotadb_bm25::idf(df, n);
         let mut scores: Vec<(f64, u32)> = Vec::with_capacity(hi - lo);
         let docs = self.docs.as_slice();
         for k in lo..hi {
@@ -1174,7 +1166,7 @@ impl SeedIndex {
             let tf = tfs[k];
             let dl = docs[doc_id as usize].token_count as f64;
             let tf_norm =
-                (tf as f64) * (k1 + 1.0) / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
             scores.push((idf * tf_norm, doc_id));
         }
         scores.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -1208,8 +1200,6 @@ impl SeedIndex {
             return Vec::new();
         }
         let n = self.n_docs as f64;
-        let k1 = 1.2_f64;
-        let b = 0.75_f64;
         let docs = self.docs.as_slice();
         let (postings, tfs, _first_range) = match self.posting_window(idxs[0]) {
             Some(w) => w,
@@ -1225,13 +1215,12 @@ impl SeedIndex {
                     let lo = starts[ti] as usize;
                     let hi = starts[ti + 1] as usize;
                     let df = (hi - lo) as f64;
-                    let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
+                    let idf = iotadb_bm25::idf(df, n);
                     for k in lo..hi {
                         let doc_id = postings[k];
                         let tf = tfs[k];
                         let dl = docs[doc_id as usize].token_count as f64;
-                        let tf_norm = (tf as f64) * (k1 + 1.0)
-                            / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                        let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
                         *acc.entry(doc_id).or_insert(0.0) += idf * tf_norm;
                     }
                 }
@@ -1291,7 +1280,7 @@ impl SeedIndex {
                         let lo = starts[ti] as usize;
                         let hi = starts[ti + 1] as usize;
                         let df = (hi - lo) as f64;
-                        let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln();
+                        let idf = iotadb_bm25::idf(df, n);
                         // Binary-search this doc_id inside the posting list
                         // (list is sorted ascending — built that way).
                         let pos = match postings[lo..hi].binary_search(&doc_id) {
@@ -1300,8 +1289,7 @@ impl SeedIndex {
                         };
                         let tf = tfs[pos];
                         let dl = docs[doc_id as usize].token_count as f64;
-                        let tf_norm = (tf as f64) * (k1 + 1.0)
-                            / ((tf as f64) + k1 * (1.0 - b + b * dl / self.avgdl));
+                        let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
                         s += idf * tf_norm;
                     }
                     v.push((s, doc_id));
@@ -2224,18 +2212,16 @@ fn main() {
             // Also compute pre-baked BM25 IDF per term and the per-posting
             // scores — the work the zero-copy path defers to first query.
             let avgdl = idx.avgdl;
-            let k1 = 1.2_f64;
-            let b = 0.75_f64;
             let n_docs = idx.n_docs as f64;
             let mut per_term_scores: BTreeMap<Vec<u8>, Vec<(u32, f64)>> = BTreeMap::new();
             for (t, list) in &ram {
                 let df = list.len() as f64;
-                let idf = ((n_docs - df + 0.5) / (df + 0.5) + 1.0).ln();
+                let idf = iotadb_bm25::idf(df, n_docs);
                 let mut scores: Vec<(u32, f64)> = Vec::with_capacity(list.len());
                 for &(d, tf) in list {
                     let dl = docs[d as usize].token_count as f64;
                     let tf_norm =
-                        (tf as f64) * (k1 + 1.0) / ((tf as f64) + k1 * (1.0 - b + b * dl / avgdl));
+                        iotadb_bm25::tf_norm(tf as f64, dl, avgdl, iotadb_bm25::Params::default());
                     scores.push((d, idf * tf_norm));
                 }
                 per_term_scores.insert(t.clone(), scores);
