@@ -83,6 +83,13 @@ struct ManagedService {
 }
 
 fn main() {
+    // `WEBFOLD_ALLOW_LOOPBACK=1` lets this process reach a service bound on loopback (a local corpus, a service
+    // on the same host). The default refuses loopback: the SSRF guard. The operator decides, in the environment.
+    if std::env::var("WEBFOLD_ALLOW_LOOPBACK").is_ok_and(|v| v.trim() == "1") {
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
+    }
     let stdin = io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else {

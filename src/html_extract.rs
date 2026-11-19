@@ -8,7 +8,7 @@ mod booking;
 mod cms;
 mod content;
 pub mod main_select;
-pub use main_select::ctx::{self, to_blocks_with_ctx};
+pub use main_select::ctx::{self, to_blocks_with_ctx, to_blocks_with_ctx_options};
 pub mod extraction_state;
 #[cfg(not(feature = "native"))]
 #[path = "html_extract/next_data_fallback.rs"]

@@ -423,7 +423,7 @@ pub async fn run(
 
 /// `webfold bulk <sitemap-url|urls-file>... --out DIR [options]`; returns the exit code.
 pub fn cmd(args: &[String]) -> i32 {
-    let usage = "usage: webfold bulk <sitemap-url|feed-url|urls-file>... --out DIR [--include PREFIX]... [--limit N] [--seed N | --no-shuffle]\n         [--concurrency N] [--delay-ms N] [--timeout-ms N] [--resume] [--http-cache DIR]\n  Writes DIR/NNNNN.md (one Markdown file per page), manifest.csv, failures.csv, summary.json, urls.txt.\n  --resume reuses DIR/urls.txt and skips pages already saved.";
+    let usage = "usage: webfold bulk <sitemap-url|feed-url|urls-file>... --out DIR [--include PREFIX]... [--limit N] [--seed N | --no-shuffle]\n         [--concurrency N] [--delay-ms N] [--timeout-ms N] [--resume] [--http-cache DIR]\n  Writes DIR/NNNNN.md (one Markdown file per page), manifest.csv, failures.csv, summary.json, urls.txt.\n  --resume reuses DIR/urls.txt and skips pages already saved.\n  --allow-loopback (or WEBFOLD_ALLOW_LOOPBACK=1) lets this run reach a service on 127.0.0.1/::1.";
     let mut options = BulkOptions::default();
     let mut sources: Vec<String> = Vec::new();
     let mut http_cache: Option<String> = None;
@@ -472,6 +472,9 @@ pub fn cmd(args: &[String]) -> i32 {
                 options.resume = true;
                 Ok(())
             }
+            // The process-wide destination policy is set by `main` (the same flag as everywhere else);
+            // here the flag only has to be accepted.
+            "--allow-loopback" => Ok(()),
             other if other.starts_with("--") => Err(format!("unknown option {other}")),
             other => {
                 sources.push(other.to_owned());

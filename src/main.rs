@@ -42,7 +42,8 @@ mod cli_youtube;
 #[path = "cli/pdf_objstm.rs"]
 mod pdf_objstm;
 use cli_document::{
-    collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source, note_cmd,
+    collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source,
+    markdown_source_with_options, note_cmd,
     pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed,
     read_source_with_timeout,
 };
@@ -60,7 +61,10 @@ const USAGE: &str = "\
 webfold — high-performance web extraction (content/chrome separation).
 
 Core extraction:
-  scrape <url|file> [base] [--chunk n] [--json] [--action-budget n] [--timeout n]
+  scrape <url|file> [base] [--chunk n] [--json] [--action-budget n] [--timeout n] [--include-form-text]
+
+Global: --allow-loopback (or WEBFOLD_ALLOW_LOOPBACK=1) lets this run reach a service on 127.0.0.1/::1.
+The default refuses loopback destinations (the SSRF guard).
   scrape <url> --recovery-json [--action-budget n] [--timeout n]
   scrape <url> --render [--recovery-json] [--wait-for text] [--wait-selector css]
          [--browser cdp-endpoint] [--screenshot] [--scroll-document] [--expand-disclosures css]
@@ -90,7 +94,7 @@ Notes & sinks:
 
 Jobs & workflows:
   job run|watch <url> [--checks seo,tells,pii,brand] [--interval secs]
-  workflow <workflow.json>
+  workflow <workflow.json> [--timeout N] [--resume]
 
 Browser & network:
   headless|browser run <url> [--stealth] [--proxy host:port]
@@ -152,6 +156,16 @@ MCP server mode is the separate `webfold-mcp` binary, not a subcommand of this o
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // `--allow-loopback` (or `WEBFOLD_ALLOW_LOOPBACK=1`) lets this process reach a service bound on loopback:
+    // a local corpus, a fixture, a service on the same host. The default refuses loopback (the SSRF guard), and
+    // this is the ONE place a caller can widen it: the choice is the operator's, made on the command line.
+    if args.iter().any(|arg| arg == "--allow-loopback")
+        || std::env::var("WEBFOLD_ALLOW_LOOPBACK").is_ok_and(|v| v.trim() == "1")
+    {
+        webfold::fetch::hop_guard::set_destination_policy(
+            webfold::fetch::hop_guard::DestinationPolicy { loopback: true },
+        );
+    }
     if args.len() > 1 && (args[1] == "--version" || args[1] == "version") {
         println!("webfold v{}", env!("CARGO_PKG_VERSION"));
         return;
@@ -233,7 +247,12 @@ fn main() {
                     .map(|md| (md, String::new()))
                     .map_err(|e| format!("pdffold error: {e}"))
             } else {
-                markdown_source(source, base.as_deref())
+                let options = cli_extraction_options(&args);
+                if options.form_content == webfold::html_extract::FormContentPolicy::ExcludeOrdinaryFormText {
+                    markdown_source(source, base.as_deref())
+                } else {
+                    markdown_source_with_options(source, base.as_deref(), &options)
+                }
             };
             match converted {
                 Ok((markdown, _)) => println!("{markdown}"),
@@ -281,7 +300,11 @@ fn main() {
                     let page_url = format!("file://{}", abs.display());
                     index.add(
                         page_url.clone(),
-                        webfold::crawl_index::PageNode::from_html(&page_url, &html),
+                        webfold::crawl_index::PageNode::from_html_with_options(
+                            &page_url,
+                            &html,
+                            &cli_extraction_options(&args),
+                        ),
                     );
                     pages += 1;
                 }
@@ -420,14 +443,22 @@ fn main() {
             match dump.as_str() {
                 "html" | "original" => print!("{html}"),
                 "links" => {
-                    let blocks = to_blocks(&html, &base);
+                    let blocks = webfold::html_extract::to_blocks_with_options(
+                        &html,
+                        &base,
+                        &cli_extraction_options(&args),
+                    );
                     for l in webfold::links(&blocks) {
                         println!("{l}");
                     }
                 }
                 _ => {
                     // text / markdown (default)
-                    let blocks = to_blocks(&html, &base);
+                    let blocks = webfold::html_extract::to_blocks_with_options(
+                        &html,
+                        &base,
+                        &cli_extraction_options(&args),
+                    );
                     refuse_if_depth_exceeded(src, &html, blocks.is_empty());
                     let (md, _, _) = render(&blocks, None, 1);
                     print!("{md}");
@@ -539,15 +570,17 @@ fn main() {
             let t0 = Instant::now();
             // Single-page main-content selection (see docs/WCXB-MAIN-SELECT.md). `--all-blocks`
             // keeps every block; `--precision` raises the keep threshold for cleaner output.
+            let options = cli_extraction_options(&args);
             let blocks = if arg_present(&args, "--all-blocks") {
-                to_blocks(&html, &b)
+                webfold::html_extract::to_blocks_with_options(&html, &b, &options)
             } else {
                 let threshold = if arg_present(&args, "--precision") {
                     0.5
                 } else {
                     webfold::html_extract::main_select::DEFAULT_THRESHOLD
                 };
-                let (all, ctxs) = webfold::html_extract::to_blocks_with_ctx(&html, &b);
+                let (all, ctxs) =
+                    webfold::html_extract::to_blocks_with_ctx_options(&html, &b, &options);
                 webfold::html_extract::main_select::select_main(all, &ctxs, threshold)
             };
             refuse_if_depth_exceeded(src, &html, blocks.is_empty());
@@ -743,7 +776,8 @@ fn main() {
             let mut tmpl = Template::new();
             let mut total_blocks = 0usize;
             for (name, html, base) in &pages {
-                let blocks = to_blocks(html, base);
+                let blocks =
+                    webfold::html_extract::to_blocks_with_options(html, base, &cli_extraction_options(&args));
                 total_blocks += blocks.len();
                 tmpl.fold(&blocks);
                 all.push((name.clone(), blocks));
@@ -802,7 +836,8 @@ fn main() {
                 .get(3)
                 .filter(|s| !s.starts_with("--"))
                 .map(String::as_str);
-            let (md, label) = markdown_source(src, base).unwrap_or_else(|e| {
+            let options = cli_extraction_options(&args);
+            let (md, label) = markdown_source_with_options(src, base, &options).unwrap_or_else(|e| {
                 eprintln!("{e}");
                 std::process::exit(1)
             });
@@ -967,6 +1002,25 @@ fn main() {
                 eprintln!("workflow JSON error: {e}");
                 std::process::exit(1)
             });
+            // `--timeout N` (seconds) bounds every navigation of the run; the spec's `timeout_ms` is the default.
+            // `--resume` continues from the spec's checkpoint instead of starting over.
+            let spec = match (arg_usize(&args, "--timeout"), arg_present(&args, "--resume")) {
+                (timeout, resume) => {
+                    let mut spec = spec;
+                    if let Some(object) = spec.as_object_mut() {
+                        if let Some(secs) = timeout {
+                            object.insert(
+                                "timeout_ms".to_string(),
+                                serde_json::json!(secs.saturating_mul(1000)),
+                            );
+                        }
+                        if resume {
+                            object.insert("resume".to_string(), serde_json::json!(true));
+                        }
+                    }
+                    spec
+                }
+            };
             let out = webfold::workflow::run(&spec).unwrap_or_else(|e| {
                 eprintln!("workflow error: {e}");
                 std::process::exit(1)
@@ -2250,6 +2304,22 @@ fn arg_val(args: &[String], flag: &str) -> Option<String> {
         .position(|a| a == flag)
         .and_then(|i| args.get(i + 1))
         .cloned()
+}
+
+/// The extraction options the CLI uses. `--include-form-text` (or `WEBFOLD_INCLUDE_FORM_TEXT=1`) keeps the text
+/// of an ordinary form — its controls stay excluded — for pages whose content is wrapped in a form.
+fn cli_extraction_options(args: &[String]) -> webfold::html_extract::ExtractionOptions {
+    let include = arg_present(args, "--include-form-text")
+        || std::env::var("WEBFOLD_INCLUDE_FORM_TEXT").is_ok_and(|v| v.trim() == "1");
+    let form_content = if include {
+        webfold::html_extract::FormContentPolicy::IncludeNonControlText
+    } else {
+        webfold::html_extract::FormContentPolicy::ExcludeOrdinaryFormText
+    };
+    webfold::html_extract::ExtractionOptions {
+        form_content,
+        ..Default::default()
+    }
 }
 
 fn arg_usize(args: &[String], flag: &str) -> Option<usize> {

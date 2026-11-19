@@ -454,6 +454,10 @@ impl Page {
         )
         .await
         .map_err(|e| format!("fetch {url}: {e}"))?;
+        let (document, depth_exceeded) = build_dom_tree_checked(&html, url);
+        if depth_exceeded {
+            return Err(format!("HTML exceeds the maximum DOM nesting depth of {MAX_DOM_DEPTH}"));
+        }
         self.url = url.to_string();
         self.raw_html = html.clone();
         self.status = status;
@@ -464,8 +468,8 @@ impl Page {
         let (md, _, _) = render(&self.blocks, None, 1);
         self.markdown = md;
 
-        // Pass 2: build DOM tree from the raw HTML (for query_selector etc.)
-        self.document = Some(build_dom_tree(&html, url));
+        // Pass 2: retain the bounded DOM tree for query_selector etc.
+        self.document = Some(document);
 
         Ok(self.markdown.as_str())
     }
@@ -1297,9 +1301,13 @@ pub fn normalize_document(html: &str) -> std::borrow::Cow<'_, str> {
 
 /// [`build_dom_tree`] for a whole document: its implied `<html>`, `<head>` and `<body>` are created first.
 pub fn build_document(html: &str, base_uri: &str) -> Document {
-    let mut doc = build_dom_tree(&normalize_document(html), base_uri);
+    build_document_checked(html, base_uri).0
+}
+
+pub(crate) fn build_document_checked(html: &str, base_uri: &str) -> (Document, bool) {
+    let (mut doc, depth_exceeded) = build_dom_tree_checked(&normalize_document(html), base_uri);
     doc.has_doctype = html.trim_start().get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"));
-    doc
+    (doc, depth_exceeded)
 }
 
 /// The encoding of a document served with `headers` and `body` (WHATWG HTML "determine the encoding"): a byte order
@@ -1322,10 +1330,19 @@ pub(crate) fn document_encoding(headers: &[(String, String)], body: &[u8]) -> &'
     header.or_else(meta).unwrap_or(encoding_rs::UTF_8)
 }
 
-/// The document `body` as text, decoded in the encoding `document_encoding` determines, and that encoding.
+/// The document `body` as text, decoded the way the retrieval paths decode it (`charset::decode`: the declaration first,
+/// then the repair of a mislabelled, mixed or double-encoded document), and the encoding the text was read in.
+///
+/// The engine navigates what the `fetch`/`chunk`/`scrape` paths fetch, so it decodes them the same way: a page served as
+/// windows-1252 under a UTF-8 label reads as windows-1252 here too, instead of arriving as U+FFFD.
 pub(crate) fn decode_document(headers: &[(String, String)], body: &[u8]) -> (String, &'static encoding_rs::Encoding) {
-    let (text, used, _) = document_encoding(headers, body).decode(body);
-    (text.into_owned(), used)
+    let content_type = headers
+        .iter()
+        .rfind(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+        .map(|(_, v)| v.as_str());
+    let decoded = crate::charset::decode(content_type, body);
+    let encoding = encoding_rs::Encoding::for_label(decoded.encoding.as_bytes()).unwrap_or(encoding_rs::UTF_8);
+    (decoded.text, encoding)
 }
 
 /// The label of a `charset=` parameter in a Content-Type value or a `<meta>` content attribute.
@@ -1434,12 +1451,18 @@ pub const MAX_DOM_DEPTH: usize = 250;
 ///   B Map    = attributes, id→element
 ///   NB Set   = class list
 pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
+    build_dom_tree_checked(html, base_uri).0
+}
+
+pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, bool) {
     let mut doc = Document::new(base_uri);
     let b = html.as_bytes();
     let n = b.len();
     let mut i = 0;
     // Stack of element indices (the 4th Graph parent chain)
     let mut stack: Vec<usize> = Vec::new();
+    let mut overflow_depth = 0usize;
+    let mut depth_exceeded = false;
     // Document white space seen since the last node was created: it is the space before the next
     // node (see `Node::space_before`).
     let mut pending_ws = false;
@@ -1506,8 +1529,11 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                         && std::str::from_utf8(attr_region).is_ok_and(|attrs| {
                             attrs.to_ascii_lowercase().contains("application/ld+json")
                         });
-                    if !text.trim().is_empty() {
-                        if is_style || json_ld {
+                    if overflow_depth == 0 && !text.trim().is_empty() {
+                        if stack.len() >= MAX_DOM_DEPTH {
+                            depth_exceeded = true;
+                            overflow_depth = 1;
+                        } else if is_style || json_ld {
                             let el_idx =
                                 doc.create_element(if json_ld { "script" } else { "style" });
                             if let Some(ns) = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region) {
@@ -1543,54 +1569,56 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
             }
 
             if close {
-                // Close tag — pop parent stack (4th Graph: move up)
-                if !stack.is_empty() {
+                // Once overflow is detected, the rest of the document is discarded; it can no longer
+                // materialize nodes or unwind into the retained tree.
+                if overflow_depth == 0 && !stack.is_empty() {
                     stack.pop();
                 }
-            } else {
-                // Open tag — HTML, or foreign content (`<svg>`, `<math>` and what they hold)
+            } else if overflow_depth == 0 {
+                // Foreign-content processing may pop out of SVG/MathML before deciding the child namespace.
                 let foreign = foreign_namespace(&doc, &mut stack, &tag_lower, attr_region);
-                let name = match foreign {
-                    Some(crate::dom::SVG_NS) => crate::dom::svg_tag_adjust(&tag_lower).to_string(),
-                    _ => tag_lower.clone(),
-                };
-                let el_idx = doc.create_element(&name);
-                if let Some(ns) = foreign {
-                    doc.elements[el_idx].namespace_uri = Some(ns.to_string());
-                }
-                doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
-                doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
+                let should_push = !self_close
+                    && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes()));
+                if should_push && stack.len() >= MAX_DOM_DEPTH {
+                    depth_exceeded = true;
+                    overflow_depth = 1;
+                } else {
+                    let name = match foreign {
+                        Some(crate::dom::SVG_NS) => {
+                            crate::dom::svg_tag_adjust(&tag_lower).to_string()
+                        }
+                        _ => tag_lower.clone(),
+                    };
+                    let el_idx = doc.create_element(&name);
+                    if let Some(ns) = foreign {
+                        doc.elements[el_idx].namespace_uri = Some(ns.to_string());
+                    }
+                    doc.elements[el_idx].node.space_before = std::mem::take(&mut pending_ws);
+                    doc.elements[el_idx].node.ws_before = std::mem::take(&mut pending_text);
 
-                // Parse attributes into B Map
-                parse_attributes(&mut doc, el_idx, attr_region);
+                    // Parse attributes into B Map
+                    parse_attributes(&mut doc, el_idx, attr_region);
 
-                // Wire parent-child adjacency (4th Graph face)
-                if let Some(&parent_idx) = stack.last() {
-                    doc.append_child(parent_idx, el_idx);
-                } else if tag_lower != "template" && tag_lower != "script" {
-                    // Root element — skip template/script as root
-                    doc.document_element = Some(el_idx);
-                }
+                    // Wire parent-child adjacency (4th Graph face)
+                    if let Some(&parent_idx) = stack.last() {
+                        doc.append_child(parent_idx, el_idx);
+                    } else if tag_lower != "template" && tag_lower != "script" {
+                        // Root element — skip template/script as root
+                        doc.document_element = Some(el_idx);
+                    }
 
-                if !self_close && (foreign.is_some() || !crate::dom::is_void_tag(tag_lower.as_bytes())) {
-                    // Nesting is capped as browsers cap it (Blink: 512; here below the 256 of extraction): an element opened at the cap is a child of the
-                    // element at the cap, not of the one just opened, and its end tag still pops, so a hostile document of
-                    // 100,000 nested <div> or a million unclosed <b> cannot recurse the tree's consumers off the stack.
-                    if stack.len() >= MAX_DOM_DEPTH {
-                        let top = *stack.last().unwrap_or(&el_idx);
-                        stack.push(top);
-                    } else {
+                    if should_push {
                         stack.push(el_idx);
                     }
-                }
-                // A newline right after the start tag of `pre`, `textarea` or `listing` is not
-                // content (HTML tree construction, "in body" and "in textarea" insertion modes).
-                if !self_close && matches!(tag_lower.as_str(), "pre" | "textarea" | "listing") {
-                    if b.get(i) == Some(&b'\r') {
-                        i += 1;
-                    }
-                    if b.get(i) == Some(&b'\n') {
-                        i += 1;
+                    // A newline right after the start tag of `pre`, `textarea` or `listing` is not
+                    // content (HTML tree construction, "in body" and "in textarea" insertion modes).
+                    if !self_close && matches!(tag_lower.as_str(), "pre" | "textarea" | "listing") {
+                        if b.get(i) == Some(&b'\r') {
+                            i += 1;
+                        }
+                        if b.get(i) == Some(&b'\n') {
+                            i += 1;
+                        }
                     }
                 }
             }
@@ -1601,6 +1629,9 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
                 i += 1;
             }
             let text = &html[s..i];
+            if overflow_depth > 0 {
+                continue;
+            }
             // Document white space is the four CSS characters; a no-break space is content.
             let from_core = text.trim_start_matches(is_doc_ws);
             let core = from_core.trim_end_matches(is_doc_ws);
@@ -1633,7 +1664,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
         }
     }
 
-    doc
+    (doc, depth_exceeded)
 }
 
 /// The namespace the start tag `tag` (lowercased, with its raw attributes) is created in: `None` for HTML. The tree
@@ -2030,11 +2061,50 @@ mod tests {
     }
 
     #[test]
+    fn foreign_namespace_stack_is_preserved_on_shallow_tree() {
+        let html = "<html><body><svg id=svg><foreignObject id=fo><div id=html>text</div></foreignObject><path id=path /></svg></body></html>";
+        let doc = build_dom_tree(html, "https://test/");
+        let svg = doc.get_element_by_id("svg").expect("svg root");
+        let fo = doc.get_element_by_id("fo").expect("SVG integration point");
+        let html_child = doc.get_element_by_id("html").expect("HTML integration child");
+        let path = doc.get_element_by_id("path").expect("SVG sibling");
+
+        assert_eq!(
+            doc.elements[svg].namespace_uri.as_deref(),
+            Some(crate::dom::SVG_NS)
+        );
+        assert_eq!(doc.elements[fo].tag_name, "foreignObject");
+        assert_eq!(
+            doc.elements[fo].namespace_uri.as_deref(),
+            Some(crate::dom::SVG_NS)
+        );
+        assert_eq!(
+            doc.elements[html_child].namespace_uri.as_deref(),
+            Some(crate::dom::HTML_NS)
+        );
+        assert_eq!(
+            doc.elements[path].namespace_uri.as_deref(),
+            Some(crate::dom::SVG_NS)
+        );
+    }
+
+    #[test]
     fn dom_tree_finds_by_tag() {
         let html = "<html><body><h1>Title</h1><p>Para1</p><p>Para2</p></body></html>";
         let doc = build_dom_tree(html, "https://test/");
         let ps = doc.get_elements_by_tag_name("p");
         assert_eq!(ps.len(), 2);
+    }
+
+    #[test]
+    fn dom_depth_overflow_is_reported_without_materializing_the_subtree() {
+        let opens = "<b>".repeat(1_000);
+        let closes = "</b>".repeat(1_000);
+        let html = format!("{opens}deep canary{closes}");
+        let (doc, exceeded) = build_dom_tree_checked(&html, "https://test/");
+
+        assert!(exceeded);
+        assert!(doc.elements.len() <= MAX_DOM_DEPTH);
     }
 
     /// Regression: void elements (`<img>`, `<hr>`, `<input>`, `<br>`, ...) written
@@ -2699,6 +2769,27 @@ mod document_encoding_tests {
         let (text, enc) = decode_document(&header("text/html; charset=windows-1252"), b"<title>a \x96 b</title>");
         assert_eq!(enc.name(), "windows-1252");
         assert_eq!(text, "<title>a \u{2013} b</title>");
+    }
+
+    #[test]
+    fn the_engine_path_decodes_a_mislabelled_document_the_way_the_fetch_path_does() {
+        // windows-1250 bytes served under a UTF-8 label: the declaration is wrong, the bytes are not UTF-8.
+        let mut body = b"<html><body><p>".to_vec();
+        body.extend(encoding_rs::WINDOWS_1250.encode("Łukasz Żółkiewski a Šimek").0.into_owned());
+        body.extend_from_slice(b"</p></body></html>");
+        let (text, _enc) = decode_document(&header("text/html; charset=utf-8"), &body);
+        assert!(text.contains("Łukasz Żółkiewski a Šimek"), "text: {text}");
+        assert!(!text.contains('\u{fffd}'), "no replacement character: {text}");
+
+        // The same bytes under no label at all are read as the legacy encoding the bytes point to.
+        let (text, _enc) = decode_document(&header("text/html"), &body);
+        assert!(text.contains("Łukasz Żółkiewski a Šimek"), "text: {text}");
+
+        // A UTF-8 document double-encoded (read as windows-1252 and served again) is repaired.
+        let once = "Séan Ó Súilleabháin".as_bytes().to_vec();
+        let twice: Vec<u8> = encoding_rs::WINDOWS_1252.encode(&String::from_utf8_lossy(&once)).0.into_owned();
+        let (text, _enc) = decode_document(&header("text/html; charset=utf-8"), &twice);
+        assert!(text.contains("Séan Ó Súilleabháin"), "text: {text}");
     }
 
     #[test]
