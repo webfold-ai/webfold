@@ -469,6 +469,9 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         let mut known: HashSet<String> = HashSet::new();
         known.insert(seed.to_string());
         let limit = max_pages.unwrap_or(usize::MAX);
+        // robots.txt of the origin: a path it disallows is not fetched. A missing or unreadable file
+        // allows everything, as the standard says.
+        let robots = self.robots(&origin).await;
 
         while let Some((url, depth)) = queue.pop_front() {
             if report.fetched.len() >= limit {
