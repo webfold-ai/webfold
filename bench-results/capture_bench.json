@@ -1,0 +1,8 @@
+{"corpus":"capture_bench_v1","pages":200,"page_kb":40,"html_bytes":8230261,
+"lanes":[
+{"lane":"raw","bytes":8230261,"ratio_vs_html":1.0000,"write_s":0.0109,"write_mb_s":756.54,"read_s":0.0123,"read_mb_s":667.81},
+{"lane":"gzip","bytes":403229,"ratio_vs_html":0.0490,"write_s":0.1255,"write_mb_s":65.60,"read_s":0.0094,"read_mb_s":879.91},
+{"lane":"warc-plain","bytes":8821575,"ratio_vs_html":1.0718,"write_s":0.0359,"write_mb_s":229.54,"read_s":0.0115,"read_mb_s":716.32,"random_read_p50_us":20.7,"response_records_read_back":200},
+{"lane":"warc-gz","bytes":950438,"ratio_vs_html":0.1155,"write_s":0.1334,"write_mb_s":61.72,"read_s":0.0115,"read_mb_s":713.54,"random_read_p50_us":49.5,"response_records_read_back":200},
+],"roundtrip":{"note":"the WARC write -> read -> byte-compare is the byte-level roundtrip; the document-level roundtrip (capture -> extracted document -> re-derive) is the roadmap's P1/P3 and does not exist yet"},
+"corpus_note":"200 pages x 40 KB of synthetic Australian-public-data-shaped HTML"}
