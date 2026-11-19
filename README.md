@@ -237,7 +237,9 @@ been validated because its pinned source is inaccessible in this environment.
 Benchmark ownership is separate: web acquisition and competitive runs are in
 [webfold-bench](https://github.com/webfold-ai/webfold-bench), while conversion
 quality/latency belongs in
-[superdocuments-bench](https://github.com/webfold-ai/superdocuments-bench). The
+[`superdocuments/benches`](https://github.com/webfold-ai/superdocuments/tree/main/benches)
+(the standalone `superdocuments-bench` repo was folded in there, with its history
+preserved, and archived). The
 local competitive directory at benchmarks/competitive/ is a historical-only
 compatibility subset, not the active benchmark suite. Pre-merge receipts and
 metrics remain tied to their original source pins.
