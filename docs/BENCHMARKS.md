@@ -8,7 +8,7 @@ Benchmark, review and dataset evidence no longer lives in this repository. It mo
 
 Other bench repositories:
 
-- superdocuments-bench: https://github.com/webfold-ai/superdocuments-bench
+- superdocuments-bench: now in-tree at https://github.com/webfold-ai/superdocuments/tree/main/benches (standalone repo archived)
 - iotadb-bench: https://github.com/webfold-ai/iotadb-bench
 - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench
 - memorybench: https://github.com/webfold-ai/memorybench
