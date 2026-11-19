@@ -246,13 +246,13 @@ control plane (the `sang-codspeed` runner built from
 `/home/ctown/projects/sang-codspeed`):
 
 ```sh
-SANG=/home/ctown/projects/.agent-work/sang-codspeed-sangdb-shim \
+SANG=/home/ctown/projects/.agent-work/sang-codspeed-iotadb-shim \
 SANG_CODSPEED_DB=/home/ctown/projects/.agent-work/sang-codspeed-screenpipe-db \
 /home/ctown/projects/.agent-work/cargo-target/debug/sang-codspeed run \
   '/home/ctown/projects/.agent-work/cargo-target/release/screenpipe-text-h2h /home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl 20' \
   --binary screenpipe-regex --warmup 1 --runs 3
 
-SANG=/home/ctown/projects/.agent-work/sang-codspeed-sangdb-shim \
+SANG=/home/ctown/projects/.agent-work/sang-codspeed-iotadb-shim \
 SANG_CODSPEED_DB=/home/ctown/projects/.agent-work/sang-codspeed-screenpipe-db \
 /home/ctown/projects/.agent-work/cargo-target/debug/sang-codspeed run \
   '/home/ctown/projects/.agent-work/cargo-target/release/piisvc-runner /home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl 20' \

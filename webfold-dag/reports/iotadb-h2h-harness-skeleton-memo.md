@@ -286,8 +286,8 @@ The order is the one that produces the smallest amount of parallel work; the per
 - Cross-task alignment memo: `webfold-dag/reports/au-and-code-search-shared-substrate-memo.md` (commit `9724715`).
 - AU metadata DoD: `webfold-dag/reports/au-comparison-readiness-blocker.md` (commit `b2db109`); `au-comparison-freeze-a-CvEFIW3H66Iaxgn6ffXCN7`; `au-comparison-create-and-DNq0JvKhGh61bbIIgIlVgL`; `au-comparison-run-lexical-DJQurpZC06c3PD0mT8TKxp`; `au-comparison-paired-and-DxWftaijhNJ9OSPoiw7xEv`.
 - Code-search design memos: `webfold-dag/reports/github-scale-code-search-research-memo.md` (commit `aea9d34`), `webfold-dag/reports/iotadb-github-code-search-architecture-memo.md` (commit `7839a23`), `webfold-dag/reports/iotadb-code-search-table-schema-memo.md` (commit `9924dab`), `webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md` (commit `f900298`), `webfold-dag/reports/iotadb-code-search-corpus-dod-memo.md` (commit `3a9f93d`).
-- Substrate ontology store: `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-720`.
-- Substrate `Db` API: `projects/.agent-work/factory/sangdb/src/lib.rs:8198-8250`.
-- Substrate vector face: `projects/.agent-work/factory/sangdb/src/vector.rs:1529-2161`.
-- Substrate `Lorelake::merge_from`: `projects/.agent-work/factory/sangdb/src/lib.rs:3623-3690`.
+- Substrate ontology store: `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-720`.
+- Substrate `Db` API: `projects/.agent-work/factory/iotadb/src/lib.rs:8198-8250`.
+- Substrate vector face: `projects/.agent-work/factory/iotadb/src/vector.rs:1529-2161`.
+- Substrate `Lorelake::merge_from`: `projects/.agent-work/factory/iotadb/src/lib.rs:3623-3690`.
 - Ptyktos engine priors: `webfold-dag/docs/diagrams-engine.md:122-125` (the five face call names), `:150-160` (the trichotomy two-channel cancel), `:246-247` (the unimplemented-planner caveat).

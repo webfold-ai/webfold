@@ -147,7 +147,7 @@ across runs; every agent rerun re-paid network + rate-limit cost for identical
 URLs.
 
 **Requirement.** `fetch`/`scrape` SHALL cache by (normalized URL + fetch date)
-in a content-addressed store (hashtrinity `Table` over the sangdb/S3 face per
+in a content-addressed store (hashtrinity `Table` over the iotadb/S3 face per
 the spec), with `--fresh` override and TTL. Cache hits SHALL be reported.
 
 **Gate.** Second identical run: 100% cache hits, zero network calls.
@@ -467,7 +467,7 @@ Benchmark, review and dataset evidence no longer lives in this repository. It mo
 Other bench repositories:
 
 - superdocuments-bench: https://github.com/Ptyktos/superdocuments-bench
-- sangdb-bench: https://github.com/Ptyktos/sangdb-bench
+- iotadb-bench: https://github.com/webfold-ai/iotadb-bench
 - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench
 - memorybench: https://github.com/Ptyktos/memorybench
 - spbench: https://github.com/Ptyktos/spbench

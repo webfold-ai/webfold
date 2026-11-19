@@ -1,7 +1,7 @@
 # iotalake lake durability — SRE runbook
 
 > Owner: Platform team. Pairs with `g4-s3-loop/REPORT_G4.md` and
-> `sangdb/durable-open/src/lib.rs` (the 5-face hashtrinity engine the
+> `iotadb/durable-open/src/lib.rs` (the 5-face hashtrinity engine the
 > lake is built on). Operately task: `webfold-dag-sre-runbook-OgQsPk1t7eyuCFkOJTprv`.
 
 ## What the iotalake lake stores
@@ -9,7 +9,7 @@
 The lake is the durable, content-addressed object store behind
 `webfold-dag`, `memoryfold`, `freighter`, and any other consumer that
 needs versioned, deduplicated, BLAKE3-addressed blobs. The wire is
-implemented in `sangdb/g4-s3-loop/src/s3_loop.rs` (2316 lines); the
+implemented in `iotadb/g4-s3-loop/src/s3_loop.rs` (2316 lines); the
 underlying hashtrinity `Table` is in
 `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`
 (`pub struct Table<K, V, KS = Stored<K>>`). The lake object namespace:
@@ -23,7 +23,7 @@ underlying hashtrinity `Table` is in
 
 The 5-face hashtrinity `Table` the lake is built on (row, column, posting,
 vector, edge) is described in
-`sangdb/durable-open/src/lib.rs:1-20` and at `:388-516`. The lake is
+`iotadb/durable-open/src/lib.rs:1-20` and at `:388-516`. The lake is
 the **5 faces of one hashtrinity `Table`, all `.seed`**, on the S3 wire.
 
 ## How writes are atomic
@@ -180,4 +180,4 @@ the new version's chunks + manifest are recoverable from the objlog.
 |---|---|---|
 | **quality** | Each section has file:line refs | This runbook cites `s3_loop.rs:8-25` (protocol), `:32-34` (wire format), `:71-80` (capabilities), `:95-96` (rejected-not-overwritten), `:113-127` (consistent-hash ring), `:393-410` (SigV4 conditional verbs), `:618-625` (PutOutcome), `durable-open/src/lib.rs:1-20` (5-face hashtrinity), `:113-127` (Ketama ring), `hashtrinity/src/lib.rs:388-516` (Table type). |
 | **speed** | 8-12 minute read | This runbook is ~250 lines of prose + tables; a domain-familiar SRE should read it in 10 minutes. The negative-control section is the slowest part by design (the SIGKILL proof table is the durability claim's evidence). |
-| **baseline** | README of iotalake (lorelake in the merge) | `g3-sangdb-integration/REPORT_G4.md` and `g4-s3-loop/README.md` — the report and the protocol. This runbook is the SRE-facing runbook for the protocol described there. |
+| **baseline** | README of iotalake (lorelake in the merge) | `g3-iotadb-integration/REPORT_G4.md` and `g4-s3-loop/README.md` — the report and the protocol. This runbook is the SRE-facing runbook for the protocol described there. |

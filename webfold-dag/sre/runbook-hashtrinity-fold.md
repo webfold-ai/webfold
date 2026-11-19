@@ -2,7 +2,7 @@
 
 > Owner: Platform team. Pairs with `hashtrinity/BENCH.md` and
 > `hashtrinity/MASQUERADE.md`. The hashtrinity `Table` is the
-> single substrate for the sangdb lake, kleis, and the webfold-dag
+> single substrate for the iotadb lake, kleis, and the webfold-dag
 > chunk/manifest store. Operately task:
 > `webfold-dag-sre-runbook-Cd7doRAKBb3ThREC5rKs63`.
 
@@ -36,7 +36,7 @@ keys with different content hash to different coords with
 negligible collision probability (see the negative control below).
 
 The lake's "5 faces of one Table" claim (from
-`sangdb/durable-open/src/lib.rs:1-20`) is exactly this: the row
+`iotadb/durable-open/src/lib.rs:1-20`) is exactly this: the row
 face, the column face, the posting face, the vector face, and the
 edge face are all reads of one `Table`. They differ in applicative,
 not in substrate.
@@ -58,7 +58,7 @@ either place the new value (key was new) or call `f(old, new)` and
 write the result back (key was present). The merge function `f` is
 the *applicative*: count is `|a, b| a + b`; set union is
 `|a, b| a ∪ b`; max is `|a, b| a.max(b)`. The fold is incremental
-and order-free (`hashtrinity` BENCH.md and the sangdb
+and order-free (`hashtrinity` BENCH.md and the iotadb
 durable-open stream module both call this out): one shard can
 fold independently, then a second shard folds, then a third; the
 result equals a single pass over the union. The streaming law
@@ -66,7 +66,7 @@ result equals a single pass over the union. The streaming law
 practical name is "you can add later and it composes."
 
 The lake's `fold_group` helper at
-`sangdb/durable-open/src/lib.rs:212-220` is the canonical
+`iotadb/durable-open/src/lib.rs:212-220` is the canonical
 example: incremental `COUNT/SUM` over a stream of `(K, A)` rows.
 The hashtrinity `Table` is the storage; the merge function is the
 count monoid.
@@ -82,7 +82,7 @@ key has been seen at least once.
 |---|---|---|
 | **Hash collision** (BLAKE3 collision: two keys `k1 != k2` with `hash(k1) == hash(k2)`) | The first-arriving key wins the slot; the second-arriving key's value is folded into the first's slot via the merge function. The merge may produce a nonsensical result (e.g. `|a, b| a + b` for two unrelated counts) or a panic if the merge is strict (e.g. `set union` for two unrelated sets would silently union them). | Treat as data corruption: roll back the table, audit the keys that share a coord, refold from a verified source. The collision probability for BLAKE3 is below — see the negative control. |
 | **KMS gap (key derivation not deterministic)** | The hashtrinity `Table` is content-addressed at the coord level; the value is opaque. The KMS gap is at the value layer (e.g. sealed blobs in the lake): if the key-derivation seed is rotated mid-fold, the old and new folds produce different value bytes for the same coord. The table is still consistent at the coord level; the value bytes are simply different. | Audit the KMS rotation; re-derive the value bytes for the post-rotation coord set; if the value bytes were idempotent under derivation, the fold is unchanged. If not, this is a data-loss event for the value layer; the coord layer is fine. |
-| **Schema drift (the merge function changes between folds)** | A `Table<K, V>` folded with `|a, b| a + b` and then re-folded with `|a, b| a ∪ b` will produce wrong results. The coord layer is unchanged; the value layer is corrupt. | Schema migrations are atomic: pick a new `Table<K, V, KS>` type for the new schema; fold from the source-of-truth (S3 manifest or the sangdb workflow's durable log) into the new table; switch readers. Never change the merge function on a live table. |
+| **Schema drift (the merge function changes between folds)** | A `Table<K, V>` folded with `|a, b| a + b` and then re-folded with `|a, b| a ∪ b` will produce wrong results. The coord layer is unchanged; the value layer is corrupt. | Schema migrations are atomic: pick a new `Table<K, V, KS>` type for the new schema; fold from the source-of-truth (S3 manifest or the iotadb workflow's durable log) into the new table; switch readers. Never change the merge function on a live table. |
 | **OOM during grow** (`Table::insert_with` calls `grow` when the load factor passes 7/8; `lib.rs:1016-1020`) | The `Box<[u64]>` is reallocated; if the grow fails (out of memory), the existing `Table` is still valid (the grow path is fallible in newer hashtrinity versions, infallible in current). | If fallible, the caller's `Result` carries the OOM; the caller can retry. If infallible, the OOM is a process-level crash; restart and replay the fold from the durable source. |
 | **Tombstone buildup** (lots of `forget` calls without `forget_and_rebuild`) | `Table::insert_with` documents the load-factor math at `lib.rs:1013-1015`: tombstones count toward the load. A churn workload fills the table with tombstones. | `Table::forget_and_rebuild` (a same-size rebuild clears tombstones without doubling). Or accept the load and grow when 7/8 is reached. |
 
@@ -153,7 +153,7 @@ BLAKE3 is a 256-bit hash; a 64-bit truncated coord is a 64-bit
 slice. The birthday-bound collision probability for `n` coords in a
 2^64 space is approximately `n^2 / 2^65`. For `n = 2^40` (1
 trillion coords), the probability is `2^80 / 2^65 = 2^15` (i.e. 1 in
-32,768). For `n = 2^48` (the sangdb lake's expected scale at
+32,768). For `n = 2^48` (the iotadb lake's expected scale at
 50 PB / 1 MB chunks), the probability is `2^96 / 2^65 = 2^31`
 (i.e. 1 in 2 billion). For `n = 2^56` (the long-tail scale), the
 probability is `2^112 / 2^65 = 2^47` (i.e. 1 in 2^47 — not
@@ -173,11 +173,11 @@ not theoretical:
 
 1. Detect: a value-layer check that the same coord has values
    inconsistent with the merge function's expectation (e.g. two
-   unrelated counts summed). The sangdb lake's monitoring signal
+   unrelated counts summed). The iotadb lake's monitoring signal
    `blake3-collision-rate` watches for this.
 2. Audit: find the two keys that share the coord. The hashtrinity
    `Table` does not store the original key (it stores the coord);
-   the recovery requires the durable source (the sangdb workflow
+   the recovery requires the durable source (the iotadb workflow
    log) to enumerate keys and find the collision.
 3. Re-fold: once the collision is identified, the keys are
    separated into distinct coord slots (a re-derivation under a

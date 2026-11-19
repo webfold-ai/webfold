@@ -134,9 +134,9 @@ The next three commits are the freeze, the query set, and the harness. The repor
 
 - Task description: Operately `webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4`.
 - Prior memos in this series: `webfold-dag/reports/github-scale-code-search-research-memo.md`, `webfold-dag/reports/iotadb-github-code-search-architecture-memo.md`, `webfold-dag/reports/iotadb-code-search-table-schema-memo.md`, `webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md`.
-- Substrate ontology store: `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-478` (`put_row`), `:566-578` (`put_relationship`), `:687-720` (`load_ontology`), `:906-947` (`build_features`).
-- Substrate `Relationships` (Zanzibar-style): `projects/.agent-work/factory/sangdb/src/ontology/relationships.rs:32-280`.
-- Substrate `Db` API: `projects/.agent-work/factory/sangdb/src/lib.rs:8198-8250` (`posting_index`, `vector_index`, `search`, `search_prefix`, `nearest`, `k_nearest`).
+- Substrate ontology store: `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-478` (`put_row`), `:566-578` (`put_relationship`), `:687-720` (`load_ontology`), `:906-947` (`build_features`).
+- Substrate `Relationships` (Zanzibar-style): `projects/.agent-work/factory/iotadb/src/ontology/relationships.rs:32-280`.
+- Substrate `Db` API: `projects/.agent-work/factory/iotadb/src/lib.rs:8198-8250` (`posting_index`, `vector_index`, `search`, `search_prefix`, `nearest`, `k_nearest`).
 - swh-graph types and edges: `SoftwareHeritage/swh-graph` at `master`, `rust/src/swhtype.rs:8-50`, `proto/swhgraph.proto:1-200`.
 - swh-graph example dataset: `swh/graph/example_dataset/{compressed, parquet}` and `meta/e2e-check.json`.
 - GH Archive: `data.gharchive.org/2024-01-15-{0,15}.json.gz` (HTTP 200; 73.7 MB and 135.7 MB respectively).

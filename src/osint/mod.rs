@@ -39,7 +39,7 @@
 //! ## What this face will not do
 //!
 //! - **No storage.** No record of who was looked up, in any form. Per MIG-4 a
-//!   durable index of subjects would belong to sangdb/lorelake, and an OSINT
+//!   durable index of subjects would belong to iotadb/lorelake, and an OSINT
 //!   tool that keeps a list of its targets is a different and much worse tool.
 //!   Every entry point returns a report and forgets it.
 //! - **No live subscriber data.** Phone carrier and geocoder are reported as

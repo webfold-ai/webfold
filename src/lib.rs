@@ -128,7 +128,7 @@ pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
 pub mod serp;
 #[cfg(feature = "native")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
-pub mod site_evidence; // per-(target, config) evidence ledger on the (sangdb_core-shaped) Log<T> face (R-1)
+pub mod site_evidence; // per-(target, config) evidence ledger on the (iotadb_core-shaped) Log<T> face (R-1)
 pub mod social;
 pub mod stealth;
 pub mod substrate;

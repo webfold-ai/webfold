@@ -45,12 +45,12 @@ Read, not assumed. Paths are in the repo named.
 |---|---|---|
 | Run tracking: params, metrics, tags, per-step curves, run comparison, lineage | **`iotadb::experiment`** — "the fold-shaped answer to MLflow / ClearML / W&B / Aim / ZenML / ModelDB / ORMB". A run is a keyed append-only fold; `log_metric`, `log_param`, `get_metric_series`, `compare_runs`, `lineage`; `ArtifactRef` with content-hash lineage; a model registry; **"each step IS a run, chained by parent"** (the pipeline/DAG step model). | `iotadb/src/experiment.rs` |
 | The dashboards it feeds | `bedrock::ui::dashboard` — a 30-panel renderer fed by `to_query_result`, with SSE `livewatch`; `opsfold` as the pipeline orchestrator | referenced from `experiment.rs` |
-| Artifact store / data versioning | `sangdb::Lorelake` — DVC/Oxen-style dataset and model versioning; content-hash refs; `commit_indexed`, `seal_to_dir`/`load_from_dir` | `iotadb` |
+| Artifact store / data versioning | `iotadb::Lorelake` — DVC/Oxen-style dataset and model versioning; content-hash refs; `commit_indexed`, `seal_to_dir`/`load_from_dir` | `iotadb` |
 | Manifest-driven batch runner, resumable, with replay | **`iotadb::workflow`** — `ack`, `api`, `engine`, `o1`, `replay`, `store`, `timer` | `iotadb/src/workflow/` |
 | Stage traces | **`iotadb::trace_sink`** — a `TraceNode` is one content-addressed ref with a **Lex** segment (which field holds this token) and a **Time** segment (temporal range as a zone map, so a window query prunes on the TOC before reading a byte). Per-node refs make a re-commit idempotent. | `iotadb/src/trace_sink.rs` |
 | The durable event log | `iotadb::event_log` / `events_http` — a global `rev` per table, `read(since)`, idempotent by `(stream, id)`, `append_retrying` | `iotadb` |
 | OpenTelemetry | `iotadb::otlp` | `iotadb` |
-| SQL | `iotadb::sqlexec` / `sqlite`; Postgres wire in `sangdb-server` | `iotadb` |
+| SQL | `iotadb::sqlexec` / `sqlite`; Postgres wire in `iotadb-server` | `iotadb` |
 | A Meilisearch-compatible search surface | `iotadb::meili` | `iotadb` |
 | **Statistical comparison** — the `ranx` substitute | **`statfold`** — zero dependencies, `#![forbid(unsafe_code)]`, Apache-2.0. `infer`: Welch *t*, one-sample/paired *t*, Wilson, **exact McNemar**, χ² independence, **seeded bootstrap CI**, every result carrying n, method and an interval. `gram`: OLS/ridge with **exact merge/unmerge ⇒ k-fold and leave-block-out without rows**. `sketch`: DdSketch quantiles, exact merge/unmerge (p50/p95). `moments`: Welford + Chan, chunk-parallel. `par`: deterministic parallel fold. `rng`: SplitMix64. | `Ptyktos/research/statfold` (publish = false) |
 | Object storage | the lorelake / iotalake S3 gateway | iotadb / hosting-runtime |

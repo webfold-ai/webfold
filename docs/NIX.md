@@ -28,7 +28,7 @@ Only git-tracked files are visible to Nix: `git add` new files first. Builders n
 No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.lock` and this file were added.
 
 - The git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`wirefold`, `apeiron`, `relayfold`, `ruler`,
-  `superdocuments`, `transcode` and `sangdb`; wirefold and apeiron are the webfold-ai repositories). `transport` is a
+  `superdocuments`, `transcode` and `iotadb`; wirefold and apeiron are the webfold-ai repositories). `transport` is a
   path member (`third_party/transport`), not an input. `rustChannel = "1.99.0"` (no
   `rust-toolchain.toml`; CI uses `stable`). `cleanSource = false`: the tests read `fixtures/`, `tests/**`, `assets/`
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).

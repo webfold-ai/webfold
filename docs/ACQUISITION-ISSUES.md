@@ -147,7 +147,7 @@ across runs; every agent rerun re-paid network + rate-limit cost for identical
 URLs.
 
 **Requirement.** `fetch`/`scrape` SHALL cache by (normalized URL + fetch date)
-in a content-addressed store (apeiron `Table` over the sangdb/S3 face per
+in a content-addressed store (apeiron `Table` over the iotadb/S3 face per
 the spec), with `--fresh` override and TTL. Cache hits SHALL be reported.
 
 **Gate.** Second identical run: 100% cache hits, zero network calls.
