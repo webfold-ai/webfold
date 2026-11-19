@@ -72,6 +72,8 @@ pub mod folder_ix; // the saved, memory-mapped, positional index behind folder s
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod headless;
+#[cfg(feature = "native")]
+pub mod iotadb; // iotaDB durable row and posting clients (webfold-ai/iotadb)
 pub mod identity;
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.

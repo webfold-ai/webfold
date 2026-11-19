@@ -8,4 +8,5 @@ pub mod exec;
 pub mod fetch_policy;
 pub mod resolve;
 pub mod route;
+pub mod service;
 pub mod urlset;
