@@ -6,7 +6,7 @@ Status: design memo, not a benchmark. Follows Operately task `webfold-code-searc
 
 `we can just make iotadb use the same faces that swh-graph would. we dont need to use their code.` Read literally, the constraint is: do not depend on swh-graph Rust or Python code; build the equivalent surface on iotaDB's existing five faces (row, column, posting, vector, edge), with swh-graph's data-model as the target shape so the rest of the Webfold/AGENTS.md machinery (faces, hashtrinity tables, Lean proofs) stays the substrate.
 
-This memo lays out that mapping. It does not claim it is implemented; the engine is documented as a proposal in `webfold-dag/docs/diagrams-engine.md:3-9,97-99,246-247`, and `webfold-dag/blog/02-the-vector-face.md:3,17-28` already distinguishes the SangDB library from the webfold-dag path. The DoD here is a written face-by-face mapping plus the next two implementable steps; the existing runnable code stays where it is.
+This memo lays out that mapping. It does not claim it is implemented; the engine is documented as a proposal in `webfold-dag/docs/diagrams-engine.md:3-9,97-99,246-247`, and `webfold-dag/blog/02-the-vector-face.md:3,17-28` already distinguishes the Iotadb library from the webfold-dag path. The DoD here is a written face-by-face mapping plus the next two implementable steps; the existing runnable code stays where it is.
 
 ## 1. swh-graph's public model
 
@@ -52,7 +52,7 @@ iotaDB::vector::ann
 iotaDB::edge::reach
 ```
 
-The substrate, in `projects/.agent-work/factory/sangdb/src/lib.rs:7761`, says "the five faces this crate exposes." `lib.rs:7881` calls them "the trinity (row, column, posting) and the extensions (vector, edge)." The reusable primitives each face is supposed to give us, on the same hashtrinity `Table` and `.seed`:
+The substrate, in `projects/.agent-work/factory/iotadb/src/lib.rs:7761`, says "the five faces this crate exposes." `lib.rs:7881` calls them "the trinity (row, column, posting) and the extensions (vector, edge)." The reusable primitives each face is supposed to give us, on the same hashtrinity `Table` and `.seed`:
 
 - **row** — primary key range scan, key-value fetch, dedupe; carries the per-document seed and the storage row id.
 - **column** — typed column fold; for an arbitrary value predicate, returns matching row ids in one or more columns. The "BM25 / TF / df" columns live here.
@@ -131,5 +131,5 @@ The out-of-scope items in `p5-the-benchmark-that-it-GGtFXHltIOp0ovhjIdAEoI` and 
 - `rust/src/swhtype.rs` — the six `NodeType`s (`Content`, `Directory`, `Origin`, `Release`, `Revision`, `Snapshot`) and the `NodeConstraint` 6-bit representation.
 - `proto/swhgraph.proto` — `TraversalRequest.edges`, `StatsResponse.num_arcs_by_type`, the edge-label set (`visit_timestamp`, `is_full_visit`, `visit_type`).
 - `grpc-server/src/node_builder.rs`, `grpc-server/src/lib.rs` — concrete edge-type enumeration on the server side.
-- iotaDB substrate: `projects/.agent-work/factory/sangdb/src/lib.rs:7761` ("the five faces this crate exposes") and `:7881` ("trinity + extensions"). Ptyktos-side: `webfold-dag/docs/diagrams-engine.md:122-125` and `webfold-dag/blog/06-the-k4-combinator-executor.md:66` for the face call names.
+- iotaDB substrate: `projects/.agent-work/factory/iotadb/src/lib.rs:7761` ("the five faces this crate exposes") and `:7881` ("trinity + extensions"). Ptyktos-side: `webfold-dag/docs/diagrams-engine.md:122-125` and `webfold-dag/blog/06-the-k4-combinator-executor.md:66` for the face call names.
 - Existing engine-priors: `webfold-dag/blog/04-the-canon-shaped-dag.md:42-48` for the Canon DAG, `webfold-dag/blog/06-the-k4-combinator-executor.md` for the K=4 combinator, `webfold-dag/blog/02-the-vector-face.md` for the vector face status.

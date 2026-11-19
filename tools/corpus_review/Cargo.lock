@@ -1779,7 +1779,7 @@ dependencies = [
 [[package]]
 name = "kleis"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/sangdb?rev=1d8f2a85ef20df77baf7cf40abaac3c4ea334862#1d8f2a85ef20df77baf7cf40abaac3c4ea334862"
+source = "git+https://github.com/webfold-ai/iotadb?rev=1d8f2a85ef20df77baf7cf40abaac3c4ea334862#1d8f2a85ef20df77baf7cf40abaac3c4ea334862"
 
 [[package]]
 name = "lexical-core"

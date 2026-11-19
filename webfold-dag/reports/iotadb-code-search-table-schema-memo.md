@@ -8,7 +8,7 @@ The architecture memo gave the face-by-face mapping. This memo is the next layer
 
 ## 1. iotaDB's hashtrinity `Table` contract, restated
 
-From `projects/.agent-work/factory/sangdb/src/lib.rs:7761` ("the five faces this crate exposes") and the substrate's hashtrinity-backed row/column/posting/vector/edge face definitions (visible in the sangdb `src/vector.rs` posting/vector face examples and the `Ontology` edge face at `lib.rs:3581`), every face is a single hashtrinity `Table` keyed by an explicit typed key. A face call takes a key and returns a `Term`; a face call that needs to walk more than one row uses the trichotomy two-channel cell carry from `webfold-dag/docs/diagrams-engine.md:150-160`.
+From `projects/.agent-work/factory/iotadb/src/lib.rs:7761` ("the five faces this crate exposes") and the substrate's hashtrinity-backed row/column/posting/vector/edge face definitions (visible in the iotadb `src/vector.rs` posting/vector face examples and the `Ontology` edge face at `lib.rs:3581`), every face is a single hashtrinity `Table` keyed by an explicit typed key. A face call takes a key and returns a `Term`; a face call that needs to walk more than one row uses the trichotomy two-channel cell carry from `webfold-dag/docs/diagrams-engine.md:150-160`.
 
 The five tables a code-search on the swh shape needs are listed below. The names are `snake_case` hashtrinity `Table` names; the `key` column is the table's primary key, all the other columns are typed hashtrinity columns. The `archive_ref` column is the Webfold `ArchiveRef` (path + record id + byte offset) of the original record on disk. The `swhid` column is the SWHID, content-addressed by definition, and is therefore redundant with the key; it is included so a face call that has a `NodeId` can still recover the textual SWHID without an extra lookup.
 
@@ -174,7 +174,7 @@ These are still not executed in this commit; the memo is the design. When they a
 - swh-graph graph traits: `rust/src/graph.rs:155-200` (`SwhForwardGraph::successors`, `outdegree`), `:230-260` (`SwhLabeledForwardGraph::untyped_labeled_successors`).
 - swh-graph BFS example: `rust/examples/bfs_labels.rs:1-60` (the canonical client of the library; shows the `VecDeque`-based BFS that the BFS hop in our substrate replaces).
 - swh-graph grpc BFS: `grpc-server/src/traversal.rs:1-80` and `grpc-server/src/visitor.rs:1-60` (the `SimpleBfsVisitor` and `VisitFlow::Continue | Ignore | Stop`).
-- Ptyktos substrate: `projects/.agent-work/factory/sangdb/src/lib.rs:7761` ("the five faces this crate exposes"), `:7881` ("trinity + extensions"), `:3581` (the edge face on the ontology store).
+- Ptyktos substrate: `projects/.agent-work/factory/iotadb/src/lib.rs:7761` ("the five faces this crate exposes"), `:7881` ("trinity + extensions"), `:3581` (the edge face on the ontology store).
 - Webfold engine: `webfold-dag/docs/diagrams-engine.md:122-125` (the five face call names), `:150-160` (the trichotomy two-channel cancel), `:246-247` (the unimplemented-planner caveat).
 - Webfold Canon DAG: `webfold-dag/blog/04-the-canon-shaped-dag.md:42-48` (the `classify / localize / retrieve_sparse / retrieve_dense / fuse_rrf / fetch_content / root` nodes), `webfold-dag/blog/06-the-k4-combinator-executor.md:66` (the face-call map), `webfold-dag/blog/02-the-vector-face.md:3,17-28` (the runnable / unbuilt status).
 

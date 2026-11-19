@@ -10,10 +10,10 @@
 ## Kleis identity + seal + kvlog model
 
 The kleis credential plane is one engine on three faces of the
-sangdb substrate. From `/home/ctown/projects/kleis/src/lib.rs:1-50`:
+iotadb substrate. From `/home/ctown/projects/kleis/src/lib.rs:1-50`:
 
 ```text
-//! kleis — the credential plane on sangdb. (κλείς, "key")
+//! kleis — the credential plane on iotadb. (κλείς, "key")
 //!
 //! Unkey (API keys) and OpenBao/Vault (secrets) are the same shape:
 //! kv (a keyed record) + rel (the policy graph) + fold (ratelimit / lease).

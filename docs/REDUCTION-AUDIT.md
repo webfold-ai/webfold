@@ -80,7 +80,7 @@ Cargo feature so slim builds omit it. Neither is a refactor.
   constructors.
 - `computer-gateway` enables `computer-exec/wasm` unconditionally. Making wasmtime opt-in would cut
   build time but also drop CI coverage of the WASM tier.
-- Two BM25 implementations (`postings` here, `lex_bm25` in sangdb) are noted in
+- Two BM25 implementations (`postings` here, `lex_bm25` in iotadb) are noted in
   `docs/ENGINE-RECONCILE.md`; not examined here.
 
 ## Unrelated finding

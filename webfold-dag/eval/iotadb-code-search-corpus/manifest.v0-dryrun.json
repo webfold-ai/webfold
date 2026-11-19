@@ -30,12 +30,12 @@
   "repos": [
     {
       "rank": 1,
-      "url": "https://github.com/Ptyktos/sangdb",
+      "url": "https://github.com/webfold-ai/iotadb",
       "proposed_pinned_ref": "origin/main",
       "proposed_pinned_at_utc": "2026-10-10T00:00:00+00:00",
       "proposed_commit_sha": "<PICKER-OUTPUT-PENDING>",
       "proposed_license_id": "Apache-2.0",
-      "proposed_publisher": "Software Heritage developers (per sangdb/src/lib.rs)",
+      "proposed_publisher": "Software Heritage developers (per iotadb/src/lib.rs)",
       "proposed_rights_contact": "the Ptyktos MAINTAINERS.md field (to be filled in by the picker)",
       "per_file_exceptions": "mqtt submodule depends on rustls and tokio-rustls (MIT, Apache-2.0); not vendored in the freeze",
       "exclusion_rule": "examples/ binaries and bench-results/ third-party outputs are excluded; vendor/ not vendored",

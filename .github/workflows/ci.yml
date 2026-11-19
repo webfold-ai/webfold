@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  # The pinned Ptyktos and webfold-ai git dependencies (wirefold, apeiron, relayfold, ruler, sangdb, superdocuments,
+  # The pinned Ptyktos and webfold-ai git dependencies (wirefold, apeiron, relayfold, ruler, iotadb, superdocuments,
   # transcode) are private; fetch them with the git CLI so the credential
   # rewrite in the first step applies.
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"

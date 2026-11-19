@@ -41,7 +41,7 @@
 //!     is the seam; the production impl is the R-2 hand-off)
 //!   - the @computesdk/webfold TypeScript adapter (separate task)
 //!   - persistence of the evidence ledger across process restarts
-//!     (the sangdb-core migration is the iotaDB consolidation's call)
+//!     (the iotadb-core migration is the iotaDB consolidation's call)
 
 use crate::site_evidence::{
     AgentFramework, EgressClass, EvidenceSummary, Hash32, RetryGranularity, SiteEvidence,

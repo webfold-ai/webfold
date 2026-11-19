@@ -1,6 +1,6 @@
 # 02 — The vector face: retrieval is an index, not a theorem
 
-> **Status: design and code survey, not an end-to-end benchmark.** Reviewed `webfold-dag` at `c82a2ea` and SangDB at `6fd522d`. SangDB has vector retrieval and an MRL prefix index. `webfold-dag` does not yet have a runnable vector-search engine, and this post makes no quality, latency, scale, cost, or competitor claim.
+> **Status: design and code survey, not an end-to-end benchmark.** Reviewed `webfold-dag` at `c82a2ea` and Iotadb at `6fd522d`. Iotadb has vector retrieval and an MRL prefix index. `webfold-dag` does not yet have a runnable vector-search engine, and this post makes no quality, latency, scale, cost, or competitor claim.
 >
 > **Operately:** `benchmarking-HQ9NZzegA79l50n3PaFzuH`
 
@@ -14,7 +14,7 @@ Keeping those questions separate is the first design constraint for Webfold's ve
 
 ## The current code, without the sales layer
 
-The reusable storage home is SangDB's existing vector face; this work should not create a parallel store inside `webfold-dag`.
+The reusable storage home is Iotadb's existing vector face; this work should not create a parallel store inside `webfold-dag`.
 
 `src/lsh.rs` implements `LshIndex`: it hashes input vectors into multiple SimHash tables, gathers colliding candidates, and ranks those candidates by squared L2 distance. Its default is 12 tables of 10 bits. Collections smaller than 256 points use a full scan; at larger sizes it falls back to a full scan if the candidate set is empty or too small for the requested `k`. That is a useful safety property, not a worst-case latency bound: an otherwise nonempty, large-enough candidate set can still omit a true neighbour. Exact reranking means exact *within the shortlist*, not exact over the whole corpus.
 
@@ -25,7 +25,7 @@ The reusable storage home is SangDB's existing vector face; this work should not
 
 The module says what it does *not* do: it consumes vectors from an embedding model; it does not train that model. The prefix is useful only when the representation supports prefix similarity. Truncation is not a universal compression trick.
 
-These are concrete implementation facts in SangDB (`src/lsh.rs`, `src/mrl.rs`, and `src/vector.rs`, inspected at commit `6fd522db48f5774c96ec9690aebcdfc5c736d7e9`). They are not evidence that the same configuration improves Webfold's search results.
+These are concrete implementation facts in Iotadb (`src/lsh.rs`, `src/mrl.rs`, and `src/vector.rs`, inspected at commit `6fd522db48f5774c96ec9690aebcdfc5c736d7e9`). They are not evidence that the same configuration improves Webfold's search results.
 
 ## Where the closed form fits — and where it stops
 
@@ -51,14 +51,14 @@ Only after that AU result should arXiv metadata be a separate phase. Titles, abs
 
 ## What is not established yet
 
-The `webfold-dag` tree is a design/proof scaffold, not a deployed engine. Its committed `proof/WebfoldDAGProofs.lean` is a status note with no theorem declarations; it explicitly says there is no machine-checked engine/refinement/merge/executor theorem. SangDB's `examples/mrl_bench.rs` defaults to a synthetic corpus, and its `--corpus` option is explicitly not wired to a real input adapter. Neither source is an AU or arXiv retrieval benchmark.
+The `webfold-dag` tree is a design/proof scaffold, not a deployed engine. Its committed `proof/WebfoldDAGProofs.lean` is a status note with no theorem declarations; it explicitly says there is no machine-checked engine/refinement/merge/executor theorem. Iotadb's `examples/mrl_bench.rs` defaults to a synthetic corpus, and its `--corpus` option is explicitly not wired to a real input adapter. Neither source is an AU or arXiv retrieval benchmark.
 
 So this post does not claim that Matryoshka truncation improves AU recall, that a vector lookup is O(1), or that Webfold beats Exa, Firecrawl, or a vector database. The next evidence is a frozen AU metadata slice and its judged baseline. If vector retrieval does not improve the measured quality/latency/cost trade-off, keep the lexical path and record that result.
 
 ## Reading list in the code
 
-- SangDB LSH candidate generation and exact rerank: `src/lsh.rs` (inspected at `6fd522d`).
-- SangDB MRL coarse-prefix/full-vector two-stage search: `src/mrl.rs`.
+- Iotadb LSH candidate generation and exact rerank: `src/lsh.rs` (inspected at `6fd522d`).
+- Iotadb MRL coarse-prefix/full-vector two-stage search: `src/mrl.rs`.
 - Vector metrics and quantized index: `src/vector.rs`.
 - AU-first corpus and paired-evaluation plan: `webfold-dag/planning/au-corpus-pipeline.md`.
 

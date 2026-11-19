@@ -17,8 +17,8 @@ The pick is a small core of Ptyktos crates (the substrate under test) plus four 
 
 | # | repo (proposed) | proposed SPDX | canonical SPDX URL | publisher | year | per-file exceptions | rights contact |
 |---|---|---|---|---|---|---|---|
-| 1 | `Ptyktos/sangdb` | `Apache-2.0` | `https://spdx.org/licenses/Apache-2.0.html` | Software Heritage developers (per `sangdb/src/lib.rs`) | 2026 | the `mqtt` submodule has `rustls` / `tokio-rustls` dependencies under their own licenses (MIT, Apache-2.0) | `swh-devel@inria.fr` is the SWH contact, not the Ptyktos contact; the Ptyktos contact is the `MAINTAINERS.md` field |
-| 2 | `Ptyktos/hashtrinity` | `GPL-3.0` (the `bedrock::sangdb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |
+| 1 | `webfold-ai/iotadb` | `Apache-2.0` | `https://spdx.org/licenses/Apache-2.0.html` | Software Heritage developers (per `iotadb/src/lib.rs`) | 2026 | the `mqtt` submodule has `rustls` / `tokio-rustls` dependencies under their own licenses (MIT, Apache-2.0) | `swh-devel@inria.fr` is the SWH contact, not the Ptyktos contact; the Ptyktos contact is the `MAINTAINERS.md` field |
+| 2 | `Ptyktos/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |
 | 3 | `tokio-rs/tokio` | `MIT` | `https://spdx.org/licenses/MIT.html` | Tokio contributors | 2026 | the `tokio-uring` and `tokio-console` sub-crates have their own licenses; we do not vendor them | the Tokio GitHub Issues page is the public contact |
 | 4 | `rust-lang/cargo` | `MIT` or `Apache-2.0` (Cargo is dual-licensed) | `https://spdx.org/licenses/MIT.html` or `https://spdx.org/licenses/Apache-2.0.html` | The Rust Project contributors | 2026 | the Cargo subcommands `cargo-edit` and `cargo-release` are not vendored | the Cargo GitHub Issues page is the public contact |
 | 5 | `rust-lang/rust` | `MIT` or `Apache-2.0` (Rust is dual-licensed) | same URLs as Cargo | The Rust Project contributors | 2026 | the `rustc` source-tree vendored deps have their own licenses (LLVM: Apache-2.0 WITH LLVM-exception; compiler-rt: MIT; etc.) | the rust-lang/rust GitHub Issues page |
@@ -77,7 +77,7 @@ The chain of hashes is the audit trail. A reviewer can re-derive the freeze from
 
 The exclusions block is the list of files in the freeze that are NOT under the declared license. For the proposed picks in §1, the expected exclusions are:
 
-- `sangdb`: the `examples/` directory contains binaries (`.gitignore`d) and the `bench-results/` directory contains third-party test outputs (also `.gitignore`d). The freeze excludes both. The `mqtt` submodule's vendored `rustls` / `tokio-rustls` sources are NOT vendored in the freeze; the freeze reads only the `Cargo.toml` and the `src/` of `mqtt`, not the vendor directory.
+- `iotadb`: the `examples/` directory contains binaries (`.gitignore`d) and the `bench-results/` directory contains third-party test outputs (also `.gitignore`d). The freeze excludes both. The `mqtt` submodule's vendored `rustls` / `tokio-rustls` sources are NOT vendored in the freeze; the freeze reads only the `Cargo.toml` and the `src/` of `mqtt`, not the vendor directory.
 - `hashtrinity`: the `test-data/` directory is not vendored. The `proof/` directory is included only for the documentation, not for the executable proof.
 - `tokio`, `cargo`, `rust`: the standard test data and the `target/` directories are not vendored; the freeze reads only the `src/`, `tests/`, and `Cargo.toml` (or `Cargo.lock`).
 
@@ -105,7 +105,7 @@ A file with no `SPDX-License-Identifier` line is excluded. The exclusions block 
 - swh-graph license evidence: `SoftwareHeritage/swh-graph` `LICENSE` (35,147 bytes, GPL-3.0), `pyproject.toml` (OSI classifier GPL-3.0), `rust/src/swhtype.rs:1-7` (file-level header).
 - swh-graph example dataset: `swh/graph/example_dataset/{compressed, parquet, orc}`; counts `example.nodes.count.txt = 24`, `example.edges.count.txt = 28`; edge stats `dir:cnt 8, dir:dir 3, ori:snp 2, rel:rev 3, rev:dir 4, rev:rev 3, snp:rel 3, snp:rev 2`; node stats `cnt 7, dir 6, ori 2, rel 3, rev 4, snp 2`; `meta/e2e-check.json` (flavor `example`, authors_checked `true`); `meta/export.json` (export window 2022-12-01).
 - AU legal-review brief (the parallel artefact for the AU slice): `~/.cache/au-open-data-search/data-sa-cc-by-50-20261010/legal-review-brief.md` (SHA-256 `e183e49294c22172b09270e43c7b6f1425ade7e64743d29e7f88247c6e03e84a`).
-- Ptyktos substrate: `projects/.agent-work/factory/sangdb/src/lib.rs:7761-7881` (the five faces on the trinity + extensions), `:3623-3690` (`Lorelake::merge_from`), `projects/.agent-work/factory/sangdb/src/ontology/store/mod.rs:451-720` (the row / column / posting / edge / stream faces on `OntologyStore`).
+- Ptyktos substrate: `projects/.agent-work/factory/iotadb/src/lib.rs:7761-7881` (the five faces on the trinity + extensions), `:3623-3690` (`Lorelake::merge_from`), `projects/.agent-work/factory/iotadb/src/ontology/store/mod.rs:451-720` (the row / column / posting / edge / stream faces on `OntologyStore`).
 - Operately task: `webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4`.
 - Legal-review task: `legal-review-data-sa-cc-4-CIiuQWqSZL0bGSjaCRiQXT`.
 

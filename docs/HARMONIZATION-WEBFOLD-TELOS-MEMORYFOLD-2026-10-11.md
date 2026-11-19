@@ -104,7 +104,7 @@ distinct stage of the runtime flow:
 | `AT-SPI2-cua` | Desktop capture, action surface | `AT-SPI2-cua::uinput-action::Pointer`, `AT-SPI2-cua::atspi-perception::ActionKind::{Click, Fill, SetValue, Perform, ...}` |
 | `telos` | Governance, signed event | `telos::DecisionReceipt` (canonical-JSON keccak256, hash-chained), `telos::AuditSink` |
 | `memoryfold` | Episodic memory, screen, usage rollup | `memoryfold::room::{Room, Drawer, Wing}`, `memoryfold::screen::probe`, `memoryfold::audit::{AgentUsageSink, LorelakeAuditSink}` |
-| `sangdb` | 5-face store (row/column/posting/vector/edge) | `sangdb::PostingIndex`, `sangdb::vector::KdTree`, `sangdb::lsh`, edge `reachable` |
+| `iotadb` | 5-face store (row/column/posting/vector/edge) | `iotadb::PostingIndex`, `iotadb::vector::KdTree`, `iotadb::lsh`, edge `reachable` |
 | `modelfold` | Embedding, retrieval, rerank, decide | `modelfold::text_embed`, `modelfold::rotorlm` (rerank), `modelfold::countlm` (decide), `modelfold::spectral` (MRL) |
 
 The runtime flow threads through all of them in a fixed order,
@@ -121,11 +121,11 @@ User: "What was the deadline for the Q3 insurance filing in Australia?"
    |  (q, top_k=10, mode=hybrid)
    v
 webfold::engine::search  (RRF over BM25 + kNN, PR #12)
-   |  uses sangdb::PostingIndex (lexical, lib.rs:439)
-   |  uses sangdb::vector::KdTree (kNN, lib.rs:vector.rs)
+   |  uses iotadb::PostingIndex (lexical, lib.rs:439)
+   |  uses iotadb::vector::KdTree (kNN, lib.rs:vector.rs)
    |  fuses with RRF (rank-bound top-k, O(1) cancel per arm)
    v
-sangdb returns ranked hits:
+iotadb returns ranked hits:
    [{ doc_id, score, content_hash, warc_ref, snippet }, ...]
    |
    v
@@ -462,7 +462,7 @@ re-derivation path.
 | #45 (new) | The TypeScript / Python SDK binding for `webfold_report` (the buyer-side type) | sdks/typescript, ptyktos-sdk-python | new code |
 | #46 (new) | The `telos::ExternalVerification` integration (the buyer can verify without trust) | telos | new code |
 | #47 (new) | The `memoryfold::room::DrawerStats` rollup exposed via `webfold report --room` | webfold + memoryfold | new code |
-| #48 (new) | The MRL-aware `webfold report --dim 64|128|256` (variable-dim retrieval for the buyer) | webfold + modelfold + sangdb | new code |
+| #48 (new) | The MRL-aware `webfold report --dim 64|128|256` (variable-dim retrieval for the buyer) | webfold + modelfold + iotadb | new code |
 
 The number is honest: 8 new PRs for the higher-level surface.
 
@@ -479,7 +479,7 @@ each:
 | **AT-SPI2-cua** | (n/a — CUA enters at boundary 2) | `atspi::CapturedAction` → `Claim` adapter (#37) | (n/a) | `atspi::CapturedAction` → `DecisionReceipt` adapter (#39) | (n/a) | `atspi::CapturedAction` → `room::drawer` adapter (#40) | (n/a) |
 | **telos** | (n/a) | (n/a) | (n/a) | `telos::DecisionReceipt` (existing) | `telos::persist_receipt` (existing) | (n/a) | (n/a) |
 | **memoryfold** | (n/a) | (n/a) | (n/a) | `ptyktos.agent_usage.v1` → `DecisionReceipt` adapter (#35) | (n/a) | `memoryfold::room` (existing) | `memoryfold::room::retrieve` (existing) |
-| **sangdb** | `PostingIndex` + `KdTree` + RRF (#12) | (n/a — claim_ledger is in-memory) | (n/a) | (n/a) | (n/a) | `LorelakeAuditSink` (existing) | (n/a — memory is folded at the room level) |
+| **iotadb** | `PostingIndex` + `KdTree` + RRF (#12) | (n/a — claim_ledger is in-memory) | (n/a) | (n/a) | (n/a) | `LorelakeAuditSink` (existing) | (n/a — memory is folded at the room level) |
 | **modelfold** | `text_embed` + `rotorlm` rerank (existing) | (n/a) | (n/a) | (n/a) | (n/a) | (n/a) | (n/a) |
 | **Crate integration** | `webfold::engine` (existing) | `webfold::claim_ledger` (existing) | `webfold::claim_ledger` + `telos-receipt` (existing) | `telos-receipt` (existing) | `telos-receipt` (existing) | `webfold` + `memoryfold` (#31, #33) | `memoryfold` (existing) |
 | **PR ordinal** | #12 (RRF) + #29 (hydrate) | (existing) | (existing) | #30 + #35 + #39 | (existing) | #31 + #33 + #40 | (existing) |
@@ -535,7 +535,7 @@ That is the harmonization. The rest is the wiring.
   — the DoD gate.
 - [`telos`](https://github.com/webfold-ai/telos) — governance + signed events.
 - [`memoryfold`](https://github.com/webfold-ai/memoryfold) — episodic memory + screen + audit.
-- [`sangdb`](https://github.com/Ptyktos/sangdb) — 5-face store.
+- [`iotadb`](https://github.com/webfold-ai/iotadb) — 5-face store.
 - [`AT-SPI2-cua`](https://github.com/Ptyktos/AT-SPI2-cua) — desktop capture.
 
 ## Status
