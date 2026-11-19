@@ -32,6 +32,8 @@ members = [
     "crates/computer-oci",
     "crates/computer-microvm",
     "crates/computer-exec",
+    # Visual regression and QA on the renderer below (ported from Ptyktos/ptyktos-qa).
+    "crates/qa",
 ]
 
 # Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets

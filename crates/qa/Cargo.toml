@@ -1,0 +1,35 @@
+[package]
+name = "webfold-qa"
+version = "0.1.0"
+edition = "2021"
+description = "Visual regression and QA on webfold's own renderer: capture, pixel diff, baselines, HTML/JUnit/JSON reports, accessibility audit, feature flags, API mock replay."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+webfold = { path = "../.." }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+thiserror = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+blake3 = "1"
+chrono = { version = "0.4", features = ["serde"] }
+walkdir = "2"
+regex = "1"
+toml = "0.8"
+tokio-tungstenite = "0.24"
+futures-util = { version = "0.3", features = ["sink"] }
+base64 = "0.22"
+url = "2"
+similar = { version = "2", default-features = false, features = ["text"] }
+anyhow = "1"
+glossa = { version = "0.1", git = "https://github.com/Ptyktos/glossa", rev = "7c24c921f16e96cc3a1f19a2f5d00d0f6ae98bdb" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "webfold-qa"
+path = "src/bin/webfold-qa.rs"
