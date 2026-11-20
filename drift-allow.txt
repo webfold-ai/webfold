@@ -1,0 +1,15 @@
+# Files exempt from caretaker-drift checks, one repository-relative path per
+# line, '#' starts a comment. Every line here is a decision someone made, and it
+# is visible in the diff rather than living in someone's head.
+#
+# third_party/transport is a VENDORED COPY OF A CRATE WE MAINTAIN, kept on
+# purpose. It carries two edits that upstream Ptyktos/transport does not have:
+# build the whole request into one buffer and write it once, and set TCP_NODELAY
+# on connect. Measured on loopback: Page.navigate 42.3 ms -> 0.65 ms, 2,000 rows
+# 47.6 ms -> 5.0 ms. third_party/transport/PATCH.md says the diff belongs
+# upstream and the directory should be deleted once the pin moves to a revision
+# that contains it. Until that port lands, this is the deliberate exception.
+third_party/transport/Cargo.toml
+third_party/transport/src/wire.rs
+third_party/transport/src/edge_dns.rs
+third_party/transport/PATCH.md
