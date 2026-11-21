@@ -6,7 +6,7 @@ scripts/__pycache__/
 .bench-cache/
 .bench-out/
 .chk-out/
-evidence/
+/evidence/
 
 # G1 seed-boot artifacts (box-side scratch; seeds/RESULTS.md has the numbers).
 .box/seed.bin
