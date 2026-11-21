@@ -264,7 +264,7 @@ benchmark DoD (p5 the benchmark that proves it works).
 | RotorLM / countLM (rerank, decide) | `modelfold` | [`modelfold/src/rotorlm.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/rotorlm.rs), [`modelfold/src/countlm.rs`](https://github.com/Ptyktos/modelfold/blob/main/src/countlm.rs) |
 | Governance / signed events | `telos` | [`telos/`](https://github.com/webfold-ai/telos) |
 | Receipt audit | `telos` | [`telos/`](https://github.com/webfold-ai/telos) |
-| Provenance + content hash | `hashtrinity` | [`hashtrinity/`](https://github.com/Ptyktos/hashtrinity) |
+| Provenance + content hash | `apeiron::map::hashtrinity` | [`apeiron/src/map/hashtrinity/`](https://github.com/webfold-ai/apeiron/tree/main/src/map/hashtrinity) |
 | Deterministic transport (Workers) | `transport` | [`transport/`](https://github.com/Ptyktos/transport) |
 | Knowledge graph (LightRAG) | `webfold_graph` (new) + `iotadb` edge face | new code PR #11 |
 | MCP server (stdio) | `webfold-mcp` (binary) | [`webfold/src/bin/webfold_mcp.rs`](https://github.com/webfold-ai/webfold/blob/main/src/bin/webfold_mcp.rs) |
