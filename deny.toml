@@ -4,7 +4,7 @@
 #
 # The [advisories] ignore list below is kept identical to the ignore list in
 # .cargo/audit.toml — same advisory ids and the same reason text in both
-# files. An id that no longer matches a live advisory (cargo-deny reports
+# files, except the three informational unmaintained zvariant crates (RUSTSEC-2026-0370..0372), which only cargo-audit reports and so appear only in .cargo/audit.toml. An id that no longer matches a live advisory (cargo-deny reports
 # `advisory-not-detected`) is removed from both. The `supply-chain` job
 # in .github/workflows/supply-chain.yml is a BLOCKING gate on every PR
 # touching Rust. cargo-deny and cargo-audit run side-by-side:
@@ -66,6 +66,22 @@ ignore = [
     # superdocuments rev, or any addition of a call into `pdf::acroform`,
     # must re-run this check rather than inherit it.
     "RUSTSEC-2026-0187",
+    # Added 2026-11-22 (advisory sweep). Each entry below has NO patched release reachable from this
+    # workspace; the removal condition says what makes it fixable. Re-run cargo audit when it is met.
+    #
+    # RUSTSEC-2026-0435 (CVE-2026-43868): thrift < 0.23 unbounded allocation in
+    # TBinaryInputProtocol read_bytes / read_string. thrift 0.17 is reached only through parquet,
+    # which never uses the binary protocol: grep of parquet-57.3.1/src finds no TBinaryInputProtocol or
+    # TBinaryOutputProtocol (only TCompactInputProtocol, in src/bin/parquet-layout.rs), so the
+    # affected functions are not called.
+    # No fix is available: parquet 57/58 pin thrift ^0.17 (parquet >= 59 drops thrift) and the newest
+    # iceberg (0.11.0) requires parquet ^58.4; a [patch] to thrift 0.23 cannot satisfy ^0.17.
+    # Removal: iceberg ships a release on parquet >= 59, then bump iceberg/parquet and delete this.
+    "RUSTSEC-2026-0435",
+    # RUSTSEC-2026-0543: chrono is unmaintained (all versions; informational, no patched version).
+    # Used directly and through arrow/iceberg. Removal: migrate to jiff or time, or the maintainers
+    # resume releases.
+    "RUSTSEC-2026-0543",
 ]
 
 [licenses]

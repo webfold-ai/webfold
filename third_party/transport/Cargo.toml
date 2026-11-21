@@ -57,5 +57,5 @@ flate2 = "1"
 # is now a thin re-export.
 relayfold = { git = "https://github.com/Ptyktos/relayfold", rev = "afed0355a5b51777b085473a29720d35ecdf671d" }
 pkarr = { version = "8.0.1", optional = true }
-hickory-proto = { version = "0.24", optional = true }
+hickory-proto = { version = "0.26", optional = true }
 
