@@ -16,9 +16,14 @@ Apply it:
 - Build on the native engine (`src/engine.rs`, `dom.rs`, `lift.rs`, `substrate.rs`, `syscall.rs`). The engine's own
   header says "No V8, no wasmtime, no interpreter loop" (checked 2026-11-22: `src/engine.rs:5`). That constraint is
   intentional; do not route around it by launching a browser or pulling in a browser-driver crate.
-- Checked 2026-11-22: no browser-driver crate or `remote-debugging` string appears in `src` or `Cargo.toml`
-  (`grep -rn -i 'remote-debugging\|chromiumoxide\|headless_chrome\|fantoccini\|thirtyfour' src Cargo.toml` is empty), and
-  the non-test `Command::new` calls spawn only `curl`, `gunzip`, `rustc` and webfold's own binary.
+- Checked 2026-11-22 at e85fdeb, over `src/` and `crates/` excluding tests (`git grep` on `origin/main`): no browser-driver
+  crate name (`chromiumoxide`, `headless_chrome`, `fantoccini`, `thirtyfour`) and no browser launch string
+  (`--remote-debugging`, `--headless=`, a browser executable name) appears. The only `chrome` or `chromium` hits in `src/`
+  are cookie-import keyring labels, a keyword in `lift.rs`, and text. `Command::new` with a literal program in that scope
+  names `curl`, `gunzip`, `git`, `python3`, `sleep`, `setsid`, `rustc`, `cargo`, `ldd`, `chroot`, `pgrep` and the OS keyring
+  tools; calls that take a variable program are in the `computer-*` and `atspi-perception` crates (sandboxed sessions, an
+  Xvfb display, a D-Bus daemon, container and micro-VM runtimes, `nft`) and in the MCP and bench binaries. Those are the
+  computer-use gateway and tooling, not the page engine; the claim of this section is about the engine in `src/`.
 - The README states the one browser-adjacent feature: native `--render` connects to a Chromium that the operator runs,
   over CDP (`WEBFOLD_BROWSER_CDP_URL`); webfold never launches a browser (`docs/BROWSER.md`). Treat that as an
   acquisition option, not as the engine.
