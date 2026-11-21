@@ -181,3 +181,16 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
+
+---
+
+## 7 · Where the working knowledge lives
+
+- `docs/ENGINE-DIRECTION.md`: owner decisions that bind engine work (native engine, the headless and CDP server stay,
+  anti-bot is two problems, wire modules in) and the release history.
+- Deploying and testing the API and GUI guests, and the shared gates and box rules: `AGENTS.md` and `docs/deployment.md`
+  in the `webfold-saas-api` repository; the GUI's rules in `webfold-webgui/AGENTS.md`; the durable store's rules in
+  `iotadb/AGENTS.md`; the LAN topology in `docs/sre/webfold-lan-topology.md` of the SRE documentation repository.
+- Gates run through the repositories' Nix flakes on the build box at head and base (`docs/NIX.md`); a result from a stale
+  binary is discarded, and every test report records the source sha and the binary sha256.
+
