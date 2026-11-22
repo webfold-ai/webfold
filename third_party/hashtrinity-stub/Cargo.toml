@@ -1,0 +1,8 @@
+[package]
+name = "hashtrinity"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Empty stand-in for the external Ptyktos/hashtrinity crate. webfold uses apeiron::map::hashtrinity instead; this exists only so the unused hashtrinity dependency declared by the glossa git pin resolves."
+
+[dependencies]

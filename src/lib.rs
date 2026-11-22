@@ -172,6 +172,7 @@ pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence 
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-Options/etc)
 pub mod seo; // SEO analysis
+pub mod seo_audit; // site-level SEO audit: crawl-wide checks, scoring, JS-render comparison
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
 pub mod ssl_chain; // TLS certificate chain inspection (real verify via rustls, DER metadata reader)
 #[cfg(feature = "native")]

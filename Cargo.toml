@@ -396,3 +396,8 @@ assets = [
 curl = "*"
 gzip = "*"
 
+
+# The external Ptyktos/hashtrinity repository is not used. apeiron::map::hashtrinity replaces it.
+# glossa declares it but never imports it, so it resolves to an empty local stand-in.
+[patch."https://github.com/Ptyktos/hashtrinity"]
+hashtrinity = { path = "third_party/hashtrinity-stub" }
