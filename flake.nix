@@ -22,27 +22,36 @@
     # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock). One apeiron and one
     # wirefold for the whole graph; transport is a path member (third_party/transport), not an input.
     apeiron = {
-      url = "git+https://github.com/webfold-ai/apeiron?rev=d0eda3226193542949306f767d7280404921546f&shallow=1";
+      url = "git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c&shallow=1";
       flake = false;
     };
     wirefold = {
-      url = "git+https://github.com/webfold-ai/wirefold?rev=ba9a71284844cd1a7f14ae3b7105ad972aaa9e07&shallow=1";
+      url = "git+https://github.com/webfold-ai/wirefold?rev=98df8bfb8051fb24ca43ce3ddc446641684ef8f9&shallow=1";
       flake = false;
     };
     relayfold = {
-      url = "git+https://github.com/Ptyktos/relayfold?rev=b50b9e198f41fa9f2c2a7c86cc5dc14ad97e41e4&shallow=1";
+      url = "git+https://github.com/Ptyktos/relayfold?rev=afed0355a5b51777b085473a29720d35ecdf671d&shallow=1";
       flake = false;
     };
     ruler = {
-      url = "git+https://github.com/Ptyktos/ruler?rev=bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673&shallow=1";
+      url = "git+https://github.com/Ptyktos/ruler?rev=6994c74203641fecf16b0d7b147a950f0e1fae06&shallow=1";
       flake = false;
     };
-    iotadb = {
-      url = "git+https://github.com/webfold-ai/iotadb?rev=21101bdc49bc1a0c30dfe65099397c55091960b9&shallow=1";
+    # Cargo.lock names iotadb at two revs: one input per rev ("<url>#<rev>" keys in gitInputs below).
+    iotadb-1d8f2a8 = {
+      url = "git+https://github.com/webfold-ai/iotadb?rev=1d8f2a85ef20df77baf7cf40abaac3c4ea334862&shallow=1";
+      flake = false;
+    };
+    iotadb-4d4e5af = {
+      url = "git+https://github.com/webfold-ai/iotadb?rev=4d4e5afaa419f11012b2cdf2f6c52e3eb82dd6c9&shallow=1";
+      flake = false;
+    };
+    glossa = {
+      url = "git+https://github.com/webfold-ai/glossa?rev=5ea0ad1d986be6d6818b70aa63885a444817aded&shallow=1";
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/Ptyktos/superdocuments?rev=9c8d947f560b86afb028b2f24d92a16bca2bb2a8&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147&shallow=1";
       flake = false;
     };
     transcode = {
@@ -83,7 +92,9 @@
           "https://github.com/webfold-ai/wirefold" = inputs.wirefold;
           "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
           "https://github.com/Ptyktos/ruler" = inputs.ruler;
-          "https://github.com/webfold-ai/iotadb" = inputs.iotadb;
+          "https://github.com/webfold-ai/iotadb#1d8f2a85ef20df77baf7cf40abaac3c4ea334862" = inputs.iotadb-1d8f2a8;
+          "https://github.com/webfold-ai/iotadb#4d4e5afaa419f11012b2cdf2f6c52e3eb82dd6c9" = inputs.iotadb-4d4e5af;
+          "https://github.com/webfold-ai/glossa" = inputs.glossa;
           "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
           "https://github.com/Ptyktos/transcode" = inputs.transcode;
         };
@@ -101,6 +112,10 @@
         # Tests that exercise the curl code path (`headless::tests::curl_*`) run `curl` against a loopback
         # listener and block forever when it is missing.
         crateNativeBuildInputs = pkgs: [ pkgs.curl ];
+        # reqwest's default native-tls (glossa, iceberg in the lock) builds openssl-sys, which needs OpenSSL and
+        # pkg-config in the sandbox.
+        extraBuildInputs = pkgs: [ pkgs.openssl ];
+        extraNativeBuildInputs = pkgs: [ pkgs.pkg-config ];
       };
       # Binaries, SBOM, images, test, clippy: AGENTS.md section 6 gates on `cargo test|clippy --workspace
       # --locked` (webfold and webfold-exad).

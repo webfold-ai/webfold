@@ -113,6 +113,22 @@ impl PostingClient {
             .as_u64()
             .ok_or_else(|| io_err("posting delete reply has no document count"))
     }
+    /// Drop the whole table (`DELETE /<t>/posting`, journaled as one `DROP` record). Dropping a table that never
+    /// existed is not an error. The name is checked before any request, like every other call here.
+    pub async fn drop_table(&self, table: &str) -> IoResult<()> {
+        if !valid_table(table) {
+            return Err(io_err("invalid posting table name"));
+        }
+        let r = match self
+            .send(self.http.delete(format!("{}/{table}/posting", self.base)))
+            .await
+        {
+            Ok(r) if r.status().is_success() || r.status().as_u16() == 404 => Ok(()),
+            Ok(r) => Err(io_err(format!("posting drop refused: {}", r.status()))),
+            Err(e) => Err(e),
+        };
+        self.note(r)
+    }
     pub async fn count(&self, table: &str) -> IoResult<u64> {
         self.ingest(table, &[]).await
     }
@@ -178,5 +194,112 @@ mod tests {
         assert!(parse_hits("not-json").is_err());
         assert!(parse_hits("{\"id\":1}").is_err());
         assert_eq!(parse_hits("").unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn drop_checks_the_name_before_any_request_and_reports_an_unreachable_face() {
+        let c = PostingClient::new("127.0.0.1:1");
+        for bad in ["", "../a", "tenant_a", "A", "x?q=1"] {
+            let e = c.drop_table(bad).await.unwrap_err();
+            assert!(
+                e.to_string().contains("invalid posting table name"),
+                "{bad:?}: {e}"
+            );
+        }
+        assert!(
+            c.is_up(),
+            "a refused name never touched the network, so the face is not marked down"
+        );
+        let e = c.drop_table("crawl-t-0001").await.unwrap_err();
+        assert!(e.to_string().contains("unreachable"), "{e}");
+        assert!(!c.is_up());
+    }
+
+    fn doc(id: u64, text: &str) -> PostingDoc {
+        PostingDoc {
+            id,
+            text: text.into(),
+            payload: format!("p{id}"),
+        }
+    }
+
+    /// Against a REAL iotaDB server (`IOTADB_SERVER_BIN`, run with `--ignored`): a dropped table is gone, a table that
+    /// was not dropped is untouched (the negative control), dropping an unknown or already-dropped table is not an
+    /// error, and the drop is journaled: it stays dropped after `kill -9` and a restart.
+    #[tokio::test]
+    #[ignore]
+    async fn drop_table_removes_only_that_table_and_survives_kill_9() {
+        use crate::iotadb::test_server::{live_dir, Server};
+        let dir = live_dir("posting-drop");
+        let s = Server::start(Some(&dir)).await;
+        let c = PostingClient::new(&s.http_addr);
+        c.ingest(
+            "crawl-t-a",
+            &[doc(1, "tasmanian devil"), doc(2, "tasmanian tiger")],
+        )
+        .await
+        .unwrap();
+        c.ingest("crawl-t-b", &[doc(1, "tasmanian wombat")])
+            .await
+            .unwrap();
+        assert_eq!(
+            (
+                c.count("crawl-t-a").await.unwrap(),
+                c.count("crawl-t-b").await.unwrap()
+            ),
+            (2, 1)
+        );
+        assert_eq!(
+            c.bm25("crawl-t-a", "tasmanian", 10, false)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+
+        c.drop_table("crawl-t-a").await.unwrap();
+        assert_eq!(
+            c.count("crawl-t-a").await.unwrap(),
+            0,
+            "the dropped table holds nothing"
+        );
+        assert!(c
+            .bm25("crawl-t-a", "tasmanian", 10, false)
+            .await
+            .unwrap()
+            .is_empty());
+        // Negative control: the table that was NOT dropped is intact, so the zero above is the drop and not a broken read.
+        assert_eq!(c.count("crawl-t-b").await.unwrap(), 1);
+        assert_eq!(
+            c.bm25("crawl-t-b", "wombat", 10, false)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        c.drop_table("crawl-t-a")
+            .await
+            .expect("a second drop of the same table is not an error");
+        c.drop_table("crawl-t-never-existed")
+            .await
+            .expect("an unknown table is not an error");
+
+        let ports = s.ports;
+        s.crash();
+        let s2 = Server::start_on(Some(&dir), Some(ports)).await;
+        let c2 = PostingClient::new(&s2.http_addr);
+        assert_eq!(
+            c2.count("crawl-t-a").await.unwrap(),
+            0,
+            "the drop was journaled: it stays dropped after kill -9"
+        );
+        assert_eq!(
+            c2.count("crawl-t-b").await.unwrap(),
+            1,
+            "and the other table survived the restart"
+        );
+        s2.crash();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

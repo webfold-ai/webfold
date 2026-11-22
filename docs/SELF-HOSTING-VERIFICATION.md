@@ -11,7 +11,7 @@ PR [74](https://github.com/webfold-ai/webfold-saas-api/pull/74).
   `c24d6e5` (bookmark hardening, cross-process leases, event log and OSINT routes preserved).
 - Authoritative store source: `webfold-ai/iotadb`, `7313947d79ebc6538202be5028a30caad57f8e2a`
   (merged posting PR24 and event-log PR25). A GitHub source snapshot was built locally
-  with `cargo build --offline -p sangdb-server`. Its committed lock required refreshing
+  with `cargo build --offline -p iotadb-server`. Its committed lock required refreshing
   locally; this is **not** evidence of a successful `--locked` store build.
 - Verified store binary SHA-256:
   `1a4f21b1029d7cbb8ccc6219790fc753be790d5e02eb46d985fc3c7aefe46d4f`.
@@ -64,7 +64,7 @@ Reproducer:
 ```sh
 python3 tools/webfold/selfhost_smoke.py \
   --api-bin /path/to/webfold-api \
-  --iotadb-bin /path/to/sangdb-server \
+  --iotadb-bin /path/to/iotadb-server \
   --work-dir /path/to/a-new-owned-directory
 ```
 

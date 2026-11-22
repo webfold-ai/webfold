@@ -78,7 +78,7 @@ cozystack-client / binarylane-provider.
   kleis::rel + hashtrinity::Table).
 
 **freighter (the durable storage)** — the new `freighter-storage`
-crate with `lore.rs` as the content store on `SangdbImmutableStore`.
+crate with `lore.rs` as the content store on `IotadbImmutableStore`.
 - PR #1 (`Tasmanian-Cloud/freighter#1`): the freighter-lore WIP
   promoted to a real PR; the storage substrate for the
   image-builder (deliverable B of the saga-pipeline project).
