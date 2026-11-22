@@ -642,3 +642,32 @@ fn site_sitewide_rating_and_coverage_outliers() {
         "SCHEMA_COVERAGE_OUTLIER"
     ));
 }
+
+#[test]
+fn malformed_markup_never_panics() {
+    let deep = "[".repeat(200) + &"]".repeat(200);
+    let weird = [
+        deep.as_str(),
+        r#"{"@context":"https://schema.org","@graph":"x","@type":5,"@id":7}"#,
+        r#"{"@context":"https://schema.org","@type":"Product","offers":"x","image":[]}"#,
+        r#"{"@context":"https://schema.org","@type":["LocalBusiness"],"address":5,"name":null}"#,
+        r#"{"@context":"https://schema.org","@type":"WebSite","potentialAction":[1,{"@type":"SearchAction"}]}"#,
+        r#"{"@context":"https://schema.org","@type":"VideoObject","duration":"P","uploadDate":"2026-13-45T"}"#,
+        r#"{"@context":"https://schema.org","@type":"Article","datePublished":"2026-03-01T1","author":[]}"#,
+        r#"{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[5,{"position":"x"}]}"#,
+    ];
+    let html = "é<video\u{e9}<track kind=\"captions\"<video poster=\"x\" <breadcrumb <iframe src=\"https://youtube.com/embed/x\" <script>unterminated <style";
+    for block in weird {
+        run(HOME, html, &[block]);
+        run(POST, html, &[block]);
+    }
+    run(HOME, html, &[]);
+    run(POST, "<video", &[]);
+    run("not a url", "", &[]);
+    let pages: Vec<CrawledPage> = weird
+        .iter()
+        .enumerate()
+        .map(|(i, b)| page(&format!("https://example.test/{i}"), html, &[b]))
+        .collect();
+    run_site(pages);
+}

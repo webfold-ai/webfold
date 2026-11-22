@@ -409,11 +409,17 @@ fn landmark_role(doc: &Doc, i: usize) -> Option<&'static str> {
     }
 }
 
+/// A landmark's name: `aria-label`, else `aria-labelledby` text. Content does not name a landmark.
+fn landmark_name(doc: &Doc, i: usize) -> String {
+    doc.attr_text(i, "aria-label")
+        .unwrap_or_else(|| doc.labelledby_text(i))
+}
+
 fn landmark_unique(doc: &Doc) -> Vec<String> {
     let mut groups: HashMap<&'static str, Vec<String>> = HashMap::new();
     for i in visible(doc) {
         if let Some(role) = landmark_role(doc, i) {
-            groups.entry(role).or_default().push(doc.name_of(i, false));
+            groups.entry(role).or_default().push(landmark_name(doc, i));
         }
     }
     let mut out = Vec::new();

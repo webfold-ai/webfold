@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::crawl_plan::{host_of, normalize, resolve};
-use crate::seo::SignalSeverity;
+use crate::seo::{attr_in, SignalSeverity};
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 use crate::seo_rules::{is_ok, AssetKind, Probe};
 
@@ -452,13 +452,19 @@ fn single_page(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
     if inputs.sitemap.as_ref().is_some_and(|urls| urls.len() > 1) {
         return;
     }
+    // Read the anchors from the HTML: the analysis links come from the markdown, not the markup.
     let own = normalize(&page.url);
-    let links_elsewhere = page.analysis.links.iter().any(|l| {
-        let href = l.href.trim();
-        if !l.internal || href.starts_with('#') {
+    let hrefs: Vec<String> = tags(&page.html, "a")
+        .into_iter()
+        .filter_map(|tag| attr_in(tag, "href"))
+        .collect();
+    let links_elsewhere = hrefs.iter().any(|href| {
+        let href = href.trim();
+        if href.starts_with('#') {
             return false;
         }
         resolve(&page.url, href)
+            .filter(|u| host_of(u) == index.start_host)
             .and_then(|u| normalize(&u))
             .is_some_and(|k| Some(&k) != own.as_ref())
     });
@@ -466,8 +472,8 @@ fn single_page(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
         return;
     }
     let mut sections: BTreeSet<String> = BTreeSet::new();
-    for link in &page.analysis.links {
-        let Some(frag) = link.href.trim().strip_prefix('#') else {
+    for href in &hrefs {
+        let Some(frag) = href.trim().strip_prefix('#') else {
             continue;
         };
         if frag.is_empty() {

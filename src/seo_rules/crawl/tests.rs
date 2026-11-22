@@ -613,7 +613,7 @@ fn www_variant_serving_content_is_flagged() {
 
 #[test]
 fn trailing_slash_variant_serving_content_is_flagged_for_non_root() {
-    let mut about = clean();
+    let mut about = inputs(vec![plain("/about", "<html><body>x</body></html>")]);
     about.start_url = format!("{BASE}/about");
     about.probes = Probes {
         trailing_slash: Some(probe("https://example.com/about/", 200, &[], "")),

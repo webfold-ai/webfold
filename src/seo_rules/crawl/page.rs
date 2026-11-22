@@ -420,6 +420,25 @@ fn js_redirect(page: &CrawledPage, out: &mut Vec<Finding>) {
     }
 }
 
+/// Every string value of a `"@type"` key in a JSON-LD block, read from the raw text. Read here
+/// rather than from the parser's first-type field, which can take the value of a later key.
+fn schema_types(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (i, _) in raw.match_indices("\"@type\"") {
+        let Some(rest) = raw[i + "\"@type\"".len()..].trim_start().strip_prefix(':') else {
+            continue;
+        };
+        let Some(rest) = rest.trim_start().strip_prefix('"') else {
+            continue;
+        };
+        let value: String = rest.chars().take_while(|&c| c != '"').take(64).collect();
+        if !value.is_empty() {
+            out.push(value);
+        }
+    }
+    out
+}
+
 fn url_structure(page: &CrawledPage, out: &mut Vec<Finding>) {
     if !is_ok(page) {
         return;
@@ -458,12 +477,12 @@ fn indexing(page: &CrawledPage, out: &mut Vec<Finding>) {
     if !is_noindex(page) {
         return;
     }
-    let mut types: Vec<&str> = page
+    let mut types: Vec<String> = page
         .analysis
         .json_ld
         .iter()
-        .map(|block| block.type_name.as_str())
-        .filter(|t| RICH_RESULT_TYPES.contains(t))
+        .flat_map(|block| schema_types(&block.raw))
+        .filter(|t| RICH_RESULT_TYPES.contains(&t.as_str()))
         .collect();
     types.sort_unstable();
     types.dedup();
