@@ -146,7 +146,11 @@ fn blocked_assets(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             None,
-            format!("robots.txt blocks {} script or stylesheet(s) the page needs: {}", resources.len(), sample(&resources)),
+            format!(
+                "robots.txt blocks {} script or stylesheet(s) the page needs: {}",
+                resources.len(),
+                sample(&resources)
+            ),
         );
     }
     if !images.is_empty() {
@@ -156,7 +160,11 @@ fn blocked_assets(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             None,
-            format!("robots.txt blocks {} image(s): {}", images.len(), sample(&images)),
+            format!(
+                "robots.txt blocks {} image(s): {}",
+                images.len(),
+                sample(&images)
+            ),
         );
     }
 }
@@ -205,7 +213,11 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
             SignalSeverity::Fail,
             true,
             None,
-            format!("{} sitemap URL(s) point to another host: {}", foreign.len(), sample(&foreign)),
+            format!(
+                "{} sitemap URL(s) point to another host: {}",
+                foreign.len(),
+                sample(&foreign)
+            ),
         );
     }
 
@@ -240,7 +252,11 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             None,
-            format!("{} sitemap URL(s) are disallowed by robots.txt: {}", disallowed.len(), sample(&disallowed)),
+            format!(
+                "{} sitemap URL(s) are disallowed by robots.txt: {}",
+                disallowed.len(),
+                sample(&disallowed)
+            ),
         );
     }
 
@@ -286,7 +302,10 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 true,
                 Some(&page.url),
-                format!("Listed in the sitemap while also saying do not index: {}", signals.join(", ")),
+                format!(
+                    "Listed in the sitemap while also saying do not index: {}",
+                    signals.join(", ")
+                ),
             );
         }
     }
@@ -307,7 +326,11 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 false,
                 None,
-                format!("{} indexable page(s) are not in the sitemap: {}", missing.len(), sample(&missing)),
+                format!(
+                    "{} indexable page(s) are not in the sitemap: {}",
+                    missing.len(),
+                    sample(&missing)
+                ),
             );
         }
     }
@@ -359,7 +382,10 @@ fn index_signals(index: &Index, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             false,
             None,
-            format!("{noindexed} crawled page(s) are kept out of the index: {}", sample(&noindexed_urls)),
+            format!(
+                "{noindexed} crawled page(s) are kept out of the index: {}",
+                sample(&noindexed_urls)
+            ),
         );
     }
 }
@@ -387,19 +413,31 @@ fn search_results(index: &Index, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             None,
-            format!("{} internal search result page(s) are indexable: {}", found.len(), sample(&found)),
+            format!(
+                "{} internal search result page(s) are indexable: {}",
+                found.len(),
+                sample(&found)
+            ),
         );
     }
 }
 
 fn is_search_url(url: &str) -> bool {
-    let last = path_only(url).trim_end_matches('/').rsplit('/').next().unwrap_or("").to_ascii_lowercase();
+    let last = path_only(url)
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     if last != "search" {
         return false;
     }
     query_of(url).split('&').any(|p| {
         let (key, value) = p.split_once('=').unwrap_or((p, ""));
-        matches!(key.to_ascii_lowercase().as_str(), "s" | "q" | "query" | "search" | "keyword") && !value.is_empty()
+        matches!(
+            key.to_ascii_lowercase().as_str(),
+            "s" | "q" | "query" | "search" | "keyword"
+        ) && !value.is_empty()
     })
 }
 
@@ -435,7 +473,8 @@ fn single_page(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
         if frag.is_empty() {
             continue;
         }
-        let in_page = page.html.contains(&format!("id=\"{frag}\"")) || page.html.contains(&format!("id='{frag}'"));
+        let in_page = page.html.contains(&format!("id=\"{frag}\""))
+            || page.html.contains(&format!("id='{frag}'"));
         if in_page {
             sections.insert(frag.to_string());
         }
@@ -448,7 +487,11 @@ fn single_page(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             false,
             None,
-            format!("Single-page site with {} sections: {}", names.len(), sample(&names)),
+            format!(
+                "Single-page site with {} sections: {}",
+                names.len(),
+                sample(&names)
+            ),
         );
     }
 }
@@ -457,7 +500,11 @@ fn single_page(inputs: &SiteInputs, index: &Index, out: &mut Vec<Finding>) {
 /// root redirects, and an unknown path.
 fn probes(inputs: &SiteInputs, out: &mut Vec<Finding>) {
     let probes = &inputs.probes;
-    let start_path = inputs.pages.first().map(|p| path_only(&p.url)).unwrap_or_default();
+    let start_path = inputs
+        .pages
+        .first()
+        .map(|p| path_only(&p.url))
+        .unwrap_or_default();
     let start_ok = inputs.pages.first().is_some_and(is_ok);
 
     if let Some(p) = &probes.www_variant {
@@ -468,7 +515,10 @@ fn probes(inputs: &SiteInputs, out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 true,
                 None,
-                format!("{} answers HTTP {} without redirecting, so the site has two copies", p.url, p.status),
+                format!(
+                    "{} answers HTTP {} without redirecting, so the site has two copies",
+                    p.url, p.status
+                ),
             );
         }
     }
@@ -481,7 +531,10 @@ fn probes(inputs: &SiteInputs, out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 true,
                 None,
-                format!("{} answers HTTP {} too, so each page has two addresses", p.url, p.status),
+                format!(
+                    "{} answers HTTP {} too, so each page has two addresses",
+                    p.url, p.status
+                ),
             );
         }
     }
@@ -526,7 +579,8 @@ fn probes(inputs: &SiteInputs, out: &mut Vec<Finding>) {
                         SignalSeverity::Warn,
                         true,
                         None,
-                        "The 404 page is a stock server page or has no links back to the site".to_string(),
+                        "The 404 page is a stock server page or has no links back to the site"
+                            .to_string(),
                     );
                 }
             }

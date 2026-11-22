@@ -515,9 +515,16 @@ impl<'a> Doc<'a> {
         let mut count = 0usize;
         for t in &self.tokens {
             match t {
-                Token::Open(tag) if tag.name == outer && !tag.self_closing => depth += 1,
+                // Check the inner match before opening the outer one, so `a` inside `a` counts.
+                Token::Open(tag) if !tag.self_closing => {
+                    if tag.name == inner && depth > 0 {
+                        count += 1;
+                    }
+                    if tag.name == outer {
+                        depth += 1;
+                    }
+                }
                 Token::Close(tag) if tag.name == outer => depth = depth.saturating_sub(1),
-                Token::Open(tag) if tag.name == inner && depth > 0 => count += 1,
                 _ => {}
             }
         }

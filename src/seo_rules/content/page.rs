@@ -985,8 +985,8 @@ mod tests {
     use super::*;
 
     fn run_on(html: &str) -> BTreeSet<&'static str> {
-        let page = test_page("https://example.test/page", html);
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let page = test_page("https://example.com/page", html);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         codes(&page_checks(&site, &page, false))
     }
 
@@ -1030,7 +1030,7 @@ mod tests {
         assert!(none.contains("CORE_CANONICAL_PRESENT"));
         let relative = run_on("<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"/page\"></head><body></body></html>");
         assert!(relative.contains("CORE_CANONICAL_VALID"));
-        let mismatch = run_on("<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"http://example.test/page\"></head><body></body></html>");
+        let mismatch = run_on("<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"http://example.com/page\"></head><body></body></html>");
         assert!(mismatch.contains("CORE_CANONICAL_HTTP_MISMATCH"));
         let fine = run_on(&healthy_body(""));
         assert!(!fine.contains("CORE_CANONICAL_VALID") && !fine.contains("CORE_CANONICAL_PRESENT"));
@@ -1039,17 +1039,17 @@ mod tests {
     #[test]
     fn canonical_header_conflict_and_multiple() {
         let page = test_page_with(
-            "https://example.test/page",
+            "https://example.com/page",
             200,
             &healthy_body(""),
             vec![(
                 "Link".into(),
-                "<https://example.test/other>; rel=\"canonical\"".into(),
+                "<https://example.com/other>; rel=\"canonical\"".into(),
             )],
         );
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         assert!(codes(&page_checks(&site, &page, false)).contains("CORE_CANONICAL_HEADER"));
-        let dup = run_on("<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"https://example.test/a\"><link rel=\"canonical\" href=\"https://example.test/b\"></head><body></body></html>");
+        let dup = run_on("<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"https://example.com/a\"><link rel=\"canonical\" href=\"https://example.com/b\"></head><body></body></html>");
         assert!(dup.contains("CORE_CANONICAL_MULTIPLE"));
     }
 
@@ -1073,12 +1073,12 @@ mod tests {
         let snippet = run_on("<!DOCTYPE html><html><head><meta name=\"robots\" content=\"nosnippet\"></head><body></body></html>");
         assert!(snippet.contains("CORE_NOSNIPPET"));
         let page = test_page_with(
-            "https://example.test/page",
+            "https://example.com/page",
             200,
             "<!DOCTYPE html><html><head><meta name=\"robots\" content=\"noindex\"></head><body></body></html>",
             vec![("X-Robots-Tag".into(), "index".into())],
         );
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         assert!(codes(&page_checks(&site, &page, false)).contains("CORE_ROBOTS_DIRECTIVE_MISMATCH"));
         assert!(!run_on(&healthy_body("")).contains("CORE_NOSNIPPET"));
     }
@@ -1086,7 +1086,7 @@ mod tests {
     #[test]
     fn unavailable_after_in_the_past_is_flagged() {
         let page = test_page_with(
-            "https://example.test/page",
+            "https://example.com/page",
             200,
             "<!DOCTYPE html><html><head></head><body></body></html>",
             vec![(
@@ -1094,7 +1094,7 @@ mod tests {
                 "unavailable_after: 2001-01-01".into(),
             )],
         );
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         assert!(codes(&page_checks(&site, &page, false)).contains("CORE_UNAVAILABLE_AFTER"));
     }
 

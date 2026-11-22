@@ -16,9 +16,35 @@ const VOID: &[&str] = &[
 
 /// Opening one of these closes an open `<p>`.
 const CLOSES_P: &[&str] = &[
-    "address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figcaption",
-    "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "menu",
-    "nav", "ol", "p", "pre", "section", "table", "ul",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "details",
+    "div",
+    "dl",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "main",
+    "menu",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "ul",
 ];
 
 /// Open elements kept on the stack. Deeper elements are still counted, but not pushed, so that
@@ -215,7 +241,10 @@ impl Parser<'_> {
 
     /// Close the nearest open element with this name, and everything opened inside it.
     fn close(&mut self, name: &str) {
-        let found = self.stack.iter().rposition(|&i| self.doc.els[i].name == name);
+        let found = self
+            .stack
+            .iter()
+            .rposition(|&i| self.doc.els[i].name == name);
         if let Some(k) = found {
             self.pop_to(k);
         }
@@ -283,7 +312,10 @@ fn parse_attrs(s: &str) -> (Vec<(String, String)>, usize, bool) {
         }
         let start = i;
         while i < b.len()
-            && !matches!(b[i], b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'=' | b'>' | b'/')
+            && !matches!(
+                b[i],
+                b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'=' | b'>' | b'/'
+            )
         {
             i += 1;
         }
@@ -342,7 +374,9 @@ mod tests {
 
     #[test]
     fn raw_text_is_not_parsed() {
-        let doc = Doc::parse("<body><script>if (a<b) { x = '<div>'; }</script><img src=\"a.png\"></body>");
+        let doc = Doc::parse(
+            "<body><script>if (a<b) { x = '<div>'; }</script><img src=\"a.png\"></body>",
+        );
         assert_eq!(doc.els.iter().filter(|e| e.name == "div").count(), 0);
         assert!(doc.els[1].raw.contains("<div>"));
         assert_eq!(doc.els[0].children, 2);
@@ -375,6 +409,23 @@ mod tests {
             if fixture.is_char_boundary(i) {
                 let _ = Doc::parse(&fixture[..i]);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tmp_dump {
+    #[test]
+    fn tmp_dump() {
+        if let Ok(p) = std::env::var("PERF_DUMP") {
+            let html = std::fs::read_to_string(p).unwrap_or_default();
+            let doc = super::Doc::parse(&html);
+            let body: Vec<&super::El> = doc.els.iter().filter(|e| e.in_body).collect();
+            let nodes = body.iter().filter(|e| e.name != "body").count();
+            let depth = body.iter().map(|e| e.depth).max().unwrap_or(0);
+            let wide = body.iter().map(|e| e.children).max().unwrap_or(0);
+            let total = doc.els.len();
+            println!("DUMP body_nodes={nodes} depth={depth} wide={wide} total={total} text={} has_body={}", doc.text_chars, doc.has_body);
         }
     }
 }

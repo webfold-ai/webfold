@@ -30,40 +30,121 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("squirrelscan:crawl/indexability", "CRAWL_HEADER_NOINDEX"),
     ("squirrelscan:crawl/html-size", "CRAWL_HTML_SIZE"),
     ("seomator:crawl-pdf-size", "CRAWL_PDF_SIZE"),
-    ("seomator:crawl-schema-noindex-conflict", "CRAWL_SCHEMA_NOINDEX_CONFLICT"),
-    ("seomator:crawl-pagination-noindex", "CRAWL_PAGINATION_NOINDEX"),
-    ("seomator:crawl-pagination-canonical", "CRAWL_PAGINATION_CANONICAL"),
-    ("seomator:crawl-pagination-broken", "CRAWL_PAGINATION_BROKEN"),
+    (
+        "seomator:crawl-schema-noindex-conflict",
+        "CRAWL_SCHEMA_NOINDEX_CONFLICT",
+    ),
+    (
+        "seomator:crawl-pagination-noindex",
+        "CRAWL_PAGINATION_NOINDEX",
+    ),
+    (
+        "seomator:crawl-pagination-canonical",
+        "CRAWL_PAGINATION_CANONICAL",
+    ),
+    (
+        "seomator:crawl-pagination-broken",
+        "CRAWL_PAGINATION_BROKEN",
+    ),
     ("seomator:crawl-pagination-loop", "CRAWL_PAGINATION_LOOP"),
-    ("seomator:crawl-pagination-sequence", "CRAWL_PAGINATION_SEQUENCE"),
-    ("seomator:crawl-canonical-form-drift", "CRAWL_CANONICAL_FORM_DRIFT"),
-    ("squirrelscan:crawl/canonical-chain", "CRAWL_CANONICAL_PROTOCOL"),
-    ("squirrelscan:crawl/canonical-chain", "CRAWL_CANONICAL_REDIRECT_LIKE"),
+    (
+        "seomator:crawl-pagination-sequence",
+        "CRAWL_PAGINATION_SEQUENCE",
+    ),
+    (
+        "seomator:crawl-canonical-form-drift",
+        "CRAWL_CANONICAL_FORM_DRIFT",
+    ),
+    (
+        "squirrelscan:crawl/canonical-chain",
+        "CRAWL_CANONICAL_PROTOCOL",
+    ),
+    (
+        "squirrelscan:crawl/canonical-chain",
+        "CRAWL_CANONICAL_REDIRECT_LIKE",
+    ),
     ("seomator:crawl-canonical-chain", "CRAWL_CANONICAL_CHAIN"),
     ("seomator:crawl-canonical-loop", "CRAWL_CANONICAL_LOOP"),
-    ("seomator:crawl-canonical-to-disallowed", "CRAWL_CANONICAL_TO_DISALLOWED"),
-    ("seomator:crawl-canonical-redirect", "CRAWL_CANONICAL_REDIRECT"),
-    ("seomator:crawl-hreflang-to-noindex", "CRAWL_HREFLANG_TO_NOINDEX"),
-    ("seomator:crawl-hreflang-to-disallowed", "CRAWL_HREFLANG_TO_DISALLOWED"),
-    ("seomator:crawl-hreflang-disallowed-target", "CRAWL_HREFLANG_DISALLOWED_TARGET"),
-    ("seomator:crawl-hreflang-incoming-conflict", "CRAWL_HREFLANG_INCOMING_CONFLICT"),
-    ("seomator:crawl-hreflang-reciprocity", "CRAWL_HREFLANG_RECIPROCITY"),
+    (
+        "seomator:crawl-canonical-to-disallowed",
+        "CRAWL_CANONICAL_TO_DISALLOWED",
+    ),
+    (
+        "seomator:crawl-canonical-redirect",
+        "CRAWL_CANONICAL_REDIRECT",
+    ),
+    (
+        "seomator:crawl-hreflang-to-noindex",
+        "CRAWL_HREFLANG_TO_NOINDEX",
+    ),
+    (
+        "seomator:crawl-hreflang-to-disallowed",
+        "CRAWL_HREFLANG_TO_DISALLOWED",
+    ),
+    (
+        "seomator:crawl-hreflang-disallowed-target",
+        "CRAWL_HREFLANG_DISALLOWED_TARGET",
+    ),
+    (
+        "seomator:crawl-hreflang-incoming-conflict",
+        "CRAWL_HREFLANG_INCOMING_CONFLICT",
+    ),
+    (
+        "seomator:crawl-hreflang-reciprocity",
+        "CRAWL_HREFLANG_RECIPROCITY",
+    ),
     ("seomator:crawl-sitemap-domain", "CRAWL_SITEMAP_DOMAIN"),
-    ("seomator:crawl-sitemap-duplicate-urls", "CRAWL_SITEMAP_DUPLICATES"),
-    ("seomator:crawl-sitemap-disallowed", "CRAWL_SITEMAP_DISALLOWED"),
-    ("seomator:crawl-sitemap-non-canonical", "CRAWL_SITEMAP_NON_CANONICAL"),
-    ("seomator:crawl-noindex-in-sitemap", "CRAWL_NOINDEX_IN_SITEMAP"),
-    ("seomator:crawl-indexable-not-in-sitemap", "CRAWL_INDEXABLE_NOT_IN_SITEMAP"),
-    ("squirrelscan:crawl/conflicting-index-signals", "CRAWL_CONFLICTING_INDEX_SIGNALS"),
-    ("seomator:crawl-indexability-conflict", "CRAWL_ROBOTS_NOINDEX_CONFLICT"),
-    ("squirrelscan:crawl/indexability-conflicts", "CRAWL_ROBOTS_BLOCKED_INDEXABLE"),
-    ("squirrelscan:crawl/all-noindex-pages", "CRAWL_NOINDEX_PAGES_SITE"),
-    ("squirrelscan:crawl/indexable-search-results", "CRAWL_SEARCH_RESULTS_INDEXABLE"),
+    (
+        "seomator:crawl-sitemap-duplicate-urls",
+        "CRAWL_SITEMAP_DUPLICATES",
+    ),
+    (
+        "seomator:crawl-sitemap-disallowed",
+        "CRAWL_SITEMAP_DISALLOWED",
+    ),
+    (
+        "seomator:crawl-sitemap-non-canonical",
+        "CRAWL_SITEMAP_NON_CANONICAL",
+    ),
+    (
+        "seomator:crawl-noindex-in-sitemap",
+        "CRAWL_NOINDEX_IN_SITEMAP",
+    ),
+    (
+        "seomator:crawl-indexable-not-in-sitemap",
+        "CRAWL_INDEXABLE_NOT_IN_SITEMAP",
+    ),
+    (
+        "squirrelscan:crawl/conflicting-index-signals",
+        "CRAWL_CONFLICTING_INDEX_SIGNALS",
+    ),
+    (
+        "seomator:crawl-indexability-conflict",
+        "CRAWL_ROBOTS_NOINDEX_CONFLICT",
+    ),
+    (
+        "squirrelscan:crawl/indexability-conflicts",
+        "CRAWL_ROBOTS_BLOCKED_INDEXABLE",
+    ),
+    (
+        "squirrelscan:crawl/all-noindex-pages",
+        "CRAWL_NOINDEX_PAGES_SITE",
+    ),
+    (
+        "squirrelscan:crawl/indexable-search-results",
+        "CRAWL_SEARCH_RESULTS_INDEXABLE",
+    ),
     ("seomator:crawl-crawl-delay", "CRAWL_CRAWL_DELAY"),
-    ("seomator:crawl-blocked-resources", "CRAWL_BLOCKED_RESOURCES"),
+    (
+        "seomator:crawl-blocked-resources",
+        "CRAWL_BLOCKED_RESOURCES",
+    ),
     ("seomator:crawl-blocked-images", "CRAWL_BLOCKED_IMAGES"),
     ("squirrelscan:crawl/custom-404", "CRAWL_CUSTOM_404"),
-    ("squirrelscan:crawl/single-page-site", "CRAWL_SINGLE_PAGE_SITE"),
+    (
+        "squirrelscan:crawl/single-page-site",
+        "CRAWL_SINGLE_PAGE_SITE",
+    ),
     ("seomator:technical-robots-txt-valid", "TECH_ROBOTS_SYNTAX"),
     ("seomator:technical-url-structure", "TECH_URL_STRUCTURE"),
     ("seomator:technical-trailing-slash", "TECH_TRAILING_SLASH"),
@@ -71,7 +152,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:technical-soft-404", "TECH_SOFT_404"),
     ("seomator:technical-bad-content-type", "TECH_CONTENT_TYPE"),
     ("seomator:technical-empty-html", "TECH_EMPTY_HTML"),
-    ("seomator:technical-form-get-method", "TECH_FORM_GET_PASSWORD"),
+    (
+        "seomator:technical-form-get-method",
+        "TECH_FORM_GET_PASSWORD",
+    ),
     ("seomator:technical-duplicate-gtm", "TECH_DUPLICATE_GTM"),
     ("seomator:technical-duplicate-ga", "TECH_DUPLICATE_GA"),
     ("seomator:technical-consent-mode", "TECH_CONSENT_MODE"),
@@ -124,11 +208,10 @@ impl<'a> Index<'a> {
                 .robots_txt
                 .as_deref()
                 .map(|text| Robots::parse_for(text, "Googlebot")),
-            sitemap: inputs.sitemap.as_ref().map(|urls| {
-                urls.iter()
-                    .filter_map(|url| normalize(url))
-                    .collect()
-            }),
+            sitemap: inputs
+                .sitemap
+                .as_ref()
+                .map(|urls| urls.iter().filter_map(|url| normalize(url)).collect()),
             start_host: host_of(&inputs.start_url),
         }
     }
@@ -171,7 +254,14 @@ pub(super) fn push(
     url: Option<&str>,
     message: String,
 ) {
-    out.push(finding(category(code), code, severity, message, url, penalized));
+    out.push(finding(
+        category(code),
+        code,
+        severity,
+        message,
+        url,
+        penalized,
+    ));
 }
 
 /// Path and query of a URL, always starting with `/`.
@@ -225,10 +315,10 @@ pub(super) fn is_html(page: &CrawledPage) -> bool {
 
 /// Whether the robots meta tag keeps the page out of the index.
 pub(super) fn meta_noindex(page: &CrawledPage) -> bool {
-    page.analysis
-        .robots
-        .as_deref()
-        .is_some_and(|r| r.split(',').any(|d| matches!(d.trim().to_ascii_lowercase().as_str(), "noindex" | "none")))
+    page.analysis.robots.as_deref().is_some_and(|r| {
+        r.split(',')
+            .any(|d| matches!(d.trim().to_ascii_lowercase().as_str(), "noindex" | "none"))
+    })
 }
 
 /// Whether any X-Robots-Tag header keeps the page out of the index, with or without an agent prefix.

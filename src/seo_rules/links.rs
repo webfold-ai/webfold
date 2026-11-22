@@ -133,10 +133,6 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "I18N_HREFLANG_MULTIPLE_METHODS",
     ),
     (
-        "seomator:i18n-hreflang-x-default",
-        "I18N_HREFLANG_XDEFAULT_DIFFERS",
-    ),
-    (
         "seomator:i18n-hreflang-incoming-invalid",
         "I18N_HREFLANG_INCOMING_INVALID",
     ),
@@ -199,11 +195,7 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "IMG_PICTURE_NO_FALLBACK",
     ),
     ("squirrelscan:images/image-file-size", "IMG_FILE_SIZE_LARGE"),
-    (
-        "squirrelscan:images/responsive-size",
-        "IMG_OVERSIZED_DELIVERY",
-    ),
-    ("squirrelscan:images/offscreen-lazy", "IMG_LAZY_ABOVE_FOLD"),
+    ("squirrelscan:images/offscreen-lazy", "IMG_LAZY_MISSING"),
     ("squirrelscan:images/optimized", "IMG_LEGACY_FORMAT"),
     ("squirrelscan:images/hotlinked", "IMG_HOTLINKED"),
     // squirrelscan mobile/*
@@ -261,10 +253,6 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "LINK_BROKEN_RESOURCE",
     ),
     ("squirrelscan:reliability/broken-resources", "IMG_BROKEN"),
-    (
-        "squirrelscan:reliability/broken-anchors",
-        "LINK_BROKEN_FRAGMENT",
-    ),
 ];
 
 /// Anchor texts that carry no destination on their own. Shared by the anchor rules.
@@ -671,6 +659,14 @@ fn page_link_rules(p: &Parsed, out: &mut Vec<Finding>) {
             }
         } else {
             external.insert(abs);
+        }
+    }
+
+    // Navigation wired to any element's onclick, not only to anchors.
+    for el in p.els.iter().filter(|e| e.name != "a") {
+        let js = el.attr("onclick").unwrap_or("").to_ascii_lowercase();
+        if js.contains("location") || js.contains("window.open") {
+            hits.onclick.push(format!("<{}>", el.name));
         }
     }
 

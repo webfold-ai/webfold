@@ -71,22 +71,6 @@ pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
         }
     }
 
-    let x_default = entries.iter().find(|(c, _)| c == "x-default");
-    if let (Some((_, x_href)), Some((_, self_href))) = (x_default, self_entry) {
-        if normalize(x_href) != normalize(self_href) {
-            let message =
-                "The language annotation for this page does not point at the x-default URL"
-                    .to_string();
-            out.push(flag(
-                "i18n",
-                "I18N_HREFLANG_XDEFAULT_DIFFERS",
-                message,
-                Some(url),
-                false,
-            ));
-        }
-    }
-
     let text = scan::visible_text(p.html()).to_ascii_lowercase();
     let tokens: HashSet<&str> = text.split(|c: char| !c.is_ascii_alphabetic()).collect();
     let mixed: Vec<String> = SPELLING_PAIRS
@@ -396,20 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn x_default_must_match_the_page_annotation() {
-        let html = format!("{}{}", alt("en", "/"), alt("x-default", "/intl"));
-        assert!(has(
-            &run(&site(vec![page("https://ex.test/", &html)])),
-            "I18N_HREFLANG_XDEFAULT_DIFFERS"
-        ));
-        let same = format!("{}{}", alt("en", "/"), alt("x-default", "/"));
-        assert!(!has(
-            &run(&site(vec![page("https://ex.test/", &same)])),
-            "I18N_HREFLANG_XDEFAULT_DIFFERS"
-        ));
-    }
-
-    #[test]
     fn invalid_codes_are_reported_on_the_annotated_target() {
         let a = page("https://ex.test/", &alt("english", "/b"));
         let b = page("https://ex.test/b", "<p>b</p>");
@@ -445,5 +415,29 @@ mod tests {
         assert!(valid_hreflang("x-default"));
         assert!(!valid_hreflang("english"));
         assert!(!valid_hreflang("en-usa-x"));
+    }
+
+    #[test]
+    fn well_formed_annotations_are_silent() {
+        let fr = page("https://ex.test/fr", &alt("en", "/"));
+        let en = page("https://ex.test/", &alt("fr", "/fr"));
+        let findings = run(&site(vec![en, fr]));
+        for code in [
+            "I18N_HREFLANG_NO_RETURN",
+            "I18N_HREFLANG_TO_NOINDEX",
+            "I18N_HREFLANG_TO_NON_CANONICAL",
+            "I18N_HREFLANG_TO_BROKEN",
+            "I18N_HREFLANG_INCOMING_INVALID",
+            "I18N_HREFLANG_MULTIPLE_METHODS",
+            "I18N_HREFLANG_LANG_MISMATCH",
+        ] {
+            assert!(!has(&findings, code), "{code} fired: {findings:?}");
+        }
+    }
+
+    #[test]
+    fn html_only_hreflang_is_not_a_multiple_methods_case() {
+        let p = page("https://ex.test/", &alt("en", "/"));
+        assert!(!has(&run(&site(vec![p])), "I18N_HREFLANG_MULTIPLE_METHODS"));
     }
 }

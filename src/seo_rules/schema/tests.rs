@@ -372,7 +372,7 @@ fn article_author_must_be_an_entity() {
 fn entity_ids_on_the_page() {
     let no_id = format!(r#"{{{CTX},"@type":"Organization","name":"Acme"}}"#);
     assert!(has(&run(HOME, "", &[&no_id]), "SCHEMA_ENTITY_ID_MISSING"));
-    let relative = format!(r#"{{{CTX},"@type":"Organization","@id":"#org","name":"Acme"}}"#);
+    let relative = format!(r##"{{{CTX},"@type":"Organization","@id":"#org","name":"Acme"}}"##);
     assert!(has(
         &run(HOME, "", &[&relative]),
         "SCHEMA_ENTITY_ID_RELATIVE"

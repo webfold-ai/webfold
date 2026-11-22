@@ -435,8 +435,8 @@ mod tests {
     use super::*;
 
     fn run_on(html: &str) -> std::collections::BTreeSet<&'static str> {
-        let page = test_page("https://example.test/page", html);
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let page = test_page("https://example.com/page", html);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         codes(&page_checks(&site, &page, false))
     }
 
@@ -485,20 +485,20 @@ mod tests {
     #[test]
     fn mime_type_mismatch_for_css_url() {
         let page = test_page_with(
-            "https://example.test/site.css",
+            "https://example.com/site.css",
             200,
             "body{color:red}",
             vec![("Content-Type".into(), "text/html".into())],
         );
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         assert!(codes(&page_checks(&site, &page, false)).contains("CONTENT_MIME_TYPE"));
         let ok = test_page_with(
-            "https://example.test/site.css",
+            "https://example.com/site.css",
             200,
             "body{color:red}",
             vec![("Content-Type".into(), "text/css; charset=utf-8".into())],
         );
-        let site = inputs("https://example.test/", vec![ok.clone()]);
+        let site = inputs("https://example.com/", vec![ok.clone()]);
         assert!(!codes(&page_checks(&site, &ok, false)).contains("CONTENT_MIME_TYPE"));
     }
 

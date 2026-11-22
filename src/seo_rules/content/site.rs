@@ -911,7 +911,7 @@ mod tests {
     fn page_html(title: &str, desc: &str, body: &str) -> String {
         format!(
             "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{title}</title>\
-             <meta name=\"description\" content=\"{desc}\"><link rel=\"canonical\" href=\"https://example.test/\">\
+             <meta name=\"description\" content=\"{desc}\"><link rel=\"canonical\" href=\"https://example.com/\">\
              </head><body><h1>{title}</h1>{body}</body></html>"
         )
     }
@@ -921,14 +921,14 @@ mod tests {
     }
 
     fn site_codes(pages: Vec<crate::seo_audit::CrawledPage>) -> BTreeSet<&'static str> {
-        let site = inputs("https://example.test/", pages);
+        let site = inputs("https://example.com/", pages);
         site_checks(&site).iter().map(|f| f.code).collect()
     }
 
     #[test]
     fn duplicate_titles_and_descriptions_across_pages() {
         let a = test_page(
-            "https://example.test/a",
+            "https://example.com/a",
             &page_html(
                 "Same Title For Two Pages Here",
                 "Shared description",
@@ -936,7 +936,7 @@ mod tests {
             ),
         );
         let b = test_page(
-            "https://example.test/b",
+            "https://example.com/b",
             &page_html(
                 "Same Title For Two Pages Here",
                 "Shared description",
@@ -952,7 +952,7 @@ mod tests {
     #[test]
     fn distinct_pages_do_not_duplicate() {
         let a = test_page(
-            "https://example.test/a",
+            "https://example.com/a",
             &page_html(
                 "First distinct page title text",
                 "First description text",
@@ -960,7 +960,7 @@ mod tests {
             ),
         );
         let b = test_page(
-            "https://example.test/b",
+            "https://example.com/b",
             &page_html(
                 "Second distinct page title text",
                 "Second description text",
@@ -977,15 +977,15 @@ mod tests {
     #[test]
     fn canonical_loop_is_detected() {
         let a = test_page_with(
-            "https://example.test/a",
+            "https://example.com/a",
             200,
-            "<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"https://example.test/b\"></head><body><h1>a</h1></body></html>",
+            "<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"https://example.com/b\"></head><body><h1>a</h1></body></html>",
             Vec::new(),
         );
         let b = test_page_with(
-            "https://example.test/b",
+            "https://example.com/b",
             200,
-            "<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"https://example.test/a\"></head><body><h1>b</h1></body></html>",
+            "<!DOCTYPE html><html><head><link rel=\"canonical\" href=\"https://example.com/a\"></head><body><h1>b</h1></body></html>",
             Vec::new(),
         );
         assert!(site_codes(vec![a, b]).contains("CORE_CANONICAL_LOOP"));
@@ -997,12 +997,12 @@ mod tests {
         for i in 0..11 {
             let title = format!("Page number {i} of the guide | Acme Widgets");
             pages.push(test_page(
-                &format!("https://example.test/p{i}"),
+                &format!("https://example.com/p{i}"),
                 &page_html(&title, "d", &filler(5)),
             ));
         }
         pages.push(test_page(
-            "https://example.test/odd",
+            "https://example.com/odd",
             &page_html("Stray title with no brand here", "d", &filler(5)),
         ));
         assert!(site_codes(pages).contains("CONTENT_TITLE_PATTERN"));
@@ -1013,13 +1013,13 @@ mod tests {
         let mut pages = Vec::new();
         for i in 0..9 {
             pages.push(test_page(
-                &format!("https://example.test/blog/p{i}"),
+                &format!("https://example.com/blog/p{i}"),
                 &page_html(&format!("Blog post {i} about things"), "d", &filler(120)),
             ));
         }
         // About 400 words: above the 300 floor, well under half the blog norm.
         pages.push(test_page(
-            "https://example.test/blog/thin",
+            "https://example.com/blog/thin",
             &page_html("Thin blog post about nothing", "d", &filler(30)),
         ));
         assert!(site_codes(pages).contains("CONTENT_THIN_VS_SITE"));
@@ -1028,12 +1028,12 @@ mod tests {
     #[test]
     fn social_profiles_missing_site_wide() {
         let a = test_page(
-            "https://example.test/a",
+            "https://example.com/a",
             &page_html("Title of the first page here", "d", &filler(40)),
         );
         assert!(site_codes(vec![a]).contains("SOCIAL_PROFILES"));
         let with = test_page(
-            "https://example.test/b",
+            "https://example.com/b",
             &page_html(
                 "Second page title text here",
                 "d",
@@ -1065,7 +1065,7 @@ mod tests {
                 "<p>Click log in to continue.</p>"
             };
             pages.push(test_page(
-                &format!("https://example.test/t{i}"),
+                &format!("https://example.com/t{i}"),
                 &page_html(
                     &format!("Terminology page {i} title here"),
                     "d",

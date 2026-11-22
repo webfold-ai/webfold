@@ -426,9 +426,13 @@ fn directives(value: &str) -> Vec<String> {
         .split(|c: char| c == ',' || c.is_whitespace())
         .map(|t| t.trim().to_ascii_lowercase())
         .filter(|t| !t.is_empty())
-        .map(|t| match t.split_once(':') {
-            Some((head, rest)) if !KNOWN.contains(&head) => rest.to_string(),
-            _ => t,
+        .filter_map(|t| match t.split_once(':') {
+            // `googlebot: noindex` splits into an agent token and a directive token; the bare
+            // agent token carries nothing.
+            Some((head, rest)) if !KNOWN.contains(&head) => {
+                (!rest.is_empty()).then(|| rest.to_string())
+            }
+            _ => Some(t),
         })
         .collect()
 }
@@ -565,11 +569,11 @@ mod tests {
             "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width\">\
              <title>Healthy page for the product guide</title>\
-             <meta name=\"description\" content=\"A description that is long enough to satisfy the length rule for search snippets, written in one sentence for readers.\">\
-             <link rel=\"canonical\" href=\"https://example.test/page\">\
+             <meta name=\"description\" content=\"A description that is long enough to satisfy the length rule for search snippets, written as one full sentence for every reader.\">\
+             <link rel=\"canonical\" href=\"https://example.com/page\">\
              <link rel=\"icon\" href=\"/favicon.ico\">\
              <meta property=\"og:title\" content=\"Healthy\"><meta property=\"og:description\" content=\"d\">\
-             <meta property=\"og:image\" content=\"https://example.test/i.png\"><meta property=\"og:url\" content=\"https://example.test/page\">\
+             <meta property=\"og:image\" content=\"https://example.com/i.png\"><meta property=\"og:url\" content=\"https://example.com/page\">\
              <meta name=\"twitter:card\" content=\"summary\">\
              </head><body><h1>Healthy page heading</h1><p>{}</p>{extra}</body></html>",
             para.repeat(12)
@@ -603,8 +607,8 @@ mod tests {
 
     #[test]
     fn healthy_page_has_no_core_findings() {
-        let page = test_page("https://example.test/page", &healthy_body(""));
-        let inputs = inputs("https://example.test/", vec![page.clone()]);
+        let page = test_page("https://example.com/page", &healthy_body(""));
+        let inputs = inputs("https://example.com/", vec![page.clone()]);
         let found = page_checks(&inputs, &page, false);
         let codes = codes(&found);
         assert!(!codes.contains("CORE_TITLE_PRESENT"), "{codes:?}");

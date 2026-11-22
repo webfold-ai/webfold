@@ -26,15 +26,12 @@ const LEGACY_EXTENSIONS: [&str; 7] = [".jpg", ".jpeg", ".png", ".gif", ".bmp", "
 const GENERIC_ALT: [&str; 7] = [
     "image", "photo", "picture", "img", "icon", "graphic", "banner",
 ];
-/// Images at these positions (zero-based, in document order) count as above and below the fold.
-const ABOVE_FOLD: usize = 2;
+/// Images from this position on (zero-based, in document order) count as below the fold. Document
+/// order is a proxy for position, since the audit does not lay the page out.
 const BELOW_FOLD_FROM: usize = 3;
 const ALT_LIMIT: usize = 125;
 const SVG_LIMIT: usize = 5_000;
 const LARGE_FILE: u64 = 200_000;
-const OVERSIZED_FILE: u64 = 500_000;
-/// Declared width and height at or below this, with a large file, is delivery waste.
-const THUMBNAIL: u32 = 600;
 /// Declared width at or above this, without srcset, is a fixed-size image.
 const FIXED_WIDTH: u32 = 320;
 
@@ -54,7 +51,6 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
     let mut dims = Vec::new();
     let mut aspect = Vec::new();
     let mut lazy_missing = Vec::new();
-    let mut lazy_above = Vec::new();
     let mut legacy = Vec::new();
     let mut not_responsive = Vec::new();
     let mut filenames = Vec::new();
@@ -99,15 +95,15 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
             }
         }
 
-        let lazy = img.attr("loading").map(str::trim) == Some("lazy");
-        if index < ABOVE_FOLD && lazy {
-            lazy_above.push(label.clone());
-        }
-        if index >= BELOW_FOLD_FROM && !lazy {
+        // squirrelscan's offscreen rule: below the fold, neither "lazy" nor "eager" is a choice.
+        let loading = img.attr("loading").map_or("", str::trim);
+        if index >= BELOW_FOLD_FROM && loading != "lazy" && loading != "eager" {
             lazy_missing.push(label.clone());
         }
 
-        if src.is_empty() || src == "#" || src.starts_with("data:error") {
+        // Lazy-loading scripts keep the real address in data-src or srcset, not src.
+        let lazy_source = img.has("data-src") || img.has("data-lazy-src") || img.has("srcset");
+        if (src.is_empty() && !lazy_source) || src == "#" || src.starts_with("data:error") {
             broken.push(label.clone());
         } else if !src.starts_with("data:") {
             if let Some(abs) = resolve(url, src) {
@@ -186,14 +182,6 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
         url,
         "image(s) set an aspect ratio that differs from their width and height",
         &aspect,
-    );
-    report(
-        out,
-        "IMG_LAZY_ABOVE_FOLD",
-        false,
-        url,
-        "image(s) near the top use loading=lazy",
-        &lazy_above,
     );
     report(
         out,
@@ -293,18 +281,12 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
     }
 
     if is_start {
-        file_size_rules(inputs, url, &imgs, &pictures, out);
+        file_size_rules(inputs, url, out);
     }
 }
 
 /// Start page only: image files over the size limits, and small images served from large files.
-fn file_size_rules(
-    inputs: &SiteInputs,
-    url: &str,
-    imgs: &[&El],
-    pictures: &[(usize, usize)],
-    out: &mut Vec<Finding>,
-) {
+fn file_size_rules(inputs: &SiteInputs, url: &str, out: &mut Vec<Finding>) {
     let large: Vec<String> = inputs
         .probes
         .assets
@@ -327,43 +309,6 @@ fn file_size_rules(
         url,
         "image file(s) are over 200 KB",
         &large,
-    );
-
-    let mut heavy = Vec::new();
-    for img in imgs {
-        let in_picture = pictures
-            .iter()
-            .any(|&(from, to)| img.open >= from && img.open < to);
-        let small = attr_size(img).is_some_and(|(w, h)| w <= THUMBNAIL && h <= THUMBNAIL);
-        if !small || img.has("srcset") || in_picture {
-            continue;
-        }
-        let Some(abs) = img
-            .attr("src")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .and_then(|s| resolve(url, s))
-        else {
-            continue;
-        };
-        let bytes = inputs
-            .probes
-            .assets
-            .iter()
-            .find(|a| a.kind == AssetKind::Image && a.probe.url == abs)
-            .and_then(|a| a.probe.header("content-length"))
-            .and_then(|v| v.trim().parse::<u64>().ok());
-        if bytes.is_some_and(|b| b > OVERSIZED_FILE) {
-            heavy.push(abs);
-        }
-    }
-    report(
-        out,
-        "IMG_OVERSIZED_DELIVERY",
-        false,
-        url,
-        "small image(s) without srcset are served from large files",
-        &heavy,
     );
 }
 
@@ -535,18 +480,24 @@ mod tests {
             })
             .collect();
         assert!(!check(&lazy, "IMG_LAZY_MISSING"));
+        let eager: String = (0..5)
+            .map(|i| {
+                format!(r#"<img src="p{i}.webp" alt="p" width="10" height="10" loading="eager">"#)
+            })
+            .collect();
+        assert!(
+            !check(&eager, "IMG_LAZY_MISSING"),
+            "explicit eager is not flagged"
+        );
     }
 
     #[test]
-    fn lazy_first_image_is_flagged_above_the_fold() {
-        assert!(check(
-            r#"<img src="hero.webp" alt="h" width="9" height="9" loading="lazy">"#,
-            "IMG_LAZY_ABOVE_FOLD"
-        ));
+    fn lazy_loaders_that_keep_the_address_in_data_src_are_not_broken() {
         assert!(!check(
-            r#"<img src="hero.webp" alt="h" width="9" height="9">"#,
-            "IMG_LAZY_ABOVE_FOLD"
+            r#"<img data-src="/a.webp" alt="a" width="9" height="9">"#,
+            "IMG_BROKEN"
         ));
+        assert!(check(r#"<img alt="a" width="9" height="9">"#, "IMG_BROKEN"));
     }
 
     #[test]
@@ -683,24 +634,6 @@ mod tests {
         let findings = run(&inputs);
         assert!(!has(&findings, "IMG_FILE_SIZE_LARGE"));
         assert!(!has(&findings, "IMG_BROKEN"));
-    }
-
-    #[test]
-    fn oversized_delivery_needs_a_small_declared_size_and_a_large_file() {
-        let mut inputs = site(vec![page(
-            "https://ex.test/",
-            r#"<img src="/t.webp" alt="t" width="200" height="200">"#,
-        )]);
-        inputs.probes.assets = vec![AssetProbe {
-            kind: AssetKind::Image,
-            probe: Probe {
-                url: "https://ex.test/t.webp".into(),
-                status: 200,
-                headers: vec![("content-length".into(), "900000".into())],
-                ..Default::default()
-            },
-        }];
-        assert!(has(&run(&inputs), "IMG_OVERSIZED_DELIVERY"));
     }
 
     #[test]

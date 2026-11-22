@@ -93,7 +93,8 @@ fn pdf_size(page: &CrawledPage, out: &mut Vec<Finding>) {
     if !is_ok(page) || !is_pdf(page) {
         return;
     }
-    let Some(bytes) = header_of(&page.headers, "content-length").and_then(|v| v.trim().parse::<u64>().ok())
+    let Some(bytes) =
+        header_of(&page.headers, "content-length").and_then(|v| v.trim().parse::<u64>().ok())
     else {
         return;
     };
@@ -126,7 +127,8 @@ fn content_type(page: &CrawledPage, out: &mut Vec<Finding>) {
     };
     let body = page.html.trim_start();
     let declares_html = ct.to_ascii_lowercase().contains("text/html");
-    if declares_html && (body.starts_with('{') || body.starts_with('[') || page.html.contains('\0')) {
+    if declares_html && (body.starts_with('{') || body.starts_with('[') || page.html.contains('\0'))
+    {
         push(
             out,
             "TECH_CONTENT_TYPE",
@@ -174,7 +176,8 @@ fn form_get_password(page: &CrawledPage, out: &mut Vec<Finding>) {
             .find("</form")
             .map_or(lower.len(), |e| start + e);
         let body = &lower[start..body_end];
-        let method = attr_in(open, "method").map_or_else(|| "get".to_string(), |m| m.trim().to_ascii_lowercase());
+        let method = attr_in(open, "method")
+            .map_or_else(|| "get".to_string(), |m| m.trim().to_ascii_lowercase());
         let password = body.contains("type=\"password\"")
             || body.contains("type='password'")
             || body.contains("type=password");
@@ -185,7 +188,8 @@ fn form_get_password(page: &CrawledPage, out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 true,
                 Some(&page.url),
-                "A form with a password field submits with GET, which puts the password in the URL".to_string(),
+                "A form with a password field submits with GET, which puts the password in the URL"
+                    .to_string(),
             );
             return;
         }
@@ -196,10 +200,20 @@ fn form_get_password(page: &CrawledPage, out: &mut Vec<Finding>) {
 /// Distinct identifiers that begin with `prefix` and whose characters satisfy `allowed`, with a
 /// length in `min..=max`. The character before the prefix must not be alphanumeric, so `MSG-`
 /// does not match `G-`.
-fn ids_after(html: &str, prefix: &str, allowed: impl Fn(char) -> bool, min: usize, max: usize) -> Vec<String> {
+fn ids_after(
+    html: &str,
+    prefix: &str,
+    allowed: impl Fn(char) -> bool,
+    min: usize,
+    max: usize,
+) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for (i, _) in html.match_indices(prefix) {
-        if html[..i].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric()) {
+        if html[..i]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        {
             continue;
         }
         let run: String = html[i + prefix.len()..]
@@ -230,11 +244,21 @@ fn tag_ids(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            format!("{} Google Tag Manager containers: {}", gtm.len(), gtm.join(", ")),
+            format!(
+                "{} Google Tag Manager containers: {}",
+                gtm.len(),
+                gtm.join(", ")
+            ),
         );
     }
     let mut ga = ids_after(&page.html, "G-", upper_digit, 6, 12);
-    ga.extend(ids_after(&page.html, "UA-", |c| c.is_ascii_digit() || c == '-', 5, 15));
+    ga.extend(ids_after(
+        &page.html,
+        "UA-",
+        |c| c.is_ascii_digit() || c == '-',
+        5,
+        15,
+    ));
     if ga.len() > 1 {
         push(
             out,
@@ -242,7 +266,11 @@ fn tag_ids(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            format!("{} Google Analytics properties: {}", ga.len(), ga.join(", ")),
+            format!(
+                "{} Google Analytics properties: {}",
+                ga.len(),
+                ga.join(", ")
+            ),
         );
     }
 }
@@ -271,7 +299,8 @@ fn consent_mode(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            "Google tag is present but no consent update call follows the consent default".to_string(),
+            "Google tag is present but no consent update call follows the consent default"
+                .to_string(),
         );
     }
 }
@@ -304,7 +333,10 @@ fn soft_404(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            format!("Page is titled or headed as not found but answers HTTP {}", page.status),
+            format!(
+                "Page is titled or headed as not found but answers HTTP {}",
+                page.status
+            ),
         );
     }
 }
@@ -379,7 +411,8 @@ fn js_redirect(page: &CrawledPage, out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 true,
                 Some(&page.url),
-                "A script sets the page location, which redirects the visitor in JavaScript".to_string(),
+                "A script sets the page location, which redirects the visitor in JavaScript"
+                    .to_string(),
             );
             return;
         }
@@ -399,7 +432,9 @@ fn url_structure(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            format!("URL path {path} uses uppercase letters or underscores; use lowercase with hyphens"),
+            format!(
+                "URL path {path} uses uppercase letters or underscores; use lowercase with hyphens"
+            ),
         );
     }
 }
@@ -439,7 +474,10 @@ fn indexing(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            format!("Rich-result schema ({}) on a page that is noindex", types.join(", ")),
+            format!(
+                "Rich-result schema ({}) on a page that is noindex",
+                types.join(", ")
+            ),
         );
     }
 }
@@ -480,7 +518,9 @@ fn canonical_checks(page: &CrawledPage, out: &mut Vec<Finding>) {
             SignalSeverity::Warn,
             true,
             Some(&page.url),
-            format!("Canonical {canon} differs from the page URL only in scheme, www or trailing slash"),
+            format!(
+                "Canonical {canon} differs from the page URL only in scheme, www or trailing slash"
+            ),
         );
     }
 }
@@ -488,7 +528,9 @@ fn canonical_checks(page: &CrawledPage, out: &mut Vec<Finding>) {
 fn redirect_like(canon: &str) -> bool {
     let lower = canon.to_ascii_lowercase();
     let path = path_only(&lower);
-    ["/go/", "/out/", "/link/", "/r/"].iter().any(|s| path.contains(s))
+    ["/go/", "/out/", "/link/", "/r/"]
+        .iter()
+        .any(|s| path.contains(s))
         || query_of(&lower).contains("redirect")
 }
 
@@ -511,9 +553,7 @@ fn form_drift(page: &str, canon: &str) -> bool {
         return strip_www(&ph) == strip_www(&ch);
     }
     let (pa, ca) = (path_only(p), path_only(c));
-    pa != ca
-        && pa.trim_end_matches('/') == ca.trim_end_matches('/')
-        && query_of(p) == query_of(c)
+    pa != ca && pa.trim_end_matches('/') == ca.trim_end_matches('/') && query_of(p) == query_of(c)
 }
 
 /// Paginated pages: a noindex page drops its items from search, and a later page should

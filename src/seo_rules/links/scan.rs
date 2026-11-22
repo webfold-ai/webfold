@@ -7,6 +7,8 @@
 
 /// Element cap per document. Anything past it is not judged.
 const MAX_ELEMENTS: usize = 50_000;
+/// Open-element depth cap. Deeper elements are read as empty, which keeps every stack walk short.
+const MAX_DEPTH: usize = 256;
 
 const VOID: [&str; 15] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "keygen", "param",
@@ -86,12 +88,9 @@ pub fn elements(html: &str) -> Vec<El> {
             if name == "noscript" {
                 noscript = noscript.saturating_sub(1);
             } else if let Some(pos) = stack.iter().rposition(|&j| out[j].name == name) {
-                for &j in &stack[pos..] {
-                    out[j].close = lt;
-                    out[j].end = lt;
-                }
-                out[stack[pos]].end = gt + 1;
-                stack.truncate(pos);
+                let matched = stack[pos];
+                close_from(&mut out, &mut stack, pos, lt);
+                out[matched].end = gt + 1;
             }
             i = gt + 1;
         } else if rest
@@ -132,10 +131,16 @@ pub fn elements(html: &str) -> Vec<El> {
             if noscript > 0 {
                 continue;
             }
+            // An anchor cannot hold another: a new one closes the open one and whatever it holds.
+            if name == "a" {
+                if let Some(pos) = stack.iter().rposition(|&j| out[j].name == "a") {
+                    close_from(&mut out, &mut stack, pos, lt);
+                }
+            }
             let chrome = stack
                 .iter()
                 .any(|&j| matches!(out[j].name.as_str(), "nav" | "header" | "footer" | "aside"));
-            let void = self_closing || VOID.contains(&name.as_str());
+            let void = self_closing || VOID.contains(&name.as_str()) || stack.len() >= MAX_DEPTH;
             let (close, end) = if void { (body, body) } else { (len, len) };
             if !void {
                 stack.push(out.len());
@@ -154,6 +159,15 @@ pub fn elements(html: &str) -> Vec<El> {
         }
     }
     out
+}
+
+/// Close the open element at `stack[pos]` and everything opened after it, at offset `at`.
+fn close_from(out: &mut [El], stack: &mut Vec<usize>, pos: usize, at: usize) {
+    for &j in &stack[pos..] {
+        out[j].close = at;
+        out[j].end = at;
+    }
+    stack.truncate(pos);
 }
 
 /// The offset of the `>` that ends a tag, skipping quoted attribute values.
@@ -362,6 +376,27 @@ mod tests {
         let anchors: Vec<&El> = els.iter().filter(|e| e.name == "a").collect();
         assert_eq!(anchors.len(), 1, "only the real anchor is read");
         assert_eq!(anchors[0].attr("href"), Some(" /spaced "));
+    }
+
+    #[test]
+    fn an_anchor_closes_the_one_before_it() {
+        let html = r#"<a href="/a">one <b>bold</a><a href="/b">two</a>"#;
+        let anchors: Vec<El> = elements(html)
+            .into_iter()
+            .filter(|e| e.name == "a")
+            .collect();
+        assert_eq!(text_of(anchors[0].inner(html)), "one bold");
+        assert_eq!(text_of(anchors[1].inner(html)), "two");
+    }
+
+    #[test]
+    fn unclosed_markup_stays_bounded() {
+        let html = "<div>".repeat(5_000) + &"<a href=\"/x\">x</a>".repeat(2_000);
+        let els = elements(&html);
+        assert!(els.len() >= 2_000);
+        assert!(els
+            .iter()
+            .all(|e| e.close <= html.len() && e.open <= e.body));
     }
 
     #[test]

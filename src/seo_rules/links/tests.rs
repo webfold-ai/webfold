@@ -471,3 +471,152 @@ fn helpers_split_hrefs_and_match_words() {
     assert!(scheme_of("mailto:x").is_some());
     assert!(scheme_of("/a:b").is_none());
 }
+
+#[test]
+fn mixed_inbound_follow_is_advisory() {
+    let pages = vec![
+        page(
+            "https://ex.test/",
+            r#"<a href="/x">read the guide to tea</a>"#,
+        ),
+        page(
+            "https://ex.test/other",
+            r#"<a href="/x" rel="nofollow">tea guide</a>"#,
+        ),
+        page("https://ex.test/x", r#"<a href="/">home</a>"#),
+    ];
+    let findings = run(&site(pages));
+    let mixed = findings.iter().find(|f| {
+        f.code == "LINK_INBOUND_MIXED_FOLLOW" && f.url.as_deref() == Some("https://ex.test/x")
+    });
+    assert!(mixed.is_some_and(|f| !f.penalized));
+}
+
+#[test]
+fn a_well_linked_site_triggers_none_of_the_link_structure_rules() {
+    let head = r#"<html lang="en"><head><title>Tea shop</title><meta name="viewport" content="width=device-width, initial-scale=1"></head>"#;
+    let nav = r#"<nav><a href="/">Home</a><a href="/tea">Tea</a></nav>"#;
+    let pages = vec![
+        page(
+            "https://ex.test/",
+            &format!(
+                r#"{head}<body>{nav}<h1>Tea shop</h1><p><a href="/tea/green">Green tea guide</a> and <a href="/tea/black">black tea</a>, see <a href="/tea">tea</a>.</p></body>"#
+            ),
+        ),
+        page(
+            "https://ex.test/tea",
+            &format!(
+                r#"{head}<body>{nav}<h1>Tea</h1><p><a href="/tea/green">green</a> <a href="/tea/black">black</a></p></body>"#
+            ),
+        ),
+        page(
+            "https://ex.test/tea/green",
+            &format!(
+                r#"{head}<body>{nav}<h1>Green tea</h1><p><a href="/tea/black">black tea</a> <a href="/">home</a></p></body>"#
+            ),
+        ),
+        page(
+            "https://ex.test/tea/black",
+            &format!(
+                r#"{head}<body>{nav}<h1>Black tea</h1><p><a href="/tea/green">green tea</a> <a href="/">home</a></p></body>"#
+            ),
+        ),
+    ];
+    let findings = run(&site(pages));
+    for code in [
+        "LINK_ORPHAN_PAGE",
+        "LINK_WEAK_INBOUND",
+        "LINK_INBOUND_ALL_NOFOLLOW",
+        "LINK_INBOUND_GENERIC_ANCHORS",
+        "LINK_CHROME_ONLY_INBOUND",
+        "LINK_CLICK_DEPTH",
+        "LINK_NAV_DIVERGENT",
+        "LINK_ANCHOR_TARGET_CONFLICT",
+        "LINK_BROKEN_FRAGMENT",
+        "LINK_FILE_PROTOCOL_HREF",
+        "LINK_LOCALHOST_HREF",
+        "LINK_DEAD_END",
+    ] {
+        assert!(
+            !has(&findings, code),
+            "{code} fired on a well-linked site: {findings:?}"
+        );
+    }
+}
+
+#[test]
+fn followed_inbound_links_keep_a_page_out_of_the_nofollow_rule() {
+    let pages = vec![
+        page("https://ex.test/", r#"<a href="/x">Pricing for teams</a>"#),
+        page("https://ex.test/x", r#"<a href="/">home</a>"#),
+    ];
+    let findings = run(&site(pages));
+    assert!(!has(&findings, "LINK_INBOUND_ALL_NOFOLLOW"));
+    assert!(!has(&findings, "LINK_INBOUND_GENERIC_ANCHORS"));
+}
+
+#[test]
+fn a_single_consistent_destination_is_not_a_conflict() {
+    let mut pages: Vec<CrawledPage> = (0..10)
+        .map(|i| {
+            page(
+                &format!("https://ex.test/s{i}"),
+                r#"<a href="/main">Pricing plans</a>"#,
+            )
+        })
+        .collect();
+    pages.push(page("https://ex.test/main", "<p>m</p>"));
+    assert!(!has(&run(&site(pages)), "LINK_ANCHOR_TARGET_CONFLICT"));
+}
+
+#[test]
+fn identical_navigation_on_every_page_does_not_diverge() {
+    let nav = r#"<header><a href="/a">A</a><a href="/b">B</a></header>"#;
+    let mut pages: Vec<CrawledPage> = (0..10)
+        .map(|i| {
+            page(
+                &format!("https://ex.test/s{i}"),
+                &format!("{nav}<p>{i}</p>"),
+            )
+        })
+        .collect();
+    pages.push(page("https://ex.test/a", "<p>a</p>"));
+    pages.push(page("https://ex.test/b", "<p>b</p>"));
+    assert!(!has(&run(&site(pages)), "LINK_NAV_DIVERGENT"));
+}
+
+#[test]
+fn a_resource_that_loads_is_not_broken() {
+    use crate::seo_rules::{AssetKind, AssetProbe, Probe};
+    let mut inputs = site(vec![page("https://ex.test/", "<p>x</p>")]);
+    inputs.probes.assets = vec![AssetProbe {
+        kind: AssetKind::Stylesheet,
+        probe: Probe {
+            url: "https://ex.test/site.css".into(),
+            status: 200,
+            ..Default::default()
+        },
+    }];
+    assert!(!has(&run(&inputs), "LINK_BROKEN_RESOURCE"));
+}
+
+#[test]
+fn file_and_onclick_rules_fire_on_their_own_markup_only() {
+    assert!(!has(
+        &run(&site(vec![page(
+            "https://ex.test/",
+            r#"<a href="https://ex.test/">x</a>"#
+        )])),
+        "LINK_FILE_PROTOCOL_HREF"
+    ));
+    let div_nav = r#"<div onclick="location.href='/x'">Go</div>"#;
+    assert!(has(
+        &run(&site(vec![page("https://ex.test/", div_nav)])),
+        "LINK_ONCLICK_NAV"
+    ));
+    let div_plain = r#"<div onclick="openMenu()">Menu</div>"#;
+    assert!(!has(
+        &run(&site(vec![page("https://ex.test/", div_plain)])),
+        "LINK_ONCLICK_NAV"
+    ));
+}

@@ -228,7 +228,10 @@ fn hreflang(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
                     SignalSeverity::Warn,
                     true,
                     Some(&page.url),
-                    format!("hreflang {} points to {}, which robots.txt blocks", alt.lang, alt.href),
+                    format!(
+                        "hreflang {} points to {}, which robots.txt blocks",
+                        alt.lang, alt.href
+                    ),
                 );
             }
             if own.as_ref() == Some(&alt.key) {
@@ -248,10 +251,15 @@ fn hreflang(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
                     SignalSeverity::Warn,
                     true,
                     Some(&page.url),
-                    format!("hreflang {} points to {}, which is noindex", alt.lang, alt.href),
+                    format!(
+                        "hreflang {} points to {}, which is noindex",
+                        alt.lang, alt.href
+                    ),
                 );
             }
-            let links_back = alternates(target).iter().any(|back| own.as_ref() == Some(&back.key));
+            let links_back = alternates(target)
+                .iter()
+                .any(|back| own.as_ref() == Some(&back.key));
             if !links_back {
                 push(
                     out,
@@ -259,7 +267,10 @@ fn hreflang(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
                     SignalSeverity::Warn,
                     true,
                     Some(&page.url),
-                    format!("{} does not annotate this page with hreflang in return", alt.href),
+                    format!(
+                        "{} does not annotate this page with hreflang in return",
+                        alt.href
+                    ),
                 );
             }
         }
@@ -273,7 +284,10 @@ fn hreflang(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
                 SignalSeverity::Warn,
                 true,
                 Some(key.as_str()),
-                format!("Pages give {key} conflicting hreflang codes: {}", codes.join(", ")),
+                format!(
+                    "Pages give {key} conflicting hreflang codes: {}",
+                    codes.join(", ")
+                ),
             );
         }
     }
@@ -363,7 +377,10 @@ fn pagination_sites(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) 
                 SignalSeverity::Warn,
                 true,
                 None,
-                format!("Paginated list {base} has no ok page for number(s) {}", sample(&missing)),
+                format!(
+                    "Paginated list {base} has no ok page for number(s) {}",
+                    sample(&missing)
+                ),
             );
         }
     }

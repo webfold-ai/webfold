@@ -5,7 +5,6 @@
 use super::{flag, internal_urls, noindex, path_of, Parsed, Site};
 use crate::seo_audit::Finding;
 
-const SESSION_PARAMS: [&str; 5] = ["phpsessid", "jsessionid", "sid", "sessionid", "session_id"];
 const TRACKING_PARAMS: [&str; 6] = ["gclid", "fbclid", "msclkid", "mc_eid", "mc_cid", "igshid"];
 const SEARCH_PARAMS: [&str; 4] = ["q", "s", "query", "search"];
 /// Words that say nothing about a page's topic, for the stop-word count in a path.
@@ -72,10 +71,10 @@ pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
     let mut carried = vec![url.to_string()];
     carried.extend(internal_urls(p));
     let session = carried.iter().any(|u| {
-        query_names(u)
-            .iter()
-            .any(|n| SESSION_PARAMS.contains(&n.as_str()) || n.starts_with("aspsessionid"))
-            || path_of(u).contains(";jsessionid=")
+        query_pairs(u).iter().any(|(n, v)| is_session_param(n, v))
+            || path_of(u)
+                .split_once(";jsessionid=")
+                .is_some_and(|(_, v)| is_session_param("jsessionid", v))
     });
     if session {
         let message = "URL or internal links carry a session identifier".to_string();
@@ -196,15 +195,17 @@ pub(super) fn site_checks(site: &Site, out: &mut Vec<Finding>) {
             _ => {}
         }
     }
-    if hyphen >= 2 && underscore >= 2 {
+    let voters = hyphen + underscore;
+    // squirrelscan's floors: ten crawled pages, ten that vote, and a minority of at least a fifth.
+    if site.pages.len() >= 10 && voters >= 10 && hyphen.min(underscore) * 5 >= voters {
         let message =
             format!("Slugs mix hyphens ({hyphen} pages) and underscores ({underscore} pages)");
         out.push(flag("url", "URL_SLUG_CONVENTION", message, None, false));
     }
 }
 
-/// The parameter names of a URL's query string, lowercase.
-fn query_names(url: &str) -> Vec<String> {
+/// The (name, value) pairs of a URL's query string; names lowercase, values as written.
+fn query_pairs(url: &str) -> Vec<(String, String)> {
     let Some((_, query)) = url.split_once('?') else {
         return Vec::new();
     };
@@ -212,8 +213,39 @@ fn query_names(url: &str) -> Vec<String> {
     query
         .split('&')
         .filter(|s| !s.is_empty())
-        .map(|s| s.split('=').next().unwrap_or("").to_ascii_lowercase())
+        .map(|s| {
+            let (name, value) = s.split_once('=').unwrap_or((s, ""));
+            (name.to_ascii_lowercase(), value.to_string())
+        })
         .collect()
+}
+
+/// The parameter names of a URL's query string, lowercase.
+fn query_names(url: &str) -> Vec<String> {
+    query_pairs(url).into_iter().map(|(n, _)| n).collect()
+}
+
+/// Whether a query parameter names a session. Unambiguous names need a value of eight or more
+/// characters that is neither all digits nor a plain lowercase phrase. Weak names (`sid`,
+/// `sessionid`) are ordinary words elsewhere, so they need a generated-looking value of sixteen
+/// or more letters and digits.
+fn is_session_param(name: &str, value: &str) -> bool {
+    let v = value.trim();
+    if matches!(name, "phpsessid" | "jsessionid" | "session_id") || name.starts_with("aspsessionid")
+    {
+        let phrase = v
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c == '-' || c == '_');
+        let digits = v.chars().all(|c| c.is_ascii_digit());
+        v.len() >= 8 && !phrase && !digits
+    } else if matches!(name, "sid" | "sessionid") {
+        v.len() >= 16
+            && v.chars().all(|c| c.is_ascii_alphanumeric())
+            && v.chars().any(|c| c.is_ascii_digit())
+            && v.chars().any(|c| c.is_ascii_alphabetic())
+    } else {
+        false
+    }
 }
 
 /// Whether a path ends in a file extension: a dot and two to four letters or digits.
@@ -285,11 +317,36 @@ mod tests {
 
     #[test]
     fn session_ids_are_flagged_on_the_page_url_or_its_links() {
-        assert!(check("https://ex.test/x?PHPSESSID=abc", "URL_SESSION_ID"));
-        assert!(check("https://ex.test/x;jsessionid=abc", "URL_SESSION_ID"));
-        let linked = page("https://ex.test/", r#"<a href="/x?sessionid=9">x</a>"#);
+        assert!(check(
+            "https://ex.test/x?PHPSESSID=abc123xyz9",
+            "URL_SESSION_ID"
+        ));
+        assert!(check(
+            "https://ex.test/x;jsessionid=a1b2c3d4e5f6",
+            "URL_SESSION_ID"
+        ));
+        let linked = page(
+            "https://ex.test/",
+            r#"<a href="/x?sessionid=8f3a9c1d2b4e5f6a7">x</a>"#,
+        );
         assert!(has(&run(&site(vec![linked])), "URL_SESSION_ID"));
         assert!(!check("https://ex.test/x?page=2", "URL_SESSION_ID"));
+    }
+
+    #[test]
+    fn session_names_need_plausible_values() {
+        assert!(
+            !check("https://ex.test/x?sid=abc", "URL_SESSION_ID"),
+            "weak name, short value"
+        );
+        assert!(
+            !check("https://ex.test/x?PHPSESSID=12345678", "URL_SESSION_ID"),
+            "all digits"
+        );
+        assert!(
+            !check("https://ex.test/x?PHPSESSID=summer-sale", "URL_SESSION_ID"),
+            "a phrase"
+        );
     }
 
     #[test]
@@ -389,16 +446,23 @@ mod tests {
 
     #[test]
     fn mixed_slug_separators_are_reported_across_the_site() {
-        let pages: Vec<CrawledPage> = ["a-one", "b-two", "c_three", "d_four"]
-            .iter()
-            .map(|s| page(&format!("https://ex.test/{s}"), "<p>x</p>"))
-            .collect();
-        assert!(has(&run(&site(pages)), "URL_SLUG_CONVENTION"));
-        let consistent: Vec<CrawledPage> = ["a-one", "b-two", "c-three"]
-            .iter()
-            .map(|s| page(&format!("https://ex.test/{s}"), "<p>x</p>"))
-            .collect();
-        assert!(!has(&run(&site(consistent)), "URL_SLUG_CONVENTION"));
+        let slugs = |list: &[&str]| -> Vec<CrawledPage> {
+            list.iter()
+                .map(|s| page(&format!("https://ex.test/{s}"), "<p>x</p>"))
+                .collect()
+        };
+        let mixed = [
+            "a-1", "a-2", "a-3", "a-4", "a-5", "b_1", "b_2", "b_3", "b_4", "b_5",
+        ];
+        assert!(has(&run(&site(slugs(&mixed))), "URL_SLUG_CONVENTION"));
+        let consistent = [
+            "a-1", "a-2", "a-3", "a-4", "a-5", "a-6", "a-7", "a-8", "a-9", "b-1",
+        ];
+        assert!(!has(&run(&site(slugs(&consistent))), "URL_SLUG_CONVENTION"));
+        assert!(
+            !has(&run(&site(slugs(&mixed[..4]))), "URL_SLUG_CONVENTION"),
+            "needs ten pages"
+        );
     }
 
     #[test]
@@ -410,5 +474,11 @@ mod tests {
         assert!(super::file_like("report.pdf"));
         assert!(!super::file_like("v1.2.3.45678"));
         assert!(!super::file_like("about"));
+    }
+
+    #[test]
+    fn plain_paths_do_not_trip_space_or_slash_rules() {
+        assert!(!check("https://ex.test/a-b", "URL_SPACES"));
+        assert!(!check("https://ex.test/a/b", "URL_DOUBLE_SLASH"));
     }
 }

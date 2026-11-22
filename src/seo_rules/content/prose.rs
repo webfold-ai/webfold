@@ -348,7 +348,8 @@ fn camera_alt(alt: &str) -> bool {
         }
     }
     let prefix_len = base.chars().take_while(|c| c.is_ascii_alphabetic()).count();
-    let (prefix, digits) = base.split_at(prefix_len);
+    let (prefix, rest) = base.split_at(prefix_len);
+    let digits = rest.trim_start_matches(['_', '-']);
     const PREFIXES: &[&str] = &["DSC", "DSCN", "DSCF", "IMG", "IMGP", "PICT", "DCIM", "P"];
     PREFIXES.contains(&prefix) && digits.len() >= 3 && digits.bytes().all(|b| b.is_ascii_digit())
 }
@@ -986,7 +987,7 @@ mod tests {
 
     fn run_on(url: &str, html: &str) -> std::collections::BTreeSet<&'static str> {
         let page = test_page(url, html);
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         codes(&page_checks(&site, &page, false))
     }
 
@@ -997,23 +998,23 @@ mod tests {
     #[test]
     fn placeholder_text_and_title() {
         let found = run_on(
-            "https://example.test/page",
+            "https://example.com/page",
             &body_with("<p>Contact {{ name }} today</p>"),
         );
         assert!(found.contains("CONTENT_PLACEHOLDER_TEXT"));
-        assert!(!run_on("https://example.test/page", &body_with(""))
+        assert!(!run_on("https://example.com/page", &body_with(""))
             .contains("CONTENT_PLACEHOLDER_TEXT"));
         let title = "<!DOCTYPE html><html><head><title>undefined | Acme Widgets Shop Online</title></head><body><h1>x</h1></body></html>";
-        assert!(run_on("https://example.test/page", title).contains("CONTENT_PLACEHOLDER_TITLE"));
+        assert!(run_on("https://example.com/page", title).contains("CONTENT_PLACEHOLDER_TITLE"));
     }
 
     #[test]
     fn placeholder_contact_skips_docs() {
         let body = body_with("<p>Mail info@example.com or call (212) 555-0123</p>");
         assert!(
-            run_on("https://example.test/contact", &body).contains("CONTENT_PLACEHOLDER_CONTACT")
+            run_on("https://example.com/contact", &body).contains("CONTENT_PLACEHOLDER_CONTACT")
         );
-        assert!(!run_on("https://example.test/docs/setup", &body)
+        assert!(!run_on("https://example.com/docs/setup", &body)
             .contains("CONTENT_PLACEHOLDER_CONTACT"));
         assert!(placeholder_email("ana@example.com."));
         assert!(!placeholder_email("ana@example.com.au"));
@@ -1022,7 +1023,7 @@ mod tests {
     #[test]
     fn placeholder_media_sources_and_alt() {
         let html = body_with("<img src=\"https://via.placeholder.com/300\" alt=\"Product\"><img src=\"/a.jpg\" alt=\"DSC_0001\">");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_PLACEHOLDER_MEDIA"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_PLACEHOLDER_MEDIA"));
         assert!(camera_alt("IMG_1234.jpg"));
         assert!(!camera_alt("A red bicycle"));
     }
@@ -1030,17 +1031,17 @@ mod tests {
     #[test]
     fn unrendered_markdown_and_entities() {
         let html = body_with("<p>This is **bold** text and [a link](https://x.test)</p>");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_UNRENDERED_MARKUP"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_UNRENDERED_MARKUP"));
         let entity = body_with("<p>Price &amp;nbsp; here</p>");
-        assert!(run_on("https://example.test/page", &entity).contains("CONTENT_UNRENDERED_MARKUP"));
+        assert!(run_on("https://example.com/page", &entity).contains("CONTENT_UNRENDERED_MARKUP"));
     }
 
     #[test]
     fn mojibake_detected() {
         let html = body_with("<p>Itâ€™s fine and cafÃ© too</p>");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_MOJIBAKE"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_MOJIBAKE"));
         assert!(
-            !run_on("https://example.test/page", &body_with("<p>clean café</p>"))
+            !run_on("https://example.com/page", &body_with("<p>clean café</p>"))
                 .contains("CONTENT_MOJIBAKE")
         );
     }
@@ -1048,8 +1049,8 @@ mod tests {
     #[test]
     fn typography_is_advisory() {
         let html = body_with("<p>Hello  world , really -- yes</p>");
-        let page = test_page("https://example.test/page", &html);
-        let site = inputs("https://example.test/", vec![page.clone()]);
+        let page = test_page("https://example.com/page", &html);
+        let site = inputs("https://example.com/", vec![page.clone()]);
         let found = page_checks(&site, &page, false);
         let typo = found.iter().find(|f| f.code == "CONTENT_TYPOGRAPHY");
         assert!(typo.is_some_and(|f| !f.penalized));
@@ -1058,21 +1059,21 @@ mod tests {
     #[test]
     fn misspelling_detected() {
         let html = body_with("<p>We will recieve the parcel.</p>");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_COMMON_MISSPELLING"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_COMMON_MISSPELLING"));
     }
 
     #[test]
     fn stale_dated_copy_flags_past_launch_promise() {
         let html = body_with("<p>Our new course is coming in 2019 to everyone.</p>");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_STALE_DATED_COPY"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_STALE_DATED_COPY"));
         let retro = body_with("<p>In 2019 we launched the first course.</p>");
-        assert!(!run_on("https://example.test/page", &retro).contains("CONTENT_STALE_DATED_COPY"));
+        assert!(!run_on("https://example.com/page", &retro).contains("CONTENT_STALE_DATED_COPY"));
     }
 
     #[test]
     fn stale_footer_year() {
         let html = body_with("<footer>© 2015 Acme</footer>");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_STALE_COPYRIGHT"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_STALE_COPYRIGHT"));
     }
 
     #[test]
@@ -1081,34 +1082,34 @@ mod tests {
             "<script type=\"application/ld+json\">{\"@type\":\"Article\",\"datePublished\":\"2019-04-02\"}</script>",
         );
         assert!(
-            run_on("https://example.test/blog/2024/post", &html).contains("CONTENT_DATE_AGREEMENT")
+            run_on("https://example.com/blog/2024/post", &html).contains("CONTENT_DATE_AGREEMENT")
         );
     }
 
     #[test]
     fn freshness_and_author_on_articles() {
-        let bare = run_on("https://example.test/page", &body_with(""));
+        let bare = run_on("https://example.com/page", &body_with(""));
         assert!(bare.contains("CONTENT_FRESHNESS"));
         let article = "<!DOCTYPE html><html><head><meta property=\"og:type\" content=\"article\"></head><body><h1>Article title for testing</h1><p>text</p></body></html>";
-        assert!(run_on("https://example.test/blog/post", article).contains("CONTENT_AUTHOR_INFO"));
+        assert!(run_on("https://example.com/blog/post", article).contains("CONTENT_AUTHOR_INFO"));
     }
 
     #[test]
     fn conversion_path_social_only_on_pricing_page() {
         let html = body_with("<a class=\"btn\" href=\"https://www.linkedin.com/in/x\">Buy</a>");
-        assert!(run_on("https://example.test/pricing", &html).contains("CONTENT_CONVERSION_PATH"));
+        assert!(run_on("https://example.com/pricing", &html).contains("CONTENT_CONVERSION_PATH"));
         let with_form = body_with(
             "<form><input></form><a class=\"btn\" href=\"https://www.linkedin.com/in/x\">Buy</a>",
         );
         assert!(
-            !run_on("https://example.test/pricing", &with_form).contains("CONTENT_CONVERSION_PATH")
+            !run_on("https://example.com/pricing", &with_form).contains("CONTENT_CONVERSION_PATH")
         );
     }
 
     #[test]
     fn truncated_title_with_longer_version_on_page() {
         let html = "<!DOCTYPE html><html><head><title>Introducing the new dashbo...</title></head><body><h1>Introducing the new dashboard</h1><p>Body text here</p></body></html>";
-        assert!(run_on("https://example.test/page", html).contains("CONTENT_TRUNCATION"));
+        assert!(run_on("https://example.com/page", html).contains("CONTENT_TRUNCATION"));
     }
 
     #[test]
@@ -1116,13 +1117,13 @@ mod tests {
         let body =
             "widget ".repeat(40) + &"alpha beta gamma delta epsilon zeta eta theta ".repeat(10);
         let html = format!("<!DOCTYPE html><html><body><p>{body}</p></body></html>");
-        assert!(run_on("https://example.test/page", &html).contains("CONTENT_KEYWORD_STUFFING"));
+        assert!(run_on("https://example.com/page", &html).contains("CONTENT_KEYWORD_STUFFING"));
     }
 
     #[test]
     fn word_count_threshold() {
         assert!(run_on(
-            "https://example.test/page",
+            "https://example.com/page",
             "<!DOCTYPE html><html><body><p>Tiny.</p></body></html>"
         )
         .contains("CONTENT_WORD_COUNT"));
