@@ -1,8 +1,8 @@
 [package]
 name = "webfold"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Platform-agnostic web extraction. URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
+description = "Search for everything: the web, sites, folders, documents, papers, social and public records, with citations. Built on platform-agnostic extraction, URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
 license = "Apache-2.0"
 
 # Workspace: webfold is the root package, and `webfold-exad/` is a sibling crate
@@ -39,7 +39,7 @@ members = [
 # Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets
 # its own fields and does not use these.
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/webfold-ai/webfold"

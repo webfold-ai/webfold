@@ -1,8 +1,35 @@
 # webfold
 
-Webfold is a Rust library and CLI for converting HTML and documents to Markdown,
-removing repeated blocks across pages, and running selected crawl and browser
-workflows.
+Webfold is a search engine for everything you need to find, not only the web. One Rust
+library, CLI, MCP server and self-hostable API search the open web, a site, a folder on
+disk, documents, papers, social platforms, public records and archives, and answer with
+citations. Underneath is the content extraction it started with: converting HTML and
+documents to Markdown and removing repeated blocks across pages.
+
+## What it searches
+
+Status is what exists in this repository today. "Partial" says what is missing.
+
+| You want to search | Command or surface | Status |
+|---|---|---|
+| The open web | `webfold search`, `webfold serp`, `/v1/search` in `webfold-api`, the `webfold-mcp` tools | shipped |
+| The web, with an answer and citations | `webfold ask <query>`: several engines, reads the top pages, ranks passages, quotes sources (an LLM is optional) | shipped |
+| One site | `webfold index crawl\|search\|map\|resolve`, `webfold crawl`, `webfold bulk` | shipped |
+| A folder on your disk (what Elasticsearch-style autoindexers are used for) | `webfold folder-search <dir> <query>`: BM25 passages, `--regex` for exact matching, `--semantic` to fuse embedding similarity (needs an embedding endpoint), `serve` for a resident index | shipped; no code-aware `def` search, no non-text sources yet |
+| Documents | `webfold convert`, `pdf`, `chunk`, EPUB walk, OCR | shipped |
+| Papers | `webfold arxiv search\|get` | shipped |
+| Social platforms | `webfold social read\|search\|crawl` | shipped |
+| People, networks, public records | `webfold osint ip\|phone\|username`, `webfold username` | shipped |
+| Archives | `webfold warc`, `capture`, `replay` | shipped |
+| Datasets | `webfold dataset-extract`, `dataset-url` | shipped |
+| What is on a rendered page | `webfold scrape --render --screenshot`, `webfold view <url> --kind ...` | shipped for one page at a time |
+| Search quality | `webfold search-eval` against a labelled query set | shipped |
+
+Not built yet, so do not assume it: a searchable memory of past screenshots, `ask` over a
+local folder or corpus (the corpus types exist, the handlers do not), a reranker, an
+Elasticsearch-compatible HTTP API, and code go-to-definition over a folder. The plan and the
+gaps are in [ENGINE-RECONCILE.md](docs/ENGINE-RECONCILE.md) and
+[SEARCH-ROADMAP.md](docs/SEARCH-ROADMAP.md).
 
 ## Self-hosted search and crawl
 

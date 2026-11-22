@@ -197,11 +197,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/Ptyktos/apeiron.git?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
-
-[[package]]
 name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -617,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "atspi-perception"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atspi",
  "computer-display",
@@ -1140,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "computer-android"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-display",
  "computer-mobile",
@@ -1152,7 +1147,7 @@ dependencies = [
 
 [[package]]
 name = "computer-audit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-takeover",
  "ed25519-dalek 2.2.0",
@@ -1173,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "computer-display"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "getrandom 0.3.4",
@@ -1184,7 +1179,7 @@ dependencies = [
 
 [[package]]
 name = "computer-exec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-oci",
  "getrandom 0.3.4",
@@ -1202,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "computer-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "computer-android",
@@ -1237,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "computer-microvm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-display",
  "computer-microvm",
@@ -1257,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "computer-mobile"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-android",
  "computer-session",
@@ -1270,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "computer-oci"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-audit",
  "computer-display",
@@ -1293,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "computer-session"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atspi-perception",
  "computer-display",
@@ -1316,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "computer-takeover"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2534,12 +2529,11 @@ dependencies = [
 [[package]]
 name = "glossa"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/glossa?rev=7c24c921f16e96cc3a1f19a2f5d00d0f6ae98bdb#7c24c921f16e96cc3a1f19a2f5d00d0f6ae98bdb"
+source = "git+https://github.com/webfold-ai/glossa?rev=5ea0ad1d986be6d6818b70aa63885a444817aded#5ea0ad1d986be6d6818b70aa63885a444817aded"
 dependencies = [
  "async-trait",
  "chrono",
  "clap",
- "hashtrinity",
  "regex",
  "reqwest 0.12.28",
  "serde",
@@ -2613,17 +2607,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
 dependencies = [
  "hashbrown 0.17.1",
-]
-
-[[package]]
-name = "hashtrinity"
-version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0#2c36b995c82c073c71df7c28b14c62665d62cbf0"
-dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron.git?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
- "rustls",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -3496,7 +3479,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "atspi-perception",
@@ -6536,7 +6519,7 @@ dependencies = [
 
 [[package]]
 name = "webfold"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "anyhow",

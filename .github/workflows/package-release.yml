@@ -117,6 +117,9 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
+          # The asset name carries the tag, as the published releases do (webfold-v0.1.0-<target>.tar.gz),
+          # because webfold-wizard selects it by tag.
+          TAG="v$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
           stage="dist/webfold-${TARGET}"
           rm -rf dist && mkdir -p "$stage"
           for bin in webfold webfold-mcp flaresolverr webfold-scanner; do
@@ -128,7 +131,7 @@ jobs:
           install -m 0644 packaging/licenses/LICENSE "$stage/LICENSE"
           install -m 0644 NOTICE THIRD-PARTY-NOTICES.md README.md "$stage/"
           tar -C dist --sort=name --owner=0 --group=0 --numeric-owner \
-            -czf "dist/webfold-${TARGET}.tar.gz" "webfold-${TARGET}"
+            -czf "dist/webfold-${TAG}-${TARGET}.tar.gz" "webfold-${TARGET}"
           rm -rf "$stage"
 
       # cargo-deb reads [package.metadata.deb] in Cargo.toml. --no-build reuses target/release.
