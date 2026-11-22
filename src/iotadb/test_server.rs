@@ -1,8 +1,8 @@
-//! A REAL `sangdb-server` process for the tests that must prove state survives a restart.
+//! A REAL iotaDB server process for the tests that must prove state survives a restart.
 //!
-//! Needs the binary: `IOTADB_SERVER_BIN=/path/to/sangdb-server cargo test -- --ignored`. The server is killed with
+//! Needs the binary: `IOTADB_SERVER_BIN=/path/to/iotadb-server cargo test -- --ignored`. The server is killed with
 //! SIGKILL so no shutdown path runs: only what iotadb had already journaled survives. `Server::start(None)` is the
-//! RAM-only mode (`SANGDB_EPHEMERAL=1`), the negative control that shows the same test fails without a data dir.
+//! RAM-only mode (`IOTADB_EPHEMERAL=1`), the negative control that shows the same test fails without a data dir.
 
 use std::time::Duration;
 
@@ -44,9 +44,12 @@ impl Server {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         match data_dir {
-            Some(d) => cmd.env("SANGDB_DATA_DIR", d),
+            // Current iotaDB reads IOTADB_*; the older server read SANGDB_*. Set both so either binary works.
+            Some(d) => cmd.env("IOTADB_DATA_DIR", d).env("SANGDB_DATA_DIR", d),
             None => cmd
+                .env("IOTADB_EPHEMERAL", "1")
                 .env("SANGDB_EPHEMERAL", "1")
+                .env_remove("IOTADB_DATA_DIR")
                 .env_remove("SANGDB_DATA_DIR"),
         };
         // Held in a `Server` from the start so a panic below still kills the child (Drop).
