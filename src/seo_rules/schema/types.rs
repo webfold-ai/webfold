@@ -89,7 +89,7 @@ pub fn product(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         }
         if !present(m, "aggregateRating") && !present(m, "review") {
             let msg = "Product has no aggregateRating or review data".to_string();
-            out.push(warn("SCHEMA_PRODUCT_RATING_MISSING", &page.url, msg, false));
+            out.push(warn("SCHEMA_PRODUCT_RATING_MISSING", &page.url, msg, true));
         }
     }
 }
@@ -266,7 +266,9 @@ pub fn organization(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         (!social.youtube.is_empty(), "YouTube", &["youtube.com"]),
         (!social.tiktok.is_empty(), "TikTok", &["tiktok.com"]),
     ];
-    for m in doc.nodes.iter().filter(|m| is_type(m, ORG)) {
+    // Name and url are checked on the page's own organization only; nested publisher stubs
+    // are judged by the logo and sameAs checks below.
+    for m in doc.top.iter().filter(|m| is_type(m, ORG)) {
         let gaps = missing(m, &["name", "url"]);
         if !gaps.is_empty() {
             let msg = format!(
@@ -280,6 +282,8 @@ pub fn organization(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
                 true,
             ));
         }
+    }
+    for m in doc.nodes.iter().filter(|m| is_type(m, ORG)) {
         if !present(m, "logo") {
             let msg = "Organization JSON-LD has no logo".to_string();
             out.push(warn(
@@ -436,7 +440,7 @@ pub fn author(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         if bare {
             let msg = "Article author is a name with no Person entity (no @id, url or sameAs)"
                 .to_string();
-            out.push(warn("SCHEMA_AUTHOR_NOT_ENTITY", &page.url, msg, false));
+            out.push(warn("SCHEMA_AUTHOR_NOT_ENTITY", &page.url, msg, true));
         }
     }
 }
@@ -459,6 +463,6 @@ pub fn entity_ids(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     }
     if relative > 0 {
         let msg = format!("{relative} entity @id(s) are relative, so they resolve per page");
-        out.push(warn("SCHEMA_ENTITY_ID_RELATIVE", &page.url, msg, false));
+        out.push(warn("SCHEMA_ENTITY_ID_RELATIVE", &page.url, msg, true));
     }
 }

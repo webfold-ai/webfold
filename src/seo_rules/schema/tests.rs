@@ -469,7 +469,26 @@ fn site_entity_conflicts_and_drift() {
         )],
     );
     let codes = run_site(vec![org, local]);
-    assert!(has(&codes, "SCHEMA_ENTITY_TYPE_DRIFT") && has(&codes, "SCHEMA_ENTITY_FAMILY_DRIFT"));
+    assert!(has(&codes, "SCHEMA_ENTITY_FAMILY_DRIFT"));
+    assert!(!has(&codes, "SCHEMA_ENTITY_TYPE_DRIFT"));
+    // The same family with a different @type set is type drift, not family drift.
+    let corp = page(
+        HOME,
+        "",
+        &[&format!(
+            r#"{{{CTX},"@type":"Organization","@id":"{ORG_ID}","name":"Acme"}}"#
+        )],
+    );
+    let ltd = page(
+        POST,
+        "",
+        &[&format!(
+            r#"{{{CTX},"@type":"Corporation","@id":"{ORG_ID}","name":"Acme"}}"#
+        )],
+    );
+    let codes = run_site(vec![corp, ltd]);
+    assert!(has(&codes, "SCHEMA_ENTITY_TYPE_DRIFT"));
+    assert!(!has(&codes, "SCHEMA_ENTITY_FAMILY_DRIFT"));
 }
 
 #[test]
@@ -670,4 +689,106 @@ fn malformed_markup_never_panics() {
         .map(|(i, b)| page(&format!("https://example.test/{i}"), html, &[b]))
         .collect();
     run_site(pages);
+}
+
+#[test]
+fn nested_publisher_stub_is_not_a_missing_organization() {
+    let article = r#"{"@context":"https://schema.org","@type":"Article","headline":"x","author":{"@type":"Person","name":"Jo","url":"https://example.test/about"},"datePublished":"2026-03-01","publisher":{"@type":"Organization","name":"Acme","logo":"l.png"}}"#;
+    assert!(!has(
+        &run(POST, "", &[article]),
+        "SCHEMA_ORGANIZATION_FIELD_MISSING"
+    ));
+    let top =
+        r#"{"@context":"https://schema.org","@type":"Organization","name":"Acme","logo":"l.png"}"#;
+    assert!(has(
+        &run(HOME, "", &[top]),
+        "SCHEMA_ORGANIZATION_FIELD_MISSING"
+    ));
+}
+
+#[test]
+fn healthy_multi_page_site_raises_no_site_findings() {
+    let home = page(
+        HOME,
+        "",
+        &[r#"{"@context":"https://schema.org","@graph":[
+        {"@type":"WebSite","@id":"https://example.test/#website","name":"Example","url":"https://example.test/",
+         "potentialAction":{"@type":"SearchAction","target":"https://example.test/?q={q}","query-input":"required name=q"}},
+        {"@type":"Organization","@id":"https://example.test/#org","name":"Acme","url":"https://example.test/",
+         "logo":"https://example.test/logo.png","sameAs":["https://github.com/acme","https://www.linkedin.com/company/acme"]}]}"#],
+    );
+    let index = page(
+        "https://example.test/blog/",
+        "",
+        &[r#"{"@context":"https://schema.org","@type":"CollectionPage","name":"Blog"}"#],
+    );
+    let post = |n: u32| {
+        let raw = format!(
+            r#"{{"@context":"https://schema.org","@type":"BlogPosting","headline":"Post {n}","datePublished":"2026-03-0{n}","author":{{"@type":"Person","name":"Jo","url":"https://example.test/about"}},"publisher":{{"@id":"https://example.test/#org"}},"isPartOf":{{"@id":"https://example.test/#website"}}}}"#
+        );
+        page(&format!("https://example.test/blog/post-{n}"), "", &[&raw])
+    };
+    let mut pages = vec![home, index];
+    pages.extend((1..=4).map(post));
+    let site_codes = run_site(pages.clone());
+    for code in [
+        "SCHEMA_ENTITY_CONFLICT",
+        "SCHEMA_ENTITY_NAME_CONFLICT",
+        "SCHEMA_ENTITY_FAMILY_DRIFT",
+        "SCHEMA_ENTITY_TYPE_DRIFT",
+        "SCHEMA_ENTITY_SPLIT",
+        "SCHEMA_PERSON_SPLIT",
+        "SCHEMA_ENTITY_REF_UNDECLARED",
+        "SCHEMA_ENTITY_DANGLING",
+        "SCHEMA_ENTITY_UNIDENTIFIED",
+        "SCHEMA_PUBLISHER_MISMATCH",
+        "SCHEMA_WEBSITE_MISSING",
+        "SCHEMA_ORGANIZATION_MISSING",
+        "SCHEMA_ORGANIZATION_SAMEAS_MISSING",
+        "SCHEMA_LOCAL_BUSINESS_REPEATED",
+        "SCHEMA_RATING_SITEWIDE",
+        "SCHEMA_COVERAGE_OUTLIER",
+        "SCHEMA_ENTITY_ORPHAN",
+    ] {
+        assert!(!has(&site_codes, code), "{code} fired on a healthy site");
+    }
+    for p in &pages {
+        let codes = run_page(p);
+        for code in [
+            "SCHEMA_JSON_INVALID",
+            "SCHEMA_TYPE_MISSING",
+            "SCHEMA_STRUCTURED_DATA_MISSING",
+        ] {
+            assert!(!has(&codes, code), "{code} fired on {}", p.url);
+        }
+    }
+}
+
+#[test]
+fn severities_follow_the_incumbents() {
+    let org = format!(r#"{{{CTX},"@type":"Organization","name":"Acme","url":"u","logo":"l"}}"#);
+    let unidentified = SiteInputs {
+        start_url: HOME.to_string(),
+        pages: vec![page(HOME, "", &[&org]), page(POST, "", &[&org])],
+        ..Default::default()
+    };
+    let found = site_checks(&unidentified);
+    let sev = found
+        .iter()
+        .find(|f| f.code == "SCHEMA_ENTITY_UNIDENTIFIED");
+    assert_eq!(sev.map(|f| f.severity), Some(SignalSeverity::Fail));
+    assert_eq!(sev.map(|f| f.penalized), Some(true));
+    let no_website = SiteInputs {
+        start_url: HOME.to_string(),
+        pages: vec![page(
+            POST,
+            "",
+            &[&format!(r#"{{{CTX},"@type":"Article","headline":"x"}}"#)],
+        )],
+        ..Default::default()
+    };
+    let found = site_checks(&no_website);
+    let sev = found.iter().find(|f| f.code == "SCHEMA_WEBSITE_MISSING");
+    assert_eq!(sev.map(|f| f.severity), Some(SignalSeverity::Warn));
+    assert_eq!(sev.map(|f| f.penalized), Some(false));
 }

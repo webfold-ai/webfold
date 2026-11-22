@@ -241,3 +241,15 @@ fn warn_site(code: &'static str, message: String, penalized: bool) -> Finding {
         penalized,
     )
 }
+
+/// A failure about the whole site, for incumbents that rate the check an error.
+fn fail_site(code: &'static str, message: String, penalized: bool) -> Finding {
+    finding(
+        CATEGORY,
+        code,
+        SignalSeverity::Fail,
+        message,
+        None,
+        penalized,
+    )
+}

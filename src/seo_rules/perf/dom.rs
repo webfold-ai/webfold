@@ -349,7 +349,7 @@ fn parse_attrs(s: &str) -> (Vec<(String, String)>, usize, bool) {
             }
         }
         if !name.is_empty() {
-            out.push((name, value));
+            out.push((name, value.replace("&amp;", "&")));
         }
         self_close = false;
     }

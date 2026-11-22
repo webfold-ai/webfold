@@ -41,6 +41,9 @@ pub struct Doc {
     pub untyped: usize,
     /// Every object with `@type` or `@id`, nested objects included.
     pub nodes: Vec<Obj>,
+    /// The page's own entities: top-level objects and `@graph` members with `@type`. Nested
+    /// helper objects (offers, list items, publishers) are left out.
+    pub top: Vec<Obj>,
     /// `{"@id": ...}`-only references, as (property name, id).
     pub refs: Vec<(String, String)>,
 }
@@ -76,13 +79,21 @@ impl Doc {
         for root in roots {
             if let Value::Object(map) = root {
                 self.check_untyped(map);
+                self.add_top(map);
                 if let Some(Value::Array(graph)) = map.get("@graph") {
                     for member in graph.iter().filter_map(Value::as_object) {
                         self.check_untyped(member);
+                        self.add_top(member);
                     }
                 }
             }
             self.walk(root, "", 0);
+        }
+    }
+
+    fn add_top(&mut self, map: &Obj) {
+        if map.contains_key("@type") && self.top.len() < MAX_ITEMS {
+            self.top.push(map.clone());
         }
     }
 

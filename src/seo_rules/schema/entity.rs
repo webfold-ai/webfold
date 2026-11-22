@@ -6,7 +6,7 @@ use super::graph::{
     self, family, is_absolute, is_entity, is_type, scalar, text, Doc, Obj, ARTICLE, LOCAL, ORG,
     PERSON, WEBSITE,
 };
-use super::{warn, warn_site};
+use super::{fail_site, warn, warn_site};
 use crate::crawl_plan::host_of;
 use crate::seo_audit::Finding;
 use std::collections::{BTreeMap, BTreeSet};
@@ -98,10 +98,25 @@ fn name_conflicts(decls: &Decls<'_>, out: &mut Vec<Finding>) {
     }
 }
 
-/// `@type` set differing across the declarations of one id (penalized), and the entity
-/// family changing between them (an insight: the same drift, named by family).
+/// An id declared in different entity families (Organization, LocalBusiness, Person, WebSite)
+/// on different pages, or else with different `@type` sets inside one family. The two codes
+/// split the drift, so one change is never reported under both.
 fn type_drift(decls: &Decls<'_>, out: &mut Vec<Finding>) {
     for (id, decl) in decls.iter().filter(|(_, d)| d.len() > 1) {
+        let families: BTreeSet<&str> = decl
+            .iter()
+            .map(|(_, m)| family(m))
+            .filter(|f| *f != "other")
+            .collect();
+        if families.len() > 1 {
+            let names: Vec<&str> = families.iter().copied().collect();
+            let msg = format!(
+                "{id} is declared as {} on different pages",
+                names.join(" and ")
+            );
+            out.push(warn_site("SCHEMA_ENTITY_FAMILY_DRIFT", msg, true));
+            continue;
+        }
         let sets: BTreeSet<Vec<String>> = decl
             .iter()
             .map(|(_, m)| {
@@ -117,29 +132,17 @@ fn type_drift(decls: &Decls<'_>, out: &mut Vec<Finding>) {
             );
             out.push(warn_site("SCHEMA_ENTITY_TYPE_DRIFT", msg, true));
         }
-        let families: BTreeSet<&str> = decl
-            .iter()
-            .map(|(_, m)| family(m))
-            .filter(|f| *f != "other")
-            .collect();
-        if families.len() > 1 {
-            let names: Vec<&str> = families.iter().copied().collect();
-            let msg = format!(
-                "{id} is declared as {} on different pages",
-                names.join(" and ")
-            );
-            out.push(warn_site("SCHEMA_ENTITY_FAMILY_DRIFT", msg, false));
-        }
     }
 }
 
 /// The same name published under two or more absolute ids: organizations and persons.
 fn splits(docs: &[Doc], out: &mut Vec<Finding>) {
-    let kinds: [(&[&str], &'static str, &str); 2] = [
-        (ORG, "SCHEMA_ENTITY_SPLIT", "organization"),
-        (PERSON, "SCHEMA_PERSON_SPLIT", "person"),
+    // (kind, code, label, severity): squirrelscan rates the person split an error.
+    let kinds: [(&[&str], &'static str, &str, bool); 2] = [
+        (ORG, "SCHEMA_ENTITY_SPLIT", "organization", false),
+        (PERSON, "SCHEMA_PERSON_SPLIT", "person", true),
     ];
-    for (kind, code, label) in kinds {
+    for (kind, code, label, error) in kinds {
         let mut ids: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
         for m in docs
             .iter()
@@ -158,7 +161,11 @@ fn splits(docs: &[Doc], out: &mut Vec<Finding>) {
                 set.len(),
                 sample(set)
             );
-            out.push(warn_site(code, msg, true));
+            out.push(if error {
+                fail_site(code, msg, true)
+            } else {
+                warn_site(code, msg, true)
+            });
         }
     }
 }
@@ -197,7 +204,7 @@ fn dangling(docs: &[Doc], decls: &Decls<'_>, host: &str, out: &mut Vec<Finding>)
             other.len(),
             sample(&other)
         );
-        out.push(warn_site("SCHEMA_ENTITY_REF_UNDECLARED", msg, true));
+        out.push(fail_site("SCHEMA_ENTITY_REF_UNDECLARED", msg, true));
     }
 }
 
@@ -235,7 +242,7 @@ fn unidentified(docs: &[Doc], out: &mut Vec<Finding>) {
         .count();
     if pages >= 2 {
         let msg = format!("{pages} pages declare an Organization or WebSite without an @id");
-        out.push(warn_site("SCHEMA_ENTITY_UNIDENTIFIED", msg, false));
+        out.push(fail_site("SCHEMA_ENTITY_UNIDENTIFIED", msg, true));
     }
 }
 
@@ -263,7 +270,7 @@ fn website_missing(docs: &[Doc], out: &mut Vec<Finding>) {
         .any(|d| d.nodes.iter().any(|m| is_type(m, WEBSITE)))
     {
         let msg = "No crawled page declares a WebSite entity".to_string();
-        out.push(warn_site("SCHEMA_WEBSITE_MISSING", msg, true));
+        out.push(warn_site("SCHEMA_WEBSITE_MISSING", msg, false));
     }
 }
 
@@ -303,7 +310,7 @@ fn local_repeated(docs: &[Doc], out: &mut Vec<Finding>) {
             "LocalBusiness is declared in full on {n} of {} pages",
             docs.len()
         );
-        out.push(warn_site("SCHEMA_LOCAL_BUSINESS_REPEATED", msg, false));
+        out.push(warn_site("SCHEMA_LOCAL_BUSINESS_REPEATED", msg, true));
     }
 }
 
@@ -326,7 +333,7 @@ fn rating_sitewide(docs: &[Doc], out: &mut Vec<Finding>) {
             "The same AggregateRating is on most of the {} crawled pages",
             docs.len()
         );
-        out.push(warn_site("SCHEMA_RATING_SITEWIDE", msg, false));
+        out.push(warn_site("SCHEMA_RATING_SITEWIDE", msg, true));
     }
 }
 
@@ -335,15 +342,19 @@ fn rating_sitewide(docs: &[Doc], out: &mut Vec<Finding>) {
 fn coverage_outlier(docs: &[Doc], out: &mut Vec<Finding>) {
     let mut groups: BTreeMap<&str, Vec<&Doc>> = BTreeMap::new();
     for d in docs {
-        groups
-            .entry(graph::first_segment(&d.url))
-            .or_default()
-            .push(d);
+        // A section's own index page (/blog/) is a listing, not one of its siblings.
+        let path = graph::path_of(&d.url).trim_matches('/');
+        let segment = graph::first_segment(&d.url);
+        if path == segment {
+            continue;
+        }
+        groups.entry(segment).or_default().push(d);
     }
     for (segment, group) in groups.iter().filter(|(_, g)| g.len() >= 4) {
+        // Only the page's own entities count, not nested helpers such as offers or list items.
         let sets: Vec<BTreeSet<&str>> = group
             .iter()
-            .map(|d| d.nodes.iter().flat_map(|m| graph::types(m)).collect())
+            .map(|d| d.top.iter().flat_map(|m| graph::types(m)).collect())
             .collect();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for set in &sets {

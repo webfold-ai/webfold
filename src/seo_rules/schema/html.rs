@@ -24,7 +24,7 @@ pub fn video(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         .count();
     if no_poster > 0 {
         let msg = format!("{no_poster} of {total} video element(s) have no poster attribute");
-        out.push(warn("SCHEMA_VIDEO_POSTER_MISSING", &page.url, msg, true));
+        out.push(warn("SCHEMA_VIDEO_POSTER_MISSING", &page.url, msg, false));
     }
     if no_caption > 0 {
         let msg =
