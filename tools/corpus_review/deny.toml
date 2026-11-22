@@ -1,0 +1,20 @@
+# Advisory policy for this standalone workspace. Added 2026-11-22.
+# Does not modify the root workspace policy or the branches of other PRs.
+[advisories]
+version = 2
+ignore = [
+    # RUSTSEC-2026-0543: chrono is unmaintained; no patched release exists.
+    # Accepted risk: continued dependence on unmaintained date/time code via
+    # the webfold path dependency and its Arrow stack. This notice does not
+    # establish the absence of security defects. A local replacement cannot
+    # remove an upstream dependency's requirement.
+    # Remove when those dependencies migrate away from chrono, or a maintained
+    # compatible release resolves this notice. Review on dependency updates.
+    "RUSTSEC-2026-0543",
+    # RUSTSEC-2024-0436: paste is unmaintained (no patched release).
+    # Accepted maintenance risk: parquet 58 still uses this macro dependency.
+    # A local replacement does not change parquet's requirement. Remove when
+    # parquet migrates to a maintained macro crate such as pastey. Added
+    # 2026-11-22; review on every parquet update.
+    "RUSTSEC-2024-0436",
+]
