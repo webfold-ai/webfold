@@ -34,7 +34,7 @@ completed in 4 m 55 s there); it has not been run in the authoring sandbox.
 
 | Method | Status | Section |
 |---|---|---|
-| `webfold-wizard install` | **unverified end to end**: its 29 tests pass against a directory-backed source; separately the `v0.2.0` tarball's checksum was verified with `sha256sum -c` and its `webfold` reports `v0.2.0`. `webfold-wizard install` itself has not yet been run against the `v0.2.0` artefacts. | [Install with webfold-wizard](#install-with-webfold-wizard) |
+| `webfold-wizard install` | **verified** on 2026-11-22 against the real `v0.2.0` tarball and `SHA256SUMS` (`webfold-wizard` PR #2 at d472217, `--from-dir`, throwaway `HOME`): installed 4 binaries, `webfold --version` = `v0.2.0`, PATH block written, Claude and Codex registered, a dead entry pruned, a second run changed nothing, and `webfold-mcp` answered an MCP `initialize` as 0.2.0. Not yet run through `gh` against the published release (the release is still a draft). | [Install with webfold-wizard](#install-with-webfold-wizard) |
 | Install script (`curl`) | needs first release (the script is not in this repository) | [Install script](#install-script) |
 | Prebuilt tarball (x86_64, aarch64) | needs first release | [Prebuilt tarball](#prebuilt-tarball) |
 | Debian / Ubuntu `.deb` (prebuilt) | needs first release | [Debian and Ubuntu](#debian-and-ubuntu) |
@@ -49,7 +49,7 @@ completed in 4 m 55 s there); it has not been run in the authoring sandbox.
 
 ## Install with webfold-wizard
 
-Status: **unverified end to end** (see the matrix for exactly what was run). It refuses any release without `SHA256SUMS`.
+Status: **verified** from a downloaded release directory (see the matrix for exactly what was run); the `gh` download path waits for the release to be published. It refuses any release without `SHA256SUMS`.
 
 ```sh
 webfold-wizard install     # latest stable semver; downloads with gh, verifies SHA256SUMS, installs to ~/.local/bin
