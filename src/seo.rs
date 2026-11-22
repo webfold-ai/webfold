@@ -1184,7 +1184,7 @@ fn first_tag_attr(html: &str, tag: &str, attr: &str) -> Option<String> {
 }
 
 /// The quoted value of `attr` inside one tag's text, matched as a whole attribute name.
-fn attr_in(elem: &str, attr: &str) -> Option<String> {
+pub(crate) fn attr_in(elem: &str, attr: &str) -> Option<String> {
     let lower = elem.to_ascii_lowercase();
     let key = format!("{attr}=");
     let mut from = 0usize;

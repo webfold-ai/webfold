@@ -39,12 +39,18 @@ pub struct Finding {
 }
 
 /// One page of the crawl, as fetched.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CrawledPage {
     pub url: String,
     /// Final HTTP status after redirects; 0 when the request failed outright.
     pub status: u16,
     pub analysis: SeoAnalysis,
+    /// Raw response body, for rules that read the HTML directly.
+    pub html: String,
+    /// Response headers of the final response.
+    pub headers: Vec<(String, String)>,
+    /// Wall-clock time of the request in milliseconds, redirects included.
+    pub fetch_ms: u64,
 }
 
 /// One internal link target, traced through its redirect chain.
@@ -73,6 +79,8 @@ pub struct SiteInputs {
     pub link_targets: Vec<LinkTarget>,
     /// Findings the caller computed itself (for example the JS-render comparison); scored like the rest.
     pub extra_findings: Vec<Finding>,
+    /// Requests made beyond the crawl (robots, llms.txt, 404 page, http root, assets and so on).
+    pub probes: crate::seo_rules::Probes,
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +110,7 @@ pub fn audit(inputs: &SiteInputs) -> SiteReport {
     }
     cross_page_findings(inputs, &mut findings);
     link_findings(inputs, &mut findings);
+    findings.extend(crate::seo_rules::run(inputs));
     findings.extend(inputs.extra_findings.iter().cloned());
 
     let pages: Vec<PageScore> = inputs
@@ -672,6 +681,7 @@ mod tests {
                 resolved_url: url.into(),
                 ..Default::default()
             },
+            ..Default::default()
         }
     }
 
@@ -699,6 +709,7 @@ mod tests {
             llms_txt: true,
             link_targets: vec![],
             extra_findings: vec![],
+            probes: Default::default(),
         }
     }
 

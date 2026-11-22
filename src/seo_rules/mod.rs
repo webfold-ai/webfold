@@ -1,0 +1,184 @@
+//! Rule families for the site audit. Each family owns one file and exposes the same two entry
+//! points, so the audit runs them all the same way:
+//!
+//! - `page_checks(inputs, page, is_start)`: judges one crawled page.
+//! - `site_checks(inputs)`: judges the site as a whole (robots, sitemap, probes, cross-page).
+//!
+//! Every family also exports `COVERAGE`: pairs of (incumbent rule id, our finding code). The
+//! coverage table in `docs/SEO-COVERAGE.md` is built from those pairs, and a test checks that
+//! finding codes are unique across families.
+
+pub mod a11y;
+pub mod content;
+pub mod crawl;
+pub mod geo;
+pub mod links;
+pub mod perf;
+pub mod schema;
+pub mod security;
+
+use crate::seo::SignalSeverity;
+use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
+
+/// One HTTP response taken by a probe request, body truncated to 64 KiB.
+#[derive(Debug, Clone, Default)]
+pub struct Probe {
+    pub url: String,
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+impl Probe {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        header_of(&self.headers, name)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetKind {
+    Image,
+    Script,
+    Stylesheet,
+    Icon,
+    Other,
+}
+
+/// A subresource of the start page, probed for status and headers.
+#[derive(Debug, Clone)]
+pub struct AssetProbe {
+    pub kind: AssetKind,
+    pub probe: Probe,
+}
+
+/// Requests made beyond the crawl. Each field is `None` or empty when that request was not made.
+#[derive(Debug, Clone, Default)]
+pub struct Probes {
+    /// GET /robots.txt, any status.
+    pub robots: Option<Probe>,
+    /// GET /llms.txt, any status.
+    pub llms_txt: Option<Probe>,
+    /// GET /agents.md, any status.
+    pub agents_md: Option<Probe>,
+    /// GET /.well-known/security.txt, any status.
+    pub security_txt: Option<Probe>,
+    /// GET a path that should not exist, to see how the site answers unknown URLs.
+    pub not_found: Option<Probe>,
+    /// GET the http:// root without following redirects (only when the start URL is https).
+    pub http_root: Option<Probe>,
+    /// GET the other www/non-www origin without following redirects.
+    pub www_variant: Option<Probe>,
+    /// GET the start URL with its trailing slash toggled, without following redirects.
+    pub trailing_slash: Option<Probe>,
+    /// GET the start URL with `Accept: text/markdown`.
+    pub markdown: Option<Probe>,
+    /// GET /favicon.ico.
+    pub favicon: Option<Probe>,
+    /// GET a bounded list of paths that should not be public (.git, .env and similar).
+    pub exposed: Vec<Probe>,
+    /// Subresources of the start page (images, scripts, stylesheets, icons), bounded.
+    pub assets: Vec<AssetProbe>,
+}
+
+/// Run every family over the audit inputs.
+pub fn run(inputs: &SiteInputs) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for (i, page) in inputs.pages.iter().enumerate() {
+        let is_start = i == 0;
+        out.extend(a11y::page_checks(inputs, page, is_start));
+        out.extend(content::page_checks(inputs, page, is_start));
+        out.extend(crawl::page_checks(inputs, page, is_start));
+        out.extend(geo::page_checks(inputs, page, is_start));
+        out.extend(links::page_checks(inputs, page, is_start));
+        out.extend(perf::page_checks(inputs, page, is_start));
+        out.extend(schema::page_checks(inputs, page, is_start));
+        out.extend(security::page_checks(inputs, page, is_start));
+    }
+    out.extend(a11y::site_checks(inputs));
+    out.extend(content::site_checks(inputs));
+    out.extend(crawl::site_checks(inputs));
+    out.extend(geo::site_checks(inputs));
+    out.extend(links::site_checks(inputs));
+    out.extend(perf::site_checks(inputs));
+    out.extend(schema::site_checks(inputs));
+    out.extend(security::site_checks(inputs));
+    out
+}
+
+/// Every (incumbent id, our code) pair across all families.
+pub fn coverage() -> Vec<(&'static str, &'static str)> {
+    [
+        a11y::COVERAGE,
+        content::COVERAGE,
+        crawl::COVERAGE,
+        geo::COVERAGE,
+        links::COVERAGE,
+        perf::COVERAGE,
+        schema::COVERAGE,
+        security::COVERAGE,
+    ]
+    .concat()
+}
+
+/// A finding about a page (`Some(url)`) or the site (`None`).
+pub fn finding(
+    category: &'static str,
+    code: &'static str,
+    severity: SignalSeverity,
+    message: impl Into<String>,
+    url: Option<&str>,
+    penalized: bool,
+) -> Finding {
+    Finding {
+        category,
+        code,
+        severity,
+        message: message.into(),
+        url: url.map(str::to_string),
+        penalized,
+    }
+}
+
+/// Case-insensitive lookup of one header value.
+pub fn header_of<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+}
+
+/// Whether a page is in the 2xx range.
+pub fn is_ok(page: &CrawledPage) -> bool {
+    (200..300).contains(&page.status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finding_codes_are_unique_across_families() {
+        let pairs = coverage();
+        let mut seen = std::collections::HashSet::new();
+        for (_, code) in &pairs {
+            assert!(seen.insert(*code), "duplicate finding code {code}");
+        }
+    }
+
+    #[test]
+    fn coverage_pairs_name_an_incumbent_and_a_code() {
+        for (incumbent, code) in coverage() {
+            assert!(
+                incumbent.starts_with("seomator:") || incumbent.starts_with("squirrelscan:"),
+                "{incumbent} has no source prefix"
+            );
+            assert!(
+                !code.is_empty()
+                    && code
+                        .chars()
+                        .all(|c| c.is_ascii_uppercase() || c == '_' || c.is_ascii_digit()),
+                "{code} is not an upper snake code"
+            );
+        }
+    }
+}

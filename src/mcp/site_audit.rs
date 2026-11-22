@@ -51,13 +51,16 @@ pub(super) fn run(
         if !visited.insert(key) {
             continue;
         }
-        let (status, body) = match rt.block_on(backend.fetch(&url, &plain)) {
+        let started = std::time::Instant::now();
+        let (status, body, headers) = match rt.block_on(backend.fetch(&url, &plain)) {
             Ok(resp) => (
                 resp.status,
                 String::from_utf8_lossy(&resp.body).into_owned(),
+                resp.headers,
             ),
-            Err(_) => (0, String::new()),
+            Err(_) => (0, String::new(), Vec::new()),
         };
+        let fetch_ms = started.elapsed().as_millis() as u64;
         let analysis = if (200..300).contains(&status) {
             analyze_html(&url, &body)
         } else {
@@ -77,8 +80,13 @@ pub(super) fn run(
             url,
             status,
             analysis,
+            html: body,
+            headers,
+            fetch_ms,
         });
     }
+
+    let probes = collect_probes(rt, backend, start, &origin, pages.first().map(|p| p.html.as_str()).unwrap_or(""));
 
     let mut link_targets = Vec::new();
     for (target, srcs) in sources.iter().take(LINK_TARGET_CAP) {
@@ -116,6 +124,7 @@ pub(super) fn run(
         llms_txt,
         link_targets,
         extra_findings: js_findings,
+        probes,
     };
     let report = seo_audit::audit(&inputs);
     Ok(report_json(start, &report, &facts, js_status))
@@ -357,6 +366,155 @@ fn finding_json(f: &Finding) -> JsonValue {
         ),
         ("penalized".into(), JsonValue::Bool(f.penalized)),
     ])
+}
+
+/// Largest body kept from one probe response.
+const PROBE_BODY_CAP: usize = 64 * 1024;
+/// Subresources of the start page that are probed.
+const ASSET_CAP: usize = 60;
+/// Paths that should never be public on a site.
+const EXPOSED_PATHS: [&str; 8] = [
+    "/.git/HEAD",
+    "/.env",
+    "/.DS_Store",
+    "/.htaccess",
+    "/wp-admin/",
+    "/phpinfo.php",
+    "/server-status",
+    "/config.json",
+];
+
+/// One probe request. `None` when the request fails outright.
+fn probe(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    url: &str,
+    follow: bool,
+    extra_headers: Option<Vec<(String, String)>>,
+) -> Option<crate::seo_rules::Probe> {
+    let opts = FetchOptions {
+        follow_redirects: follow,
+        max_redirects: if follow { 10 } else { 0 },
+        timeout_ms: 15000,
+        extra_headers,
+        ..Default::default()
+    };
+    let resp = rt.block_on(backend.fetch(url, &opts)).ok()?;
+    let mut body = String::from_utf8_lossy(&resp.body).into_owned();
+    if body.len() > PROBE_BODY_CAP {
+        let cut = (0..=PROBE_BODY_CAP)
+            .rev()
+            .find(|&i| body.is_char_boundary(i))
+            .unwrap_or(0);
+        body.truncate(cut);
+    }
+    Some(crate::seo_rules::Probe {
+        url: url.to_string(),
+        status: resp.status,
+        headers: resp.headers,
+        body,
+    })
+}
+
+/// Every request made beyond the crawl. See `seo_rules::Probes` for what each field means.
+fn collect_probes(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    start: &str,
+    origin: &str,
+    start_html: &str,
+) -> crate::seo_rules::Probes {
+    use crate::seo_rules::{AssetProbe, Probes};
+    let mut p = Probes {
+        robots: probe(rt, backend, &format!("{origin}/robots.txt"), true, None),
+        llms_txt: probe(rt, backend, &format!("{origin}/llms.txt"), true, None),
+        agents_md: probe(rt, backend, &format!("{origin}/agents.md"), true, None),
+        security_txt: probe(rt, backend, &format!("{origin}/.well-known/security.txt"), true, None),
+        favicon: probe(rt, backend, &format!("{origin}/favicon.ico"), true, None),
+        not_found: probe(rt, backend, &format!("{origin}/webfold-audit-probe-404"), true, None),
+        ..Default::default()
+    };
+
+    if let Some(host) = origin.strip_prefix("https://") {
+        p.http_root = probe(rt, backend, &format!("http://{host}/"), false, None);
+    }
+    if let Some(scheme_end) = origin.find("://") {
+        let (scheme, host) = (&origin[..scheme_end], &origin[scheme_end + 3..]);
+        let other = match host.strip_prefix("www.") {
+            Some(bare) => bare.to_string(),
+            None => format!("www.{host}"),
+        };
+        p.www_variant = probe(rt, backend, &format!("{scheme}://{other}/"), false, None);
+    }
+    let toggled = match start.strip_suffix('/') {
+        Some(trimmed) => trimmed.to_string(),
+        None => format!("{start}/"),
+    };
+    p.trailing_slash = probe(rt, backend, &toggled, false, None);
+    p.markdown = probe(
+        rt,
+        backend,
+        start,
+        true,
+        Some(vec![("Accept".to_string(), "text/markdown".to_string())]),
+    );
+
+    p.exposed = EXPOSED_PATHS
+        .iter()
+        .filter_map(|path| probe(rt, backend, &format!("{origin}{path}"), false, None))
+        .collect();
+
+    p.assets = subresources(start_html, start)
+        .into_iter()
+        .take(ASSET_CAP)
+        .filter_map(|(kind, url)| {
+            probe(rt, backend, &url, true, None).map(|probe| AssetProbe { kind, probe })
+        })
+        .collect();
+    p
+}
+
+/// Images, scripts, stylesheets and icons referenced by the HTML, resolved against `base`.
+fn subresources(html: &str, base: &str) -> Vec<(crate::seo_rules::AssetKind, String)> {
+    use crate::seo::attr_in;
+    use crate::seo_rules::AssetKind;
+    let lower = html.to_ascii_lowercase();
+    let mut out: Vec<(AssetKind, String)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut from = 0usize;
+    while let Some(idx) = lower[from..].find('<') {
+        let start = from + idx;
+        let Some(end) = lower[start..].find('>') else {
+            break;
+        };
+        let tag = &html[start..start + end + 1];
+        let t = tag.to_ascii_lowercase();
+        let rel = attr_in(tag, "rel").map(|r| r.to_ascii_lowercase()).unwrap_or_default();
+        let found = if t.starts_with("<img") {
+            Some((AssetKind::Image, "src"))
+        } else if t.starts_with("<script") {
+            Some((AssetKind::Script, "src"))
+        } else if t.starts_with("<link") && rel.contains("stylesheet") {
+            Some((AssetKind::Stylesheet, "href"))
+        } else if t.starts_with("<link") && rel.contains("icon") {
+            Some((AssetKind::Icon, "href"))
+        } else {
+            None
+        };
+        if let Some((kind, attr)) = found {
+            if let Some(value) = attr_in(tag, attr) {
+                if !value.is_empty() && !value.starts_with("data:") {
+                    if let Some(url) = resolve(base, &value) {
+                        if seen.insert(url.clone()) {
+                            out.push((kind, url));
+                        }
+                    }
+                }
+            }
+        }
+        from = start + end + 1;
+    }
+    out
 }
 
 #[cfg(test)]
