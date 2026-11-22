@@ -16,9 +16,6 @@ license = "Apache-2.0"
 members = [
     ".",
     "webfold-exad",
-    # transport with the one-write request patch (third_party/transport/PATCH.md); a path dependency, so a git
-    # consumer of webfold gets it too (a [patch] in a dependency is ignored).
-    "third_party/transport",
     # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
     "crates/computer-mobile",
     "crates/computer-android",
@@ -32,8 +29,6 @@ members = [
     "crates/computer-oci",
     "crates/computer-microvm",
     "crates/computer-exec",
-    # Visual regression and QA on the renderer below (ported from Ptyktos/ptyktos-qa).
-    "crates/qa",
 ]
 
 # Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets
@@ -252,7 +247,7 @@ corosensei = { version = "0.3", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { version = "0.1.0", path = "third_party/transport", default-features = false, features = ["native"], optional = true }
+transport = { version = "0.4", git = "https://github.com/Ptyktos/transport", rev = "52d413a66305ca17d81061c67e8acb85e87df059", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
@@ -397,7 +392,3 @@ curl = "*"
 gzip = "*"
 
 
-# The external Ptyktos/hashtrinity repository is not used. apeiron::map::hashtrinity replaces it.
-# glossa declares it but never imports it, so it resolves to an empty local stand-in.
-[patch."https://github.com/Ptyktos/hashtrinity"]
-hashtrinity = { path = "third_party/hashtrinity-stub" }
