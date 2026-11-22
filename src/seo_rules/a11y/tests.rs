@@ -555,3 +555,20 @@ fn findings_are_warnings_and_name_the_page() {
         assert!(matches!(f.severity, crate::seo::SignalSeverity::Warn));
     }
 }
+
+#[test]
+fn a_well_formed_page_has_no_penalized_findings() {
+    let html = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pricing</title></head>
+<body><a href="#main">Skip to content</a>
+<header><nav aria-label="Primary"><ul><li><a href="/">Home</a></li><li><a href="/pricing">Pricing plans</a></li></ul></nav></header>
+<main id="main"><h1>Pricing</h1><h2>Plans</h2><p>Choose a plan.</p>
+<img src="/img/team.jpg" alt="The team at a whiteboard">
+<form><label for="email">Email</label><input id="email" type="email" name="email" autocomplete="email"><button type="submit">Subscribe</button></form>
+<table><caption>Revenue by quarter</caption><thead><tr><th scope="col">Quarter</th><th scope="col">Revenue</th></tr></thead>
+<tbody><tr><th scope="row">Q3</th><td>6.8M</td></tr></tbody></table>
+<dl><dt>Shipping</dt><dd>Free over 50 EUR</dd></dl></main>
+<footer><nav aria-label="Legal"><a href="/privacy">Privacy policy</a></nav></footer></body></html>"#;
+    let penalized: Vec<&str> = run(html).into_iter().filter(|f| f.penalized).map(|f| f.code).collect();
+    assert!(penalized.is_empty(), "unexpected findings: {penalized:?}");
+}

@@ -412,20 +412,3 @@ mod tests {
         }
     }
 }
-
-#[cfg(test)]
-mod tmp_dump {
-    #[test]
-    fn tmp_dump() {
-        if let Ok(p) = std::env::var("PERF_DUMP") {
-            let html = std::fs::read_to_string(p).unwrap_or_default();
-            let doc = super::Doc::parse(&html);
-            let body: Vec<&super::El> = doc.els.iter().filter(|e| e.in_body).collect();
-            let nodes = body.iter().filter(|e| e.name != "body").count();
-            let depth = body.iter().map(|e| e.depth).max().unwrap_or(0);
-            let wide = body.iter().map(|e| e.children).max().unwrap_or(0);
-            let total = doc.els.len();
-            println!("DUMP body_nodes={nodes} depth={depth} wide={wide} total={total} text={} has_body={}", doc.text_chars, doc.has_body);
-        }
-    }
-}
