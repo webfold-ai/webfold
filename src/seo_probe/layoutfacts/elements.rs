@@ -96,12 +96,25 @@ pub(super) fn own_text_chars(doc: &Document, idx: usize) -> usize {
 
 /// Non-whitespace characters in the element's whole subtree.
 pub(super) fn subtree_text_chars(doc: &Document, idx: usize) -> usize {
-    doc.inner_text(idx).chars().filter(|c| !c.is_whitespace()).count()
+    doc.inner_text(idx)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .count()
 }
 
 const WIDGET_ROLES: [&str; 12] = [
-    "button", "checkbox", "combobox", "link", "menuitem", "option", "radio", "slider", "switch",
-    "tab", "textbox", "spinbutton",
+    "button",
+    "checkbox",
+    "combobox",
+    "link",
+    "menuitem",
+    "option",
+    "radio",
+    "slider",
+    "switch",
+    "tab",
+    "textbox",
+    "spinbutton",
 ];
 
 /// Facts for the first `MAX_ELEMENT_FACTS` elements of `order`.

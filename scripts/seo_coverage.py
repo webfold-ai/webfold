@@ -8,8 +8,8 @@ import collections, glob, os, re, sys
 
 INCUMBENTS = "docs/seo/incumbents"
 PATTERNS = [
-    r'\(\s*"((?:seomator|squirrelscan):[^"]+)"\s*,\s*"([A-Z0-9_]+)"\s*,?\s*\)',
-    r'"((?:seomator|squirrelscan):[^"]+)"\s*=>\s*"([A-Z0-9_]+)"',
+    r'\(\s*"((?:seomator|squirrelscan|rustyseo|seosmith):[^"]+)"\s*,\s*"([A-Z0-9_]+)"\s*,?\s*\)',
+    r'"((?:seomator|squirrelscan|rustyseo|seosmith):[^"]+)"\s*=>\s*"([A-Z0-9_]+)"',
 ]
 
 def main():
@@ -42,7 +42,8 @@ def main():
                "and the incumbent lists in `docs/seo/incumbents/`. Do not edit by hand.")
     out.append("")
     out.append(f"**{mapped} of {total} incumbent entries map to a finding code.** "
-               "The incumbents are SEOmator (`seo-skills/seo-audit-skill`) and squirrelscan.")
+               "The incumbents are SEOmator (`seo-skills/seo-audit-skill`), squirrelscan, "
+               "RustySEO and seosmith (`hatchertechnology/seosmith`).")
     out += ["", "## Per family", "", "| Family | Mapped | Total |", "|---|---:|---:|"]
     for family, (m, t) in sorted(by_family.items()):
         out.append(f"| {family} | {m} | {t} |")

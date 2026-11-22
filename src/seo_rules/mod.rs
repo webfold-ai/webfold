@@ -204,7 +204,9 @@ mod tests {
     fn coverage_pairs_name_an_incumbent_and_a_code() {
         for (incumbent, code) in coverage() {
             assert!(
-                incumbent.starts_with("seomator:") || incumbent.starts_with("squirrelscan:"),
+                ["seomator:", "squirrelscan:", "rustyseo:", "seosmith:"]
+                    .iter()
+                    .any(|prefix| incumbent.starts_with(prefix)),
                 "{incumbent} has no source prefix"
             );
             assert!(

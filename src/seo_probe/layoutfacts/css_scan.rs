@@ -347,7 +347,10 @@ fn font_face(body: &str) -> FontFaceFact {
     for (prop, value, _) in parse_declaration_block(body) {
         match prop.as_str() {
             "font-family" => {
-                fact.family = value.trim().trim_matches(|c| c == '"' || c == '\'').to_string();
+                fact.family = value
+                    .trim()
+                    .trim_matches(|c| c == '"' || c == '\'')
+                    .to_string();
             }
             "src" => fact.src = Some(first_url(&value)),
             "font-display" => fact.font_display = Some(value.trim().to_string()),
@@ -610,8 +613,9 @@ fn focus_outline_removed(
     rules: &[(Vec<String>, Vec<Selector>, Vec<(String, String)>)],
 ) -> Vec<String> {
     let replaced = rules.iter().any(|(_, sels, decls)| {
-        has_pseudo(sels, |p| matches!(p, PseudoClass::Focus | PseudoClass::FocusVisible))
-            && replaces_focus(decls)
+        has_pseudo(sels, |p| {
+            matches!(p, PseudoClass::Focus | PseudoClass::FocusVisible)
+        }) && replaces_focus(decls)
     });
     if replaced {
         return Vec::new();

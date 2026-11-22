@@ -30,7 +30,10 @@ impl MockSite {
     }
 
     fn hits_for(&self, url: &str) -> usize {
-        self.hits.lock().map(|h| h.iter().filter(|u| *u == url).count()).unwrap_or(0)
+        self.hits
+            .lock()
+            .map(|h| h.iter().filter(|u| *u == url).count())
+            .unwrap_or(0)
     }
 }
 
@@ -112,7 +115,9 @@ fn low_contrast_text_is_an_a11y_fact_with_low_contrast() {
     );
     assert!(f.error.is_none(), "{:?}", f.error);
     assert!(
-        f.a11y.iter().any(|a| a.rule == "contrast-minimum" && a.sc == "1.4.3"),
+        f.a11y
+            .iter()
+            .any(|a| a.rule == "contrast-minimum" && a.sc == "1.4.3"),
         "{:?}",
         f.a11y
     );
@@ -132,7 +137,9 @@ fn twenty_pixel_link_is_a_small_mobile_tap_target() {
         &[],
     );
     assert!(
-        f.tap_targets_small_mobile.iter().any(|s| s.contains("(20x20)")),
+        f.tap_targets_small_mobile
+            .iter()
+            .any(|s| s.contains("(20x20)")),
         "{:?}",
         f.tap_targets_small_mobile
     );
@@ -147,7 +154,11 @@ fn adjacent_small_links_form_a_close_pair() {
         </body></html>"#,
         &[],
     );
-    assert!(!f.tap_targets_close_mobile.is_empty(), "{:?}", f.tap_targets_close_mobile);
+    assert!(
+        !f.tap_targets_close_mobile.is_empty(),
+        "{:?}",
+        f.tap_targets_close_mobile
+    );
 }
 
 #[test]
@@ -203,13 +214,23 @@ fn imported_sheet_is_followed_one_level() {
         <link rel="stylesheet" href="/main.css"></head>
         <body><p class="base-hide">Imported hide</p></body></html>"#,
         &[
-            ("https://ex.test/main.css", r#"@import url("/base.css"); p{color:#000}"#),
+            (
+                "https://ex.test/main.css",
+                r#"@import url("/base.css"); p{color:#000}"#,
+            ),
             ("https://ex.test/base.css", ".base-hide{display:none}"),
         ],
     );
-    assert_eq!(f.stylesheets[0].imports, vec!["https://ex.test/base.css".to_string()]);
+    assert_eq!(
+        f.stylesheets[0].imports,
+        vec!["https://ex.test/base.css".to_string()]
+    );
     assert_eq!(f.css.import_chain_depth, 1);
-    assert!(f.hidden_text.iter().any(|h| h.reason == "display:none"), "{:?}", f.hidden_text);
+    assert!(
+        f.hidden_text.iter().any(|h| h.reason == "display:none"),
+        "{:?}",
+        f.hidden_text
+    );
 }
 
 #[test]
@@ -258,7 +279,11 @@ fn focus_outline_removal_with_replacement_is_not_recorded() {
         <body><a href="/x">x</a></body></html>"#,
         &[],
     );
-    assert!(f.css.focus_outline_removed.is_empty(), "{:?}", f.css.focus_outline_removed);
+    assert!(
+        f.css.focus_outline_removed.is_empty(),
+        "{:?}",
+        f.css.focus_outline_removed
+    );
 }
 
 #[test]
@@ -330,7 +355,10 @@ fn image_with_dimensions_has_the_attributes_flag() {
 
 #[test]
 fn title_pixel_width_grows_with_title_length() {
-    let short = facts_for("<html><head><title>Short</title></head><body></body></html>", &[]);
+    let short = facts_for(
+        "<html><head><title>Short</title></head><body></body></html>",
+        &[],
+    );
     let long = facts_for(
         "<html><head><title>A considerably longer title for measuring width</title></head><body></body></html>",
         &[],
@@ -350,7 +378,10 @@ fn description_and_viewport_meta_are_read() {
         &[],
     );
     assert!(f.description_px.is_some_and(|px| px > 0.0));
-    assert!(f.viewport_meta.as_deref().is_some_and(|c| c.contains("user-scalable=no")));
+    assert!(f
+        .viewport_meta
+        .as_deref()
+        .is_some_and(|c| c.contains("user-scalable=no")));
     assert!(f.user_scalable_no);
     assert_eq!(f.maximum_scale, Some(1.0));
 }
@@ -371,8 +402,16 @@ fn css_facts_read_font_face_media_and_colours() {
     assert_eq!(f.css.font_face[0].font_display.as_deref(), Some("swap"));
     assert!(f.css.has_reduced_motion_query);
     assert!(f.css.has_animation_or_transition);
-    assert!(f.css.media_queries.iter().any(|m| m.contains("prefers-reduced-motion")));
-    assert!(f.css.colors.iter().any(|c| c == "#ff0000"), "{:?}", f.css.colors);
+    assert!(f
+        .css
+        .media_queries
+        .iter()
+        .any(|m| m.contains("prefers-reduced-motion")));
+    assert!(
+        f.css.colors.iter().any(|c| c == "#ff0000"),
+        "{:?}",
+        f.css.colors
+    );
     assert!(f.css.font_families.iter().any(|n| n == "Inter X"));
 }
 
@@ -394,7 +433,11 @@ fn text_hidden_by_opacity_visibility_and_colour_is_recorded() {
         "foreground equals background",
         "text-indent off-screen",
     ] {
-        assert!(reasons.contains(&want), "missing {want}: {:?}", f.hidden_text);
+        assert!(
+            reasons.contains(&want),
+            "missing {want}: {:?}",
+            f.hidden_text
+        );
     }
 }
 
@@ -453,13 +496,17 @@ fn page_budget_limits_laid_out_pages() {
     ];
     let out = collect(&cx, &pages, &[]);
     assert!(out[0].error.is_none());
-    assert!(out[1].error.as_deref().is_some_and(|e| e.contains("max_render_pages")));
+    assert!(out[1]
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("max_render_pages")));
 }
 
 #[test]
 fn rendered_html_is_used_when_the_page_ran() {
     let static_html = "<html><head><title>Static</title></head><body><p>static</p></body></html>";
-    let rendered_html = "<html><head><title>Rendered</title></head><body><p id=\"r\">rendered</p></body></html>";
+    let rendered_html =
+        "<html><head><title>Rendered</title></head><body><p id=\"r\">rendered</p></body></html>";
     let site = MockSite::new(&[]);
     let rt = runtime();
     let options = AuditOptions::offline();
@@ -485,8 +532,15 @@ fn malformed_html_and_css_do_not_panic() {
     let html = r#"<html><head><title>Broken <<<</title><style>a{color: }}}{{{ @media ((( ; b{</style></head>
         <body><div><p>unclosed <a href="http://[bad">x</div></span></table><img src=>
         <input type=text style="width:"><button>"#;
-    let f = facts_for(html, &[("https://ex.test/bad.css", "@@@ {{{ ;;; a{color:#zz}")]);
-    assert!(f.error.is_none() || f.error.as_deref().is_some_and(|e| !e.starts_with("panic")), "{:?}", f.error);
+    let f = facts_for(
+        html,
+        &[("https://ex.test/bad.css", "@@@ {{{ ;;; a{color:#zz}")],
+    );
+    assert!(
+        f.error.is_none() || f.error.as_deref().is_some_and(|e| !e.starts_with("panic")),
+        "{:?}",
+        f.error
+    );
 }
 
 #[test]

@@ -26,7 +26,9 @@ use crate::a11y::{audit_all, rule_catalog, ViewportParams};
 use crate::css::{parse_stylesheet, Stylesheet};
 use crate::dom::Document;
 use crate::headless::build_dom_tree;
-use crate::layout::{collect_stylesheet as layout_sheet_of, layout_with, Layout, LayoutOptions, RichEnv};
+use crate::layout::{
+    collect_stylesheet as layout_sheet_of, layout_with, Layout, LayoutOptions, RichEnv,
+};
 use crate::render::{FontBook, ImageStore, NoImages};
 use crate::seo_audit::CrawledPage;
 
@@ -463,7 +465,9 @@ fn page_facts(
 /// custom properties.
 fn cascade_sheet(doc: &Document, flat: &str) -> Stylesheet {
     let mut sheet = parse_stylesheet(flat);
-    sheet.properties.extend(doc.registered_props.iter().cloned());
+    sheet
+        .properties
+        .extend(doc.registered_props.iter().cloned());
     sheet
 }
 

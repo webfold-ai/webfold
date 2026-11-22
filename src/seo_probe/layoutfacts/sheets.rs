@@ -132,7 +132,10 @@ pub(super) fn assemble(
         for url in imports.iter().take(MAX_IMPORTS) {
             let imported = cache.get(cx, url);
             if let Some(body) = &imported.body {
-                if items(body).iter().any(|it| it.body.is_none() && keyword(it.prelude) == "@import") {
+                if items(body)
+                    .iter()
+                    .any(|it| it.body.is_none() && keyword(it.prelude) == "@import")
+                {
                     out.import_depth = out.import_depth.max(2);
                 }
                 out.text.push_str(body);
@@ -141,7 +144,9 @@ pub(super) fn assemble(
         }
         if let Some(body) = &fetched.body {
             match &link.media {
-                Some(media) => out.text.push_str(&format!("@media {media} {{\n{body}\n}}\n")),
+                Some(media) => out
+                    .text
+                    .push_str(&format!("@media {media} {{\n{body}\n}}\n")),
                 None => {
                     out.text.push_str(body);
                     out.text.push('\n');
@@ -164,7 +169,9 @@ pub(super) fn assemble(
 fn stylesheet_links(doc: &Document, order: &[usize], page_url: &str) -> Vec<LinkRef> {
     let mut out = Vec::new();
     for &idx in order {
-        let Some(el) = doc.elements.get(idx) else { continue };
+        let Some(el) = doc.elements.get(idx) else {
+            continue;
+        };
         if !el.tag_name.eq_ignore_ascii_case("link") {
             continue;
         }

@@ -94,9 +94,9 @@ pub(super) fn overlays(facts: &[ElementFact], vw: i64, vh: i64) -> Vec<OverlayFa
     facts
         .iter()
         .filter(|f| {
-            f.position_mobile
-                .as_deref()
-                .is_some_and(|p| p.eq_ignore_ascii_case("fixed") || p.eq_ignore_ascii_case("sticky"))
+            f.position_mobile.as_deref().is_some_and(|p| {
+                p.eq_ignore_ascii_case("fixed") || p.eq_ignore_ascii_case("sticky")
+            })
         })
         .filter_map(|f| {
             let r = f.mobile?;
@@ -111,7 +111,9 @@ pub(super) fn overlays(facts: &[ElementFact], vw: i64, vh: i64) -> Vec<OverlayFa
 /// Elements whose text is not shown. Walks the whole tree; descendants of a reported element are
 /// not repeated. `head`, `script`, `style`, `template`, `noscript`, `title` and `meta` are skipped.
 pub(super) fn hidden_text(v: &Views<'_>) -> Vec<HiddenTextFact> {
-    const SKIP: [&str; 7] = ["head", "script", "style", "template", "noscript", "title", "meta"];
+    const SKIP: [&str; 7] = [
+        "head", "script", "style", "template", "noscript", "title", "meta",
+    ];
     let mut out = Vec::new();
     let Some(root) = v.doc.document_element else {
         return out;
@@ -214,7 +216,12 @@ pub(super) fn images(
 }
 
 /// The largest image or text block touching the viewport, by clipped area.
-pub(super) fn largest(facts: &[ElementFact], mobile: bool, vw: i64, vh: i64) -> Option<LargestFact> {
+pub(super) fn largest(
+    facts: &[ElementFact],
+    mobile: bool,
+    vw: i64,
+    vh: i64,
+) -> Option<LargestFact> {
     let mut best: Option<LargestFact> = None;
     for f in facts {
         let rect = if mobile { f.mobile } else { f.desktop };
@@ -241,7 +248,10 @@ pub(super) fn largest(facts: &[ElementFact], mobile: bool, vw: i64, vh: i64) -> 
 }
 
 /// Pixel widths of the title at 20 px and the meta description at 14 px, in the bundled sans font.
-pub(super) fn title_and_description(doc: &Document, book: Option<&FontBook>) -> (Option<f64>, Option<f64>) {
+pub(super) fn title_and_description(
+    doc: &Document,
+    book: Option<&FontBook>,
+) -> (Option<f64>, Option<f64>) {
     let Some(book) = book else {
         return (None, None);
     };
@@ -261,13 +271,18 @@ fn meta_content(doc: &Document, name: &str) -> Option<String> {
             return None;
         }
         let n = el.attr("name")?;
-        n.trim().eq_ignore_ascii_case(name).then(|| el.attr("content").unwrap_or("").trim().to_string())
+        n.trim()
+            .eq_ignore_ascii_case(name)
+            .then(|| el.attr("content").unwrap_or("").trim().to_string())
     })
 }
 
 /// `(content, user-scalable disabled, maximum-scale)` of the first viewport meta. Reads the elements in
 /// document order, so a meta later in the page than a `<body>` is still found.
-pub(super) fn viewport_meta(doc: &Document, order: &[usize]) -> (Option<String>, bool, Option<f32>) {
+pub(super) fn viewport_meta(
+    doc: &Document,
+    order: &[usize],
+) -> (Option<String>, bool, Option<f32>) {
     let found = order.iter().find_map(|&i| {
         let el = &doc.elements[i];
         if !el.tag_name.eq_ignore_ascii_case("meta") {
@@ -287,8 +302,9 @@ pub(super) fn viewport_meta(doc: &Document, order: &[usize]) -> (Option<String>,
     let no_zoom = tokens
         .iter()
         .any(|t| t == "user-scalable=no" || t == "user-scalable=0");
-    let max_scale = tokens
-        .iter()
-        .find_map(|t| t.strip_prefix("maximum-scale=").and_then(|v| v.parse::<f32>().ok()));
+    let max_scale = tokens.iter().find_map(|t| {
+        t.strip_prefix("maximum-scale=")
+            .and_then(|v| v.parse::<f32>().ok())
+    });
     (Some(content), no_zoom, max_scale)
 }
