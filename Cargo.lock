@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "atspi-perception"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atspi",
  "computer-display",
@@ -1140,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "computer-android"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-display",
  "computer-mobile",
@@ -1152,7 +1152,7 @@ dependencies = [
 
 [[package]]
 name = "computer-audit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-takeover",
  "ed25519-dalek 2.2.0",
@@ -1173,7 +1173,7 @@ dependencies = [
 
 [[package]]
 name = "computer-display"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "getrandom 0.3.4",
@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "computer-exec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-oci",
  "getrandom 0.3.4",
@@ -1202,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "computer-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "computer-android",
@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "computer-microvm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-display",
  "computer-microvm",
@@ -1257,7 +1257,7 @@ dependencies = [
 
 [[package]]
 name = "computer-mobile"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-android",
  "computer-session",
@@ -1270,7 +1270,7 @@ dependencies = [
 
 [[package]]
 name = "computer-oci"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "computer-audit",
  "computer-display",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "computer-session"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "atspi-perception",
  "computer-display",
@@ -1316,7 +1316,7 @@ dependencies = [
 
 [[package]]
 name = "computer-takeover"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3496,7 +3496,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "atspi-perception",
@@ -6536,7 +6536,7 @@ dependencies = [
 
 [[package]]
 name = "webfold"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "anyhow",
