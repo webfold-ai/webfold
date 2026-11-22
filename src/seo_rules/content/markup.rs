@@ -211,7 +211,9 @@ fn broken_html(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     }
     let button_link = ctx.doc.nested_pairs("a", "button") + ctx.doc.nested_pairs("button", "a");
     if button_link > 0 {
-        issues.push(format!("{button_link} button inside link or link inside button"));
+        issues.push(format!(
+            "{button_link} button inside link or link inside button"
+        ));
     }
     let nested_forms = ctx.doc.nested_pairs("form", "form");
     if nested_forms > 0 {
@@ -262,7 +264,10 @@ fn text_ratio(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
             out,
             CONTENT,
             "CONTENT_TEXT_HTML_RATIO",
-            format!("Text-to-HTML ratio is {:.0}% (aim for over 10%)", ratio * 100.0),
+            format!(
+                "Text-to-HTML ratio is {:.0}% (aim for over 10%)",
+                ratio * 100.0
+            ),
             url,
             true,
         );
@@ -281,8 +286,20 @@ fn article_links(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     } else {
         ("long", 3, 2)
     };
-    let internal = ctx.page.analysis.links.iter().filter(|l| l.internal).count();
-    let external = ctx.page.analysis.links.iter().filter(|l| !l.internal).count();
+    let internal = ctx
+        .page
+        .analysis
+        .links
+        .iter()
+        .filter(|l| l.internal)
+        .count();
+    let external = ctx
+        .page
+        .analysis
+        .links
+        .iter()
+        .filter(|l| !l.internal)
+        .count();
     if internal < min_internal {
         warn(
             out,
@@ -338,7 +355,9 @@ fn hidden_text(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     if elements == 0 {
         return;
     }
-    let message = format!("{elements} hidden element(s) containing {chars} characters of text ({links} link(s))");
+    let message = format!(
+        "{elements} hidden element(s) containing {chars} characters of text ({links} link(s))"
+    );
     if links >= 10 {
         super::fail(out, CONTENT, "CONTENT_HIDDEN_TEXT", message, url, true);
     } else {
@@ -447,7 +466,9 @@ mod tests {
 
     #[test]
     fn nested_interactive_and_deprecated_elements() {
-        let nested = run_on("<!DOCTYPE html><html><body><a href=\"/x\"><a href=\"/y\">y</a></a></body></html>");
+        let nested = run_on(
+            "<!DOCTYPE html><html><body><a href=\"/x\"><a href=\"/y\">y</a></a></body></html>",
+        );
         assert!(nested.contains("CONTENT_BROKEN_HTML"));
         let font = run_on("<!DOCTYPE html><html><body><font>old</font></body></html>");
         assert!(font.contains("CONTENT_BROKEN_HTML"));

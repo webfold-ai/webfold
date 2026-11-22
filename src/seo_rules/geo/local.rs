@@ -4,7 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::scan::{collapse, first_segment, meta_contents, norm_words, presence, warn, PageFacts, Presence, LOCAL_TYPES};
+use super::scan::{
+    collapse, first_segment, meta_contents, norm_words, presence, warn, PageFacts, Presence,
+    LOCAL_TYPES,
+};
 use crate::seo_audit::{Finding, SiteInputs};
 
 const GEO_META: &[&str] = &["geo.region", "geo.placename", "geo.position", "icbm"];
@@ -99,7 +102,12 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
 
     if facts.iter().any(|f| f.has_type(LOCAL_TYPES))
         && matches!(
-            presence(inputs, facts, |p| SERVICE_AREA.contains(&first_segment(p)), |_| false),
+            presence(
+                inputs,
+                facts,
+                |p| SERVICE_AREA.contains(&first_segment(p)),
+                |_| false
+            ),
             Presence::Missing
         )
     {
@@ -193,7 +201,10 @@ mod tests {
                 &business("(415) 555-0142", "tel:+14155550142"),
             ));
         }
-        pages.push(page("https://x.test/odd", &business("(415) 555-0199", "tel:+14155550199")));
+        pages.push(page(
+            "https://x.test/odd",
+            &business("(415) 555-0199", "tel:+14155550199"),
+        ));
         let c = codes(&site(pages));
         assert!(c.contains(&"LOCAL_NAP_PHONE_MISMATCH"));
         assert!(!c.contains(&"LOCAL_NAP_FORMAT_DRIFT"));
@@ -208,7 +219,10 @@ mod tests {
                 &business("(415) 555-0142", "tel:+14155550142"),
             ));
         }
-        pages.push(page("https://x.test/odd", &business("415.555.0142", "tel:+14155550142")));
+        pages.push(page(
+            "https://x.test/odd",
+            &business("415.555.0142", "tel:+14155550142"),
+        ));
         let c = codes(&site(pages));
         assert!(c.contains(&"LOCAL_NAP_FORMAT_DRIFT"));
         assert!(!c.contains(&"LOCAL_NAP_PHONE_MISMATCH"));
@@ -217,15 +231,26 @@ mod tests {
     #[test]
     fn too_few_pages_stay_silent() {
         let pages = vec![
-            page("https://x.test/a", &business("(415) 555-0142", "tel:+14155550142")),
-            page("https://x.test/b", &business("(415) 555-0199", "tel:+14155550199")),
+            page(
+                "https://x.test/a",
+                &business("(415) 555-0142", "tel:+14155550142"),
+            ),
+            page(
+                "https://x.test/b",
+                &business("(415) 555-0199", "tel:+14155550199"),
+            ),
         ];
-        assert!(!codes(&site(pages)).iter().any(|c| c.starts_with("LOCAL_NAP")));
+        assert!(!codes(&site(pages))
+            .iter()
+            .any(|c| c.starts_with("LOCAL_NAP")));
     }
 
     #[test]
     fn business_pages_need_geo_meta_and_a_service_area_hub() {
-        let pages = vec![page("https://x.test/", &business("Call", "tel:+14155550142"))];
+        let pages = vec![page(
+            "https://x.test/",
+            &business("Call", "tel:+14155550142"),
+        )];
         let c = codes(&site(pages));
         assert!(c.contains(&"LOCAL_GEO_META_MISSING"));
         assert!(c.contains(&"LOCAL_SERVICE_AREA_MISSING"));
@@ -238,5 +263,25 @@ mod tests {
         let c = codes(&site(pages));
         assert!(!c.contains(&"LOCAL_GEO_META_MISSING"));
         assert!(!c.contains(&"LOCAL_SERVICE_AREA_MISSING"));
+    }
+
+    fn addressed(street: &str) -> String {
+        format!(
+            "<html><head><script type=\"application/ld+json\">{{\"@type\": \"LocalBusiness\", \"address\": {{\"streetAddress\": \"{street}\"}}}}</script></head><body><main>Shop</main></body></html>"
+        )
+    }
+
+    #[test]
+    fn a_different_street_address_is_a_mismatch() {
+        let mut pages: Vec<_> = (0..9)
+            .map(|i| page(&format!("https://x.test/p{i}"), &addressed("1 Main St")))
+            .collect();
+        pages.push(page("https://x.test/odd", &addressed("9 Other Rd")));
+        assert!(codes(&site(pages)).contains(&"LOCAL_NAP_ADDRESS_MISMATCH"));
+
+        let same: Vec<_> = (0..10)
+            .map(|i| page(&format!("https://x.test/p{i}"), &addressed("1 Main St")))
+            .collect();
+        assert!(!codes(&site(same)).contains(&"LOCAL_NAP_ADDRESS_MISMATCH"));
     }
 }

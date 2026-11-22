@@ -644,7 +644,10 @@ mod tests {
     #[test]
     fn images_without_a_source_are_broken() {
         assert!(check(r#"<img alt="a" width="9" height="9">"#, "IMG_BROKEN"));
-        assert!(check(r#"<img src="#" alt="a" width="9" height="9">"#, "IMG_BROKEN"));
+        assert!(check(
+            r##"<img src="#" alt="a" width="9" height="9">"##,
+            "IMG_BROKEN"
+        ));
     }
 
     #[test]

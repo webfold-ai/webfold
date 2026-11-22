@@ -391,7 +391,10 @@ mod tests {
     #[test]
     fn accessible_names_fall_back_in_order() {
         let html = r#"<a href="/a"><img alt="Chart"></a><a href="/b" aria-label="Open"></a><a href="/c"></a>"#;
-        let els = elements(html);
+        let els: Vec<El> = elements(html)
+            .into_iter()
+            .filter(|e| e.name == "a")
+            .collect();
         assert_eq!(anchor_name(&els[0], html), "Chart");
         assert_eq!(anchor_name(&els[1], html), "Open");
         assert_eq!(anchor_name(&els[2], html), "");

@@ -151,7 +151,10 @@ fn duplicates(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             out,
             CORE,
             "CORE_TITLE_UNIQUE",
-            format!("{} duplicate title(s) affecting {pages} pages", titles.len()),
+            format!(
+                "{} duplicate title(s) affecting {pages} pages",
+                titles.len()
+            ),
             None,
             true,
         );
@@ -170,7 +173,11 @@ fn duplicates(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             out,
             CONTENT,
             "CONTENT_DUPLICATE_DESCRIPTION",
-            format!("{} pages share one meta description: {}", group.len(), urls_of(judged, group)),
+            format!(
+                "{} pages share one meta description: {}",
+                group.len(),
+                urls_of(judged, group)
+            ),
             judged.get(group[0]).map(|c| c.page.url.as_str()),
             true,
         );
@@ -195,7 +202,11 @@ fn duplicates(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             out,
             CONTENT,
             "CONTENT_DUPLICATE_H1",
-            format!("{} pages share one H1: {}", group.len(), urls_of(judged, group)),
+            format!(
+                "{} pages share one H1: {}",
+                group.len(),
+                urls_of(judged, group)
+            ),
             judged.get(group[0]).map(|c| c.page.url.as_str()),
             true,
         );
@@ -214,7 +225,11 @@ fn duplicates(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             out,
             SOCIAL,
             "SOCIAL_DUPLICATE_OG",
-            format!("{} pages share one og:title: {}", group.len(), urls_of(judged, group)),
+            format!(
+                "{} pages share one og:title: {}",
+                group.len(),
+                urls_of(judged, group)
+            ),
             judged.get(group[0]).map(|c| c.page.url.as_str()),
             false,
         );
@@ -251,7 +266,11 @@ fn duplicates(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
                 out,
                 CONTENT,
                 "CONTENT_DUPLICATE_EXACT",
-                format!("{} pages share identical body text: {}", group.len(), urls_of(judged, group)),
+                format!(
+                    "{} pages share identical body text: {}",
+                    group.len(),
+                    urls_of(judged, group)
+                ),
                 judged.get(group[0]).map(|c| c.page.url.as_str()),
                 true,
             );
@@ -297,10 +316,7 @@ fn near_duplicates(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
         clusters.entry(root).or_default().push(k);
     }
     for members in clusters.values().filter(|m| m.len() >= 2).take(LIST_CAP) {
-        let distinct: BTreeSet<&str> = members
-            .iter()
-            .map(|&k| candidates[k].2.as_str())
-            .collect();
+        let distinct: BTreeSet<&str> = members.iter().map(|&k| candidates[k].2.as_str()).collect();
         if distinct.len() < 2 {
             continue;
         }
@@ -444,7 +460,12 @@ fn title_pattern(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             "{} of {} titled page(s) break the site's title template (brand \"{brand}\" last): {}",
             deviants.len(),
             titled.len(),
-            deviants.iter().take(5).copied().collect::<Vec<_>>().join(", ")
+            deviants
+                .iter()
+                .take(5)
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         None,
         true,
@@ -498,16 +519,42 @@ fn canonical_drift(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
     }
     let total = items.len();
     let axes: [(&str, fn(&str) -> &'static str); 4] = [
-        ("scheme", |u| if text::origin_of(u).is_some_and(|o| o.starts_with("https")) { "https" } else { "http" }),
-        ("host", |u| if text::host_lower(u).starts_with("www.") { "www" } else { "apex" }),
+        ("scheme", |u| {
+            if text::origin_of(u).is_some_and(|o| o.starts_with("https")) {
+                "https"
+            } else {
+                "http"
+            }
+        }),
+        ("host", |u| {
+            if text::host_lower(u).starts_with("www.") {
+                "www"
+            } else {
+                "apex"
+            }
+        }),
         ("trailing slash", |u| {
             let p = text::path_lower(u);
-            if p.len() > 1 && p.ends_with('/') { "slash" } else { "no slash" }
+            if p.len() > 1 && p.ends_with('/') {
+                "slash"
+            } else {
+                "no slash"
+            }
         }),
         ("tracking parameters", |u| {
-            let q = url::Url::parse(u).ok().and_then(|p| p.query().map(str::to_ascii_lowercase));
-            let tracked = q.is_some_and(|q| ["utm_", "gclid=", "fbclid=", "msclkid="].iter().any(|t| q.contains(t)));
-            if tracked { "tracked" } else { "clean" }
+            let q = url::Url::parse(u)
+                .ok()
+                .and_then(|p| p.query().map(str::to_ascii_lowercase));
+            let tracked = q.is_some_and(|q| {
+                ["utm_", "gclid=", "fbclid=", "msclkid="]
+                    .iter()
+                    .any(|t| q.contains(t))
+            });
+            if tracked {
+                "tracked"
+            } else {
+                "clean"
+            }
         }),
     ];
     let mut drift = Vec::new();
@@ -551,7 +598,10 @@ fn social_profiles(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             out,
             SOCIAL,
             "SOCIAL_PROFILES",
-            format!("No social media profile links found across {} pages", judged.len()),
+            format!(
+                "No social media profile links found across {} pages",
+                judged.len()
+            ),
             None,
             false,
         );
@@ -595,7 +645,10 @@ fn asset_divergence(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
             c.doc
                 .opens("meta")
                 .into_iter()
-                .find(|(_, t)| t.attr("name").is_some_and(|n| n.eq_ignore_ascii_case("theme-color")))
+                .find(|(_, t)| {
+                    t.attr("name")
+                        .is_some_and(|n| n.eq_ignore_ascii_case("theme-color"))
+                })
                 .and_then(|(_, t)| t.attr("content"))
                 .map(|v| (i, v.trim().to_ascii_lowercase()))
         })
@@ -615,7 +668,11 @@ fn asset_divergence(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
         })
         .collect();
 
-    for (axis, values) in [("favicon", favicons), ("theme-color", theme), ("og:image", images)] {
+    for (axis, values) in [
+        ("favicon", favicons),
+        ("theme-color", theme),
+        ("og:image", images),
+    ] {
         for (i, value, norm) in axis_outliers(&values).into_iter().take(LIST_CAP) {
             let Some(c) = judged.get(i) else {
                 continue;
@@ -653,8 +710,13 @@ fn font_families(css: &str) -> Vec<String> {
             .trim_matches(|c: char| c == '"' || c == '\'')
             .trim()
             .to_string();
-        let icon = first.contains("awesome") || first.contains("material") || first.contains("icon");
-        if !first.is_empty() && !first.contains("var(") && !icon && !GENERIC_FONTS.contains(&first.as_str()) {
+        let icon =
+            first.contains("awesome") || first.contains("material") || first.contains("icon");
+        if !first.is_empty()
+            && !first.contains("var(")
+            && !icon
+            && !GENERIC_FONTS.contains(&first.as_str())
+        {
             out.push(first);
         }
         from = start;
@@ -738,7 +800,10 @@ fn terminology(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
         let visible = c.doc.visible();
         let raw: Vec<String> = visible
             .split_whitespace()
-            .map(|w| w.trim_matches(|ch: char| !ch.is_alphanumeric() && ch != '-').to_string())
+            .map(|w| {
+                w.trim_matches(|ch: char| !ch.is_alphanumeric() && ch != '-')
+                    .to_string()
+            })
             .collect();
         let lower: Vec<String> = raw.iter().map(|w| w.to_lowercase()).collect();
         for (k, (_, spellings, case_sensitive)) in CONCEPTS.iter().enumerate() {
@@ -839,8 +904,8 @@ fn voice(judged: &[&Ctx<'_>], out: &mut Vec<Finding>) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{inputs, test_page, test_page_with};
     use super::super::site_checks;
+    use super::super::tests::{inputs, test_page, test_page_with};
     use super::*;
 
     fn page_html(title: &str, desc: &str, body: &str) -> String {
@@ -862,8 +927,22 @@ mod tests {
 
     #[test]
     fn duplicate_titles_and_descriptions_across_pages() {
-        let a = test_page("https://example.test/a", &page_html("Same Title For Two Pages Here", "Shared description", &filler(40)));
-        let b = test_page("https://example.test/b", &page_html("Same Title For Two Pages Here", "Shared description", &filler(40)));
+        let a = test_page(
+            "https://example.test/a",
+            &page_html(
+                "Same Title For Two Pages Here",
+                "Shared description",
+                &filler(40),
+            ),
+        );
+        let b = test_page(
+            "https://example.test/b",
+            &page_html(
+                "Same Title For Two Pages Here",
+                "Shared description",
+                &filler(40),
+            ),
+        );
         let codes = site_codes(vec![a, b]);
         assert!(codes.contains("CORE_TITLE_UNIQUE"));
         assert!(codes.contains("CONTENT_DUPLICATE_DESCRIPTION"));
@@ -872,8 +951,24 @@ mod tests {
 
     #[test]
     fn distinct_pages_do_not_duplicate() {
-        let a = test_page("https://example.test/a", &page_html("First distinct page title text", "First description text", &filler(40)));
-        let b = test_page("https://example.test/b", &page_html("Second distinct page title text", "Second description text", "Completely different words about gardens and rivers and mountains. ".repeat(20).as_str()));
+        let a = test_page(
+            "https://example.test/a",
+            &page_html(
+                "First distinct page title text",
+                "First description text",
+                &filler(40),
+            ),
+        );
+        let b = test_page(
+            "https://example.test/b",
+            &page_html(
+                "Second distinct page title text",
+                "Second description text",
+                "Completely different words about gardens and rivers and mountains. "
+                    .repeat(20)
+                    .as_str(),
+            ),
+        );
         let codes = site_codes(vec![a, b]);
         assert!(!codes.contains("CORE_TITLE_UNIQUE"));
         assert!(!codes.contains("CONTENT_DUPLICATE_EXACT"));
@@ -901,9 +996,15 @@ mod tests {
         let mut pages = Vec::new();
         for i in 0..11 {
             let title = format!("Page number {i} of the guide | Acme Widgets");
-            pages.push(test_page(&format!("https://example.test/p{i}"), &page_html(&title, "d", &filler(5))));
+            pages.push(test_page(
+                &format!("https://example.test/p{i}"),
+                &page_html(&title, "d", &filler(5)),
+            ));
         }
-        pages.push(test_page("https://example.test/odd", &page_html("Stray title with no brand here", "d", &filler(5))));
+        pages.push(test_page(
+            "https://example.test/odd",
+            &page_html("Stray title with no brand here", "d", &filler(5)),
+        ));
         assert!(site_codes(pages).contains("CONTENT_TITLE_PATTERN"));
     }
 
@@ -911,18 +1012,34 @@ mod tests {
     fn thin_page_against_type_norm() {
         let mut pages = Vec::new();
         for i in 0..9 {
-            pages.push(test_page(&format!("https://example.test/blog/p{i}"), &page_html(&format!("Blog post {i} about things"), "d", &filler(120))));
+            pages.push(test_page(
+                &format!("https://example.test/blog/p{i}"),
+                &page_html(&format!("Blog post {i} about things"), "d", &filler(120)),
+            ));
         }
         // About 400 words: above the 300 floor, well under half the blog norm.
-        pages.push(test_page("https://example.test/blog/thin", &page_html("Thin blog post about nothing", "d", &filler(30))));
+        pages.push(test_page(
+            "https://example.test/blog/thin",
+            &page_html("Thin blog post about nothing", "d", &filler(30)),
+        ));
         assert!(site_codes(pages).contains("CONTENT_THIN_VS_SITE"));
     }
 
     #[test]
     fn social_profiles_missing_site_wide() {
-        let a = test_page("https://example.test/a", &page_html("Title of the first page here", "d", &filler(40)));
+        let a = test_page(
+            "https://example.test/a",
+            &page_html("Title of the first page here", "d", &filler(40)),
+        );
         assert!(site_codes(vec![a]).contains("SOCIAL_PROFILES"));
-        let with = test_page("https://example.test/b", &page_html("Second page title text here", "d", "<a href=\"https://www.linkedin.com/company/x\">in</a>"));
+        let with = test_page(
+            "https://example.test/b",
+            &page_html(
+                "Second page title text here",
+                "d",
+                "<a href=\"https://www.linkedin.com/company/x\">in</a>",
+            ),
+        );
         assert!(!site_codes(vec![with]).contains("SOCIAL_PROFILES"));
     }
 
@@ -942,8 +1059,19 @@ mod tests {
     fn terminology_split_is_reported() {
         let mut pages = Vec::new();
         for i in 0..12 {
-            let body = if i < 9 { "<p>Click sign in to continue.</p>" } else { "<p>Click log in to continue.</p>" };
-            pages.push(test_page(&format!("https://example.test/t{i}"), &page_html(&format!("Terminology page {i} title here"), "d", &format!("{body}{}", filler(10)))));
+            let body = if i < 9 {
+                "<p>Click sign in to continue.</p>"
+            } else {
+                "<p>Click log in to continue.</p>"
+            };
+            pages.push(test_page(
+                &format!("https://example.test/t{i}"),
+                &page_html(
+                    &format!("Terminology page {i} title here"),
+                    "d",
+                    &format!("{body}{}", filler(10)),
+                ),
+            ));
         }
         assert!(site_codes(pages).contains("CONTENT_TERMINOLOGY"));
     }

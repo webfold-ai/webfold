@@ -43,7 +43,14 @@ pub fn warn(
     } else {
         "ai_readiness"
     };
-    finding(category, code, SignalSeverity::Warn, message, url, penalized)
+    finding(
+        category,
+        code,
+        SignalSeverity::Warn,
+        message,
+        url,
+        penalized,
+    )
 }
 
 /// `s` cut to `SCAN_CAP` bytes, on a character boundary.

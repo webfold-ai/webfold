@@ -32,8 +32,14 @@ pub const COVERAGE: &[(&str, &str)] = &[
     // SEOmator core-*
     ("seomator:core-title-present", "CORE_TITLE_PRESENT"),
     ("seomator:core-title-length", "CORE_TITLE_LENGTH"),
-    ("seomator:core-description-present", "CORE_DESCRIPTION_PRESENT"),
-    ("seomator:core-description-length", "CORE_DESCRIPTION_LENGTH"),
+    (
+        "seomator:core-description-present",
+        "CORE_DESCRIPTION_PRESENT",
+    ),
+    (
+        "seomator:core-description-length",
+        "CORE_DESCRIPTION_LENGTH",
+    ),
     ("seomator:core-canonical-present", "CORE_CANONICAL_PRESENT"),
     ("seomator:core-canonical-valid", "CORE_CANONICAL_VALID"),
     ("seomator:core-viewport-present", "CORE_VIEWPORT_PRESENT"),
@@ -44,28 +50,73 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:core-nosnippet", "CORE_NOSNIPPET"),
     ("seomator:core-robots-meta", "CORE_ROBOTS_META"),
     ("seomator:core-title-unique", "CORE_TITLE_UNIQUE"),
-    ("seomator:core-canonical-conflicting", "CORE_CANONICAL_HEADER"),
-    ("seomator:core-canonical-to-homepage", "CORE_CANONICAL_TO_HOMEPAGE"),
-    ("seomator:core-canonical-http-mismatch", "CORE_CANONICAL_HTTP_MISMATCH"),
+    (
+        "seomator:core-canonical-conflicting",
+        "CORE_CANONICAL_HEADER",
+    ),
+    (
+        "seomator:core-canonical-to-homepage",
+        "CORE_CANONICAL_TO_HOMEPAGE",
+    ),
+    (
+        "seomator:core-canonical-http-mismatch",
+        "CORE_CANONICAL_HTTP_MISMATCH",
+    ),
     ("seomator:core-canonical-loop", "CORE_CANONICAL_LOOP"),
-    ("seomator:core-canonical-to-noindex", "CORE_CANONICAL_TO_NOINDEX"),
-    ("seomator:core-canonical-outside-head", "CORE_CANONICAL_OUTSIDE_HEAD"),
-    ("seomator:core-canonical-attributes", "CORE_CANONICAL_ATTRIBUTES"),
-    ("seomator:core-canonical-multiple", "CORE_CANONICAL_MULTIPLE"),
-    ("seomator:core-canonical-external", "CORE_CANONICAL_EXTERNAL"),
-    ("seomator:core-robots-directive-mismatch", "CORE_ROBOTS_DIRECTIVE_MISMATCH"),
+    (
+        "seomator:core-canonical-to-noindex",
+        "CORE_CANONICAL_TO_NOINDEX",
+    ),
+    (
+        "seomator:core-canonical-outside-head",
+        "CORE_CANONICAL_OUTSIDE_HEAD",
+    ),
+    (
+        "seomator:core-canonical-attributes",
+        "CORE_CANONICAL_ATTRIBUTES",
+    ),
+    (
+        "seomator:core-canonical-multiple",
+        "CORE_CANONICAL_MULTIPLE",
+    ),
+    (
+        "seomator:core-canonical-external",
+        "CORE_CANONICAL_EXTERNAL",
+    ),
+    (
+        "seomator:core-robots-directive-mismatch",
+        "CORE_ROBOTS_DIRECTIVE_MISMATCH",
+    ),
     ("seomator:core-unavailable-after", "CORE_UNAVAILABLE_AFTER"),
-    ("seomator:core-obsolete-robots-directives", "CORE_OBSOLETE_ROBOTS"),
-    ("seomator:core-canonical-fragment", "CORE_CANONICAL_FRAGMENT"),
+    (
+        "seomator:core-obsolete-robots-directives",
+        "CORE_OBSOLETE_ROBOTS",
+    ),
+    (
+        "seomator:core-canonical-fragment",
+        "CORE_CANONICAL_FRAGMENT",
+    ),
     // squirrelscan core/*
     ("squirrelscan:core/meta-title", "CORE_TITLE_PRESENT"),
     ("squirrelscan:core/meta-title", "CORE_TITLE_LENGTH"),
-    ("squirrelscan:core/meta-description", "CORE_DESCRIPTION_PRESENT"),
-    ("squirrelscan:core/meta-description", "CORE_DESCRIPTION_LENGTH"),
+    (
+        "squirrelscan:core/meta-description",
+        "CORE_DESCRIPTION_PRESENT",
+    ),
+    (
+        "squirrelscan:core/meta-description",
+        "CORE_DESCRIPTION_LENGTH",
+    ),
     ("squirrelscan:core/canonical", "CORE_CANONICAL_PRESENT"),
     ("squirrelscan:core/canonical", "CORE_CANONICAL_VALID"),
-    ("squirrelscan:core/canonical-header", "CORE_CANONICAL_HEADER"),
-    ("squirrelscan:core/canonical-form-drift", "CORE_CANONICAL_FORM_DRIFT"),
+    (
+        "squirrelscan:core/canonical-header",
+        "CORE_CANONICAL_HEADER",
+    ),
+    (
+        "squirrelscan:core/canonical-form-drift",
+        "CORE_CANONICAL_FORM_DRIFT",
+    ),
     ("squirrelscan:core/h1", "CORE_H1_PRESENT"),
     ("squirrelscan:core/h1", "CORE_H1_SINGLE"),
     ("squirrelscan:core/robots-meta", "CORE_ROBOTS_META"),
@@ -76,61 +127,160 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("squirrelscan:core/charset", "HTMLVAL_CHARSET"),
     // SEOmator content-*
     ("seomator:content-word-count", "CONTENT_WORD_COUNT"),
-    ("seomator:content-keyword-stuffing", "CONTENT_KEYWORD_STUFFING"),
+    (
+        "seomator:content-keyword-stuffing",
+        "CONTENT_KEYWORD_STUFFING",
+    ),
     ("seomator:content-article-links", "CONTENT_ARTICLE_LINKS"),
     ("seomator:content-broken-html", "CONTENT_BROKEN_HTML"),
     ("seomator:content-meta-in-body", "CONTENT_META_IN_BODY"),
     ("seomator:content-mime-type", "CONTENT_MIME_TYPE"),
-    ("seomator:content-duplicate-description", "CONTENT_DUPLICATE_DESCRIPTION"),
-    ("seomator:content-heading-hierarchy", "CONTENT_HEADING_HIERARCHY"),
+    (
+        "seomator:content-duplicate-description",
+        "CONTENT_DUPLICATE_DESCRIPTION",
+    ),
+    (
+        "seomator:content-heading-hierarchy",
+        "CONTENT_HEADING_HIERARCHY",
+    ),
     ("seomator:content-heading-length", "CONTENT_HEADING_LENGTH"),
     ("seomator:content-heading-unique", "CONTENT_HEADING_UNIQUE"),
-    ("seomator:content-text-html-ratio", "CONTENT_TEXT_HTML_RATIO"),
+    (
+        "seomator:content-text-html-ratio",
+        "CONTENT_TEXT_HTML_RATIO",
+    ),
     ("seomator:content-title-same-as-h1", "CONTENT_TITLE_SAME_H1"),
-    ("seomator:content-title-same-as-description", "CONTENT_TITLE_SAME_DESCRIPTION"),
-    ("seomator:content-duplicate-exact", "CONTENT_DUPLICATE_EXACT"),
+    (
+        "seomator:content-title-same-as-description",
+        "CONTENT_TITLE_SAME_DESCRIPTION",
+    ),
+    (
+        "seomator:content-duplicate-exact",
+        "CONTENT_DUPLICATE_EXACT",
+    ),
     ("seomator:content-duplicate-near", "CONTENT_DUPLICATE_NEAR"),
     ("seomator:content-duplicate-h1", "CONTENT_DUPLICATE_H1"),
     ("seomator:content-mojibake", "CONTENT_MOJIBAKE"),
-    ("seomator:content-unrendered-markup", "CONTENT_UNRENDERED_MARKUP"),
-    ("seomator:content-placeholder-text", "CONTENT_PLACEHOLDER_TEXT"),
-    ("seomator:content-stale-copyright", "CONTENT_STALE_COPYRIGHT"),
+    (
+        "seomator:content-unrendered-markup",
+        "CONTENT_UNRENDERED_MARKUP",
+    ),
+    (
+        "seomator:content-placeholder-text",
+        "CONTENT_PLACEHOLDER_TEXT",
+    ),
+    (
+        "seomator:content-stale-copyright",
+        "CONTENT_STALE_COPYRIGHT",
+    ),
     ("seomator:content-date-agreement", "CONTENT_DATE_AGREEMENT"),
     ("seomator:content-hidden-text", "CONTENT_HIDDEN_TEXT"),
     ("seomator:content-thin-vs-site", "CONTENT_THIN_VS_SITE"),
     ("seomator:content-title-pattern", "CONTENT_TITLE_PATTERN"),
     // squirrelscan content/*
-    ("squirrelscan:content/h1-title-alignment", "CONTENT_H1_TITLE_ALIGNMENT"),
-    ("squirrelscan:content/heading-hierarchy", "CONTENT_HEADING_HIERARCHY"),
-    ("squirrelscan:content/heading-hierarchy", "CONTENT_HEADING_EMPTY"),
+    (
+        "squirrelscan:content/h1-title-alignment",
+        "CONTENT_H1_TITLE_ALIGNMENT",
+    ),
+    (
+        "squirrelscan:content/heading-hierarchy",
+        "CONTENT_HEADING_HIERARCHY",
+    ),
+    (
+        "squirrelscan:content/heading-hierarchy",
+        "CONTENT_HEADING_EMPTY",
+    ),
     ("squirrelscan:content/word-count", "CONTENT_WORD_COUNT"),
     ("squirrelscan:content/duplicate-title", "CORE_TITLE_UNIQUE"),
-    ("squirrelscan:content/duplicate-content", "CONTENT_DUPLICATE_EXACT"),
-    ("squirrelscan:content/near-duplicate", "CONTENT_DUPLICATE_NEAR"),
-    ("squirrelscan:content/duplicate-description", "CONTENT_DUPLICATE_DESCRIPTION"),
-    ("squirrelscan:content/keyword-stuffing", "CONTENT_KEYWORD_STUFFING"),
+    (
+        "squirrelscan:content/duplicate-content",
+        "CONTENT_DUPLICATE_EXACT",
+    ),
+    (
+        "squirrelscan:content/near-duplicate",
+        "CONTENT_DUPLICATE_NEAR",
+    ),
+    (
+        "squirrelscan:content/duplicate-description",
+        "CONTENT_DUPLICATE_DESCRIPTION",
+    ),
+    (
+        "squirrelscan:content/keyword-stuffing",
+        "CONTENT_KEYWORD_STUFFING",
+    ),
     ("squirrelscan:content/broken-html", "CONTENT_BROKEN_HTML"),
-    ("squirrelscan:content/article-links", "CONTENT_ARTICLE_LINKS"),
+    (
+        "squirrelscan:content/article-links",
+        "CONTENT_ARTICLE_LINKS",
+    ),
     ("squirrelscan:content/meta-in-body", "CONTENT_META_IN_BODY"),
     ("squirrelscan:content/mime-type", "CONTENT_MIME_TYPE"),
-    ("squirrelscan:content/placeholder-contact", "CONTENT_PLACEHOLDER_CONTACT"),
-    ("squirrelscan:content/conversion-path", "CONTENT_CONVERSION_PATH"),
-    ("squirrelscan:content/placeholder-text", "CONTENT_PLACEHOLDER_TEXT"),
-    ("squirrelscan:content/placeholder-text", "CONTENT_PLACEHOLDER_TITLE"),
-    ("squirrelscan:content/placeholder-media", "CONTENT_PLACEHOLDER_MEDIA"),
-    ("squirrelscan:content/common-misspellings", "CONTENT_COMMON_MISSPELLING"),
-    ("squirrelscan:content/stale-copyright", "CONTENT_STALE_COPYRIGHT"),
-    ("squirrelscan:content/stale-dated-copy", "CONTENT_STALE_DATED_COPY"),
-    ("squirrelscan:content/terminology-consistency", "CONTENT_TERMINOLOGY"),
+    (
+        "squirrelscan:content/placeholder-contact",
+        "CONTENT_PLACEHOLDER_CONTACT",
+    ),
+    (
+        "squirrelscan:content/conversion-path",
+        "CONTENT_CONVERSION_PATH",
+    ),
+    (
+        "squirrelscan:content/placeholder-text",
+        "CONTENT_PLACEHOLDER_TEXT",
+    ),
+    (
+        "squirrelscan:content/placeholder-text",
+        "CONTENT_PLACEHOLDER_TITLE",
+    ),
+    (
+        "squirrelscan:content/placeholder-media",
+        "CONTENT_PLACEHOLDER_MEDIA",
+    ),
+    (
+        "squirrelscan:content/common-misspellings",
+        "CONTENT_COMMON_MISSPELLING",
+    ),
+    (
+        "squirrelscan:content/stale-copyright",
+        "CONTENT_STALE_COPYRIGHT",
+    ),
+    (
+        "squirrelscan:content/stale-dated-copy",
+        "CONTENT_STALE_DATED_COPY",
+    ),
+    (
+        "squirrelscan:content/terminology-consistency",
+        "CONTENT_TERMINOLOGY",
+    ),
     ("squirrelscan:content/mojibake", "CONTENT_MOJIBAKE"),
-    ("squirrelscan:content/thin-vs-site-norm", "CONTENT_THIN_VS_SITE"),
-    ("squirrelscan:content/voice-consistency", "CONTENT_VOICE_CONSISTENCY"),
-    ("squirrelscan:content/font-consistency", "CONTENT_FONT_SPRAWL"),
+    (
+        "squirrelscan:content/thin-vs-site-norm",
+        "CONTENT_THIN_VS_SITE",
+    ),
+    (
+        "squirrelscan:content/voice-consistency",
+        "CONTENT_VOICE_CONSISTENCY",
+    ),
+    (
+        "squirrelscan:content/font-consistency",
+        "CONTENT_FONT_SPRAWL",
+    ),
     ("squirrelscan:content/typography", "CONTENT_TYPOGRAPHY"),
-    ("squirrelscan:content/title-pattern-outlier", "CONTENT_TITLE_PATTERN"),
-    ("squirrelscan:content/truncation-artifacts", "CONTENT_TRUNCATION"),
-    ("squirrelscan:content/date-agreement", "CONTENT_DATE_AGREEMENT"),
-    ("squirrelscan:content/unrendered-markup", "CONTENT_UNRENDERED_MARKUP"),
+    (
+        "squirrelscan:content/title-pattern-outlier",
+        "CONTENT_TITLE_PATTERN",
+    ),
+    (
+        "squirrelscan:content/truncation-artifacts",
+        "CONTENT_TRUNCATION",
+    ),
+    (
+        "squirrelscan:content/date-agreement",
+        "CONTENT_DATE_AGREEMENT",
+    ),
+    (
+        "squirrelscan:content/unrendered-markup",
+        "CONTENT_UNRENDERED_MARKUP",
+    ),
     ("squirrelscan:content/dev-leakage", "CONTENT_DEV_LEAKAGE"),
     ("squirrelscan:content/freshness", "CONTENT_FRESHNESS"),
     ("squirrelscan:content/author-info", "CONTENT_AUTHOR_INFO"),
@@ -139,7 +289,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:social-og-description", "SOCIAL_OG_DESCRIPTION"),
     ("seomator:social-og-image", "SOCIAL_OG_IMAGE"),
     ("seomator:social-meta-multiple", "SOCIAL_META_MULTIPLE"),
-    ("seomator:social-twitter-attribute", "SOCIAL_TWITTER_ATTRIBUTE"),
+    (
+        "seomator:social-twitter-attribute",
+        "SOCIAL_TWITTER_ATTRIBUTE",
+    ),
     ("seomator:social-duplicate-og", "SOCIAL_DUPLICATE_OG"),
     ("seomator:social-twitter-card", "SOCIAL_TWITTER_CARD"),
     ("seomator:social-og-url", "SOCIAL_OG_URL"),
@@ -151,7 +304,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("squirrelscan:core/og-tags", "SOCIAL_OG_DESCRIPTION"),
     ("squirrelscan:core/og-tags", "SOCIAL_OG_IMAGE"),
     ("squirrelscan:core/twitter-cards", "SOCIAL_TWITTER_CARD"),
-    ("squirrelscan:social/asset-divergence", "SOCIAL_ASSET_DIVERGENCE"),
+    (
+        "squirrelscan:social/asset-divergence",
+        "SOCIAL_ASSET_DIVERGENCE",
+    ),
     ("squirrelscan:social/og-image-size", "SOCIAL_OG_IMAGE_SIZE"),
     ("squirrelscan:social/og-url-match", "SOCIAL_OG_URL_MATCH"),
     ("squirrelscan:social/social-profiles", "SOCIAL_PROFILES"),
@@ -160,13 +316,25 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:htmlval-missing-doctype", "HTMLVAL_DOCTYPE"),
     ("seomator:htmlval-missing-charset", "HTMLVAL_CHARSET"),
     ("seomator:htmlval-invalid-head", "HTMLVAL_INVALID_HEAD"),
-    ("seomator:htmlval-noscript-in-head", "HTMLVAL_NOSCRIPT_IN_HEAD"),
+    (
+        "seomator:htmlval-noscript-in-head",
+        "HTMLVAL_NOSCRIPT_IN_HEAD",
+    ),
     ("seomator:htmlval-multiple-heads", "HTMLVAL_MULTIPLE_HEADS"),
     ("seomator:htmlval-size-limit", "HTMLVAL_SIZE_LIMIT"),
     ("seomator:htmlval-lorem-ipsum", "HTMLVAL_LOREM_IPSUM"),
-    ("seomator:htmlval-multiple-titles", "HTMLVAL_MULTIPLE_TITLES"),
-    ("seomator:htmlval-multiple-descriptions", "HTMLVAL_MULTIPLE_DESCRIPTIONS"),
-    ("seomator:htmlval-title-outside-head", "HTMLVAL_TITLE_OUTSIDE_HEAD"),
+    (
+        "seomator:htmlval-multiple-titles",
+        "HTMLVAL_MULTIPLE_TITLES",
+    ),
+    (
+        "seomator:htmlval-multiple-descriptions",
+        "HTMLVAL_MULTIPLE_DESCRIPTIONS",
+    ),
+    (
+        "seomator:htmlval-title-outside-head",
+        "HTMLVAL_TITLE_OUTSIDE_HEAD",
+    ),
     ("seomator:htmlval-base-url", "HTMLVAL_BASE_URL"),
     ("seomator:htmlval-body-structure", "HTMLVAL_BODY_STRUCTURE"),
 ];
@@ -196,7 +364,10 @@ impl<'a> Ctx<'a> {
         let meta_robots: Vec<String> = doc
             .opens("meta")
             .into_iter()
-            .filter(|(_, t)| t.attr("name").is_some_and(|n| n.eq_ignore_ascii_case("robots")))
+            .filter(|(_, t)| {
+                t.attr("name")
+                    .is_some_and(|n| n.eq_ignore_ascii_case("robots"))
+            })
             .filter_map(|(_, t)| t.attr("content"))
             .flat_map(|v| directives(v))
             .collect();
@@ -285,7 +456,15 @@ fn warn(
     url: Option<&str>,
     penalized: bool,
 ) {
-    push(out, SignalSeverity::Warn, category, code, message, url, penalized);
+    push(
+        out,
+        SignalSeverity::Warn,
+        category,
+        code,
+        message,
+        url,
+        penalized,
+    );
 }
 
 /// A Fail finding on a page (`url` set) or the site (`url` `None`).
@@ -297,7 +476,15 @@ fn fail(
     url: Option<&str>,
     penalized: bool,
 ) {
-    push(out, SignalSeverity::Fail, category, code, message, url, penalized);
+    push(
+        out,
+        SignalSeverity::Fail,
+        category,
+        code,
+        message,
+        url,
+        penalized,
+    );
 }
 
 /// Run every per-page content-family check over one crawled page.
@@ -391,14 +578,20 @@ mod tests {
 
     #[test]
     fn directives_strip_agent_prefixes() {
-        assert_eq!(directives("googlebot: noindex, NOFOLLOW"), vec!["noindex", "nofollow"]);
+        assert_eq!(
+            directives("googlebot: noindex, NOFOLLOW"),
+            vec!["noindex", "nofollow"]
+        );
         assert_eq!(directives("max-snippet:0"), vec!["max-snippet:0"]);
     }
 
     #[test]
     fn coverage_codes_are_prefixed() {
         for (id, code) in COVERAGE {
-            assert!(id.contains(':') || id.contains('/'), "bad incumbent id {id}");
+            assert!(
+                id.contains(':') || id.contains('/'),
+                "bad incumbent id {id}"
+            );
             assert!(
                 ["CORE_", "CONTENT_", "SOCIAL_", "HTMLVAL_"]
                     .iter()

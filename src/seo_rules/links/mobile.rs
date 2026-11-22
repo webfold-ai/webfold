@@ -291,6 +291,7 @@ fn declared(style: &str, prop: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::support::{has, page, run, site};
+    use super::*;
 
     fn check(html: &str, code: &str) -> bool {
         has(&run(&site(vec![page("https://ex.test/", html)])), code)

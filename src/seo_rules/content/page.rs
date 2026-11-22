@@ -74,7 +74,8 @@ fn link_header_canonical(headers: &[(String, String)]) -> Option<String> {
                 }
                 let target = entry.get(start + 1..end)?;
                 let params = entry.get(end + 1..)?.to_ascii_lowercase();
-                let canonical = params.contains("rel=canonical") || params.contains("rel=\"canonical\"");
+                let canonical =
+                    params.contains("rel=canonical") || params.contains("rel=\"canonical\"");
                 canonical.then(|| target.to_string())
             })
         })
@@ -269,7 +270,12 @@ fn htmlval(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         );
     }
 
-    if ctx.doc.visible().to_ascii_lowercase().contains("lorem ipsum") {
+    if ctx
+        .doc
+        .visible()
+        .to_ascii_lowercase()
+        .contains("lorem ipsum")
+    {
         warn(
             out,
             HTMLVAL,
@@ -365,7 +371,14 @@ fn core_head(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let url = Some(ctx.page.url.as_str());
     let title = ctx.page.analysis.title.trim();
     if title.is_empty() {
-        warn(out, CORE, "CORE_TITLE_PRESENT", "Missing page title", url, true);
+        warn(
+            out,
+            CORE,
+            "CORE_TITLE_PRESENT",
+            "Missing page title",
+            url,
+            true,
+        );
     } else {
         let n = title.chars().count();
         if !(30..=60).contains(&n) {
@@ -465,7 +478,14 @@ fn canonical(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         .collect();
     let header_canonical = link_header_canonical(&ctx.page.headers);
     if tags.is_empty() && header_canonical.is_none() {
-        warn(out, CORE, "CORE_CANONICAL_PRESENT", "Missing canonical URL", url, true);
+        warn(
+            out,
+            CORE,
+            "CORE_CANONICAL_PRESENT",
+            "Missing canonical URL",
+            url,
+            true,
+        );
     }
     if tags.len() > 1 {
         let distinct: BTreeSet<&str> = tags.iter().filter_map(|(_, t)| t.attr("href")).collect();
@@ -485,11 +505,7 @@ fn canonical(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let Some((idx, first)) = tags.first().copied() else {
         return;
     };
-    if first
-        .attrs
-        .iter()
-        .any(|(k, _)| k != "rel" && k != "href")
-    {
+    if first.attrs.iter().any(|(k, _)| k != "rel" && k != "href") {
         warn(
             out,
             CORE,
@@ -512,7 +528,14 @@ fn canonical(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
 
     let href = first.attr("href").unwrap_or("").trim();
     if href.is_empty() {
-        warn(out, CORE, "CORE_CANONICAL_VALID", "Canonical URL is empty", url, true);
+        warn(
+            out,
+            CORE,
+            "CORE_CANONICAL_VALID",
+            "Canonical URL is empty",
+            url,
+            true,
+        );
         return;
     }
     if !text::is_http_url(href) {
@@ -552,7 +575,10 @@ fn canonical(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
             out,
             CORE,
             "CORE_CANONICAL_EXTERNAL",
-            format!("Canonical points to a different host ({}); verify it is intended", text::host_lower(href)),
+            format!(
+                "Canonical points to a different host ({}); verify it is intended",
+                text::host_lower(href)
+            ),
             url,
             false,
         );
@@ -709,7 +735,14 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let tw = &page.analysis.twitter;
 
     if !has_value(og, "title") {
-        warn(out, SOCIAL, "SOCIAL_OG_TITLE", "Missing og:title", url, true);
+        warn(
+            out,
+            SOCIAL,
+            "SOCIAL_OG_TITLE",
+            "Missing og:title",
+            url,
+            true,
+        );
     }
     if !has_value(og, "description") {
         warn(
@@ -749,7 +782,10 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let declared = |key: &str| {
         metas(ctx)
             .into_iter()
-            .find(|t| t.attr("property").is_some_and(|p| p.eq_ignore_ascii_case(key)))
+            .find(|t| {
+                t.attr("property")
+                    .is_some_and(|p| p.eq_ignore_ascii_case(key))
+            })
             .and_then(|t| t.attr("content"))
             .map(|v| v.trim().to_string())
     };
@@ -771,7 +807,10 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         );
     }
     if let Some(kind) = declared("og:image:type") {
-        let sub = kind.trim().trim_start_matches("image/").to_ascii_lowercase();
+        let sub = kind
+            .trim()
+            .trim_start_matches("image/")
+            .to_ascii_lowercase();
         if !OG_IMAGE_TYPES.contains(&sub.as_str()) {
             warn(
                 out,
@@ -812,15 +851,25 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut twitter_attr = false;
     for t in metas(ctx) {
-        let key = t.attr("property").or_else(|| t.attr("name")).unwrap_or("").to_ascii_lowercase();
+        let key = t
+            .attr("property")
+            .or_else(|| t.attr("name"))
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if key.starts_with("og:") || key.starts_with("twitter:") {
             *seen.entry(key.clone()).or_insert(0) += 1;
         }
-        if t.attr("property").is_some_and(|p| p.to_ascii_lowercase().starts_with("twitter:")) {
+        if t.attr("property")
+            .is_some_and(|p| p.to_ascii_lowercase().starts_with("twitter:"))
+        {
             twitter_attr = true;
         }
     }
-    let repeated: Vec<&String> = seen.iter().filter(|(_, n)| **n > 1).map(|(k, _)| k).collect();
+    let repeated: Vec<&String> = seen
+        .iter()
+        .filter(|(_, n)| **n > 1)
+        .map(|(k, _)| k)
+        .collect();
     if !repeated.is_empty() {
         let mut names: Vec<&str> = repeated.iter().map(|k| k.as_str()).collect();
         names.sort_unstable();
@@ -919,16 +968,20 @@ pub(super) fn has_share_markup(html: &str) -> bool {
         && ["facebook", "twitter", "linkedin"]
             .iter()
             .any(|w| lower.contains(w));
-    let link = ["facebook.com/sharer", "twitter.com/intent/tweet", "linkedin.com/share"]
-        .iter()
-        .any(|w| lower.contains(w));
+    let link = [
+        "facebook.com/sharer",
+        "twitter.com/intent/tweet",
+        "linkedin.com/share",
+    ]
+    .iter()
+    .any(|w| lower.contains(w));
     widget || pattern || link
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{codes, healthy_body, inputs, test_page, test_page_with};
     use super::super::page_checks;
+    use super::super::tests::{codes, healthy_body, inputs, test_page, test_page_with};
     use super::*;
 
     fn run_on(html: &str) -> BTreeSet<&'static str> {
@@ -949,15 +1002,20 @@ mod tests {
 
     #[test]
     fn title_presence_and_length() {
-        assert!(run_on("<html><head></head><body><h1>x</h1></body></html>").contains("CORE_TITLE_PRESENT"));
-        let short = run_on("<!DOCTYPE html><html><head><title>Short</title></head><body></body></html>");
+        assert!(run_on("<html><head></head><body><h1>x</h1></body></html>")
+            .contains("CORE_TITLE_PRESENT"));
+        let short =
+            run_on("<!DOCTYPE html><html><head><title>Short</title></head><body></body></html>");
         assert!(short.contains("CORE_TITLE_LENGTH"));
         assert!(!run_on(&healthy_body("")).contains("CORE_TITLE_LENGTH"));
     }
 
     #[test]
     fn description_presence_and_length() {
-        assert!(run_on("<!DOCTYPE html><html><head></head><body></body></html>").contains("CORE_DESCRIPTION_PRESENT"));
+        assert!(
+            run_on("<!DOCTYPE html><html><head></head><body></body></html>")
+                .contains("CORE_DESCRIPTION_PRESENT")
+        );
         let long = format!(
             "<!DOCTYPE html><html><head><meta name=\"description\" content=\"{}\"></head><body></body></html>",
             "x".repeat(200)
@@ -984,7 +1042,10 @@ mod tests {
             "https://example.test/page",
             200,
             &healthy_body(""),
-            vec![("Link".into(), "<https://example.test/other>; rel=\"canonical\"".into())],
+            vec![(
+                "Link".into(),
+                "<https://example.test/other>; rel=\"canonical\"".into(),
+            )],
         );
         let site = inputs("https://example.test/", vec![page.clone()]);
         assert!(codes(&page_checks(&site, &page, false)).contains("CORE_CANONICAL_HEADER"));
@@ -994,8 +1055,14 @@ mod tests {
 
     #[test]
     fn h1_presence_and_single() {
-        assert!(run_on("<!DOCTYPE html><html><head></head><body><p>x</p></body></html>").contains("CORE_H1_PRESENT"));
-        assert!(run_on("<!DOCTYPE html><html><head></head><body><h1>a</h1><h1>b</h1></body></html>").contains("CORE_H1_SINGLE"));
+        assert!(
+            run_on("<!DOCTYPE html><html><head></head><body><p>x</p></body></html>")
+                .contains("CORE_H1_PRESENT")
+        );
+        assert!(run_on(
+            "<!DOCTYPE html><html><head></head><body><h1>a</h1><h1>b</h1></body></html>"
+        )
+        .contains("CORE_H1_SINGLE"));
         assert!(!run_on(&healthy_body("")).contains("CORE_H1_SINGLE"));
     }
 
@@ -1022,7 +1089,10 @@ mod tests {
             "https://example.test/page",
             200,
             "<!DOCTYPE html><html><head></head><body></body></html>",
-            vec![("X-Robots-Tag".into(), "unavailable_after: 2001-01-01".into())],
+            vec![(
+                "X-Robots-Tag".into(),
+                "unavailable_after: 2001-01-01".into(),
+            )],
         );
         let site = inputs("https://example.test/", vec![page.clone()]);
         assert!(codes(&page_checks(&site, &page, false)).contains("CORE_UNAVAILABLE_AFTER"));
@@ -1049,14 +1119,19 @@ mod tests {
 
     #[test]
     fn share_markup_detection() {
-        assert!(has_share_markup("<a href=\"https://www.facebook.com/sharer/sharer.php\">x</a>"));
+        assert!(has_share_markup(
+            "<a href=\"https://www.facebook.com/sharer/sharer.php\">x</a>"
+        ));
         assert!(has_share_markup("<div class=\"addtoany\"></div>"));
         assert!(!has_share_markup("<p>nothing here</p>"));
     }
 
     #[test]
     fn charset_in_reads_content_type_values() {
-        assert_eq!(charset_in("text/html; charset=UTF-8").as_deref(), Some("UTF-8"));
+        assert_eq!(
+            charset_in("text/html; charset=UTF-8").as_deref(),
+            Some("UTF-8")
+        );
         assert_eq!(charset_in("text/html").as_deref(), None);
     }
 }

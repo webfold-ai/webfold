@@ -10,13 +10,42 @@ const MAX_SCAN: usize = 2_000;
 
 const RAW_TEXT: &[&str] = &["script", "style", "title", "textarea"];
 const NON_PROSE: &[&str] = &[
-    "script", "style", "noscript", "template", "head", "title", "pre", "code", "samp", "kbd", "svg",
-    "textarea",
+    "script", "style", "noscript", "template", "head", "title", "pre", "code", "samp", "kbd",
+    "svg", "textarea",
 ];
 const BLOCK: &[&str] = &[
-    "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt", "figcaption",
-    "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main",
-    "nav", "ol", "p", "section", "table", "td", "th", "tr", "ul",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "br",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "li",
+    "main",
+    "nav",
+    "ol",
+    "p",
+    "section",
+    "table",
+    "td",
+    "th",
+    "tr",
+    "ul",
 ];
 
 /// One start or end tag. Names and attribute names are lowercased.
@@ -239,7 +268,10 @@ fn markup_at(html: &str, lower: &str, i: usize) -> Option<(Markup, usize)> {
 }
 
 fn find_byte(b: &[u8], from: usize, byte: u8) -> Option<usize> {
-    b.get(from..)?.iter().position(|&c| c == byte).map(|p| from + p)
+    b.get(from..)?
+        .iter()
+        .position(|&c| c == byte)
+        .map(|p| from + p)
 }
 
 /// Index just past the first `byte` at or after `from`, or the end of the input.
@@ -525,7 +557,15 @@ mod tests {
 
     #[test]
     fn malformed_markup_never_panics() {
-        for html in ["<", "<a href=\"x", "<div =>", "</", "<!--", "a < b > c", "<p\u{e9}>x"] {
+        for html in [
+            "<",
+            "<a href=\"x",
+            "<div =>",
+            "</",
+            "<!--",
+            "a < b > c",
+            "<p\u{e9}>x",
+        ] {
             let _ = tokenize(html);
         }
         assert_eq!(names("a < b"), vec!["'a < b'"]);

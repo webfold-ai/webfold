@@ -14,7 +14,13 @@ use crate::seo_audit::{Finding, SiteInputs};
 use crate::seo_rules::{header_of, is_ok};
 
 /// Training crawlers. Their blocks are reported by the existing AI_CRAWLER_BLOCKED check.
-const TRAINING_TOKENS: &[&str] = &["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Applebot-Extended"];
+const TRAINING_TOKENS: &[&str] = &[
+    "GPTBot",
+    "ClaudeBot",
+    "Google-Extended",
+    "CCBot",
+    "Applebot-Extended",
+];
 /// User-action fetchers, AI search indexers and archive crawlers that robots.txt can name.
 const CLASS_TOKENS: &[(&str, &str)] = &[
     ("ChatGPT-User", "user-action"),
@@ -30,21 +36,31 @@ const CLASS_TOKENS: &[(&str, &str)] = &[
     ("archive.org_bot", "archive"),
 ];
 /// Pronouns that open a sentence with no clear subject, which an answer engine cannot quote.
-const PRONOUNS: &[&str] = &["it", "they", "he", "she", "them", "their", "this", "that", "these", "those"];
+const PRONOUNS: &[&str] = &[
+    "it", "they", "he", "she", "them", "their", "this", "that", "these", "those",
+];
 
 /// Page-level agent readiness checks.
 pub(super) fn page(f: &PageFacts, out: &mut Vec<Finding>) {
     let url = Some(f.page.url.as_str());
     let lower = f.lower();
-    if f.words >= 300 && !["<main", "<article", "<section"].iter().any(|t| lower.contains(t)) {
+    if f.words >= 300
+        && !["<main", "<article", "<section"]
+            .iter()
+            .any(|t| lower.contains(t))
+    {
         out.push(warn(
             "GEO_SEMANTIC_HTML_MISSING",
-            format!("Page has {} visible words but no main, article or section element", f.words),
+            format!(
+                "Page has {} visible words but no main, article or section element",
+                f.words
+            ),
             url,
             true,
         ));
     }
-    if f.words >= 600 && !lower.contains("<h2") && !lower.contains("<ul") && !lower.contains("<ol") {
+    if f.words >= 600 && !lower.contains("<h2") && !lower.contains("<ul") && !lower.contains("<ol")
+    {
         out.push(warn(
             "GEO_CONTENT_STRUCTURE",
             format!("Page has {} visible words with no h2 heading and no list; agents find sections by headings and lists", f.words),
@@ -88,14 +104,21 @@ fn schema_drift(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
         .filter(|h| h.level == 1)
         .map(|h| h.text.as_str())
         .collect();
-    let visible = norm_words(&format!("{} {} {}", f.page.analysis.title, h1s.join(" "), f.text));
+    let visible = norm_words(&format!(
+        "{} {} {}",
+        f.page.analysis.title,
+        h1s.join(" "),
+        f.text
+    ));
     for h in headlines {
         let want = norm_words(&h);
         if want.len() >= 5 && !visible.contains(&want) {
             let shown: String = h.chars().take(80).collect();
             out.push(warn(
                 "GEO_SCHEMA_DRIFT",
-                format!("JSON-LD headline \"{shown}\" does not appear in the page's title, h1 or text"),
+                format!(
+                    "JSON-LD headline \"{shown}\" does not appear in the page's title, h1 or text"
+                ),
                 url,
                 true,
             ));
@@ -107,13 +130,17 @@ fn schema_drift(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
 /// AI opt-out tokens (noai, noimageai, nosnippet, max-snippet:0) in the robots meta, the
 /// googlebot and bingbot meta, and the X-Robots-Tag header.
 fn noai(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
-    let mut tags: Vec<String> = meta_contents(&f.page.html, &["robots", "ai", "googlebot", "bingbot"]);
+    let mut tags: Vec<String> =
+        meta_contents(&f.page.html, &["robots", "ai", "googlebot", "bingbot"]);
     if let Some(v) = header_of(&f.page.headers, "x-robots-tag") {
         tags.push(v.to_string());
     }
     let mut found: BTreeSet<&str> = BTreeSet::new();
     for raw in &tags {
-        let t = raw.to_ascii_lowercase().replace(" :", ":").replace(": ", ":");
+        let t = raw
+            .to_ascii_lowercase()
+            .replace(" :", ":")
+            .replace(": ", ":");
         for token in t.split([',', ';', ' ']).filter(|s| !s.is_empty()) {
             if let Some(name) = ["noai", "noimageai", "nosnippet", "max-snippet:0"]
                 .iter()
@@ -186,7 +213,11 @@ fn answer_blocks(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
                 .min()
                 .map_or(lower.len(), |i| end + i);
             let answer = strip_tags(clip(html, end, next.min(end + 3000)));
-            let first = answer.split_inclusive(['.', '!', '?']).next().unwrap_or("").trim();
+            let first = answer
+                .split_inclusive(['.', '!', '?'])
+                .next()
+                .unwrap_or("")
+                .trim();
             let first_word = first
                 .split_whitespace()
                 .next()
@@ -265,12 +296,21 @@ fn webmcp(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
         };
         let element = tag_name(tag);
         if element != "form" {
-            problems.push(format!("toolname \"{name}\" is set on <{element}>, not a form"));
+            problems.push(format!(
+                "toolname \"{name}\" is set on <{element}>, not a form"
+            ));
             continue;
         }
         let name = name.trim().to_string();
-        if name.is_empty() || name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)) {
-            problems.push(format!("toolname \"{name}\" is not 1 to 64 letters, digits, _ . or -"));
+        if name.is_empty()
+            || name.len() > 64
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+        {
+            problems.push(format!(
+                "toolname \"{name}\" is not 1 to 64 letters, digits, _ . or -"
+            ));
         }
         match attr(tag, "tooldescription") {
             Some(d) if !d.trim().is_empty() => {}
@@ -307,16 +347,33 @@ fn commerce(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
         ),
         (
             "identifier",
-            ["gtin", "gtin8", "gtin12", "gtin13", "gtin14", "mpn", "sku", "productID"]
-                .iter()
-                .any(|k| f.has_key(k)),
+            [
+                "gtin",
+                "gtin8",
+                "gtin12",
+                "gtin13",
+                "gtin14",
+                "mpn",
+                "sku",
+                "productID",
+            ]
+            .iter()
+            .any(|k| f.has_key(k)),
         ),
     ];
-    let missing: Vec<&str> = fields.iter().filter(|(_, ok)| !ok).map(|(n, _)| *n).collect();
+    let missing: Vec<&str> = fields
+        .iter()
+        .filter(|(_, ok)| !ok)
+        .map(|(n, _)| *n)
+        .collect();
     if !missing.is_empty() {
         out.push(warn(
             "AGENT_COMMERCE_OFFER_INCOMPLETE",
-            format!("Offer is missing {} of 6 fields a shopping agent needs: {}", missing.len(), missing.join(", ")),
+            format!(
+                "Offer is missing {} of 6 fields a shopping agent needs: {}",
+                missing.len(),
+                missing.join(", ")
+            ),
             url,
             true,
         ));
@@ -439,8 +496,16 @@ fn llms_txt(inputs: &SiteInputs, out: &mut Vec<Finding>) {
         return;
     }
     let mut notes: Vec<&str> = Vec::new();
-    let first = p.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-    if !first.strip_prefix("# ").is_some_and(|t| !t.trim().is_empty()) {
+    let first = p
+        .body
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("");
+    if !first
+        .strip_prefix("# ")
+        .is_some_and(|t| !t.trim().is_empty())
+    {
         notes.push("missing H1 title (should start with `# Name`)");
     }
     if !p.body.contains("](") {
@@ -466,7 +531,10 @@ fn agents_md(inputs: &SiteInputs, out: &mut Vec<Finding>) {
         if sniff_html(&p.body) {
             out.push(warn(
                 "GEO_AGENTS_MD",
-                format!("{} returns 200 with an HTML page, not AGENTS.md (an app-shell fallback)", p.url),
+                format!(
+                    "{} returns 200 with an HTML page, not AGENTS.md (an app-shell fallback)",
+                    p.url
+                ),
                 None,
                 false,
             ));
@@ -521,7 +589,11 @@ fn markdown(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Finding>) {
         }
     }
     let inner: Vec<&PageFacts> = facts.iter().filter(|f| f.path != "/").collect();
-    if !inner.is_empty() && !inner.iter().any(|f| advertises_markdown(&f.page.html, &f.page.headers)) {
+    if !inner.is_empty()
+        && !inner
+            .iter()
+            .any(|f| advertises_markdown(&f.page.html, &f.page.headers))
+    {
         out.push(warn(
             "GEO_MARKDOWN_PAGE_NOT_ADVERTISED",
             format!("None of the {} crawled inner page(s) advertises a Markdown version (rel=alternate, type=text/markdown); no .md twin was probed", inner.len()),
@@ -556,7 +628,10 @@ mod tests {
         assert!(c.contains(&"GEO_SEMANTIC_HTML_MISSING"));
         assert!(c.contains(&"GEO_CONTENT_STRUCTURE"));
 
-        let good = format!("<html><body><main><h2>A</h2><ul><li>x</li></ul>{}</main></body></html>", long_text(700));
+        let good = format!(
+            "<html><body><main><h2>A</h2><ul><li>x</li></ul>{}</main></body></html>",
+            long_text(700)
+        );
         let c = codes(&site(vec![page("https://x.test/", &good)]));
         assert!(!c.contains(&"GEO_SEMANTIC_HTML_MISSING"));
         assert!(!c.contains(&"GEO_CONTENT_STRUCTURE"));
@@ -588,25 +663,42 @@ mod tests {
     #[test]
     fn llms_txt_html_fallback_and_format() {
         let mut inputs = site(vec![page("https://x.test/", "<main>x</main>")]);
-        inputs.probes.llms_txt = Some(Probe { url: "https://x.test/llms.txt".into(), status: 200, headers: vec![], body: "<!doctype html><html></html>".into() });
+        inputs.probes.llms_txt = Some(Probe {
+            url: "https://x.test/llms.txt".into(),
+            status: 200,
+            headers: vec![],
+            body: "<!doctype html><html></html>".into(),
+        });
         assert!(codes(&inputs).contains(&"GEO_LLMS_TXT_HTML_FALLBACK"));
 
-        inputs.probes.llms_txt = Some(Probe { url: "https://x.test/llms.txt".into(), status: 200, headers: vec![], body: "# Site\n\n- [Docs](https://x.test/docs)\n".into() });
+        inputs.probes.llms_txt = Some(Probe {
+            url: "https://x.test/llms.txt".into(),
+            status: 200,
+            headers: vec![],
+            body: "# Site\n\n- [Docs](https://x.test/docs)\n".into(),
+        });
         let c = codes(&inputs);
         assert!(!c.contains(&"GEO_LLMS_TXT_HTML_FALLBACK"));
         assert!(!c.contains(&"GEO_LLMS_TXT_FORMAT"));
 
-        inputs.probes.llms_txt = Some(Probe { url: "https://x.test/llms.txt".into(), status: 200, headers: vec![], body: "just text".into() });
+        inputs.probes.llms_txt = Some(Probe {
+            url: "https://x.test/llms.txt".into(),
+            status: 200,
+            headers: vec![],
+            body: "just text".into(),
+        });
         assert!(codes(&inputs).contains(&"GEO_LLMS_TXT_FORMAT"));
     }
 
     #[test]
     fn content_signal_syntax_and_conflict() {
         let mut inputs = site(vec![page("https://x.test/", "<main>x</main>")]);
-        inputs.robots_txt = Some("User-agent: *\nContent-Signal: search=yes, ai-train=maybe\n".into());
+        inputs.robots_txt =
+            Some("User-agent: *\nContent-Signal: search=yes, ai-train=maybe\n".into());
         assert!(codes(&inputs).contains(&"AGENT_CONTENT_SIGNAL_INVALID"));
 
-        inputs.robots_txt = Some("Content-Signal: ai-train=yes\nUser-agent: GPTBot\nDisallow: /\n".into());
+        inputs.robots_txt =
+            Some("Content-Signal: ai-train=yes\nUser-agent: GPTBot\nDisallow: /\n".into());
         assert!(codes(&inputs).contains(&"AGENT_CONTENT_SIGNAL_CONFLICT"));
     }
 
@@ -624,9 +716,12 @@ mod tests {
     fn text_weight_and_answer_blocks() {
         let heavy = format!(
             "<html><body><main>Hi</main>{}</body></html>",
-            "<div class=\"a-very-long-utility-class-name another-long-utility-class\">pad</div>".repeat(200)
+            "<div class=\"a-very-long-utility-class-name another-long-utility-class\">pad</div>"
+                .repeat(200)
         );
-        assert!(codes(&site(vec![page("https://x.test/", &heavy)])).contains(&"AGENT_TEXT_RATIO_LOW"));
+        assert!(
+            codes(&site(vec![page("https://x.test/", &heavy)])).contains(&"AGENT_TEXT_RATIO_LOW")
+        );
 
         let weak = "<main><h2>What is it?</h2><p>It is a tool for things.</p><h2>x</h2></main>";
         let c = codes(&site(vec![page("https://x.test/blog/a", weak)]));
@@ -639,10 +734,13 @@ mod tests {
 
     #[test]
     fn tables_need_a_source() {
-        let table = "<main><table><tr><td>a</td></tr><tr><td>b</td></tr><tr><td>c</td></tr></table></main>";
-        assert!(codes(&site(vec![page("https://x.test/blog/t", table)])).contains(&"AGENT_TABLE_SOURCE_MISSING"));
+        let table =
+            "<main><table><tr><td>a</td></tr><tr><td>b</td></tr><tr><td>c</td></tr></table></main>";
+        assert!(codes(&site(vec![page("https://x.test/blog/t", table)]))
+            .contains(&"AGENT_TABLE_SOURCE_MISSING"));
         let sourced = "<main><table><tr><td>a</td></tr><tr><td>b</td></tr><tr><td>c</td></tr></table><p>Source: ONS</p></main>";
-        assert!(!codes(&site(vec![page("https://x.test/blog/t", sourced)])).contains(&"AGENT_TABLE_SOURCE_MISSING"));
+        assert!(!codes(&site(vec![page("https://x.test/blog/t", sourced)]))
+            .contains(&"AGENT_TABLE_SOURCE_MISSING"));
     }
 
     #[test]
@@ -653,15 +751,22 @@ mod tests {
         assert!(!codes(&site(vec![page("https://x.test/", ok)])).contains(&"AGENT_WEBMCP_INVALID"));
 
         let thin = "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Mug\", \"offers\": {\"price\": \"9\"}}</script><main>Mug</main>";
-        assert!(codes(&site(vec![page("https://x.test/p", thin)])).contains(&"AGENT_COMMERCE_OFFER_INCOMPLETE"));
+        assert!(codes(&site(vec![page("https://x.test/p", thin)]))
+            .contains(&"AGENT_COMMERCE_OFFER_INCOMPLETE"));
         let full = "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"sku\": \"1\", \"offers\": {\"price\": \"9\", \"priceCurrency\": \"USD\", \"availability\": \"InStock\", \"shippingDetails\": {}, \"hasMerchantReturnPolicy\": {}}}</script><main>Mug</main>";
-        assert!(!codes(&site(vec![page("https://x.test/p", full)])).contains(&"AGENT_COMMERCE_OFFER_INCOMPLETE"));
+        assert!(!codes(&site(vec![page("https://x.test/p", full)]))
+            .contains(&"AGENT_COMMERCE_OFFER_INCOMPLETE"));
     }
 
     #[test]
     fn markdown_negotiation_and_advertising() {
         let mut inputs = site(vec![page("https://x.test/", "<main>x</main>")]);
-        inputs.probes.markdown = Some(Probe { url: "https://x.test/".into(), status: 500, headers: vec![], body: String::new() });
+        inputs.probes.markdown = Some(Probe {
+            url: "https://x.test/".into(),
+            status: 500,
+            headers: vec![],
+            body: String::new(),
+        });
         assert!(codes(&inputs).contains(&"GEO_MARKDOWN_NEGOTIATION_ERROR"));
 
         inputs.probes.markdown = Some(Probe {
@@ -687,7 +792,23 @@ mod tests {
     #[test]
     fn agents_md_html_fallback_is_flagged() {
         let mut inputs = site(vec![page("https://x.test/", "<main>x</main>")]);
-        inputs.probes.agents_md = Some(Probe { url: "https://x.test/agents.md".into(), status: 200, headers: vec![], body: "<html></html>".into() });
+        inputs.probes.agents_md = Some(Probe {
+            url: "https://x.test/agents.md".into(),
+            status: 200,
+            headers: vec![],
+            body: "<html></html>".into(),
+        });
         assert!(codes(&inputs).contains(&"GEO_AGENTS_MD"));
+    }
+
+    #[test]
+    fn raw_html_past_the_token_budget_is_flagged() {
+        let huge = format!(
+            "<html><body><main>Hi</main>{}</body></html>",
+            "<div>x</div>".repeat(40_000)
+        );
+        assert!(codes(&site(vec![page("https://x.test/", &huge)])).contains(&"AGENT_TOKEN_BUDGET"));
+        let small = "<html><body><main>Hi</main></body></html>";
+        assert!(!codes(&site(vec![page("https://x.test/", small)])).contains(&"AGENT_TOKEN_BUDGET"));
     }
 }

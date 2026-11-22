@@ -2,7 +2,6 @@
 
 use super::*;
 
-use super::*;
 use crate::seo_rules::{AssetProbe, Probes};
 
 fn page(url: &str, html: &str, headers: &[(&str, &str)]) -> CrawledPage {

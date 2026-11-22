@@ -18,9 +18,15 @@ use scan::PageFacts;
 pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:eeat-about-page", "EEAT_ABOUT_MISSING"),
     ("seomator:eeat-about-page", "EEAT_ABOUT_THIN"),
-    ("seomator:eeat-affiliate-disclosure", "EEAT_AFFILIATE_UNDISCLOSED"),
+    (
+        "seomator:eeat-affiliate-disclosure",
+        "EEAT_AFFILIATE_UNDISCLOSED",
+    ),
     ("seomator:eeat-author-byline", "EEAT_AUTHOR_MISSING"),
-    ("seomator:eeat-author-expertise", "EEAT_AUTHOR_EXPERTISE_MISSING"),
+    (
+        "seomator:eeat-author-expertise",
+        "EEAT_AUTHOR_EXPERTISE_MISSING",
+    ),
     ("seomator:eeat-citations", "EEAT_CITATIONS_MISSING"),
     ("seomator:eeat-contact-page", "EEAT_CONTACT_MISSING"),
     ("seomator:eeat-contact-page", "EEAT_CONTACT_METHODS"),
@@ -37,61 +43,154 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:eeat-geo-meta", "LOCAL_GEO_META_MISSING"),
     ("seomator:eeat-nap-consistency", "LOCAL_NAP_PHONE_MISMATCH"),
     ("seomator:eeat-nap-consistency", "LOCAL_NAP_FORMAT_DRIFT"),
-    ("seomator:eeat-nap-consistency", "LOCAL_NAP_ADDRESS_MISMATCH"),
+    (
+        "seomator:eeat-nap-consistency",
+        "LOCAL_NAP_ADDRESS_MISMATCH",
+    ),
     ("seomator:geo-semantic-html", "GEO_SEMANTIC_HTML_MISSING"),
     ("seomator:geo-content-structure", "GEO_CONTENT_STRUCTURE"),
     ("seomator:geo-ai-bot-access", "AI_CRAWLER_BLOCKED"),
-    ("seomator:geo-ai-bot-access", "AGENT_AI_CRAWLER_CLASS_BLOCKED"),
+    (
+        "seomator:geo-ai-bot-access",
+        "AGENT_AI_CRAWLER_CLASS_BLOCKED",
+    ),
     ("seomator:geo-llms-txt", "GEO_LLMS_TXT_HTML_FALLBACK"),
     ("seomator:geo-llms-txt", "GEO_LLMS_TXT_FORMAT"),
     ("seomator:geo-schema-drift", "GEO_SCHEMA_DRIFT"),
-    ("seomator:geo-content-signals", "AGENT_CONTENT_SIGNAL_INVALID"),
-    ("seomator:geo-content-signals", "AGENT_CONTENT_SIGNAL_CONFLICT"),
+    (
+        "seomator:geo-content-signals",
+        "AGENT_CONTENT_SIGNAL_INVALID",
+    ),
+    (
+        "seomator:geo-content-signals",
+        "AGENT_CONTENT_SIGNAL_CONFLICT",
+    ),
     ("seomator:geo-noai-signals", "GEO_NOAI_DECLARED"),
     ("seomator:geo-agents-md", "GEO_AGENTS_MD"),
     ("seomator:geo-markdown-response", "GEO_MARKDOWN_UNAVAILABLE"),
-    ("seomator:geo-markdown-response", "GEO_MARKDOWN_NEGOTIATION_ERROR"),
-    ("seomator:geo-markdown-page", "GEO_MARKDOWN_PAGE_NOT_ADVERTISED"),
+    (
+        "seomator:geo-markdown-response",
+        "GEO_MARKDOWN_NEGOTIATION_ERROR",
+    ),
+    (
+        "seomator:geo-markdown-page",
+        "GEO_MARKDOWN_PAGE_NOT_ADVERTISED",
+    ),
     ("squirrelscan:eeat/author-byline", "EEAT_AUTHOR_MISSING"),
     ("squirrelscan:eeat/content-dates", "EEAT_DATE_MISSING"),
-    ("squirrelscan:eeat/content-dates", "EEAT_DATE_MODIFIED_MISSING"),
-    ("squirrelscan:eeat/byline-consistency", "EEAT_BYLINE_INCONSISTENT"),
-    ("squirrelscan:eeat/author-expertise", "EEAT_AUTHOR_EXPERTISE_MISSING"),
+    (
+        "squirrelscan:eeat/content-dates",
+        "EEAT_DATE_MODIFIED_MISSING",
+    ),
+    (
+        "squirrelscan:eeat/byline-consistency",
+        "EEAT_BYLINE_INCONSISTENT",
+    ),
+    (
+        "squirrelscan:eeat/author-expertise",
+        "EEAT_AUTHOR_EXPERTISE_MISSING",
+    ),
     ("squirrelscan:eeat/citations", "EEAT_CITATIONS_MISSING"),
     ("squirrelscan:eeat/about-page", "EEAT_ABOUT_MISSING"),
     ("squirrelscan:eeat/about-page", "EEAT_ABOUT_THIN"),
-    ("squirrelscan:eeat/editorial-policy", "EEAT_EDITORIAL_MISSING"),
+    (
+        "squirrelscan:eeat/editorial-policy",
+        "EEAT_EDITORIAL_MISSING",
+    ),
     ("squirrelscan:eeat/contact-page", "EEAT_CONTACT_MISSING"),
     ("squirrelscan:eeat/contact-page", "EEAT_CONTACT_METHODS"),
     ("squirrelscan:eeat/physical-address", "EEAT_ADDRESS_MISSING"),
     ("squirrelscan:eeat/privacy-policy", "EEAT_PRIVACY_MISSING"),
     ("squirrelscan:eeat/privacy-policy", "EEAT_PRIVACY_UNLINKED"),
     ("squirrelscan:eeat/terms-of-service", "EEAT_TERMS_MISSING"),
-    ("squirrelscan:eeat/trust-signals", "EEAT_TRUST_SIGNALS_MISSING"),
+    (
+        "squirrelscan:eeat/trust-signals",
+        "EEAT_TRUST_SIGNALS_MISSING",
+    ),
     ("squirrelscan:eeat/ymyl-detection", "EEAT_YMYL_DETECTED"),
     ("squirrelscan:eeat/disclaimers", "EEAT_DISCLAIMER_MISSING"),
-    ("squirrelscan:eeat/affiliate-disclosure", "EEAT_AFFILIATE_UNDISCLOSED"),
-    ("squirrelscan:local/nap-consistency", "LOCAL_NAP_PHONE_MISMATCH"),
-    ("squirrelscan:local/nap-consistency", "LOCAL_NAP_FORMAT_DRIFT"),
-    ("squirrelscan:local/nap-consistency", "LOCAL_NAP_ADDRESS_MISMATCH"),
+    (
+        "squirrelscan:eeat/affiliate-disclosure",
+        "EEAT_AFFILIATE_UNDISCLOSED",
+    ),
+    (
+        "squirrelscan:local/nap-consistency",
+        "LOCAL_NAP_PHONE_MISMATCH",
+    ),
+    (
+        "squirrelscan:local/nap-consistency",
+        "LOCAL_NAP_FORMAT_DRIFT",
+    ),
+    (
+        "squirrelscan:local/nap-consistency",
+        "LOCAL_NAP_ADDRESS_MISMATCH",
+    ),
     ("squirrelscan:local/geo-meta", "LOCAL_GEO_META_MISSING"),
-    ("squirrelscan:local/service-area", "LOCAL_SERVICE_AREA_MISSING"),
-    ("squirrelscan:agent-experience/token-weight", "AGENT_TEXT_RATIO_LOW"),
-    ("squirrelscan:agent-experience/token-weight", "AGENT_TOKEN_BUDGET"),
-    ("squirrelscan:agent-experience/answer-blocks", "AGENT_ANSWER_BLOCK_WEAK"),
-    ("squirrelscan:agent-experience/answer-blocks", "AGENT_TABLE_SOURCE_MISSING"),
-    ("squirrelscan:agent-experience/markdown-response", "GEO_MARKDOWN_UNAVAILABLE"),
-    ("squirrelscan:agent-experience/markdown-response", "GEO_MARKDOWN_NEGOTIATION_ERROR"),
-    ("squirrelscan:agent-experience/ai-crawlers", "AI_CRAWLER_BLOCKED"),
-    ("squirrelscan:agent-experience/ai-crawlers", "AGENT_AI_CRAWLER_CLASS_BLOCKED"),
-    ("squirrelscan:agent-experience/llms-txt", "GEO_LLMS_TXT_HTML_FALLBACK"),
-    ("squirrelscan:agent-experience/llms-txt", "GEO_LLMS_TXT_FORMAT"),
+    (
+        "squirrelscan:local/service-area",
+        "LOCAL_SERVICE_AREA_MISSING",
+    ),
+    (
+        "squirrelscan:agent-experience/token-weight",
+        "AGENT_TEXT_RATIO_LOW",
+    ),
+    (
+        "squirrelscan:agent-experience/token-weight",
+        "AGENT_TOKEN_BUDGET",
+    ),
+    (
+        "squirrelscan:agent-experience/answer-blocks",
+        "AGENT_ANSWER_BLOCK_WEAK",
+    ),
+    (
+        "squirrelscan:agent-experience/answer-blocks",
+        "AGENT_TABLE_SOURCE_MISSING",
+    ),
+    (
+        "squirrelscan:agent-experience/markdown-response",
+        "GEO_MARKDOWN_UNAVAILABLE",
+    ),
+    (
+        "squirrelscan:agent-experience/markdown-response",
+        "GEO_MARKDOWN_NEGOTIATION_ERROR",
+    ),
+    (
+        "squirrelscan:agent-experience/ai-crawlers",
+        "AI_CRAWLER_BLOCKED",
+    ),
+    (
+        "squirrelscan:agent-experience/ai-crawlers",
+        "AGENT_AI_CRAWLER_CLASS_BLOCKED",
+    ),
+    (
+        "squirrelscan:agent-experience/llms-txt",
+        "GEO_LLMS_TXT_HTML_FALLBACK",
+    ),
+    (
+        "squirrelscan:agent-experience/llms-txt",
+        "GEO_LLMS_TXT_FORMAT",
+    ),
     ("squirrelscan:agent-experience/agents-md", "GEO_AGENTS_MD"),
-    ("squirrelscan:agent-experience/content-signals", "AGENT_CONTENT_SIGNAL_INVALID"),
-    ("squirrelscan:agent-experience/content-signals", "AGENT_CONTENT_SIGNAL_CONFLICT"),
-    ("squirrelscan:agent-experience/noai-signals", "GEO_NOAI_DECLARED"),
-    ("squirrelscan:agent-experience/webmcp", "AGENT_WEBMCP_INVALID"),
-    ("squirrelscan:agent-experience/commerce-readiness", "AGENT_COMMERCE_OFFER_INCOMPLETE"),
+    (
+        "squirrelscan:agent-experience/content-signals",
+        "AGENT_CONTENT_SIGNAL_INVALID",
+    ),
+    (
+        "squirrelscan:agent-experience/content-signals",
+        "AGENT_CONTENT_SIGNAL_CONFLICT",
+    ),
+    (
+        "squirrelscan:agent-experience/noai-signals",
+        "GEO_NOAI_DECLARED",
+    ),
+    (
+        "squirrelscan:agent-experience/webmcp",
+        "AGENT_WEBMCP_INVALID",
+    ),
+    (
+        "squirrelscan:agent-experience/commerce-readiness",
+        "AGENT_COMMERCE_OFFER_INCOMPLETE",
+    ),
 ];
 
 /// Page-level geo checks: local-business geo meta, semantic structure, schema drift, opt-out tags,
@@ -165,7 +264,10 @@ pub(crate) mod testutil {
 
 #[cfg(test)]
 mod tests {
-    use super::{COVERAGE, testutil::{codes, page, site}};
+    use super::{
+        testutil::{codes, page, site},
+        COVERAGE,
+    };
 
     #[test]
     fn coverage_codes_use_the_family_prefixes() {

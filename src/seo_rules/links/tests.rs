@@ -44,7 +44,7 @@ pub(super) mod support {
     }
 }
 
-use super::support::{has, page, run, site};
+use self::support::{has, page, run, site};
 use super::*;
 
 /// A single-page site whose start page has the given body.

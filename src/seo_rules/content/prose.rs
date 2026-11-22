@@ -11,7 +11,14 @@ use crate::seo_audit::Finding;
 
 /// Path fragments of pages that show sample values on purpose.
 const DOC_PATHS: &[&str] = &[
-    "/docs", "/developers", "/api", "/reference", "/guides", "/tutorials", "/learn", "/sdk",
+    "/docs",
+    "/developers",
+    "/api",
+    "/reference",
+    "/guides",
+    "/tutorials",
+    "/learn",
+    "/sdk",
     "/examples",
 ];
 /// Domains reserved for documentation; addresses on them are placeholders.
@@ -233,7 +240,10 @@ fn placeholder_text(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut V
             out,
             CONTENT,
             "CONTENT_PLACEHOLDER_TEXT",
-            format!("Placeholder or template leftovers in visible text: {}", families.join(", ")),
+            format!(
+                "Placeholder or template leftovers in visible text: {}",
+                families.join(", ")
+            ),
             url,
             true,
         );
@@ -292,7 +302,8 @@ fn placeholder_contact(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mu
     }
     let bytes = lower.as_bytes();
     let phone = lower.match_indices("555-01").any(|(p, _)| {
-        bytes.get(p + 6).is_some_and(u8::is_ascii_digit) && bytes.get(p + 7).is_some_and(u8::is_ascii_digit)
+        bytes.get(p + 6).is_some_and(u8::is_ascii_digit)
+            && bytes.get(p + 7).is_some_and(u8::is_ascii_digit)
     }) || lower.contains("07700 900")
         || lower.contains("000-000-0000");
     if phone {
@@ -304,9 +315,14 @@ fn placeholder_contact(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mu
     {
         found.push("placeholder postal address");
     }
-    if ["@yourhandle", "@username", "facebook.com/yourpage", "linkedin.com/company/yourcompany"]
-        .iter()
-        .any(|p| lower.contains(p))
+    if [
+        "@yourhandle",
+        "@username",
+        "facebook.com/yourpage",
+        "linkedin.com/company/yourcompany",
+    ]
+    .iter()
+    .any(|p| lower.contains(p))
     {
         found.push("placeholder social handle");
     }
@@ -532,7 +548,10 @@ fn misspellings(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut Vec<F
         out,
         CONTENT,
         "CONTENT_COMMON_MISSPELLING",
-        format!("Misspelled or doubled words: {}", hits.iter().take(5).cloned().collect::<Vec<_>>().join("; ")),
+        format!(
+            "Misspelled or doubled words: {}",
+            hits.iter().take(5).cloned().collect::<Vec<_>>().join("; ")
+        ),
         url,
         prominent,
     );
@@ -555,7 +574,9 @@ fn stale_dated_copy(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut V
     }
     let path = text::path_lower(&ctx.page.url);
     let title = ctx.page.analysis.title.to_ascii_lowercase();
-    if ["/archive/", "/past-events/"].iter().any(|p| path.contains(p))
+    if ["/archive/", "/past-events/"]
+        .iter()
+        .any(|p| path.contains(p))
         || title.contains("recap")
         || title.contains("year in review")
     {
@@ -563,7 +584,10 @@ fn stale_dated_copy(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut V
     }
     let words: Vec<String> = visible
         .split_whitespace()
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_ascii_lowercase())
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_ascii_lowercase()
+        })
         .collect();
     let today = ctx.today;
     let mut expired: Vec<String> = Vec::new();
@@ -591,7 +615,12 @@ fn stale_dated_copy(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut V
             format!(
                 "{} expired claim(s) in the copy: {}",
                 expired.len(),
-                expired.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+                expired
+                    .iter()
+                    .take(3)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("; ")
             ),
             url,
             true,
@@ -601,11 +630,13 @@ fn stale_dated_copy(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut V
 
 fn is_footer(tag: &html::Tag) -> bool {
     tag.name == "footer"
-        || tag.attr("role").is_some_and(|r| r.eq_ignore_ascii_case("contentinfo"))
-        || tag.class().contains("footer")
         || tag
-            .attr("id")
-            .is_some_and(|i| i.to_ascii_lowercase().contains("footer") || i.eq_ignore_ascii_case("colophon"))
+            .attr("role")
+            .is_some_and(|r| r.eq_ignore_ascii_case("contentinfo"))
+        || tag.class().contains("footer")
+        || tag.attr("id").is_some_and(|i| {
+            i.to_ascii_lowercase().contains("footer") || i.eq_ignore_ascii_case("colophon")
+        })
 }
 
 fn stale_footer(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
@@ -716,12 +747,12 @@ fn author_info(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     let page = ctx.page;
-    let schema = page.analysis.json_ld.iter().any(|b| b.raw.contains("\"author\""));
-    let link = ctx
-        .doc
-        .opens("a")
+    let schema = page
+        .analysis
+        .json_ld
         .iter()
-        .any(|(_, t)| t.rel_has("author"));
+        .any(|b| b.raw.contains("\"author\""));
+    let link = ctx.doc.opens("a").iter().any(|(_, t)| t.rel_has("author"));
     let og = page.analysis.og.contains_key("article:author");
     let byline = ctx.doc.opens_all().iter().any(|(_, t)| {
         let class = t.class();
@@ -747,23 +778,21 @@ fn prominent_calls(ctx: &Ctx<'_>) -> Vec<String> {
     let mut hrefs = Vec::new();
     for t in &ctx.doc.tokens {
         match t {
-            Token::Open(tag) => {
-                match tag.name.as_str() {
-                    "header" | "nav" | "footer" | "aside" if !tag.self_closing => chrome += 1,
-                    "button" if !tag.self_closing => button += 1,
-                    "a" => {
-                        let class = tag.class();
-                        let styled = ["btn", "button", "cta"].iter().any(|c| class.contains(c))
-                            || tag.attr("role") == Some("button");
-                        if (styled || button > 0) && chrome == 0 {
-                            if let Some(href) = tag.attr("href") {
-                                hrefs.push(href.to_string());
-                            }
+            Token::Open(tag) => match tag.name.as_str() {
+                "header" | "nav" | "footer" | "aside" if !tag.self_closing => chrome += 1,
+                "button" if !tag.self_closing => button += 1,
+                "a" => {
+                    let class = tag.class();
+                    let styled = ["btn", "button", "cta"].iter().any(|c| class.contains(c))
+                        || tag.attr("role") == Some("button");
+                    if (styled || button > 0) && chrome == 0 {
+                        if let Some(href) = tag.attr("href") {
+                            hrefs.push(href.to_string());
                         }
                     }
-                    _ => {}
                 }
-            }
+                _ => {}
+            },
             Token::Close(tag) => match tag.name.as_str() {
                 "header" | "nav" | "footer" | "aside" => chrome = chrome.saturating_sub(1),
                 "button" => button = button.saturating_sub(1),
@@ -778,12 +807,27 @@ fn prominent_calls(ctx: &Ctx<'_>) -> Vec<String> {
 fn conversion_path(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let path = text::path_lower(&ctx.page.url);
     const MONEY: &[&str] = &[
-        "pricing", "prices", "plans", "packages", "solutions", "service", "services", "product",
+        "pricing",
+        "prices",
+        "plans",
+        "packages",
+        "solutions",
+        "service",
+        "services",
+        "product",
         "products",
     ];
     const NOT_MONEY: &[&str] = &[
-        "/blog", "/news", "/articles", "/docs", "/help", "/support", "/learn", "/guides",
-        "/changelog", "/case-studies",
+        "/blog",
+        "/news",
+        "/articles",
+        "/docs",
+        "/help",
+        "/support",
+        "/learn",
+        "/guides",
+        "/changelog",
+        "/case-studies",
     ];
     let money_path = path.split('/').any(|s| MONEY.contains(&s));
     let schema_money = ctx.page.analysis.json_ld.iter().any(|b| {
@@ -799,11 +843,10 @@ fn conversion_path(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     let page_host = text::host_lower(&ctx.page.url);
-    let has_form = ctx
-        .doc
-        .opens("form")
-        .iter()
-        .any(|(_, f)| !f.attr("role").is_some_and(|r| r == "search") && !f.attr("action").is_some_and(|a| a.contains("search")));
+    let has_form = ctx.doc.opens("form").iter().any(|(_, f)| {
+        !f.attr("role").is_some_and(|r| r == "search")
+            && !f.attr("action").is_some_and(|a| a.contains("search"))
+    });
     let contact_link = ctx.doc.opens("a").iter().any(|(_, a)| {
         a.attr("href").is_some_and(|h| {
             let l = h.trim().to_ascii_lowercase();
@@ -813,9 +856,12 @@ fn conversion_path(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let onsite_target = ctx.doc.opens("a").iter().any(|(_, a)| {
         a.attr("href").is_some_and(|h| {
             let l = h.to_ascii_lowercase();
-            ["contact", "book", "demo", "quote", "checkout", "cart", "signup", "sign-up", "trial"]
-                .iter()
-                .any(|w| l.contains(w))
+            [
+                "contact", "book", "demo", "quote", "checkout", "cart", "signup", "sign-up",
+                "trial",
+            ]
+            .iter()
+            .any(|w| l.contains(w))
                 && crawl_plan::resolve(&ctx.page.url, h)
                     .is_some_and(|abs| text::host_lower(&abs) == page_host)
         })
@@ -830,9 +876,10 @@ fn conversion_path(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     let host_in = |list: &[&str]| {
-        resolved
-            .iter()
-            .all(|h| list.iter().any(|d| h == *d || h.ends_with(&format!(".{d}"))))
+        resolved.iter().all(|h| {
+            list.iter()
+                .any(|d| h == *d || h.ends_with(&format!(".{d}")))
+        })
     };
     if host_in(SOCIAL_HOSTS) {
         warn(
@@ -853,7 +900,12 @@ fn conversion_path(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
             "CONTENT_CONVERSION_PATH",
             format!(
                 "The only conversion path is off-site, to a booking or checkout tool ({})",
-                resolved.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
+                resolved
+                    .iter()
+                    .take(3)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             url,
             false,
@@ -869,7 +921,11 @@ fn truncation(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut Vec<Fin
     }
     let fields = [
         ("title", ctx.page.analysis.title.trim(), 50..=70),
-        ("description", ctx.page.analysis.meta_description.trim(), 110..=170),
+        (
+            "description",
+            ctx.page.analysis.meta_description.trim(),
+            110..=170,
+        ),
     ];
     let hay = visible.to_lowercase();
     let mut cut: Vec<&str> = Vec::new();
@@ -945,7 +1001,8 @@ mod tests {
             &body_with("<p>Contact {{ name }} today</p>"),
         );
         assert!(found.contains("CONTENT_PLACEHOLDER_TEXT"));
-        assert!(!run_on("https://example.test/page", &body_with("")).contains("CONTENT_PLACEHOLDER_TEXT"));
+        assert!(!run_on("https://example.test/page", &body_with(""))
+            .contains("CONTENT_PLACEHOLDER_TEXT"));
         let title = "<!DOCTYPE html><html><head><title>undefined | Acme Widgets Shop Online</title></head><body><h1>x</h1></body></html>";
         assert!(run_on("https://example.test/page", title).contains("CONTENT_PLACEHOLDER_TITLE"));
     }
@@ -953,8 +1010,11 @@ mod tests {
     #[test]
     fn placeholder_contact_skips_docs() {
         let body = body_with("<p>Mail info@example.com or call (212) 555-0123</p>");
-        assert!(run_on("https://example.test/contact", &body).contains("CONTENT_PLACEHOLDER_CONTACT"));
-        assert!(!run_on("https://example.test/docs/setup", &body).contains("CONTENT_PLACEHOLDER_CONTACT"));
+        assert!(
+            run_on("https://example.test/contact", &body).contains("CONTENT_PLACEHOLDER_CONTACT")
+        );
+        assert!(!run_on("https://example.test/docs/setup", &body)
+            .contains("CONTENT_PLACEHOLDER_CONTACT"));
         assert!(placeholder_email("ana@example.com."));
         assert!(!placeholder_email("ana@example.com.au"));
     }
@@ -979,7 +1039,10 @@ mod tests {
     fn mojibake_detected() {
         let html = body_with("<p>Itâ€™s fine and cafÃ© too</p>");
         assert!(run_on("https://example.test/page", &html).contains("CONTENT_MOJIBAKE"));
-        assert!(!run_on("https://example.test/page", &body_with("<p>clean café</p>")).contains("CONTENT_MOJIBAKE"));
+        assert!(
+            !run_on("https://example.test/page", &body_with("<p>clean café</p>"))
+                .contains("CONTENT_MOJIBAKE")
+        );
     }
 
     #[test]
@@ -1017,7 +1080,9 @@ mod tests {
         let html = body_with(
             "<script type=\"application/ld+json\">{\"@type\":\"Article\",\"datePublished\":\"2019-04-02\"}</script>",
         );
-        assert!(run_on("https://example.test/blog/2024/post", &html).contains("CONTENT_DATE_AGREEMENT"));
+        assert!(
+            run_on("https://example.test/blog/2024/post", &html).contains("CONTENT_DATE_AGREEMENT")
+        );
     }
 
     #[test]
@@ -1032,8 +1097,12 @@ mod tests {
     fn conversion_path_social_only_on_pricing_page() {
         let html = body_with("<a class=\"btn\" href=\"https://www.linkedin.com/in/x\">Buy</a>");
         assert!(run_on("https://example.test/pricing", &html).contains("CONTENT_CONVERSION_PATH"));
-        let with_form = body_with("<form><input></form><a class=\"btn\" href=\"https://www.linkedin.com/in/x\">Buy</a>");
-        assert!(!run_on("https://example.test/pricing", &with_form).contains("CONTENT_CONVERSION_PATH"));
+        let with_form = body_with(
+            "<form><input></form><a class=\"btn\" href=\"https://www.linkedin.com/in/x\">Buy</a>",
+        );
+        assert!(
+            !run_on("https://example.test/pricing", &with_form).contains("CONTENT_CONVERSION_PATH")
+        );
     }
 
     #[test]
@@ -1044,13 +1113,18 @@ mod tests {
 
     #[test]
     fn keyword_stuffing_flags_repeated_word() {
-        let body = "widget ".repeat(40) + &"alpha beta gamma delta epsilon zeta eta theta ".repeat(10);
+        let body =
+            "widget ".repeat(40) + &"alpha beta gamma delta epsilon zeta eta theta ".repeat(10);
         let html = format!("<!DOCTYPE html><html><body><p>{body}</p></body></html>");
         assert!(run_on("https://example.test/page", &html).contains("CONTENT_KEYWORD_STUFFING"));
     }
 
     #[test]
     fn word_count_threshold() {
-        assert!(run_on("https://example.test/page", "<!DOCTYPE html><html><body><p>Tiny.</p></body></html>").contains("CONTENT_WORD_COUNT"));
+        assert!(run_on(
+            "https://example.test/page",
+            "<!DOCTYPE html><html><body><p>Tiny.</p></body></html>"
+        )
+        .contains("CONTENT_WORD_COUNT"));
     }
 }

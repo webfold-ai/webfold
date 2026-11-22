@@ -408,7 +408,7 @@ mod tests {
             vec!["b", "c"]
         );
         assert!(super::file_like("report.pdf"));
-        assert!(!super::file_like("v1.2.3x"));
+        assert!(!super::file_like("v1.2.3.45678"));
         assert!(!super::file_like("about"));
     }
 }

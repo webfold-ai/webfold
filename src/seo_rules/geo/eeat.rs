@@ -52,9 +52,27 @@ const DISCLOSURE: &[&str] = &[
     "/sponsored-disclosure",
     "/ftc-disclosure",
 ];
-const AUTHOR_SEGMENTS: &[&str] = &["author", "authors", "team", "contributors", "about-the-author"];
-const REVIEW_SEGMENTS: &[&str] = &["testimonials", "testimonial", "reviews", "review", "customer-stories"];
-const COMMERCE_TYPES: &[&str] = &["Product", "ProductGroup", "Offer", "Service", "SoftwareApplication"];
+const AUTHOR_SEGMENTS: &[&str] = &[
+    "author",
+    "authors",
+    "team",
+    "contributors",
+    "about-the-author",
+];
+const REVIEW_SEGMENTS: &[&str] = &[
+    "testimonials",
+    "testimonial",
+    "reviews",
+    "review",
+    "customer-stories",
+];
+const COMMERCE_TYPES: &[&str] = &[
+    "Product",
+    "ProductGroup",
+    "Offer",
+    "Service",
+    "SoftwareApplication",
+];
 /// Domains (matched on the host and its subdomains) that count as authoritative citations.
 const AUTHORITATIVE: &[&str] = &[
     "gov",
@@ -80,15 +98,34 @@ const AFFILIATE_HOSTS: &[&str] = &[
 const YMYL: &[(&str, &[&str])] = &[
     (
         "health",
-        &["symptom", "treatment", "medication", "surgery", "disease", "diagnos", "medical", "health"],
+        &[
+            "symptom",
+            "treatment",
+            "medication",
+            "surgery",
+            "disease",
+            "diagnos",
+            "medical",
+            "health",
+        ],
     ),
     (
         "finance",
-        &["investment", "mortgage", "loan", "tax", "crypto", "retirement", "insurance"],
+        &[
+            "investment",
+            "mortgage",
+            "loan",
+            "tax",
+            "crypto",
+            "retirement",
+            "insurance",
+        ],
     ),
     (
         "legal",
-        &["lawyer", "lawsuit", "attorney", "custody", "divorce", "legal"],
+        &[
+            "lawyer", "lawsuit", "attorney", "custody", "divorce", "legal",
+        ],
     ),
 ];
 
@@ -100,11 +137,22 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
     let host = host_of(&inputs.start_url);
     let content_pages = facts.iter().filter(|f| f.content).count();
 
-    let about = check_presence(inputs, facts, out, "About", "EEAT_ABOUT_MISSING", ABOUT, true, |f| {
-        f.has_type(&["AboutPage"])
-    });
+    let about = check_presence(
+        inputs,
+        facts,
+        out,
+        "About",
+        "EEAT_ABOUT_MISSING",
+        ABOUT,
+        true,
+        |f| f.has_type(&["AboutPage"]),
+    );
     if matches!(about, Presence::Crawled) {
-        if let Some(f) = page_for(facts, |p| ABOUT.contains(&p), |f| f.has_type(&["AboutPage"])) {
+        if let Some(f) = page_for(
+            facts,
+            |p| ABOUT.contains(&p),
+            |f| f.has_type(&["AboutPage"]),
+        ) {
             if f.words < 200 {
                 out.push(warn(
                     "EEAT_ABOUT_THIN",
@@ -116,17 +164,30 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         }
     }
 
-    let contact = check_presence(inputs, facts, out, "Contact", "EEAT_CONTACT_MISSING", CONTACT, true, |f| {
-        f.has_type(&["ContactPage"])
-    });
+    let contact = check_presence(
+        inputs,
+        facts,
+        out,
+        "Contact",
+        "EEAT_CONTACT_MISSING",
+        CONTACT,
+        true,
+        |f| f.has_type(&["ContactPage"]),
+    );
     if matches!(contact, Presence::Crawled) {
-        if let Some(f) = page_for(facts, |p| CONTACT.contains(&p), |f| f.has_type(&["ContactPage"])) {
+        if let Some(f) = page_for(
+            facts,
+            |p| CONTACT.contains(&p),
+            |f| f.has_type(&["ContactPage"]),
+        ) {
             let mail = has_scheme(f, "mailto:");
             let tel = has_scheme(f, "tel:");
             if !(mail && tel) {
                 out.push(warn(
                     "EEAT_CONTACT_METHODS",
-                    format!("Contact page has an email link: {mail}, a phone link: {tel}; offer both"),
+                    format!(
+                        "Contact page has an email link: {mail}, a phone link: {tel}; offer both"
+                    ),
                     Some(f.page.url.as_str()),
                     false,
                 ));
@@ -134,9 +195,21 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         }
     }
 
-    let privacy = check_presence(inputs, facts, out, "Privacy Policy", "EEAT_PRIVACY_MISSING", PRIVACY, true, privacy_named);
+    let privacy = check_presence(
+        inputs,
+        facts,
+        out,
+        "Privacy Policy",
+        "EEAT_PRIVACY_MISSING",
+        PRIVACY,
+        true,
+        privacy_named,
+    );
     if matches!(privacy, Presence::Crawled) {
-        let linking = facts.iter().filter(|f| links_to(f, &host, |p| PRIVACY.contains(&p))).count();
+        let linking = facts
+            .iter()
+            .filter(|f| links_to(f, &host, |p| PRIVACY.contains(&p)))
+            .count();
         let pct = linking * 100 / facts.len();
         if pct < 50 {
             out.push(warn(
@@ -148,12 +221,34 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         }
     }
 
-    check_presence(inputs, facts, out, "Terms of Service", "EEAT_TERMS_MISSING", TERMS, false, |_| false);
+    check_presence(
+        inputs,
+        facts,
+        out,
+        "Terms of Service",
+        "EEAT_TERMS_MISSING",
+        TERMS,
+        false,
+        |_| false,
+    );
     if content_pages > 0 {
-        check_presence(inputs, facts, out, "Editorial policy", "EEAT_EDITORIAL_MISSING", EDITORIAL, false, |_| false);
+        check_presence(
+            inputs,
+            facts,
+            out,
+            "Editorial policy",
+            "EEAT_EDITORIAL_MISSING",
+            EDITORIAL,
+            false,
+            |_| false,
+        );
     }
 
-    if facts.iter().any(|f| f.has_type(&["LocalBusiness", "Restaurant", "Store"])) && !facts.iter().any(has_address) {
+    if facts
+        .iter()
+        .any(|f| f.has_type(&["LocalBusiness", "Restaurant", "Store"]))
+        && !facts.iter().any(has_address)
+    {
         out.push(warn(
             "EEAT_ADDRESS_MISSING",
             "LocalBusiness schema is declared but no PostalAddress or streetAddress appears on the crawled pages",
@@ -197,7 +292,16 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
             None,
             false,
         ));
-        check_presence(inputs, facts, out, "Disclaimer", "EEAT_DISCLAIMER_MISSING", DISCLAIMER, false, |_| false);
+        check_presence(
+            inputs,
+            facts,
+            out,
+            "Disclaimer",
+            "EEAT_DISCLAIMER_MISSING",
+            DISCLAIMER,
+            false,
+            |_| false,
+        );
     }
 
     let affiliate: Vec<&PageFacts> = facts
@@ -256,7 +360,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
             .collect();
         out.push(warn(
             "EEAT_BYLINE_INCONSISTENT",
-            format!("{total} page(s) break the site's own byline convention: {}", detail.join("; ")),
+            format!(
+                "{total} page(s) break the site's own byline convention: {}",
+                detail.join("; ")
+            ),
             None,
             true,
         ));
@@ -289,7 +396,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         if dated * 100 / n < 80 {
             out.push(warn(
                 "EEAT_DATE_MISSING",
-                format!("{}% of {n} content page(s) carry a published date (80% expected)", dated * 100 / n),
+                format!(
+                    "{}% of {n} content page(s) carry a published date (80% expected)",
+                    dated * 100 / n
+                ),
                 None,
                 true,
             ));
@@ -298,7 +408,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         if modified * 100 / n < 50 {
             out.push(warn(
                 "EEAT_DATE_MODIFIED_MISSING",
-                format!("{}% of {n} content page(s) carry a modified date (50% expected)", modified * 100 / n),
+                format!(
+                    "{}% of {n} content page(s) carry a modified date (50% expected)",
+                    modified * 100 / n
+                ),
                 None,
                 false,
             ));
@@ -336,7 +449,10 @@ fn check_presence(
     match found {
         Presence::Missing => out.push(warn(
             code,
-            format!("No {label} page found: no crawled or linked page at {}", slugs.join(", ")),
+            format!(
+                "No {label} page found: no crawled or linked page at {}",
+                slugs.join(", ")
+            ),
             None,
             penalized,
         )),
@@ -352,7 +468,11 @@ fn check_presence(
 }
 
 fn privacy_named(f: &PageFacts) -> bool {
-    f.page.analysis.title.to_ascii_lowercase().contains("privacy policy")
+    f.page
+        .analysis
+        .title
+        .to_ascii_lowercase()
+        .contains("privacy policy")
         || f.page
             .analysis
             .headings
@@ -388,7 +508,9 @@ fn byline_markup(lower: &str) -> bool {
 }
 
 fn has_date(f: &PageFacts) -> bool {
-    f.page.analysis.published_date.is_some() || f.has_key("datePublished") || f.lower().contains("<time")
+    f.page.analysis.published_date.is_some()
+        || f.has_key("datePublished")
+        || f.lower().contains("<time")
 }
 
 fn has_modified(f: &PageFacts) -> bool {
@@ -474,8 +596,7 @@ fn stem_matches(word: &str, stem: &str) -> bool {
 
 fn is_affiliate(href: &str) -> bool {
     let h = href.to_ascii_lowercase();
-    (h.contains("amazon.") && h.contains("tag="))
-        || AFFILIATE_HOSTS.iter().any(|d| h.contains(*d))
+    (h.contains("amazon.") && h.contains("tag=")) || AFFILIATE_HOSTS.iter().any(|d| h.contains(*d))
 }
 
 fn authoritative(host: &str) -> bool {
@@ -489,23 +610,40 @@ mod tests {
     use super::super::testutil::{codes, page, site};
 
     fn article(author: bool, date: bool) -> String {
-        let byline = if author { "<a rel=\"author\" href=\"/a\">Jo</a>" } else { "" };
-        let time = if date { "<time datetime=\"2026-01-02\">2 Jan</time>" } else { "" };
+        let byline = if author {
+            "<a rel=\"author\" href=\"/a\">Jo</a>"
+        } else {
+            ""
+        };
+        let time = if date {
+            "<time datetime=\"2026-01-02\">2 Jan</time>"
+        } else {
+            ""
+        };
         format!("<html><head><title>Notes</title></head><body><main><h1>Notes</h1>{byline}{time}<p>Body text here.</p></main></body></html>")
     }
 
     #[test]
     fn about_contact_and_privacy_presence() {
-        let bare = site(vec![page("https://x.test/", "<html><body><p>Hi</p></body></html>")]);
+        let bare = site(vec![page(
+            "https://x.test/",
+            "<html><body><p>Hi</p></body></html>",
+        )]);
         let c = codes(&bare);
         assert!(c.contains(&"EEAT_ABOUT_MISSING"));
         assert!(c.contains(&"EEAT_CONTACT_MISSING"));
         assert!(c.contains(&"EEAT_PRIVACY_MISSING"));
 
         let linked = site(vec![
-            page("https://x.test/", "<a href=\"/about\">About</a><a href=\"/contact\">Contact</a>"),
+            page(
+                "https://x.test/",
+                "<a href=\"/about\">About</a><a href=\"/contact\">Contact</a>",
+            ),
             page("https://x.test/about", "<main>About us</main>"),
-            page("https://x.test/contact", "<a href=\"mailto:a@x.test\">a</a>"),
+            page(
+                "https://x.test/contact",
+                "<a href=\"mailto:a@x.test\">a</a>",
+            ),
         ]);
         let c = codes(&linked);
         assert!(!c.contains(&"EEAT_ABOUT_MISSING"));
@@ -527,7 +665,10 @@ mod tests {
     fn content_pages_without_bylines_or_dates_warn() {
         let mut pages = vec![page("https://x.test/about", "<main>About</main>")];
         for i in 0..9 {
-            pages.push(page(&format!("https://x.test/blog/p{i}"), &article(false, false)));
+            pages.push(page(
+                &format!("https://x.test/blog/p{i}"),
+                &article(false, false),
+            ));
         }
         let c = codes(&site(pages));
         assert!(c.contains(&"EEAT_AUTHOR_MISSING"));
@@ -535,7 +676,10 @@ mod tests {
 
         let mut good = vec![page("https://x.test/about", "<main>About</main>")];
         for i in 0..9 {
-            good.push(page(&format!("https://x.test/blog/p{i}"), &article(true, true)));
+            good.push(page(
+                &format!("https://x.test/blog/p{i}"),
+                &article(true, true),
+            ));
         }
         let c = codes(&site(good));
         assert!(!c.contains(&"EEAT_AUTHOR_MISSING"));
@@ -546,7 +690,10 @@ mod tests {
     fn one_anonymous_page_in_a_byline_convention_is_inconsistent() {
         let mut pages = vec![page("https://x.test/about", "<main>About</main>")];
         for i in 0..8 {
-            pages.push(page(&format!("https://x.test/blog/p{i}"), &article(true, true)));
+            pages.push(page(
+                &format!("https://x.test/blog/p{i}"),
+                &article(true, true),
+            ));
         }
         pages.push(page("https://x.test/blog/odd", &article(false, true)));
         assert!(codes(&site(pages)).contains(&"EEAT_BYLINE_INCONSISTENT"));
@@ -582,5 +729,55 @@ mod tests {
             "<a href=\"https://www.cdc.gov/flu\">CDC</a><main>Text</main>",
         )];
         assert!(!codes(&site(cited)).contains(&"EEAT_CITATIONS_MISSING"));
+    }
+
+    #[test]
+    fn terms_editorial_address_and_trust_pages() {
+        let bare = site(vec![page("https://x.test/", "<main>Home</main>")]);
+        assert!(codes(&bare).contains(&"EEAT_TERMS_MISSING"));
+        let with_terms = site(vec![
+            page("https://x.test/", "<a href=\"/terms\">Terms</a>"),
+            page("https://x.test/terms", "<main>Terms</main>"),
+        ]);
+        assert!(!codes(&with_terms).contains(&"EEAT_TERMS_MISSING"));
+
+        let blog = site(vec![page("https://x.test/blog/a", &article(true, true))]);
+        assert!(codes(&blog).contains(&"EEAT_EDITORIAL_MISSING"));
+        let with_policy = site(vec![
+            page("https://x.test/blog/a", &article(true, true)),
+            page("https://x.test/editorial-policy", "<main>Policy</main>"),
+        ]);
+        assert!(!codes(&with_policy).contains(&"EEAT_EDITORIAL_MISSING"));
+
+        let bare_local = "<script type=\"application/ld+json\">{\"@type\": \"LocalBusiness\", \"name\": \"Shop\"}</script><main>Shop</main>";
+        assert!(codes(&site(vec![page("https://x.test/", bare_local)]))
+            .contains(&"EEAT_ADDRESS_MISSING"));
+        let addressed = "<script type=\"application/ld+json\">{\"@type\": \"LocalBusiness\", \"address\": {\"streetAddress\": \"1 Main St\"}}</script><main>Shop</main>";
+        assert!(!codes(&site(vec![page("https://x.test/", addressed)]))
+            .contains(&"EEAT_ADDRESS_MISSING"));
+
+        let product = "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Mug\"}</script><main>Mug</main>";
+        assert!(codes(&site(vec![page("https://x.test/p", product)]))
+            .contains(&"EEAT_TRUST_SIGNALS_MISSING"));
+        let rated = "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"aggregateRating\": {\"ratingValue\": \"4\"}}</script><main>Mug</main>";
+        assert!(!codes(&site(vec![page("https://x.test/p", rated)]))
+            .contains(&"EEAT_TRUST_SIGNALS_MISSING"));
+    }
+
+    #[test]
+    fn modified_dates_and_author_expertise_pages() {
+        let undated_edit = site(vec![page("https://x.test/blog/a", &article(true, true))]);
+        assert!(codes(&undated_edit).contains(&"EEAT_DATE_MODIFIED_MISSING"));
+        let modified = "<script type=\"application/ld+json\">{\"@type\": \"BlogPosting\", \"dateModified\": \"2026-01-02\"}</script><main>Text</main>";
+        assert!(!codes(&site(vec![page("https://x.test/blog/b", modified)]))
+            .contains(&"EEAT_DATE_MODIFIED_MISSING"));
+
+        let no_bio = site(vec![page("https://x.test/blog/a", &article(true, true))]);
+        assert!(codes(&no_bio).contains(&"EEAT_AUTHOR_EXPERTISE_MISSING"));
+        let with_team = site(vec![
+            page("https://x.test/blog/a", &article(true, true)),
+            page("https://x.test/team", "<main>Our people</main>"),
+        ]);
+        assert!(!codes(&with_team).contains(&"EEAT_AUTHOR_EXPERTISE_MISSING"));
     }
 }
