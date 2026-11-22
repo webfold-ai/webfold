@@ -63,7 +63,7 @@ pub(super) fn parse_w3c(text: &str, strict: bool) -> Option<i64> {
     }
     let offset = match zone {
         None | Some("Z") | Some("z") => 0,
-        Some(z) => zone_offset(z)?,
+        Some(z) => zone_offset(z, strict)?,
     };
     Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
 }
@@ -79,8 +79,11 @@ fn split_zone(time: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// Seconds east of UTC for `±HH:MM`, `±HHMM` or `±HH`.
-fn zone_offset(zone: &str) -> Option<i64> {
+/// Seconds east of UTC for `±HH:MM`. In lenient mode `±HHMM` and `±HH` are also accepted.
+fn zone_offset(zone: &str, strict: bool) -> Option<i64> {
+    if !zone.is_ascii() {
+        return None;
+    }
     let sign = match zone.as_bytes().first()? {
         b'+' => 1,
         b'-' => -1,
@@ -89,7 +92,8 @@ fn zone_offset(zone: &str) -> Option<i64> {
     let body = &zone[1..];
     let (hh, mm) = match body.split_once(':') {
         Some((h, m)) => (digits(h, 2)?, digits(m, 2)?),
-        None if body.len() == 4 => (digits(&body[..2], 2)?, digits(&body[2..], 2)?),
+        None if strict => return None,
+        None if body.len() == 4 => (digits(body.get(..2)?, 2)?, digits(body.get(2..)?, 2)?),
         None => (digits(body, 2)?, 0),
     };
     if hh > 23 || mm > 59 {
@@ -235,6 +239,15 @@ mod tests {
         assert!(parse_w3c("yesterday", true).is_none());
         assert!(parse_w3c("", true).is_none());
         assert!(parse_w3c("2020-01-01T10:00:00+25:00", true).is_none());
+        // strict sitemaps accept only Z or +HH:MM; lenient page dates also take the short forms
+        assert!(parse_w3c("2024-05-17T10:00:00+0200", true).is_none());
+        assert!(parse_w3c("2024-05-17T10:00:00+02", true).is_none());
+        assert!(parse_w3c("2024-05-17T10:00:00+0200", false).is_some());
+        assert!(parse_w3c("2024-05-17T10:00:00+02", false).is_some());
+        // non-ASCII after the sign must not panic
+        assert!(parse_w3c("2024-01-01T10:00+1\u{e9}2", false).is_none());
+        assert!(parse_w3c("2024-01-01T10:00+\u{1F600}", false).is_none());
+        assert!(parse_w3c("2024-01-01T10:00+\u{e9}\u{e9}", false).is_none());
     }
 
     #[test]

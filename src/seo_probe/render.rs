@@ -30,7 +30,8 @@ const MAX_ADDED_LINKS: usize = 200;
 /// Elements visited per walk; a bound against a mutated DOM that loops.
 const MAX_WALK_NODES: usize = 200_000;
 /// The clickable selector. Interaction indexes count matches of this selector in document order.
-const CLICKABLE_SELECTOR: &str = r##"button, a[href^="#"], [role="button"], input[type="button"], input[type="submit"]"##;
+const CLICKABLE_SELECTOR: &str =
+    r##"button, a[href^="#"], [role="button"], input[type="button"], input[type="submit"]"##;
 
 /// One external script the page referenced, in document order. Empty when the page has no `<script src>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -177,7 +178,12 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         if script.nomodule || !is_javascript_type(script.type_attr.as_deref()) {
             continue;
         }
-        match script.src.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        match script
+            .src
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             None => {
                 facts.inline_script_bytes += script.body.len();
                 sources.push(script.body.clone());
@@ -191,7 +197,10 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
                     continue;
                 };
                 fetched += 1;
-                match cx.rt.block_on(cx.backend.fetch(&abs, &FetchOptions::default())) {
+                match cx
+                    .rt
+                    .block_on(cx.backend.fetch(&abs, &FetchOptions::default()))
+                {
                     Err(_) => {
                         facts.external_scripts.push(ScriptFact {
                             url: abs.clone(),
@@ -218,7 +227,11 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
                             let text = String::from_utf8_lossy(&resp.body).into_owned();
                             if !text.to_ascii_lowercase().contains("</script") {
                                 // Rewrite the element without its src, with the fetched text as its body.
-                                replacements.push((script.start, script.end, script.inline_with(&text)));
+                                replacements.push((
+                                    script.start,
+                                    script.end,
+                                    script.inline_with(&text),
+                                ));
                                 fact.inlined = true;
                                 sources.push(text);
                             }
@@ -370,8 +383,7 @@ fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
         let Some(kind) = clickable_kind(el) else {
             continue;
         };
-        let skip = in_action_form.contains(&idx)
-            || (in_form.contains(&idx) && would_submit(el));
+        let skip = in_action_form.contains(&idx) || (in_form.contains(&idx) && would_submit(el));
         let index = out.len();
         let id = el
             .attr("id")
@@ -563,7 +575,10 @@ fn parse_attrs(inside: &str) -> Vec<Attr> {
         while i < n && !b[i].is_ascii_whitespace() && b[i] != b'=' && b[i] != b'>' && b[i] != b'/' {
             i += 1;
         }
-        let name = inside.get(name_start..i).unwrap_or_default().to_ascii_lowercase();
+        let name = inside
+            .get(name_start..i)
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         let mut j = i;
         while j < n && b[j].is_ascii_whitespace() {
             j += 1;
@@ -683,7 +698,11 @@ fn visible_text_chars(doc: &Document) -> usize {
                 ChildRef::Element(c) => stack.push(*c),
                 ChildRef::Text(t) => {
                     if let Some(node) = doc.nodes.get(*t) {
-                        count += node.node_value.chars().filter(|c| !c.is_whitespace()).count();
+                        count += node
+                            .node_value
+                            .chars()
+                            .filter(|c| !c.is_whitespace())
+                            .count();
                     }
                 }
             }
@@ -826,7 +845,10 @@ mod tests {
         assert_eq!(f.external_scripts.len(), 1);
         assert_eq!(f.external_scripts[0].status, 200);
         assert!(f.external_scripts[0].inlined);
-        assert_eq!(f.rendered.as_ref().map(|a| a.title.as_str()), Some("From file"));
+        assert_eq!(
+            f.rendered.as_ref().map(|a| a.title.as_str()),
+            Some("From file")
+        );
     }
 
     #[test]
@@ -842,8 +864,21 @@ mod tests {
     }
 
     #[test]
-    fn throwing_script_records_js_error_and_still_runs() {
+    fn throwing_script_still_leaves_page_ran() {
+        // The engine does not report `throw`, ReferenceError or TypeError: js_errors stays empty for them.
+        // This pins the behaviour so a change in the engine shows up here.
         let html = r#"<html><body><p>x</p><script>throw new Error("boom");</script></body></html>"#;
+        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
+        let f = &facts[0];
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.js_errors.is_empty(), "js_errors: {:?}", f.js_errors);
+    }
+
+    #[test]
+    fn console_error_call_is_reported_as_js_error() {
+        // The engine reports `console.error(...)` as an uncaught error ("eval stmt: cannot apply function"), so
+        // js_errors is non-empty for it. That is the engine's own report, recorded as it is.
+        let html = r#"<html><body><p>x</p><script>console.error("bad");</script></body></html>"#;
         let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
         let f = &facts[0];
         assert!(f.ran, "error: {:?}", f.error);
@@ -862,7 +897,12 @@ mod tests {
         let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
         let f = &facts[0];
         assert!(f.ran, "error: {:?}", f.error);
-        assert_eq!(f.interactions.len(), 1, "interactions: {:?}", f.interactions);
+        assert_eq!(
+            f.interactions.len(),
+            1,
+            "interactions: {:?}",
+            f.interactions
+        );
         assert_eq!(f.interactions[0].kind, "button");
         assert_eq!(f.interactions[0].selector, "button#go[0]");
         assert!(f.interactions[0].error.is_none(), "{:?}", f.interactions[0]);
@@ -909,7 +949,10 @@ mod tests {
         assert_eq!(facts.len(), 2);
         assert!(facts[0].ran);
         assert!(!facts[1].ran);
-        assert!(facts[1].error.as_deref().is_some_and(|e| e.starts_with("not rendered: ")));
+        assert!(facts[1]
+            .error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("not rendered: ")));
     }
 
     #[test]

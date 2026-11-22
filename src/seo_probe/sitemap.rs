@@ -33,6 +33,8 @@ pub const MAX_ENTRIES_PER_DOCUMENT: usize = 50_000;
 pub const MAX_ENTRIES_TOTAL: usize = 100_000;
 /// Fallback sitemap locations, tried in order when robots.txt names none.
 const FALLBACK_PATHS: [&str; 3] = ["/sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml"];
+/// Bytes of a probed page read for analysis. Title, meta and JSON-LD sit near the top.
+const PROBE_BODY_CAP: usize = 2 * 1024 * 1024;
 const MAX_REDIRECTS: u32 = 5;
 const TIMEOUT_MS: u64 = 15_000;
 
@@ -73,6 +75,10 @@ pub struct SitemapFacts {
     pub listed_but_disallowed: Vec<String>,
     /// True when robots.txt has at least one `Sitemap:` line.
     pub robots_declares_sitemap: bool,
+    /// True when any document has `lastmod_all_identical` set. Empty documents contribute false.
+    pub lastmod_all_identical: bool,
+    /// Sum of `SitemapDoc::lastmod_missing_count` over every document.
+    pub lastmod_missing_count: usize,
     /// HTTP requests this collector made through `cx.backend`, failed ones included.
     pub requests_made: usize,
     /// Wall-clock time of `collect` in milliseconds.
@@ -168,8 +174,9 @@ pub struct SitemapUrlStatus {
     pub title: Option<String>,
     /// The `Last-Modified` header, when present.
     pub last_modified_header: Option<String>,
-    /// Crawled pages (other than the URL itself) with an internal link to this URL. Counts
-    /// links from the page analysis, so a link that only appears in raw HTML is not counted.
+    /// Crawled pages (other than the URL itself) that link to this URL. Counts the links of the
+    /// page analysis, which are resolved to absolute URLs, so a link that only appears in raw
+    /// HTML is not counted.
     pub inbound_links: usize,
 }
 
@@ -396,7 +403,7 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
             continue;
         };
         page_by_norm.entry(page_norm.clone()).or_insert(page);
-        for link in page.analysis.links.iter().filter(|l| l.internal) {
+        for link in &page.analysis.links {
             let Some(target) = resolve(&page.url, &link.href).and_then(|u| normalize(&u)) else {
                 continue;
             };
@@ -437,8 +444,11 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
             let got = net.get(&item.loc, false);
             let location = header(&got.headers, "location")
                 .map(|value| resolve(&item.loc, &value).unwrap_or(value));
-            let analysis = if (200..300).contains(&got.status) && got.error.is_none() {
-                let html = String::from_utf8_lossy(&got.body);
+            let html_like = header(&got.headers, "content-type")
+                .is_none_or(|ct| ct.to_ascii_lowercase().contains("html"));
+            let analysis = if (200..300).contains(&got.status) && got.error.is_none() && html_like {
+                let end = got.body.len().min(PROBE_BODY_CAP);
+                let html = String::from_utf8_lossy(&got.body[..end]);
                 Some(crate::seo::analyze(&item.loc, &item.loc, "", &html))
             } else {
                 None
@@ -505,6 +515,12 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
         }
     }
 
+    facts.lastmod_all_identical = facts.documents.iter().any(|d| d.lastmod_all_identical);
+    facts.lastmod_missing_count = facts
+        .documents
+        .iter()
+        .map(|d| d.lastmod_missing_count)
+        .sum();
     facts.requests_made = net.requests;
     facts.elapsed_ms = started.elapsed().as_millis() as u64;
     facts
@@ -532,7 +548,7 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
         doc.parse_error = Some("document is larger than 10 MiB".into());
         return doc;
     }
-    let (gzip, decoded) = unwrap_gzip(url, &got.body);
+    let (gzip, decoded) = unwrap_gzip(&got.body);
     doc.gzip = gzip;
     let data = match decoded {
         Ok(data) => data,
@@ -593,11 +609,10 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
 
 /// Decode a gzip body (detected by magic bytes), bounded to the document size limit. Returns
 /// whether the body was gzip, and the bytes to parse or the reason they cannot be read.
-fn unwrap_gzip(url: &str, body: &[u8]) -> (bool, Result<Vec<u8>, String>) {
+fn unwrap_gzip(body: &[u8]) -> (bool, Result<Vec<u8>, String>) {
+    // A plain body is parsed as it is, even at a `.gz` URL: the backend may already have
+    // decoded a `Content-Encoding: gzip` response.
     if !body.starts_with(&[0x1f, 0x8b]) {
-        if url.to_ascii_lowercase().ends_with(".gz") {
-            return (true, Err("named .gz but the body is not gzip data".into()));
-        }
         return (false, Ok(body.to_vec()));
     }
     let mut out = Vec::new();
@@ -1174,6 +1189,55 @@ mod tests {
         assert_eq!(big.url_count, MAX_ENTRIES_PER_DOCUMENT + 5);
         assert_eq!(big.entries.len(), MAX_ENTRIES_PER_DOCUMENT);
         assert!(big.truncated && facts.truncated);
+    }
+
+    #[test]
+    fn total_entry_cap_across_documents() {
+        let body_of = |name: &str, from: usize, n: usize| {
+            let body: String = std::iter::once("<urlset>".to_string())
+                .chain(
+                    (from..from + n)
+                        .map(|i| format!("<url><loc>https://ex.test/{name}{i}</loc></url>")),
+                )
+                .chain(std::iter::once("</urlset>".to_string()))
+                .collect();
+            body
+        };
+        let mock = Mock::default()
+            .route("https://ex.test/t1.xml", 200, &[], body_of("a", 0, 40_000))
+            .route("https://ex.test/t2.xml", 200, &[], body_of("b", 0, 40_000))
+            .route("https://ex.test/t3.xml", 200, &[], body_of("c", 0, 40_000));
+        let no_probes = AuditOptions {
+            max_sitemap_urls: 0,
+            ..opts()
+        };
+        let robots = "Sitemap: https://ex.test/t1.xml\nSitemap: https://ex.test/t2.xml\nSitemap: https://ex.test/t3.xml\n";
+        let facts = run(&mock, no_probes, Some(robots), &[]);
+        let kept: usize = facts.documents.iter().map(|d| d.entries.len()).sum();
+        assert_eq!(kept, MAX_ENTRIES_TOTAL);
+        let third = doc(&facts, "https://ex.test/t3.xml");
+        assert_eq!(third.entries.len(), 20_000);
+        assert_eq!(third.url_count, 40_000);
+        assert!(third.truncated && facts.truncated);
+    }
+
+    #[test]
+    fn plain_body_at_a_gz_url_is_parsed() {
+        let mock = Mock::default().route(
+            "https://ex.test/plain.xml.gz",
+            200,
+            &[],
+            urlset(&["https://ex.test/decoded"]),
+        );
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/plain.xml.gz\n"),
+            &[],
+        );
+        let d = doc(&facts, "https://ex.test/plain.xml.gz");
+        assert!(d.parse_ok && !d.gzip);
+        assert_eq!(d.entries.len(), 1);
     }
 
     #[test]

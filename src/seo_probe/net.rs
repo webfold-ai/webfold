@@ -675,3 +675,23 @@ mod tests {
         assert!(!alt_svc_offers_h3("clear"));
     }
 }
+
+#[cfg(test)]
+mod tmp_live_probe {
+    use super::*;
+    #[test]
+    fn tmp_live_probe() {
+        let backend = crate::fetch::native::NativeFetcher::new();
+        let rt = tokio::runtime::Runtime::new().expect("rt");
+        let options = crate::seo_probe::AuditOptions::default();
+        let cx = ProbeCx { rt: rt.handle(), backend: &backend, start: "https://example.com/", origin: "https://example.com", options: &options };
+        let facts = collect(&cx, &[]);
+        eprintln!("TLS={:?}", facts.tls);
+        eprintln!("HTTP2={:?} H3={} TTFB={:?} ERR={:?} REQS={} MS={}", facts.http2, facts.http3_advertised, facts.ttfb_ms, facts.error, facts.requests_made, facts.elapsed_ms);
+        for c in &facts.compression { eprintln!("COMP {:?}", c); }
+        for u in &facts.ua_variants { eprintln!("UA {} {} {} {:?}", u.agent, u.status, u.bytes, u.error); }
+        eprintln!("WK {:?}", facts.well_known.iter().filter(|w| w.status == 200).map(|w| w.url.clone()).collect::<Vec<_>>());
+        eprintln!("SHAPES {:?}", facts.url_shapes);
+        eprintln!("WAYBACK {:?} {:?}", facts.wayback_available, facts.wayback_closest);
+    }
+}

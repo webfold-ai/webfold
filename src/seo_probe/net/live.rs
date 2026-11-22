@@ -26,10 +26,11 @@ pub(super) fn time_to_head(
     headers.insert("Accept-Encoding", "identity");
     headers.insert("User-Agent", concat!("webfold/", env!("CARGO_PKG_VERSION")));
     let started = Instant::now();
-    let head = rt.block_on(tokio::time::timeout(
-        Duration::from_millis(timeout_ms),
-        client.get(url).headers(&headers).send_streaming(),
-    ));
+    let request = client.get(url).headers(&headers).send_streaming();
+    // The timer is created inside the runtime's context, so it is built in the async block.
+    let head = rt.block_on(async {
+        tokio::time::timeout(Duration::from_millis(timeout_ms), request).await
+    });
     match head {
         Err(_) => Err(format!("time to head timed out after {timeout_ms} ms")),
         Ok(Err(e)) => Err(format!("time to head request failed: {e}")),

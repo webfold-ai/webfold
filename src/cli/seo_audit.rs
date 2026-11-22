@@ -9,24 +9,23 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use webfold::fetch::hop_guard::{self, DestinationPolicy};
+use webfold::fetch::hop_guard;
 use webfold::seo_probe::AuditOptions;
 
 const DEFAULT_MAX_PAGES: usize = 50;
 const MAX_PAGES_LIMIT: u64 = 500;
 
 const USAGE: &str = "\
-webfold seo-audit — audit a site for SEO, accessibility and crawl problems
+{prog} — audit a site for SEO, accessibility and crawl problems
 
 USAGE:
-    webfold seo-audit <url> [--max-pages N] [--json] [--allow-loopback] [--no-render]
+    {prog} <url> [--max-pages N] [--json] [--no-render]
                       [--no-api-probes] [--offline-extras] [--out FILE] [--fail-under N]
 
 OPTIONS:
     --max-pages N       pages to crawl, clamped to 1..=500 (default 50)
     --json              print the full JSON report on stdout and nothing else
-    --allow-loopback    allow a start URL on loopback (127.0.0.0/8, ::1); refused otherwise
-    --no-render         skip the page-script render and the layout facts
+    --no-render        skip the page-script render and the layout facts
     --no-api-probes     skip the read-only API exposure probes
     --offline-extras    make no live network requests beyond the crawl
     --out FILE          also write the JSON report to FILE
@@ -39,13 +38,17 @@ EXIT CODES:
     2  the audit could not run (bad arguments, bad URL, start page unreachable)
 ";
 
+/// The usage text, with the program name filled in.
+pub fn usage(prog: &str) -> String {
+    USAGE.replace("{prog}", prog)
+}
+
 /// Parsed command-line options for one audit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeoAuditArgs {
     pub url: String,
     pub max_pages: usize,
     pub json: bool,
-    pub allow_loopback: bool,
     pub render: bool,
     pub api_probes: bool,
     pub live_network: bool,
@@ -54,19 +57,18 @@ pub struct SeoAuditArgs {
 }
 
 #[derive(Debug, PartialEq)]
-enum Parsed {
+pub enum Parsed {
     Run(SeoAuditArgs),
     Help,
 }
 
-/// Parse the arguments that follow `seo-audit`.
-fn parse_args(args: &[String]) -> Result<Parsed, String> {
+/// Parse the arguments that follow the subcommand name (or the program name).
+pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
     let mut url: Option<String> = None;
     let mut parsed = SeoAuditArgs {
         url: String::new(),
         max_pages: DEFAULT_MAX_PAGES,
         json: false,
-        allow_loopback: false,
         render: true,
         api_probes: true,
         live_network: true,
@@ -79,7 +81,6 @@ fn parse_args(args: &[String]) -> Result<Parsed, String> {
         match arg {
             "-h" | "--help" => return Ok(Parsed::Help),
             "--json" => parsed.json = true,
-            "--allow-loopback" => parsed.allow_loopback = true,
             "--no-render" => parsed.render = false,
             "--no-api-probes" => parsed.api_probes = false,
             "--offline-extras" => parsed.live_network = false,
@@ -150,37 +151,37 @@ fn validate_url(raw: &str) -> Result<(), String> {
 
 /// Entry point for `webfold seo-audit`. Returns the process exit code.
 pub fn run_seo_audit(args: &[String]) -> i32 {
-    let rest = args.get(2..).unwrap_or(&[]);
+    run_audit(args.get(2..).unwrap_or(&[]), "webfold seo-audit")
+}
+
+/// Run one audit from already-split arguments. `prog` names the program in messages. The
+/// destination policy is whatever the process has set: the shipped CLI keeps the default, which
+/// refuses loopback.
+pub fn run_audit(rest: &[String], prog: &str) -> i32 {
     let parsed = match parse_args(rest) {
         Ok(Parsed::Help) => {
-            print!("{USAGE}");
+            print!("{}", usage(prog));
             return 0;
         }
         Ok(Parsed::Run(a)) => a,
         Err(e) => {
-            eprintln!("webfold seo-audit: {e}\n\n{USAGE}");
+            eprintln!("{prog}: {e}\n\n{}", usage(prog));
             return 2;
         }
     };
     if let Err(e) = validate_url(&parsed.url) {
-        eprintln!("webfold seo-audit: {e}");
+        eprintln!("{prog}: {e}");
         return 2;
     }
-    if parsed.allow_loopback {
-        hop_guard::set_destination_policy(DestinationPolicy { loopback: true });
-    }
     if let Err(e) = hop_guard::check_url(&parsed.url) {
-        eprintln!("webfold seo-audit: start URL refused: {e}");
-        if !parsed.allow_loopback {
-            eprintln!("hint: a loopback address needs --allow-loopback");
-        }
+        eprintln!("{prog}: start URL refused: {e}");
         return 2;
     }
 
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("webfold seo-audit: tokio runtime init failed: {e}");
+            eprintln!("{prog}: tokio runtime init failed: {e}");
             return 2;
         }
     };
@@ -192,7 +193,7 @@ pub fn run_seo_audit(args: &[String]) -> i32 {
         ..AuditOptions::default()
     };
     eprintln!(
-        "webfold seo-audit: auditing {} (up to {} pages)",
+        "{prog}: auditing {} (up to {} pages)",
         parsed.url, parsed.max_pages
     );
     // The audit blocks on the runtime, and some collectors need a reactor in scope while they
@@ -209,36 +210,33 @@ pub fn run_seo_audit(args: &[String]) -> i32 {
     let json = match outcome {
         Ok(Ok(json)) => json,
         Ok(Err(e)) => {
-            eprintln!("webfold seo-audit: the audit could not run: {e}");
+            eprintln!("{prog}: the audit could not run: {e}");
             return 2;
         }
         Err(e) => {
-            eprintln!("webfold seo-audit: the audit thread failed: {e}");
+            eprintln!("{prog}: the audit thread failed: {e}");
             return 2;
         }
     };
-    finish(&parsed, &json)
+    finish(&parsed, &json, prog)
 }
 
 /// Write the outputs for a finished audit and choose the exit code.
-fn finish(args: &SeoAuditArgs, json: &str) -> i32 {
+fn finish(args: &SeoAuditArgs, json: &str, prog: &str) -> i32 {
     let report: Value = match serde_json::from_str(json) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("webfold seo-audit: internal error, the report is not JSON: {e}");
+            eprintln!("{prog}: internal error, the report is not JSON: {e}");
             return 2;
         }
     };
     if start_page_unreachable(&report) {
-        eprintln!(
-            "webfold seo-audit: the start page {} could not be fetched",
-            args.url
-        );
+        eprintln!("{prog}: the start page {} could not be fetched", args.url);
         return 2;
     }
     if let Some(path) = &args.out {
         if let Err(e) = std::fs::write(path, json) {
-            eprintln!("webfold seo-audit: cannot write {path}: {e}");
+            eprintln!("{prog}: cannot write {path}: {e}");
             return 2;
         }
     }
@@ -253,7 +251,7 @@ fn finish(args: &SeoAuditArgs, json: &str) -> i32 {
         .unwrap_or(0);
     match args.fail_under {
         Some(min) if score < u64::from(min) => {
-            eprintln!("webfold seo-audit: score {score} is below --fail-under {min}");
+            eprintln!("{prog}: score {score} is below --fail-under {min}");
             1
         }
         _ => 0,
@@ -392,7 +390,6 @@ mod tests {
         assert_eq!(a.url, "https://example.com/");
         assert_eq!(a.max_pages, 50);
         assert!(!a.json);
-        assert!(!a.allow_loopback);
         assert!(a.render);
         assert!(a.api_probes);
         assert!(a.live_network);
@@ -421,7 +418,6 @@ mod tests {
         let a = run_args(&[
             "http://a/",
             "--json",
-            "--allow-loopback",
             "--no-render",
             "--no-api-probes",
             "--offline-extras",
@@ -431,7 +427,6 @@ mod tests {
             "80",
         ]);
         assert!(a.json);
-        assert!(a.allow_loopback);
         assert!(!a.render);
         assert!(!a.api_probes);
         assert!(!a.live_network);
@@ -447,6 +442,13 @@ mod tests {
             run_args(&["http://a/", "--fail-under", "0"]).fail_under,
             Some(0)
         );
+    }
+
+    #[test]
+    fn allow_loopback_is_no_longer_a_flag() {
+        // The destination policy is set only by in-process code, never by a flag.
+        let err = parse_args(&s(&["http://127.0.0.1:1/", "--allow-loopback"])).unwrap_err();
+        assert!(err.contains("unknown option: --allow-loopback"), "{err}");
     }
 
     #[test]
