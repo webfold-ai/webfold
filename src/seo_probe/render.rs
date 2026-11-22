@@ -11,6 +11,16 @@ use crate::seo_audit::CrawledPage;
 pub struct RenderFacts {
     /// Why collection failed or was skipped, when it was.
     pub error: Option<String>,
+    /// True when webfold's engine installed the document and ran its scripts.
+    pub ran: bool,
+    /// The DOM serialised after scripts ran. Empty when `ran` is false.
+    pub rendered_html: String,
+    /// Console lines the page's scripts wrote, in order.
+    pub console: Vec<String>,
+    /// Uncaught script errors, one message each.
+    pub js_errors: Vec<String>,
+    /// Wall-clock milliseconds spent installing the document and running its scripts.
+    pub script_ms: u64,
 }
 
 /// One entry per crawled page, index-aligned with `pages`. Runs the page's scripts in webfold's engine and records the rendered DOM, console output and script errors.
