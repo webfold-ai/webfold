@@ -155,7 +155,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     let mut facts = RenderFacts::default();
     let base = page.url.as_str();
 
-    let (mut doc, depth_exceeded) = crate::headless::build_document_checked(&page.html, base);
+    let (doc, depth_exceeded) = crate::headless::build_document_checked(&page.html, base);
     if depth_exceeded {
         facts.error = Some(format!(
             "HTML exceeds the maximum DOM nesting depth of {}",
@@ -168,32 +168,26 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     let static_hrefs = anchor_hrefs(&doc);
     let static_set: HashSet<&str> = static_hrefs.iter().map(String::as_str).collect();
 
-    // Fetch and inline external scripts, in document order.
-    let script_idx: Vec<usize> = reachable_elements(&doc, None)
-        .into_iter()
-        .filter(|&i| doc.elements[i].tag_name.eq_ignore_ascii_case("script"))
-        .collect();
+    // The static DOM drops script elements, so scripts come from a scan of the raw HTML, as the engine reads them.
+    let raw_scripts = scan_raw_scripts(&page.html);
     let mut sources: Vec<String> = Vec::new();
     let mut fetched = 0usize;
-    let mut changed = false;
-    for idx in script_idx {
-        let el = &doc.elements[idx];
-        if !is_javascript_type(el) {
+    let mut replacements: Vec<(usize, usize, String)> = Vec::new();
+    for script in &raw_scripts {
+        if script.nomodule || !is_javascript_type(script.type_attr.as_deref()) {
             continue;
         }
-        let src = el.attr("src").map(str::to_string);
-        match src {
+        match script.src.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             None => {
-                let text = doc.inner_text(idx);
-                facts.inline_script_bytes += text.len();
-                sources.push(text);
+                facts.inline_script_bytes += script.body.len();
+                sources.push(script.body.clone());
             }
             Some(src) => {
                 if fetched >= MAX_EXTERNAL_SCRIPTS {
                     continue;
                 }
-                // Unresolvable sources (javascript:, data:, empty) are not network scripts: nothing to fetch.
-                let Some(abs) = crate::crawl_plan::resolve(base, &src) else {
+                // Unresolvable sources (javascript:, data:) are not network scripts: nothing to fetch.
+                let Some(abs) = crate::crawl_plan::resolve(base, src) else {
                     continue;
                 };
                 fetched += 1;
@@ -223,10 +217,8 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
                         if bytes <= MAX_SCRIPT_BYTES {
                             let text = String::from_utf8_lossy(&resp.body).into_owned();
                             if !text.to_ascii_lowercase().contains("</script") {
-                                // Replace the src attribute with the fetched text, so the engine runs it inline.
-                                doc.elements[idx].remove_attr("src");
-                                doc.set_text_content(idx, &text);
-                                changed = true;
+                                // Rewrite the element without its src, with the fetched text as its body.
+                                replacements.push((script.start, script.end, script.inline_with(&text)));
                                 fact.inlined = true;
                                 sources.push(text);
                             }
@@ -238,7 +230,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         }
     }
     facts.document_write_used = sources.iter().any(|s| s.contains("document.write("));
-    let engine_html = if changed { doc.serialize_html() } else { page.html.clone() };
+    let engine_html = splice(&page.html, &replacements);
 
     // Run the document in a fresh engine.
     let mut engine = crate::engine::Engine::new();
@@ -274,6 +266,9 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
 
     // Read the rendered DOM. The borrow of `engine` ends with this block.
     let candidates = {
+        if let Some(live) = engine.page_document_mut(pid) {
+            sync_title(live);
+        }
         let Some(live) = engine.page_document(pid) else {
             facts.error = Some("engine has no document after commit".to_string());
             return facts;
@@ -427,9 +422,9 @@ fn would_submit(el: &Element) -> bool {
     }
 }
 
-/// Whether a `<script>` element's type is JavaScript (absent, empty, or a JavaScript MIME type or `module`).
-fn is_javascript_type(el: &Element) -> bool {
-    match el.attr("type").map(|t| t.trim().to_ascii_lowercase()) {
+/// Whether a script's `type` attribute names JavaScript (absent, empty, a JavaScript MIME type, or `module`).
+fn is_javascript_type(ty: Option<&str>) -> bool {
+    match ty.map(|t| t.trim().to_ascii_lowercase()) {
         None => true,
         Some(t) => matches!(
             t.as_str(),
@@ -443,6 +438,201 @@ fn is_javascript_type(el: &Element) -> bool {
                 | "text/livescript"
                 | "module"
         ),
+    }
+}
+
+/// One `<script>` element of the raw HTML, as the engine's own scan finds it.
+struct RawScript {
+    /// Byte offset of the `<` of the open tag.
+    start: usize,
+    /// Byte offset just past the `>` of the close tag.
+    end: usize,
+    /// The open tag's attributes other than `src` and `type`, verbatim, in source order (each with its leading space).
+    rest_attrs: String,
+    /// The `src` attribute value, when present.
+    src: Option<String>,
+    /// The `type` attribute value, when present.
+    type_attr: Option<String>,
+    /// True when the open tag has a `nomodule` attribute: browsers that run modules skip the script.
+    nomodule: bool,
+    /// The text between the open and close tags.
+    body: String,
+}
+
+impl RawScript {
+    /// This element rewritten with no `src` and `text` as its body.
+    fn inline_with(&self, text: &str) -> String {
+        format!("<script{}>{}</script>", self.rest_attrs, text)
+    }
+}
+
+/// Every `<script>` element of `html` in document order. Content of `<template>` is inert and is skipped, as the
+/// engine skips it. Elements whose open or close tag is cut off by the end of the input are not returned.
+fn scan_raw_scripts(html: &str) -> Vec<RawScript> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while let Some(rel) = lower.get(i..).and_then(|rest| rest.find('<')) {
+        let at = i + rel;
+        let rest = &lower[at + 1..];
+        if tag_named(rest, "template") {
+            match lower[at..].find("</template") {
+                Some(end) => i = at + end,
+                None => break,
+            }
+            continue;
+        }
+        if !tag_named(rest, "script") {
+            i = at + 1;
+            continue;
+        }
+        let Some(gt) = lower[at..].find('>') else {
+            break;
+        };
+        let open_end = at + gt + 1;
+        let attrs = parse_attrs(&html[at + 7..at + gt]);
+        let Some(close) = lower[open_end..].find("</script") else {
+            break;
+        };
+        let body_end = open_end + close;
+        let close_end = lower[body_end..]
+            .find('>')
+            .map_or(html.len(), |g| body_end + g + 1);
+        let mut rest_attrs = String::new();
+        let mut src = None;
+        let mut type_attr = None;
+        let mut nomodule = false;
+        for attr in &attrs {
+            match attr.name.as_str() {
+                "src" => src = Some(attr.value.clone().unwrap_or_default()),
+                "type" => type_attr = Some(attr.value.clone().unwrap_or_default()),
+                "nomodule" => {
+                    nomodule = true;
+                    rest_attrs.push_str(&attr.text);
+                }
+                _ => rest_attrs.push_str(&attr.text),
+            }
+        }
+        out.push(RawScript {
+            start: at,
+            end: close_end,
+            rest_attrs,
+            src,
+            type_attr,
+            nomodule,
+            body: html.get(open_end..body_end).unwrap_or_default().to_string(),
+        });
+        i = close_end;
+    }
+    out
+}
+
+/// True when `rest` (the text after `<`, lowercased) opens a tag named `name`.
+fn tag_named(rest: &str, name: &str) -> bool {
+    rest.starts_with(name)
+        && rest
+            .as_bytes()
+            .get(name.len())
+            .is_none_or(|c| c.is_ascii_whitespace() || *c == b'>' || *c == b'/')
+}
+
+/// One attribute of an open tag.
+struct Attr {
+    /// Lowercased name.
+    name: String,
+    /// Unquoted value, when the attribute has one.
+    value: Option<String>,
+    /// The attribute as written, including the leading space that separates it from the previous one.
+    text: String,
+}
+
+/// The attributes of an open tag's inside (the text after `<script`), tolerant of quotes and bare words.
+fn parse_attrs(inside: &str) -> Vec<Attr> {
+    let b = inside.as_bytes();
+    let n = b.len();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < n {
+        while i < n && (b[i].is_ascii_whitespace() || b[i] == b'/') {
+            i += 1;
+        }
+        if i >= n {
+            break;
+        }
+        let name_start = i;
+        while i < n && !b[i].is_ascii_whitespace() && b[i] != b'=' && b[i] != b'>' && b[i] != b'/' {
+            i += 1;
+        }
+        let name = inside.get(name_start..i).unwrap_or_default().to_ascii_lowercase();
+        let mut j = i;
+        while j < n && b[j].is_ascii_whitespace() {
+            j += 1;
+        }
+        let mut value = None;
+        if j < n && b[j] == b'=' {
+            j += 1;
+            while j < n && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < n && (b[j] == b'"' || b[j] == b'\'') {
+                let quote = b[j];
+                let vstart = j + 1;
+                let mut vend = vstart;
+                while vend < n && b[vend] != quote {
+                    vend += 1;
+                }
+                value = Some(inside.get(vstart..vend).unwrap_or_default().to_string());
+                i = (vend + 1).min(n);
+            } else {
+                let vstart = j;
+                while j < n && !b[j].is_ascii_whitespace() && b[j] != b'>' {
+                    j += 1;
+                }
+                value = Some(inside.get(vstart..j).unwrap_or_default().to_string());
+                i = j;
+            }
+        }
+        if name.is_empty() {
+            i += 1;
+            continue;
+        }
+        out.push(Attr {
+            text: format!(" {}", inside.get(name_start..i).unwrap_or_default()),
+            name,
+            value,
+        });
+    }
+    out
+}
+
+/// `html` with each `(start, end, replacement)` span swapped in. Spans are in order and do not overlap.
+fn splice(html: &str, replacements: &[(usize, usize, String)]) -> String {
+    if replacements.is_empty() {
+        return html.to_string();
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut at = 0usize;
+    for (start, end, text) in replacements {
+        out.push_str(html.get(at..*start).unwrap_or_default());
+        out.push_str(text);
+        at = *end;
+    }
+    out.push_str(html.get(at..).unwrap_or_default());
+    out
+}
+
+/// Copies the document's `title` field (what `document.title` writes) into its `<title>` element, so the
+/// serialised DOM and the rendered analysis show the title the page set.
+fn sync_title(doc: &mut Document) {
+    if doc.title.is_empty() {
+        return;
+    }
+    let Some(idx) = doc.get_elements_by_tag_name("title").first().copied() else {
+        return;
+    };
+    if doc.inner_text(idx) != doc.title {
+        let title = doc.title.clone();
+        doc.set_text_content(idx, &title);
     }
 }
 
@@ -737,26 +927,5 @@ mod tests {
         let f = &facts[0];
         assert!(f.uses_hashbang_routing);
         assert!(f.document_write_used);
-    }
-}
-#[cfg(test)]
-mod debug_probe {
-    #[test]
-    fn dbg_probe() {
-        let html = r#"<html><head><title>Old</title></head><body><p>Hello</p><script src="/gone.js"></script><script>document.title = "New";</script></body></html>"#;
-        let (doc, d) = crate::headless::build_document_checked(html, "https://site.test/");
-        eprintln!("DBG depth={d} root={:?} elements={} nodes={}", doc.document_element, doc.elements.len(), doc.nodes.len());
-        for (i, el) in doc.elements.iter().enumerate() {
-            eprintln!("DBG el {i} tag={:?} children={:?} src={:?}", el.tag_name, el.node.children, el.attr("src"));
-        }
-        let mut e = crate::engine::Engine::new();
-        e.set_js_budget_ms(3000);
-        e.set_markdown_on_load(false);
-        let pid = e.new_page("https://site.test/");
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let r = rt.block_on(e.commit_document(pid, "https://site.test/", html, 200, vec![]));
-        eprintln!("DBG commit={:?}", r.map(|s| s.len()));
-        let errs = e.take_script_errors(pid); eprintln!("DBG console={:?} errs={:?}", e.console(pid), errs);
-        if let Some(d) = e.page_document(pid) { eprintln!("DBG live={}", d.serialize_html()); }
     }
 }

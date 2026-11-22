@@ -195,16 +195,25 @@ pub fn run_seo_audit(args: &[String]) -> i32 {
         "webfold seo-audit: auditing {} (up to {} pages)",
         parsed.url, parsed.max_pages
     );
-    let json = match webfold::mcp::site_audit_report(
-        &fetcher,
-        runtime.handle(),
-        &parsed.url,
-        parsed.max_pages,
-        &options,
-    ) {
-        Ok(json) => json,
-        Err(e) => {
+    // The audit blocks on the runtime, and some collectors need a reactor in scope while they
+    // set up their futures. So it runs on a blocking thread of this runtime, as the MCP tool does.
+    let handle = runtime.handle().clone();
+    let url = parsed.url.clone();
+    let max_pages = parsed.max_pages;
+    let outcome = runtime.block_on(async move {
+        tokio::task::spawn_blocking(move || {
+            webfold::mcp::site_audit_report(&fetcher, &handle, &url, max_pages, &options)
+        })
+        .await
+    });
+    let json = match outcome {
+        Ok(Ok(json)) => json,
+        Ok(Err(e)) => {
             eprintln!("webfold seo-audit: the audit could not run: {e}");
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("webfold seo-audit: the audit thread failed: {e}");
             return 2;
         }
     };

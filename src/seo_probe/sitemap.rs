@@ -20,7 +20,7 @@ use std::time::Instant;
 use super::ProbeCx;
 use crate::crawl_plan::{host_of, normalize, resolve, Robots};
 use crate::fetch::FetchOptions;
-use crate::seo::{JsonLdBlock, SeoAnalysis};
+use crate::seo::JsonLdBlock;
 use crate::seo_audit::CrawledPage;
 
 /// Sitemap documents fetched per audit, including indexes and their children.
@@ -347,10 +347,7 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
             if !here.insert(norm.clone()) {
                 dup_within.insert(norm.clone());
             }
-            by_url
-                .entry(norm)
-                .or_default()
-                .insert(doc.url.clone());
+            by_url.entry(norm).or_default().insert(doc.url.clone());
             if host_of(&entry.loc) != origin_host {
                 off_host.insert(entry.loc.clone());
             }
@@ -379,9 +376,10 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
             if !listed_seen.insert(norm.clone()) {
                 continue;
             }
-            let lastmod = entry.lastmod.as_deref().and_then(|text| {
-                dates::parse_w3c(text, true).map(|secs| (text.to_string(), secs))
-            });
+            let lastmod = entry
+                .lastmod
+                .as_deref()
+                .and_then(|text| dates::parse_w3c(text, true).map(|secs| (text.to_string(), secs)));
             listed.push(Listed {
                 norm,
                 loc: entry.loc.clone(),
@@ -483,13 +481,13 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
             if is_noindex(page.analysis.robots.as_deref(), x_robots.as_deref()) {
                 continue;
             }
-            let canonical_is_self = match non_empty(page.analysis.canonical.as_deref().unwrap_or(""))
-            {
-                None => true,
-                Some(canonical) => resolve(&page.url, &canonical)
-                    .and_then(|u| normalize(&u))
-                    .is_some_and(|c| c == page_norm),
-            };
+            let canonical_is_self =
+                match non_empty(page.analysis.canonical.as_deref().unwrap_or("")) {
+                    None => true,
+                    Some(canonical) => resolve(&page.url, &canonical)
+                        .and_then(|u| normalize(&u))
+                        .is_some_and(|c| c == page_norm),
+                };
             if !canonical_is_self || listed_norms.contains(page_norm.as_str()) {
                 continue;
             }
@@ -568,7 +566,9 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
     doc.lastmod_missing_count = parsed.urls.iter().filter(|u| u.lastmod.is_none()).count();
     doc.lastmod_all_identical = instants.len() >= 5
         && instants.iter().all(Option::is_some)
-        && instants.first().is_some_and(|first| instants.iter().all(|i| i == first));
+        && instants
+            .first()
+            .is_some_and(|first| instants.iter().all(|i| i == first));
 
     let room = MAX_ENTRIES_PER_DOCUMENT.min(budget);
     if parsed.urls.len() > room {
@@ -688,7 +688,7 @@ fn non_empty(text: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::fetch::{FetchBackend, FetchResponse};
-    use crate::seo::Link;
+    use crate::seo::{Link, SeoAnalysis};
     use crate::seo_probe::AuditOptions;
     use std::collections::HashMap;
     use std::future::Future;
@@ -717,7 +717,8 @@ mod tests {
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect();
-            self.routes.insert(url.into(), (status, headers, body.into()));
+            self.routes
+                .insert(url.into(), (status, headers, body.into()));
             self
         }
     }
@@ -732,11 +733,11 @@ mod tests {
                 self.requests.fetch_add(1, Ordering::SeqCst);
                 let mut current = url.to_string();
                 for _ in 0..=10 {
-                    let (status, headers, body) = self
-                        .routes
-                        .get(&current)
-                        .cloned()
-                        .unwrap_or((404, Vec::new(), b"not found".to_vec()));
+                    let (status, headers, body) = self.routes.get(&current).cloned().unwrap_or((
+                        404,
+                        Vec::new(),
+                        b"not found".to_vec(),
+                    ));
                     let location = headers
                         .iter()
                         .find(|(k, _)| k.eq_ignore_ascii_case("location"))
@@ -860,11 +861,17 @@ mod tests {
 
         let bad = doc(&facts, "https://ex.test/bad.xml");
         assert!(!bad.parse_ok);
-        assert!(bad.parse_error.as_deref().is_some_and(|e| e.contains("unclosed")));
+        assert!(bad
+            .parse_error
+            .as_deref()
+            .is_some_and(|e| e.contains("unclosed")));
         assert!(bad.entries.is_empty());
         let amp = doc(&facts, "https://ex.test/amp.xml");
         assert!(!amp.parse_ok);
-        assert!(amp.parse_error.as_deref().is_some_and(|e| e.contains("unescaped '&'")));
+        assert!(amp
+            .parse_error
+            .as_deref()
+            .is_some_and(|e| e.contains("unescaped '&'")));
     }
 
     #[test]
@@ -874,7 +881,11 @@ mod tests {
                 "https://ex.test/d1.xml",
                 200,
                 &[],
-                urlset(&["https://ex.test/x", "https://ex.test/x/", "https://ex.test/shared"]),
+                urlset(&[
+                    "https://ex.test/x",
+                    "https://ex.test/x/",
+                    "https://ex.test/shared",
+                ]),
             )
             .route(
                 "https://ex.test/d2.xml",
@@ -889,7 +900,13 @@ mod tests {
         assert_eq!(facts.cross_document_duplicates.len(), 1);
         let (url, docs) = &facts.cross_document_duplicates[0];
         assert_eq!(url, "https://ex.test/shared");
-        assert_eq!(docs, &vec!["https://ex.test/d1.xml".to_string(), "https://ex.test/d2.xml".to_string()]);
+        assert_eq!(
+            docs,
+            &vec![
+                "https://ex.test/d1.xml".to_string(),
+                "https://ex.test/d2.xml".to_string()
+            ]
+        );
     }
 
     #[test]
@@ -898,10 +915,17 @@ mod tests {
             "https://ex.test/o.xml",
             200,
             &[],
-            urlset(&["https://other.test/p", "http://ex.test/h", "https://ex.test/ok"]),
+            urlset(&[
+                "https://other.test/p",
+                "http://ex.test/h",
+                "https://ex.test/ok",
+            ]),
         );
         let facts = run(&mock, opts(), Some("Sitemap: https://ex.test/o.xml\n"), &[]);
-        assert_eq!(facts.off_host_locs, vec!["https://other.test/p".to_string()]);
+        assert_eq!(
+            facts.off_host_locs,
+            vec!["https://other.test/p".to_string()]
+        );
         assert_eq!(facts.non_https_locs, vec!["http://ex.test/h".to_string()]);
     }
 
@@ -923,12 +947,24 @@ mod tests {
         let facts = run(&mock, opts(), Some(robots), &[]);
 
         let mixed = doc(&facts, "https://ex.test/mixed.xml");
-        let future = mixed.entries.iter().find(|e| e.loc.ends_with("/future")).expect("future");
+        let future = mixed
+            .entries
+            .iter()
+            .find(|e| e.loc.ends_with("/future"))
+            .expect("future");
         assert!(future.lastmod_valid && future.lastmod_in_future);
-        let bad = mixed.entries.iter().find(|e| e.loc.ends_with("/bad")).expect("bad");
+        let bad = mixed
+            .entries
+            .iter()
+            .find(|e| e.loc.ends_with("/bad"))
+            .expect("bad");
         assert!(!bad.lastmod_valid && !bad.lastmod_in_future);
         assert_eq!(bad.lastmod.as_deref(), Some("2020-13-45"));
-        let nolm = mixed.entries.iter().find(|e| e.loc.ends_with("/nolm")).expect("nolm");
+        let nolm = mixed
+            .entries
+            .iter()
+            .find(|e| e.loc.ends_with("/nolm"))
+            .expect("nolm");
         assert!(nolm.lastmod.is_none() && !nolm.lastmod_valid);
         assert_eq!(mixed.lastmod_missing_count, 1);
         assert!(!mixed.lastmod_all_identical);
@@ -993,11 +1029,17 @@ mod tests {
         assert_eq!(isolated.inbound_links, 0);
         assert_eq!(isolated.title.as_deref(), Some("Isolated page"));
         assert_eq!(status("/linked").inbound_links, 1);
-        assert_eq!(status("/linked").robots_meta.as_deref(), Some("noindex, follow"));
+        assert_eq!(
+            status("/linked").robots_meta.as_deref(),
+            Some("noindex, follow")
+        );
         assert_eq!(status("/").inbound_links, 0);
         assert_eq!(status("/").location, None);
 
-        assert_eq!(facts.indexable_not_in_sitemap, vec!["https://ex.test/extra".to_string()]);
+        assert_eq!(
+            facts.indexable_not_in_sitemap,
+            vec!["https://ex.test/extra".to_string()]
+        );
         assert_eq!(
             facts.listed_but_disallowed,
             vec!["https://ex.test/private/x".to_string()]
@@ -1009,7 +1051,10 @@ mod tests {
     #[test]
     fn lastmod_drift_from_header_and_json_ld() {
         let mut dated = page("https://ex.test/dated", 200);
-        dated.headers = vec![("Last-Modified".into(), "Tue, 02 Jan 2024 00:00:00 GMT".into())];
+        dated.headers = vec![(
+            "Last-Modified".into(),
+            "Tue, 02 Jan 2024 00:00:00 GMT".into(),
+        )];
         dated.analysis.json_ld = vec![JsonLdBlock {
             type_name: "Article".into(),
             raw: r#"{"@type":"Article","dateModified":"2024-01-11"}"#.into(),
@@ -1028,7 +1073,12 @@ mod tests {
                 &[("Last-Modified", "Mon, 01 Jan 2024 00:00:00 GMT")],
                 "<html><head><title>P</title></head></html>",
             );
-        let facts = run(&mock, opts(), Some("Sitemap: https://ex.test/dr.xml\n"), &[dated]);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/dr.xml\n"),
+            &[dated],
+        );
 
         let header_dated = facts
             .lastmod_drift
@@ -1072,7 +1122,12 @@ mod tests {
                 urlset(&[loc.as_str()]),
             );
         }
-        let facts = run(&mock, opts(), Some("Sitemap: https://ex.test/idx.xml\n"), &[]);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/idx.xml\n"),
+            &[],
+        );
         assert_eq!(facts.documents.len(), MAX_DOCUMENTS);
         assert!(facts.truncated);
 
@@ -1084,7 +1139,12 @@ mod tests {
             max_sitemap_urls: 2,
             ..opts()
         };
-        let facts = run(&mock, limited, Some("Sitemap: https://ex.test/five.xml\n"), &[]);
+        let facts = run(
+            &mock,
+            limited,
+            Some("Sitemap: https://ex.test/five.xml\n"),
+            &[],
+        );
         assert_eq!(facts.url_status.len(), 2);
         assert!(facts.truncated);
         assert_eq!(facts.requests_made, 3);
@@ -1093,7 +1153,10 @@ mod tests {
     #[test]
     fn entry_cap_per_document() {
         let body: String = std::iter::once("<urlset>".to_string())
-            .chain((0..MAX_ENTRIES_PER_DOCUMENT + 5).map(|i| format!("<url><loc>https://ex.test/p{i}</loc></url>")))
+            .chain(
+                (0..MAX_ENTRIES_PER_DOCUMENT + 5)
+                    .map(|i| format!("<url><loc>https://ex.test/p{i}</loc></url>")),
+            )
             .chain(std::iter::once("</urlset>".to_string()))
             .collect();
         let mock = Mock::default().route("https://ex.test/big.xml", 200, &[], body);
@@ -1101,7 +1164,12 @@ mod tests {
             max_sitemap_urls: 0,
             ..opts()
         };
-        let facts = run(&mock, no_probes, Some("Sitemap: https://ex.test/big.xml\n"), &[]);
+        let facts = run(
+            &mock,
+            no_probes,
+            Some("Sitemap: https://ex.test/big.xml\n"),
+            &[],
+        );
         let big = doc(&facts, "https://ex.test/big.xml");
         assert_eq!(big.url_count, MAX_ENTRIES_PER_DOCUMENT + 5);
         assert_eq!(big.entries.len(), MAX_ENTRIES_PER_DOCUMENT);
@@ -1115,7 +1183,12 @@ mod tests {
         enc.write_all(xml.as_bytes()).expect("write");
         let gz = enc.finish().expect("finish");
         let mock = Mock::default().route("https://ex.test/z.xml.gz", 200, &[], gz);
-        let facts = run(&mock, opts(), Some("Sitemap: https://ex.test/z.xml.gz\n"), &[]);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/z.xml.gz\n"),
+            &[],
+        );
         let z = doc(&facts, "https://ex.test/z.xml.gz");
         assert!(z.gzip && z.parse_ok);
         assert_eq!(z.entries.len(), 1);
@@ -1130,7 +1203,10 @@ mod tests {
         };
         let d = build_doc("https://ex.test/big.xml", &got, false, 0, MAX_ENTRIES_TOTAL);
         assert!(!d.parse_ok);
-        assert!(d.parse_error.as_deref().is_some_and(|e| e.contains("10 MiB")));
+        assert!(d
+            .parse_error
+            .as_deref()
+            .is_some_and(|e| e.contains("10 MiB")));
     }
 
     #[test]
@@ -1147,7 +1223,12 @@ mod tests {
 
     #[test]
     fn fallback_path_is_used_when_robots_names_none() {
-        let mock = Mock::default().route("https://ex.test/sitemap_index.xml", 200, &[], urlset(&["https://ex.test/fb"]));
+        let mock = Mock::default().route(
+            "https://ex.test/sitemap_index.xml",
+            200,
+            &[],
+            urlset(&["https://ex.test/fb"]),
+        );
         let facts = run(&mock, opts(), Some("User-agent: *\nDisallow:\n"), &[]);
         assert_eq!(facts.documents.len(), 1);
         assert_eq!(facts.documents[0].url, "https://ex.test/sitemap_index.xml");

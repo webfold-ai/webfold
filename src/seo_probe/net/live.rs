@@ -24,10 +24,7 @@ pub(super) fn time_to_head(
     let mut headers = transport::http_types::HeaderMap::new();
     headers.insert("Accept", "text/html,*/*;q=0.8");
     headers.insert("Accept-Encoding", "identity");
-    headers.insert(
-        "User-Agent",
-        concat!("webfold/", env!("CARGO_PKG_VERSION")),
-    );
+    headers.insert("User-Agent", concat!("webfold/", env!("CARGO_PKG_VERSION")));
     let started = Instant::now();
     let head = rt.block_on(tokio::time::timeout(
         Duration::from_millis(timeout_ms),

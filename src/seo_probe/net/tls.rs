@@ -69,7 +69,12 @@ pub(super) fn parse_utc_iso(text: &str) -> Option<i64> {
     let hour: i64 = text.get(11..13)?.parse().ok()?;
     let minute: i64 = text.get(14..16)?.parse().ok()?;
     let second: i64 = text.get(17..19)?.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
         return None;
     }
     Some(days_from_civil(year, month, day) * SECONDS_PER_DAY + hour * 3600 + minute * 60 + second)
@@ -107,7 +112,11 @@ mod tests {
             not_after: Some("2027-06-15T12:30:45Z".to_string()),
             ..Default::default()
         };
-        let facts = facts_from_report("example.test", report, 1_813_062_645 - 3 * SECONDS_PER_DAY - 1);
+        let facts = facts_from_report(
+            "example.test",
+            report,
+            1_813_062_645 - 3 * SECONDS_PER_DAY - 1,
+        );
         assert_eq!(facts.days_until_expiry, Some(3));
     }
 
@@ -117,7 +126,11 @@ mod tests {
             not_after: Some("2020-01-01T00:00:00Z".to_string()),
             ..Default::default()
         };
-        let facts = facts_from_report("example.test", report, parse_utc_iso("2020-01-03T00:00:00Z").unwrap());
+        let facts = facts_from_report(
+            "example.test",
+            report,
+            parse_utc_iso("2020-01-03T00:00:00Z").unwrap(),
+        );
         assert_eq!(facts.days_until_expiry, Some(-2));
     }
 

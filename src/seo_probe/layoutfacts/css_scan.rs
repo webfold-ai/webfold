@@ -95,6 +95,14 @@ fn block_end(b: &[u8], open: usize) -> Option<usize> {
     None
 }
 
+/// The trimmed text of `css[start..end]` and the number of leading bytes trimmed.
+fn trimmed(css: &str, start: usize, end: usize) -> (&str, usize) {
+    let raw = &css[start..end];
+    let text = raw.trim();
+    let lead = raw.len() - raw.trim_start().len();
+    (text, lead)
+}
+
 /// Split a rule list into its top-level items. Strings, parentheses and nested blocks are respected.
 /// `css` must be comment-free.
 pub(super) fn items(css: &str) -> Vec<Item<'_>> {
@@ -114,19 +122,21 @@ pub(super) fn items(css: &str) -> Vec<Item<'_>> {
             b'(' => paren += 1,
             b')' => paren = (paren - 1).max(0),
             b';' if paren == 0 => {
+                let (prelude, lead) = trimmed(css, start, i);
                 out.push(Item {
-                    prelude: css[start..i].trim(),
+                    prelude,
                     body: None,
-                    len: i + 1 - start,
+                    len: i + 1 - (start + lead),
                 });
                 start = i + 1;
             }
             b'{' if paren == 0 => {
                 let Some(end) = block_end(b, i) else { break };
+                let (prelude, lead) = trimmed(css, start, i);
                 out.push(Item {
-                    prelude: css[start..i].trim(),
+                    prelude,
                     body: Some(&css[i + 1..end - 1]),
-                    len: end - start,
+                    len: end - (start + lead),
                 });
                 start = end;
                 i = end;
@@ -154,12 +164,11 @@ fn nests(prelude: &str) -> bool {
     kw == "@media" || GROUPING.contains(&kw.as_str())
 }
 
-/// A style rule or at-rule found by [`walk`]. `media` holds the `@media` conditions around it.
+/// A statement or block found by [`walk`].
 pub(super) struct Found<'a> {
     pub prelude: &'a str,
     pub body: Option<&'a str>,
     pub len: usize,
-    pub media: Vec<&'a str>,
 }
 
 impl Found<'_> {
@@ -172,11 +181,11 @@ impl Found<'_> {
 /// Every item of `css`, nested `@media` and grouping rules included, in source order.
 pub(super) fn walk(css: &str) -> Vec<Found<'_>> {
     let mut out = Vec::new();
-    walk_into(css, 0, &mut Vec::new(), &mut out);
+    walk_into(css, 0, &mut out);
     out
 }
 
-fn walk_into<'a>(css: &'a str, depth: usize, media: &mut Vec<&'a str>, out: &mut Vec<Found<'a>>) {
+fn walk_into<'a>(css: &'a str, depth: usize, out: &mut Vec<Found<'a>>) {
     if depth > MAX_DEPTH {
         return;
     }
@@ -185,19 +194,12 @@ fn walk_into<'a>(css: &'a str, depth: usize, media: &mut Vec<&'a str>, out: &mut
             prelude: it.prelude,
             body: it.body,
             len: it.len,
-            media: media.clone(),
         });
-        let Some(body) = it.body else { continue };
-        if !it.prelude.starts_with('@') || !nests(it.prelude) {
-            continue;
-        }
-        let is_media = keyword(it.prelude) == "@media";
-        if is_media {
-            media.push(it.prelude);
-        }
-        walk_into(body, depth + 1, media, out);
-        if is_media {
-            media.pop();
+        match it.body {
+            Some(body) if it.prelude.starts_with('@') && nests(it.prelude) => {
+                walk_into(body, depth + 1, out);
+            }
+            _ => {}
         }
     }
 }

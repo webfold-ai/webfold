@@ -12,9 +12,9 @@ mod html;
 mod refs;
 mod scan;
 mod sniff;
-mod trace;
 #[cfg(test)]
 mod tests;
+mod trace;
 
 use super::ProbeCx;
 use crate::crawl_plan::{host_of, normalize};
@@ -499,13 +499,19 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
 
     // Open Graph and Twitter card images.
     'og: for doc in &docs {
-        let declared_w = meta_value(&doc.scan, "og:image:width").and_then(|v| v.parse::<u32>().ok());
-        let declared_h = meta_value(&doc.scan, "og:image:height").and_then(|v| v.parse::<u32>().ok());
+        let declared_w =
+            meta_value(&doc.scan, "og:image:width").and_then(|v| v.parse::<u32>().ok());
+        let declared_h =
+            meta_value(&doc.scan, "og:image:height").and_then(|v| v.parse::<u32>().ok());
         let mut first_og = true;
         for (key, content) in &doc.scan.meta {
             if !matches!(
                 key.as_str(),
-                "og:image" | "og:image:url" | "og:image:secure_url" | "twitter:image" | "twitter:image:src"
+                "og:image"
+                    | "og:image:url"
+                    | "og:image:secure_url"
+                    | "twitter:image"
+                    | "twitter:image:src"
             ) {
                 continue;
             }
@@ -770,5 +776,7 @@ fn meta_value<'a>(scan: &'a PageScan, key: &str) -> Option<&'a str> {
 /// Keep the first occurrence of each string.
 fn dedupe(urls: Vec<String>) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
-    urls.into_iter().filter(|u| seen.insert(u.clone())).collect()
+    urls.into_iter()
+        .filter(|u| seen.insert(u.clone()))
+        .collect()
 }

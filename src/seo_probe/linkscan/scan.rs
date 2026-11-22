@@ -198,7 +198,11 @@ impl Scanner {
                 }
             }
             "video" | "audio" => {
-                let kind: &'static str = if tag.name == "video" { "video" } else { "audio" };
+                let kind: &'static str = if tag.name == "video" {
+                    "video"
+                } else {
+                    "audio"
+                };
                 self.media.push(kind);
                 if let Some(src) = non_empty(tag.attr("src")) {
                     self.out.subs.push(RawSub { kind, raw: src });
@@ -288,10 +292,7 @@ impl Scanner {
         }
         if let Some(style) = tag.attr("style") {
             for raw in css_urls(style) {
-                self.out.subs.push(RawSub {
-                    kind: "image",
-                    raw,
-                });
+                self.out.subs.push(RawSub { kind: "image", raw });
             }
         }
     }
@@ -388,7 +389,11 @@ fn link_kind(tag: &Tag) -> Option<&'static str> {
         Some("manifest")
     } else if has("preload") || has("modulepreload") {
         Some(
-            match tag.attr("as").map(|a| a.trim().to_ascii_lowercase()).as_deref() {
+            match tag
+                .attr("as")
+                .map(|a| a.trim().to_ascii_lowercase())
+                .as_deref()
+            {
                 Some("font") => "font",
                 Some("image") => "image",
                 Some("style") => "stylesheet",
@@ -553,16 +558,35 @@ mod tests {
             </picture><figure><img src="/fig.png"><figcaption>cap</figcaption></figure>"#;
         let s = scan(html);
         let raws: Vec<&str> = s.uses.iter().map(|u| u.raw.as_str()).collect();
-        for expected in ["/a.jpg", "/a-2x.jpg", "/a-3x.jpg", "/a.avif", "/a2.avif", "/fig.png"] {
+        for expected in [
+            "/a.jpg",
+            "/a-2x.jpg",
+            "/a-3x.jpg",
+            "/a.avif",
+            "/a2.avif",
+            "/fig.png",
+        ] {
             assert!(raws.contains(&expected), "missing {expected}: {raws:?}");
         }
-        let src_use = s.uses.iter().find(|u| u.raw == "/a.avif").expect("source use");
+        let src_use = s
+            .uses
+            .iter()
+            .find(|u| u.raw == "/a.avif")
+            .expect("source use");
         assert!(src_use.in_picture && src_use.srcset);
         assert_eq!(src_use.width_attr.as_deref(), Some("10"));
-        let img_use = s.uses.iter().find(|u| u.raw == "/a-3x.jpg").expect("img use");
+        let img_use = s
+            .uses
+            .iter()
+            .find(|u| u.raw == "/a-3x.jpg")
+            .expect("img use");
         assert_eq!(img_use.loading.as_deref(), Some("lazy"));
-        assert!(!img_use.in_picture);
-        let fig = s.uses.iter().find(|u| u.raw == "/fig.png").expect("figure use");
+        assert!(img_use.in_picture, "the img inside a picture is in_picture");
+        let fig = s
+            .uses
+            .iter()
+            .find(|u| u.raw == "/fig.png")
+            .expect("figure use");
         assert!(fig.in_figure_with_caption);
     }
 

@@ -8,8 +8,6 @@ pub struct Tag {
     pub name: String,
     /// First occurrence of each attribute name, in source order.
     pub attrs: Vec<(String, String)>,
-    /// True for `<x ... />`.
-    pub self_closing: bool,
 }
 
 impl Tag {
@@ -61,7 +59,6 @@ pub fn tokenize(html: &str) -> Vec<Token<'_>> {
             let tag = Tag {
                 name: name.clone(),
                 attrs,
-                self_closing,
             };
             out.push(Token::Open(tag));
             pos = end;
@@ -79,7 +76,6 @@ pub fn tokenize(html: &str) -> Vec<Token<'_>> {
             out.push(Token::Close(Tag {
                 name,
                 attrs: Vec::new(),
-                self_closing: false,
             }));
             pos = end;
         } else if next == b'!' || next == b'?' {
@@ -212,7 +208,14 @@ mod tests {
 
     #[test]
     fn comments_and_unterminated_input_do_not_panic() {
-        for html in ["<!-- open", "<a href=\"x", "<<<>>>", "<a href='é'>ü</a", "</", "<"] {
+        for html in [
+            "<!-- open",
+            "<a href=\"x",
+            "<<<>>>",
+            "<a href='é'>ü</a",
+            "</",
+            "<",
+        ] {
             let _ = tokenize(html);
         }
     }

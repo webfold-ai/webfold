@@ -71,10 +71,9 @@ pub(super) fn has_amp_marker(html: &str) -> bool {
         return false;
     };
     tag.contains('⚡')
-        || tag
-            .split_whitespace()
-            .skip(1)
-            .any(|token| token.eq_ignore_ascii_case("amp") || token.to_ascii_lowercase().starts_with("amp="))
+        || tag.split_whitespace().skip(1).any(|token| {
+            token.eq_ignore_ascii_case("amp") || token.to_ascii_lowercase().starts_with("amp=")
+        })
 }
 
 /// Parses the attributes of a tag whose body starts at `window` and ends at the first `>`

@@ -22,7 +22,7 @@ mod sheets;
 mod tests;
 
 use super::ProbeCx;
-use crate::a11y::{audit_all, css_path, rule_catalog, ViewportParams};
+use crate::a11y::{audit_all, rule_catalog, ViewportParams};
 use crate::css::{parse_stylesheet, Stylesheet};
 use crate::dom::Document;
 use crate::headless::build_dom_tree;

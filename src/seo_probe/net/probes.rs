@@ -1,12 +1,14 @@
 //! The individual network probes. Each one takes the shared `Budget`, makes its requests through
 //! `cx.backend` (see `request::get`), and returns facts with no judgement attached.
 
-use super::html::{attr, href_for_rel, has_amp_marker, start_tags};
+use super::html::{attr, has_amp_marker, href_for_rel, start_tags};
 use super::request::{
     analyse_body, get, header, keep_headers, options, parse_json, parses_as_json, prefix, Budget,
     TIMEOUT_MS, WAYBACK_TIMEOUT_MS,
 };
-use super::{ApiProbeFact, CompressionFact, ManifestFact, UaVariantFact, UrlShapeFact, WellKnownFact};
+use super::{
+    ApiProbeFact, CompressionFact, ManifestFact, UaVariantFact, UrlShapeFact, WellKnownFact,
+};
 use crate::html_extract::resolve;
 use crate::seo_probe::ProbeCx;
 
@@ -138,7 +140,10 @@ pub(super) fn text_subresources(start: &str, html: &str) -> Vec<(String, &'stati
         if !has_rel(&attrs, "stylesheet") {
             continue;
         }
-        if let Some(href) = attr(&attrs, "href").map(str::trim).filter(|h| !h.is_empty()) {
+        if let Some(href) = attr(&attrs, "href")
+            .map(str::trim)
+            .filter(|h| !h.is_empty())
+        {
             found.push((resolve(start, href), "stylesheet"));
         }
     }
@@ -323,15 +328,20 @@ pub(super) fn markdown_twins(start: &str) -> Vec<String> {
 /// The `License:` URL the origin's robots.txt names (the RSL licence), if any. Only the first
 /// such line is used.
 pub(super) fn robots_license(robots: &str, start: &str) -> Option<String> {
-    robots.lines().find_map(|line| {
-        let line = line.trim();
-        if line.len() < 8 || !line.is_char_boundary(8) || !line[..8].eq_ignore_ascii_case("license:") {
-            return None;
-        }
-        let value = line[8..].trim();
-        (!value.is_empty()).then(|| resolve(start, value))
-    })
-    .filter(|url| is_http(url))
+    robots
+        .lines()
+        .find_map(|line| {
+            let line = line.trim();
+            if line.len() < 8
+                || !line.is_char_boundary(8)
+                || !line[..8].eq_ignore_ascii_case("license:")
+            {
+                return None;
+            }
+            let value = line[8..].trim();
+            (!value.is_empty()).then(|| resolve(start, value))
+        })
+        .filter(|url| is_http(url))
 }
 
 /// Result of the well-known sweep.
@@ -344,7 +354,11 @@ pub(super) struct WellKnownSweep {
 
 /// Probes the well-known paths, the manifest the start page links, the markdown twins, and the
 /// RSL licence named in robots.txt. A URL reached twice is requested once.
-pub(super) fn well_known(cx: &ProbeCx<'_>, budget: &mut Budget, start_html: &str) -> WellKnownSweep {
+pub(super) fn well_known(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    start_html: &str,
+) -> WellKnownSweep {
     let origin = cx.origin.trim_end_matches('/');
     let mut urls: Vec<String> = WELL_KNOWN_PATHS
         .iter()
@@ -423,7 +437,11 @@ fn manifest_fact(probed: &Probed) -> ManifestFact {
 
 /// The start URL with its path upper-cased, and with `utm_source` appended. Neither follows a
 /// redirect, so the status and `Location` are the first response's.
-pub(super) fn url_shapes(cx: &ProbeCx<'_>, budget: &mut Budget, start_html: &str) -> Vec<UrlShapeFact> {
+pub(super) fn url_shapes(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    start_html: &str,
+) -> Vec<UrlShapeFact> {
     let mut out = Vec::new();
     let Ok(base) = url::Url::parse(cx.start) else {
         return out;
@@ -432,11 +450,21 @@ pub(super) fn url_shapes(cx: &ProbeCx<'_>, budget: &mut Budget, start_html: &str
     if upper != base.path() {
         let mut shaped = base.clone();
         shaped.set_path(&upper);
-        out.push(shape_without_redirect(cx, budget, "uppercase_path", shaped.to_string()));
+        out.push(shape_without_redirect(
+            cx,
+            budget,
+            "uppercase_path",
+            shaped.to_string(),
+        ));
     }
     let mut with_utm = base.clone();
     with_utm.query_pairs_mut().append_pair("utm_source", "x");
-    out.push(shape_without_redirect(cx, budget, "utm_query", with_utm.to_string()));
+    out.push(shape_without_redirect(
+        cx,
+        budget,
+        "utm_query",
+        with_utm.to_string(),
+    ));
 
     if let Some(href) = href_for_rel(&start_tags(start_html, "link"), "amphtml") {
         let amp_url = resolve(cx.start, &href);
@@ -447,7 +475,12 @@ pub(super) fn url_shapes(cx: &ProbeCx<'_>, budget: &mut Budget, start_html: &str
     out
 }
 
-fn shape_without_redirect(cx: &ProbeCx<'_>, budget: &mut Budget, probe: &str, url: String) -> UrlShapeFact {
+fn shape_without_redirect(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    probe: &str,
+    url: String,
+) -> UrlShapeFact {
     match get(cx, budget, &url, &options(false, TIMEOUT_MS)) {
         Ok(resp) => UrlShapeFact {
             probe: probe.to_string(),
@@ -575,16 +608,27 @@ mod tests {
                 ("https://cdn.example.test/x.js".to_string(), "script"),
             ]
         );
-        let many: String = (0..30).map(|i| format!(r#"<script src="/s{i}.js"></script>"#)).collect();
-        assert_eq!(text_subresources("https://site.test/", &many).len(), MAX_TEXT_SUBRESOURCES);
+        let many: String = (0..30)
+            .map(|i| format!(r#"<script src="/s{i}.js"></script>"#))
+            .collect();
+        assert_eq!(
+            text_subresources("https://site.test/", &many).len(),
+            MAX_TEXT_SUBRESOURCES
+        );
     }
 
     #[test]
     fn markdown_twins_cover_both_shapes() {
-        assert_eq!(markdown_twins("https://site.test/"), vec!["https://site.test/index.md"]);
+        assert_eq!(
+            markdown_twins("https://site.test/"),
+            vec!["https://site.test/index.md"]
+        );
         assert_eq!(
             markdown_twins("https://site.test/blog/post?x=1"),
-            vec!["https://site.test/blog/post.md", "https://site.test/blog/post/index.md"]
+            vec![
+                "https://site.test/blog/post.md",
+                "https://site.test/blog/post/index.md"
+            ]
         );
     }
 
@@ -595,6 +639,9 @@ mod tests {
             robots_license(robots, "https://site.test/"),
             Some("https://site.test/rsl.xml".to_string())
         );
-        assert_eq!(robots_license("User-agent: *\n", "https://site.test/"), None);
+        assert_eq!(
+            robots_license("User-agent: *\n", "https://site.test/"),
+            None
+        );
     }
 }

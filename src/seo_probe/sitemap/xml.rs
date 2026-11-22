@@ -91,9 +91,7 @@ impl<'s> Parser<'s> {
         if let Some(after) = rest.strip_prefix("<?xml") {
             if after.starts_with(|c: char| c.is_whitespace() || c == '?') {
                 self.has_decl = true;
-                let end = after
-                    .find("?>")
-                    .ok_or("unterminated XML declaration")?;
+                let end = after.find("?>").ok_or("unterminated XML declaration")?;
                 self.advance(rest, 5 + end + 2);
                 rest = self.rest();
             }
@@ -127,7 +125,9 @@ impl<'s> Parser<'s> {
             self.text(&body[..end], false)?;
             Ok(9 + end + 3)
         } else if rest.starts_with("<?") {
-            let end = rest[2..].find("?>").ok_or("unterminated processing instruction")?;
+            let end = rest[2..]
+                .find("?>")
+                .ok_or("unterminated processing instruction")?;
             let target = rest[2..2 + end]
                 .split(|c: char| c.is_whitespace())
                 .next()
@@ -354,7 +354,9 @@ fn read_url(els: &[El], entry: &El, loc: String) -> RawUrl {
         .iter()
         .map(|&c| &els[c])
         .filter(|c| c.name == "link")
-        .filter(|c| attr_value(&c.attrs, "rel").is_some_and(|r| r.eq_ignore_ascii_case("alternate")))
+        .filter(|c| {
+            attr_value(&c.attrs, "rel").is_some_and(|r| r.eq_ignore_ascii_case("alternate"))
+        })
         .filter_map(|c| {
             Some((
                 attr_value(&c.attrs, "hreflang")?.to_string(),
@@ -495,14 +497,17 @@ mod tests {
         assert!(parse(bare_amp).unwrap_err().contains("unescaped '&'"));
         let no_loc = "<urlset><url><changefreq>daily</changefreq></url></urlset>";
         assert!(parse(no_loc).unwrap_err().contains("0 <loc>"));
-        let two_loc = "<urlset><url><loc>https://ex.test/</loc><loc>https://ex.test/2</loc></url></urlset>";
+        let two_loc =
+            "<urlset><url><loc>https://ex.test/</loc><loc>https://ex.test/2</loc></url></urlset>";
         assert!(parse(two_loc).unwrap_err().contains("2 <loc>"));
         let relative = "<urlset><url><loc>/about</loc></url></urlset>";
         assert!(parse(relative).unwrap_err().contains("absolute http"));
         let wrong_root = "<html><body/></html>";
         assert!(parse(wrong_root).unwrap_err().contains("not urlset"));
         assert!(parse("").unwrap_err().contains("no root"));
-        assert!(parse("<urlset/>trailing text").unwrap_err().contains("outside"));
+        assert!(parse("<urlset/>trailing text")
+            .unwrap_err()
+            .contains("outside"));
         let two_roots = "<urlset/><urlset/>";
         assert!(parse(two_roots).unwrap_err().contains("more than one root"));
         let late_decl = "<urlset/><?xml version=\"1.0\"?>";

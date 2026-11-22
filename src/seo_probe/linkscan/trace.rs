@@ -114,7 +114,11 @@ pub struct Tracer<'a> {
 }
 
 impl<'a> Tracer<'a> {
-    pub fn new(rt: &'a tokio::runtime::Handle, backend: &'a dyn FetchBackend, budget: usize) -> Self {
+    pub fn new(
+        rt: &'a tokio::runtime::Handle,
+        backend: &'a dyn FetchBackend,
+        budget: usize,
+    ) -> Self {
         Tracer {
             rt,
             backend,
@@ -322,12 +326,16 @@ mod tests {
 
     #[test]
     fn meta_refresh_is_read() {
-        let html = r#"<html><head><meta http-equiv="Refresh" content="0; URL='/next'"></head></html>"#;
+        let html =
+            r#"<html><head><meta http-equiv="Refresh" content="0; URL='/next'"></head></html>"#;
         assert_eq!(
             client_redirect(html),
             Some(("meta-refresh", "/next".to_string()))
         );
-        assert_eq!(client_redirect("<meta http-equiv=refresh content='5'>"), None);
+        assert_eq!(
+            client_redirect("<meta http-equiv=refresh content='5'>"),
+            None
+        );
     }
 
     #[test]

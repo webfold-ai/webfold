@@ -241,7 +241,12 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> NetFacts {
     }
 
     if start_html.is_empty() {
-        let fetched = request::get(cx, &mut budget, cx.start, &request::options(true, TIMEOUT_MS));
+        let fetched = request::get(
+            cx,
+            &mut budget,
+            cx.start,
+            &request::options(true, TIMEOUT_MS),
+        );
         match fetched {
             Ok(resp) => start_html = String::from_utf8_lossy(&resp.body).into_owned(),
             Err(e) => notes.push(format!("start page: {e}")),
@@ -258,7 +263,8 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> NetFacts {
     } else {
         crawled_headers
     };
-    facts.http3_advertised = header(&start_headers, "alt-svc").is_some_and(|v| alt_svc_offers_h3(&v));
+    facts.http3_advertised =
+        header(&start_headers, "alt-svc").is_some_and(|v| alt_svc_offers_h3(&v));
 
     facts.ua_variants = probes::ua_variants(cx, &mut budget);
 
@@ -306,7 +312,12 @@ fn alt_svc_offers_h3(value: &str) -> bool {
 /// The live part of collection: the TLS handshake and the time to the start page's head. Both
 /// open their own sockets, so each is charged to the budget and runs only with `live_network`.
 #[cfg(feature = "native")]
-fn live_collect(cx: &ProbeCx<'_>, budget: &mut Budget, facts: &mut NetFacts, notes: &mut Vec<String>) {
+fn live_collect(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    facts: &mut NetFacts,
+    notes: &mut Vec<String>,
+) {
     match url::Url::parse(cx.origin) {
         Ok(origin) if origin.scheme() == "https" => match origin.host_str() {
             Some(host) if origin.port().is_none() => {
@@ -323,7 +334,9 @@ fn live_collect(cx: &ProbeCx<'_>, budget: &mut Budget, facts: &mut NetFacts, not
                     notes.push("TLS facts skipped: request budget spent".to_string());
                 }
             }
-            _ => notes.push("TLS facts skipped: origin is not on the default https port".to_string()),
+            _ => {
+                notes.push("TLS facts skipped: origin is not on the default https port".to_string())
+            }
         },
         Ok(_) => {}
         Err(e) => notes.push(format!("origin does not parse: {e}")),
@@ -339,7 +352,12 @@ fn live_collect(cx: &ProbeCx<'_>, budget: &mut Budget, facts: &mut NetFacts, not
 
 /// Without the native feature there is no TLS stack or transport client to measure with.
 #[cfg(not(feature = "native"))]
-fn live_collect(_cx: &ProbeCx<'_>, _budget: &mut Budget, _facts: &mut NetFacts, notes: &mut Vec<String>) {
+fn live_collect(
+    _cx: &ProbeCx<'_>,
+    _budget: &mut Budget,
+    _facts: &mut NetFacts,
+    notes: &mut Vec<String>,
+) {
     notes.push("TLS and timing facts need the native feature".to_string());
 }
 
@@ -465,23 +483,46 @@ mod tests {
 
     #[test]
     fn ua_variants_record_the_bot_body_and_the_blocking_status() {
-        let mut bot = route(START, 200, "<html><head><title>Bot Title</title></head><body><p>bot text</p></body></html>");
+        let mut bot = route(
+            START,
+            200,
+            "<html><head><title>Bot Title</title></head><body><p>bot text</p></body></html>",
+        );
         bot.ua_contains = Some("Googlebot");
         bot.headers = vec![("X-Robots-Tag".to_string(), "noindex".to_string())];
         let mut gpt = route(START, 403, "blocked");
         gpt.ua_contains = Some("GPTBot");
-        gpt.headers = vec![("cf-mitigated".to_string(), "challenge".to_string()), ("Server".to_string(), "x".to_string())];
-        let human = route(START, 200, "<html><head><title>Human Title</title></head><body><p>human text</p></body></html>");
+        gpt.headers = vec![
+            ("cf-mitigated".to_string(), "challenge".to_string()),
+            ("Server".to_string(), "x".to_string()),
+        ];
+        let human = route(
+            START,
+            200,
+            "<html><head><title>Human Title</title></head><body><p>human text</p></body></html>",
+        );
         let site = MockSite::new(vec![bot, gpt, human]);
 
         let facts = run(&site, &AuditOptions::offline(), START);
         assert_eq!(facts.ua_variants.len(), 9);
-        let by = |agent: &str| facts.ua_variants.iter().find(|v| v.agent == agent).expect("variant");
+        let by = |agent: &str| {
+            facts
+                .ua_variants
+                .iter()
+                .find(|v| v.agent == agent)
+                .expect("variant")
+        };
         assert_eq!(by("Googlebot").title, "Bot Title");
         assert_eq!(by("Googlebot").status, 200);
-        assert_eq!(by("Googlebot").headers, vec![("x-robots-tag".to_string(), "noindex".to_string())]);
+        assert_eq!(
+            by("Googlebot").headers,
+            vec![("x-robots-tag".to_string(), "noindex".to_string())]
+        );
         assert_eq!(by("GPTBot").status, 403);
-        assert_eq!(by("GPTBot").headers, vec![("cf-mitigated".to_string(), "challenge".to_string())]);
+        assert_eq!(
+            by("GPTBot").headers,
+            vec![("cf-mitigated".to_string(), "challenge".to_string())]
+        );
         assert_eq!(by("Desktop Chrome").title, "Human Title");
         assert_ne!(by("Googlebot").text_hash, by("Desktop Chrome").text_hash);
         assert_eq!(by("Desktop Chrome").text_hash.len(), 64);
@@ -515,7 +556,10 @@ mod tests {
     #[test]
     fn uppercase_probe_records_the_301_and_its_location() {
         let mut moved = route("https://site.test/ABOUT", 301, "");
-        moved.headers = vec![("Location".to_string(), "https://site.test/about".to_string())];
+        moved.headers = vec![(
+            "Location".to_string(),
+            "https://site.test/about".to_string(),
+        )];
         let site = MockSite::new(vec![moved]);
         let facts = run(&site, &AuditOptions::offline(), START);
         let shape = facts
@@ -526,16 +570,26 @@ mod tests {
         assert_eq!(shape.url, "https://site.test/ABOUT");
         assert_eq!(shape.status, 301);
         assert_eq!(shape.location.as_deref(), Some("https://site.test/about"));
-        assert!(facts.url_shapes.iter().any(|s| s.probe == "utm_query" && s.url.ends_with("?utm_source=x")));
+        assert!(facts
+            .url_shapes
+            .iter()
+            .any(|s| s.probe == "utm_query" && s.url.ends_with("?utm_source=x")));
     }
 
     #[test]
     fn amp_twin_is_fetched_and_its_marker_read() {
         let html = r#"<html><head><link rel="amphtml" href="/about/amp"></head></html>"#;
         let amp = r#"<html amp><head><link rel="canonical" href="https://site.test/about"><title>AMP</title></head><body>amp</body></html>"#;
-        let site = MockSite::new(vec![route(START, 200, html), route("https://site.test/about/amp", 200, amp)]);
+        let site = MockSite::new(vec![
+            route(START, 200, html),
+            route("https://site.test/about/amp", 200, amp),
+        ]);
         let facts = run(&site, &AuditOptions::offline(), START);
-        let twin = facts.url_shapes.iter().find(|s| s.probe == "amp_twin").expect("amp twin");
+        let twin = facts
+            .url_shapes
+            .iter()
+            .find(|s| s.probe == "amp_twin")
+            .expect("amp twin");
         assert_eq!(twin.status, 200);
         assert_eq!(twin.amp_marker, Some(true));
         assert_eq!(twin.canonical.as_deref(), Some("https://site.test/about"));
@@ -575,15 +629,27 @@ mod tests {
         doc.needs_encoding = false;
         let mut css = route("https://site.test/s.css", 200, &body);
         css.needs_encoding = true;
-        let site = MockSite::new(vec![doc, css, route("https://site.test/a.js", 200, "js();")]);
+        let site = MockSite::new(vec![
+            doc,
+            css,
+            route("https://site.test/a.js", 200, "js();"),
+        ]);
         let facts = run(&site, &AuditOptions::offline(), START);
         assert_eq!(facts.compression.len(), 3);
         assert_eq!(facts.compression[0].kind, "document");
-        let css_fact = facts.compression.iter().find(|c| c.kind == "stylesheet").expect("css");
+        let css_fact = facts
+            .compression
+            .iter()
+            .find(|c| c.kind == "stylesheet")
+            .expect("css");
         assert_eq!(css_fact.content_encoding.as_deref(), Some("gzip"));
         assert_eq!(css_fact.identity_bytes, Some(500));
         assert!(css_fact.encoded_bytes.is_some_and(|b| b < 500));
-        let js = facts.compression.iter().find(|c| c.kind == "script").expect("js");
+        let js = facts
+            .compression
+            .iter()
+            .find(|c| c.kind == "script")
+            .expect("js");
         assert_eq!(js.content_encoding, None);
     }
 
