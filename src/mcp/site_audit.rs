@@ -22,6 +22,23 @@ pub(super) fn run(
     start: &str,
     max_pages: usize,
 ) -> Result<JsonValue, String> {
+    run_with(
+        backend,
+        rt,
+        start,
+        max_pages,
+        &crate::seo_probe::AuditOptions::default(),
+    )
+}
+
+/// The audit with explicit options. Tests pass `AuditOptions::offline()`.
+pub(crate) fn run_with(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    start: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+) -> Result<JsonValue, String> {
     let origin = site_origin(start).ok_or("start URL has no scheme and host")?;
     let plain = FetchOptions {
         follow_redirects: true,
@@ -86,7 +103,31 @@ pub(super) fn run(
         });
     }
 
-    let probes = collect_probes(rt, backend, start, &origin, pages.first().map(|p| p.html.as_str()).unwrap_or(""));
+    let mut probes = collect_probes(
+        rt,
+        backend,
+        start,
+        &origin,
+        pages.first().map(|p| p.html.as_str()).unwrap_or(""),
+    );
+    {
+        use crate::seo_probe as sp;
+        let cx = sp::ProbeCx {
+            rt,
+            backend,
+            start,
+            origin: &origin,
+            options,
+        };
+        probes.net = sp::net::collect(&cx, &pages);
+        probes.sitemaps = sp::sitemap::collect(&cx, robots_txt.as_deref(), &pages);
+        probes.linkscan = sp::linkscan::collect(&cx, &pages);
+        if options.render {
+            probes.render = sp::render::collect(&cx, &pages);
+            probes.layout = sp::layoutfacts::collect(&cx, &pages, &probes.render);
+            probes.vitals = sp::vitals::collect(&cx, &pages, &probes.render, &probes.layout);
+        }
+    }
 
     let mut link_targets = Vec::new();
     for (target, srcs) in sources.iter().take(LINK_TARGET_CAP) {
@@ -429,9 +470,21 @@ fn collect_probes(
         robots: probe(rt, backend, &format!("{origin}/robots.txt"), true, None),
         llms_txt: probe(rt, backend, &format!("{origin}/llms.txt"), true, None),
         agents_md: probe(rt, backend, &format!("{origin}/agents.md"), true, None),
-        security_txt: probe(rt, backend, &format!("{origin}/.well-known/security.txt"), true, None),
+        security_txt: probe(
+            rt,
+            backend,
+            &format!("{origin}/.well-known/security.txt"),
+            true,
+            None,
+        ),
         favicon: probe(rt, backend, &format!("{origin}/favicon.ico"), true, None),
-        not_found: probe(rt, backend, &format!("{origin}/webfold-audit-probe-404"), true, None),
+        not_found: probe(
+            rt,
+            backend,
+            &format!("{origin}/webfold-audit-probe-404"),
+            true,
+            None,
+        ),
         ..Default::default()
     };
 
@@ -489,7 +542,9 @@ fn subresources(html: &str, base: &str) -> Vec<(crate::seo_rules::AssetKind, Str
         };
         let tag = &html[start..start + end + 1];
         let t = tag.to_ascii_lowercase();
-        let rel = attr_in(tag, "rel").map(|r| r.to_ascii_lowercase()).unwrap_or_default();
+        let rel = attr_in(tag, "rel")
+            .map(|r| r.to_ascii_lowercase())
+            .unwrap_or_default();
         let found = if t.starts_with("<img") {
             Some((AssetKind::Image, "src"))
         } else if t.starts_with("<script") {
@@ -646,7 +701,14 @@ mod tests {
         let mock = site();
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         let handle = runtime.handle().clone();
-        let result = run(&mock, &handle, "https://ex.test/", 50).expect("audit runs");
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+        )
+        .expect("audit runs");
 
         assert!(matches!(
             result.get("robots_txt"),
@@ -696,7 +758,14 @@ mod tests {
         mock.routes.remove("https://ex.test/sitemap.xml");
         let runtime = tokio::runtime::Runtime::new().expect("runtime");
         let handle = runtime.handle().clone();
-        let result = run(&mock, &handle, "https://ex.test/", 50).expect("audit runs");
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+        )
+        .expect("audit runs");
         let codes = finding_codes(&result);
         assert!(codes.iter().any(|c| c == "ROBOTS_MISSING"), "{codes:?}");
         assert!(codes.iter().any(|c| c == "SITEMAP_MISSING"), "{codes:?}");

@@ -78,6 +78,18 @@ pub struct Probes {
     pub exposed: Vec<Probe>,
     /// Subresources of the start page (images, scripts, stylesheets, icons), bounded.
     pub assets: Vec<AssetProbe>,
+    /// Per-page engine facts, index-aligned with `SiteInputs::pages` (empty when not rendered).
+    pub render: Vec<crate::seo_probe::render::RenderFacts>,
+    /// Per-page layout, computed-style and a11y-engine facts, index-aligned with the pages.
+    pub layout: Vec<crate::seo_probe::layoutfacts::LayoutFacts>,
+    /// Per-page modelled Core Web Vitals, index-aligned with the pages.
+    pub vitals: Vec<crate::seo_probe::vitals::VitalsFacts>,
+    /// Site-level network facts (TLS, HTTP version, compression, user-agent variants, well-known paths).
+    pub net: crate::seo_probe::net::NetFacts,
+    /// Detailed sitemap documents and the status of sitemap URLs.
+    pub sitemaps: crate::seo_probe::sitemap::SitemapFacts,
+    /// Redirect chains, external links, per-page subresources and image sizes.
+    pub linkscan: crate::seo_probe::linkscan::LinkScanFacts,
 }
 
 /// Run every family over the audit inputs.
@@ -145,6 +157,12 @@ pub fn header_of<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a 
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(name))
         .map(|(_, v)| v.as_str())
+}
+
+/// Index of `page` in `inputs.pages`, for reading the index-aligned per-page probe facts
+/// (`probes.render`, `probes.layout`, `probes.vitals`).
+pub fn page_index(inputs: &SiteInputs, page: &CrawledPage) -> Option<usize> {
+    inputs.pages.iter().position(|p| p.url == page.url)
 }
 
 /// Whether a page is in the 2xx range.
