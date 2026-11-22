@@ -2,9 +2,18 @@
 
 ## Status of this page
 
-- No release exists. Nothing has been published: no release tarballs, no `.deb` or `.rpm` files, no apt or
-  rpm repository, no AUR package, no install script.
-- Every URL under `https://webfold.ai/download/latest/` is **not live until the first release**.
+- GitHub release `v0.1.0` (2026-09-17) exists with two tarballs (`x86_64` gnu and musl) and **no
+  `SHA256SUMS`**. `v0.2.0` is staged as a draft with one tarball (`x86_64` gnu) and a `SHA256SUMS`. No `.deb`,
+  `.rpm`, apt or rpm repository, AUR package or install script has been published.
+- Release tarballs are named `webfold-<tag>-<target>.tar.gz` (for example
+  `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`). The sections below that show `webfold-${TARGET}.tar.gz` under
+  `https://webfold.ai/download/latest/` describe a hosting layout that is **not live**.
+- The intended way to install a release is `webfold-wizard` (`github.com/webfold-ai/webfold-wizard`). It
+  installs only a release that carries `SHA256SUMS` and whose archive matches it, so `v0.1.0` cannot be installed
+  with it. See [Install with webfold-wizard](#install-with-webfold-wizard).
+- The `v0.2.0` binaries were built on the build box (Ubuntu 24.04, glibc 2.39) with the recipe in
+  `.github/workflows/package-release.yml`, not by GitHub Actions: Actions is billing-blocked. They need glibc 2.39
+  or newer.
 - The repository is **private** (`github.com/webfold-ai/webfold`). Every command that fetches it needs GitHub
   credentials.
 - The build depends on private git dependencies pinned in `Cargo.toml` (`github.com/Ptyktos/*`). The repository
@@ -18,12 +27,14 @@ Status labels used on this page:
 - **needs first release**: depends on a release artefact or download URL that does not exist yet.
 - **unverified**: the recipe is written, but has not been run end to end.
 
-No method on this page is marked **works today**: webfold cannot be built in the authoring sandbox.
+Only the checks named in the matrix were run. Building from source works on the build box (the `v0.2.0` build
+completed in 4 m 55 s there); it has not been run in the authoring sandbox.
 
 ## Install matrix
 
 | Method | Status | Section |
 |---|---|---|
+| `webfold-wizard install` | **unverified end to end**: its 29 tests pass against a directory-backed source; separately the `v0.2.0` tarball's checksum was verified with `sha256sum -c` and its `webfold` reports `v0.2.0`. `webfold-wizard install` itself has not yet been run against the `v0.2.0` artefacts. | [Install with webfold-wizard](#install-with-webfold-wizard) |
 | Install script (`curl`) | needs first release (the script is not in this repository) | [Install script](#install-script) |
 | Prebuilt tarball (x86_64, aarch64) | needs first release | [Prebuilt tarball](#prebuilt-tarball) |
 | Debian / Ubuntu `.deb` (prebuilt) | needs first release | [Debian and Ubuntu](#debian-and-ubuntu) |
@@ -35,6 +46,21 @@ No method on this page is marked **works today**: webfold cannot be built in the
 | Nix flake | unverified; needs access to private flake inputs; x86_64-linux only | [Nix](#nix) |
 | `cargo install --git` | unverified; needs private git deps | [cargo install](#cargo-install---git) |
 | `git clone` + `cargo build --release` | unverified; needs private git deps | [Build from a checkout](#build-from-a-checkout) |
+
+## Install with webfold-wizard
+
+Status: **unverified end to end** (see the matrix for exactly what was run). It refuses any release without `SHA256SUMS`.
+
+```sh
+webfold-wizard install     # latest stable semver; downloads with gh, verifies SHA256SUMS, installs to ~/.local/bin
+webfold-wizard path        # put ~/.local/bin on PATH for new shells
+webfold-wizard register    # register webfold-mcp with Claude Code and Codex
+webfold-wizard doctor      # fails if a second webfold shadows the install, a registration points elsewhere, or a dead entry exists
+```
+
+`webfold-wizard install --from-dir DIR --version vX.Y.Z` installs from a release already downloaded into `DIR`
+(the tarball and `SHA256SUMS`), with the same checksum rule. After installing, `webfold --version` must equal the
+tag or the install fails and the previous binaries are kept as `*.prev`.
 
 ## Install script
 
