@@ -1,4 +1,4 @@
-//! A REAL iotaDB server process for the tests that must prove state survives a restart.
+//! A REAL `iotadb-server` process for the tests that must prove state survives a restart.
 //!
 //! Needs the binary: `IOTADB_SERVER_BIN=/path/to/iotadb-server cargo test -- --ignored`. The server is killed with
 //! SIGKILL so no shutdown path runs: only what iotadb had already journaled survives. `Server::start(None)` is the
@@ -27,9 +27,7 @@ impl Server {
         data_dir: Option<&std::path::Path>,
         ports: Option<(u16, u16, u16)>,
     ) -> Server {
-        let bin = std::env::var("IOTADB_SERVER_BIN")
-            .or_else(|_| std::env::var("SANGDB_SERVER_BIN"))
-            .expect("IOTADB_SERVER_BIN (or the deprecated SANGDB_SERVER_BIN)");
+        let bin = std::env::var("IOTADB_SERVER_BIN").expect("IOTADB_SERVER_BIN");
         // Pick three free ports, then release them for the server to take.
         let free = || {
             std::net::TcpListener::bind("127.0.0.1:0")
@@ -44,18 +42,15 @@ impl Server {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         match data_dir {
-            // Current iotaDB reads IOTADB_*; the older server read SANGDB_*. Set both so either binary works.
-            Some(d) => cmd.env("IOTADB_DATA_DIR", d).env("SANGDB_DATA_DIR", d),
+            Some(d) => cmd.env("IOTADB_DATA_DIR", d),
             None => cmd
                 .env("IOTADB_EPHEMERAL", "1")
-                .env("SANGDB_EPHEMERAL", "1")
-                .env_remove("IOTADB_DATA_DIR")
-                .env_remove("SANGDB_DATA_DIR"),
+                .env_remove("IOTADB_DATA_DIR"),
         };
         // Held in a `Server` from the start so a panic below still kills the child (Drop).
         let addr = format!("127.0.0.1:{resp}");
         let server = Server {
-            child: cmd.spawn().expect("start sangdb-server"),
+            child: cmd.spawn().expect("start iotadb-server"),
             addr: addr.clone(),
             http_addr: format!("127.0.0.1:{http}"),
             ports: (http, resp, pg),
@@ -66,7 +61,7 @@ impl Server {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("sangdb-server did not come up on {addr}");
+        panic!("iotadb-server did not come up on {addr}");
     }
 
     /// SIGKILL: no shutdown path runs, so only what was already on disk survives.

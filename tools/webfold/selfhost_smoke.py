@@ -39,7 +39,7 @@ def main():
         logs.append(log)
         children.append(subprocess.Popen(
             [str(args.iotadb_bin.resolve()), str(http), str(resp), str(pg)],
-            env=base | {'SANGDB_DATA_DIR': str(root / 'data')}, stdout=log, stderr=log))
+            env=base | {'IOTADB_DATA_DIR': str(root / 'data')}, stdout=log, stderr=log))
         for _ in range(100):
             try:
                 with socket.create_connection(('127.0.0.1', resp), timeout=.2) as sock:

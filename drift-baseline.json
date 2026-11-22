@@ -289,48 +289,6 @@
   {
     "code": "DRIFT001",
     "severity": "error",
-    "path": "docs/SELF-HOSTING-VERIFICATION.md",
-    "line": 14,
-    "detail": "retired name \"sangdb\": with `cargo build --offline -p sangdb-server`. Its committed lock required refreshing"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/SELF-HOSTING-VERIFICATION.md",
-    "line": 67,
-    "detail": "retired name \"sangdb\": --iotadb-bin /path/to/sangdb-server \\"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/SELF-HOSTING.md",
-    "line": 29,
-    "detail": "retired name \"sangdb\": cargo build --release -p sangdb-server"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/SELF-HOSTING.md",
-    "line": 34,
-    "detail": "retired name \"sangdb\": its current binary and durability variables retain the internal `sangdb` names. Do not"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/SELF-HOSTING.md",
-    "line": 42,
-    "detail": "retired name \"sangdb\": /path/to/iotadb/target/release/sangdb-server 8081 6379 5433"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/SELF-HOSTING.md",
-    "line": 132,
-    "detail": "retired name \"sangdb\": IOTADB_SERVER_BIN=/path/to/sangdb-server \\"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
     "path": "docs/SUPER-STACK-INVENTORY-2026-10-11.md",
     "line": 8,
     "detail": "retired name \"hashtrinity\": biota, transport, hashtrinity, AT-SPI2-cua) carrying the"
@@ -1108,118 +1066,6 @@
   {
     "code": "DRIFT001",
     "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 1,
-    "detail": "retired name \"sangdb\": //! The one RESP2 client the API uses to talk to iotaDB's application server (`sangdb-server`, webfold-ai/iotadb)."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 3,
-    "detail": "retired name \"sangdb\": //! It was part of `sangdb_cache.rs`; it is shared now so the result cache and the bookmark/collection store, the"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 5,
-    "detail": "retired name \"sangdb\": //! sangdb journals each write before it answers (`sangdb::resp_durable`, strings, lists, sorted sets and"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 107,
-    "detail": "retired name \"sangdb\": /// How long a command may take while the store has been answering. sangdb compacts its journal inside the first"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 111,
-    "detail": "retired name \"sangdb\": /// How long a connection refusal is retried, once the store has been answering. A restart of sangdb refuses"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 149,
-    "detail": "retired name \"sangdb\": /// A client for one sangdb RESP address. It opens a connection per command (the store is on the API's own"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 321,
-    "detail": "retired name \"sangdb\": /// `HSET key field value [field value ..]`: all pairs in one command, which sangdb journals as ONE record, so"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb.rs",
-    "line": 382,
-    "detail": "retired name \"sangdb\": /// `INCR key`: a durable counter (the new value is journaled before sangdb answers)."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/reconnect_tests.rs",
-    "line": 3,
-    "detail": "retired name \"sangdb\": //! The fake servers below script exactly one misbehaviour each, so the rules in `sangdb_client::Retry` are checked"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/reconnect_tests.rs",
-    "line": 5,
-    "detail": "retired name \"sangdb\": //! `INCR` is never applied twice. The live test restarts a REAL `sangdb-server` (`SANGDB_SERVER_BIN`, `--ignored`)."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/reconnect_tests.rs",
-    "line": 287,
-    "detail": "retired name \"sangdb\": async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_the_caller_and_incr_applies_once("
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/reconnect_tests.rs",
-    "line": 337,
-    "detail": "retired name \"sangdb\": // The live bug: the API's own background writes fail while sangdb is down and clear the up flag, so the request"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/test_server.rs",
-    "line": 1,
-    "detail": "retired name \"sangdb\": //! A REAL `sangdb-server` process for the tests that must prove state survives a restart."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/test_server.rs",
-    "line": 3,
-    "detail": "retired name \"sangdb\": //! Needs the binary: `IOTADB_SERVER_BIN=/path/to/sangdb-server cargo test -- --ignored`. The server is killed with"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/test_server.rs",
-    "line": 55,
-    "detail": "retired name \"sangdb\": child: cmd.spawn().expect(\"start sangdb-server\"),"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/iotadb/test_server.rs",
-    "line": 66,
-    "detail": "retired name \"sangdb\": panic!(\"sangdb-server did not come up on {addr}\");"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
     "path": "src/lift.rs",
     "line": 46,
     "detail": "retired name \"hashtrinity\": fn arg_node(expr: &JsExpr, scope: &apeiron::map::hashtrinity::Table<String, usize>) -> Option<ArgNode> {"
@@ -1391,13 +1237,6 @@
     "path": "src/search/route/mod.rs",
     "line": 99,
     "detail": "retired name \"hashtrinity\": apeiron::map::hashtrinity::par::Pool::global().dispatch(blocks.len(), |i| {"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "src/search/service/index.rs",
-    "line": 1,
-    "detail": "retired name \"sangdb\": //! The search and crawl indexes, stored in iotaDB's durable posting face (`webfold-ai/iotadb`, server binary `sangdb-server`)."
   },
   {
     "code": "DRIFT001",
@@ -1731,13 +1570,6 @@
   {
     "code": "DRIFT001",
     "severity": "error",
-    "path": "third_party/transport/README.md",
-    "line": 20,
-    "detail": "retired name \"sangdb\": - `gossip` — PUB/SUB gossip broadcast (used by sangdb's sync protocol)"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
     "path": "third_party/transport/src/acme.rs",
     "line": 11,
     "detail": "retired name \"hashtrinity\": //! **The crypto is not reinvented here.** `apeiron::map::hashtrinity::crypto::{jwt,acme,certgen}` already"
@@ -1934,34 +1766,6 @@
   {
     "code": "DRIFT001",
     "severity": "error",
-    "path": "third_party/transport/src/federation.rs",
-    "line": 131,
-    "detail": "retired name \"sangdb\": /// The message queue service (a `sangdb::mqtt` listener)."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "third_party/transport/src/federation.rs",
-    "line": 145,
-    "detail": "retired name \"sangdb\": /// The RESP (Redis-compatible, `sangdb::resp`) database service."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "third_party/transport/src/federation.rs",
-    "line": 155,
-    "detail": "retired name \"sangdb\": /// The vector service (`sangdb::meili` / LSH face)."
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "third_party/transport/src/gossip.rs",
-    "line": 7,
-    "detail": "retired name \"sangdb\": //! This is the same algorithm Bedrock's existing `sangdb::gossip` uses, but on the native"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
     "path": "third_party/transport/src/gossip.rs",
     "line": 22,
     "detail": "retired name \"hashtrinity\": use apeiron::map::hashtrinity::crypto::blake3;"
@@ -1972,13 +1776,6 @@
     "path": "third_party/transport/src/gossip.rs",
     "line": 190,
     "detail": "retired name \"bedrock\": pub const GOSSIP_ALPN: &[u8] = b\"bedrock/gossip/0\";"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "third_party/transport/src/gossip.rs",
-    "line": 216,
-    "detail": "retired name \"sangdb\": /// consumer is the one drainer, which is also what `sangdb::gossip::GossipLog`'s own pump"
   },
   {
     "code": "DRIFT001",

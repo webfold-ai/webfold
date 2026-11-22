@@ -4,7 +4,7 @@
 //!
 //! Replaces `iroh_gossip::api::Gossip` with a simple, proven protocol: each peer fans out
 //! received messages to all known peers (with a small fanout and a seen-set to prevent loops).
-//! This is the same algorithm Bedrock's existing `sangdb::gossip` uses, but on the native
+//! This is the same algorithm Bedrock's existing `iotadb::gossip` uses, but on the native
 //! transport instead of iroh-gossip.
 //!
 //! ## The protocol
@@ -213,7 +213,7 @@ impl GossipTopic {
     /// There is no background pump: [`GossipTopic::recv`] drains the bus itself. A pump used to
     /// run here and *discarded* everything it drained (it bound `msgs` and only tested
     /// `is_empty()`), racing `recv` for the same queue — every message the pump won was lost. The
-    /// consumer is the one drainer, which is also what `sangdb::gossip::GossipLog`'s own pump
+    /// consumer is the one drainer, which is also what `iotadb::gossip::GossipLog`'s own pump
     /// already assumes.
     ///
     /// Use [`GossipTopic::join_networked`] for cross-machine fan-out.
