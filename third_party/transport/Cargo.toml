@@ -40,7 +40,7 @@ serde_json = { version = "1", optional = true }
 # One apeiron for every crate in the graph (the table and crypto live in `apeiron::map::hashtrinity`).
 # Cargo treats different references to the same repo (rev vs branch vs none) as distinct SourceIds, and
 # two copies make its `Table<K, V>` two incompatible types (E0308), so every consumer pins this form.
-apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
 rustls-pki-types = "1"
 rustls-native-certs = "0.8"
 bytes = "1"
@@ -55,7 +55,7 @@ flate2 = "1"
 # carries `Tuple`/`Relationships`/`Upstream`/`Backends`, which this crate's version didn't) and is
 # already what `bedrock` itself re-exports on both remotes, so it's canonical; `load_balance.rs`
 # is now a thin re-export.
-relayfold = { git = "https://github.com/Ptyktos/relayfold", rev = "afed0355a5b51777b085473a29720d35ecdf671d" }
+relayfold = { git = "https://github.com/Ptyktos/relayfold", rev = "71245d6ab23b67291a0cf6d76573b816b2242486" }
 pkarr = { version = "8.0.1", optional = true }
 hickory-proto = { version = "0.24", optional = true }
 
