@@ -16,21 +16,6 @@ const TRACE_MAX_HOPS: usize = 5;
 /// Sitemap documents fetched per audit, including sitemap indexes and their children.
 const MAX_SITEMAPS: usize = 20;
 
-pub(super) fn run(
-    backend: &dyn FetchBackend,
-    rt: &tokio::runtime::Handle,
-    start: &str,
-    max_pages: usize,
-) -> Result<JsonValue, String> {
-    run_with(
-        backend,
-        rt,
-        start,
-        max_pages,
-        &crate::seo_probe::AuditOptions::default(),
-    )
-}
-
 /// The audit with explicit options. Tests pass `AuditOptions::offline()`.
 pub(crate) fn run_with(
     backend: &dyn FetchBackend,
@@ -39,6 +24,7 @@ pub(crate) fn run_with(
     max_pages: usize,
     options: &crate::seo_probe::AuditOptions,
 ) -> Result<JsonValue, String> {
+    let audit_started = std::time::Instant::now();
     let origin = site_origin(start).ok_or("start URL has no scheme and host")?;
     let plain = FetchOptions {
         follow_redirects: true,
@@ -168,7 +154,10 @@ pub(crate) fn run_with(
         probes,
     };
     let report = seo_audit::audit(&inputs);
-    Ok(report_json(start, &report, &facts, js_status))
+    let audit_ms = audit_started.elapsed().as_millis() as u64;
+    Ok(report_json(
+        start, &report, &facts, js_status, audit_ms, options,
+    ))
 }
 
 /// Facts about the site that are reported beside the score.
@@ -320,9 +309,30 @@ fn site_origin(url: &str) -> Option<String> {
     Some(url[..host_end].to_string())
 }
 
-fn report_json(start: &str, report: &SiteReport, facts: &Facts, js: JsonValue) -> JsonValue {
+fn report_json(
+    start: &str,
+    report: &SiteReport,
+    facts: &Facts,
+    js: JsonValue,
+    audit_ms: u64,
+    options: &crate::seo_probe::AuditOptions,
+) -> JsonValue {
     let num = |n: usize| JsonValue::Number(n as f64);
     let text = |s: &str| JsonValue::String(s.to_string());
+    let rules = crate::seo_rules::coverage()
+        .iter()
+        .map(|(_, code)| *code)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let options_json = JsonValue::Object(vec![
+        ("live_network".into(), JsonValue::Bool(options.live_network)),
+        ("render".into(), JsonValue::Bool(options.render)),
+        ("max_render_pages".into(), num(options.max_render_pages)),
+        ("max_external_links".into(), num(options.max_external_links)),
+        ("max_assets".into(), num(options.max_assets)),
+        ("max_sitemap_urls".into(), num(options.max_sitemap_urls)),
+        ("api_probes".into(), JsonValue::Bool(options.api_probes)),
+    ]);
 
     let total_fails = report
         .findings
@@ -385,6 +395,10 @@ fn report_json(start: &str, report: &SiteReport, facts: &Facts, js: JsonValue) -
         ("llms_txt".into(), JsonValue::Bool(facts.llms_txt)),
         ("links_checked".into(), num(facts.links_checked)),
         ("js_render".into(), js),
+        ("audit_ms".into(), JsonValue::Number(audit_ms as f64)),
+        ("webfold_version".into(), text(env!("CARGO_PKG_VERSION"))),
+        ("rules".into(), num(rules)),
+        ("options".into(), options_json),
     ])
 }
 

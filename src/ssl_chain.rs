@@ -25,6 +25,11 @@ pub struct SslChainReport {
     pub not_after: Option<String>,
     pub san_dns_names: Vec<String>,
     pub chain_len: usize,
+    /// Negotiated TLS version, for example "TLSv1.3". Set only when the handshake completed.
+    pub protocol: Option<String>,
+    /// ALPN protocol the server selected from the offered `h2` and `http/1.1`. None when the
+    /// server selected none, or the handshake did not complete.
+    pub alpn: Option<String>,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -232,7 +237,9 @@ mod handshake {
     use super::*;
     use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
     use rustls::client::WebPkiServerVerifier;
-    use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
+    use rustls::{
+        ClientConfig, DigitallySignedStruct, ProtocolVersion, RootCertStore, SignatureScheme,
+    };
     use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
     use std::time::Duration;
     use tokio::net::TcpStream;
@@ -317,10 +324,12 @@ mod handshake {
             captured_leaf: captured,
         });
 
-        let config = ClientConfig::builder()
+        let mut config = ClientConfig::builder()
             .dangerous()
             .with_custom_certificate_verifier(verifier.clone())
             .with_no_client_auth();
+        // Offer HTTP/2 first so the server's ALPN choice tells the caller which protocol it would speak.
+        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
 
         let server_name = ServerName::try_from(host.to_string())
@@ -347,7 +356,22 @@ mod handshake {
             });
         };
 
+        let (protocol, alpn, chain_len) = match handshake_result.as_ref() {
+            Ok(stream) => {
+                let (_, conn) = stream.get_ref();
+                (
+                    conn.protocol_version().map(protocol_label),
+                    conn.alpn_protocol()
+                        .map(|p| String::from_utf8_lossy(p).into_owned()),
+                    conn.peer_certificates().map_or(0, <[_]>::len),
+                )
+            }
+            Err(_) => (None, None, 0),
+        };
         let mut report = parse_certificate(&leaf_der);
+        report.protocol = protocol;
+        report.alpn = alpn;
+        report.chain_len = chain_len;
         match handshake_result {
             Ok(_) => report.verified = true,
             Err(e) => {
@@ -356,6 +380,15 @@ mod handshake {
             }
         }
         Ok(report)
+    }
+
+    /// A rustls protocol version as the conventional "TLSv1.3" spelling.
+    fn protocol_label(version: ProtocolVersion) -> String {
+        match version {
+            ProtocolVersion::TLSv1_3 => "TLSv1.3".to_string(),
+            ProtocolVersion::TLSv1_2 => "TLSv1.2".to_string(),
+            other => format!("{other:?}"),
+        }
     }
 
     /// This module has no `tracing` dependency (nothing else in webfold's `native` feature set

@@ -1,0 +1,609 @@
+//! `webfold seo-audit <url>`: run the site audit from the command line.
+//!
+//! The audit is the one the MCP `site_audit` tool runs (`webfold::mcp::site_audit_report`).
+//! The default output is a text report. `--json` prints the JSON report on stdout and nothing
+//! else. Logs go to stderr.
+//!
+//! Exit codes: 0 the audit ran, 1 the score is below `--fail-under`, 2 the audit could not run.
+
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use webfold::fetch::hop_guard::{self, DestinationPolicy};
+use webfold::seo_probe::AuditOptions;
+
+const DEFAULT_MAX_PAGES: usize = 50;
+const MAX_PAGES_LIMIT: u64 = 500;
+
+const USAGE: &str = "\
+webfold seo-audit — audit a site for SEO, accessibility and crawl problems
+
+USAGE:
+    webfold seo-audit <url> [--max-pages N] [--json] [--allow-loopback] [--no-render]
+                      [--no-api-probes] [--offline-extras] [--out FILE] [--fail-under N]
+
+OPTIONS:
+    --max-pages N       pages to crawl, clamped to 1..=500 (default 50)
+    --json              print the full JSON report on stdout and nothing else
+    --allow-loopback    allow a start URL on loopback (127.0.0.0/8, ::1); refused otherwise
+    --no-render         skip the page-script render and the layout facts
+    --no-api-probes     skip the read-only API exposure probes
+    --offline-extras    make no live network requests beyond the crawl
+    --out FILE          also write the JSON report to FILE
+    --fail-under N      exit 1 when the overall score is below N (0..=100)
+    -h, --help          this help
+
+EXIT CODES:
+    0  the audit ran (and the score met --fail-under, when given)
+    1  the score is below --fail-under
+    2  the audit could not run (bad arguments, bad URL, start page unreachable)
+";
+
+/// Parsed command-line options for one audit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeoAuditArgs {
+    pub url: String,
+    pub max_pages: usize,
+    pub json: bool,
+    pub allow_loopback: bool,
+    pub render: bool,
+    pub api_probes: bool,
+    pub live_network: bool,
+    pub out: Option<String>,
+    pub fail_under: Option<u32>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Parsed {
+    Run(SeoAuditArgs),
+    Help,
+}
+
+/// Parse the arguments that follow `seo-audit`.
+fn parse_args(args: &[String]) -> Result<Parsed, String> {
+    let mut url: Option<String> = None;
+    let mut parsed = SeoAuditArgs {
+        url: String::new(),
+        max_pages: DEFAULT_MAX_PAGES,
+        json: false,
+        allow_loopback: false,
+        render: true,
+        api_probes: true,
+        live_network: true,
+        out: None,
+        fail_under: None,
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "-h" | "--help" => return Ok(Parsed::Help),
+            "--json" => parsed.json = true,
+            "--allow-loopback" => parsed.allow_loopback = true,
+            "--no-render" => parsed.render = false,
+            "--no-api-probes" => parsed.api_probes = false,
+            "--offline-extras" => parsed.live_network = false,
+            "--max-pages" => {
+                let v = flag_value(args, &mut i, arg)?;
+                parsed.max_pages = parse_max_pages(&v)?;
+            }
+            "--out" => parsed.out = Some(flag_value(args, &mut i, arg)?),
+            "--fail-under" => {
+                let v = flag_value(args, &mut i, arg)?;
+                parsed.fail_under = Some(parse_score(&v)?);
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
+            positional => {
+                if url.is_some() {
+                    return Err(format!(
+                        "only one URL may be given, found a second: {positional}"
+                    ));
+                }
+                url = Some(positional.to_string());
+            }
+        }
+        i += 1;
+    }
+    parsed.url = url.ok_or("missing <url>")?;
+    Ok(Parsed::Run(parsed))
+}
+
+/// The value after `flag`, advancing the cursor past it.
+fn flag_value(args: &[String], i: &mut usize, flag: &str) -> Result<String, String> {
+    *i += 1;
+    args.get(*i)
+        .cloned()
+        .ok_or_else(|| format!("{flag} needs a value"))
+}
+
+/// `--max-pages`: a number, clamped to 1..=500.
+fn parse_max_pages(raw: &str) -> Result<usize, String> {
+    let n: u64 = raw
+        .parse()
+        .map_err(|_| format!("--max-pages needs a whole number, got {raw:?}"))?;
+    Ok(n.clamp(1, MAX_PAGES_LIMIT) as usize)
+}
+
+/// `--fail-under`: a score from 0 to 100.
+fn parse_score(raw: &str) -> Result<u32, String> {
+    let n: u32 = raw
+        .parse()
+        .map_err(|_| format!("--fail-under needs a score from 0 to 100, got {raw:?}"))?;
+    if n > 100 {
+        return Err(format!("--fail-under needs a score from 0 to 100, got {n}"));
+    }
+    Ok(n)
+}
+
+/// The start URL must be an absolute http or https URL with a host.
+fn validate_url(raw: &str) -> Result<(), String> {
+    let parsed = url::Url::parse(raw).map_err(|e| format!("invalid URL {raw:?}: {e}"))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => return Err(format!("URL must be http or https, got {other}:")),
+    }
+    if parsed.host_str().is_none_or(str::is_empty) {
+        return Err(format!("URL has no host: {raw}"));
+    }
+    Ok(())
+}
+
+/// Entry point for `webfold seo-audit`. Returns the process exit code.
+pub fn run_seo_audit(args: &[String]) -> i32 {
+    let rest = args.get(2..).unwrap_or(&[]);
+    let parsed = match parse_args(rest) {
+        Ok(Parsed::Help) => {
+            print!("{USAGE}");
+            return 0;
+        }
+        Ok(Parsed::Run(a)) => a,
+        Err(e) => {
+            eprintln!("webfold seo-audit: {e}\n\n{USAGE}");
+            return 2;
+        }
+    };
+    if let Err(e) = validate_url(&parsed.url) {
+        eprintln!("webfold seo-audit: {e}");
+        return 2;
+    }
+    if parsed.allow_loopback {
+        hop_guard::set_destination_policy(DestinationPolicy { loopback: true });
+    }
+    if let Err(e) = hop_guard::check_url(&parsed.url) {
+        eprintln!("webfold seo-audit: start URL refused: {e}");
+        if !parsed.allow_loopback {
+            eprintln!("hint: a loopback address needs --allow-loopback");
+        }
+        return 2;
+    }
+
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("webfold seo-audit: tokio runtime init failed: {e}");
+            return 2;
+        }
+    };
+    let fetcher = webfold::fetch::native::NativeFetcher::new();
+    let options = AuditOptions {
+        live_network: parsed.live_network,
+        render: parsed.render,
+        api_probes: parsed.api_probes,
+        ..AuditOptions::default()
+    };
+    eprintln!(
+        "webfold seo-audit: auditing {} (up to {} pages)",
+        parsed.url, parsed.max_pages
+    );
+    let json = match webfold::mcp::site_audit_report(
+        &fetcher,
+        runtime.handle(),
+        &parsed.url,
+        parsed.max_pages,
+        &options,
+    ) {
+        Ok(json) => json,
+        Err(e) => {
+            eprintln!("webfold seo-audit: the audit could not run: {e}");
+            return 2;
+        }
+    };
+    finish(&parsed, &json)
+}
+
+/// Write the outputs for a finished audit and choose the exit code.
+fn finish(args: &SeoAuditArgs, json: &str) -> i32 {
+    let report: Value = match serde_json::from_str(json) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("webfold seo-audit: internal error, the report is not JSON: {e}");
+            return 2;
+        }
+    };
+    if start_page_unreachable(&report) {
+        eprintln!(
+            "webfold seo-audit: the start page {} could not be fetched",
+            args.url
+        );
+        return 2;
+    }
+    if let Some(path) = &args.out {
+        if let Err(e) = std::fs::write(path, json) {
+            eprintln!("webfold seo-audit: cannot write {path}: {e}");
+            return 2;
+        }
+    }
+    if args.json {
+        println!("{json}");
+    } else {
+        println!("{}", format_text(&report));
+    }
+    let score = report
+        .get("overall_score")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    match args.fail_under {
+        Some(min) if score < u64::from(min) => {
+            eprintln!("webfold seo-audit: score {score} is below --fail-under {min}");
+            1
+        }
+        _ => 0,
+    }
+}
+
+/// The start page is the first page the crawl fetched. Status 0 means the fetch failed.
+fn start_page_unreachable(report: &Value) -> bool {
+    report
+        .get("pages")
+        .and_then(Value::as_array)
+        .and_then(|pages| pages.first())
+        .and_then(|page| page.get("status"))
+        .and_then(Value::as_u64)
+        .is_none_or(|status| status == 0)
+}
+
+fn str_field<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn u64_field(v: &Value, key: &str) -> u64 {
+    v.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// Rank for sorting: Fail first, then Warn, then Pass, then anything else.
+fn severity_rank(severity: &str) -> u8 {
+    match severity {
+        "Fail" => 0,
+        "Warn" => 1,
+        "Pass" => 2,
+        _ => 3,
+    }
+}
+
+fn severity_label(severity: &str) -> String {
+    match severity {
+        "Fail" => "FAIL".to_string(),
+        "Warn" => "WARN".to_string(),
+        "Pass" => "PASS".to_string(),
+        other => other.to_uppercase(),
+    }
+}
+
+/// The readable report: header, counts per category, then findings grouped by category and
+/// sorted by severity. Each finding is one line: `SEVERITY CODE url — message`.
+pub fn format_text(report: &Value) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "SEO audit: {}", str_field(report, "url"));
+    let _ = writeln!(
+        out,
+        "Overall score: {}/100",
+        u64_field(report, "overall_score")
+    );
+    let _ = writeln!(
+        out,
+        "Pages analysed: {}",
+        u64_field(report, "pages_analyzed")
+    );
+    let _ = writeln!(
+        out,
+        "Penalised: {} fail, {} warn",
+        u64_field(report, "total_fails"),
+        u64_field(report, "total_warns")
+    );
+
+    let mut counts: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
+    if let Some(cats) = report.get("categories").and_then(Value::as_object) {
+        for (name, c) in cats {
+            counts.insert(
+                name.as_str(),
+                (u64_field(c, "fails"), u64_field(c, "warns")),
+            );
+        }
+    }
+    if !counts.is_empty() {
+        out.push_str("\nCategories:\n");
+        for (name, (fails, warns)) in &counts {
+            let _ = writeln!(out, "  {name}: {fails} fail, {warns} warn");
+        }
+    }
+
+    let findings: &[Value] = report
+        .get("findings")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice);
+    let mut groups: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+    for f in findings {
+        groups.entry(str_field(f, "category")).or_default().push(f);
+    }
+    if findings.is_empty() {
+        out.push_str("\nNo findings.\n");
+    }
+    for (category, mut items) in groups {
+        items.sort_by_key(|f| severity_rank(str_field(f, "severity")));
+        let _ = writeln!(out, "\n[{category}] ({} findings)", items.len());
+        for f in items {
+            let url = f.get("url").and_then(Value::as_str).unwrap_or("(site)");
+            let scored = f.get("penalized").and_then(Value::as_bool).unwrap_or(true);
+            let note = if scored { "" } else { " [not scored]" };
+            let _ = writeln!(
+                out,
+                "{} {} {} — {}{}",
+                severity_label(str_field(f, "severity")),
+                str_field(f, "code"),
+                url,
+                str_field(f, "message"),
+                note
+            );
+        }
+    }
+    out.trim_end().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::Future;
+    use std::pin::Pin;
+    use webfold::fetch::{FetchBackend, FetchOptions, FetchResponse};
+
+    fn s(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    fn run_args(args: &[&str]) -> SeoAuditArgs {
+        match parse_args(&s(args)) {
+            Ok(Parsed::Run(a)) => a,
+            other => panic!("expected a run, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn defaults_apply_when_only_a_url_is_given() {
+        let a = run_args(&["https://example.com/"]);
+        assert_eq!(a.url, "https://example.com/");
+        assert_eq!(a.max_pages, 50);
+        assert!(!a.json);
+        assert!(!a.allow_loopback);
+        assert!(a.render);
+        assert!(a.api_probes);
+        assert!(a.live_network);
+        assert_eq!(a.out, None);
+        assert_eq!(a.fail_under, None);
+    }
+
+    #[test]
+    fn max_pages_is_clamped_to_1_through_500() {
+        assert_eq!(run_args(&["http://a/", "--max-pages", "0"]).max_pages, 1);
+        assert_eq!(run_args(&["http://a/", "--max-pages", "7"]).max_pages, 7);
+        assert_eq!(
+            run_args(&["http://a/", "--max-pages", "500"]).max_pages,
+            500
+        );
+        assert_eq!(
+            run_args(&["http://a/", "--max-pages", "9000"]).max_pages,
+            500
+        );
+        assert!(parse_args(&s(&["http://a/", "--max-pages", "lots"])).is_err());
+        assert!(parse_args(&s(&["http://a/", "--max-pages"])).is_err());
+    }
+
+    #[test]
+    fn each_flag_sets_its_option() {
+        let a = run_args(&[
+            "http://a/",
+            "--json",
+            "--allow-loopback",
+            "--no-render",
+            "--no-api-probes",
+            "--offline-extras",
+            "--out",
+            "/tmp/x.json",
+            "--fail-under",
+            "80",
+        ]);
+        assert!(a.json);
+        assert!(a.allow_loopback);
+        assert!(!a.render);
+        assert!(!a.api_probes);
+        assert!(!a.live_network);
+        assert_eq!(a.out.as_deref(), Some("/tmp/x.json"));
+        assert_eq!(a.fail_under, Some(80));
+    }
+
+    #[test]
+    fn fail_under_must_be_a_score() {
+        assert!(parse_args(&s(&["http://a/", "--fail-under", "101"])).is_err());
+        assert!(parse_args(&s(&["http://a/", "--fail-under", "x"])).is_err());
+        assert_eq!(
+            run_args(&["http://a/", "--fail-under", "0"]).fail_under,
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn help_unknown_flags_and_positionals_are_handled() {
+        assert_eq!(parse_args(&s(&["--help"])), Ok(Parsed::Help));
+        assert!(parse_args(&s(&["http://a/", "--bogus"])).is_err());
+        assert!(parse_args(&s(&["http://a/", "http://b/"])).is_err());
+        assert!(parse_args(&s(&["--json"])).is_err());
+    }
+
+    #[test]
+    fn url_validation_accepts_only_absolute_http_urls() {
+        assert!(validate_url("http://127.0.0.1:18765/").is_ok());
+        assert!(validate_url("https://example.com/a").is_ok());
+        assert!(validate_url("ftp://example.com/").is_err());
+        assert!(validate_url("example.com").is_err());
+        assert!(validate_url("not a url").is_err());
+    }
+
+    fn hand_built_report() -> Value {
+        serde_json::json!({
+            "url": "https://example.com/",
+            "overall_score": 71,
+            "pages_analyzed": 3,
+            "total_fails": 2,
+            "total_warns": 1,
+            "categories": {
+                "meta": {"fails": 1, "warns": 1},
+                "links": {"fails": 1, "warns": 0}
+            },
+            "findings": [
+                {"category": "meta", "code": "META_WARN", "severity": "Warn",
+                 "message": "Description is long", "url": "https://example.com/b",
+                 "penalized": true},
+                {"category": "meta", "code": "TITLE_MISSING", "severity": "Fail",
+                 "message": "Title is missing", "url": "https://example.com/a",
+                 "penalized": true},
+                {"category": "links", "code": "LINK_BROKEN", "severity": "Fail",
+                 "message": "Link returns 404", "url": null, "penalized": true},
+                {"category": "meta", "code": "OK_THING", "severity": "Pass",
+                 "message": "Fine", "url": "https://example.com/c", "penalized": true}
+            ]
+        })
+    }
+
+    #[test]
+    fn text_report_groups_by_category_and_sorts_fail_first() {
+        let text = format_text(&hand_built_report());
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines.contains(&"Overall score: 71/100"));
+        assert!(lines.contains(&"Pages analysed: 3"));
+        assert!(lines.contains(&"  meta: 1 fail, 1 warn"));
+        assert!(lines.contains(&"  links: 1 fail, 0 warn"));
+
+        let meta_at = lines
+            .iter()
+            .position(|l| *l == "[meta] (3 findings)")
+            .unwrap();
+        let links_at = lines
+            .iter()
+            .position(|l| *l == "[links] (1 findings)")
+            .unwrap();
+        assert!(links_at < meta_at, "categories are alphabetical");
+
+        let fail_at = lines
+            .iter()
+            .position(|l| *l == "FAIL TITLE_MISSING https://example.com/a — Title is missing")
+            .unwrap();
+        let warn_at = lines
+            .iter()
+            .position(|l| *l == "WARN META_WARN https://example.com/b — Description is long")
+            .unwrap();
+        let pass_at = lines
+            .iter()
+            .position(|l| *l == "PASS OK_THING https://example.com/c — Fine")
+            .unwrap();
+        assert!(meta_at < fail_at && fail_at < warn_at && warn_at < pass_at);
+        assert!(
+            lines
+                .iter()
+                .position(|l| l.starts_with("FAIL LINK_BROKEN"))
+                .unwrap()
+                > links_at
+        );
+        assert!(lines.contains(&"FAIL LINK_BROKEN (site) — Link returns 404"));
+    }
+
+    #[test]
+    fn text_report_marks_unscored_findings_and_handles_none() {
+        let report = serde_json::json!({
+            "url": "u", "overall_score": 100, "pages_analyzed": 1,
+            "categories": {}, "findings": [
+                {"category": "c", "code": "X", "severity": "Warn", "message": "m",
+                 "url": null, "penalized": false}
+            ]
+        });
+        assert!(format_text(&report).contains("WARN X (site) — m [not scored]"));
+        let empty = serde_json::json!({"url": "u", "overall_score": 100, "findings": []});
+        assert!(format_text(&empty).contains("No findings."));
+    }
+
+    #[test]
+    fn unreachable_start_page_is_detected() {
+        let down = serde_json::json!({"pages": [{"url": "http://a/", "status": 0}]});
+        let up = serde_json::json!({"pages": [{"url": "http://a/", "status": 200}]});
+        let none = serde_json::json!({"pages": []});
+        assert!(start_page_unreachable(&down));
+        assert!(start_page_unreachable(&none));
+        assert!(!start_page_unreachable(&up));
+    }
+
+    /// Serves one page and 404s everything else. No socket is opened.
+    struct OnePage;
+
+    impl FetchBackend for OnePage {
+        fn fetch<'a>(
+            &'a self,
+            url: &'a str,
+            _options: &'a FetchOptions,
+        ) -> Pin<Box<dyn Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
+            Box::pin(async move {
+                let (status, body) = if url == "https://site.test/" {
+                    (
+                        200,
+                        r#"<html lang="en"><head><title>Home</title></head><body><h1>Home</h1><a href="/about">about</a></body></html>"#,
+                    )
+                } else {
+                    (404, "")
+                };
+                Ok(FetchResponse {
+                    status,
+                    headers: Vec::new(),
+                    body: body.as_bytes().to_vec(),
+                })
+            })
+        }
+    }
+
+    #[test]
+    fn json_report_has_the_benchmark_fields() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let options = AuditOptions::offline();
+        let json = webfold::mcp::site_audit_report(
+            &OnePage,
+            rt.handle(),
+            "https://site.test/",
+            5,
+            &options,
+        )
+        .expect("audit runs against the in-memory site");
+        let report: Value = serde_json::from_str(&json).expect("stdout is one JSON object");
+        assert!(report
+            .get("overall_score")
+            .and_then(Value::as_u64)
+            .is_some());
+        assert!(report.get("findings").and_then(Value::as_array).is_some());
+        assert!(report.get("audit_ms").and_then(Value::as_u64).is_some());
+        assert!(report.get("rules").and_then(Value::as_u64).unwrap_or(0) > 0);
+        assert_eq!(
+            report.get("webfold_version").and_then(Value::as_str),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
+        assert_eq!(
+            report.pointer("/options/render").and_then(Value::as_bool),
+            Some(options.render)
+        );
+        assert!(!start_page_unreachable(&report));
+    }
+}

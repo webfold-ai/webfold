@@ -1764,11 +1764,19 @@ async fn handle_tool(
                 .get("max_pages")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(50.0) as usize;
-            site_audit::run(
+            let mut options = crate::seo_probe::AuditOptions::default();
+            if let Some(render) = args.get("render").and_then(|v| v.as_bool()) {
+                options.render = render;
+            }
+            if let Some(api_probes) = args.get("api_probes").and_then(|v| v.as_bool()) {
+                options.api_probes = api_probes;
+            }
+            site_audit::run_with(
                 backend.as_ref(),
                 &tokio::runtime::Handle::current(),
                 start,
                 max_pages.clamp(1, 500),
+                &options,
             )
         }
 
@@ -2332,6 +2340,19 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
 mod seo_output;
 mod site_audit;
 use seo_output::seo_to_json;
+
+/// The `site_audit` report for the command line: runs the audit on the calling thread (not
+/// inside an async task) and returns the JSON object the MCP tool returns.
+pub fn site_audit_report(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    url: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+) -> Result<String, String> {
+    let value = site_audit::run_with(backend, rt, url, max_pages, options)?;
+    Ok(json_value_to_string(&value))
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dispatch
