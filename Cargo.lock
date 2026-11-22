@@ -197,11 +197,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/Ptyktos/apeiron.git?rev=a2b50938679888cba22e5174e8dce92dfb6414cc#a2b50938679888cba22e5174e8dce92dfb6414cc"
-
-[[package]]
 name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2534,12 +2529,11 @@ dependencies = [
 [[package]]
 name = "glossa"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/glossa?rev=7c24c921f16e96cc3a1f19a2f5d00d0f6ae98bdb#7c24c921f16e96cc3a1f19a2f5d00d0f6ae98bdb"
+source = "git+https://github.com/webfold-ai/glossa?rev=5ea0ad1d986be6d6818b70aa63885a444817aded#5ea0ad1d986be6d6818b70aa63885a444817aded"
 dependencies = [
  "async-trait",
  "chrono",
  "clap",
- "hashtrinity",
  "regex",
  "reqwest 0.12.28",
  "serde",
@@ -2613,17 +2607,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
 dependencies = [
  "hashbrown 0.17.1",
-]
-
-[[package]]
-name = "hashtrinity"
-version = "0.1.0"
-source = "git+https://github.com/Ptyktos/hashtrinity?rev=2c36b995c82c073c71df7c28b14c62665d62cbf0#2c36b995c82c073c71df7c28b14c62665d62cbf0"
-dependencies = [
- "apeiron 0.1.0 (git+https://github.com/Ptyktos/apeiron.git?rev=a2b50938679888cba22e5174e8dce92dfb6414cc)",
- "rustls",
- "serde",
- "serde_json",
 ]
 
 [[package]]
