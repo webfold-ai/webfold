@@ -476,7 +476,8 @@ fn extract_json_ld(html: &str) -> Vec<JsonLdBlock> {
 fn json_type(raw: &str) -> Option<String> {
     // Try to extract @type field
     if let Some(start) = raw.find(r#""@type""#) {
-        let rest = &raw[start + 8..];
+        // `"@type"` is seven bytes; skipping eight would also skip the colon and read the next key.
+        let rest = &raw[start + 7..];
         // find : and then the value
         if let Some(col) = rest.find(':') {
             let v = rest[col + 1..].trim_start();
@@ -1349,5 +1350,17 @@ mod page_signal_tests {
         );
         assert_eq!(analysis.internal_links, 3);
         assert_eq!(analysis.links.len(), 3);
+    }
+
+    #[test]
+    fn json_type_reads_type_before_other_keys() {
+        assert_eq!(
+            json_type(r#"{"@type":"Product","name":"x"}"#).as_deref(),
+            Some("Product")
+        );
+        assert_eq!(
+            json_type(r#"{"name":"x", "@type": "Article"}"#).as_deref(),
+            Some("Article")
+        );
     }
 }

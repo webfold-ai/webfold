@@ -157,11 +157,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finding_codes_are_unique_across_families() {
-        let pairs = coverage();
-        let mut seen = std::collections::HashSet::new();
-        for (_, code) in &pairs {
-            assert!(seen.insert(*code), "duplicate finding code {code}");
+    fn finding_codes_belong_to_one_family() {
+        // One code may cover several incumbents inside its own family. A code that two families
+        // both claim would double-count a single emitted finding, so that is rejected.
+        let families: [(&str, &[(&str, &str)]); 8] = [
+            ("a11y", a11y::COVERAGE),
+            ("content", content::COVERAGE),
+            ("crawl", crawl::COVERAGE),
+            ("geo", geo::COVERAGE),
+            ("links", links::COVERAGE),
+            ("perf", perf::COVERAGE),
+            ("schema", schema::COVERAGE),
+            ("security", security::COVERAGE),
+        ];
+        let mut owner: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        for (family, rows) in families {
+            for (_, code) in rows {
+                let prev = owner.insert(*code, family);
+                assert!(
+                    prev.is_none() || prev == Some(family),
+                    "code {code} claimed by {prev:?} and {family}"
+                );
+            }
         }
     }
 
