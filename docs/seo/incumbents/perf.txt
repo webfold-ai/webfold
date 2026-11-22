@@ -77,3 +77,5 @@ squirrelscan:performance/legacy-js
 squirrelscan:performance/duplicate-js
 squirrelscan:performance/critical-request-chains
 squirrelscan:performance/browser-required
+seosmith:large_dom
+seosmith:slow_ttfb

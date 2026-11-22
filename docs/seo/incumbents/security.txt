@@ -74,3 +74,11 @@ squirrelscan:legal/privacy-policy
 squirrelscan:legal/cookie-consent
 squirrelscan:legal/terms-of-service
 squirrelscan:legal/subprocessor-disclosure
+seosmith:insecure_resource
+seosmith:form_on_http
+seosmith:insecure_form
+seosmith:missing_hsts
+seosmith:missing_csp
+seosmith:missing_nosniff
+seosmith:http_scheme
+seosmith:http_links
