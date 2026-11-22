@@ -193,6 +193,11 @@ name = "dev-search-bench"
 path = "src/bin/dev_search_bench.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "webfold-seo-bench"
+path = "src/bin/webfold_seo_bench.rs"
+required-features = ["native"]
+
 [lib]
 path = "src/lib.rs"
 

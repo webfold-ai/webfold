@@ -28,9 +28,8 @@ pub(super) fn time_to_head(
     let started = Instant::now();
     let request = client.get(url).headers(&headers).send_streaming();
     // The timer is created inside the runtime's context, so it is built in the async block.
-    let head = rt.block_on(async {
-        tokio::time::timeout(Duration::from_millis(timeout_ms), request).await
-    });
+    let head = rt
+        .block_on(async { tokio::time::timeout(Duration::from_millis(timeout_ms), request).await });
     match head {
         Err(_) => Err(format!("time to head timed out after {timeout_ms} ms")),
         Ok(Err(e)) => Err(format!("time to head request failed: {e}")),
