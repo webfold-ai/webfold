@@ -27,9 +27,7 @@ impl Server {
         data_dir: Option<&std::path::Path>,
         ports: Option<(u16, u16, u16)>,
     ) -> Server {
-        let bin = std::env::var("IOTADB_SERVER_BIN")
-            .or_else(|_| std::env::var("IOTADB_SERVER_BIN"))
-            .expect("IOTADB_SERVER_BIN (or the deprecated IOTADB_SERVER_BIN)");
+        let bin = std::env::var("IOTADB_SERVER_BIN").expect("IOTADB_SERVER_BIN");
         // Pick three free ports, then release them for the server to take.
         let free = || {
             std::net::TcpListener::bind("127.0.0.1:0")
