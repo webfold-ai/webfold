@@ -1,8 +1,8 @@
-//! The one RESP2 client the API uses to talk to iotaDB's application server (`sangdb-server`, webfold-ai/iotadb).
+//! The one RESP2 client the API uses to talk to iotaDB's application server (`iotadb-server`, webfold-ai/iotadb).
 //!
-//! It was part of `sangdb_cache.rs`; it is shared now so the result cache and the bookmark/collection store, the
+//! It was part of `iotadb_cache.rs`; it is shared now so the result cache and the bookmark/collection store, the
 //! usage totals and the gateway registry all speak to the same durable row face through one piece of wire code.
-//! sangdb journals each write before it answers (`sangdb::resp_durable`, strings, lists, sorted sets and
+//! iotadb journals each write before it answers (`iotadb::resp_durable`, strings, lists, sorted sets and
 //! hashes), so an acknowledged command survives a restart of the server.
 //!
 //! There is no in-process fallback here or in any caller: when the store cannot be reached, a call returns an
@@ -104,11 +104,11 @@ fn read_reply_depth<'a, R: tokio::io::AsyncBufRead + Unpin + Send>(
     })
 }
 
-/// How long a command may take while the store has been answering. sangdb compacts its journal inside the first
+/// How long a command may take while the store has been answering. iotadb compacts its journal inside the first
 /// write after a restart, which was measured at 1.3 s with 10 MB of data (and more on a loaded machine), so the old
 /// fixed 1.5 s turned that one slow write into a `503`.
 const CMD_TIMEOUT: Duration = Duration::from_secs(8);
-/// How long a connection refusal is retried, once the store has been answering. A restart of sangdb refuses
+/// How long a connection refusal is retried, once the store has been answering. A restart of iotadb refuses
 /// connections for a moment; waiting that out is safe for every command because nothing has been sent yet.
 const CONNECT_RETRY_WINDOW: Duration = Duration::from_secs(3);
 /// After a connect-retry window fails, calls fail fast for this long.
@@ -146,7 +146,7 @@ enum Failed {
     Sent(std::io::Error),
 }
 
-/// A client for one sangdb RESP address. It opens a connection per command (the store is on the API's own
+/// A client for one iotadb RESP address. It opens a connection per command (the store is on the API's own
 /// network), so there is no pooled connection to go stale: a restart of either side leaves nothing behind that a
 /// later command could trip over. Failures are retried only as described on [`Retry`].
 pub struct IotadbClient {
@@ -318,7 +318,7 @@ impl IotadbClient {
 
     // ---- Typed commands the API's durable state uses -------------------------------------------------------
 
-    /// `HSET key field value [field value ..]`: all pairs in one command, which sangdb journals as ONE record, so
+    /// `HSET key field value [field value ..]`: all pairs in one command, which iotadb journals as ONE record, so
     /// they are written together or not at all.
     pub async fn hset(&self, key: &str, pairs: &[(&str, &[u8])]) -> IoResult<i64> {
         let mut args: Vec<&[u8]> = vec![b"HSET", key.as_bytes()];
@@ -379,7 +379,7 @@ impl IotadbClient {
         )
     }
 
-    /// `INCR key`: a durable counter (the new value is journaled before sangdb answers).
+    /// `INCR key`: a durable counter (the new value is journaled before iotadb answers).
     pub async fn incr(&self, key: &str) -> IoResult<i64> {
         expect_int(self.call(&[b"INCR", key.as_bytes()]).await?, "INCR")
     }
