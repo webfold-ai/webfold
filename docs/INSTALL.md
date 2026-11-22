@@ -220,7 +220,7 @@ makepkg -si
 
 ### From source (`PKGBUILD`)
 
-Status: **unverified**. It needs the tag `v0.1.0`, which does not exist, and the private git dependencies. The
+Status: **unverified**. `pkgver` is `0.1.0` (tag `v0.1.0` exists; the release being published is `v0.2.0`, so bump `pkgver` once that tag exists) and it needs the private git dependencies. The
 source archive needs GitHub credentials for makepkg to download it.
 
 ```sh
@@ -362,7 +362,7 @@ Status: **unverified** (not started on a systemd host).
 
 ## Known gaps
 
-- No release, no signing key, no published artefact, no install-script URL.
+- One published release (`v0.1.0`, no `SHA256SUMS`, so `webfold-wizard` refuses it) and a draft `v0.2.0` with `SHA256SUMS`; no signing key, no install-script URL.
 - Source builds depend on private git dependencies whose availability is reported as uncertain.
 - No gate in this repository has run the packaging recipes.
 - Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `packaging/licenses/LICENSE`.
