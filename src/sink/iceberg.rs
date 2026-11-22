@@ -263,7 +263,7 @@ impl IcebergSink {
         // 6. write a Parquet data file.
         let parquet_builder =
             ParquetWriterBuilder::new(WriterProperties::builder().build(), table_schema);
-        let location_gen = DefaultLocationGenerator::new(table.metadata().clone())
+        let location_gen = DefaultLocationGenerator::new(table.metadata())
             .map_err(|e| anyhow!("iceberg location generator: {e}"))?;
         // A fresh counter on every run would reuse `data-0` for the next append and overwrite a
         // file that earlier snapshots still reference. A per-write UUID prefix keeps names unique.

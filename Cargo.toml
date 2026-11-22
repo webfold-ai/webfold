@@ -307,20 +307,20 @@ rustls-native-certs = { version = "0.8", optional = true }
 # src/sink/ — moved from extract4llm/auspublic-core + extract4llm/iceberg-sink (both archived).
 async-trait = { version = "0.1", optional = true }
 chrono = { version = "0.4", features = ["serde"], optional = true }
-# Pinned to 57, not auspublic-core's original 53: iceberg 0.9 (below) transitively needs
-# arrow/parquet 57, and one crate can only declare one direct `parquet` dependency — 57 is the
+# Pinned to 58, not auspublic-core's original 53: iceberg 0.11 (below) transitively needs
+# arrow/parquet 58, and one crate can only declare one direct `parquet` dependency — 58 is the
 # version both `sink::parquet` and `sink::iceberg` share, so there's exactly one `parquet`
 # SourceId in this graph (same reasoning as the apeiron SourceId match above).
-parquet = { version = "57", default-features = false, features = ["snap"], optional = true }
+parquet = { version = "58", default-features = false, features = ["snap"], optional = true }
 # The lakehouse on-ramp (sink::iceberg) — kept as its own dependency group (was its own crate in
 # extract4llm) since it's the heaviest tree in the sink module.
-iceberg = { version = "0.9", optional = true }
-iceberg-catalog-rest = { version = "0.9", optional = true }
-arrow-array = { version = "57", optional = true }
-arrow-schema = { version = "57", optional = true }
+iceberg = { version = "0.11", optional = true }
+iceberg-catalog-rest = { version = "0.11", optional = true }
+arrow-array = { version = "58", optional = true }
+arrow-schema = { version = "58", optional = true }
 # src/cookie_import/ — reads Chrome/Firefox cookie SQLite stores. The lock had no SQLite crate, so
 # this is the one new native dependency; `bundled` compiles SQLite from source (needs a C compiler).
-rusqlite = { version = "0.40.2", features = ["bundled"], optional = true }
+rusqlite = { version = "0.41", features = ["bundled"], optional = true }
 # Already in Cargo.lock (0.17.14, via rustls). Used directly only for AES-256-GCM of Chrome v10 cookie
 # values; no new crate is downloaded.
 ring = { version = "0.17.14", optional = true }
