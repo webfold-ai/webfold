@@ -66,6 +66,20 @@ ignore = [
     # superdocuments rev, or any addition of a call into `pdf::acroform`,
     # must re-run this check rather than inherit it.
     "RUSTSEC-2026-0187",
+    # `chrono` is unmaintained: an advisory of project status, not a
+    # vulnerability, and there is no patched version to move to. It is on
+    # the default `native` build through the sink and iceberg code (the
+    # arrow, parquet and iceberg crates all depend on it), so it leaves only
+    # when those crates move. Same class as the `paste` exception above.
+    "RUSTSEC-2026-0543",
+    # `zvariant`, `zbus_names` and `zvariant_derive` are unmaintained:
+    # project-status advisories with no patched version. They come only from
+    # the atspi/zbus stack ([workspace.dependencies], used by the desktop
+    # lane crates under crates/), not from the root `webfold` package.
+    # Re-evaluate when atspi moves to a maintained zbus.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
 ]
 
 [licenses]
