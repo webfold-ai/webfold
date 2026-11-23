@@ -3,6 +3,7 @@
 use super::{
     family_weights,
     index::{SearchIndex, CRAWL_TABLE},
+    meta::{MetaPolicy, MetaSearch},
     search_tiers, SearchResult,
 };
 use crate::{
@@ -23,6 +24,9 @@ pub struct HostService<F: FetchBackend> {
     scope: String,
     pub engines: Vec<String>,
     weights: BTreeMap<String, f64>,
+    /// The meta search, with the engines' state: the breaker's cooldown
+    /// survives from one search to the next.
+    meta: MetaSearch,
 }
 #[derive(serde::Serialize)]
 pub struct SearchAnswer {
@@ -31,6 +35,9 @@ pub struct SearchAnswer {
     pub tiers: Vec<&'static str>,
     pub cached: bool,
     pub warnings: Vec<String>,
+    /// What the fusion did: how many arm positions were read, and how many were
+    /// pruned.
+    pub fusion: super::fusion::FusionSummary,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 struct CacheRecord {
@@ -89,13 +96,15 @@ impl<F: FetchBackend + 'static> HostService<F> {
         if scope.trim().is_empty() || scope.len() > 512 {
             return Err(io_err("scope must be 1 to 512 bytes"));
         }
+        let weights = family_weights(weights);
         Ok(Self {
             fetcher,
             corpus: SearchIndex::for_tenant(posting, CRAWL_TABLE, "webfold-index", &scope),
             row,
             scope,
             engines,
-            weights: family_weights(weights),
+            meta: MetaSearch::new(MetaPolicy::default(), &weights),
+            weights,
         })
     }
     pub async fn ready(&self) -> IoResult<()> {
@@ -133,6 +142,7 @@ impl<F: FetchBackend + 'static> HostService<F> {
         };
         let out = search_tiers(
             self.fetcher.clone(),
+            &self.meta,
             &self.engines,
             &self.weights,
             query,
@@ -153,12 +163,15 @@ impl<F: FetchBackend + 'static> HostService<F> {
                 warnings.push("results were not cached: durable cache unavailable".into());
             }
         }
+        let fused = out.fused(query, n);
+        let fusion = fused.summary();
         Ok(SearchAnswer {
-            results: out.ranked(query, n),
+            results: fused.results,
             engines: out.reports,
             tiers: out.tiers,
             cached: out.cached,
             warnings,
+            fusion,
         })
     }
     /// Bounded same-origin crawl using core's existing crawler and guarded backend.
