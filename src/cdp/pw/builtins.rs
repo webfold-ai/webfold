@@ -651,13 +651,13 @@ impl Interp<'_> {
         // the page script this text is, when `eval_script` runs one (0 for every other eval)
         let script = self.take_pending_script();
         let (parsed, spans) =
-            super::parse::with_script(script, || super::parse::parse_expression(&src));
+            super::coverage::with_script(script, || super::parse::parse_expression(&src));
         if let Ok(expr) = parsed {
             self.cover_script(script, spans);
             return self.eval(&expr, &scope);
         }
         let (parsed, spans) =
-            super::parse::with_script(script, || super::parse::parse_program(&src));
+            super::coverage::with_script(script, || super::parse::parse_program(&src));
         match parsed {
             Ok(program) => {
                 self.cover_script(script, spans);

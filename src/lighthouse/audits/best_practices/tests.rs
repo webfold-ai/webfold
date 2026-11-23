@@ -337,7 +337,10 @@ fn inspector_issues_warn_on_a_missing_kind_and_still_judge_the_gathered_ones() {
     let clean_result = run("inspector-issues", &clean);
     assert_eq!(clean_result.score_display_mode, ScoreDisplayMode::Binary);
     assert_eq!(clean_result.score, Some(1.0));
-    assert!(clean_result.warnings.iter().any(|w| w.contains("heavy ad frames")));
+    assert!(clean_result
+        .warnings
+        .iter()
+        .any(|w| w.contains("heavy ad frames")));
     let failing = page(|a| {
         a.gaps.push(gap.to_string());
         a.inspector_issues.mixed_content = vec![IssueEntry {

@@ -7,10 +7,6 @@ use std::rc::Rc;
 thread_local! {
     /// The tag statements are positioned with (see [`Stmt::At`]); `0` means they are not.
     static TAG: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    /// The page script being parsed (see `coverage.rs`); `0` when the text is not a page script.
-    static SCRIPT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    /// The byte spans of the functions parsed for `SCRIPT`, in the order they were finished.
-    static SPANS: std::cell::RefCell<Vec<(usize, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Parse with statements carrying their `(tag, line)`.
@@ -19,17 +15,6 @@ pub(super) fn with_tag<T>(tag: u32, f: impl FnOnce() -> T) -> T {
     let out = f();
     TAG.with(|t| t.set(before));
     out
-}
-
-/// Parse with the functions defined in the text attributed to page script `script` (`0`: to none). Returns the result
-/// and the byte spans of the functions this parse finished, so a parse that backtracks keeps only its own.
-pub(super) fn with_script<T>(script: u32, f: impl FnOnce() -> T) -> (T, Vec<(usize, usize)>) {
-    let before = SCRIPT.with(|s| s.replace(script));
-    let saved = SPANS.with(|s| std::mem::take(&mut *s.borrow_mut()));
-    let out = f();
-    let spans = SPANS.with(|s| std::mem::replace(&mut *s.borrow_mut(), saved));
-    SCRIPT.with(|s| s.set(before));
-    (out, spans)
 }
 
 pub(super) struct Parser {
@@ -44,9 +29,8 @@ pub(super) struct Parser {
     strict: bool,
     /// Parsing the body of a generator: `yield` is an operator there, even without an operand (`const x = yield;`).
     in_gen: bool,
-    /// The page script the text is attributed to (`0`: none); see `with_script`.
+    /// The page script the text is attributed to (`0`: none), and its byte offsets when it is one.
     script: u32,
-    /// Byte offset of each character offset, when `script` is not 0 (empty otherwise).
     byte_at: Vec<usize>,
 }
 
@@ -107,19 +91,8 @@ const ASSIGN_OPS: &[&str] = &[
 impl Parser {
     fn new(src: &str) -> P<Self> {
         let chars: Vec<char> = src.chars().collect();
-        let script = SCRIPT.with(|s| s.get());
-        let byte_at = if script != 0 {
-            let mut at = Vec::with_capacity(chars.len() + 1);
-            let mut total = 0usize;
-            at.push(0);
-            for c in &chars {
-                total += c.len_utf8();
-                at.push(total);
-            }
-            at
-        } else {
-            Vec::new()
-        };
+        let script = super::coverage::current_script();
+        let byte_at = super::coverage::byte_offsets(script, &chars);
         let line_starts = if TAG.with(|t| t.get()) != 0 {
             std::iter::once(0)
                 .chain(
@@ -146,19 +119,17 @@ impl Parser {
         })
     }
 
-    /// The page script and byte span of a function that starts at token `first` and ends at the cursor. A function
-    /// outside any page script gets `(0, (0, 0))` and is not recorded.
+    /// The page script and byte span of a function from token `first` to the cursor; `(0, (0, 0))` outside a page script.
     fn func_origin(&self, first: usize) -> (u32, (usize, usize)) {
         if self.script == 0 {
             return (0, (0, 0));
         }
-        let byte = |char_at: usize| self.byte_at.get(char_at).copied().unwrap_or(0);
+        let byte = |t: usize| self.byte_at.get(t).copied().unwrap_or(0);
         let start = byte(self.toks.get(first).map_or(0, |t| t.start));
-        let last = self.toks.get(self.pos.saturating_sub(1).max(first));
-        let end = byte(last.map_or(0, |t| t.end)).max(start);
-        let span = (start, end);
-        SPANS.with(|s| s.borrow_mut().push(span));
-        (self.script, span)
+        let last = self.pos.saturating_sub(1).max(first);
+        let end = byte(self.toks.get(last).map_or(0, |t| t.end)).max(start);
+        super::coverage::record_span((start, end));
+        (self.script, (start, end))
     }
 
     /// The source text from token `first` through the last consumed token.
