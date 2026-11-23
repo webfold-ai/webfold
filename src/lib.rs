@@ -173,6 +173,7 @@ pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-Options/etc)
 pub mod seo; // SEO analysis
 pub mod seo_audit; // site-level SEO audit: crawl-wide checks, scoring, JS-render comparison
+pub mod seo_score; // SEO audit scoring: canonical categories, weights, category and site scores
 pub mod seo_probe; // fact collectors for the site audit: engine render, layout, vitals, network, sitemaps, link scan
 pub mod seo_rules; // rule families judged by seo_audit (one file per family)
 pub mod sitemap; // sitemap.xml discovery + URL enumeration

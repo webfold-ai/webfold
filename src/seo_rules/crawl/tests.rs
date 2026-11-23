@@ -11,14 +11,14 @@ use super::{path_and_query, sample};
 
 const BASE: &str = "https://example.com";
 
-fn headers(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+pub(super) fn headers(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
 }
 
-fn page(path: &str, status: u16, html: &str) -> CrawledPage {
+pub(super) fn page(path: &str, status: u16, html: &str) -> CrawledPage {
     let url = format!("{BASE}{path}");
     CrawledPage {
         final_url: None,
@@ -31,19 +31,19 @@ fn page(path: &str, status: u16, html: &str) -> CrawledPage {
     }
 }
 
-fn plain(path: &str, html: &str) -> CrawledPage {
+pub(super) fn plain(path: &str, html: &str) -> CrawledPage {
     page(path, 200, html)
 }
 
 /// A page with the given `<head>` extras and body markup.
-fn with_head(path: &str, head: &str, body: &str) -> CrawledPage {
+pub(super) fn with_head(path: &str, head: &str, body: &str) -> CrawledPage {
     plain(
         path,
         &format!("<html><head>{head}<title>Page</title></head><body><h1>Heading</h1>{body}</body></html>"),
     )
 }
 
-fn canonical_to(path: &str, target: &str) -> CrawledPage {
+pub(super) fn canonical_to(path: &str, target: &str) -> CrawledPage {
     with_head(
         path,
         &format!("<link rel=\"canonical\" href=\"{target}\">"),
@@ -51,7 +51,7 @@ fn canonical_to(path: &str, target: &str) -> CrawledPage {
     )
 }
 
-fn inputs(pages: Vec<CrawledPage>) -> SiteInputs {
+pub(super) fn inputs(pages: Vec<CrawledPage>) -> SiteInputs {
     SiteInputs {
         start_url: format!("{BASE}/"),
         pages,
@@ -59,17 +59,17 @@ fn inputs(pages: Vec<CrawledPage>) -> SiteInputs {
     }
 }
 
-fn with_robots(mut i: SiteInputs, robots: &str) -> SiteInputs {
+pub(super) fn with_robots(mut i: SiteInputs, robots: &str) -> SiteInputs {
     i.robots_txt = Some(robots.to_string());
     i
 }
 
-fn with_sitemap(mut i: SiteInputs, urls: &[&str]) -> SiteInputs {
+pub(super) fn with_sitemap(mut i: SiteInputs, urls: &[&str]) -> SiteInputs {
     i.sitemap = Some(urls.iter().map(|u| u.to_string()).collect());
     i
 }
 
-fn probe(url: &str, status: u16, hdrs: &[(&str, &str)], body: &str) -> Probe {
+pub(super) fn probe(url: &str, status: u16, hdrs: &[(&str, &str)], body: &str) -> Probe {
     Probe {
         url: url.to_string(),
         status,
@@ -79,7 +79,7 @@ fn probe(url: &str, status: u16, hdrs: &[(&str, &str)], body: &str) -> Probe {
 }
 
 /// Every finding the crawl family produces for the audit inputs.
-fn run(i: &SiteInputs) -> Vec<Finding> {
+pub(super) fn run(i: &SiteInputs) -> Vec<Finding> {
     let mut out = Vec::new();
     for (n, p) in i.pages.iter().enumerate() {
         out.extend(super::page_checks(i, p, n == 0));
@@ -88,16 +88,16 @@ fn run(i: &SiteInputs) -> Vec<Finding> {
     out
 }
 
-fn findings(i: &SiteInputs, code: &str) -> Vec<Finding> {
+pub(super) fn findings(i: &SiteInputs, code: &str) -> Vec<Finding> {
     run(i).into_iter().filter(|f| f.code == code).collect()
 }
 
-fn fires(i: &SiteInputs, code: &str) -> bool {
+pub(super) fn fires(i: &SiteInputs, code: &str) -> bool {
     !findings(i, code).is_empty()
 }
 
 /// A small, correct site: two pages that link to each other, a robots.txt and a full sitemap.
-fn clean() -> SiteInputs {
+pub(super) fn clean() -> SiteInputs {
     let home = "<html><head><title>Home page</title><meta name=\"description\" content=\"x\"></head><body><h1>Home</h1><a href=\"/about\">About</a></body></html>";
     let about = "<html><head><title>About page</title></head><body><h1>About</h1><a href=\"/\">Home</a></body></html>";
     let i = inputs(vec![plain("/", home), plain("/about", about)]);

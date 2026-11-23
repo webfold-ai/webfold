@@ -65,6 +65,17 @@ pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
             Some(url),
             true,
         ));
+    } else if url.contains(['?', '&', '=']) {
+        let message =
+            "URL carries a query string; a clean path is easier to share and index".to_string();
+        out.push(flag("url", "URL_QUERY_STRING", message, Some(url), false));
+    }
+    if segments.len() > 5 {
+        let message = format!(
+            "URL is {} path segments deep (limit 5): {path}",
+            segments.len()
+        );
+        out.push(flag("url", "URL_DEPTH_DEEP", message, Some(url), false));
     }
 
     // Session and tracking parameters, on the page URL and on the links it carries.

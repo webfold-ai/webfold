@@ -322,9 +322,14 @@ fn article_links(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     }
 }
 
-/// Long text hidden with an inline style. Stylesheet classes are not read, so only the inline
-/// `style` attribute counts here.
+/// Long text hidden with an inline style, used only when layout facts are missing. Stylesheet
+/// classes are not read, so only the inline `style` attribute counts here.
 fn hidden_text(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
+    // The layout engine's computed style is the better fact; inline styles are the fallback.
+    if let Some(layout) = super::visual::layout_of(ctx) {
+        super::visual::hidden_text(layout, url, out);
+        return;
+    }
     let mut elements = 0usize;
     let mut chars = 0usize;
     let mut links = 0usize;

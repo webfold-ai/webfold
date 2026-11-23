@@ -15,17 +15,20 @@ mod html;
 mod markup;
 mod page;
 mod prose;
+mod readable;
 mod site;
+mod targets;
 mod text;
+mod visual;
 
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 use crate::seo_rules::is_ok;
 
-const CORE: &str = "Core SEO";
-const CONTENT: &str = "Content";
-const SOCIAL: &str = "Social Media";
-const HTMLVAL: &str = "HTML Validation";
+const CORE: &str = "core";
+const CONTENT: &str = "content";
+const SOCIAL: &str = "social";
+const HTMLVAL: &str = "html_validation";
 
 /// Pairs of (incumbent rule id, our finding code) this family covers.
 pub const COVERAGE: &[(&str, &str)] = &[
@@ -337,6 +340,150 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ),
     ("seomator:htmlval-base-url", "HTMLVAL_BASE_URL"),
     ("seomator:htmlval-body-structure", "HTMLVAL_BODY_STRUCTURE"),
+    // Second wave: SEOmator, squirrelscan, seosmith and RustySEO entries the family did not cover.
+    ("seosmith:missing_title", "CORE_TITLE_PRESENT"),
+    ("seosmith:short_title", "CORE_TITLE_LENGTH"),
+    ("seosmith:long_title", "CORE_TITLE_LENGTH"),
+    ("seosmith:missing_description", "CORE_DESCRIPTION_PRESENT"),
+    ("seosmith:short_description", "CORE_DESCRIPTION_LENGTH"),
+    ("seosmith:long_description", "CORE_DESCRIPTION_LENGTH"),
+    ("seosmith:multiple_title_tags", "HTMLVAL_MULTIPLE_TITLES"),
+    (
+        "seosmith:multiple_description_tags",
+        "HTMLVAL_MULTIPLE_DESCRIPTIONS",
+    ),
+    ("seosmith:missing_h1", "CORE_H1_PRESENT"),
+    ("seosmith:heading_order", "CONTENT_HEADING_HIERARCHY"),
+    ("seosmith:missing_language", "LANG_MISSING"),
+    ("seosmith:little_content", "THIN_CONTENT"),
+    ("seosmith:meta_in_body", "CONTENT_META_IN_BODY"),
+    ("seosmith:multiple_canonicals", "CORE_CANONICAL_MULTIPLE"),
+    ("seosmith:relative_canonical", "CORE_CANONICAL_VALID"),
+    ("seosmith:canonical_mismatch", "CORE_CANONICAL_HEADER"),
+    ("seosmith:duplicate_title", "CORE_TITLE_UNIQUE"),
+    (
+        "seosmith:duplicate_description",
+        "CONTENT_DUPLICATE_DESCRIPTION",
+    ),
+    ("seosmith:duplicate_content", "CONTENT_DUPLICATE_EXACT"),
+    ("seosmith:canonical_to_noindex", "CORE_CANONICAL_TO_NOINDEX"),
+    ("seosmith:canonical_to_error", "CONTENT_CANONICAL_TO_ERROR"),
+    ("seosmith:encoding_errors", "CONTENT_MOJIBAKE"),
+    ("rustyseo:canonical-mismatch", "CANONICAL_TO_OTHER_URL"),
+    (
+        "rustyseo:canonicalised-to-another-url",
+        "CANONICAL_TO_OTHER_URL",
+    ),
+    (
+        "rustyseo:canonical-points-to-broken-page",
+        "CONTENT_CANONICAL_TO_ERROR",
+    ),
+    ("rustyseo:crawl-canonical-missing", "CORE_CANONICAL_PRESENT"),
+    ("rustyseo:crawl-non-canonical", "CORE_CANONICAL_PRESENT"),
+    (
+        "rustyseo:crawl-descriptions-160-chars",
+        "CORE_DESCRIPTION_LENGTH",
+    ),
+    (
+        "rustyseo:crawl-page-description-160-chars",
+        "CORE_DESCRIPTION_LENGTH",
+    ),
+    (
+        "rustyseo:page-meta-description-exceeds-160-chars",
+        "CORE_DESCRIPTION_LENGTH",
+    ),
+    (
+        "rustyseo:crawl-missing-description",
+        "CORE_DESCRIPTION_PRESENT",
+    ),
+    (
+        "rustyseo:crawl-missing-page-description",
+        "CORE_DESCRIPTION_PRESENT",
+    ),
+    ("rustyseo:page-description", "CORE_DESCRIPTION_PRESENT"),
+    (
+        "rustyseo:page-seo-score-meta-description",
+        "CORE_DESCRIPTION_PRESENT",
+    ),
+    (
+        "rustyseo:page-seo-score-meta-description",
+        "CORE_DESCRIPTION_LENGTH",
+    ),
+    ("rustyseo:crawl-missing-opengraph-tags", "SOCIAL_OG_TITLE"),
+    ("rustyseo:crawl-missing-page-title", "CORE_TITLE_PRESENT"),
+    ("rustyseo:page-title", "CORE_TITLE_PRESENT"),
+    ("rustyseo:page-seo-score-title", "CORE_TITLE_PRESENT"),
+    ("rustyseo:page-seo-score-title", "CORE_TITLE_LENGTH"),
+    ("rustyseo:crawl-page-title-30-chars", "CORE_TITLE_LENGTH"),
+    ("rustyseo:crawl-page-title-60-chars", "CORE_TITLE_LENGTH"),
+    ("rustyseo:crawl-page-titles-30-chars", "CORE_TITLE_LENGTH"),
+    ("rustyseo:crawl-page-titles-60-chars", "CORE_TITLE_LENGTH"),
+    (
+        "rustyseo:page-title-too-long-over-60-chars",
+        "CORE_TITLE_LENGTH",
+    ),
+    ("rustyseo:duplicate-content", "CONTENT_DUPLICATE_SNIPPET"),
+    ("rustyseo:duplicate-h1-tags", "CONTENT_DUPLICATE_H1"),
+    (
+        "rustyseo:duplicate-meta-descriptions",
+        "CONTENT_DUPLICATE_DESCRIPTION",
+    ),
+    (
+        "rustyseo:duplicated-descriptions",
+        "CONTENT_DUPLICATE_DESCRIPTION",
+    ),
+    ("rustyseo:duplicate-title-tags", "CORE_TITLE_UNIQUE"),
+    ("rustyseo:duplicated-titles", "CORE_TITLE_UNIQUE"),
+    ("rustyseo:h1-missing", "CORE_H1_PRESENT"),
+    ("rustyseo:missing-h1", "CORE_H1_PRESENT"),
+    ("rustyseo:page-missing-h1-heading", "CORE_H1_PRESENT"),
+    ("rustyseo:page-seo-score-h1", "CORE_H1_PRESENT"),
+    ("rustyseo:multiple-h1-tags", "CORE_H1_SINGLE"),
+    ("rustyseo:missing-html-lang-attribute", "LANG_MISSING"),
+    (
+        "rustyseo:multiple-canonical-tags",
+        "CORE_CANONICAL_MULTIPLE",
+    ),
+    ("rustyseo:page-canonical", "CORE_CANONICAL_PRESENT"),
+    ("rustyseo:page-charset", "HTMLVAL_CHARSET"),
+    ("rustyseo:page-favicon", "CORE_FAVICON_PRESENT"),
+    ("rustyseo:page-keyword-density", "CONTENT_KEYWORD_STUFFING"),
+    ("rustyseo:page-opengraph", "SOCIAL_OG_IMAGE"),
+    (
+        "rustyseo:crawl-thin-content-300-words",
+        "CONTENT_WORD_COUNT",
+    ),
+    (
+        "rustyseo:page-seo-score-content-length",
+        "CONTENT_WORD_COUNT",
+    ),
+    ("rustyseo:page-word-count", "CONTENT_WORD_COUNT"),
+    ("rustyseo:page-repeated-headings", "CONTENT_HEADING_UNIQUE"),
+    ("rustyseo:h2-missing", "CONTENT_H2_MISSING"),
+    ("rustyseo:page-media-video", "CONTENT_NO_MEDIA"),
+    ("rustyseo:page-reading-level", "CONTENT_READING_LEVEL"),
+    ("rustyseo:page-reading-time", "CONTENT_READING_TIME"),
+    ("rustyseo:page-content-structure", "CONTENT_UNSTRUCTURED"),
+    (
+        "seomator:content-title-pixel-width",
+        "CONTENT_TITLE_PIXEL_WIDTH",
+    ),
+    (
+        "seomator:content-description-pixel-width",
+        "CONTENT_DESCRIPTION_PIXEL_WIDTH",
+    ),
+    ("seomator:content-reading-level", "CONTENT_READING_LEVEL"),
+    (
+        "seomator:social-og-image-reachable",
+        "SOCIAL_OG_IMAGE_UNREACHABLE",
+    ),
+    ("seomator:social-og-image-size", "SOCIAL_OG_IMAGE_SIZE"),
+    ("squirrelscan:content/color-sprawl", "CONTENT_COLOR_SPRAWL"),
+    ("squirrelscan:content/hidden-text", "CONTENT_HIDDEN_TEXT"),
+    (
+        "squirrelscan:content/reading-level",
+        "CONTENT_READING_LEVEL",
+    ),
 ];
 
 /// Per-page view shared by the submodules: the parsed document, the page's robots directives
@@ -503,6 +650,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         page::run(&ctx, &mut out);
         markup::run(&ctx, &mut out);
         prose::run(&ctx, &mut out);
+        readable::run(&ctx, &mut out);
+        visual::page(&ctx, &mut out);
     }
     out
 }
@@ -511,6 +660,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
 pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     let mut out = Vec::new();
     site::run(inputs, &mut out);
+    targets::run(inputs, &mut out);
+    visual::site(inputs, &mut out);
     out
 }
 
@@ -600,7 +751,8 @@ mod tests {
             assert!(
                 ["CORE_", "CONTENT_", "SOCIAL_", "HTMLVAL_"]
                     .iter()
-                    .any(|p| code.starts_with(p)),
+                    .any(|p| code.starts_with(p))
+                    || crate::seo_rules::CORE_CODES.contains(code),
                 "code {code} lacks a family prefix"
             );
         }

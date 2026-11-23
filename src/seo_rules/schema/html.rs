@@ -116,14 +116,17 @@ pub fn has_breadcrumb_markup(html: &str) -> bool {
     })
 }
 
-/// Whether the page has structured data of any kind: JSON-LD (as the extractor sees it or in
-/// the raw HTML) or microdata.
+/// Whether the page has structured data of any kind: JSON-LD (in the raw HTML or read by the
+/// shared reader), or microdata and RDFa items.
 pub fn structured_data_present(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
-    if page.html.is_empty() || doc.blocks > 0 {
+    if page.html.is_empty() || doc.blocks > 0 || doc.items > 0 {
         return;
     }
-    let lower = page.html.to_ascii_lowercase();
-    if lower.contains("application/ld+json") || lower.contains("itemscope") {
+    if page
+        .html
+        .to_ascii_lowercase()
+        .contains("application/ld+json")
+    {
         return;
     }
     let msg = "Page has no JSON-LD or microdata".to_string();

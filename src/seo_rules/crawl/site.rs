@@ -221,13 +221,19 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
         );
     }
 
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for url in urls {
-        if let Some(key) = normalize(url) {
-            *counts.entry(key).or_insert(0) += 1;
+    // With the sitemap documents read, repeats inside one file come from the collector, and URLs
+    // shared by two files are reported by `sitemap_docs` instead. The flat count is the fallback.
+    let repeats: usize = if inputs.probes.sitemaps.documents.is_empty() {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for url in urls {
+            if let Some(key) = normalize(url) {
+                *counts.entry(key).or_insert(0) += 1;
+            }
         }
-    }
-    let repeats: usize = counts.values().filter(|&&c| c > 1).map(|c| c - 1).sum();
+        counts.values().filter(|&&c| c > 1).map(|c| c - 1).sum()
+    } else {
+        inputs.probes.sitemaps.duplicate_locs.len()
+    };
     if repeats > 0 {
         push(
             out,

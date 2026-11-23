@@ -1,0 +1,91 @@
+//! Modelled Cumulative Layout Shift at the mobile viewport. The formula is in the module doc of
+//! `crate::seo_probe::vitals`.
+
+use crate::seo_probe::layoutfacts::{LayoutFacts, MOBILE_VIEWPORT};
+use crate::seo_probe::linkscan::ImageFact;
+
+/// Score added for each web-font family whose `font-display` gives no swap strategy.
+pub(super) const FONT_SHIFT_CLS: f64 = 0.01;
+
+/// The shift model's output for one page.
+#[derive(Debug, Default)]
+pub(super) struct Cls {
+    pub score: f64,
+    /// One line per contributor.
+    pub sources: Vec<String>,
+    /// Inputs that were missing, so their contribution is absent.
+    pub notes: Vec<String>,
+}
+
+/// Score the images and web fonts of one page. `images` are the linkscan image facts of the crawl,
+/// used for natural sizes.
+pub(super) fn model(layout: &LayoutFacts, images: &[ImageFact]) -> Cls {
+    let (_, vh) = MOBILE_VIEWPORT;
+    let vh_f = vh as f64;
+    let mut out = Cls::default();
+    for img in &layout.images {
+        let Some(r) = img.mobile else {
+            continue;
+        };
+        if r.y >= vh {
+            continue;
+        }
+        // Reserved space: width and height attributes, or a laid-out height (only CSS can give one,
+        // because the layout has no decoded image sizes).
+        if img.has_width_height_attrs || r.h > 0 {
+            continue;
+        }
+        let Some(src) = img.src.as_deref() else {
+            out.notes.push(format!(
+                "image at {} has no src: its shift is not modelled",
+                img.selector
+            ));
+            continue;
+        };
+        let natural = images.iter().find(|i| i.url == src).and_then(|i| {
+            match (i.natural_width, i.natural_height) {
+                (Some(w), Some(h)) if w > 0 => Some((w, h)),
+                _ => None,
+            }
+        });
+        let Some((nat_w, nat_h)) = natural else {
+            out.notes.push(format!(
+                "{src}: natural size unknown, so its shift is not modelled"
+            ));
+            continue;
+        };
+        let shift = f64::from(nat_h) * r.w as f64 / f64::from(nat_w);
+        let top = r.y.max(0) as f64;
+        let impact = ((vh_f - top) / vh_f).clamp(0.0, 1.0);
+        let distance = (shift / vh_f).min(1.0);
+        let score = impact * distance;
+        out.score += score;
+        out.sources.push(format!(
+            "image {src} at y={} px, {} px wide, no reserved space: content below moves {shift:.0} px (impact {impact:.3} x distance {distance:.3} = {score:.4})",
+            r.y, r.w
+        ));
+    }
+    let mut families: Vec<&str> = Vec::new();
+    for face in &layout.css.font_face {
+        if face.src.is_none() {
+            continue;
+        }
+        let swap = face.font_display.as_deref().is_some_and(|d| {
+            matches!(
+                d.trim().to_ascii_lowercase().as_str(),
+                "swap" | "optional" | "fallback"
+            )
+        });
+        if swap || families.contains(&face.family.as_str()) {
+            continue;
+        }
+        families.push(&face.family);
+    }
+    for family in families {
+        out.score += FONT_SHIFT_CLS;
+        out.sources.push(format!(
+            "web font \"{family}\" has no swap, optional or fallback font-display: +{FONT_SHIFT_CLS}"
+        ));
+    }
+    out
+}

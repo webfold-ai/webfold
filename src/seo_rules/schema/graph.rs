@@ -1,6 +1,9 @@
 //! Flattens one page's JSON-LD into typed nodes and `@id` references, with depth and size bounds.
 //! Every other schema rule reads the page through `Doc`, so malformed markup only adds findings.
 
+use super::jsonld;
+use super::micro;
+use super::rdfa;
 use crate::seo_audit::CrawledPage;
 use serde_json::{Map, Value};
 
@@ -25,12 +28,19 @@ pub const WEBSITE: &[&str] = &["WebSite"];
 const MAX_DEPTH: usize = 24;
 const MAX_ITEMS: usize = 4096;
 
-/// One page's JSON-LD after parsing and flattening.
+/// One page's structured data after parsing and flattening: JSON-LD from the static HTML and the
+/// rendered DOM, microdata and RDFa Lite from both. Rules read every source the same way.
 #[derive(Default)]
 pub struct Doc {
     pub url: String,
-    /// JSON-LD blocks the extractor found.
+    /// JSON-LD blocks found, in the static HTML or the rendered DOM, skipped ones excluded.
     pub blocks: usize,
+    /// JSON-LD blocks only the rendered DOM has (added by script after load).
+    pub injected: usize,
+    /// Microdata and RDFa items (nested included) from either source.
+    pub items: usize,
+    /// Microdata faults read from the static HTML.
+    pub micro_faults: micro::Faults,
     /// Parse error for each block that is not JSON.
     pub bad_json: Vec<String>,
     /// Blocks whose root is neither an object nor an array.
@@ -49,19 +59,75 @@ pub struct Doc {
 }
 
 impl Doc {
-    pub fn parse(page: &CrawledPage) -> Doc {
+    /// The page's structured data. `rendered` is the DOM after scripts ran, when the engine
+    /// produced one; blocks and items already in the static HTML are not counted twice.
+    pub fn parse(page: &CrawledPage, rendered: Option<&str>) -> Doc {
         let mut doc = Doc {
             url: page.url.clone(),
-            blocks: page.analysis.json_ld.len(),
             ..Doc::default()
         };
-        for block in &page.analysis.json_ld {
-            match serde_json::from_str::<Value>(&block.raw) {
-                Ok(v) => doc.add_block(&v),
-                Err(e) => doc.bad_json.push(e.to_string()),
+        let mut known = Known::default();
+        let mut json = jsonld::blocks(&page.html);
+        if json.blocks.is_empty() && json.skipped == 0 {
+            json = jsonld::recorded(page);
+        }
+        doc.add_json(json, &mut known);
+        let m = micro::read(&page.html);
+        doc.micro_faults = m.faults.clone();
+        for v in &m.items {
+            doc.add_item(v, &mut known);
+        }
+        let r = rdfa::read(&page.html);
+        for v in &r.items {
+            doc.add_item(v, &mut known);
+        }
+        if let Some(rendered) = rendered {
+            let before = doc.blocks;
+            doc.add_json(jsonld::blocks(rendered), &mut known);
+            doc.injected = doc.blocks - before;
+            for v in micro::read(rendered)
+                .items
+                .iter()
+                .chain(rdfa::read(rendered).items.iter())
+            {
+                doc.add_item(v, &mut known);
             }
         }
         doc
+    }
+
+    /// Adds JSON-LD blocks, skipping any the document already holds.
+    fn add_json(&mut self, blocks: jsonld::Blocks, known: &mut Known) {
+        for b in blocks.blocks {
+            if known.raw.contains(&b.raw) {
+                continue;
+            }
+            if let Ok(v) = &b.parsed {
+                if known.values.contains(v) {
+                    continue;
+                }
+                known.values.push(v.clone());
+            }
+            known.raw.push(b.raw.clone());
+            self.blocks += 1;
+            match b.parsed {
+                Ok(v) => self.add_block(&v),
+                Err(e) => self.bad_json.push(e),
+            }
+        }
+    }
+
+    /// Adds one microdata or RDFa item, skipping an item the document already holds.
+    fn add_item(&mut self, v: &Value, known: &mut Known) {
+        if known.items.contains(v) {
+            return;
+        }
+        known.items.push(v.clone());
+        self.items += micro::count_objects(v);
+        self.walk(v, "", 0);
+        if let Value::Object(m) = v {
+            self.add_top(m);
+        }
     }
 
     fn add_block(&mut self, v: &Value) {
@@ -135,6 +201,14 @@ impl Doc {
             _ => {}
         }
     }
+}
+
+/// What a document has already been given, so the rendered DOM only adds what is new.
+#[derive(Default)]
+struct Known {
+    raw: Vec<String>,
+    values: Vec<Value>,
+    items: Vec<Value>,
 }
 
 fn has_schema_context(v: &Value) -> bool {

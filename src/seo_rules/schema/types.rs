@@ -1,4 +1,5 @@
-//! Per-type checks on one page's JSON-LD: required fields, value formats and structure.
+//! Per-type checks on one page's structured data (JSON-LD, microdata and RDFa): required fields,
+//! value formats and structure.
 //! Field lists follow the incumbent definitions. Google lists Article and Organization
 //! properties as recommended, which the messages say.
 
@@ -6,6 +7,7 @@ use super::graph::{
     self, clip, filled, is_home, is_iso_date, is_iso_duration, is_type, list, missing, objects,
     present, scalar, text, Doc, Obj, ARTICLE, LOCAL, ORG,
 };
+use super::visible::Visible;
 use super::{html, warn};
 use crate::seo_audit::{CrawledPage, Finding};
 use serde_json::Value;
@@ -59,7 +61,7 @@ pub fn article(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     for m in doc.nodes.iter().filter(|m| is_type(m, ARTICLE)) {
         let gaps = missing(m, &["headline", "author", "datePublished"]);
         if !gaps.is_empty() {
-            let msg = format!("Article JSON-LD is missing {}", gaps.join(", "));
+            let msg = format!("Article structured data is missing {}", gaps.join(", "));
             out.push(warn("SCHEMA_ARTICLE_FIELD_MISSING", &page.url, msg, true));
         }
         for key in ["datePublished", "dateModified"] {
@@ -84,7 +86,7 @@ pub fn product(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
             gaps.extend(missing(offer, &["price", "priceCurrency", "availability"]));
         }
         if !gaps.is_empty() {
-            let msg = format!("Product JSON-LD is missing {}", gaps.join(", "));
+            let msg = format!("Product structured data is missing {}", gaps.join(", "));
             out.push(warn("SCHEMA_PRODUCT_FIELD_MISSING", &page.url, msg, true));
         }
         if !present(m, "aggregateRating") && !present(m, "review") {
@@ -108,7 +110,10 @@ pub fn local_business(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
             _ => {}
         }
         if !gaps.is_empty() {
-            let msg = format!("LocalBusiness JSON-LD is missing {}", gaps.join(", "));
+            let msg = format!(
+                "LocalBusiness structured data is missing {}",
+                gaps.join(", ")
+            );
             out.push(warn(
                 "SCHEMA_LOCAL_BUSINESS_FIELD_MISSING",
                 &page.url,
@@ -159,7 +164,7 @@ pub fn faq(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     }
 }
 
-pub fn breadcrumb(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
+pub fn breadcrumb(doc: &Doc, page: &CrawledPage, vis: &Visible, out: &mut Vec<Finding>) {
     let mut has_list = false;
     for m in doc.nodes.iter().filter(|m| is_type(m, &["BreadcrumbList"])) {
         has_list = true;
@@ -198,7 +203,11 @@ pub fn breadcrumb(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
             out.push(warn("SCHEMA_BREADCRUMB_INVALID", &page.url, msg, true));
         }
     }
-    if !has_list && !is_home(&page.url) && html::has_breadcrumb_markup(&page.html) {
+    // The layout's element facts decide whether a trail is visible; markup is the fallback.
+    let trail = vis
+        .breadcrumb()
+        .unwrap_or_else(|| html::has_breadcrumb_markup(&page.html));
+    if !has_list && !is_home(&page.url) && trail {
         let msg = "Visible breadcrumb trail has no BreadcrumbList markup".to_string();
         out.push(warn("SCHEMA_BREADCRUMB_MISSING", &page.url, msg, true));
     }
@@ -272,7 +281,7 @@ pub fn organization(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         let gaps = missing(m, &["name", "url"]);
         if !gaps.is_empty() {
             let msg = format!(
-                "Organization JSON-LD is missing {} (recommended by Google)",
+                "Organization structured data is missing {} (recommended by Google)",
                 gaps.join(", ")
             );
             out.push(warn(
@@ -285,7 +294,7 @@ pub fn organization(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     }
     for m in doc.nodes.iter().filter(|m| is_type(m, ORG)) {
         if !present(m, "logo") {
-            let msg = "Organization JSON-LD has no logo".to_string();
+            let msg = "Organization structured data has no logo".to_string();
             out.push(warn(
                 "SCHEMA_ORGANIZATION_LOGO_MISSING",
                 &page.url,
@@ -328,7 +337,7 @@ pub fn video_object(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
             gaps.push("contentUrl or embedUrl");
         }
         if !gaps.is_empty() {
-            let msg = format!("VideoObject JSON-LD is missing {}", gaps.join(", "));
+            let msg = format!("VideoObject structured data is missing {}", gaps.join(", "));
             out.push(warn("SCHEMA_VIDEO_FIELD_MISSING", &page.url, msg, true));
         }
         if !text(m, "duration").is_some_and(is_iso_duration) {
@@ -342,7 +351,7 @@ pub fn review(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     for m in doc.nodes.iter().filter(|m| is_type(m, &["Review"])) {
         let gaps = missing(m, &["author", "reviewRating"]);
         if !gaps.is_empty() {
-            let msg = format!("Review JSON-LD is missing {}", gaps.join(", "));
+            let msg = format!("Review structured data is missing {}", gaps.join(", "));
             out.push(warn("SCHEMA_REVIEW_FIELD_MISSING", &page.url, msg, true));
         }
     }
@@ -356,7 +365,10 @@ pub fn review(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
             gaps.push("ratingCount or reviewCount");
         }
         if !gaps.is_empty() {
-            let msg = format!("AggregateRating JSON-LD is missing {}", gaps.join(", "));
+            let msg = format!(
+                "AggregateRating structured data is missing {}",
+                gaps.join(", ")
+            );
             out.push(warn(
                 "SCHEMA_AGGREGATE_RATING_MISSING",
                 &page.url,
@@ -375,14 +387,14 @@ pub fn required_fields(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
             }
             let gaps = missing(m, keys);
             if !gaps.is_empty() {
-                let msg = format!("{ty} JSON-LD is missing {}", gaps.join(", "));
+                let msg = format!("{ty} structured data is missing {}", gaps.join(", "));
                 out.push(warn("SCHEMA_REQUIRED_FIELD_MISSING", &page.url, msg, true));
             }
         }
     }
 }
 
-pub fn rating_scope(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
+pub fn rating_scope(doc: &Doc, page: &CrawledPage, vis: &Visible, out: &mut Vec<Finding>) {
     let ratings: Vec<&Obj> = doc
         .nodes
         .iter()
@@ -396,13 +408,17 @@ pub fn rating_scope(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         let msg = "AggregateRating is on a privacy, legal, blog or policy page".to_string();
         out.push(warn("SCHEMA_RATING_OFF_TOPIC", &page.url, msg, false));
     }
-    let visible = html::visible_text(&page.html);
     let shown = ratings
         .iter()
         .filter_map(|m| scalar(m.get("ratingValue")))
-        .all(|v| visible.contains(&v));
+        .all(|v| vis.shows(&v));
     if !shown {
-        let msg = "ratingValue does not appear in the visible text of the page".to_string();
+        let basis = if vis.estimated {
+            "the static HTML text (estimated, no layout facts)"
+        } else {
+            "the visible text of the page"
+        };
+        let msg = format!("ratingValue does not appear in {basis}");
         out.push(warn("SCHEMA_RATING_NOT_VISIBLE", &page.url, msg, false));
     }
 }
@@ -420,7 +436,7 @@ pub fn expected_type(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     };
     if !doc.nodes.iter().any(|m| is_type(m, names)) {
         let msg = format!(
-            "og:type is {} but the page has no {want} JSON-LD",
+            "og:type is {} but the page has no {want} structured data",
             kind.unwrap_or_default()
         );
         out.push(warn("SCHEMA_EXPECTED_TYPE_MISSING", &page.url, msg, true));

@@ -10,17 +10,25 @@
 //! `penalized: false`. Finding codes must be unique across families, so each row has its own.
 //! Every axe-derived row is advisory (the README marks them so) and is not penalized.
 //!
-//! Not implemented, with reasons. Color contrast, focus visibility, touch target size and
-//! reduced-motion need computed style or layout. Link underline and autocomplete purpose need
-//! stylesheets or field-purpose inference that the crawl does not provide. The SEOmator
-//! touch-target rule needs rendered sizes.
+//! Engine-backed rows have no markup concepts (`[]`): their findings come from `wcag` (the
+//! WCAG rule engine, one code per engine rule), `layout_facts` (focus outline, reduced motion,
+//! mobile tap targets, link colour in text) and `autocomplete` (markup fallback). When the engine
+//! ran on a page, a markup concept it also checks is skipped, so each defect is reported once.
+//!
+//! Not implemented: nothing in this family. The `layout_facts` rules need the layout facts of
+//! `probes.layout[i]`; a page without them gets only the markup rules.
 
 mod aria;
+mod autocomplete;
 mod html;
+mod layout_facts;
 mod names;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod wcag;
+#[cfg(test)]
+mod wcag_tests;
 
 use std::collections::HashMap;
 
@@ -38,14 +46,14 @@ struct Rule {
 
 /// Builds `COVERAGE` and the rule table from one list, so they cannot drift apart.
 macro_rules! rules {
-    ($( $id:literal => $code:literal, $pen:literal, [$($c:ident),+]; )*) => {
+    ($( $id:literal => $code:literal, $pen:literal, [$($c:ident),*]; )*) => {
         /// Pairs of (incumbent rule id, our finding code) this family covers.
         pub const COVERAGE: &[(&str, &str)] = &[ $( ($id, $code), )* ];
 
         const RULES: &[Rule] = &[ $( Rule {
             code: $code,
             penalized: $pen,
-            concepts: &[ $( Concept::$c ),+ ],
+            concepts: &[ $( Concept::$c ),* ],
         }, )* ];
     };
 }
@@ -156,6 +164,22 @@ rules! {
     "squirrelscan:accessibility/identical-links-same-purpose" => "A11Y_SQ_IDENTICAL_LINKS_SAME_PURPOSE", false, [IdenticalLinks];
     "squirrelscan:accessibility/table-duplicate-name" => "A11Y_SQ_TABLE_DUPLICATE_NAME", true, [TableDuplicateName];
     "squirrelscan:accessibility/label-content-name-mismatch" => "A11Y_SQ_LABEL_CONTENT_NAME_MISMATCH", false, [LabelNameMismatch];
+
+    // Layout and engine rows (no markup concepts; see the module doc). Each incumbent claims the
+    // code of the check it describes; a code shared by two incumbents is one finding stream.
+    "seomator:a11y-color-contrast" => "A11Y_WCAG_CONTRAST_MINIMUM", true, [];
+    "squirrelscan:accessibility/color-contrast" => "A11Y_WCAG_CONTRAST_MINIMUM", true, [];
+    "seomator:a11y-focus-visible" => "A11Y_WCAG_FOCUS_VISIBLE", true, [];
+    "seomator:a11y-focus-visible" => "A11Y_FOCUS_OUTLINE_REMOVED", false, [];
+    "squirrelscan:accessibility/focus-visible" => "A11Y_WCAG_FOCUS_VISIBLE", true, [];
+    "squirrelscan:accessibility/focus-visible" => "A11Y_FOCUS_OUTLINE_REMOVED", false, [];
+    "seomator:a11y-touch-targets" => "A11Y_WCAG_TARGET_SIZE_MINIMUM", true, [];
+    "seomator:a11y-touch-targets" => "A11Y_TAP_TARGETS_SMALL", false, [];
+    "squirrelscan:accessibility/touch-targets" => "A11Y_WCAG_TARGET_SIZE_MINIMUM", true, [];
+    "squirrelscan:accessibility/touch-targets" => "A11Y_TAP_TARGETS_SMALL", false, [];
+    "squirrelscan:accessibility/reduced-motion" => "A11Y_REDUCED_MOTION", false, [];
+    "squirrelscan:accessibility/link-in-text-block" => "A11Y_LINK_IN_TEXT_BLOCK", false, [];
+    "squirrelscan:accessibility/autocomplete-tokens" => "A11Y_WCAG_IDENTIFY_INPUT_PURPOSE", true, [];
 }
 
 /// Findings per page: a few examples and a count, so one page cannot flood the report.
@@ -179,16 +203,21 @@ fn message(parts: &[(Concept, Vec<String>)]) -> String {
         .join(" | ")
 }
 
-pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
+pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
     if !is_ok(page) || page.html.trim().is_empty() {
         return Vec::new();
     }
+    let layout = wcag::layout_for(inputs, page);
     let doc = html::parse(&page.html);
     let mut cache: HashMap<Concept, Vec<String>> = HashMap::new();
     let mut out = Vec::new();
     for rule in RULES {
         let mut parts: Vec<(Concept, Vec<String>)> = Vec::new();
         for &c in rule.concepts {
+            // The engine checks this problem on the laid-out page, and its findings replace ours.
+            if layout.is_some() && wcag::covers(c) {
+                continue;
+            }
             let hits = cache.entry(c).or_insert_with(|| c.hits(&doc));
             if !hits.is_empty() {
                 parts.push((c, hits.clone()));
@@ -205,6 +234,13 @@ pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) ->
             Some(&page.url),
             rule.penalized,
         ));
+    }
+    match layout {
+        Some(l) => {
+            out.extend(wcag::findings(l, page));
+            out.extend(layout_facts::findings(l, page));
+        }
+        None => out.extend(autocomplete::fallback(page)),
     }
     out
 }
