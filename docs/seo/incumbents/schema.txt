@@ -50,3 +50,10 @@ seosmith:invalid_json_ld
 rustyseo:crawl-missing-schema
 rustyseo:page-structured-data
 lighthouse:structured-data
+ansvisor:json-ld-presence
+ansvisor:json-ld-validity
+ansvisor:json-ld-relevance
+ansvisor:faq-schema
+ansvisor:open-graph
+ansvisor:date-markup
+ansvisor:twitter-card

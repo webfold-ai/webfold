@@ -147,3 +147,5 @@ lighthouse:network-dependency-tree-insight
 lighthouse:render-blocking-insight
 lighthouse:third-parties-insight
 lighthouse:viewport-insight
+ansvisor:page-weight
+ansvisor:viewport

@@ -71,3 +71,13 @@ lighthouse:webmcp-form-coverage
 lighthouse:webmcp-schema-validity
 lighthouse:llms-txt
 lighthouse:ard-schema
+ansvisor:outbound-authority-links
+ansvisor:citation-density
+ansvisor:statistic-density
+ansvisor:quotations
+ansvisor:author-byline
+ansvisor:freshness
+ansvisor:llms-txt-presence
+ansvisor:first-person
+ansvisor:privacy-terms
+ansvisor:contact-info

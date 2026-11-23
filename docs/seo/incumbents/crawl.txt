@@ -134,3 +134,14 @@ lighthouse:is-crawlable
 lighthouse:robots-txt
 lighthouse:hreflang
 lighthouse:canonical
+ansvisor:no-js-content
+ansvisor:ai-bot-access
+ansvisor:canonical
+ansvisor:canonical-invalid
+ansvisor:canonical-other-host
+ansvisor:canonical-redirect
+ansvisor:canonical-error-status
+ansvisor:canonical-noindex
+ansvisor:canonical-not-found
+canonry:site.reachability.down
+canonry:site.reachability.refused-address
