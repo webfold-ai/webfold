@@ -13,11 +13,13 @@
 //! - [`scoring`]: the log-normal score, score normalisation, category scores.
 //! - [`config`]: categories, audit references with weights and groups, throttling constants.
 //! - [`audits`]: one function per Lighthouse audit id.
+//! - [`axe`]: the accessibility rules behind the accessibility category, with axe-core's rule ids.
 //! - [`lhr`]: the result in Lighthouse's JSON shape.
 //! - [`site`]: many pages: discovery, sampling, a job queue, score history, budgets, reports.
 
 pub mod artifacts;
 pub mod audits;
+pub mod axe;
 pub mod config;
 pub mod lantern;
 pub mod lhr;
@@ -133,4 +135,60 @@ pub struct AuditCx<'a> {
 pub struct AuditDef {
     pub id: &'static str,
     pub run: fn(&AuditCx<'_>) -> AuditResult,
+}
+
+/// Audit page `page` of a finished site audit: gather its artifacts, simulate its metrics, run
+/// every audit and score the categories. `findings` are the rule families' findings for the site.
+pub fn run(
+    inputs: &crate::seo_audit::SiteInputs,
+    page: usize,
+    findings: &[crate::seo_audit::Finding],
+    settings: &Settings,
+) -> lhr::Lhr {
+    let started = std::time::Instant::now();
+    let artifacts = artifacts::gather(inputs, page, settings);
+    let metrics = lantern::simulate(&artifacts, settings);
+    let cx = AuditCx {
+        artifacts: &artifacts,
+        settings,
+        metrics: &metrics,
+        inputs,
+        findings,
+    };
+    let audits: Vec<AuditResult> = audits::all().iter().map(|def| (def.run)(&cx)).collect();
+    let categories = config::categories()
+        .iter()
+        .filter(|c| {
+            settings.only_categories.is_empty()
+                || settings.only_categories.iter().any(|id| id == c.id)
+        })
+        .map(|c| {
+            let weighted: Vec<(Option<f64>, f64)> = c
+                .audit_refs
+                .iter()
+                .map(|r| {
+                    (
+                        audits.iter().find(|a| a.id == r.id).and_then(|a| a.score),
+                        r.weight,
+                    )
+                })
+                .collect();
+            lhr::CategoryResult {
+                id: c.id,
+                title: c.title,
+                score: scoring::category_score(&weighted),
+            }
+        })
+        .collect();
+    lhr::Lhr {
+        requested_url: artifacts.url.requested_url.clone(),
+        final_url: artifacts.url.final_displayed_url.clone(),
+        fetch_time: String::new(),
+        settings: settings.clone(),
+        audits,
+        categories,
+        run_warnings: artifacts.gaps.clone(),
+        runtime_error: artifacts.error.clone().or_else(|| metrics.error.clone()),
+        total_ms: started.elapsed().as_millis() as u64,
+    }
 }
