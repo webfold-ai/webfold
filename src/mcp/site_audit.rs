@@ -1,0 +1,793 @@
+//! The `site_audit` tool: fetch a site, then hand the fetched facts to `crate::seo_audit`.
+//!
+//! This file owns the network. Every judgement lives in `crate::seo_audit`.
+
+use super::*;
+use crate::crawl_plan::{host_of, normalize, resolve, Robots};
+use crate::fetch::{FetchBackend, FetchOptions};
+use crate::seo::SeoAnalysis;
+use crate::seo_audit::{self, CrawledPage, Finding, LinkTarget, SiteInputs, SiteReport};
+use std::collections::{BTreeMap, HashSet, VecDeque};
+
+/// Internal link targets traced per audit. Targets beyond this are not checked.
+const LINK_TARGET_CAP: usize = 300;
+/// Redirects followed per link before the chain is reported as unresolved.
+const TRACE_MAX_HOPS: usize = 5;
+/// Sitemap documents fetched per audit, including sitemap indexes and their children.
+const MAX_SITEMAPS: usize = 20;
+
+/// The audit with explicit options. Tests pass `AuditOptions::offline()`.
+pub(crate) fn run_with(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    start: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+) -> Result<JsonValue, String> {
+    let audit_started = std::time::Instant::now();
+    let origin = site_origin(start).ok_or("start URL has no scheme and host")?;
+    let plain = FetchOptions {
+        follow_redirects: true,
+        max_redirects: 10,
+        timeout_ms: 30000,
+        ..Default::default()
+    };
+
+    let robots_txt = fetch_body(rt, backend, &plain, &format!("{origin}/robots.txt"));
+    let llms_txt = fetch_body(rt, backend, &plain, &format!("{origin}/llms.txt")).is_some();
+    let sitemap = load_sitemap(rt, backend, &plain, robots_txt.as_deref(), &origin);
+
+    // Breadth-first crawl of same-host pages. `sources` records every crawled page that links
+    // to each internal target, so link checks can name the pages that need fixing.
+    let host = host_of(start);
+    let mut pages: Vec<CrawledPage> = Vec::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut queue: VecDeque<String> = VecDeque::from([start.to_string()]);
+    let mut sources: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    while let Some(url) = queue.pop_front() {
+        if pages.len() >= max_pages {
+            break;
+        }
+        let Some(key) = normalize(&url) else {
+            continue;
+        };
+        if !visited.insert(key) {
+            continue;
+        }
+        let started = std::time::Instant::now();
+        let (status, body, headers, final_url) =
+            match rt.block_on(backend.fetch_with_metadata(&url, &plain)) {
+                Ok(fetched) => (
+                    fetched.response.status,
+                    String::from_utf8_lossy(&fetched.response.body).into_owned(),
+                    fetched.response.headers,
+                    fetched.effective_url.filter(|u| *u != url),
+                ),
+                Err(_) => (0, String::new(), Vec::new(), None),
+            };
+        let fetch_ms = started.elapsed().as_millis() as u64;
+        let analysis = if (200..300).contains(&status) {
+            analyze_html(&url, &body)
+        } else {
+            SeoAnalysis::default()
+        };
+        for link in analysis.links.iter().filter(|l| l.internal) {
+            let Some(target) = resolve(&url, &link.href) else {
+                continue;
+            };
+            if host_of(&target) != host {
+                continue;
+            }
+            sources.entry(target.clone()).or_default().push(url.clone());
+            queue.push_back(target);
+        }
+        pages.push(CrawledPage {
+            url,
+            status,
+            analysis,
+            html: body,
+            headers,
+            fetch_ms,
+            final_url,
+        });
+    }
+
+    let mut probes = collect_probes(
+        rt,
+        backend,
+        start,
+        &origin,
+        pages.first().map(|p| p.html.as_str()).unwrap_or(""),
+    );
+    {
+        use crate::seo_probe as sp;
+        let cx = sp::ProbeCx {
+            rt,
+            backend,
+            start,
+            origin: &origin,
+            options,
+            max_pages,
+        };
+        probes.net = sp::net::collect(&cx, &pages);
+        probes.sitemaps = sp::sitemap::collect(&cx, robots_txt.as_deref(), &pages);
+        probes.linkscan = sp::linkscan::collect(&cx, &pages);
+        if options.render {
+            probes.render = sp::render::collect(&cx, &pages);
+            probes.layout = sp::layoutfacts::collect(&cx, &pages, &probes.render);
+            let vitals = sp::vitals::collect(&cx, &pages, &probes);
+            probes.vitals = vitals;
+        }
+    }
+
+    let mut link_targets = Vec::new();
+    for (target, srcs) in sources.iter().take(LINK_TARGET_CAP) {
+        let mut srcs = srcs.clone();
+        srcs.sort();
+        srcs.dedup();
+        let (status, hops, final_url) = trace_redirects(rt, backend, target);
+        link_targets.push(LinkTarget {
+            url: target.clone(),
+            status,
+            hops,
+            final_url,
+            sources: srcs,
+        });
+    }
+    let links_checked = link_targets.len();
+
+    let start_analysis = pages
+        .first()
+        .filter(|p| (200..300).contains(&p.status))
+        .map(|p| p.analysis.clone());
+    let (js_status, js_findings) = js_render(rt, start, start_analysis.as_ref());
+
+    let facts = Facts {
+        robots_present: robots_txt.is_some(),
+        sitemap_urls: sitemap.as_ref().map(Vec::len),
+        llms_txt,
+        links_checked,
+    };
+    let inputs = SiteInputs {
+        start_url: start.to_string(),
+        pages,
+        robots_txt,
+        sitemap,
+        llms_txt,
+        link_targets,
+        extra_findings: js_findings,
+        probes,
+    };
+    let report = seo_audit::audit(&inputs);
+    let audit_ms = audit_started.elapsed().as_millis() as u64;
+    Ok(report_json(
+        start, &report, &facts, js_status, audit_ms, options,
+    ))
+}
+
+/// Facts about the site that are reported beside the score.
+struct Facts {
+    robots_present: bool,
+    sitemap_urls: Option<usize>,
+    llms_txt: bool,
+    links_checked: usize,
+}
+
+fn fetch_body(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    opts: &FetchOptions,
+    url: &str,
+) -> Option<String> {
+    let resp = rt.block_on(backend.fetch(url, opts)).ok()?;
+    (200..300)
+        .contains(&resp.status)
+        .then(|| String::from_utf8_lossy(&resp.body).into_owned())
+}
+
+/// URLs listed by the sitemaps robots.txt names, or by `/sitemap.xml` when it names none.
+/// Sitemap indexes are followed breadth-first, bounded to `MAX_SITEMAPS` documents.
+fn load_sitemap(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    opts: &FetchOptions,
+    robots_txt: Option<&str>,
+    origin: &str,
+) -> Option<Vec<String>> {
+    let named = robots_txt
+        .map(|t| Robots::parse(t).sitemaps)
+        .unwrap_or_default();
+    let mut queue: VecDeque<String> = if named.is_empty() {
+        VecDeque::from([format!("{origin}/sitemap.xml")])
+    } else {
+        named.into()
+    };
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut urls: Option<Vec<String>> = None;
+    while let Some(sitemap) = queue.pop_front() {
+        if seen.len() >= MAX_SITEMAPS || !seen.insert(sitemap.clone()) {
+            continue;
+        }
+        let Some(xml) = fetch_body(rt, backend, opts, &sitemap) else {
+            continue;
+        };
+        let (page_urls, children) = crate::crawl_plan::sitemap_locs(&xml);
+        urls.get_or_insert_with(Vec::new).extend(page_urls);
+        queue.extend(children);
+    }
+    urls
+}
+
+/// Follow redirects one hop at a time so each hop is counted. Returns the final status, the
+/// number of hops and the URL reached. A chain longer than `TRACE_MAX_HOPS` stops with a 3xx.
+fn trace_redirects(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    url: &str,
+) -> (u16, usize, String) {
+    let opts = FetchOptions {
+        follow_redirects: false,
+        max_redirects: 0,
+        timeout_ms: 15000,
+        ..Default::default()
+    };
+    let mut current = url.to_string();
+    let mut hops = 0usize;
+    loop {
+        let resp = match rt.block_on(backend.fetch(&current, &opts)) {
+            Ok(resp) => resp,
+            Err(_) => return (0, hops, current),
+        };
+        let location = resp
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .map(|(_, v)| v.trim().to_string());
+        match location {
+            Some(loc) if (300..400).contains(&resp.status) && hops < TRACE_MAX_HOPS => {
+                let Some(next) = resolve(&current, &loc) else {
+                    return (resp.status, hops, current);
+                };
+                current = next;
+                hops += 1;
+            }
+            _ => return (resp.status, hops, current),
+        }
+    }
+}
+
+/// Rendered-DOM comparison through the configured browser endpoint. Without one, the check is
+/// reported as unavailable instead of silently skipped.
+fn js_render(
+    rt: &tokio::runtime::Handle,
+    url: &str,
+    static_page: Option<&SeoAnalysis>,
+) -> (JsonValue, Vec<Finding>) {
+    let endpoint = std::env::var(crate::acquisition::browser::ENDPOINT_ENV).unwrap_or_default();
+    if endpoint.trim().is_empty() {
+        return (
+            status_obj(
+                "unavailable",
+                "no browser endpoint configured (set WEBFOLD_BROWSER_CDP_URL)",
+            ),
+            Vec::new(),
+        );
+    }
+    let Some(static_page) = static_page else {
+        return (
+            status_obj("skipped", "the start page did not return 2xx"),
+            Vec::new(),
+        );
+    };
+    let opts = crate::acquisition::browser::BrowserOptions::default();
+    match rt.block_on(crate::acquisition::browser::acquire(url, &opts)) {
+        Ok(snapshot) => {
+            let rendered = analyze_html(url, &snapshot.html);
+            (
+                status_obj("ok", ""),
+                seo_audit::js_render_findings(static_page, &rendered),
+            )
+        }
+        Err(reason) => (status_obj("error", &reason), Vec::new()),
+    }
+}
+
+fn status_obj(status: &str, reason: &str) -> JsonValue {
+    JsonValue::Object(vec![
+        ("status".into(), JsonValue::String(status.into())),
+        ("reason".into(), JsonValue::String(reason.into())),
+    ])
+}
+
+fn analyze_html(url: &str, html: &str) -> SeoAnalysis {
+    let blocks = to_blocks(html, url);
+    let (md, _, _) = render(&blocks, None, 1);
+    seo::analyze(url, url, &md, html)
+}
+
+/// `scheme://host[:port]` of an absolute URL.
+fn site_origin(url: &str) -> Option<String> {
+    let scheme_end = url.find("://")? + 3;
+    let host_end = url[scheme_end..]
+        .find('/')
+        .map_or(url.len(), |i| scheme_end + i);
+    Some(url[..host_end].to_string())
+}
+
+fn report_json(
+    start: &str,
+    report: &SiteReport,
+    facts: &Facts,
+    js: JsonValue,
+    audit_ms: u64,
+    options: &crate::seo_probe::AuditOptions,
+) -> JsonValue {
+    let num = |n: usize| JsonValue::Number(n as f64);
+    let text = |s: &str| JsonValue::String(s.to_string());
+    let rules = crate::seo_rules::coverage()
+        .iter()
+        .map(|(_, code)| *code)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let options_json = JsonValue::Object(vec![
+        ("live_network".into(), JsonValue::Bool(options.live_network)),
+        ("render".into(), JsonValue::Bool(options.render)),
+        ("max_render_pages".into(), num(options.max_render_pages)),
+        ("max_external_links".into(), num(options.max_external_links)),
+        ("max_assets".into(), num(options.max_assets)),
+        ("max_sitemap_urls".into(), num(options.max_sitemap_urls)),
+        ("api_probes".into(), JsonValue::Bool(options.api_probes)),
+    ]);
+
+    let total_fails = report
+        .findings
+        .iter()
+        .filter(|f| f.penalized && f.severity == crate::seo::SignalSeverity::Fail)
+        .count();
+    let total_warns = report
+        .findings
+        .iter()
+        .filter(|f| f.penalized && f.severity == crate::seo::SignalSeverity::Warn)
+        .count();
+
+    let pages: Vec<JsonValue> = report
+        .pages
+        .iter()
+        .map(|p| {
+            JsonValue::Object(vec![
+                ("url".into(), text(&p.url)),
+                ("status".into(), num(p.status as usize)),
+                ("score".into(), num(p.score as usize)),
+                ("fails".into(), num(p.fails)),
+                ("warns".into(), num(p.warns)),
+            ])
+        })
+        .collect();
+
+    let findings: Vec<JsonValue> = report.findings.iter().map(finding_json).collect();
+
+    let categories = JsonValue::Object(
+        report
+            .categories
+            .iter()
+            .map(|(name, (fails, warns))| {
+                (
+                    name.to_string(),
+                    JsonValue::Object(vec![
+                        ("fails".into(), num(*fails)),
+                        ("warns".into(), num(*warns)),
+                    ]),
+                )
+            })
+            .collect(),
+    );
+
+    JsonValue::Object(vec![
+        ("url".into(), text(start)),
+        ("overall_score".into(), num(report.score as usize)),
+        ("score".into(), num(report.score as usize)),
+        ("pages_analyzed".into(), num(report.pages.len())),
+        ("total_fails".into(), num(total_fails)),
+        ("total_warns".into(), num(total_warns)),
+        ("pages".into(), JsonValue::Array(pages)),
+        ("findings".into(), JsonValue::Array(findings)),
+        ("categories".into(), categories),
+        ("robots_txt".into(), JsonValue::Bool(facts.robots_present)),
+        (
+            "sitemap_urls".into(),
+            facts.sitemap_urls.map_or(JsonValue::Null, num),
+        ),
+        ("llms_txt".into(), JsonValue::Bool(facts.llms_txt)),
+        ("links_checked".into(), num(facts.links_checked)),
+        ("js_render".into(), js),
+        ("audit_ms".into(), JsonValue::Number(audit_ms as f64)),
+        ("webfold_version".into(), text(env!("CARGO_PKG_VERSION"))),
+        ("rules".into(), num(rules)),
+        ("options".into(), options_json),
+    ])
+}
+
+fn finding_json(f: &Finding) -> JsonValue {
+    let severity = match f.severity {
+        crate::seo::SignalSeverity::Pass => "Pass",
+        crate::seo::SignalSeverity::Warn => "Warn",
+        crate::seo::SignalSeverity::Fail => "Fail",
+    };
+    JsonValue::Object(vec![
+        ("category".into(), JsonValue::String(f.category.into())),
+        ("code".into(), JsonValue::String(f.code.into())),
+        ("severity".into(), JsonValue::String(severity.into())),
+        ("message".into(), JsonValue::String(f.message.clone())),
+        (
+            "url".into(),
+            f.url
+                .as_ref()
+                .map_or(JsonValue::Null, |u| JsonValue::String(u.clone())),
+        ),
+        ("penalized".into(), JsonValue::Bool(f.penalized)),
+    ])
+}
+
+/// Largest body kept from one probe response.
+const PROBE_BODY_CAP: usize = 64 * 1024;
+/// Subresources of the start page that are probed.
+const ASSET_CAP: usize = 60;
+/// Paths that should never be public on a site.
+const EXPOSED_PATHS: [&str; 8] = [
+    "/.git/HEAD",
+    "/.env",
+    "/.DS_Store",
+    "/.htaccess",
+    "/wp-admin/",
+    "/phpinfo.php",
+    "/server-status",
+    "/config.json",
+];
+
+/// One probe request. `None` when the request fails outright.
+fn probe(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    url: &str,
+    follow: bool,
+    extra_headers: Option<Vec<(String, String)>>,
+) -> Option<crate::seo_rules::Probe> {
+    let opts = FetchOptions {
+        follow_redirects: follow,
+        max_redirects: if follow { 10 } else { 0 },
+        timeout_ms: 15000,
+        extra_headers,
+        ..Default::default()
+    };
+    let resp = rt.block_on(backend.fetch(url, &opts)).ok()?;
+    let mut body = String::from_utf8_lossy(&resp.body).into_owned();
+    if body.len() > PROBE_BODY_CAP {
+        let cut = (0..=PROBE_BODY_CAP)
+            .rev()
+            .find(|&i| body.is_char_boundary(i))
+            .unwrap_or(0);
+        body.truncate(cut);
+    }
+    Some(crate::seo_rules::Probe {
+        url: url.to_string(),
+        status: resp.status,
+        headers: resp.headers,
+        body,
+    })
+}
+
+/// Every request made beyond the crawl. See `seo_rules::Probes` for what each field means.
+fn collect_probes(
+    rt: &tokio::runtime::Handle,
+    backend: &dyn FetchBackend,
+    start: &str,
+    origin: &str,
+    start_html: &str,
+) -> crate::seo_rules::Probes {
+    use crate::seo_rules::{AssetProbe, Probes};
+    let mut p = Probes {
+        robots: probe(rt, backend, &format!("{origin}/robots.txt"), true, None),
+        llms_txt: probe(rt, backend, &format!("{origin}/llms.txt"), true, None),
+        agents_md: probe(rt, backend, &format!("{origin}/agents.md"), true, None),
+        security_txt: probe(
+            rt,
+            backend,
+            &format!("{origin}/.well-known/security.txt"),
+            true,
+            None,
+        ),
+        favicon: probe(rt, backend, &format!("{origin}/favicon.ico"), true, None),
+        not_found: probe(
+            rt,
+            backend,
+            &format!("{origin}/webfold-audit-probe-404"),
+            true,
+            None,
+        ),
+        ..Default::default()
+    };
+
+    if let Some(host) = origin.strip_prefix("https://") {
+        p.http_root = probe(rt, backend, &format!("http://{host}/"), false, None);
+    }
+    if let Some(scheme_end) = origin.find("://") {
+        let (scheme, host) = (&origin[..scheme_end], &origin[scheme_end + 3..]);
+        let other = match host.strip_prefix("www.") {
+            Some(bare) => bare.to_string(),
+            None => format!("www.{host}"),
+        };
+        p.www_variant = probe(rt, backend, &format!("{scheme}://{other}/"), false, None);
+    }
+    let toggled = match start.strip_suffix('/') {
+        Some(trimmed) => trimmed.to_string(),
+        None => format!("{start}/"),
+    };
+    p.trailing_slash = probe(rt, backend, &toggled, false, None);
+    p.markdown = probe(
+        rt,
+        backend,
+        start,
+        true,
+        Some(vec![("Accept".to_string(), "text/markdown".to_string())]),
+    );
+
+    p.exposed = EXPOSED_PATHS
+        .iter()
+        .filter_map(|path| probe(rt, backend, &format!("{origin}{path}"), false, None))
+        .collect();
+
+    p.assets = subresources(start_html, start)
+        .into_iter()
+        .take(ASSET_CAP)
+        .filter_map(|(kind, url)| {
+            probe(rt, backend, &url, true, None).map(|probe| AssetProbe { kind, probe })
+        })
+        .collect();
+    p
+}
+
+/// Images, scripts, stylesheets and icons referenced by the HTML, resolved against `base`.
+fn subresources(html: &str, base: &str) -> Vec<(crate::seo_rules::AssetKind, String)> {
+    use crate::seo::attr_in;
+    use crate::seo_rules::AssetKind;
+    let lower = html.to_ascii_lowercase();
+    let mut out: Vec<(AssetKind, String)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut from = 0usize;
+    while let Some(idx) = lower[from..].find('<') {
+        let start = from + idx;
+        let Some(end) = lower[start..].find('>') else {
+            break;
+        };
+        let tag = &html[start..start + end + 1];
+        let t = tag.to_ascii_lowercase();
+        let rel = attr_in(tag, "rel")
+            .map(|r| r.to_ascii_lowercase())
+            .unwrap_or_default();
+        let found = if t.starts_with("<img") {
+            Some((AssetKind::Image, "src"))
+        } else if t.starts_with("<script") {
+            Some((AssetKind::Script, "src"))
+        } else if t.starts_with("<link") && rel.contains("stylesheet") {
+            Some((AssetKind::Stylesheet, "href"))
+        } else if t.starts_with("<link") && rel.contains("icon") {
+            Some((AssetKind::Icon, "href"))
+        } else {
+            None
+        };
+        if let Some((kind, attr)) = found {
+            if let Some(value) = attr_in(tag, attr) {
+                if !value.is_empty() && !value.starts_with("data:") {
+                    if let Some(url) = resolve(base, &value) {
+                        if seen.insert(url.clone()) {
+                            out.push((kind, url));
+                        }
+                    }
+                }
+            }
+        }
+        from = start + end + 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fetch::FetchResponse;
+    use std::collections::HashMap;
+    use std::future::Future;
+    use std::pin::Pin;
+
+    /// A site served from memory. Redirects are followed only when the caller asks for them,
+    /// as the real backend does, so the trace code sees the hops it has to count.
+    struct MockSite {
+        routes: HashMap<&'static str, (u16, Vec<(&'static str, &'static str)>, &'static str)>,
+    }
+
+    impl MockSite {
+        fn lookup(&self, url: &str) -> FetchResponse {
+            match self.routes.get(url) {
+                Some((status, headers, body)) => FetchResponse {
+                    status: *status,
+                    headers: headers
+                        .iter()
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect(),
+                    body: body.as_bytes().to_vec(),
+                },
+                None => FetchResponse {
+                    status: 404,
+                    headers: Vec::new(),
+                    body: Vec::new(),
+                },
+            }
+        }
+    }
+
+    impl FetchBackend for MockSite {
+        fn fetch<'a>(
+            &'a self,
+            url: &'a str,
+            options: &'a FetchOptions,
+        ) -> Pin<Box<dyn Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
+            Box::pin(async move {
+                let mut current = url.to_string();
+                for _ in 0..=10 {
+                    let resp = self.lookup(&current);
+                    let location = resp
+                        .headers
+                        .iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                        .map(|(_, v)| v.clone());
+                    match location {
+                        Some(loc)
+                            if options.follow_redirects && (300..400).contains(&resp.status) =>
+                        {
+                            current = resolve(&current, &loc).unwrap_or(loc);
+                        }
+                        _ => return Ok(resp),
+                    }
+                }
+                Err("too many redirects".to_string())
+            })
+        }
+    }
+
+    const HOME: &str = r#"<html lang="en"><head>
+        <title>Home page for the mock site, a reasonable length</title>
+        <meta name="description" content="A description long enough to pass the length checks for the mock home page, and then some more words to reach the band.">
+        <link rel="canonical" href="https://ex.test/">
+        <meta property="og:title" content="Home">
+        <meta property="og:description" content="Home description">
+        <meta property="og:image" content="https://ex.test/i.png">
+        <meta name="twitter:card" content="summary">
+        <link rel="icon" href="/favicon.ico">
+        </head><body><h1>Home</h1>
+        <a href="/a">A</a><a href="/old">Old</a><a href="/chain">Chain</a><a href="/gone">Gone</a>
+        </body></html>"#;
+
+    fn site() -> MockSite {
+        let mut routes = HashMap::new();
+        routes.insert("https://ex.test/", (200, vec![], HOME));
+        routes.insert(
+            "https://ex.test/robots.txt",
+            (
+                200,
+                vec![],
+                "User-agent: *\nAllow: /\nSitemap: https://ex.test/sitemap.xml\n",
+            ),
+        );
+        routes.insert(
+            "https://ex.test/sitemap.xml",
+            (
+                200,
+                vec![],
+                "<urlset><url><loc>https://ex.test/</loc></url><url><loc>https://ex.test/a</loc></url><url><loc>https://ex.test/lost</loc></url></urlset>",
+            ),
+        );
+        routes.insert(
+            "https://ex.test/a",
+            (200, vec![], "<html lang=\"en\"><head><title>Page A, with a title of sensible length</title></head><body><h1>A</h1><a href=\"/\">home</a></body></html>"),
+        );
+        routes.insert(
+            "https://ex.test/new",
+            (200, vec![], "<html><body><h1>New</h1></body></html>"),
+        );
+        routes.insert("https://ex.test/old", (301, vec![("Location", "/new")], ""));
+        routes.insert(
+            "https://ex.test/chain",
+            (301, vec![("Location", "/old")], ""),
+        );
+        MockSite { routes }
+    }
+
+    fn finding_codes(result: &JsonValue) -> Vec<String> {
+        match result.get("findings") {
+            Some(JsonValue::Array(items)) => items
+                .iter()
+                .filter_map(|f| match f.get("code") {
+                    Some(JsonValue::String(c)) => Some(c.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn audits_a_whole_site_through_the_backend() {
+        let mock = site();
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+        )
+        .expect("audit runs");
+
+        assert!(matches!(
+            result.get("robots_txt"),
+            Some(JsonValue::Bool(true))
+        ));
+        assert!(matches!(result.get("sitemap_urls"), Some(JsonValue::Number(n)) if *n == 3.0));
+        assert!(matches!(
+            result.get("llms_txt"),
+            Some(JsonValue::Bool(false))
+        ));
+        assert!(matches!(result.get("pages_analyzed"), Some(JsonValue::Number(n)) if *n == 5.0));
+
+        let codes = finding_codes(&result);
+        for expected in [
+            "AI_LLMS_TXT_MISSING",
+            "SITEMAP_ORPHANS",
+            "LINK_BROKEN",
+            "LINK_REDIRECT_CHAIN",
+            "PAGE_HTTP_ERROR",
+        ] {
+            assert!(
+                codes.iter().any(|c| c == expected),
+                "missing {expected}: {codes:?}"
+            );
+        }
+        assert!(
+            !codes.iter().any(|c| c == "AI_CRAWLER_BLOCKED"),
+            "{codes:?}"
+        );
+        assert!(
+            !codes.iter().any(|c| c == "ROBOTS_BLOCKS_SITE"),
+            "{codes:?}"
+        );
+        assert!(matches!(
+            result.get("js_render"),
+            Some(JsonValue::Object(_))
+        ));
+        assert!(
+            matches!(result.get("score"), Some(JsonValue::Number(n)) if *n >= 0.0 && *n <= 100.0)
+        );
+    }
+
+    #[test]
+    fn a_missing_robots_and_sitemap_are_reported_not_fatal() {
+        let mut mock = site();
+        mock.routes.remove("https://ex.test/robots.txt");
+        mock.routes.remove("https://ex.test/sitemap.xml");
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+        )
+        .expect("audit runs");
+        let codes = finding_codes(&result);
+        assert!(codes.iter().any(|c| c == "ROBOTS_MISSING"), "{codes:?}");
+        assert!(codes.iter().any(|c| c == "SITEMAP_MISSING"), "{codes:?}");
+        assert!(matches!(result.get("sitemap_urls"), Some(JsonValue::Null)));
+    }
+}

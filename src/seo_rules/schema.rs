@@ -1,0 +1,255 @@
+//! schema rules. Owned by one author at a time; see `seo_rules/mod.rs` for the contract.
+//!
+//! Page checks parse one page's JSON-LD (`graph`) and read its HTML (`html`); the per-type field
+//! rules live in `types`. Site checks (`entity`) compare entities across every 2xx page.
+//! Every finding code is unique across the table below, so each incumbent maps to one check.
+
+mod entity;
+mod graph;
+mod html;
+mod types;
+
+#[cfg(test)]
+mod tests;
+
+use crate::seo::SignalSeverity;
+use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
+use crate::seo_rules::{finding, is_ok};
+use graph::Doc;
+
+const CATEGORY: &str = "structured_data";
+
+/// Pairs of (incumbent rule id, our finding code) this family covers.
+pub const COVERAGE: &[(&str, &str)] = &[
+    ("seomator:schema-present", "SCHEMA_STRUCTURED_DATA_MISSING"),
+    ("seomator:schema-valid", "SCHEMA_JSON_INVALID"),
+    (
+        "squirrelscan:structured-data/json-ld-valid",
+        "SCHEMA_JSON_LD_STRUCTURE",
+    ),
+    ("seomator:schema-type", "SCHEMA_TYPE_MISSING"),
+    (
+        "seomator:schema-required-fields",
+        "SCHEMA_REQUIRED_FIELD_MISSING",
+    ),
+    ("seomator:schema-article", "SCHEMA_ARTICLE_FIELD_MISSING"),
+    (
+        "squirrelscan:structured-data/article",
+        "SCHEMA_ARTICLE_DATE_NOT_ISO",
+    ),
+    ("seomator:schema-product", "SCHEMA_PRODUCT_FIELD_MISSING"),
+    (
+        "squirrelscan:structured-data/product",
+        "SCHEMA_PRODUCT_RATING_MISSING",
+    ),
+    (
+        "seomator:schema-local-business",
+        "SCHEMA_LOCAL_BUSINESS_FIELD_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/local-business",
+        "SCHEMA_LOCAL_BUSINESS_LOCATION_MISSING",
+    ),
+    ("seomator:schema-faq", "SCHEMA_FAQ_ANSWER_TEXT_MISSING"),
+    (
+        "squirrelscan:structured-data/faq",
+        "SCHEMA_FAQ_FIELD_MISSING",
+    ),
+    ("seomator:schema-breadcrumb", "SCHEMA_BREADCRUMB_MISSING"),
+    (
+        "squirrelscan:structured-data/breadcrumb",
+        "SCHEMA_BREADCRUMB_INVALID",
+    ),
+    (
+        "seomator:schema-website-search",
+        "SCHEMA_WEBSITE_SEARCH_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/website-search",
+        "SCHEMA_WEBSITE_SEARCH_INCOMPLETE",
+    ),
+    (
+        "seomator:schema-organization",
+        "SCHEMA_ORGANIZATION_FIELD_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/organization",
+        "SCHEMA_ORGANIZATION_LOGO_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/organization",
+        "SCHEMA_ORGANIZATION_SAMEAS_SOCIAL_MISSING",
+    ),
+    ("seomator:schema-video", "SCHEMA_VIDEO_FIELD_MISSING"),
+    (
+        "squirrelscan:structured-data/video",
+        "SCHEMA_VIDEO_DURATION_INVALID",
+    ),
+    (
+        "squirrelscan:video/video-schema",
+        "SCHEMA_VIDEO_MARKUP_MISSING",
+    ),
+    (
+        "squirrelscan:video/video-thumbnail",
+        "SCHEMA_VIDEO_POSTER_MISSING",
+    ),
+    (
+        "squirrelscan:video/video-accessible",
+        "SCHEMA_VIDEO_CAPTIONS_MISSING",
+    ),
+    ("seomator:schema-review", "SCHEMA_REVIEW_FIELD_MISSING"),
+    (
+        "squirrelscan:structured-data/review",
+        "SCHEMA_AGGREGATE_RATING_MISSING",
+    ),
+    ("seomator:schema-rating-scope", "SCHEMA_RATING_OFF_TOPIC"),
+    ("seomator:schema-rating-scope", "SCHEMA_RATING_NOT_VISIBLE"),
+    (
+        "squirrelscan:structured-data/rating-scope",
+        "SCHEMA_RATING_SITEWIDE",
+    ),
+    (
+        "squirrelscan:structured-data/expected-type",
+        "SCHEMA_EXPECTED_TYPE_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/coverage-outlier",
+        "SCHEMA_COVERAGE_OUTLIER",
+    ),
+    ("seomator:schema-entity-id", "SCHEMA_ENTITY_ID_MISSING"),
+    (
+        "squirrelscan:structured-data/entity-id-format",
+        "SCHEMA_ENTITY_ID_RELATIVE",
+    ),
+    (
+        "squirrelscan:structured-data/entity-identity",
+        "SCHEMA_ENTITY_UNIDENTIFIED",
+    ),
+    ("seomator:schema-entity-conflict", "SCHEMA_ENTITY_CONFLICT"),
+    (
+        "squirrelscan:structured-data/entity-conflicts",
+        "SCHEMA_ENTITY_NAME_CONFLICT",
+    ),
+    ("seomator:schema-entity-dangling", "SCHEMA_ENTITY_DANGLING"),
+    (
+        "squirrelscan:structured-data/entity-dangling",
+        "SCHEMA_ENTITY_REF_UNDECLARED",
+    ),
+    (
+        "seomator:schema-entity-type-drift",
+        "SCHEMA_ENTITY_TYPE_DRIFT",
+    ),
+    (
+        "squirrelscan:structured-data/entity-type-drift",
+        "SCHEMA_ENTITY_FAMILY_DRIFT",
+    ),
+    ("seomator:schema-entity-split", "SCHEMA_ENTITY_SPLIT"),
+    (
+        "squirrelscan:structured-data/entity-split-identity",
+        "SCHEMA_PERSON_SPLIT",
+    ),
+    (
+        "squirrelscan:structured-data/entity-authors",
+        "SCHEMA_AUTHOR_NOT_ENTITY",
+    ),
+    (
+        "squirrelscan:structured-data/entity-publisher-mismatch",
+        "SCHEMA_PUBLISHER_MISMATCH",
+    ),
+    (
+        "squirrelscan:structured-data/entity-local-business-per-page",
+        "SCHEMA_LOCAL_BUSINESS_REPEATED",
+    ),
+    (
+        "squirrelscan:structured-data/entity-website-missing",
+        "SCHEMA_WEBSITE_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/entity-organization-missing",
+        "SCHEMA_ORGANIZATION_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/entity-sameas-missing",
+        "SCHEMA_ORGANIZATION_SAMEAS_MISSING",
+    ),
+    (
+        "squirrelscan:structured-data/entity-orphan",
+        "SCHEMA_ENTITY_ORPHAN",
+    ),
+];
+
+pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
+    let mut out = Vec::new();
+    if !is_ok(page) {
+        return out;
+    }
+    let doc = Doc::parse(page);
+    types::structure(&doc, page, &mut out);
+    types::article(&doc, page, &mut out);
+    types::product(&doc, page, &mut out);
+    types::local_business(&doc, page, &mut out);
+    types::faq(&doc, page, &mut out);
+    types::breadcrumb(&doc, page, &mut out);
+    types::website_search(&doc, page, &mut out);
+    types::organization(&doc, page, &mut out);
+    types::video_object(&doc, page, &mut out);
+    types::review(&doc, page, &mut out);
+    types::required_fields(&doc, page, &mut out);
+    types::rating_scope(&doc, page, &mut out);
+    types::expected_type(&doc, page, &mut out);
+    types::author(&doc, page, &mut out);
+    types::entity_ids(&doc, page, &mut out);
+    html::video(&doc, page, &mut out);
+    html::structured_data_present(&doc, page, &mut out);
+    out
+}
+
+pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
+    let docs: Vec<Doc> = inputs
+        .pages
+        .iter()
+        .filter(|p| is_ok(p))
+        .map(Doc::parse)
+        .collect();
+    let mut out = Vec::new();
+    if !docs.is_empty() {
+        entity::site(&inputs.start_url, &docs, &mut out);
+    }
+    out
+}
+
+/// A warning about one page.
+fn warn(code: &'static str, url: &str, message: String, penalized: bool) -> Finding {
+    finding(
+        CATEGORY,
+        code,
+        SignalSeverity::Warn,
+        message,
+        Some(url),
+        penalized,
+    )
+}
+
+/// A warning about the whole site.
+fn warn_site(code: &'static str, message: String, penalized: bool) -> Finding {
+    finding(
+        CATEGORY,
+        code,
+        SignalSeverity::Warn,
+        message,
+        None,
+        penalized,
+    )
+}
+
+/// A failure about the whole site, for incumbents that rate the check an error.
+fn fail_site(code: &'static str, message: String, penalized: bool) -> Finding {
+    finding(
+        CATEGORY,
+        code,
+        SignalSeverity::Fail,
+        message,
+        None,
+        penalized,
+    )
+}

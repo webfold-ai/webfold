@@ -56,6 +56,28 @@ ignore = [
     # superdocuments rev, or any addition of a call into `pdf::acroform`,
     # must re-run this check rather than inherit it.
     "RUSTSEC-2026-0187",
+    # Added 2026-11-22 (advisory sweep). Each entry below has NO patched release reachable from this
+    # workspace; the removal condition says what makes it fixable. Re-run cargo audit when it is met.
+    #
+    # RUSTSEC-2026-0435 (CVE-2026-43868): thrift < 0.23 unbounded allocation in
+    # TBinaryInputProtocol read_bytes / read_string. thrift 0.17 is reached only through parquet,
+    # which never uses the binary protocol: grep of parquet-57.3.1/src finds no TBinaryInputProtocol or
+    # TBinaryOutputProtocol (only TCompactInputProtocol, in src/bin/parquet-layout.rs), so the
+    # affected functions are not called.
+    # No fix is available: parquet 57/58 pin thrift ^0.17 (parquet >= 59 drops thrift) and the newest
+    # iceberg (0.11.0) requires parquet ^58.4; a [patch] to thrift 0.23 cannot satisfy ^0.17.
+    # Removal: iceberg ships a release on parquet >= 59, then bump iceberg/parquet and delete this.
+    "RUSTSEC-2026-0435",
+    # RUSTSEC-2026-0370 / 0371 / 0372 (cargo-audit only; cargo-deny does not flag unmaintained transitive crates, so deny.toml omits them): zvariant, zbus_names, zvariant_derive 5.x are unmaintained
+    # (merged into zbus 6). Informational, no patched version. Reached only through atspi 0.30.0
+    # (latest on crates.io), which depends on zbus 5. Removal: an atspi release on zbus >= 6.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+    # RUSTSEC-2026-0543: chrono is unmaintained (all versions; informational, no patched version).
+    # Used directly and through arrow/iceberg. Removal: migrate to jiff or time, or the maintainers
+    # resume releases.
+    "RUSTSEC-2026-0543",
 ]
 
 # Use cargo-audit defaults for the official, fresh RustSec database.

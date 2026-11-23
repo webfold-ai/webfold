@@ -152,7 +152,10 @@ pub(super) async fn set_discover_targets(session: &mut Session, params: &Value) 
         session.enabled_domains.mark("Target".into());
         adopt_open_pages(session).await;
         // the browser target comes first, as in Chromium (Puppeteer's `browser.target()` is built from it)
-        session.emit_event("Target.targetCreated", json!({"targetInfo": browser_target_info()}));
+        session.emit_event(
+            "Target.targetCreated",
+            json!({"targetInfo": browser_target_info()}),
+        );
         let ids: Vec<u64> = session.targets.keys().copied().collect();
         for id in ids {
             let info = target_info(session, id).await;
@@ -194,7 +197,10 @@ pub(super) async fn emit_tab_attached(session: &mut Session, id: u64, waiting: b
 pub(super) async fn set_auto_attach(session: &mut Session, params: &Value) -> R {
     if let Some(tab_session) = session.via_tab.clone() {
         // on a tab's session: attach the page the tab wraps, as a child of that session
-        let page = tab_session.trim_start_matches("WFS-tab-").parse::<u64>().ok();
+        let page = tab_session
+            .trim_start_matches("WFS-tab-")
+            .parse::<u64>()
+            .ok();
         if let (Some(id), true) = (page, params["autoAttach"].as_bool().unwrap_or(true)) {
             let waiting = params["waitForDebuggerOnStart"].as_bool().unwrap_or(false);
             let tid = id.to_string();
@@ -393,8 +399,12 @@ pub(super) async fn target_get_targets(session: &mut Session, params: &Value) ->
     adopt_open_pages(session).await;
     let ids: Vec<u64> = session.targets.keys().copied().collect();
     // `filter`: the first entry that matches a target's type decides; the default hides browser and tab targets.
-    let default_filter = json!([{"type": "browser", "exclude": true}, {"type": "tab", "exclude": true}, {}]);
-    let filter = params.get("filter").filter(|f| f.is_array()).unwrap_or(&default_filter);
+    let default_filter =
+        json!([{"type": "browser", "exclude": true}, {"type": "tab", "exclude": true}, {}]);
+    let filter = params
+        .get("filter")
+        .filter(|f| f.is_array())
+        .unwrap_or(&default_filter);
     let decide = |ty: &str| -> bool {
         for rule in filter.as_array().into_iter().flatten() {
             let matches = rule["type"].as_str().map_or(true, |t| t == ty);
@@ -417,10 +427,16 @@ pub(super) async fn target_get_targets(session: &mut Session, params: &Value) ->
 }
 
 pub(super) async fn target_get_info(session: &mut Session, params: &Value) -> R {
-    let own = session.caller_session.as_deref().and_then(target_of_session_id).and_then(|t| t.parse::<u64>().ok());
+    let own = session
+        .caller_session
+        .as_deref()
+        .and_then(target_of_session_id)
+        .and_then(|t| t.parse::<u64>().ok());
     let Some(tid) = params["targetId"].as_str() else {
         if let Some(id) = own {
-            return Ok(json!({"targetInfo": if session.via_tab.is_some() { tab_info(session, id).await } else { target_info(session, id).await }}));
+            return Ok(
+                json!({"targetInfo": if session.via_tab.is_some() { tab_info(session, id).await } else { target_info(session, id).await }}),
+            );
         }
         return Ok(json!({"targetInfo": {
             "targetId": "browser", "type": "browser", "title": "", "url": "",
@@ -429,7 +445,9 @@ pub(super) async fn target_get_info(session: &mut Session, params: &Value) -> R 
     };
     let id = page_of_target(tid).filter(|i| session.targets.contains_key(i));
     match id {
-        Some(id) if tid.starts_with("tab-") => Ok(json!({"targetInfo": tab_info(session, id).await})),
+        Some(id) if tid.starts_with("tab-") => {
+            Ok(json!({"targetInfo": tab_info(session, id).await}))
+        }
         Some(id) => Ok(json!({"targetInfo": target_info(session, id).await})),
         None => Err(bad("No target with given id found")),
     }
@@ -465,7 +483,10 @@ pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
         return Ok(json!({"sessionId": super::extras::BROWSER_SESSION}));
     }
     let id = known_target(session, params)?;
-    if params["targetId"].as_str().is_some_and(|t| t.starts_with("tab-")) {
+    if params["targetId"]
+        .as_str()
+        .is_some_and(|t| t.starts_with("tab-"))
+    {
         // a tab target: its own session, whose auto-attach hands out the page it wraps
         let tab = format!("tab-{id}");
         if !session.attached.has(&tab) {
@@ -486,7 +507,12 @@ pub(super) async fn target_attach(session: &mut Session, params: &Value) -> R {
     if session.attached.has(&tid) {
         // another client session on a page that has one (Playwright's `newCDPSession`): a session of its own, which
         // can be detached without detaching the page's
-        let n = session.extra_sessions.iter().filter(|s| target_of_session_id(s).as_deref() == Some(&tid)).count() + 1;
+        let n = session
+            .extra_sessions
+            .iter()
+            .filter(|s| target_of_session_id(s).as_deref() == Some(&tid))
+            .count()
+            + 1;
         let sid = format!("{}-x{n}", session_id_for(&tid));
         session.extra_sessions.insert(sid.clone());
         let info = target_info(session, id).await;
@@ -512,7 +538,11 @@ pub(super) fn target_detach(session: &mut Session, params: &Value) -> R {
     if session.extra_sessions.remove(sid) {
         let tid = target_of_session_id(sid).unwrap_or_default();
         let caller = session.caller_session.clone();
-        session.emit_event_in(caller.as_deref(), "Target.detachedFromTarget", json!({"sessionId": sid, "targetId": tid}));
+        session.emit_event_in(
+            caller.as_deref(),
+            "Target.detachedFromTarget",
+            json!({"sessionId": sid, "targetId": tid}),
+        );
         return Ok(empty());
     }
     let tid = target_of_session_id(sid)
@@ -590,7 +620,10 @@ pub(super) async fn browser_close(session: &mut Session) -> R {
 fn window_id_for(session: &Session, params: &Value) -> Result<u64, (i64, String)> {
     match params["targetId"].as_str() {
         Some(t) => {
-            let id = page_of_target(t).filter(|i| session.targets.contains_key(i) || session.target_id.as_deref() == Some(&i.to_string()));
+            let id = page_of_target(t).filter(|i| {
+                session.targets.contains_key(i)
+                    || session.target_id.as_deref() == Some(&i.to_string())
+            });
             id.ok_or_else(|| bad("No target with given id found"))
         }
         None => target_id(session),

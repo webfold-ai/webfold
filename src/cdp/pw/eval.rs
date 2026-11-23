@@ -2,9 +2,9 @@
 //!
 //! The interpreter's state (`Interp`, `Scope`, `Env`, `Ctl`) is in `interp.rs`; it is re-exported from here.
 
+pub(super) use super::interp::*;
 use super::objects::Found;
 use super::value::*;
-pub(super) use super::interp::*;
 use std::rc::Rc;
 
 impl<'a> Interp<'a> {
@@ -22,7 +22,9 @@ impl<'a> Interp<'a> {
                 // an undeclared name: a sloppy write creates it; strict code refuses, and the read-only globals too
                 if self.strict {
                     if matches!(n.as_ref(), "NaN" | "undefined" | "Infinity") {
-                        return self.type_error(&format!("Cannot assign to read only property '{n}' of object '#<Window>'"));
+                        return self.type_error(&format!(
+                            "Cannot assign to read only property '{n}' of object '#<Window>'"
+                        ));
                     }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
@@ -168,7 +170,11 @@ impl<'a> Interp<'a> {
         }
         match s {
             Stmt::Var(decls, is_var) => {
-                let target = if *is_var { scope.var_scope() } else { scope.clone() };
+                let target = if *is_var {
+                    scope.var_scope()
+                } else {
+                    scope.clone()
+                };
                 for (pat, init) in decls {
                     // `var x;` leaves an earlier `x` alone
                     if *is_var && init.is_none() {
@@ -341,7 +347,10 @@ impl<'a> Interp<'a> {
                 Ok(())
             }
             Stmt::Labeled(label, inner) => {
-                if matches!(**inner, Stmt::For { .. } | Stmt::ForOf { .. } | Stmt::While(..) | Stmt::DoWhile(..)) {
+                if matches!(
+                    **inner,
+                    Stmt::For { .. } | Stmt::ForOf { .. } | Stmt::While(..) | Stmt::DoWhile(..)
+                ) {
                     self.pending_labels.push(label.clone());
                 }
                 match self.exec(inner, scope) {
@@ -453,12 +462,24 @@ impl<'a> Interp<'a> {
         self.call_pos.push(self.cur_pos);
         let pos_mark = self.call_pos.len();
         let my_depth = self.depth;
-        let mut r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
+        let mut r = self.call_closure_inner(
+            def,
+            cscope,
+            captured_this.clone(),
+            callee_this.clone(),
+            args.clone(),
+        );
         // `Debugger.restartFrame` aimed at this call: run it again, pausing at its first statement
         while matches!(&r, Err(Ctl::Unsupported(m)) if *m == format!("\u{3}restart:{my_depth}")) {
             self.scope_stack.truncate(scope_mark);
             self.w().dbg.step = Some((super::debug::StepKind::Into, 0));
-            r = self.call_closure_inner(def, cscope, captured_this.clone(), callee_this.clone(), args.clone());
+            r = self.call_closure_inner(
+                def,
+                cscope,
+                captured_this.clone(),
+                callee_this.clone(),
+                args.clone(),
+            );
         }
         self.scope_stack.truncate(scope_mark);
         // back in the caller, at the statement that made the call
@@ -486,7 +507,11 @@ impl<'a> Interp<'a> {
         let scope = Scope::new(Some(cscope.clone()));
         scope.is_fn.set(true);
         self.scope_stack.push(scope.clone());
-        let this = if def.arrow || def.strict { this } else { self.sloppy_this(this)? };
+        let this = if def.arrow || def.strict {
+            this
+        } else {
+            self.sloppy_this(this)?
+        };
         scope.declare("this", if def.arrow { captured_this } else { this });
         if !def.arrow {
             let arguments = V::array(args.clone());
@@ -688,7 +713,8 @@ impl<'a> Interp<'a> {
                 let argv = self.eval_args(args, scope)?;
                 let ok = matches!(&c, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..) | Kind::Host(Host::Global(_)) | Kind::Proxy(..)));
                 if !ok {
-                    return self.type_error(&format!("{} is not a constructor", describe_expr(callee)));
+                    return self
+                        .type_error(&format!("{} is not a constructor", describe_expr(callee)));
                 }
                 self.construct(&c, argv)
             }
@@ -726,15 +752,28 @@ impl<'a> Interp<'a> {
                 self.super_get(scope, &key)
             }
             Expr::NewTarget => Ok(V::Undef),
-            Expr::TaggedTemplate { tag, cooked, raw, exprs } => {
+            Expr::TaggedTemplate {
+                tag,
+                cooked,
+                raw,
+                exprs,
+            } => {
                 let strings = V::array(cooked.iter().map(|s| V::Str(s.clone())).collect());
-                strings.set_own("raw", V::array(raw.iter().map(|s| V::Str(s.clone())).collect()));
+                strings.set_own(
+                    "raw",
+                    V::array(raw.iter().map(|s| V::Str(s.clone())).collect()),
+                );
                 let mut argv = vec![strings];
                 for e in exprs {
                     argv.push(self.eval(e, scope)?);
                 }
                 let (f, this) = match &**tag {
-                    Expr::Member { obj, prop, computed, .. } => {
+                    Expr::Member {
+                        obj,
+                        prop,
+                        computed,
+                        ..
+                    } => {
                         let o = self.eval(obj, scope)?;
                         let key = self.member_key(prop, *computed, scope)?;
                         (self.get_member(&o, &key)?, o)
@@ -1014,12 +1053,14 @@ impl<'a> Interp<'a> {
                 // `window.go()` for a global the page defined, `el.handler()` for an expando
                 if this.host_kind().is_some() {
                     let f = self.get_member(this, name)?;
-                    if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..))) {
+                    if matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Func(_) | Kind::BoundFn(..)))
+                    {
                         return self.call(&f, this.clone(), args);
                     }
                 }
                 // a property holding a function value that the by-name dispatch does not cover (`Function.prototype()`)
-                if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_)))) {
+                if matches!(this, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Host(Host::Global(_))))
+                {
                     let f = self.get_member(this, name)?;
                     // a name the global does not have reads back as a method bound to that very name: calling it would come here again
                     let is_self = matches!(&f, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Bound(_, n) if &**n == name));
@@ -1173,9 +1214,19 @@ impl<'a> Interp<'a> {
                         }
                         if v.own("%usp").is_some() {
                             let mut ser = url::form_urlencoded::Serializer::new(String::new());
-                            for p in v.own("%usp").and_then(|a| a.array_items()).unwrap_or_default() {
+                            for p in v
+                                .own("%usp")
+                                .and_then(|a| a.array_items())
+                                .unwrap_or_default()
+                            {
                                 let it = p.array_items().unwrap_or_default();
-                                let s = |x: Option<&V>| if let Some(V::Str(s)) = x { s.to_string() } else { String::new() };
+                                let s = |x: Option<&V>| {
+                                    if let Some(V::Str(s)) = x {
+                                        s.to_string()
+                                    } else {
+                                        String::new()
+                                    }
+                                };
                                 ser.append_pair(&s(it.first()), &s(it.get(1)));
                             }
                             return Ok(ser.finish());
@@ -1195,7 +1246,10 @@ impl<'a> Interp<'a> {
     pub(super) fn binary(&mut self, op: &str, a: &V, b: &V) -> R {
         Ok(match op {
             "+" => {
-                let (a, b) = (&self.to_primitive(a, "default")?, &self.to_primitive(b, "default")?);
+                let (a, b) = (
+                    &self.to_primitive(a, "default")?,
+                    &self.to_primitive(b, "default")?,
+                );
                 let strish = |v: &V| matches!(v, V::Str(_) | V::Obj(_));
                 if strish(a) || strish(b) {
                     let (x, y) = (self.to_str(a)?, self.to_str(b)?);
@@ -1205,13 +1259,18 @@ impl<'a> Interp<'a> {
                     self.numeric_binary("+", a, b)?
                 }
             }
-            "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => self.numeric_binary(op, a, b)?,
+            "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => {
+                self.numeric_binary(op, a, b)?
+            }
             "===" => V::Bool(strict_eq(a, b)),
             "!==" => V::Bool(!strict_eq(a, b)),
             "==" => V::Bool(self.loose_eq(a, b)?),
             "!=" => V::Bool(!self.loose_eq(a, b)?),
             "<" | ">" | "<=" | ">=" => {
-                let (a, b) = (&self.to_primitive(a, "number")?, &self.to_primitive(b, "number")?);
+                let (a, b) = (
+                    &self.to_primitive(a, "number")?,
+                    &self.to_primitive(b, "number")?,
+                );
                 if let (V::Str(x), V::Str(y)) = (a, b) {
                     V::Bool(match op {
                         "<" => x < y,
@@ -1242,7 +1301,11 @@ impl<'a> Interp<'a> {
                     if let Some((t, h)) = proxy {
                         let trap = self.get_member(&h, "has")?;
                         if trap.is_function() {
-                            let k = if let Some(rest) = key.strip_prefix("@@") { self.symbol_for_key(rest) } else { V::str(&key) };
+                            let k = if let Some(rest) = key.strip_prefix("@@") {
+                                self.symbol_for_key(rest)
+                            } else {
+                                V::str(&key)
+                            };
                             let r = self.call(&trap, h, vec![t, k])?;
                             return Ok(V::Bool(r.truthy()));
                         }
@@ -1274,7 +1337,10 @@ impl<'a> Interp<'a> {
             (V::Obj(_), V::Obj(_)) => strict_eq(a, b),
             (V::Str(_), V::Str(_)) => strict_eq(a, b),
             (V::Obj(_), _) | (_, V::Obj(_)) => {
-                let (x, y) = (self.to_primitive(a, "default")?, self.to_primitive(b, "default")?);
+                let (x, y) = (
+                    self.to_primitive(a, "default")?,
+                    self.to_primitive(b, "default")?,
+                );
                 if matches!(x, V::Obj(_)) || matches!(y, V::Obj(_)) {
                     return Ok(strict_eq(&x, &y));
                 }
@@ -1305,7 +1371,9 @@ impl<'a> Interp<'a> {
                     Kind::Typed(t) => It::List(t.items()),
                     Kind::Map(m) => It::Pairs(m.clone()),
                     Kind::Host(h) => It::Host(h.clone()),
-                    Kind::Proxy(t, _) if t.is_array() => It::List(t.array_items().unwrap_or_default()),
+                    Kind::Proxy(t, _) if t.is_array() => {
+                        It::List(t.array_items().unwrap_or_default())
+                    }
                     _ => It::No,
                 };
                 match it {
@@ -1317,7 +1385,9 @@ impl<'a> Interp<'a> {
                         if let Some(items) = v.own("%fd").and_then(|i| i.array_items()) {
                             return Ok(items);
                         }
-                        if super::generators::coro_of(v).is_some_and(|c| c.kind == super::coro::CoKind::Generator) {
+                        if super::generators::coro_of(v)
+                            .is_some_and(|c| c.kind == super::coro::CoKind::Generator)
+                        {
                             return self.gen_collect(v);
                         }
                         if let Some(items) = v.own("%gen_items").and_then(|i| i.array_items()) {
@@ -1342,7 +1412,12 @@ impl<'a> Interp<'a> {
 pub(super) fn describe_expr(e: &Expr) -> String {
     match e {
         Expr::Ident(n) => n.to_string(),
-        Expr::Member { obj, prop, computed: false, .. } => match &**prop {
+        Expr::Member {
+            obj,
+            prop,
+            computed: false,
+            ..
+        } => match &**prop {
             Expr::Str(p) => format!("{}.{p}", describe_expr(obj)),
             _ => describe_expr(obj),
         },
@@ -1402,8 +1477,15 @@ fn collect_vars(stmts: &[Stmt], out: &mut Vec<Rc<str>>) {
                 collect_vars(std::slice::from_ref(body), out);
             }
             Stmt::ForOf { body, .. } => collect_vars(std::slice::from_ref(body), out),
-            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => collect_vars(std::slice::from_ref(b), out),
-            Stmt::Try { block, handler, finalizer, .. } => {
+            Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Labeled(_, b) => {
+                collect_vars(std::slice::from_ref(b), out)
+            }
+            Stmt::Try {
+                block,
+                handler,
+                finalizer,
+                ..
+            } => {
                 collect_vars(block, out);
                 if let Some(h) = handler {
                     collect_vars(h, out);

@@ -35,7 +35,11 @@ impl Interp<'_> {
             }
             other => {
                 let n = self.to_num(&other)?;
-                Ok(V::Num(if op == "-" { -n } else { f64::from(!(n as i64 as i32)) }))
+                Ok(V::Num(if op == "-" {
+                    -n
+                } else {
+                    f64::from(!(n as i64 as i32))
+                }))
             }
         }
     }
@@ -117,8 +121,12 @@ impl Interp<'_> {
         match (a, b) {
             (V::BigInt(x), V::BigInt(y)) => x == y,
             (V::BigInt(x), V::Num(n)) | (V::Num(n), V::BigInt(x)) => x.eq_f64(*n),
-            (V::BigInt(x), V::Bool(t)) | (V::Bool(t), V::BigInt(x)) => x.eq_f64(f64::from(u8::from(*t))),
-            (V::BigInt(x), V::Str(s)) | (V::Str(s), V::BigInt(x)) => BigInt::parse_js_literal(s).is_ok_and(|y| **x == y),
+            (V::BigInt(x), V::Bool(t)) | (V::Bool(t), V::BigInt(x)) => {
+                x.eq_f64(f64::from(u8::from(*t)))
+            }
+            (V::BigInt(x), V::Str(s)) | (V::Str(s), V::BigInt(x)) => {
+                BigInt::parse_js_literal(s).is_ok_and(|y| **x == y)
+            }
             _ => false,
         }
     }

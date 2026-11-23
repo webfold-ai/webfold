@@ -214,7 +214,11 @@ impl Scope {
 
     /// The bindings declared directly in this scope.
     pub(super) fn snapshot(&self) -> Vec<(Rc<str>, V)> {
-        self.vars.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.vars
+            .borrow()
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 
     pub(super) fn lookup(&self, name: &str) -> Option<V> {
@@ -292,7 +296,10 @@ impl<'a> Interp<'a> {
         // SAFETY: the slot is allocated for an `Interp` and holds none now (the last one was dropped in place when its
         // guard went); the lifetime is erased in the slot and put back by the guard's `Deref`.
         unsafe { std::ptr::write(slot as *mut Interp<'a>, it) };
-        InterpGuard { ptr: slot, _engine: std::marker::PhantomData }
+        InterpGuard {
+            ptr: slot,
+            _engine: std::marker::PhantomData,
+        }
     }
 
     /// Enter one level of native recursion on page data; `RangeError` when it is too deep or the stack nearly used up.
@@ -339,7 +346,11 @@ impl<'a> Interp<'a> {
 
     /// `new Error(message, { cause })`, and `new AggregateError(errors, message, { cause })`.
     pub(super) fn error_construct(&mut self, name: &str, args: &[V]) -> R {
-        let (msg_at, opts_at) = if name == "AggregateError" { (1, 2) } else { (0, 1) };
+        let (msg_at, opts_at) = if name == "AggregateError" {
+            (1, 2)
+        } else {
+            (0, 1)
+        };
         let msg = match args.get(msg_at) {
             Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
             _ => String::new(),
@@ -391,7 +402,6 @@ impl<'a> Interp<'a> {
         }
         Err(Ctl::Abort(super::budget::ABORT_MESSAGE))
     }
-
 }
 
 impl Drop for Interp<'_> {
@@ -403,4 +413,3 @@ impl Drop for Interp<'_> {
         }
     }
 }
-

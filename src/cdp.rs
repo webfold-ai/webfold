@@ -50,7 +50,10 @@ mod frames;
 mod held;
 mod http;
 mod input;
-pub(crate) use input::{click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault, Submission};
+pub(crate) use input::{
+    click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault,
+    Submission,
+};
 mod inspect;
 mod lifecycle;
 #[cfg(feature = "secrets")]
@@ -59,9 +62,15 @@ mod login;
 mod network;
 mod page;
 mod pw;
-pub(crate) use pw::{sw_registration_id, SwReg, LiveNote, DomEv, IdbData, Js, PauseInfo, PausedDecision, PendingMessage};
+pub(crate) use pw::{
+    call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch,
+    run_page_script, same_document_traversal, WorldBox,
+};
+pub(crate) use pw::{
+    sw_registration_id, DomEv, IdbData, Js, LiveNote, PauseInfo, PausedDecision, PendingMessage,
+    SwReg,
+};
 pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq, SubresourceCache};
-pub(crate) use pw::{call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch, same_document_traversal, run_page_script, WorldBox};
 mod runtime;
 mod session;
 mod subrequest;
@@ -70,10 +79,6 @@ mod target;
 mod tests;
 
 pub use caps::capabilities_json;
-/// The wall-clock budget of page script (`Engine::set_js_budget_ms`, `WEBFOLD_JS_BUDGET_MS`).
-pub use pw::budget as js_budget;
-#[cfg(feature = "secrets")]
-pub use login::{LoginCredential, LoginOpts};
 use cookies::*;
 use dispatch::*;
 use dom::*;
@@ -81,8 +86,12 @@ use emulation::*;
 use input::*;
 use inspect::*;
 use lifecycle::*;
+#[cfg(feature = "secrets")]
+pub use login::{LoginCredential, LoginOpts};
 use network::*;
 use page::*;
+/// The wall-clock budget of page script (`Engine::set_js_budget_ms`, `WEBFOLD_JS_BUDGET_MS`).
+pub use pw::budget as js_budget;
 use runtime::*;
 use session::*;
 use target::*;
@@ -101,7 +110,6 @@ struct CdpRequest {
 // ─────────────────────────────────────────────────────────────────────────────
 // SERVER
 // ─────────────────────────────────────────────────────────────────────────────
-
 
 /// Bind `addr` and serve CDP connections forever.
 pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
@@ -169,7 +177,14 @@ async fn accept_loop(
     }
     let shared = session::SharedDefault::new(profile);
     // The id in `/devtools/browser/<id>`, stable for the life of the server.
-    let browser_id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0) as u64 ^ std::process::id() as u64);
+    let browser_id = format!(
+        "{:016x}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0) as u64
+            ^ std::process::id() as u64
+    );
     loop {
         match listener.accept().await {
             Ok((mut stream, _)) => {
@@ -193,7 +208,10 @@ async fn accept_loop(
                                 // A connection to `/devtools/page/<id>` speaks to that one page, with no sessionId.
                                 session.targets.insert(
                                     id,
-                                    target::TargetMeta { context: "default".into(), ..Default::default() },
+                                    target::TargetMeta {
+                                        context: "default".into(),
+                                        ..Default::default()
+                                    },
                                 );
                                 session.target_context.insert(id, "default".into());
                                 session.target_id = Some(id.to_string());
@@ -304,8 +322,15 @@ async fn message_loop(
 fn trace(dir: char, text: &str) {
     use std::io::Write;
     if let Some(path) = std::env::var_os("WEBFOLD_CDP_TRACE") {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let limit = std::env::var("WEBFOLD_CDP_TRACE_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let limit = std::env::var("WEBFOLD_CDP_TRACE_MAX")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1500);
             let cut: String = text.chars().take(limit).collect();
             let _ = writeln!(f, "{dir} {cut}");
         }
@@ -336,10 +361,16 @@ async fn handle_message(session: &mut Session, text: &str) -> Option<Value> {
         session.target_id = Some(t);
     }
     session.caller_session = sid.clone();
-    if let Some(s) = sid.as_ref().filter(|s| !s.contains("-x") && !s.starts_with("WFS-tab-")) {
+    if let Some(s) = sid
+        .as_ref()
+        .filter(|s| !s.contains("-x") && !s.starts_with("WFS-tab-"))
+    {
         session.used_sessions.insert(s.clone());
     }
-    session.via_tab = sid.as_deref().filter(|s| s.starts_with("WFS-tab-")).map(str::to_string);
+    session.via_tab = sid
+        .as_deref()
+        .filter(|s| s.starts_with("WFS-tab-"))
+        .map(str::to_string);
     // The page the command addresses, for its `Performance` accounting: only a command sent on
     // a page session has one (`session.target_id` is whichever page was addressed last).
     let page = sid
@@ -426,7 +457,9 @@ static OPEN_PROFILES: std::sync::Mutex<Vec<(std::path::PathBuf, Arc<crate::profi
 
 #[cfg(feature = "secrets")]
 fn open_profile(dir: &std::path::Path) -> Result<Arc<crate::profile::Profile>, String> {
-    let mut all = OPEN_PROFILES.lock().map_err(|_| "profile registry poisoned")?;
+    let mut all = OPEN_PROFILES
+        .lock()
+        .map_err(|_| "profile registry poisoned")?;
     if let Some((_, p)) = all.iter().find(|(d, _)| d == dir) {
         return Ok(p.clone());
     }
@@ -466,7 +499,11 @@ pub async fn login_in_process(
             if let Some(p) = &profile {
                 engine.seed_local_storage(p.local_storage());
             }
-            (Arc::new(Mutex::new(engine)), session::SharedDefault::new(profile), None)
+            (
+                Arc::new(Mutex::new(engine)),
+                session::SharedDefault::new(profile),
+                None,
+            )
         }
     };
     let (tx, _rx) = mpsc::unbounded_channel();
@@ -474,14 +511,24 @@ pub async fn login_in_process(
     session.attach_shared(shared.clone());
     match page_id {
         Some(id) => {
-            session.targets.insert(id, target::TargetMeta { context: "default".into(), ..Default::default() });
+            session.targets.insert(
+                id,
+                target::TargetMeta {
+                    context: "default".into(),
+                    ..Default::default()
+                },
+            );
             session.target_context.insert(id, "default".into());
             session.target_id = Some(id.to_string());
         }
         None => {
-            dispatch::dispatch(&mut session, "Target.createTarget", json!({ "url": "about:blank" }))
-                .await
-                .map_err(|(_, m)| m)?;
+            dispatch::dispatch(
+                &mut session,
+                "Target.createTarget",
+                json!({ "url": "about:blank" }),
+            )
+            .await
+            .map_err(|(_, m)| m)?;
         }
     }
     let mut params = json!({ "credential": name });
@@ -491,13 +538,24 @@ pub async fn login_in_process(
     if let Some(c) = code {
         params["code"] = json!(c);
     }
-    let out = dispatch::dispatch(&mut session, "webfold.login", params).await.map_err(|(_, m)| m)?;
+    let out = dispatch::dispatch(&mut session, "webfold.login", params)
+        .await
+        .map_err(|(_, m)| m)?;
     session.push_shared().await;
     if out["state"] == "challenge" {
-        if let Some(page) = session.target_id.as_deref().and_then(|t| t.parse::<u64>().ok()) {
+        if let Some(page) = session
+            .target_id
+            .as_deref()
+            .and_then(|t| t.parse::<u64>().ok())
+        {
             if let Ok(mut all) = PENDING_LOGINS.lock() {
                 all.retain(|p| p.name != name);
-                all.push(PendingLogin { name: name.to_string(), engine, page, shared });
+                all.push(PendingLogin {
+                    name: name.to_string(),
+                    engine,
+                    page,
+                    shared,
+                });
             }
         }
     }

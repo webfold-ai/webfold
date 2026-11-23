@@ -20,7 +20,11 @@ pub(super) async fn runtime_evaluate(
     if let Some((object_id, class)) = pw::glue::bootstrap_handle(expr) {
         // a frame's bootstrap objects are named for its page, so a later call on them reaches the frame
         let is_frame = session.engine.lock().await.frame_parent(id).is_some();
-        let object_id = if is_frame { format!("{object_id}@{id}") } else { object_id.to_string() };
+        let object_id = if is_frame {
+            format!("{object_id}@{id}")
+        } else {
+            object_id.to_string()
+        };
         return Ok(json!({
             "result": { "type": "object", "className": class, "objectId": object_id },
             "exceptionDetails": Value::Null
@@ -142,7 +146,12 @@ pub(super) async fn runtime_get_properties(
         .ok_or((-32602, "missing objectId".to_string()))?
         .to_string();
     if object_id.starts_with("wf-obj:") {
-        return pw::glue::get_properties(session, &object_id, params["accessorPropertiesOnly"].as_bool().unwrap_or(false)).await;
+        return pw::glue::get_properties(
+            session,
+            &object_id,
+            params["accessorPropertiesOnly"].as_bool().unwrap_or(false),
+        )
+        .await;
     }
     // The injected UtilityScript handle holds the harness's own context; expose just enough
     // that a property chain on it doesn't blow up.
@@ -204,7 +213,6 @@ pub(super) async fn runtime_get_properties(
     // The empty list is reserved for the live-object case (see module doc above).
     Err((-32000, "Could not find object with given id".to_string()))
 }
-
 
 pub(super) fn sg_to_cdp(v: SgValue) -> Value {
     match v {

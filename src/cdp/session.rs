@@ -121,7 +121,10 @@ impl SharedDefault {
                 }
             }
         }
-        Arc::new(Self { jar: std::sync::Mutex::new((0, jar)), profile })
+        Arc::new(Self {
+            jar: std::sync::Mutex::new((0, jar)),
+            profile,
+        })
     }
 }
 
@@ -318,7 +321,9 @@ impl Session {
     /// Publish this connection's changes to the default context: merged into the shared jar, and written to the
     /// profile (cookies and the engine's `localStorage`) when there is one.
     pub(super) async fn push_shared(&mut self) {
-        let Some(shared) = self.shared.clone() else { return };
+        let Some(shared) = self.shared.clone() else {
+            return;
+        };
         if let Some(profile) = &shared.profile {
             let workers = self.engine.lock().await.service_worker_snapshot();
             if workers != profile.service_workers() {
@@ -333,7 +338,9 @@ impl Session {
                 }
             }
         }
-        let Some(ctx) = self.contexts.get_mut("default") else { return };
+        let Some(ctx) = self.contexts.get_mut("default") else {
+            return;
+        };
         if ctx.cookies == self.shared_base {
             return;
         }
@@ -345,7 +352,11 @@ impl Session {
         self.shared_base = g.1.clone();
         self.shared_gen = g.0;
         if let Some(profile) = &shared.profile {
-            let cookies = g.1.all().iter().map(super::cookies::Cookie::to_json).collect();
+            let cookies =
+                g.1.all()
+                    .iter()
+                    .map(super::cookies::Cookie::to_json)
+                    .collect();
             if let Err(e) = profile.store(cookies) {
                 eprintln!("profile: {e}");
             }

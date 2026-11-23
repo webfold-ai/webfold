@@ -188,7 +188,12 @@ pub(super) fn account_command(session: &mut Session, page: Option<u64>, method: 
 /// and a `Log` entry from the `security` source.
 pub(super) async fn audit_document(session: &mut Session, id: u64, url: &str) {
     // a document without a doctype is laid out in quirks mode
-    let quirks = session.engine.lock().await.with_document(id, |d| !d.has_doctype).unwrap_or(false);
+    let quirks = session
+        .engine
+        .lock()
+        .await
+        .with_document(id, |d| !d.has_doctype)
+        .unwrap_or(false);
     if quirks && url.starts_with("http") {
         let node = session.nodes.id_for(id, NodeRef::Document);
         audit_issue(
@@ -540,11 +545,12 @@ pub(super) async fn finish_download(
         }
         _ => false,
     };
-    let page_state = match held::download_state(if written { received } else { 0 }, total, true, !written) {
-        1 => "completed",
-        2 => "canceled",
-        _ => "inProgress",
-    };
+    let page_state =
+        match held::download_state(if written { received } else { 0 }, total, true, !written) {
+            1 => "completed",
+            2 => "canceled",
+            _ => "inProgress",
+        };
     session.emit_event(
         "Page.downloadProgress",
         json!({"guid": guid, "totalBytes": total, "receivedBytes": if written { received } else { 0 }, "state": page_state}),

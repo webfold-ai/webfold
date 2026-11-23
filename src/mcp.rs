@@ -1764,72 +1764,20 @@ async fn handle_tool(
                 .get("max_pages")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(50.0) as usize;
-            let opts = FetchOptions {
-                follow_redirects: true,
-                max_redirects: 10,
-                timeout_ms: 30000,
-                ..Default::default()
-            };
-            let rt = tokio::runtime::Handle::current();
-            let host = url_host(start);
-            let mut visited: apeiron::map::hashtrinity::Table<String, bool> = apeiron::map::hashtrinity::Table::new();
-            let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
-            queue.push_back(start.to_string());
-            let (mut pages, mut fails, mut warns) = (0usize, 0usize, 0usize);
-            let mut per_page = Vec::new();
-            // LOOP-EXEMPT: bounded BFS frontier; `visited` is the dedup Table face (has/put), the
-            // queue is a work list, not a Table accumulation.
-            while let Some(u) = queue.pop_front() {
-                if pages >= max_pages || visited.has(&u) {
-                    continue;
-                }
-                visited.put(u.clone(), true);
-                let Ok(resp) = rt.block_on(backend.fetch(&u, &opts)) else {
-                    continue;
-                };
-                let html = String::from_utf8_lossy(&resp.body).into_owned();
-                let blocks = to_blocks(&html, &u);
-                let (md, _, _) = render(&blocks, None, 1);
-                let a = seo::analyze(&u, &u, &md, &html);
-                pages += 1;
-                let (mut pf, mut pw) = (0usize, 0usize);
-                for s in &a.signals {
-                    match s.severity {
-                        seo::SignalSeverity::Fail => pf += 1,
-                        seo::SignalSeverity::Warn => pw += 1,
-                        seo::SignalSeverity::Pass => {}
-                    }
-                }
-                fails += pf;
-                warns += pw;
-                per_page.push(JsonValue::Object(vec![
-                    ("url".to_string(), JsonValue::String(u.clone())),
-                    ("fails".to_string(), JsonValue::Number(pf as f64)),
-                    ("warns".to_string(), JsonValue::Number(pw as f64)),
-                ]));
-                // LOOP-EXEMPT: enqueue same-origin internal links; `visited` guards dedup (has).
-                for l in &a.links {
-                    if l.internal
-                        && l.href.starts_with("http")
-                        && url_host(&l.href) == host
-                        && !visited.has(&l.href)
-                    {
-                        queue.push_back(l.href.clone());
-                    }
-                }
+            let mut options = crate::seo_probe::AuditOptions::default();
+            if let Some(render) = args.get("render").and_then(|v| v.as_bool()) {
+                options.render = render;
             }
-            let score = (100i64 - (fails as i64 * 10 + warns as i64 * 3)).max(0);
-            Ok(JsonValue::Object(vec![
-                ("url".to_string(), JsonValue::String(start.to_string())),
-                (
-                    "pages_analyzed".to_string(),
-                    JsonValue::Number(pages as f64),
-                ),
-                ("overall_score".to_string(), JsonValue::Number(score as f64)),
-                ("total_fails".to_string(), JsonValue::Number(fails as f64)),
-                ("total_warns".to_string(), JsonValue::Number(warns as f64)),
-                ("pages".to_string(), JsonValue::Array(per_page)),
-            ]))
+            if let Some(api_probes) = args.get("api_probes").and_then(|v| v.as_bool()) {
+                options.api_probes = api_probes;
+            }
+            site_audit::run_with(
+                backend.as_ref(),
+                &tokio::runtime::Handle::current(),
+                start,
+                max_pages.clamp(1, 500),
+                &options,
+            )
         }
 
         "proxy_pool" => {
@@ -1994,16 +1942,6 @@ async fn handle_tool(
 
         _ => Err(format!("unknown tool: {}", name)),
     }
-}
-
-/// The host of an http(s) URL (scheme-and-path stripped), for same-origin BFS in `site_audit`.
-fn url_host(u: &str) -> String {
-    let rest = u
-        .strip_prefix("https://")
-        .or_else(|| u.strip_prefix("http://"))
-        .unwrap_or(u);
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    rest[..end].split('@').next_back().unwrap_or("").to_string()
 }
 
 /// Rank keywords from markdown: term frequency, boosted when the term appears in a heading line
@@ -2400,7 +2338,21 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
 }
 
 mod seo_output;
+mod site_audit;
 use seo_output::seo_to_json;
+
+/// The `site_audit` report for the command line: runs the audit on the calling thread (not
+/// inside an async task) and returns the JSON object the MCP tool returns.
+pub fn site_audit_report(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    url: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+) -> Result<String, String> {
+    let value = site_audit::run_with(backend, rt, url, max_pages, options)?;
+    Ok(json_value_to_string(&value))
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dispatch

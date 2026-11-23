@@ -129,7 +129,9 @@ fn stack_take() -> Option<DefaultStack> {
     if let Some(PooledStack(s)) = POOL.lock().ok().and_then(|mut p| p.pop()) {
         return Some(s);
     }
-    DefaultStack::new(CO_STACK).or_else(|_| DefaultStack::new(CO_STACK_SMALL)).ok()
+    DefaultStack::new(CO_STACK)
+        .or_else(|_| DefaultStack::new(CO_STACK_SMALL))
+        .ok()
 }
 
 fn stack_give(s: DefaultStack) {
@@ -142,7 +144,12 @@ fn stack_give(s: DefaultStack) {
 
 impl Interp<'_> {
     /// A coroutine that will run `body` (given the first wake) on a stack of its own.
-    pub(super) fn co_new(&mut self, kind: CoKind, strict: bool, body: impl FnOnce(&mut Interp<'static>, Wake) -> R + 'static) -> R<Rc<CoCell>> {
+    pub(super) fn co_new(
+        &mut self,
+        kind: CoKind,
+        strict: bool,
+        body: impl FnOnce(&mut Interp<'static>, Wake) -> R + 'static,
+    ) -> R<Rc<CoCell>> {
         if LIVE.load(Ordering::Relaxed) >= MAX_LIVE {
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
@@ -191,7 +198,11 @@ impl Interp<'_> {
         if cell.slot != self as *mut Interp<'_> as *const () {
             cell.state.set(CoState::Done);
             cell.co.borrow_mut().take();
-            return throw(self, "Error", "this generator or async function belongs to a document that was replaced");
+            return throw(
+                self,
+                "Error",
+                "this generator or async function belongs to a document that was replaced",
+            );
         }
         let Some(mut co) = cell.co.borrow_mut().take() else {
             return Ok(Resumed::Done(Ok(V::Undef)));
@@ -225,7 +236,9 @@ impl Interp<'_> {
     #[inline(never)]
     pub(super) fn co_suspend(&mut self, p: Park) -> R<Wake> {
         let Some(cell) = self.co_stack.last().cloned() else {
-            return Err(Ctl::Unsupported("yield or await outside a generator or async function".into()));
+            return Err(Ctl::Unsupported(
+                "yield or await outside a generator or async function".into(),
+            ));
         };
         let y = cell.yielder.get();
         // the frames above this one keep running on a later run's interpreter: nothing is cached across the switch

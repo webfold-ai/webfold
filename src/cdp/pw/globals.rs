@@ -52,11 +52,21 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub(super) fn base64_encode(bytes: &[u8]) -> String {
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let n = (u32::from(chunk[0]) << 16) | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8) | u32::from(*chunk.get(2).unwrap_or(&0));
+        let n = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
         out.push(B64[(n >> 18) as usize & 63] as char);
         out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            B64[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            B64[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -99,7 +109,15 @@ fn group_digits(int: &str) -> String {
 }
 
 /// `n.toLocaleString('en-US', options)` / `Intl.NumberFormat('en-US', options).format(n)`.
-pub(super) fn format_number_en(n: f64, min_frac: usize, max_frac: usize, grouping: bool, style: &str, currency: &str, percent_scale: bool) -> String {
+pub(super) fn format_number_en(
+    n: f64,
+    min_frac: usize,
+    max_frac: usize,
+    grouping: bool,
+    style: &str,
+    currency: &str,
+    percent_scale: bool,
+) -> String {
     if n.is_nan() {
         return "NaN".into();
     }
@@ -125,7 +143,11 @@ pub(super) fn format_number_en(n: f64, min_frac: usize, max_frac: usize, groupin
         None => (s.clone(), String::new()),
     };
     let int = if grouping { group_digits(&int) } else { int };
-    let mut body = if frac.is_empty() { int } else { format!("{int}.{frac}") };
+    let mut body = if frac.is_empty() {
+        int
+    } else {
+        format!("{int}.{frac}")
+    };
     match style {
         "percent" => body.push('%'),
         "currency" => {
@@ -139,7 +161,11 @@ pub(super) fn format_number_en(n: f64, min_frac: usize, max_frac: usize, groupin
                 "KRW" => "₩",
                 other => other,
             };
-            body = if sym.len() > 1 && sym.chars().all(|c| c.is_ascii_alphabetic()) { format!("{sym}\u{a0}{body}") } else { format!("{sym}{body}") };
+            body = if sym.len() > 1 && sym.chars().all(|c| c.is_ascii_alphabetic()) {
+                format!("{sym}\u{a0}{body}")
+            } else {
+                format!("{sym}{body}")
+            };
         }
         _ => {}
     }
@@ -168,8 +194,20 @@ impl Interp<'_> {
         let x = nums.first().copied().unwrap_or(f64::NAN);
         let y = nums.get(1).copied().unwrap_or(f64::NAN);
         let r = match name {
-            "max" => nums.iter().copied().fold(f64::NEG_INFINITY, |a, b| if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }),
-            "min" => nums.iter().copied().fold(f64::INFINITY, |a, b| if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }),
+            "max" => nums.iter().copied().fold(f64::NEG_INFINITY, |a, b| {
+                if a.is_nan() || b.is_nan() {
+                    f64::NAN
+                } else {
+                    a.max(b)
+                }
+            }),
+            "min" => nums.iter().copied().fold(f64::INFINITY, |a, b| {
+                if a.is_nan() || b.is_nan() {
+                    f64::NAN
+                } else {
+                    a.min(b)
+                }
+            }),
             "floor" => x.floor(),
             "ceil" => x.ceil(),
             "round" => {
@@ -177,7 +215,11 @@ impl Interp<'_> {
                     x
                 } else {
                     let r = (x + 0.5).floor();
-                    if r == 0.0 && x < 0.0 { -0.0 } else { r }
+                    if r == 0.0 && x < 0.0 {
+                        -0.0
+                    } else {
+                        r
+                    }
                 }
             }
             "trunc" => x.trunc(),
@@ -185,10 +227,22 @@ impl Interp<'_> {
             "sqrt" => x.sqrt(),
             "cbrt" => x.cbrt(),
             "pow" => {
-                if y == 0.0 { 1.0 } else if x.abs() == 1.0 && y.is_infinite() { f64::NAN } else { x.powf(y) }
+                if y == 0.0 {
+                    1.0
+                } else if x.abs() == 1.0 && y.is_infinite() {
+                    f64::NAN
+                } else {
+                    x.powf(y)
+                }
             }
             "sign" => {
-                if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { x }
+                if x > 0.0 {
+                    1.0
+                } else if x < 0.0 {
+                    -1.0
+                } else {
+                    x
+                }
             }
             "random" => self.random01(),
             "sin" => x.sin(),
@@ -243,15 +297,31 @@ impl Interp<'_> {
         Ok(Some(match name {
             "encodeURIComponent" => {
                 let s = self.to_str(&a0)?;
-                V::str(&percent_encode(&s, |c| c.is_ascii_alphanumeric() || URI_UNESCAPED_MARKS.contains(c)).unwrap_or_default())
+                V::str(
+                    &percent_encode(&s, |c| {
+                        c.is_ascii_alphanumeric() || URI_UNESCAPED_MARKS.contains(c)
+                    })
+                    .unwrap_or_default(),
+                )
             }
             "encodeURI" => {
                 let s = self.to_str(&a0)?;
-                V::str(&percent_encode(&s, |c| c.is_ascii_alphanumeric() || URI_UNESCAPED_MARKS.contains(c) || URI_RESERVED.contains(c)).unwrap_or_default())
+                V::str(
+                    &percent_encode(&s, |c| {
+                        c.is_ascii_alphanumeric()
+                            || URI_UNESCAPED_MARKS.contains(c)
+                            || URI_RESERVED.contains(c)
+                    })
+                    .unwrap_or_default(),
+                )
             }
             "decodeURIComponent" | "decodeURI" => {
                 let s = self.to_str(&a0)?;
-                let preserve = if name == "decodeURI" { URI_RESERVED } else { "" };
+                let preserve = if name == "decodeURI" {
+                    URI_RESERVED
+                } else {
+                    ""
+                };
                 match percent_decode(&s, preserve) {
                     Ok(d) => V::str(&d),
                     Err(()) => return throw(self, "URIError", "URI malformed").map(Some),
@@ -280,14 +350,18 @@ impl Interp<'_> {
                     if cs[i] == '%' {
                         if cs.get(i + 1) == Some(&'u') && i + 6 <= cs.len() {
                             let h: String = cs[i + 2..i + 6].iter().collect();
-                            if let Some(c) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
+                            if let Some(c) =
+                                u32::from_str_radix(&h, 16).ok().and_then(char::from_u32)
+                            {
                                 out.push(c);
                                 i += 6;
                                 continue;
                             }
                         } else if i + 3 <= cs.len() {
                             let h: String = cs[i + 1..i + 3].iter().collect();
-                            if let Some(c) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
+                            if let Some(c) =
+                                u32::from_str_radix(&h, 16).ok().and_then(char::from_u32)
+                            {
                                 out.push(c);
                                 i += 3;
                                 continue;
@@ -411,7 +485,10 @@ impl Interp<'_> {
                 seen.push((Rc::as_ptr(o), out.clone()));
                 let mut items = Vec::new();
                 for (kk, x) in a {
-                    items.push((self.structured_clone(&kk, seen, depth + 1)?, self.structured_clone(&x, seen, depth + 1)?));
+                    items.push((
+                        self.structured_clone(&kk, seen, depth + 1)?,
+                        self.structured_clone(&x, seen, depth + 1)?,
+                    ));
                 }
                 if let V::Obj(oo) = &out {
                     *oo.kind.borrow_mut() = Kind::Map(items);
@@ -429,7 +506,11 @@ impl Interp<'_> {
             }
             K::Regex(r, f) => Ok(V::Obj(Obj::new(Kind::Regex(r, f)))),
             K::Plain => {
-                let out = if v.own("%date").is_some() { V::object(vec![("%date", v.own("%date").unwrap_or(V::Undef))]) } else { V::object(vec![]) };
+                let out = if v.own("%date").is_some() {
+                    V::object(vec![("%date", v.own("%date").unwrap_or(V::Undef))])
+                } else {
+                    V::object(vec![])
+                };
                 seen.push((Rc::as_ptr(o), out.clone()));
                 for (key, x) in self.enumerable_entries(v) {
                     let c = self.structured_clone(&x, seen, depth + 1)?;
@@ -449,18 +530,28 @@ impl Interp<'_> {
         let a0 = arg(args, 0);
         Ok(Some(match name {
             "ownKeys" => {
-                let mut keys: Vec<V> = self.own_keys(&a0, true).into_iter().map(|k| V::str(&k)).collect();
+                let mut keys: Vec<V> = self
+                    .own_keys(&a0, true)
+                    .into_iter()
+                    .map(|k| V::str(&k))
+                    .collect();
                 keys.extend(self.own_symbols(&a0));
                 V::array(keys)
             }
             "has" => {
                 let k = self.to_prop_key(&arg(args, 1))?;
-                V::Bool(self.has_own(&a0, &k) || self.find_prop(&a0, &k).is_some() || !matches!(self.get_member(&a0, &k)?, V::Undef))
+                V::Bool(
+                    self.has_own(&a0, &k)
+                        || self.find_prop(&a0, &k).is_some()
+                        || !matches!(self.get_member(&a0, &k)?, V::Undef),
+                )
             }
             "get" => {
                 let k = self.to_prop_key(&arg(args, 1))?;
                 match args.get(2) {
-                    Some(recv) if !matches!(a0.host_kind(), Some(_)) => self.get_chain(&a0, &k, recv)?.unwrap_or(V::Undef),
+                    Some(recv) if !matches!(a0.host_kind(), Some(_)) => {
+                        self.get_chain(&a0, &k, recv)?.unwrap_or(V::Undef)
+                    }
                     _ => self.get_member(&a0, &k)?,
                 }
             }
@@ -469,7 +560,9 @@ impl Interp<'_> {
                 self.set_member(&a0, &k, arg(args, 2))?;
                 V::Bool(true)
             }
-            "getPrototypeOf" => self.object_static("getPrototypeOf", &[a0])?.unwrap_or(V::Null),
+            "getPrototypeOf" => self
+                .object_static("getPrototypeOf", &[a0])?
+                .unwrap_or(V::Null),
             "setPrototypeOf" => {
                 self.object_static("setPrototypeOf", &[a0, arg(args, 1)])?;
                 V::Bool(true)
@@ -507,7 +600,9 @@ impl Interp<'_> {
                 };
                 self.construct(&a0, list)?
             }
-            "isExtensible" => self.object_static("isExtensible", &[a0])?.unwrap_or(V::Bool(true)),
+            "isExtensible" => self
+                .object_static("isExtensible", &[a0])?
+                .unwrap_or(V::Bool(true)),
             "preventExtensions" => {
                 self.object_static("preventExtensions", &[a0])?;
                 V::Bool(true)
@@ -522,7 +617,9 @@ impl Interp<'_> {
     pub(super) fn format_number_with(&mut self, n: f64, opts: &V) -> R<String> {
         let get = |me: &mut Self, k: &str| -> R<Option<V>> {
             if matches!(opts, V::Obj(_)) {
-                Ok(me.get_chain(opts, k, opts)?.filter(|v| !matches!(v, V::Undef)))
+                Ok(me
+                    .get_chain(opts, k, opts)?
+                    .filter(|v| !matches!(v, V::Undef)))
             } else {
                 Ok(None)
             }
@@ -535,7 +632,13 @@ impl Interp<'_> {
             Some(v) => self.to_str(&v)?.to_ascii_uppercase(),
             None => "USD".into(),
         };
-        let default_max = if style == "currency" { 2 } else if style == "percent" { 0 } else { 3 };
+        let default_max = if style == "currency" {
+            2
+        } else if style == "percent" {
+            0
+        } else {
+            3
+        };
         let default_min = if style == "currency" { 2 } else { 0 };
         let min_frac = match get(self, "minimumFractionDigits")? {
             Some(v) => self.to_num(&v)? as usize,
@@ -546,10 +649,22 @@ impl Interp<'_> {
             None => default_max.max(min_frac),
         };
         let grouping = get(self, "useGrouping")?.map_or(true, |v| v.truthy());
-        let mut s = format_number_en(n, min_frac, max_frac, grouping, &style, &currency, style == "percent");
+        let mut s = format_number_en(
+            n,
+            min_frac,
+            max_frac,
+            grouping,
+            &style,
+            &currency,
+            style == "percent",
+        );
         if let Some(d) = get(self, "minimumIntegerDigits")? {
             let want = self.to_num(&d)? as usize;
-            let digits = s.chars().take_while(|c| *c != '.').filter(char::is_ascii_digit).count();
+            let digits = s
+                .chars()
+                .take_while(|c| *c != '.')
+                .filter(char::is_ascii_digit)
+                .count();
             if want > digits {
                 s = format!("{}{s}", "0".repeat(want - digits));
             }
@@ -569,7 +684,12 @@ impl Interp<'_> {
                 }
                 let p = self.to_num(&arg(args, 0))? as usize;
                 if p == 0 || p > 100 {
-                    return throw(self, "RangeError", "toPrecision() argument must be between 1 and 100").map(Some);
+                    return throw(
+                        self,
+                        "RangeError",
+                        "toPrecision() argument must be between 1 and 100",
+                    )
+                    .map(Some);
                 }
                 if n == 0.0 {
                     return Ok(Some(V::str(&format!("{:.*}", p - 1, 0.0))));
@@ -579,7 +699,11 @@ impl Interp<'_> {
                     let s = format!("{:.*e}", p - 1, n);
                     let (m, ex) = s.split_once('e').unwrap_or((&s, "0"));
                     let exn: i32 = ex.parse().unwrap_or(0);
-                    V::str(&format!("{m}e{}{}", if exn >= 0 { "+" } else { "-" }, exn.abs()))
+                    V::str(&format!(
+                        "{m}e{}{}",
+                        if exn >= 0 { "+" } else { "-" },
+                        exn.abs()
+                    ))
                 } else {
                     V::str(&format!("{:.*}", (p as i32 - 1 - e).max(0) as usize, n))
                 }
@@ -594,11 +718,20 @@ impl Interp<'_> {
                 };
                 let (m, ex) = s.split_once('e').unwrap_or((&s, "0"));
                 let exn: i32 = ex.parse().unwrap_or(0);
-                V::str(&format!("{m}e{}{}", if exn >= 0 { "+" } else { "-" }, exn.abs()))
+                V::str(&format!(
+                    "{m}e{}{}",
+                    if exn >= 0 { "+" } else { "-" },
+                    exn.abs()
+                ))
             }
-            "toString" if matches!(args.first(), Some(V::Num(r)) if (2.0..=36.0).contains(r) && n.fract() != 0.0) => {
+            "toString" if matches!(args.first(), Some(V::Num(r)) if (2.0..=36.0).contains(r) && n.fract() != 0.0) =>
+            {
                 // radix conversion of a fraction
-                let radix = if let Some(V::Num(r)) = args.first() { *r as u32 } else { 10 };
+                let radix = if let Some(V::Num(r)) = args.first() {
+                    *r as u32
+                } else {
+                    10
+                };
                 let neg = n < 0.0;
                 let mut int = n.abs().trunc();
                 let mut frac = n.abs().fract();
@@ -621,7 +754,11 @@ impl Interp<'_> {
                     fp.push(digits[d as usize] as char);
                     frac -= d;
                 }
-                V::str(&format!("{}{ip}{}{fp}", if neg { "-" } else { "" }, if fp.is_empty() { "" } else { "." }))
+                V::str(&format!(
+                    "{}{ip}{}{fp}",
+                    if neg { "-" } else { "" },
+                    if fp.is_empty() { "" } else { "." }
+                ))
             }
             _ => return Ok(None),
         }))
@@ -637,7 +774,14 @@ impl Interp<'_> {
                     let n = self.to_num(a)?;
                     match char::from_u32(n as u32).filter(|_| n.fract() == 0.0 && n >= 0.0) {
                         Some(c) => s.push(c),
-                        None => return throw(self, "RangeError", &format!("Invalid code point {}", num_to_string(n))).map(Some),
+                        None => {
+                            return throw(
+                                self,
+                                "RangeError",
+                                &format!("Invalid code point {}", num_to_string(n)),
+                            )
+                            .map(Some)
+                        }
                     }
                 }
                 V::str(&s)
@@ -664,18 +808,58 @@ impl Interp<'_> {
     /// `s.normalize(form)` for the Latin letters with combining marks pages carry in practice.
     pub(super) fn normalize_str(s: &str, form: &str) -> String {
         const PAIRS: &[(char, char, char)] = &[
-            ('a', '\u{300}', 'à'), ('a', '\u{301}', 'á'), ('a', '\u{302}', 'â'), ('a', '\u{303}', 'ã'), ('a', '\u{308}', 'ä'), ('a', '\u{30a}', 'å'),
-            ('e', '\u{300}', 'è'), ('e', '\u{301}', 'é'), ('e', '\u{302}', 'ê'), ('e', '\u{308}', 'ë'),
-            ('i', '\u{300}', 'ì'), ('i', '\u{301}', 'í'), ('i', '\u{302}', 'î'), ('i', '\u{308}', 'ï'),
-            ('o', '\u{300}', 'ò'), ('o', '\u{301}', 'ó'), ('o', '\u{302}', 'ô'), ('o', '\u{303}', 'õ'), ('o', '\u{308}', 'ö'),
-            ('u', '\u{300}', 'ù'), ('u', '\u{301}', 'ú'), ('u', '\u{302}', 'û'), ('u', '\u{308}', 'ü'),
-            ('n', '\u{303}', 'ñ'), ('c', '\u{327}', 'ç'), ('y', '\u{301}', 'ý'), ('y', '\u{308}', 'ÿ'),
-            ('A', '\u{300}', 'À'), ('A', '\u{301}', 'Á'), ('A', '\u{302}', 'Â'), ('A', '\u{303}', 'Ã'), ('A', '\u{308}', 'Ä'), ('A', '\u{30a}', 'Å'),
-            ('E', '\u{300}', 'È'), ('E', '\u{301}', 'É'), ('E', '\u{302}', 'Ê'), ('E', '\u{308}', 'Ë'),
-            ('I', '\u{300}', 'Ì'), ('I', '\u{301}', 'Í'), ('I', '\u{302}', 'Î'), ('I', '\u{308}', 'Ï'),
-            ('O', '\u{300}', 'Ò'), ('O', '\u{301}', 'Ó'), ('O', '\u{302}', 'Ô'), ('O', '\u{303}', 'Õ'), ('O', '\u{308}', 'Ö'),
-            ('U', '\u{300}', 'Ù'), ('U', '\u{301}', 'Ú'), ('U', '\u{302}', 'Û'), ('U', '\u{308}', 'Ü'),
-            ('N', '\u{303}', 'Ñ'), ('C', '\u{327}', 'Ç'),
+            ('a', '\u{300}', 'à'),
+            ('a', '\u{301}', 'á'),
+            ('a', '\u{302}', 'â'),
+            ('a', '\u{303}', 'ã'),
+            ('a', '\u{308}', 'ä'),
+            ('a', '\u{30a}', 'å'),
+            ('e', '\u{300}', 'è'),
+            ('e', '\u{301}', 'é'),
+            ('e', '\u{302}', 'ê'),
+            ('e', '\u{308}', 'ë'),
+            ('i', '\u{300}', 'ì'),
+            ('i', '\u{301}', 'í'),
+            ('i', '\u{302}', 'î'),
+            ('i', '\u{308}', 'ï'),
+            ('o', '\u{300}', 'ò'),
+            ('o', '\u{301}', 'ó'),
+            ('o', '\u{302}', 'ô'),
+            ('o', '\u{303}', 'õ'),
+            ('o', '\u{308}', 'ö'),
+            ('u', '\u{300}', 'ù'),
+            ('u', '\u{301}', 'ú'),
+            ('u', '\u{302}', 'û'),
+            ('u', '\u{308}', 'ü'),
+            ('n', '\u{303}', 'ñ'),
+            ('c', '\u{327}', 'ç'),
+            ('y', '\u{301}', 'ý'),
+            ('y', '\u{308}', 'ÿ'),
+            ('A', '\u{300}', 'À'),
+            ('A', '\u{301}', 'Á'),
+            ('A', '\u{302}', 'Â'),
+            ('A', '\u{303}', 'Ã'),
+            ('A', '\u{308}', 'Ä'),
+            ('A', '\u{30a}', 'Å'),
+            ('E', '\u{300}', 'È'),
+            ('E', '\u{301}', 'É'),
+            ('E', '\u{302}', 'Ê'),
+            ('E', '\u{308}', 'Ë'),
+            ('I', '\u{300}', 'Ì'),
+            ('I', '\u{301}', 'Í'),
+            ('I', '\u{302}', 'Î'),
+            ('I', '\u{308}', 'Ï'),
+            ('O', '\u{300}', 'Ò'),
+            ('O', '\u{301}', 'Ó'),
+            ('O', '\u{302}', 'Ô'),
+            ('O', '\u{303}', 'Õ'),
+            ('O', '\u{308}', 'Ö'),
+            ('U', '\u{300}', 'Ù'),
+            ('U', '\u{301}', 'Ú'),
+            ('U', '\u{302}', 'Û'),
+            ('U', '\u{308}', 'Ü'),
+            ('N', '\u{303}', 'Ñ'),
+            ('C', '\u{327}', 'Ç'),
         ];
         let decompose = matches!(form, "NFD" | "NFKD");
         let mut out: Vec<char> = Vec::new();
@@ -689,7 +873,8 @@ impl Interp<'_> {
                 out.push(c);
             } else {
                 if let Some(prev) = out.last().copied() {
-                    if let Some((_, _, comp)) = PAIRS.iter().find(|(b, m, _)| *b == prev && *m == c) {
+                    if let Some((_, _, comp)) = PAIRS.iter().find(|(b, m, _)| *b == prev && *m == c)
+                    {
                         out.pop();
                         out.push(*comp);
                         continue;

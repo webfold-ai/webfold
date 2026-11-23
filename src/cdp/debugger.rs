@@ -49,7 +49,9 @@ fn source_url(source: &str) -> Option<String> {
         .rev()
         .filter_map(|l| {
             let l = l.trim();
-            l.strip_prefix("//# sourceURL=").or_else(|| l.strip_prefix("//@ sourceURL=")).map(|u| u.trim().to_string())
+            l.strip_prefix("//# sourceURL=")
+                .or_else(|| l.strip_prefix("//@ sourceURL="))
+                .map(|u| u.trim().to_string())
         })
         .find(|u| !u.is_empty())
 }
@@ -66,7 +68,11 @@ fn hash_of(source: &str) -> String {
 
 fn script_event(session: &Session, rec: &ScriptRec) -> Value {
     let lines: Vec<&str> = rec.source.split('\n').collect();
-    let ctx = session.pages.get(&rec.page).and_then(|p| p.main_context).unwrap_or(1);
+    let ctx = session
+        .pages
+        .get(&rec.page)
+        .and_then(|p| p.main_context)
+        .unwrap_or(1);
     json!({
         "scriptId": rec.id,
         "url": rec.url,
@@ -87,15 +93,28 @@ fn script_event(session: &Session, rec: &ScriptRec) -> Value {
 }
 
 /// A script ran (or was refused as malformed) on `page`: remember it, and tell a client with the domain enabled.
-pub(super) fn script_seen(session: &mut Session, page: u64, source: &str, page_url: Option<&str>, parsed: bool) -> u64 {
-    let url = source_url(source).or_else(|| page_url.map(ToString::to_string)).unwrap_or_default();
+pub(super) fn script_seen(
+    session: &mut Session,
+    page: u64,
+    source: &str,
+    page_url: Option<&str>,
+    parsed: bool,
+) -> u64 {
+    let url = source_url(source)
+        .or_else(|| page_url.map(ToString::to_string))
+        .unwrap_or_default();
     let dbg = &mut session.debugger;
     if dbg.scripts.len() >= MAX_SCRIPTS {
         dbg.scripts.remove(0);
     }
     dbg.next_script += 1;
     let sid = dbg.next_script;
-    let rec = ScriptRec { id: dbg.next_script.to_string(), url, source: source.to_string(), page };
+    let rec = ScriptRec {
+        id: dbg.next_script.to_string(),
+        url,
+        source: source.to_string(),
+        page,
+    };
     let mut ev = script_event(session, &rec);
     session.debugger.scripts.push(rec);
     if session.enabled_domains.has(&"Debugger".to_string()) {
@@ -151,19 +170,37 @@ impl UrlBreakpoint {
 }
 
 pub(super) async fn set_breakpoint_by_url(session: &mut Session, params: &Value) -> R {
-    let line = params["lineNumber"].as_i64().ok_or_else(|| missing("lineNumber"))?;
+    let line = params["lineNumber"]
+        .as_i64()
+        .ok_or_else(|| missing("lineNumber"))?;
     let url = params["url"].as_str().map(ToString::to_string);
     let regex = match params["urlRegex"].as_str() {
-        Some(r) => Some(regex::Regex::new(r).map_err(|e| (-32602, format!("Invalid urlRegex: {e}")))?),
+        Some(r) => {
+            Some(regex::Regex::new(r).map_err(|e| (-32602, format!("Invalid urlRegex: {e}")))?)
+        }
         None => None,
     };
     if url.is_none() && regex.is_none() {
-        return Err((-32602, "Either url or urlRegex must be specified.".to_string()));
+        return Err((
+            -32602,
+            "Either url or urlRegex must be specified.".to_string(),
+        ));
     }
     session.debugger.next_breakpoint += 1;
     let column = params["columnNumber"].as_i64().unwrap_or(0);
-    let id = format!("{}:{line}:{column}:{}", session.debugger.next_breakpoint, url.clone().or_else(|| params["urlRegex"].as_str().map(ToString::to_string)).unwrap_or_default());
-    let bp = UrlBreakpoint { id: id.clone(), url, regex, line };
+    let id = format!(
+        "{}:{line}:{column}:{}",
+        session.debugger.next_breakpoint,
+        url.clone()
+            .or_else(|| params["urlRegex"].as_str().map(ToString::to_string))
+            .unwrap_or_default()
+    );
+    let bp = UrlBreakpoint {
+        id: id.clone(),
+        url,
+        regex,
+        line,
+    };
     let locations: Vec<Value> = session
         .debugger
         .scripts
@@ -183,7 +220,12 @@ pub(super) async fn enable(session: &mut Session) -> R {
     if let Ok(id) = target_id(session) {
         pw::glue::debug_control(session, id, "enable", true).await;
     }
-    let events: Vec<Value> = session.debugger.scripts.iter().map(|s| script_event(session, s)).collect();
+    let events: Vec<Value> = session
+        .debugger
+        .scripts
+        .iter()
+        .map(|s| script_event(session, s))
+        .collect();
     for e in events {
         session.emit_event("Debugger.scriptParsed", e);
     }
@@ -191,8 +233,15 @@ pub(super) async fn enable(session: &mut Session) -> R {
 }
 
 fn script_by_id<'a>(session: &'a Session, params: &Value) -> Result<&'a ScriptRec, (i64, String)> {
-    let id = params["scriptId"].as_str().ok_or_else(|| missing("scriptId"))?;
-    session.debugger.scripts.iter().find(|s| s.id == id).ok_or((-32000, "No script for id".to_string()))
+    let id = params["scriptId"]
+        .as_str()
+        .ok_or_else(|| missing("scriptId"))?;
+    session
+        .debugger
+        .scripts
+        .iter()
+        .find(|s| s.id == id)
+        .ok_or((-32000, "No script for id".to_string()))
 }
 
 pub(super) fn get_script_source(session: &mut Session, params: &Value) -> R {
@@ -204,12 +253,22 @@ pub(super) fn search_in_content(session: &mut Session, params: &Value) -> R {
     let s = script_by_id(session, params)?;
     let query = params["query"].as_str().ok_or_else(|| missing("query"))?;
     let case = params["caseSensitive"].as_bool().unwrap_or(false);
-    let needle = if case { query.to_string() } else { query.to_lowercase() };
+    let needle = if case {
+        query.to_string()
+    } else {
+        query.to_lowercase()
+    };
     let result: Vec<Value> = s
         .source
         .split('\n')
         .enumerate()
-        .filter(|(_, l)| if case { l.contains(&needle) } else { l.to_lowercase().contains(&needle) })
+        .filter(|(_, l)| {
+            if case {
+                l.contains(&needle)
+            } else {
+                l.to_lowercase().contains(&needle)
+            }
+        })
         .map(|(i, l)| json!({"lineNumber": i, "lineContent": l}))
         .collect();
     Ok(json!({"result": result}))
@@ -217,10 +276,19 @@ pub(super) fn search_in_content(session: &mut Session, params: &Value) -> R {
 
 /// Lines that hold something to stop at.
 pub(super) fn get_possible_breakpoints(session: &mut Session, params: &Value) -> R {
-    let script = params["start"]["scriptId"].as_str().ok_or_else(|| missing("start.scriptId"))?;
-    let s = session.debugger.scripts.iter().find(|s| s.id == script).ok_or((-32000, "No script for id".to_string()))?;
+    let script = params["start"]["scriptId"]
+        .as_str()
+        .ok_or_else(|| missing("start.scriptId"))?;
+    let s = session
+        .debugger
+        .scripts
+        .iter()
+        .find(|s| s.id == script)
+        .ok_or((-32000, "No script for id".to_string()))?;
     let from = params["start"]["lineNumber"].as_i64().unwrap_or(0).max(0) as usize;
-    let to = params["end"]["lineNumber"].as_i64().map_or(usize::MAX, |l| l.max(0) as usize);
+    let to = params["end"]["lineNumber"]
+        .as_i64()
+        .map_or(usize::MAX, |l| l.max(0) as usize);
     let locations: Vec<Value> = s
         .source
         .split('\n')
@@ -232,23 +300,39 @@ pub(super) fn get_possible_breakpoints(session: &mut Session, params: &Value) ->
 }
 
 pub(super) async fn set_breakpoint(session: &mut Session, params: &Value) -> R {
-    let script = params["location"]["scriptId"].as_str().ok_or_else(|| missing("location.scriptId"))?.to_string();
+    let script = params["location"]["scriptId"]
+        .as_str()
+        .ok_or_else(|| missing("location.scriptId"))?
+        .to_string();
     if !session.debugger.scripts.iter().any(|s| s.id == script) {
         return Err((-32000, "No script for id".to_string()));
     }
     let line = params["location"]["lineNumber"].as_i64().unwrap_or(0);
     let column = params["location"]["columnNumber"].as_i64().unwrap_or(0);
     session.debugger.next_breakpoint += 1;
-    let id = format!("{}:{line}:{column}:{script}", session.debugger.next_breakpoint);
-    session.debugger.breakpoints.push(Breakpoint { id: id.clone(), script: script.clone(), line, column });
+    let id = format!(
+        "{}:{line}:{column}:{script}",
+        session.debugger.next_breakpoint
+    );
+    session.debugger.breakpoints.push(Breakpoint {
+        id: id.clone(),
+        script: script.clone(),
+        line,
+        column,
+    });
     if let Ok(page) = target_id(session) {
         sync_breakpoints(session, page, 0).await;
     }
-    Ok(json!({"breakpointId": id, "actualLocation": {"scriptId": script, "lineNumber": line, "columnNumber": column}}))
+    Ok(
+        json!({"breakpointId": id, "actualLocation": {"scriptId": script, "lineNumber": line, "columnNumber": column}}),
+    )
 }
 
 pub(super) async fn remove_breakpoint(session: &mut Session, params: &Value) -> R {
-    let id = params["breakpointId"].as_str().ok_or_else(|| missing("breakpointId"))?.to_string();
+    let id = params["breakpointId"]
+        .as_str()
+        .ok_or_else(|| missing("breakpointId"))?
+        .to_string();
     session.debugger.breakpoints.retain(|b| b.id != id);
     session.debugger.url_breakpoints.retain(|b| b.id != id);
     if let Ok(page) = target_id(session) {
@@ -258,7 +342,9 @@ pub(super) async fn remove_breakpoint(session: &mut Session, params: &Value) -> 
 }
 
 pub(super) async fn set_breakpoints_active(session: &mut Session, params: &Value) -> R {
-    session.debugger.breakpoints_off = !params["active"].as_bool().ok_or_else(|| missing("active"))?;
+    session.debugger.breakpoints_off = !params["active"]
+        .as_bool()
+        .ok_or_else(|| missing("active"))?;
     if let Ok(page) = target_id(session) {
         sync_breakpoints(session, page, 0).await;
     }
@@ -288,7 +374,10 @@ mod tests {
 
     #[test]
     fn a_script_names_its_own_url() {
-        assert_eq!(source_url("var a;\n//# sourceURL=x.js\n"), Some("x.js".to_string()));
+        assert_eq!(
+            source_url("var a;\n//# sourceURL=x.js\n"),
+            Some("x.js".to_string())
+        );
         assert_eq!(source_url("var a;"), None);
     }
 
@@ -316,5 +405,8 @@ pub(super) async fn pause(session: &mut Session) -> R {
 
 /// `Debugger.resume` and the steps, when nothing is paused.
 pub(super) fn not_paused() -> R {
-    Err((-32000, "Can only perform operation while paused.".to_string()))
+    Err((
+        -32000,
+        "Can only perform operation while paused.".to_string(),
+    ))
 }
