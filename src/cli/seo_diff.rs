@@ -44,7 +44,7 @@ fn run(rest: &[String], prog: &str) -> i32 {
     let mut i = 0;
     while i < rest.len() {
         let arg = rest[i].as_str();
-        let mut value = |i: &mut usize| -> Result<String, String> {
+        let value = |i: &mut usize| -> Result<String, String> {
             *i += 1;
             rest.get(*i)
                 .cloned()

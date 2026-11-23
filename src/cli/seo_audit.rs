@@ -77,6 +77,9 @@ pub struct SeoAuditArgs {
 }
 
 #[derive(Debug, PartialEq)]
+// One value per process, built once from the command line: boxing the arguments would only add an
+// indirection.
+#[allow(clippy::large_enum_variant)]
 pub enum Parsed {
     Run(SeoAuditArgs),
     Help,
