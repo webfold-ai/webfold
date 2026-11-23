@@ -1352,162 +1352,80 @@ pub(crate) fn native_role(el: &Element) -> Option<&'static str> {
     known_role(role)
 }
 
-/// What ARIA in HTML lets an element take as its `role`, for the elements it restricts. `None`
-/// means the element is not restricted by this table; `Some(&[])` means no role other than the
-/// implicit one (and `none`/`presentation`, which every element may take).
+/// The document-structure roles an element may take as `section` (ARIA in HTML).
+const SECTION_ROLES: &[&str] = &[
+    "alert", "alertdialog", "application", "banner", "complementary", "contentinfo", "dialog", "document", "feed", "group", "log", "main", "marquee", "navigation", "note", "region", "search", "status", "tabpanel", "doc-abstract", "doc-acknowledgments", "doc-afterword", "doc-appendix", "doc-bibliography", "doc-chapter", "doc-colophon", "doc-conclusion", "doc-credit", "doc-credits", "doc-dedication", "doc-endnotes", "doc-epigraph", "doc-epilogue", "doc-errata", "doc-example", "doc-foreword", "doc-glossary", "doc-index", "doc-introduction", "doc-notice", "doc-pagelist", "doc-part", "doc-preface", "doc-prologue", "doc-pullquote", "doc-qna", "doc-toc",
+];
+
+/// What ARIA in HTML lets an element take as its `role`, for the elements it restricts (axe's
+/// `standards/html-elms.js` `allowedRoles`, variant by variant). `None` means the element is not
+/// restricted; `Some(&[])` means no role beyond its implicit one. `none` and `presentation` are
+/// always allowed and are not listed here.
 pub(crate) fn html_allowed_roles(el: &Element) -> Option<&'static [&'static str]> {
     let tag = el.tag_name.to_ascii_lowercase();
+    let has_href = el.attr("href").is_some();
     let list: &'static [&'static str] = match tag.as_str() {
-        "a" | "area" if el.attr("href").is_some() => &[
-            "button",
-            "checkbox",
-            "menuitem",
-            "menuitemcheckbox",
-            "menuitemradio",
-            "option",
-            "radio",
-            "switch",
-            "tab",
-            "treeitem",
-            "doc-backlink",
-            "doc-biblioref",
-            "doc-glossref",
-            "doc-noteref",
+        "a" if has_href => &[
+            "button", "checkbox", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab", "treeitem", "doc-backlink", "doc-biblioref", "doc-glossref", "doc-noteref",
         ],
+        "area" if has_href => &[],
         "area" => &["button", "link"],
+        "article" => &["feed", "document", "application", "main", "region"],
+        "aside" => &["feed", "note", "region", "search", "doc-dedication", "doc-example", "doc-footnote", "doc-glossary", "doc-pullquote", "doc-tip"],
+        "audio" if el.attr("controls").is_some() => &["application"],
         "button" => &[
-            "checkbox",
-            "combobox",
-            "gridcell",
-            "link",
-            "menuitem",
-            "menuitemcheckbox",
-            "menuitemradio",
-            "option",
-            "radio",
-            "separator",
-            "slider",
-            "switch",
-            "tab",
-            "treeitem",
+            "checkbox", "combobox", "gridcell", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "separator", "slider", "switch", "tab", "treeitem",
         ],
-        "caption" | "dd" | "details" | "legend" | "label" | "link" | "main" | "math" | "meter"
-        | "option" | "optgroup" | "summary" | "textarea" => &[],
+        "br" | "wbr" => &[],
+        "dialog" => &["alertdialog"],
         "dl" => &["group", "list"],
         "dt" => &["listitem"],
-        "dialog" => &["alertdialog"],
+        "embed" | "object" => &["application", "document", "img"],
         "fieldset" => &["radiogroup"],
         "figcaption" => &["group"],
         "footer" | "header" => &["group", "doc-footnote"],
-        "form" => &["search"],
+        "form" => &["form", "search"],
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => &["tab", "doc-subtitle"],
         "hr" => &["doc-pagebreak"],
-        "iframe" | "embed" => &["application", "document", "img"],
-        "img" if el.attr("alt").is_some_and(|a| !a.is_empty()) => &[
-            "button",
-            "checkbox",
-            "link",
-            "menuitem",
-            "menuitemcheckbox",
-            "menuitemradio",
-            "meter",
-            "option",
-            "progressbar",
-            "radio",
-            "scrollbar",
-            "separator",
-            "slider",
-            "switch",
-            "tab",
-            "treeitem",
-            "doc-cover",
+        "iframe" => &["application", "document", "img"],
+        "img" if el.attr("alt").is_some_and(|a| !a.trim().is_empty()) => &[
+            "button", "checkbox", "link", "math", "menuitem", "menuitemcheckbox", "menuitemradio", "meter", "option", "progressbar", "radio", "scrollbar", "separator", "slider", "switch", "tab", "treeitem", "doc-cover",
         ],
         "img" => &[],
         "input" => {
-            let ty = el.attr("type").unwrap_or("text").to_ascii_lowercase();
+            let ty = el.attr("type").unwrap_or("text").trim().to_ascii_lowercase();
             match ty.as_str() {
-                "checkbox" => &["button", "menuitemcheckbox", "option", "switch"],
                 "button" | "submit" | "reset" => &[
-                    "checkbox",
-                    "combobox",
-                    "link",
-                    "menuitem",
-                    "menuitemcheckbox",
-                    "menuitemradio",
-                    "option",
-                    "radio",
-                    "switch",
-                    "tab",
+                    "checkbox", "combobox", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab",
                 ],
-                "text" => &["combobox", "searchbox", "spinbutton"],
-                _ => return None,
+                "checkbox" if el.attr("aria-pressed").is_some() => &["button", "menuitemcheckbox", "option", "switch"],
+                "checkbox" => &["menuitemcheckbox", "option", "switch"],
+                "image" => &["link", "menuitem", "menuitemcheckbox", "menuitemradio", "radio", "switch"],
+                "radio" => &["menuitemradio"],
+                "hidden" => &[],
+                "color" | "date" | "datetime-local" | "file" | "month" | "number" | "password" | "range" | "time" | "week" => &[],
+                _ => &["combobox", "searchbox", "spinbutton"],
             }
         }
         "li" => &[
-            "menuitem",
-            "menuitemcheckbox",
-            "menuitemradio",
-            "option",
-            "radio",
-            "separator",
-            "tab",
-            "treeitem",
-            "doc-biblioentry",
-            "doc-endnote",
+            "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "separator", "tab", "treeitem", "doc-biblioentry", "doc-endnote",
         ],
         "menu" | "ol" | "ul" => &[
-            "directory",
-            "group",
-            "listbox",
-            "menu",
-            "menubar",
-            "radiogroup",
-            "tablist",
-            "toolbar",
-            "tree",
+            "directory", "group", "listbox", "menu", "menubar", "radiogroup", "tablist", "toolbar", "tree",
         ],
-        "nav" => &[
-            "doc-index",
-            "doc-pagelist",
-            "doc-toc",
-            "menu",
-            "menubar",
-            "tablist",
-        ],
-        "section" => &[
-            "alert",
-            "alertdialog",
-            "application",
-            "banner",
-            "complementary",
-            "contentinfo",
-            "dialog",
-            "document",
-            "feed",
-            "group",
-            "log",
-            "main",
-            "marquee",
-            "navigation",
-            "note",
-            "region",
-            "search",
-            "status",
-            "tabpanel",
-        ],
-        "select" => {
-            let size = el
-                .attr("size")
-                .and_then(|s| s.trim().parse::<u32>().ok())
-                .unwrap_or(1);
-            if el.attr("multiple").is_none() && size <= 1 {
-                &["menu"]
-            } else {
-                &[]
-            }
-        }
-        "audio" => &["application"],
-        "br" | "wbr" => &["presentation"],
+        "nav" => &["doc-index", "doc-pagelist", "doc-toc", "menu", "menubar", "tablist"],
+        "search" => &["form", "group", "region", "search"],
+        "section" => SECTION_ROLES,
+        "select" if el.attr("multiple").is_none() && el.attr("size").map_or(true, |s| s.trim() == "1") => &["menu"],
+        "address" | "abbr" | "b" | "bdi" | "bdo" | "blockquote" | "canvas" | "cite" | "code" | "data"
+        | "del" | "dfn" | "div" | "em" | "figure" | "hgroup" | "i" | "ins" | "kbd" | "mark" | "output"
+        | "p" | "pre" | "q" | "rp" | "rt" | "ruby" | "s" | "samp" | "small" | "span" | "strong" | "sub"
+        | "sup" | "svg" | "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "time" | "tr" | "u" | "var" => return None,
+        // Elements that take no role beyond their implicit one.
+        "base" | "body" | "caption" | "col" | "colgroup" | "datalist" | "dd" | "details"
+        | "head" | "html" | "label" | "legend" | "link" | "main" | "map" | "math" | "meta" | "meter"
+        | "noscript" | "optgroup" | "option" | "param" | "picture" | "progress" | "script" | "select"
+        | "slot" | "source" | "style" | "summary" | "template" | "textarea" | "title" | "track" => &[],
         _ => return None,
     };
     Some(list)

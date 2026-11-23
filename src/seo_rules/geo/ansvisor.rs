@@ -3,10 +3,10 @@
 //! and terms links, quotations and statistic density; plus the llms.txt presence observation,
 //! which the incumbent reports without scoring. Each band is the incumbent's own threshold.
 
-use super::scan::{anchors, json_strings, visible_text, warn, PageFacts};
+use super::scan::{json_strings, visible_text, warn, PageFacts};
 use crate::seo::SignalSeverity;
-use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
-use crate::seo_rules::{finding, info, is_ok};
+use crate::seo_audit::{Finding, SiteInputs};
+use crate::seo_rules::{finding, info};
 
 /// Per-page checks, run on every OK page.
 pub(super) fn page(f: &PageFacts, out: &mut Vec<Finding>) {

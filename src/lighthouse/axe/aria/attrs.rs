@@ -3,7 +3,7 @@
 
 use super::roles::{self, ValueKind};
 use super::support::{
-    ancestors, aria_attr_names, attr_nonblank, elements, has_aria_attr, meaningful_role, node,
+    ancestors, aria_attr_names, attr_nonblank, elements, has_aria_attr, id_map, meaningful_role, node,
     role_of, screen_hidden, tag, value_ok, Names, Tally,
 };
 use crate::a11y::is_focusable;
@@ -40,6 +40,7 @@ pub(crate) fn valid_attr(cx: &AxeCx<'_>) -> Outcome {
 pub(crate) fn valid_attr_value(cx: &AxeCx<'_>) -> Outcome {
     let names = Names::new(cx);
     let nc = names.computer();
+    let ids = id_map(cx.doc);
     let mut t = Tally::default();
     for el in elements(cx.doc) {
         let Some(e) = cx.doc.elements.get(el) else {
@@ -60,7 +61,7 @@ pub(crate) fn valid_attr_value(cx: &AxeCx<'_>) -> Outcome {
                 continue;
             }
             let raw = e.attr(&name).unwrap_or("");
-            if !value_ok(cx.doc, spec.kind, spec.empty_ok, raw) {
+            if !value_ok(&ids, spec.kind, spec.empty_ok, raw) {
                 t.fail(node(
                     cx.doc,
                     el,

@@ -3,7 +3,7 @@
 //! band. Each rule reads the page's markup and visible copy; none reads layout. Their thresholds
 //! are the incumbent's own bands, so a page in the pass band gets no finding.
 
-use super::html::{self, Token};
+use super::html::Token;
 use super::{fail, text, warn, Ctx, CONTENT};
 use crate::seo_audit::Finding;
 

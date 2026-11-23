@@ -3,7 +3,7 @@
 
 use super::roles::{self, native_role, RoleSpec};
 use super::support::{
-    ancestors, element_children, elements, global_aria_attr, meaningful_role, node, node_related,
+    ancestors, element_children, elements, global_aria_attr, id_map, meaningful_role, node, node_related,
     role_attr, screen_hidden, tag, Names, Tally,
 };
 use crate::a11y::is_focusable;
@@ -183,11 +183,13 @@ struct Owned {
 fn owned_elements(
     doc: &Document,
     nc: &crate::a11y::NameComputer<'_>,
+    ids: &std::collections::HashMap<String, usize>,
     el: usize,
     spec: &RoleSpec,
 ) -> Vec<Owned> {
     let mut out = Vec::new();
     let mut queue = element_children(doc, el);
+    queue.extend(owns_targets(doc, ids, el));
     let mut steps = 0usize;
     let mut head = 0usize;
     while head < queue.len() && steps < 20_000 {
@@ -204,6 +206,7 @@ fn owned_elements(
             role.is_some_and(|r| (r == "group" || r == "rowgroup") && spec.owned.contains(&r));
         if (role.is_none() && global.is_none() && !focusable) || transparent {
             queue.extend(element_children(doc, c));
+            queue.extend(owns_targets(doc, ids, c));
         } else if role.is_some() || global.is_some() || focusable {
             out.push(Owned {
                 el: c,
@@ -215,11 +218,21 @@ fn owned_elements(
     out
 }
 
+/// The elements `el` owns through its `aria-owns` ids.
+fn owns_targets(doc: &Document, ids: &std::collections::HashMap<String, usize>, el: usize) -> Vec<usize> {
+    doc.elements
+        .get(el)
+        .and_then(|e| e.attr("aria-owns"))
+        .map(|v| v.split_whitespace().filter_map(|id| ids.get(id).copied()).collect())
+        .unwrap_or_default()
+}
+
 /// `aria-required-children`: a role that must own certain children must own one of them, and
 /// may own no child whose role is outside that list. An empty list-like role is a review.
 pub(crate) fn required_children(cx: &AxeCx<'_>) -> Outcome {
     let names = Names::new(cx);
     let nc = names.computer();
+    let ids = id_map(cx.doc);
     let mut t = Tally::default();
     for el in elements(cx.doc) {
         let Some(e) = cx.doc.elements.get(el) else {
@@ -235,7 +248,7 @@ pub(crate) fn required_children(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         t.select();
-        let owned = owned_elements(cx.doc, &nc, el, spec);
+        let owned = owned_elements(cx.doc, &nc, &ids, el, spec);
         let unallowed: Vec<usize> = owned
             .iter()
             .filter(|o| !o.role.is_some_and(|r| spec.owned.contains(&r)))
