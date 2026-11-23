@@ -8,14 +8,27 @@
 //! when it has a network context. Interactions are synthetic: a `click()` is dispatched on clickable elements and
 //! its duration recorded. Nothing here judges the facts.
 
+mod console;
+mod facts;
+mod runtime;
+mod sourcemap;
+mod static_scan;
+
+pub use facts::{
+    ConsoleEntry, ListenerFact, ScriptRequestFact, ScriptRun, SourceMapFact, TaskFact, UserTimingFact,
+    WebMcpToolFact,
+};
+
 use super::ProbeCx;
 use crate::dom::{ChildRef, Document, Element};
 use crate::fetch::FetchOptions;
 use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
+use console::{classify, console_entry, exception_entry, Failure};
+use runtime::{dispatch_lifecycle, eval_source, install_prelude, read_record, webmcp_tools, Lifecycle};
 use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Script budget for one page's document and its scripts, in milliseconds.
 const SCRIPT_BUDGET_MS: u64 = 3000;
@@ -23,6 +36,10 @@ const SCRIPT_BUDGET_MS: u64 = 3000;
 const MAX_EXTERNAL_SCRIPTS: usize = 30;
 /// Largest external script body that is inlined, in bytes.
 const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
+/// Largest script text kept in `ScriptRun::content`, in bytes.
+const MAX_CONTENT_BYTES_PER_SCRIPT: usize = 512 * 1024;
+/// Script text kept per page in `ScriptRun::content`, in bytes.
+const MAX_CONTENT_BYTES_PER_PAGE: usize = 4 * 1024 * 1024;
 /// Clickable elements dispatched per page.
 const MAX_INTERACTIONS: usize = 10;
 /// Hrefs recorded in `links_added_by_script`.
@@ -109,6 +126,45 @@ pub struct RenderFacts {
     /// Keys present in localStorage or sessionStorage after scripts and interactions ran, sorted and
     /// deduplicated. The engine starts each page with empty storage, so these are what the page wrote.
     pub storage_writes: Vec<String>,
+    /// Every console call and uncaught exception, in order. `console` is the console calls' text; exceptions are
+    /// here with source `exception` and not in `console`. Empty when `ran` is false.
+    pub console_entries: Vec<ConsoleEntry>,
+    /// Every executable `<script>` of the document in document order, inline ones included. `nomodule` scripts and
+    /// non-JavaScript types are left out. Empty when `ran` is false.
+    pub scripts: Vec<ScriptRun>,
+    /// Source maps of first-party scripts that name one, at most 10. Empty when none or `ran` is false.
+    pub source_maps: Vec<SourceMapFact>,
+    /// Main-thread work during load: the document parse, each script's evaluation and the lifecycle events.
+    /// Times are relative to the start of the render. Empty when the page was not rendered.
+    pub tasks: Vec<TaskFact>,
+    /// When the `DOMContentLoaded` dispatch finished, in milliseconds from the render start. None when not rendered.
+    pub dom_content_loaded_ms: Option<f64>,
+    /// When the `load` dispatch finished, in milliseconds from the render start. None when not rendered.
+    pub load_ms: Option<f64>,
+    /// True when a `<body>` or `<html>` attribute declares `onunload`. `addEventListener('unload')` is not seen.
+    pub unload_listener: bool,
+    /// True when a `<body>` or `<html>` attribute declares `onbeforeunload`. `addEventListener` is not seen.
+    pub beforeunload_listener: bool,
+    /// True when a `<body>` or `<html>` attribute declares `onpagehide`. `addEventListener` is not seen.
+    pub pagehide_listener: bool,
+    /// `geolocation` and `notifications`, each once, when a script called the permission API during load.
+    pub permission_requests: Vec<String>,
+    /// Imperative WebMCP tools the page registered during load. Empty when none.
+    pub webmcp_tools: Vec<WebMcpToolFact>,
+    /// `performance.mark` and `performance.measure` entries. Always empty: the runtime keeps no performance timeline.
+    pub user_timings: Vec<UserTimingFact>,
+    /// Deprecated or discouraged APIs named in the text of the scripts that ran, each once. A text match.
+    pub deprecated_apis: Vec<String>,
+    /// Listeners declared in markup (`on*` attributes). Listeners added with `addEventListener` are not listed.
+    pub listeners: Vec<ListenerFact>,
+    /// Requests the scripts made during load: `fetch` calls, and script or image elements they inserted.
+    /// Empty when none. `status` is always None: no network context is attached.
+    pub script_requests: Vec<ScriptRequestFact>,
+    /// Script features the runtime could not run, one line each (a parse failure, or a host object it lacks).
+    /// These are not page errors and are not in `js_errors`.
+    pub unsupported_features: Vec<String>,
+    /// True when the page's scripts ran out of their wall budget and the rest were skipped.
+    pub script_budget_exhausted: bool,
 }
 
 /// One entry per crawled page, index-aligned with `pages`. Runs the page's scripts in webfold's engine and records the rendered DOM, console output and script errors.
@@ -152,11 +208,23 @@ fn not_rendered(reason: &str) -> RenderFacts {
 }
 
 /// Fetch, inline and run one page. Returns facts; never panics on its own (the caller catches engine panics).
+///
+/// Scripts run in the page's own runtime (`crate::cdp`'s interpreter, reached through the engine), one at a time, as
+/// global code. The engine only installs the document: with deferred callbacks it runs no script itself.
 fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
+    let started = Instant::now();
     let mut facts = RenderFacts::default();
     let base = page.url.as_str();
 
+    let parse_started = Instant::now();
     let (doc, depth_exceeded) = crate::headless::build_document_checked(&page.html, base);
+    facts.tasks.push(TaskFact {
+        start_ms: ms_between(started, parse_started),
+        duration_ms: ms_between(parse_started, Instant::now()),
+        group: "parseHTML",
+        url: None,
+        forced_reflow: false,
+    });
     if depth_exceeded {
         facts.error = Some(format!(
             "HTML exceeds the maximum DOM nesting depth of {}",
@@ -168,16 +236,40 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     facts.static_node_count = reachable_elements(&doc, None).len();
     let static_hrefs = anchor_hrefs(&doc);
     let static_set: HashSet<&str> = static_hrefs.iter().map(String::as_str).collect();
+    let static_images: HashSet<String> = reachable_elements(&doc, None)
+        .into_iter()
+        .filter(|i| doc.elements[*i].tag_name.eq_ignore_ascii_case("img"))
+        .filter_map(|i| doc.elements[i].attr("src"))
+        .filter_map(|src| crate::crawl_plan::resolve(base, src.trim()))
+        .collect();
 
     // The static DOM drops script elements, so scripts come from a scan of the raw HTML, as the engine reads them.
     let raw_scripts = scan_raw_scripts(&page.html);
-    let mut sources: Vec<String> = Vec::new();
+    let head_end = page.html.to_ascii_lowercase().find("</head");
+    let mut runs: Vec<ScriptRun> = Vec::new();
+    // The text each run executes, parallel to `runs`. None when the run has no text (not fetched, failed, or not inlined).
+    let mut texts: Vec<Option<String>> = Vec::new();
+    let mut static_script_urls: HashSet<String> = HashSet::new();
     let mut fetched = 0usize;
+    let mut content_bytes = 0usize;
     let mut replacements: Vec<(usize, usize, String)> = Vec::new();
     for script in &raw_scripts {
         if script.nomodule || !is_javascript_type(script.type_attr.as_deref()) {
             continue;
         }
+        let is_module = script
+            .type_attr
+            .as_deref()
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"));
+        let mut run = ScriptRun {
+            inline: true,
+            is_module,
+            is_async: script.is_async,
+            is_defer: script.is_defer,
+            in_head: head_end.is_some_and(|h| script.start < h),
+            parser_blocking: !is_module && !script.is_async && !script.is_defer,
+            ..ScriptRun::default()
+        };
         match script
             .src
             .as_deref()
@@ -186,16 +278,25 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         {
             None => {
                 facts.inline_script_bytes += script.body.len();
-                sources.push(script.body.clone());
+                run.bytes = script.body.len();
+                run.content = keep_content(&script.body, &mut content_bytes);
+                run.source_map_url = sourcemap::map_from_comment(&script.body);
+                texts.push(Some(script.body.clone()));
+                runs.push(run);
             }
             Some(src) => {
-                if fetched >= MAX_EXTERNAL_SCRIPTS {
-                    continue;
-                }
                 // Unresolvable sources (javascript:, data:) are not network scripts: nothing to fetch.
                 let Some(abs) = crate::crawl_plan::resolve(base, src) else {
                     continue;
                 };
+                run.inline = false;
+                run.url = abs.clone();
+                static_script_urls.insert(abs.clone());
+                if fetched >= MAX_EXTERNAL_SCRIPTS {
+                    texts.push(None);
+                    runs.push(run);
+                    continue;
+                }
                 fetched += 1;
                 match cx
                     .rt
@@ -209,48 +310,62 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
                             inlined: false,
                         });
                         facts.failed_scripts.push((abs, 0));
+                        texts.push(None);
+                        runs.push(run);
                     }
                     Ok(resp) => {
                         let bytes = resp.body.len();
+                        run.status = resp.status;
+                        run.bytes = bytes;
+                        let text = (bytes <= MAX_SCRIPT_BYTES)
+                            .then(|| String::from_utf8_lossy(&resp.body).into_owned());
+                        run.source_map_url = text
+                            .as_deref()
+                            .and_then(sourcemap::map_from_comment)
+                            .or_else(|| sourcemap::map_from_headers(&resp.headers));
                         let mut fact = ScriptFact {
                             url: abs.clone(),
                             bytes,
                             status: resp.status,
                             inlined: false,
                         };
+                        let mut body_text = None;
                         if !(200..300).contains(&resp.status) {
                             facts.failed_scripts.push((abs, resp.status));
-                            facts.external_scripts.push(fact);
-                            continue;
-                        }
-                        if bytes <= MAX_SCRIPT_BYTES {
-                            let text = String::from_utf8_lossy(&resp.body).into_owned();
-                            if !text.to_ascii_lowercase().contains("</script") {
-                                // Rewrite the element without its src, with the fetched text as its body.
-                                replacements.push((
-                                    script.start,
-                                    script.end,
-                                    script.inline_with(&text),
-                                ));
-                                fact.inlined = true;
-                                sources.push(text);
-                            }
+                        } else if let Some(text) =
+                            text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
+                        {
+                            // Rewrite the element without its src, with the fetched text as its body.
+                            replacements.push((
+                                script.start,
+                                script.end,
+                                script.inline_with(&text),
+                            ));
+                            fact.inlined = true;
+                            run.content = keep_content(&text, &mut content_bytes);
+                            body_text = Some(text);
                         }
                         facts.external_scripts.push(fact);
+                        texts.push(body_text);
+                        runs.push(run);
                     }
                 }
             }
         }
     }
-    facts.document_write_used = sources.iter().any(|s| s.contains("document.write("));
+    facts.document_write_used = texts
+        .iter()
+        .flatten()
+        .any(|s| s.contains("document.write("));
     let engine_html = splice(&page.html, &replacements);
 
-    // Run the document in a fresh engine.
+    // Install the document in a fresh engine. Deferred callbacks keep the engine from running any script itself.
     let mut engine = crate::engine::Engine::new();
     engine.set_js_budget_ms(SCRIPT_BUDGET_MS);
     engine.set_markdown_on_load(false);
+    engine.set_defer_callbacks(true);
     let pid = engine.new_page(base);
-    let started = Instant::now();
+    let committed_started = Instant::now();
     let committed = cx.rt.block_on(engine.commit_document(
         pid,
         base,
@@ -258,24 +373,94 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         page.status,
         page.headers.clone(),
     ));
-    facts.script_ms = elapsed_ms(started);
     if let Err(e) = committed {
+        facts.script_ms = elapsed_ms(committed_started);
         facts.error = Some(e);
         return facts;
     }
     facts.ran = true;
-    facts.console = engine
-        .console(pid)
-        .map(|lines| lines.to_vec())
-        .unwrap_or_default();
-    facts.js_errors = engine.take_script_errors(pid);
-    facts.js_errors.extend(
+    if let Err(e) = install_prelude(&mut engine, pid) {
         facts
-            .console
-            .iter()
-            .filter(|line| line.to_ascii_lowercase().starts_with("error"))
-            .cloned(),
-    );
+            .unsupported_features
+            .push(format!("record prelude: {e}"));
+    }
+
+    // Run the scripts in document order, each in its own entry with its own budget.
+    let budget = Duration::from_millis(SCRIPT_BUDGET_MS);
+    let mut console_entries: Vec<ConsoleEntry> = Vec::new();
+    let mut exhausted = false;
+    for (run, text) in runs.iter_mut().zip(texts.iter()) {
+        let Some(text) = text else {
+            continue;
+        };
+        if exhausted || committed_started.elapsed() > budget {
+            exhausted = true;
+            facts.script_budget_exhausted = true;
+            continue;
+        }
+        let log_url = if run.url.is_empty() {
+            base.to_string()
+        } else {
+            run.url.clone()
+        };
+        let t = Instant::now();
+        let result = eval_source(&mut engine, pid, text);
+        let end = Instant::now();
+        run.evaluate_ms = Some(ms_between(t, end));
+        facts.tasks.push(TaskFact {
+            start_ms: ms_between(started, t),
+            duration_ms: ms_between(t, end),
+            group: "scriptEvaluation",
+            url: (!run.url.is_empty()).then(|| run.url.clone()),
+            forced_reflow: false,
+        });
+        drain_console(&mut engine, pid, &log_url, &mut console_entries);
+        if let Err(message) = result {
+            record_failure(&mut facts, &mut console_entries, &log_url, &message);
+        }
+    }
+
+    // The lifecycle events a browser fires after the scripts ran.
+    for event in [Lifecycle::DomContentLoaded, Lifecycle::Load] {
+        let t = Instant::now();
+        let result = dispatch_lifecycle(&mut engine, pid, event);
+        let end = Instant::now();
+        facts.tasks.push(TaskFact {
+            start_ms: ms_between(started, t),
+            duration_ms: ms_between(t, end),
+            group: "other",
+            url: None,
+            forced_reflow: false,
+        });
+        match event {
+            Lifecycle::DomContentLoaded => {
+                facts.dom_content_loaded_ms = Some(ms_between(started, end))
+            }
+            Lifecycle::Load => facts.load_ms = Some(ms_between(started, end)),
+        }
+        drain_console(&mut engine, pid, base, &mut console_entries);
+        if let Err(message) = result {
+            record_failure(&mut facts, &mut console_entries, base, &message);
+        }
+    }
+    // The scripts above ran here, not in the engine's own loop: drop what the engine queued for them.
+    let _ = engine.take_pending_scripts(pid);
+    engine.set_loading(pid, false);
+    facts.js_errors.extend(engine.take_script_errors(pid));
+
+    // What the prelude recorded during load: before any synthetic interaction, so only load-time activity counts.
+    let recorded = read_record(&mut engine, pid);
+    facts.permission_requests = recorded.permissions;
+    facts.script_requests = recorded
+        .fetches
+        .iter()
+        .map(|u| ScriptRequestFact {
+            url: crate::crawl_plan::resolve(base, u).unwrap_or_else(|| u.clone()),
+            kind: "fetch",
+            status: None,
+        })
+        .collect();
+    facts.script_ms = elapsed_ms(committed_started);
 
     // Read the rendered DOM. The borrow of `engine` ends with this block.
     let candidates = {
@@ -303,29 +488,45 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
             .iter()
             .chain(static_hrefs.iter())
             .any(|h| h.contains("#!"));
+        facts.listeners = static_scan::attribute_listeners(live);
+        let (unload, beforeunload, pagehide) = static_scan::window_attribute_flags(live);
+        facts.unload_listener = unload;
+        facts.beforeunload_listener = beforeunload;
+        facts.pagehide_listener = pagehide;
+        facts.script_requests.extend(static_scan::dynamic_requests(
+            live,
+            &static_script_urls,
+            &static_images,
+            base,
+        ));
         clickable_candidates(live)
     };
+    facts.webmcp_tools = webmcp_tools(&engine, pid);
+    let script_texts: Vec<&str> = texts.iter().flatten().map(String::as_str).collect();
+    facts.deprecated_apis = static_scan::deprecated_apis(&script_texts);
 
     // The rendered analysis, built as `crate::mcp::site_audit` builds its static one.
     let blocks = crate::html_extract::to_blocks(&facts.rendered_html, base);
     let (md, _, _) = crate::html_extract::render(&blocks, None, 1);
     facts.rendered = Some(crate::seo::analyze(base, base, &md, &facts.rendered_html));
 
-    // Synthetic clicks. Stop when a click moves the page to another document.
+    // Synthetic clicks, dispatched to the page's listeners. Stop when a click moves the page to another document.
     let start_url = strip_fragment(base).to_string();
     for candidate in candidates.iter().filter(|c| !c.skip).take(MAX_INTERACTIONS) {
-        let js = format!(
-            "document.querySelectorAll('{CLICKABLE_SELECTOR}')[{}].click()",
-            candidate.index
-        );
-        let started = Instant::now();
-        let result = cx.rt.block_on(engine.evaluate_async(pid, &js));
-        let handler_ms = elapsed_ms(started);
+        let started_click = Instant::now();
+        crate::cdp::dispatch_in_world(&mut engine, pid, candidate.element, "click", true, &[]);
+        let handler_ms = elapsed_ms(started_click);
+        let errors = engine.take_script_errors(pid);
+        drain_console(&mut engine, pid, base, &mut console_entries);
+        let error = errors.first().cloned();
+        for message in &errors {
+            record_failure(&mut facts, &mut console_entries, base, message);
+        }
         facts.interactions.push(InteractionFact {
             selector: format!("{}{}[{}]", candidate.tag, candidate.id, candidate.index),
             kind: candidate.kind.to_string(),
             handler_ms,
-            error: result.err(),
+            error,
         });
         let moved = engine
             .page_url(pid)
@@ -334,7 +535,6 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
             break;
         }
     }
-    facts.js_errors.extend(engine.take_script_errors(pid));
 
     let mut keys: Vec<String> = engine
         .storage_items(pid, true)
@@ -345,13 +545,68 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     keys.sort();
     keys.dedup();
     facts.storage_writes = keys;
+    facts.console = console_entries
+        .iter()
+        .filter(|e| e.source != "exception")
+        .map(|e| e.text.clone())
+        .collect();
+    facts.console_entries = console_entries;
+    facts.source_maps = sourcemap::collect(cx, &runs);
+    facts.scripts = runs;
     facts
+}
+
+/// Drain the runtime's console calls since the last drain into `entries`, attributed to `url`.
+fn drain_console(
+    engine: &mut crate::engine::Engine,
+    page: u64,
+    url: &str,
+    entries: &mut Vec<ConsoleEntry>,
+) {
+    for (level, args) in engine.take_console_calls(page) {
+        entries.push(console_entry(&level, &args, Some(url)));
+    }
+}
+
+/// Record one failed evaluation: a page exception goes to `js_errors` and the console entries, a runtime gap goes
+/// to `unsupported_features` only.
+fn record_failure(
+    facts: &mut RenderFacts,
+    entries: &mut Vec<ConsoleEntry>,
+    url: &str,
+    message: &str,
+) {
+    match classify(message) {
+        Failure::Exception(text) => {
+            entries.push(exception_entry(&text, Some(url)));
+            facts.js_errors.push(text);
+        }
+        Failure::Unsupported(text) => facts
+            .unsupported_features
+            .push(format!("{url}: {text}")),
+    }
+}
+
+/// `text` when it fits the per-script and per-page caps, otherwise None. `total` counts what was kept.
+fn keep_content(text: &str, total: &mut usize) -> Option<String> {
+    if text.len() > MAX_CONTENT_BYTES_PER_SCRIPT || *total + text.len() > MAX_CONTENT_BYTES_PER_PAGE {
+        return None;
+    }
+    *total += text.len();
+    Some(text.to_string())
+}
+
+/// Milliseconds from `from` to `to`, zero when `to` is earlier.
+fn ms_between(from: Instant, to: Instant) -> f64 {
+    to.saturating_duration_since(from).as_secs_f64() * 1000.0
 }
 
 /// One element that matches the clickable selector.
 struct Candidate {
     /// Index among all matches of `CLICKABLE_SELECTOR`, in document order.
     index: usize,
+    /// The element's index in the document arena, for dispatching the click.
+    element: usize,
     tag: String,
     /// ` #id` text for the selector field, or empty.
     id: String,
@@ -392,6 +647,7 @@ fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
             .unwrap_or_default();
         out.push(Candidate {
             index,
+            element: idx,
             tag: el.tag_name.to_ascii_lowercase(),
             id,
             kind,
@@ -467,6 +723,10 @@ struct RawScript {
     type_attr: Option<String>,
     /// True when the open tag has a `nomodule` attribute: browsers that run modules skip the script.
     nomodule: bool,
+    /// True when the open tag has an `async` attribute.
+    is_async: bool,
+    /// True when the open tag has a `defer` attribute.
+    is_defer: bool,
     /// The text between the open and close tags.
     body: String,
 }
@@ -514,12 +774,22 @@ fn scan_raw_scripts(html: &str) -> Vec<RawScript> {
         let mut src = None;
         let mut type_attr = None;
         let mut nomodule = false;
+        let mut is_async = false;
+        let mut is_defer = false;
         for attr in &attrs {
             match attr.name.as_str() {
                 "src" => src = Some(attr.value.clone().unwrap_or_default()),
                 "type" => type_attr = Some(attr.value.clone().unwrap_or_default()),
                 "nomodule" => {
                     nomodule = true;
+                    rest_attrs.push_str(&attr.text);
+                }
+                "async" => {
+                    is_async = true;
+                    rest_attrs.push_str(&attr.text);
+                }
+                "defer" => {
+                    is_defer = true;
                     rest_attrs.push_str(&attr.text);
                 }
                 _ => rest_attrs.push_str(&attr.text),
@@ -532,6 +802,8 @@ fn scan_raw_scripts(html: &str) -> Vec<RawScript> {
             src,
             type_attr,
             nomodule,
+            is_async,
+            is_defer,
             body: html.get(open_end..body_end).unwrap_or_default().to_string(),
         });
         i = close_end;
@@ -866,25 +1138,25 @@ mod tests {
     }
 
     #[test]
-    fn throwing_script_still_leaves_page_ran() {
-        // The engine does not report `throw`, ReferenceError or TypeError: js_errors stays empty for them.
-        // This pins the behaviour so a change in the engine shows up here.
+    fn throwing_script_is_reported_as_an_exception() {
         let html = r#"<html><body><p>x</p><script>throw new Error("boom");</script></body></html>"#;
         let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
         let f = &facts[0];
         assert!(f.ran, "error: {:?}", f.error);
-        assert!(f.js_errors.is_empty(), "js_errors: {:?}", f.js_errors);
+        assert_eq!(f.js_errors, vec!["Error: boom".to_string()]);
+        assert!(f.console_entries.iter().any(|e| e.source == "exception" && e.text == "Error: boom"));
     }
 
     #[test]
-    fn console_error_call_is_reported_as_js_error() {
-        // The engine reports `console.error(...)` as an uncaught error ("eval stmt: cannot apply function"), so
-        // js_errors is non-empty for it. That is the engine's own report, recorded as it is.
+    fn console_error_call_is_a_console_entry_not_a_js_error() {
         let html = r#"<html><body><p>x</p><script>console.error("bad");</script></body></html>"#;
         let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
         let f = &facts[0];
         assert!(f.ran, "error: {:?}", f.error);
-        assert!(!f.js_errors.is_empty(), "no js_errors recorded");
+        assert!(f.js_errors.is_empty(), "js_errors: {:?}", f.js_errors);
+        assert_eq!(f.console, vec!["bad".to_string()]);
+        let entry = &f.console_entries[0];
+        assert_eq!((entry.level.as_str(), entry.source.as_str()), ("error", "console.error"));
     }
 
     #[test]
@@ -973,5 +1245,239 @@ mod tests {
         let f = &facts[0];
         assert!(f.uses_hashbang_routing);
         assert!(f.document_write_used);
+    }
+
+    const PLAIN: &str = "<html><head><title>Plain</title></head><body><p>x</p></body></html>";
+
+    fn one_page(html: &str) -> RenderFacts {
+        let mut facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
+        assert_eq!(facts.len(), 1);
+        facts.remove(0)
+    }
+
+    #[test]
+    fn console_entries_are_empty_when_the_page_logs_nothing() {
+        let f = one_page(PLAIN);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.console_entries.is_empty(), "{:?}", f.console_entries);
+        assert!(f.console.is_empty());
+    }
+
+    #[test]
+    fn scripts_list_every_executable_script_in_document_order() {
+        let backend = MockBackend::with(&[(
+            "https://site.test/app.js",
+            200,
+            "var a = 1;\n//# sourceMappingURL=app.js.map\n",
+        )]);
+        let html = r#"<html><head><script src="/app.js"></script></head><body>
+            <script>var b = 2;</script>
+            <script async src="/gone.js"></script>
+            <script type="application/ld+json">{"@type": "Thing"}</script>
+            </body></html>"#;
+        let facts = run(&backend, &[page("/", 200, html)]);
+        let f = &facts[0];
+        assert!(f.ran, "error: {:?}", f.error);
+        assert_eq!(f.scripts.len(), 3, "{:?}", f.scripts);
+        let head = &f.scripts[0];
+        assert_eq!(head.url, "https://site.test/app.js");
+        assert!(!head.inline && head.in_head && head.parser_blocking);
+        assert_eq!(head.status, 200);
+        assert_eq!(head.bytes, "var a = 1;\n//# sourceMappingURL=app.js.map\n".len());
+        assert!(head.content.is_some());
+        assert_eq!(head.source_map_url.as_deref(), Some("app.js.map"));
+        assert!(head.evaluate_ms.is_some());
+        assert_eq!(head.executed_bytes, None);
+        let inline = &f.scripts[1];
+        assert!(inline.url.is_empty() && inline.inline && !inline.in_head);
+        assert_eq!(inline.content.as_deref(), Some("var b = 2;"));
+        let gone = &f.scripts[2];
+        assert!(gone.is_async && !gone.parser_blocking);
+        assert_eq!(gone.status, 404);
+        assert!(gone.evaluate_ms.is_none(), "a failed script is not run");
+    }
+
+    #[test]
+    fn scriptless_page_has_no_scripts() {
+        let f = one_page(PLAIN);
+        assert!(f.scripts.is_empty());
+    }
+
+    #[test]
+    fn first_party_source_map_is_fetched_and_checked() {
+        let map = r#"{"version":3,"sources":["src/a.ts","src/b.ts"],"mappings":"AAAA","sourcesContent":["x",null]}"#;
+        let backend = MockBackend::with(&[
+            ("https://site.test/app.js", 200, "var a = 1;\n//# sourceMappingURL=app.js.map\n"),
+            ("https://site.test/app.js.map", 200, map),
+        ]);
+        let html = r#"<html><head><script src="/app.js"></script></head><body></body></html>"#;
+        let facts = run(&backend, &[page("/", 200, html)]);
+        let maps = &facts[0].source_maps;
+        assert_eq!(maps.len(), 1, "{maps:?}");
+        assert!(maps[0].valid, "{:?}", maps[0]);
+        assert_eq!(maps[0].status, 200);
+        assert_eq!(maps[0].sources, vec!["src/a.ts".to_string(), "src/b.ts".to_string()]);
+        assert_eq!(maps[0].missing_sources_content, 1);
+    }
+
+    #[test]
+    fn third_party_script_map_is_not_fetched() {
+        let html = r#"<html><head><script src="https://cdn.other.test/lib.js"></script></head><body></body></html>"#;
+        let backend = MockBackend::with(&[(
+            "https://cdn.other.test/lib.js",
+            200,
+            "var l = 1;\n//# sourceMappingURL=lib.js.map\n",
+        )]);
+        let facts = run(&backend, &[page("/", 200, html)]);
+        assert!(facts[0].source_maps.is_empty(), "{:?}", facts[0].source_maps);
+    }
+
+    #[test]
+    fn tasks_record_the_parse_and_each_script_evaluation() {
+        let f = one_page("<html><body><script>var a = 1;</script></body></html>");
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.tasks.iter().any(|t| t.group == "parseHTML"));
+        let script = f
+            .tasks
+            .iter()
+            .find(|t| t.group == "scriptEvaluation")
+            .expect("a scriptEvaluation task");
+        assert_eq!(script.url, None);
+        assert!(!script.forced_reflow, "forced reflow is not observable");
+        assert!(f.tasks.iter().all(|t| t.start_ms >= 0.0 && t.duration_ms >= 0.0));
+    }
+
+    #[test]
+    fn scriptless_page_has_no_script_evaluation_task() {
+        let f = one_page(PLAIN);
+        assert!(f.tasks.iter().all(|t| t.group != "scriptEvaluation"), "{:?}", f.tasks);
+    }
+
+    #[test]
+    fn lifecycle_times_and_a_load_listener_run_after_scripts() {
+        let html = r#"<html><head><title>Old</title></head><body onunload="">
+            <script>window.addEventListener("load", function () { document.title = "loaded"; });</script>
+            </body></html>"#;
+        let f = one_page(html);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.dom_content_loaded_ms.is_some());
+        assert!(f.load_ms.is_some());
+        assert_eq!(f.rendered.as_ref().map(|a| a.title.as_str()), Some("loaded"));
+        assert!(f.unload_listener);
+        assert!(!f.beforeunload_listener && !f.pagehide_listener);
+    }
+
+    #[test]
+    fn lifecycle_flags_are_false_without_unload_attributes() {
+        let f = one_page(PLAIN);
+        assert!(f.dom_content_loaded_ms.is_some());
+        assert!(!f.unload_listener && !f.beforeunload_listener && !f.pagehide_listener);
+    }
+
+    #[test]
+    fn load_time_permission_calls_are_recorded() {
+        let html = r#"<html><body><script>
+            navigator.geolocation.getCurrentPosition(function () {});
+            Notification.requestPermission();
+            </script></body></html>"#;
+        let f = one_page(html);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert_eq!(f.permission_requests, vec!["geolocation".to_string(), "notifications".to_string()]);
+    }
+
+    #[test]
+    fn permission_requests_are_empty_without_permission_calls() {
+        assert!(one_page(PLAIN).permission_requests.is_empty());
+    }
+
+    #[test]
+    fn webmcp_tool_registered_by_script_is_recorded() {
+        let html = r#"<html><body><script>navigator.modelContext.registerTool({
+            name: "add", description: "Add two numbers",
+            inputSchema: {type: "object"}, execute: function () { return 1; }
+            });</script></body></html>"#;
+        let f = one_page(html);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert_eq!(f.webmcp_tools.len(), 1, "{:?}", f.webmcp_tools);
+        assert_eq!(f.webmcp_tools[0].name, "add");
+        assert_eq!(f.webmcp_tools[0].description.as_deref(), Some("Add two numbers"));
+        assert!(f.webmcp_tools[0].input_schema_json.as_deref().is_some_and(|s| s.contains("object")));
+    }
+
+    #[test]
+    fn webmcp_tools_are_empty_without_registration() {
+        assert!(one_page(PLAIN).webmcp_tools.is_empty());
+    }
+
+    #[test]
+    fn user_timings_stay_empty_because_the_runtime_keeps_no_timeline() {
+        let f = one_page(r#"<html><body><script>performance.mark("m1");</script></body></html>"#);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.user_timings.is_empty());
+    }
+
+    #[test]
+    fn deprecated_document_write_is_named() {
+        let f = one_page(r#"<html><body><script>document.write("<p>x</p>");</script></body></html>"#);
+        assert!(f.deprecated_apis.contains(&"document.write".to_string()), "{:?}", f.deprecated_apis);
+    }
+
+    #[test]
+    fn deprecated_apis_are_empty_on_a_plain_page() {
+        assert!(one_page(PLAIN).deprecated_apis.is_empty());
+    }
+
+    #[test]
+    fn paste_attribute_listener_is_recorded_with_cancel() {
+        let f = one_page(r#"<html><body><input id="q" onpaste="return false"></body></html>"#);
+        assert_eq!(
+            f.listeners,
+            vec![ListenerFact {
+                selector: "input#q".to_string(),
+                event: "paste".to_string(),
+                passive: Some(false),
+                cancels_default: Some(true),
+            }]
+        );
+    }
+
+    #[test]
+    fn listeners_are_empty_without_event_attributes() {
+        assert!(one_page(r#"<html><body><input id="q"></body></html>"#).listeners.is_empty());
+    }
+
+    #[test]
+    fn fetch_and_inserted_script_are_script_requests() {
+        let html = r#"<html><body><script>
+            fetch("/api/items");
+            var s = document.createElement("script");
+            s.src = "/late.js";
+            document.body.appendChild(s);
+            </script></body></html>"#;
+        let f = one_page(html);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.script_requests.contains(&ScriptRequestFact {
+            url: "https://site.test/api/items".to_string(),
+            kind: "fetch",
+            status: None,
+        }), "{:?}", f.script_requests);
+        assert!(f.script_requests.contains(&ScriptRequestFact {
+            url: "https://site.test/late.js".to_string(),
+            kind: "dynamic-script",
+            status: None,
+        }), "{:?}", f.script_requests);
+    }
+
+    #[test]
+    fn script_requests_are_empty_on_a_plain_page() {
+        assert!(one_page(PLAIN).script_requests.is_empty());
+    }
+
+    #[test]
+    fn unsupported_host_write_is_not_a_page_error() {
+        let f = one_page(r#"<html><body><script>document.domain = "site.test";</script></body></html>"#);
+        assert!(f.ran, "error: {:?}", f.error);
+        assert!(f.js_errors.is_empty(), "js_errors: {:?}", f.js_errors);
+        assert_eq!(f.unsupported_features.len(), 1, "{:?}", f.unsupported_features);
     }
 }

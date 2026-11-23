@@ -2,13 +2,28 @@
 //! `Simulation` and `simulate`.
 //!
 //! A port of the Lantern code Lighthouse 13.6.0 uses (`@paulirish/trace_engine` 0.0.69,
-//! `models/trace/lantern/`): the page dependency graph of network and CPU nodes, the network
-//! analyser, the connection-pool simulator, and the metric classes that run an optimistic and a
-//! pessimistic graph and blend them. The inputs are webfold's own observations
-//! (`Artifacts::network_requests` and `Artifacts::main_thread_tasks`), not a Chrome trace.
+//! `models/trace/lantern/`), which is BSD-3-Clause licensed (Chromium authors): the page dependency
+//! graph of network and CPU nodes, the network analyser, the connection-pool simulator, and the
+//! metric classes that run an optimistic and a pessimistic graph and blend them. The inputs are
+//! webfold's own observations (`Artifacts::network_requests` and `Artifacts::main_thread_tasks`),
+//! not a Chrome trace.
+//!
+//! Layout: [`graph`] builds the page graph, [`network_analyzer`] estimates the network figures,
+//! [`connection`] models TCP, the pool and DNS, [`simulator`] replays the graph, and [`metrics`]
+//! computes each metric.
+
+mod connection;
+mod graph;
+mod metrics;
+mod network_analyzer;
+mod simulator;
+#[cfg(test)]
+mod tests;
 
 use super::artifacts::Artifacts;
 use super::Settings;
+
+use network_analyzer::{analyze, records_from, Record};
 
 /// Network and CPU conditions to simulate. Lighthouse's defaults: mobile 150 ms RTT,
 /// 1638.4 Kbps, 4x CPU; desktop 40 ms RTT, 10240 Kbps, 1x CPU.
@@ -54,7 +69,8 @@ pub struct Metrics {
     pub additional_rtt_by_origin: Vec<(String, f64)>,
     pub server_response_time_by_origin: Vec<(String, f64)>,
     /// Simulated end time of every request (index as in `Artifacts::network_requests`), from the
-    /// pessimistic full-load graph. Empty when the simulation did not run.
+    /// full-load graph. Empty when the simulation did not run. A request that is not a node of the
+    /// graph (a data URL, a video, or one no path from the root reaches) is NaN.
     pub request_end_ms: Vec<f64>,
     /// Simulated main-thread tasks (start, duration) with the CPU slowdown applied.
     pub simulated_tasks: Vec<(f64, f64)>,
@@ -98,15 +114,53 @@ pub fn throttling_for(settings: &Settings) -> Throttling {
 
 /// Simulate the page load and compute every metric.
 pub fn simulate(artifacts: &Artifacts, settings: &Settings) -> Metrics {
-    let _ = (artifacts, settings);
-    Metrics {
-        error: Some("the Lantern simulation is not built yet".to_string()),
-        ..Metrics::default()
+    if let Some(reason) = &artifacts.error {
+        return Metrics {
+            error: Some(format!("the artifacts were not gathered: {reason}")),
+            ..Metrics::default()
+        };
     }
+    if artifacts.network_requests.is_empty() {
+        return Metrics {
+            error: Some("no network requests were recorded".to_string()),
+            ..Metrics::default()
+        };
+    }
+    let throttling = throttling_for(settings);
+    let records = records_from(&artifacts.network_requests);
+    let analysis = analyze(&records);
+    metrics::compute(artifacts, &records, throttling, analysis.as_ref())
 }
 
-/// Estimate what a change to the load would save.
+/// Estimate what a change to the load would save, on the optimistic FCP and LCP graphs.
 pub fn savings(artifacts: &Artifacts, settings: &Settings, change: &WhatIf) -> Savings {
-    let _ = (artifacts, settings, change);
-    Savings::default()
+    if artifacts.error.is_some() || artifacts.network_requests.is_empty() {
+        return Savings::default();
+    }
+    let throttling = throttling_for(settings);
+    let records = records_from(&artifacts.network_requests);
+    let analysis = analyze(&records);
+    let opts = simulator::SimOptions::new(&throttling, analysis.as_ref());
+    let mut changed = records.clone();
+    apply_change(&mut changed, change);
+    metrics::savings(artifacts, &records, &changed, &opts)
+}
+
+/// Apply a what-if to a copy of the records: smaller transfers, deferred requests, removed ones.
+fn apply_change(records: &mut [Record], change: &WhatIf) {
+    for &(index, bytes) in &change.wasted_bytes {
+        if let Some(rec) = records.get_mut(index) {
+            rec.transfer_size = (rec.transfer_size - bytes as f64).max(0.0);
+        }
+    }
+    for &index in &change.deferred {
+        if let Some(rec) = records.get_mut(index) {
+            rec.deferred = true;
+        }
+    }
+    for &index in &change.removed {
+        if let Some(rec) = records.get_mut(index) {
+            rec.removed = true;
+        }
+    }
 }

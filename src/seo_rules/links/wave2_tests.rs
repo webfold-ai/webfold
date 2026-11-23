@@ -414,7 +414,23 @@ fn crawl_cap_suppresses_isolation_findings() {
         page("https://ex.test/lost", r#"<a href="/">home</a>"#),
     ]);
     assert!(has(&run(&inputs), "LINK_ORPHAN_PAGE"));
+    // A capped crawl: a linked page was never fetched (not merely an alias of a crawled page).
     inputs.probes.linkscan.crawl_capped = true;
+    inputs.probes.linkscan.anchors = vec![crate::seo_probe::linkscan::AnchorFact {
+        page: "https://ex.test/".to_string(),
+        href: "/missing".to_string(),
+        text: String::new(),
+        rel: Vec::new(),
+        target: Some("https://ex.test/missing".to_string()),
+        is_internal: true,
+        in_nav: false,
+        in_footer: false,
+        in_main: true,
+        has_onclick: false,
+        aria_label: None,
+        title: None,
+        wraps_image_alt: None,
+    }];
     assert!(!has(&run(&inputs), "LINK_ORPHAN_PAGE"));
 }
 

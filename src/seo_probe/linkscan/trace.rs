@@ -50,6 +50,10 @@ pub struct Entry {
     pub image: Option<ImageInfo>,
     /// Why the request failed, when it did.
     pub error: Option<String>,
+    /// The protocol the backend reports for this response. None when the backend reports none.
+    pub protocol: Option<String>,
+    /// Milliseconds to the response head, as the backend reports it. None when it reports none.
+    pub ttfb_ms: Option<u64>,
     /// When the backend call started and returned. The backend reports no connect or first-byte
     /// time, so this is the whole request, body included.
     pub timing: Option<(Instant, Instant)>,
@@ -83,14 +87,21 @@ impl Entry {
             .headers
             .iter()
             .take(HEADER_CAP)
-            .map(|(k, v)| (k.to_ascii_lowercase(), capped_value(v)))
+            .map(|(k, v)| {
+                let value = if k.eq_ignore_ascii_case("set-cookie") {
+                    redact_set_cookie(v)
+                } else {
+                    v.clone()
+                };
+                (k.to_ascii_lowercase(), capped_value(&value))
+            })
             .collect();
         let set_cookie: Vec<String> = resp
             .headers
             .iter()
             .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
             .take(SET_COOKIE_CAP)
-            .map(|(_, v)| capped_value(v))
+            .map(|(_, v)| capped_value(&redact_set_cookie(v)))
             .collect();
         let body = resp.body;
         let mut entry = Entry {
@@ -133,6 +144,38 @@ impl Entry {
         }
         entry
     }
+}
+
+/// Attributes a `Set-Cookie` value keeps, lowercase. Everything else is dropped.
+const COOKIE_ATTRIBUTES: [&str; 8] = [
+    "secure",
+    "httponly",
+    "samesite",
+    "path",
+    "domain",
+    "max-age",
+    "expires",
+    "partitioned",
+];
+
+/// A `Set-Cookie` value with the cookie's value replaced by `<redacted>`. The name and the listed
+/// attributes stay, in order: `sid=abc; Path=/; Secure` reads `sid=<redacted>; Path=/; Secure`.
+/// A first segment with no `=` is replaced whole.
+pub fn redact_set_cookie(value: &str) -> String {
+    let mut parts = value.split(';');
+    let first = parts.next().unwrap_or("").trim();
+    let mut out: Vec<String> = vec![match first.split_once('=') {
+        Some((name, _)) => format!("{}=<redacted>", name.trim()),
+        None => "<redacted>".to_string(),
+    }];
+    for part in parts {
+        let attribute = part.trim();
+        let name = attribute.split('=').next().unwrap_or("").trim();
+        if COOKIE_ATTRIBUTES.contains(&name.to_ascii_lowercase().as_str()) {
+            out.push(attribute.to_string());
+        }
+    }
+    out.join("; ")
 }
 
 /// A header value, trimmed and cut to `HEADER_VALUE_CAP` characters.
@@ -230,10 +273,17 @@ impl<'a> Tracer<'a> {
             ..Default::default()
         };
         let started = Instant::now();
-        let response = self.rt.block_on(self.backend.fetch(url, &opts));
+        let response = self
+            .rt
+            .block_on(self.backend.fetch_with_metadata(url, &opts));
         let finished = Instant::now();
         let mut entry = match response {
-            Ok(resp) => Entry::from_response(url, resp),
+            Ok(fetched) => {
+                let mut entry = Entry::from_response(url, fetched.response);
+                entry.protocol = fetched.protocol;
+                entry.ttfb_ms = fetched.ttfb_ms;
+                entry
+            }
             Err(message) => Entry::failed(&message),
         };
         entry.timing = Some((started, finished));
