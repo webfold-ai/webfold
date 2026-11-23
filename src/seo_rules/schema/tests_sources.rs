@@ -69,6 +69,7 @@ fn hiding(html: &str, id: &str) -> LayoutFacts {
             selector: css_path(&doc, idx),
             reason: "display:none".into(),
             chars: 10,
+            ..Default::default()
         }],
         ..Default::default()
     }
@@ -315,6 +316,7 @@ fn breadcrumb_trail_visible_in_layout_needs_breadcrumb_markup() {
             selector: "nav.breadcrumb".into(),
             reason: "display:none".into(),
             chars: 4,
+            ..Default::default()
         }],
         ..Default::default()
     };

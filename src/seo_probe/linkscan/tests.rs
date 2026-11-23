@@ -761,3 +761,306 @@ fn anchors_record_where_they_sit_and_their_target() {
     let f = &facts.anchors[3];
     assert!(f.in_footer && f.target.is_none());
 }
+
+// ---- Wave 3: asset timing, headers, initiators, markup, fonts, hints, alternates, iframes.
+
+const PAGE: &str = "https://ex.test/";
+
+fn asset<'a>(facts: &'a LinkScanFacts, url: &str) -> &'a AssetFact {
+    facts
+        .assets
+        .iter()
+        .find(|a| a.url == url)
+        .expect("asset probed")
+}
+
+#[test]
+fn asset_timing_is_filled_for_a_probed_asset() {
+    let site = MockSite::default().route(
+        "https://ex.test/a.png",
+        200,
+        &[("Content-Type", "image/png")],
+        &png_bytes(2, 2),
+    );
+    let pages = [page(PAGE, r#"<img src="/a.png">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    let a = asset(&facts, "https://ex.test/a.png");
+    assert!(
+        a.start_ms.is_some_and(|s| s >= 0.0),
+        "start {:?}",
+        a.start_ms
+    );
+    assert!(a.duration_ms.is_some_and(|d| d >= 0.0));
+    assert!(a.ttfb_ms.is_none(), "the backend reports no first byte");
+}
+
+#[test]
+fn asset_timing_is_empty_when_the_budget_ends_first() {
+    let site = MockSite::default().route(
+        "https://ex.test/a.png",
+        200,
+        &[("Content-Type", "image/png")],
+        &png_bytes(2, 2),
+    );
+    let pages = [page(PAGE, r#"<img src="/a.png">"#)];
+    let facts = run_budget(&site, &pages, 1);
+    assert!(facts.budget_exhausted);
+    assert!(facts.assets.is_empty(), "no asset was probed");
+}
+
+#[test]
+fn protocol_is_none_because_the_backend_reports_none() {
+    let site = MockSite::default().route(
+        "https://ex.test/a.png",
+        200,
+        &[("Content-Type", "image/png"), ("Alt-Svc", "h3=\":443\"")],
+        &png_bytes(2, 2),
+    );
+    let pages = [page(PAGE, r#"<img src="/a.png">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    assert!(facts.assets.iter().all(|a| a.protocol.is_none()));
+}
+
+#[test]
+fn response_headers_and_set_cookie_are_kept_and_capped() {
+    let long = "x".repeat(400);
+    let headers: Vec<(&str, &str)> = vec![
+        ("Content-Type", "image/png"),
+        ("Set-Cookie", "a=1; Path=/; Secure"),
+        ("Set-Cookie", "b=2; HttpOnly"),
+        ("X-Long", long.as_str()),
+    ];
+    let site = MockSite::default().route("https://ex.test/a.png", 200, &headers, &png_bytes(2, 2));
+    let pages = [page(PAGE, r#"<img src="/a.png">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    let a = asset(&facts, "https://ex.test/a.png");
+    assert_eq!(
+        a.set_cookie,
+        vec![
+            "a=1; Path=/; Secure".to_string(),
+            "b=2; HttpOnly".to_string()
+        ]
+    );
+    let long_value = a
+        .headers
+        .iter()
+        .find(|(k, _)| k == "x-long")
+        .map(|(_, v)| v.chars().count());
+    assert_eq!(long_value, Some(300));
+}
+
+#[test]
+fn headers_and_set_cookie_are_empty_for_a_failed_asset() {
+    let site = MockSite::default();
+    let pages = [page(PAGE, r#"<img src="/missing.png">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    let a = asset(&facts, "https://ex.test/missing.png");
+    assert_eq!(a.status, 404);
+    assert!(a.headers.is_empty());
+    assert!(a.set_cookie.is_empty());
+}
+
+#[test]
+fn css_import_carries_the_stylesheet_as_initiator() {
+    let site = MockSite::default()
+        .route(
+            "https://ex.test/main.css",
+            200,
+            &[("Content-Type", "text/css")],
+            br#"@import url("/base.css");"#,
+        )
+        .route(
+            "https://ex.test/base.css",
+            200,
+            &[("Content-Type", "text/css")],
+            b"body{}",
+        );
+    let pages = [page(PAGE, r#"<link rel="stylesheet" href="/main.css">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    let base = asset(&facts, "https://ex.test/base.css");
+    assert_eq!(base.kind, "stylesheet");
+    assert_eq!(base.initiator.as_deref(), Some("https://ex.test/main.css"));
+}
+
+#[test]
+fn a_page_reference_has_no_initiator() {
+    let site = MockSite::default().route(
+        "https://ex.test/main.css",
+        200,
+        &[("Content-Type", "text/css")],
+        b"body{}",
+    );
+    let pages = [page(PAGE, r#"<link rel="stylesheet" href="/main.css">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    assert_eq!(asset(&facts, "https://ex.test/main.css").initiator, None);
+}
+
+#[test]
+fn font_faces_in_stylesheets_and_inline_styles_are_probed_as_fonts() {
+    let site = MockSite::default().route(
+        "https://ex.test/s.css",
+        200,
+        &[("Content-Type", "text/css")],
+        br#"@font-face{font-family:A;src:url("/f/ext.woff2") format("woff2")}"#,
+    );
+    let pages = [page(
+        PAGE,
+        r#"<style>@font-face{font-family:B;src:url(/f/inline.woff2)}</style>
+           <link rel="stylesheet" href="/s.css">"#,
+    )];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    let inline = asset(&facts, "https://ex.test/f/inline.woff2");
+    assert_eq!(inline.kind, "font");
+    assert_eq!(inline.initiator, None, "inline style is the page's own");
+    let ext = asset(&facts, "https://ex.test/f/ext.woff2");
+    assert_eq!(ext.kind, "font");
+    assert_eq!(ext.initiator.as_deref(), Some("https://ex.test/s.css"));
+}
+
+#[test]
+fn no_font_asset_without_a_font_face() {
+    let pages = [page(PAGE, "<style>body{color:red}</style>")];
+    let facts = run(&MockSite::default(), PAGE, &pages, &AuditOptions::offline());
+    assert!(facts.assets.iter().all(|a| a.kind != "font"));
+}
+
+#[test]
+fn markup_facts_are_read_from_the_declaring_element() {
+    let site = MockSite::default()
+        .route(
+            "https://ex.test/p.css",
+            200,
+            &[("Content-Type", "text/css")],
+            b"",
+        )
+        .route(
+            "https://ex.test/f.woff2",
+            200,
+            &[("Content-Type", "font/woff2")],
+            b"",
+        )
+        .route(
+            "https://ex.test/m.js",
+            200,
+            &[("Content-Type", "text/javascript")],
+            b"",
+        );
+    let html = r#"<head><link rel="stylesheet" media="print" href="/p.css">
+        <link rel="preload" as="font" href="/f.woff2" crossorigin fetchpriority="HIGH">
+        <script async type="module" src="/m.js"></script></head>"#;
+    let facts = run(&site, PAGE, &[page(PAGE, html)], &AuditOptions::offline());
+    let css = asset(&facts, "https://ex.test/p.css");
+    assert!(css.in_head);
+    assert_eq!(css.media.as_deref(), Some("print"));
+    assert_eq!(css.rel.as_deref(), Some("stylesheet"));
+    let font = asset(&facts, "https://ex.test/f.woff2");
+    assert_eq!(font.as_attr.as_deref(), Some("font"));
+    assert_eq!(font.crossorigin.as_deref(), Some("anonymous"));
+    assert_eq!(font.fetchpriority.as_deref(), Some("high"));
+    let js = asset(&facts, "https://ex.test/m.js");
+    assert!(js.is_async && js.is_module && !js.is_defer);
+    assert!(js.in_head);
+}
+
+#[test]
+fn markup_facts_are_empty_for_a_body_image() {
+    let facts = run(
+        &MockSite::default(),
+        PAGE,
+        &[page(PAGE, r#"<body><img src="/i.png"></body>"#)],
+        &AuditOptions::offline(),
+    );
+    let img = asset(&facts, "https://ex.test/i.png");
+    assert!(!img.in_head && !img.is_async && !img.is_defer && !img.is_module);
+    assert!(img.media.is_none() && img.rel.is_none() && img.as_attr.is_none());
+    assert!(img.crossorigin.is_none() && img.fetchpriority.is_none());
+}
+
+#[test]
+fn preconnect_and_dns_prefetch_hints_are_recorded_not_fetched() {
+    let html = r#"<link rel="preconnect" href="https://cdn.ex.test" crossorigin>
+        <link rel="dns-prefetch" href="//img.ex.test">"#;
+    let site = MockSite::default();
+    let facts = run(&site, PAGE, &[page(PAGE, html)], &AuditOptions::offline());
+    assert_eq!(facts.hints.len(), 2);
+    let pre = &facts.hints[0];
+    assert_eq!(pre.rel, "preconnect");
+    assert_eq!(pre.href, "https://cdn.ex.test");
+    assert!(pre.crossorigin);
+    let dns = &facts.hints[1];
+    assert_eq!(dns.rel, "dns-prefetch");
+    assert!(dns.href.starts_with("https://img.ex.test"));
+    assert!(!dns.crossorigin);
+    assert_eq!(
+        site.hits("https://cdn.ex.test"),
+        0,
+        "a hint is never fetched"
+    );
+}
+
+#[test]
+fn no_hints_without_hint_links() {
+    let facts = run(
+        &MockSite::default(),
+        PAGE,
+        &[page(PAGE, "<p>no hints</p>")],
+        &AuditOptions::offline(),
+    );
+    assert!(facts.hints.is_empty());
+}
+
+#[test]
+fn mobile_alternate_is_traced_and_reports_its_canonical() {
+    let site = MockSite::default().html(
+        "https://ex.test/m/",
+        r#"<html><head><link rel="canonical" href="https://ex.test/"></head></html>"#,
+    );
+    let html = r#"<link rel="alternate" media="only screen and (max-width: 640px)" href="/m/">"#;
+    let facts = run(&site, PAGE, &[page(PAGE, html)], &AuditOptions::offline());
+    assert_eq!(facts.mobile_alternates.len(), 1);
+    let alt = &facts.mobile_alternates[0];
+    assert_eq!(alt.page, PAGE);
+    assert_eq!(alt.href, "https://ex.test/m/");
+    assert_eq!(alt.media, "only screen and (max-width: 640px)");
+    assert_eq!(alt.status, 200);
+    assert_eq!(alt.final_url, "https://ex.test/m/");
+    assert_eq!(alt.canonical_back.as_deref(), Some("https://ex.test/"));
+}
+
+#[test]
+fn no_mobile_alternates_without_an_alternate_link() {
+    let facts = run(
+        &MockSite::default(),
+        PAGE,
+        &[page(PAGE, "<p>none</p>")],
+        &AuditOptions::offline(),
+    );
+    assert!(facts.mobile_alternates.is_empty());
+}
+
+#[test]
+fn iframe_is_recorded_with_title_and_loading() {
+    let html = r#"<iframe src="/embed" title="Map" loading="LAZY"></iframe>"#;
+    let facts = run(
+        &MockSite::default(),
+        PAGE,
+        &[page(PAGE, html)],
+        &AuditOptions::offline(),
+    );
+    assert_eq!(facts.iframes.len(), 1);
+    let frame = &facts.iframes[0];
+    assert_eq!(frame.src, "https://ex.test/embed");
+    assert_eq!(frame.title.as_deref(), Some("Map"));
+    assert_eq!(frame.loading.as_deref(), Some("lazy"));
+}
+
+#[test]
+fn no_iframe_fact_without_an_iframe() {
+    let facts = run(
+        &MockSite::default(),
+        PAGE,
+        &[page(PAGE, "<p>none</p>")],
+        &AuditOptions::offline(),
+    );
+    assert!(facts.iframes.is_empty());
+}

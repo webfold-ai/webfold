@@ -1,6 +1,8 @@
 //! Element facts: tree order, the computed style at both viewports, geometry and colours.
 
+use super::css_scan::css_url;
 use super::sheets::child_elements;
+use super::tree;
 use super::{hex_rgb, ElementFact, Rect, MAX_ELEMENT_FACTS};
 use crate::a11y::{contrast_ratio, css_path, effective_colors};
 use crate::css::computed::StyleResolver;
@@ -117,16 +119,20 @@ const WIDGET_ROLES: [&str; 12] = [
     "spinbutton",
 ];
 
-/// Facts for the first `MAX_ELEMENT_FACTS` elements of `order`.
-pub(super) fn element_facts(v: &Views<'_>, order: &[usize]) -> Vec<ElementFact> {
+/// Facts for the first `MAX_ELEMENT_FACTS` elements of `order`. `parents` is `tree::parent_map`.
+pub(super) fn element_facts(
+    v: &Views<'_>,
+    order: &[usize],
+    parents: &[Option<usize>],
+) -> Vec<ElementFact> {
     order
         .iter()
         .take(MAX_ELEMENT_FACTS)
-        .map(|&idx| element_fact(v, idx))
+        .map(|&idx| element_fact(v, idx, parents))
         .collect()
 }
 
-fn element_fact(v: &Views<'_>, idx: usize) -> ElementFact {
+fn element_fact(v: &Views<'_>, idx: usize, parents: &[Option<usize>]) -> ElementFact {
     let doc = v.doc;
     let el = &doc.elements[idx];
     let tag = el.tag_name.to_ascii_lowercase();
@@ -140,6 +146,14 @@ fn element_fact(v: &Views<'_>, idx: usize) -> ElementFact {
         }
         _ => None,
     };
+    let background_image = cs
+        .get("background-image")
+        .and_then(css_url)
+        .map(|u| resolve_url(v.base, &u));
+    let text_decoration = cs
+        .get("text-decoration-line")
+        .or_else(|| cs.get("text-decoration"))
+        .map(str::to_string);
     let is_input_control = tag == "input"
         && !el
             .attr("type")
@@ -183,6 +197,11 @@ fn element_fact(v: &Views<'_>, idx: usize) -> ElementFact {
         text_chars,
         href,
         src,
+        background_image,
+        text_decoration,
+        font_weight: u16::try_from(cs.font_weight()).ok(),
+        parent_idx: parents.get(idx).copied().flatten(),
+        snippet: tree::snippet(doc, idx),
         tag,
     }
 }

@@ -30,6 +30,7 @@ fn asset(path: &str, status: u16, hops: usize, content_type: Option<&str>) -> As
         etag: false,
         last_modified: false,
         same_origin: true,
+        ..Default::default()
     }
 }
 

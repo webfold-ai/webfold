@@ -218,6 +218,17 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
                 None,
                 true,
             ));
+        } else {
+            // Most pages link the policy, so a page without the link breaks the site's convention
+            // and is reported on its own URL (the incumbents judge each page's footer).
+            for f in facts.iter().filter(|f| !links_to(f, &host, |p| PRIVACY.contains(&p))) {
+                out.push(warn(
+                    "EEAT_PRIVACY_UNLINKED",
+                    format!("This page does not link the privacy policy; {pct}% of {} crawled page(s) do", facts.len()),
+                    Some(f.page.url.as_str()),
+                    true,
+                ));
+            }
         }
     }
 
@@ -391,6 +402,16 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
                 None,
                 true,
             ));
+        } else {
+            // The site names authors on most pages: a page that does not is reported on its URL.
+            for f in content.iter().filter(|f| !has_author(f)) {
+                out.push(warn(
+                    "EEAT_AUTHOR_MISSING",
+                    format!("This page names no author; {}% of {n} content page(s) do", with_author * 100 / n),
+                    Some(f.page.url.as_str()),
+                    true,
+                ));
+            }
         }
         let dated = content.iter().filter(|f| has_date(f)).count();
         if dated * 100 / n < 80 {
@@ -403,6 +424,15 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
                 None,
                 true,
             ));
+        } else {
+            for f in content.iter().filter(|f| !has_date(f)) {
+                out.push(warn(
+                    "EEAT_DATE_MISSING",
+                    format!("This page carries no published date; {}% of {n} content page(s) do", dated * 100 / n),
+                    Some(f.page.url.as_str()),
+                    true,
+                ));
+            }
         }
         let modified = content.iter().filter(|f| has_modified(f)).count();
         if modified * 100 / n < 50 {

@@ -12,6 +12,8 @@ use crate::seo_rules::header_of;
 const SCREEN_READER_CLASSES: &[&str] = &["sr-only", "visually-hidden", "screen-reader-text"];
 /// Elements that may hold a booking or checkout hidden-link cluster; counted as hidden links.
 const DEPRECATED: &[&str] = &["center", "font", "marquee", "blink", "strike"];
+/// Shortest hidden block that is reported. A keyword phrase of a few words is enough.
+const HIDDEN_MIN_CHARS: usize = 20;
 /// Preview and tunnel domains that are not production hosts.
 const PREVIEW_DOMAINS: &[&str] = &[
     "vercel.app",
@@ -222,6 +224,14 @@ fn broken_html(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     if let Some(tag) = DEPRECATED.iter().find(|t| ctx.doc.count_opens(t) > 0) {
         issues.push(format!("deprecated <{tag}>"));
     }
+    let misnested = ctx.doc.misnested_formatting();
+    if !misnested.is_empty() {
+        issues.push(format!(
+            "{} mis-nested inline element(s): {}",
+            misnested.len(),
+            misnested.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+        ));
+    }
     if !issues.is_empty() {
         warn(
             out,
@@ -344,8 +354,10 @@ fn hidden_text(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         {
             continue;
         }
+        // Short keyword blocks count too: a hidden phrase repeated for search engines is the
+        // defect, and its length is not the measure of it.
         let text_len = ctx.doc.text_inside(idx).chars().count();
-        if text_len < 50 {
+        if text_len < HIDDEN_MIN_CHARS {
             continue;
         }
         elements += 1;
@@ -399,24 +411,39 @@ fn dev_host(raw: &str) -> Option<String> {
     (local || preview).then_some(host)
 }
 
+/// Notes a staging build leaves in the visible copy. Matched in lowercase visible text.
+const DEV_NOTES: &[&str] = &[
+    "staging preview",
+    "preview build",
+    "staging site",
+    "remove before launch",
+    "not for production",
+    "internal notes",
+];
+
 fn dev_leakage(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let page_host = text::host_lower(&ctx.page.url);
-    if dev_host(&ctx.page.url).is_some() {
-        return;
-    }
     let mut hits: Vec<String> = Vec::new();
-    for (_, tag) in ctx.doc.opens_all() {
-        for attr in ["href", "src", "action"] {
-            let Some(value) = tag.attr(attr) else {
-                continue;
-            };
-            if let Some(host) = dev_host(value) {
-                if host != page_host && !hits.contains(&host) {
-                    hits.push(host);
+    if dev_host(&ctx.page.url).is_none() {
+        for (_, tag) in ctx.doc.opens_all() {
+            for attr in ["href", "src", "action"] {
+                let Some(value) = tag.attr(attr) else {
+                    continue;
+                };
+                if let Some(host) = dev_host(value) {
+                    if host != page_host && !hits.contains(&host) {
+                        hits.push(host);
+                    }
                 }
             }
         }
     }
+    let visible = ctx.doc.visible().to_ascii_lowercase();
+    let notes: Vec<&str> = DEV_NOTES
+        .iter()
+        .copied()
+        .filter(|m| visible.contains(m))
+        .collect();
     if !hits.is_empty() {
         warn(
             out,
@@ -426,6 +453,19 @@ fn dev_leakage(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
                 "{} development or preview host reference(s) on a production page: {}",
                 hits.len(),
                 hits.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
+            ),
+            url,
+            true,
+        );
+    }
+    if !notes.is_empty() {
+        warn(
+            out,
+            CONTENT,
+            "CONTENT_DEV_LEAKAGE",
+            format!(
+                "Staging or build note left in the visible copy: {}",
+                notes.join(", ")
             ),
             url,
             true,

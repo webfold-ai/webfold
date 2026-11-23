@@ -71,25 +71,19 @@ pub(super) fn covers(c: Concept) -> bool {
             | ListitemParent
             | AutocompleteToken
             | ZoomDisabled
-            | SkipLink
             | MainLandmark
             | LinkEmpty
             | LinkGeneric
             | IdenticalLinks
             | EmptyHeading
             | LabelNameMismatch
-            | HtmlLang
             | DuplicateIdAll
             | AriaValidAttr
             | AriaValidValue
-            | AriaRole
             | AriaRequiredAttr
             | AriaRequiredParent
             | AriaRequiredChildren
             | AriaIdRef
-            | AriaHiddenFocus
-            | ButtonName
-            | TabindexPositive
     )
 }
 

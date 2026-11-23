@@ -181,6 +181,7 @@ mod tests {
             body_prefix: body.to_string(),
             looks_like_json: true,
             error: None,
+            ..Default::default()
         }
     }
 

@@ -30,6 +30,8 @@ use crate::seo_rules::{finding, header_of, is_ok};
 mod graph;
 mod page;
 #[cfg(test)]
+mod defect_tests;
+#[cfg(test)]
 mod probe_tests;
 mod reach;
 mod redirects;
@@ -397,6 +399,9 @@ pub(super) struct Index<'a> {
     pub by_key: HashMap<String, &'a CrawledPage>,
     /// Every internal link target traced by the crawl.
     pub link_targets: &'a [LinkTarget],
+    /// Normalised URLs that redirect, from the link targets and from the link scan's traced
+    /// chains (which also cover canonical and hreflang targets that no page links to).
+    pub redirects: std::collections::HashSet<String>,
     /// robots.txt as Googlebot reads it: its own group, else `*`.
     pub robots: Option<Robots>,
     /// Normalised sitemap URLs; `None` when no sitemap was found.
@@ -413,10 +418,27 @@ impl<'a> Index<'a> {
                 by_key.entry(key).or_insert(page);
             }
         }
+        let redirects = inputs
+            .link_targets
+            .iter()
+            .filter(|t| t.hops > 0)
+            .map(|t| t.url.as_str())
+            .chain(
+                inputs
+                    .probes
+                    .linkscan
+                    .chains
+                    .iter()
+                    .filter(|c| !c.hops.is_empty())
+                    .map(|c| c.start.as_str()),
+            )
+            .filter_map(normalize)
+            .collect();
         Index {
             pages: &inputs.pages,
             by_key,
             link_targets: &inputs.link_targets,
+            redirects,
             robots: inputs
                 .robots_txt
                 .as_deref()

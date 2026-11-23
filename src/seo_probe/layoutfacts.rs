@@ -5,22 +5,35 @@
 //!
 //! Pipeline per page (all of it webfold's own code, no browser):
 //! 1. `sheets` fetches the `<link rel=stylesheet>` sheets through `cx.backend` (cached across pages) and
-//!    follows `@import` one level. The linked text sorts before the document's `<style>` text.
+//!    follows `@import` one level. The linked text sorts before the document's `<style>` text. Relative
+//!    `url(...)` values are made absolute against the sheet they sit in.
 //! 2. `css_scan::flatten_media` resolves `@media` against each viewport, so layout and the cascade see
 //!    the same rules a browser would apply at that width.
-//! 3. `crate::layout::layout_with` (rich mode when a font is bundled) gives the geometry at 1280x800 and
-//!    390x844. The layout's own sheet is rebuilt from the flattened text and the document's `<style>`
-//!    blocks are cleared in a copy of the DOM, so no rule is applied twice.
-//! 4. `crate::a11y::audit_all` runs the WCAG rules on the same merged sheet at the desktop viewport.
-//! 5. `elements` and `derived` read computed style, geometry and text into the fact types below.
+//! 3. `crate::layout::layout_with` (rich mode when a font is bundled) gives the geometry at 1280x800,
+//!    390x844 and 412x823 (Lighthouse's mobile viewport). The layout's own sheet is rebuilt from the
+//!    flattened text and the document's `<style>` blocks are cleared in a copy of the DOM, so no rule is
+//!    applied twice. Image natural sizes from `collect_with_images` reach layout as intrinsic sizes.
+//! 4. `crate::a11y::audit_all` runs the WCAG rules on the same merged sheet at the desktop viewport, and
+//!    `crate::lighthouse::axe::run` runs the axe-style rules at 412x823.
+//! 5. `elements`, `derived`, `anim`, `fold`, `controls`, `tree` and `doctype` read computed style,
+//!    geometry, the tree and the served HTML into the fact types below.
 
+mod anim;
+mod controls;
 mod css_scan;
 mod derived;
+mod doctype;
 mod elements;
+mod fold;
+mod intrinsic;
 mod sheets;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_wave3;
+mod tree;
 
+use super::linkscan::ImageFact;
 use super::ProbeCx;
 use crate::a11y::{audit_all, rule_catalog, ViewportParams};
 use crate::css::{parse_stylesheet, Stylesheet};
@@ -29,13 +42,18 @@ use crate::headless::build_dom_tree;
 use crate::layout::{
     collect_stylesheet as layout_sheet_of, layout_with, Layout, LayoutOptions, RichEnv,
 };
-use crate::render::{FontBook, ImageStore, NoImages};
+use crate::lighthouse::artifacts::Accessibility;
+use crate::lighthouse::axe::{self, AxeCx};
+use crate::render::FontBook;
 use crate::seo_audit::CrawledPage;
+use intrinsic::NaturalSizes;
 
 /// Desktop viewport the layout and the a11y audit run at, in CSS px.
 pub const DESKTOP_VIEWPORT: (i64, i64) = (1280, 800);
 /// Mobile viewport the layout runs at, in CSS px.
 pub const MOBILE_VIEWPORT: (i64, i64) = (390, 844);
+/// Lighthouse's mobile emulation viewport, in CSS px. The axe-style rules run here.
+pub const LIGHTHOUSE_MOBILE_VIEWPORT: (i64, i64) = (412, 823);
 /// Elements that get an `ElementFact` per page; later elements in document order are dropped.
 pub const MAX_ELEMENT_FACTS: usize = 3000;
 
@@ -48,6 +66,15 @@ pub struct Rect {
     pub h: i64,
 }
 
+/// The viewports one page is laid out at, in CSS px.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Dims {
+    pub dw: i64,
+    pub dh: i64,
+    pub mw: i64,
+    pub mh: i64,
+}
+
 /// See the module doc. Every field is empty or `None` when the fact was not collected.
 #[derive(Debug, Clone, Default)]
 pub struct LayoutFacts {
@@ -57,16 +84,22 @@ pub struct LayoutFacts {
     /// `"rich"` when the vector-font layout ran (the screenshot layout), `"legacy"` when no font is
     /// bundled, empty when the page was skipped.
     pub layout_mode: String,
-    /// One entry per linked stylesheet (at most 20, document order). Empty when the page has none.
+    /// Linked sheets (one per `<link rel=stylesheet>`, at most 20, document order), then inline
+    /// `<style>` blocks (at most 20, document order, `inline` set). Empty when the page has neither.
     pub stylesheets: Vec<SheetFact>,
     /// Geometry at the desktop viewport (1280x800). Zero when skipped.
     pub desktop: ViewportFacts,
     /// Geometry at the mobile viewport (390x844). Zero when skipped.
     pub mobile: ViewportFacts,
+    /// Geometry at Lighthouse's mobile viewport (412x823), the one `axe` ran at. Zero when skipped.
+    pub lighthouse_mobile: ViewportFacts,
     /// Every finding of `a11y::audit_all` at the desktop viewport. Empty when skipped.
     pub a11y: Vec<A11yFact>,
     /// Ids of every rule in `a11y::rule_catalog()`, in catalog order. Empty when skipped.
     pub a11y_rules_run: Vec<String>,
+    /// The axe-style rule results of `lighthouse::axe::run` at 412x823. Default (empty, version
+    /// `""`) when skipped.
+    pub axe: Accessibility,
     /// Computed-style and geometry facts for the first `MAX_ELEMENT_FACTS` elements in document order.
     pub elements: Vec<ElementFact>,
     /// True when the page has more elements than `elements` holds. The derived lists below read
@@ -88,9 +121,11 @@ pub struct LayoutFacts {
     /// not repeated) that has text in its subtree.
     pub hidden_text: Vec<HiddenTextFact>,
     /// Images whose desktop or mobile box touches the first viewport. Boxes with zero size stay in
-    /// the list, so an image without width/height is still reported.
+    /// the list, so an image without width/height is still reported. Includes CSS background images.
     pub above_fold_images: Vec<ImageBoxFact>,
-    /// Every `<img>` among the first `MAX_ELEMENT_FACTS` elements, with both viewport boxes.
+    /// Every `<img>` among the first `MAX_ELEMENT_FACTS` elements, with both viewport boxes, plus one
+    /// entry per element whose `background-image` is a URL (`is_css_background` set). Each entry is in
+    /// document order; an element with both gets two entries.
     pub images: Vec<ImageBoxFact>,
     /// The largest image or text block at the desktop viewport (area clipped to the viewport). This is
     /// the LCP candidate. `None` when nothing has a visible area.
@@ -109,6 +144,22 @@ pub struct LayoutFacts {
     pub user_scalable_no: bool,
     /// The `maximum-scale` value of the viewport meta, when it parses.
     pub maximum_scale: Option<f32>,
+    /// Images whose natural size reached layout: `<img>` elements whose resolved `src` has a size in
+    /// the `collect_with_images` slice. Zero when `collect` (no image facts) was used.
+    pub intrinsic_sizes_applied: usize,
+    /// Element counts and the deepest and widest elements (see `DomFacts`).
+    pub dom: DomFacts,
+    /// The document type declaration of the served HTML. `None` when the page has none.
+    pub doctype: Option<DoctypeFact>,
+    /// Every input, select and textarea, in document order. Empty when there are none or skipped.
+    pub inputs: Vec<InputFact>,
+    /// Every form, in document order, with its field count. Empty when there are none or skipped.
+    pub forms: Vec<FormBoxFact>,
+    /// Elements with a CSS animation or a running transition, in document order (at most 1000).
+    pub animations: Vec<AnimationFact>,
+    /// Visible content boxes inside the first viewport (text, images, CSS backgrounds), largest first
+    /// by the larger of their two viewport areas (at most 200). Empty when skipped.
+    pub above_fold_blocks: Vec<AboveFoldBlock>,
 }
 
 /// Geometry of one viewport. All zero when the page was not laid out.
@@ -123,19 +174,35 @@ pub struct ViewportFacts {
     pub content_height: i64,
 }
 
-/// One stylesheet link of the page.
+/// One stylesheet of the page: a linked sheet or an inline `<style>` block.
 #[derive(Debug, Clone, Default)]
 pub struct SheetFact {
-    /// The absolute URL the `<link>` resolved to.
+    /// The absolute URL the `<link>` resolved to. Empty for an inline block.
     pub url: String,
-    /// HTTP status of the fetch (after redirects). 0 when the request failed.
+    /// HTTP status of the fetch (after redirects). 0 when the request failed, and for an inline block
+    /// (nothing was fetched).
     pub status: u16,
-    /// Body size in bytes as fetched.
+    /// Body size in bytes as fetched (the text length for an inline block).
     pub bytes: usize,
     /// Absolute URLs of the `@import` rules the sheet contains (followed one level).
     pub imports: Vec<String>,
     /// Why the sheet was not used, when it was not (HTTP error, failed fetch, over 1 MB).
     pub note: Option<String>,
+    /// The sheet text, comment-stripped, as fetched or as written: at most 512 KB per sheet and 4 MB
+    /// per page. `None` when no text was kept (a failed fetch, or the page budget is spent).
+    pub content: Option<String>,
+    /// True for an inline `<style>` block.
+    pub inline: bool,
+    /// The `media` attribute of the `<link>` or `<style>`, trimmed. `None` when absent.
+    pub media: Option<String>,
+    /// True when the element sits inside `<head>`.
+    pub in_head: bool,
+    /// Bytes of style rules in this sheet whose selectors match no element. Computed in the same pass
+    /// as `CssFacts::unused_rule_bytes`, over the sheet's own text (its `@import`s included for a link).
+    /// `None` when the check did not run for the sheet.
+    pub unused_bytes: Option<u64>,
+    /// True when the sheet is in the head and its media query is absent or matches the mobile viewport.
+    pub render_blocking: bool,
 }
 
 /// One finding of the a11y engine, copied from `A11yFinding`.
@@ -201,6 +268,17 @@ pub struct ElementFact {
     pub href: Option<String>,
     /// `src` resolved against the page URL (for `img`, `iframe`, `video`, `audio`, `source`).
     pub src: Option<String>,
+    /// The computed `background-image` URL, resolved (against the sheet that declared it, or the page
+    /// for inline styles). `None` when the image is `none`, a gradient, or absent.
+    pub background_image: Option<String>,
+    /// Computed `text-decoration-line` (or the declared `text-decoration`). `None` when neither is set.
+    pub text_decoration: Option<String>,
+    /// Computed numeric `font-weight` at the desktop viewport (400 when undeclared).
+    pub font_weight: Option<u16>,
+    /// The `el_idx` of the parent element. `None` for the root element.
+    pub parent_idx: Option<usize>,
+    /// The opening tag as written, `<tag attr="value" ...>`, capped at 200 characters.
+    pub snippet: String,
 }
 
 /// A fixed or sticky element at the mobile viewport.
@@ -212,7 +290,7 @@ pub struct OverlayFact {
 }
 
 /// Text that is not shown to the reader.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HiddenTextFact {
     pub selector: String,
     /// One of `"display:none"`, `"visibility:hidden"`, `"opacity:0"`, `"font-size:0"`,
@@ -220,22 +298,45 @@ pub struct HiddenTextFact {
     pub reason: String,
     /// Non-whitespace characters of text in the element's subtree.
     pub chars: usize,
+    /// The subtree's text with whitespace runs collapsed, at most 500 characters.
+    pub text: String,
+    /// Links (`<a href>`) in the subtree, the element itself included.
+    pub link_count: usize,
 }
 
-/// An `<img>` with its boxes at both viewports.
+/// An `<img>` or a CSS background image with its boxes at both viewports.
 #[derive(Debug, Clone, Default)]
 pub struct ImageBoxFact {
-    /// `src` resolved against the page URL.
+    /// `src` resolved against the page URL (for an `<img>`), or the `background-image` URL.
     pub src: Option<String>,
     pub selector: String,
     pub desktop: Option<Rect>,
     pub mobile: Option<Rect>,
-    /// True when both `width` and `height` attributes are present and non-empty.
+    /// True when both `width` and `height` attributes are present and non-empty. Always false for a
+    /// CSS background entry.
     pub has_width_height_attrs: bool,
     /// The `loading` attribute, as written.
     pub loading_attr: Option<String>,
     /// The `fetchpriority` attribute, as written.
     pub fetchpriority_attr: Option<String>,
+    /// Width and height both fixed by CSS at the desktop viewport (a length each), or an
+    /// `aspect-ratio` other than `auto` with one of them.
+    pub css_sized: bool,
+    /// True for an entry made from an element's `background-image` URL rather than an `<img>`.
+    pub is_css_background: bool,
+    /// True when the desktop box touches the 1280x800 viewport (zero-size boxes at the edge count).
+    pub in_viewport_desktop: bool,
+    /// True when the mobile box touches the 390x844 viewport.
+    pub in_viewport_mobile: bool,
+    /// The `alt` attribute as written (`Some("")` for an empty one). `None` for a CSS background and
+    /// for an `<img>` without `alt`.
+    pub alt: Option<String>,
+    /// True when the `<img>` has a `srcset` attribute.
+    pub has_srcset: bool,
+    /// True when the `<img>`'s parent is a `<picture>`.
+    pub in_picture: bool,
+    /// The opening tag of the element, capped at 200 characters.
+    pub snippet: String,
 }
 
 /// The LCP candidate at one viewport.
@@ -248,6 +349,8 @@ pub struct LargestFact {
     pub src: Option<String>,
     /// Visible area in px, clipped to the viewport.
     pub area: i64,
+    /// The opening tag of the element, capped at 200 characters.
+    pub snippet: String,
 }
 
 /// A `@font-face` rule.
@@ -292,14 +395,125 @@ pub struct CssFacts {
     pub import_chain_depth: usize,
 }
 
+/// Element counts of the served DOM (from the parsed tree, not the rendered one).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DomFacts {
+    /// Elements inside `<body>`, the body itself not counted.
+    pub total_body_elements: usize,
+    /// Depth of the deepest element, counting `<html>` as 1 (over the whole tree).
+    pub max_depth: usize,
+    /// The first element at `max_depth`, as a CSS path.
+    pub max_depth_selector: Option<String>,
+    /// The most child elements of any one element (text nodes not counted).
+    pub max_children: usize,
+    /// The first element with `max_children`, as a CSS path.
+    pub max_children_selector: Option<String>,
+}
+
+/// The document type declaration. `None` on `LayoutFacts` when the served HTML has none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DoctypeFact {
+    /// The name token, as written (`html` for `<!DOCTYPE html>`).
+    pub name: String,
+    /// The `PUBLIC` identifier, quotes removed. Empty when absent.
+    pub public_id: String,
+    /// The system identifier (after `PUBLIC`, or after `SYSTEM`), quotes removed. Empty when absent.
+    pub system_id: String,
+    /// True when the declaration selects quirks mode, following the HTML standard's table of names and
+    /// public and system identifiers.
+    pub quirks_mode: bool,
+}
+
+/// An `<input>`, `<select>` or `<textarea>`.
+#[derive(Debug, Clone, Default)]
+pub struct InputFact {
+    pub el_idx: usize,
+    /// Lower-case tag name.
+    pub tag: String,
+    /// The `type` of an `<input>`, lower-case. `None` for other tags and when absent.
+    pub input_type: Option<String>,
+    pub name: Option<String>,
+    pub id: Option<String>,
+    pub autocomplete: Option<String>,
+    pub placeholder: Option<String>,
+    /// Text of the `<label>` elements that name this control (`for` = its id, or an enclosing label),
+    /// whitespace collapsed, each capped at 200 characters.
+    pub labels: Vec<String>,
+    /// The `onpaste` attribute as written.
+    pub onpaste: Option<String>,
+    /// The `toolname` attribute of the enclosing form, trimmed.
+    pub form_tool_name: Option<String>,
+    /// The `tooldescription` attribute of the enclosing form, trimmed.
+    pub form_tool_description: Option<String>,
+    pub selector: String,
+    pub snippet: String,
+}
+
+/// A `<form>`.
+#[derive(Debug, Clone, Default)]
+pub struct FormBoxFact {
+    pub selector: String,
+    pub snippet: String,
+    /// The `toolname` attribute, trimmed, when non-empty.
+    pub tool_name: Option<String>,
+    /// The `tooldescription` attribute, trimmed, when non-empty.
+    pub tool_description: Option<String>,
+    /// Input, select and textarea descendants that take a value a visitor fills in (hidden, submit,
+    /// button, reset and image inputs are not counted).
+    pub field_count: usize,
+}
+
+/// An element with a CSS animation or a transition that runs.
+#[derive(Debug, Clone, Default)]
+pub struct AnimationFact {
+    pub selector: String,
+    pub snippet: String,
+    /// The `animation-name` values, joined with `, `. `None` for a transition-only element.
+    pub animation_name: Option<String>,
+    /// The properties animated: those of each named `@keyframes` block, and the `transition-property`
+    /// of each transition whose duration is above zero (`all` when it names none).
+    pub properties: Vec<String>,
+    /// True when `properties` is non-empty and every property is `transform`, `opacity` or `filter`.
+    pub composited: bool,
+}
+
+/// A visible content box inside the first viewport.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AboveFoldBlock {
+    /// CSS path of the element.
+    pub selector: String,
+    /// `"text"` (own text), `"image"` (an `<img>`) or `"background"` (a CSS `background-image`).
+    pub kind: &'static str,
+    /// The image `src` or the background URL. `None` for text.
+    pub src: Option<String>,
+    /// Visible area inside the 390x844 viewport, in px (0 when hidden or outside it).
+    pub area_mobile: i64,
+    /// Visible area inside the 1280x800 viewport, in px (0 when hidden or outside it).
+    pub area_desktop: i64,
+    /// First family of the computed `font-family`, for a text block. `None` otherwise.
+    pub font_family: Option<String>,
+}
+
 /// One entry per crawled page, index-aligned with `pages`. Fetches linked stylesheets, lays the page out at a desktop and a mobile viewport, runs the a11y rule engine, and records element geometry and computed-style facts.
 ///
 /// Only the first `cx.options.max_render_pages` pages with a 2xx status are laid out. The others get an
 /// entry whose `error` says why. Uses `rendered[i].rendered_html` when `rendered[i].ran`, else `pages[i].html`.
+/// Image natural sizes are not known here, so no image gets an intrinsic size; use `collect_with_images`.
 pub fn collect(
     cx: &ProbeCx<'_>,
     pages: &[CrawledPage],
     rendered: &[super::render::RenderFacts],
+) -> Vec<LayoutFacts> {
+    collect_with_images(cx, pages, rendered, &[])
+}
+
+/// As [`collect`], and each `<img>` whose resolved `src` matches an image fact with a natural size gets
+/// that size during layout (the layout's intrinsic size for an image without width and height).
+pub fn collect_with_images(
+    cx: &ProbeCx<'_>,
+    pages: &[CrawledPage],
+    rendered: &[super::render::RenderFacts],
+    images: &[ImageFact],
 ) -> Vec<LayoutFacts> {
     if !cx.options.render {
         return pages
@@ -308,6 +522,7 @@ pub fn collect(
             .collect();
     }
     let book = FontBook::bundled();
+    let natural = NaturalSizes::new(images);
     let mut cache = sheets::SheetCache::default();
     let mut budget = cx.options.max_render_pages;
     let mut out = Vec::with_capacity(pages.len());
@@ -326,7 +541,7 @@ pub fn collect(
             _ => page.html.as_str(),
         };
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            page_facts(cx, page, html, &mut cache, book)
+            page_facts(cx, page, html, &mut cache, book, &natural)
         }));
         out.push(match run {
             Ok(Ok(facts)) => facts,
@@ -365,18 +580,40 @@ fn page_facts(
     html: &str,
     cache: &mut sheets::SheetCache,
     book: Option<&'static FontBook>,
+    natural: &NaturalSizes,
 ) -> Result<LayoutFacts, String> {
     let doc = build_dom_tree(html, &page.url);
     let order = elements::tree_order(&doc);
-    let linked = sheets::assemble(cx, cache, &doc, &order, &page.url);
+    let parents = tree::parent_map(&doc, &order);
+    let mut budget = sheets::PAGE_CONTENT_BYTES;
+    let linked = sheets::assemble(cx, cache, &doc, &order, &parents, &page.url, &mut budget);
+    let blocks = sheets::style_blocks(&doc, &order, &parents);
+    let import_depth = linked.import_depth;
+    let mut spans = linked.spans;
+    let mut raw = linked.text;
+    let link_count = linked.sheets.len();
     // Linked sheets first, then the document's own <style> blocks: the source order of the cascade.
-    let raw = format!("{}\n{}", linked.text, sheets::style_text(&doc, &order));
-    let (dw, dh) = DESKTOP_VIEWPORT;
-    let (mw, mh) = MOBILE_VIEWPORT;
+    raw.push('\n');
+    for block in &blocks {
+        let start = raw.len();
+        raw.push_str(&sheets::absolutize_urls(&block.text, &page.url));
+        raw.push('\n');
+        spans.push((start, raw.len()));
+    }
+    let dims = Dims {
+        dw: DESKTOP_VIEWPORT.0,
+        dh: DESKTOP_VIEWPORT.1,
+        mw: MOBILE_VIEWPORT.0,
+        mh: MOBILE_VIEWPORT.1,
+    };
+    let (dw, dh, mw, mh) = (dims.dw, dims.dh, dims.mw, dims.mh);
+    let (lw, lh) = LIGHTHOUSE_MOBILE_VIEWPORT;
     let flat_desk = css_scan::flatten_media(&raw, &css_scan::media_for(dw, dh), 0);
     let flat_mob = css_scan::flatten_media(&raw, &css_scan::media_for(mw, mh), 0);
+    let flat_lh = css_scan::flatten_media(&raw, &css_scan::media_for(lw, lh), 0);
     let csheet_desk = cascade_sheet(&doc, &flat_desk);
     let csheet_mob = cascade_sheet(&doc, &flat_mob);
+    let csheet_lh = cascade_sheet(&doc, &flat_lh);
 
     // Layout works on a copy whose <style> blocks are emptied: the layout reads its own sheet from
     // the flattened text, and reading the blocks again would apply every rule twice.
@@ -386,17 +623,17 @@ fn page_facts(
             ldoc.set_text_content(idx, "");
         }
     }
-    let images = NoImages;
-    let store = ImageStore::new(&images);
     let env = book.map(|text| RichEnv {
         text,
-        images: &store,
+        images: natural,
         animation: Default::default(),
         scrollbar_w: 0,
         caret: false,
     });
+    let intrinsic_sizes_applied = intrinsic::apply(&mut ldoc, &order, natural, env.is_none());
     let lay_desk = layout_at(&ldoc, &flat_desk, dw, dh, env.as_ref());
     let lay_mob = layout_at(&ldoc, &flat_mob, mw, mh, env.as_ref());
+    let lay_lh = layout_at(&ldoc, &flat_lh, lw, lh, env.as_ref());
 
     let findings = audit_all(&doc, &csheet_desk, ViewportParams::new(dw, dh));
     let a11y = findings
@@ -412,6 +649,13 @@ fn page_facts(
             el_idx: f.el_idx,
         })
         .collect();
+    let axe = axe::run(&AxeCx {
+        doc: &doc,
+        sheet: &csheet_lh,
+        rects: &lay_lh.rects,
+        viewport_width: lw,
+        viewport_height: lh,
+    });
 
     let views = elements::Views::new(
         &doc,
@@ -421,7 +665,7 @@ fn page_facts(
         rect_map(&lay_desk),
         rect_map(&lay_mob),
     );
-    let facts = elements::element_facts(&views, &order);
+    let facts = elements::element_facts(&views, &order, &parents);
     let capped = facts.len() >= MAX_ELEMENT_FACTS;
     let (tap_small, tap_close) = derived::tap_targets(&facts);
     let body_px = order
@@ -430,16 +674,35 @@ fn page_facts(
         .map(|&i| views.mob.style(i).font_size_px());
     let (title_px, description_px) = derived::title_and_description(&doc, book);
     let (viewport_meta, user_scalable_no, maximum_scale) = derived::viewport_meta(&doc, &order);
-    let (images, above_fold_images) = derived::images(&facts, &views, dw, dh, mw, mh);
+    let (images, above_fold_images) = derived::images(&facts, &views, &parents, dims);
+    let (css, span_unused) = css_scan::css_facts(&views, &raw, &order, import_depth, &spans);
+
+    let mobile_media = css_scan::media_for(mw, mh);
+    let mut stylesheets = linked.sheets;
+    for (i, sheet) in stylesheets.iter_mut().enumerate() {
+        sheet.unused_bytes = span_unused.get(i).map(|&n| n as u64);
+        sheet.render_blocking =
+            sheets::blocks_render(sheet.in_head, sheet.media.as_deref(), &mobile_media);
+    }
+    let inline_unused = span_unused.get(link_count..).unwrap_or(&[]);
+    stylesheets.extend(sheets::inline_facts(
+        &blocks,
+        inline_unused,
+        &mut budget,
+        &mobile_media,
+    ));
+    let (inputs, forms) = controls::controls(&doc, &order, &parents);
 
     Ok(LayoutFacts {
         error: None,
         layout_mode: if book.is_some() { "rich" } else { "legacy" }.to_string(),
-        stylesheets: linked.sheets,
+        stylesheets,
         desktop: viewport_facts(dw, dh, &lay_desk),
         mobile: viewport_facts(mw, mh, &lay_mob),
+        lighthouse_mobile: viewport_facts(lw, lh, &lay_lh),
         a11y,
         a11y_rules_run: rule_catalog().iter().map(|r| r.id.to_string()).collect(),
+        axe,
         elements_truncated: capped,
         tap_targets_small_mobile: tap_small,
         tap_targets_close_mobile: tap_close,
@@ -451,12 +714,19 @@ fn page_facts(
         images,
         largest_above_fold_desktop: derived::largest(&facts, false, dw, dh),
         largest_above_fold_mobile: derived::largest(&facts, true, mw, mh),
-        css: css_scan::css_facts(&views, &raw, &order, linked.import_depth),
+        css,
         title_px,
         description_px,
         viewport_meta,
         user_scalable_no,
         maximum_scale,
+        intrinsic_sizes_applied,
+        dom: tree::dom_facts(&doc, &order, &parents),
+        doctype: doctype::doctype(&page.html),
+        inputs,
+        forms,
+        animations: anim::animations(&views, &order, &raw),
+        above_fold_blocks: fold::above_fold_blocks(&facts, &views, dims),
         elements: facts,
     })
 }

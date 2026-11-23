@@ -268,6 +268,19 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
 
     for key in &sorted {
         let Some(page) = index.by_key.get(*key).copied().filter(|p| is_ok(p)) else {
+            // A listed URL the crawl never reached: the sitemap probe's one GET read its noindex.
+            if !index.by_key.contains_key(*key) {
+                if let Some(url) = probed_noindex(inputs, key) {
+                    push(
+                        out,
+                        "CRAWL_NOINDEX_IN_SITEMAP",
+                        SignalSeverity::Warn,
+                        true,
+                        Some(&url),
+                        "Sitemap lists a page that is noindex".to_string(),
+                    );
+                }
+            }
             continue;
         };
         if is_noindex(page) {
@@ -343,6 +356,37 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
 }
 
 /// robots.txt blocks against index directives, and the site-wide noindex roll-up.
+/// The URL of a listed sitemap entry that the crawl did not reach, when the sitemap probe answered
+/// 2xx and its robots meta or X-Robots-Tag keeps the page out of the index.
+fn probed_noindex(inputs: &SiteInputs, key: &str) -> Option<String> {
+    inputs
+        .probes
+        .sitemaps
+        .url_status
+        .iter()
+        .find(|s| normalize(&s.url).as_deref() == Some(key))
+        .filter(|s| is_ok_status(s.status))
+        .filter(|s| {
+            let meta = s.robots_meta.as_deref().is_some_and(|r| {
+                r.split(',')
+                    .any(|d| matches!(d.trim().to_ascii_lowercase().as_str(), "noindex" | "none"))
+            });
+            let header = s.x_robots_tag.as_deref().is_some_and(|v| {
+                v.split(',').any(|d| {
+                    let d = d.trim().to_ascii_lowercase();
+                    let directive = d.rsplit(':').next().unwrap_or("").trim();
+                    matches!(directive, "noindex" | "none")
+                })
+            });
+            meta || header
+        })
+        .map(|s| s.url.clone())
+}
+
+fn is_ok_status(status: u16) -> bool {
+    (200..300).contains(&status)
+}
+
 fn index_signals(index: &Index, out: &mut Vec<Finding>) {
     let ok: Vec<&CrawledPage> = index.pages.iter().filter(|p| is_ok(p)).collect();
     let mut blocked_indexable: Vec<String> = Vec::new();

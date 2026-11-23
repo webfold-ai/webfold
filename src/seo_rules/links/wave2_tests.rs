@@ -375,6 +375,7 @@ fn broken_stylesheet_is_judged_per_page_and_script_defers_to_the_engine() {
         etag: false,
         last_modified: false,
         same_origin: true,
+        ..Default::default()
     };
     inputs.probes.linkscan.assets = vec![asset("stylesheet"), asset("script")];
     // Without a render, the link scan's status for the script is the only evidence: both count.

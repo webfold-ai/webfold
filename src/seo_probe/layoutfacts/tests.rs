@@ -10,16 +10,16 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
-const ORIGIN: &str = "https://ex.test";
+pub(super) const ORIGIN: &str = "https://ex.test";
 
 /// Serves a fixed set of URLs. Anything else is a 404. Counts every request it answers.
-struct MockSite {
+pub(super) struct MockSite {
     routes: HashMap<String, (u16, String)>,
     hits: std::sync::Mutex<Vec<String>>,
 }
 
 impl MockSite {
-    fn new(routes: &[(&str, u16, &str)]) -> Self {
+    pub(super) fn new(routes: &[(&str, u16, &str)]) -> Self {
         MockSite {
             routes: routes
                 .iter()
@@ -61,7 +61,7 @@ impl FetchBackend for MockSite {
     }
 }
 
-fn page(url: &str, status: u16, html: &str) -> CrawledPage {
+pub(super) fn page(url: &str, status: u16, html: &str) -> CrawledPage {
     CrawledPage {
         final_url: None,
         url: url.to_string(),
@@ -73,7 +73,7 @@ fn page(url: &str, status: u16, html: &str) -> CrawledPage {
     }
 }
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(super) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -81,7 +81,7 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 /// Collect facts for one page served at `ORIGIN/` with the given linked sheets.
-fn facts_for(html: &str, sheets: &[(&str, &str)]) -> LayoutFacts {
+pub(super) fn facts_for(html: &str, sheets: &[(&str, &str)]) -> LayoutFacts {
     let mut routes: Vec<(&str, u16, &str)> = vec![("https://ex.test/page", 200, html)];
     routes.extend(sheets.iter().map(|(u, b)| (*u, 200, *b)));
     let site = MockSite::new(&routes);
@@ -101,7 +101,7 @@ fn facts_for(html: &str, sheets: &[(&str, &str)]) -> LayoutFacts {
     out.remove(0)
 }
 
-fn by_id<'a>(f: &'a LayoutFacts, id: &str) -> &'a super::ElementFact {
+pub(super) fn by_id<'a>(f: &'a LayoutFacts, id: &str) -> &'a super::ElementFact {
     f.elements
         .iter()
         .find(|e| e.id.as_deref() == Some(id))

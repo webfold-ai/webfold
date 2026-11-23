@@ -286,6 +286,9 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
 }
 
 #[cfg(test)]
+mod defect_tests;
+
+#[cfg(test)]
 pub(crate) mod testutil {
     use super::{page_checks, site_checks};
     use crate::seo_audit::{CrawledPage, SiteInputs};

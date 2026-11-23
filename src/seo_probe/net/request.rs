@@ -105,7 +105,12 @@ pub(super) struct BodyFacts {
     pub link_count: usize,
     /// SHA-256 hex of the rendered visible text (the `html_extract` markdown of the body).
     pub text_hash: String,
+    /// The `@type` values of the body's JSON-LD blocks, deduplicated in first-seen order.
+    pub jsonld_types: Vec<String>,
 }
+
+/// Most distinct JSON-LD `@type` names kept per body.
+const JSONLD_TYPE_CAP: usize = 200;
 
 /// Analyses an HTML body the way the audit's own crawl does: the markdown render feeds
 /// `seo::analyze`, and the visible text is hashed for cross-agent comparison.
@@ -121,6 +126,53 @@ pub(super) fn analyse_body(url: &str, html: &str) -> BodyFacts {
         word_count: analysis.word_count,
         link_count: analysis.internal_links + analysis.external_links,
         text_hash: digest.iter().map(|b| format!("{b:02x}")).collect(),
+        jsonld_types: jsonld_type_names(html),
+    }
+}
+
+/// The `@type` values found anywhere in the JSON-LD blocks of `html`, in first-seen order. A block
+/// that does not parse, or is over the size bound, contributes nothing.
+pub(super) fn jsonld_type_names(html: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for block in crate::dataset::markup::jsonld_blocks(html)
+        .into_iter()
+        .flatten()
+    {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&block) {
+            collect_types(&value, &mut names);
+        }
+    }
+    names
+}
+
+/// Walks a JSON value and pushes each `@type` string (or string inside a `@type` array).
+fn collect_types(value: &serde_json::Value, names: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(ty) = map.get("@type") {
+                let found: Vec<&str> = match ty {
+                    serde_json::Value::String(s) => vec![s.as_str()],
+                    serde_json::Value::Array(items) => {
+                        items.iter().filter_map(|v| v.as_str()).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                for name in found {
+                    if names.len() < JSONLD_TYPE_CAP && !names.iter().any(|n| n == name) {
+                        names.push(name.to_string());
+                    }
+                }
+            }
+            for child in map.values() {
+                collect_types(child, names);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for child in items {
+                collect_types(child, names);
+            }
+        }
+        _ => {}
     }
 }
 

@@ -1,6 +1,6 @@
 //! One page's raw HTML, read once: anchors with where they sit, forms, subresource references,
-//! image candidates with their declared attributes, element ids, and meta tags. Facts only;
-//! nothing here judges the page.
+//! image candidates with their declared attributes, element ids, meta tags, preconnect hints,
+//! mobile alternates, iframes and inline style bodies. Facts only; nothing here judges the page.
 
 use super::html::{decode_entities, tokenize, Tag, Token};
 use std::collections::HashSet;
@@ -55,14 +55,60 @@ pub struct RawForm {
     pub has_captcha_marker: bool,
 }
 
+/// Attributes of the element that declares a subresource. A fact of the markup only.
+#[derive(Debug, Clone, Default)]
+pub struct SubMarkup {
+    /// The element sits inside `<head>`.
+    pub in_head: bool,
+    pub media: Option<String>,
+    /// `async` is present.
+    pub is_async: bool,
+    /// `defer` is present.
+    pub is_defer: bool,
+    /// `type="module"`.
+    pub is_module: bool,
+    /// Lowercase `rel`.
+    pub rel: Option<String>,
+    /// Lowercase `as`.
+    pub as_attr: Option<String>,
+    /// Lowercase `fetchpriority`.
+    pub fetchpriority: Option<String>,
+    /// Lowercase `crossorigin`; an empty attribute reads as `anonymous`.
+    pub crossorigin: Option<String>,
+}
+
 /// One subresource reference, before resolution against the page.
 #[derive(Debug, Clone)]
 pub struct RawSub {
     pub kind: &'static str,
     pub raw: String,
+    pub markup: SubMarkup,
 }
 
-/// One image candidate with the attributes of the element that declares it.
+/// A `<link rel="preconnect">` or `rel="dns-prefetch"`, as written.
+#[derive(Debug, Clone)]
+pub struct RawHint {
+    pub rel: &'static str,
+    pub raw: String,
+    pub crossorigin: bool,
+}
+
+/// A `<link rel="alternate" media="...">`, as written.
+#[derive(Debug, Clone)]
+pub struct RawAlternate {
+    pub href: String,
+    pub media: String,
+}
+
+/// An `<iframe>`, as written.
+#[derive(Debug, Clone)]
+pub struct RawIframe {
+    pub src: String,
+    pub title: Option<String>,
+    pub loading: Option<String>,
+}
+
+/// The attributes an element declares for one image candidate.
 #[derive(Debug, Clone, Default)]
 pub struct RawUse {
     pub raw: String,
@@ -91,17 +137,51 @@ pub struct PageScan {
     pub ids: HashSet<String>,
     /// `(property or name, content)` for every meta tag with both, names lowercase.
     pub meta: Vec<(String, String)>,
+    /// `<link rel="preconnect">` and `dns-prefetch` hints, in document order.
+    pub hints: Vec<RawHint>,
+    /// `<link rel="alternate" media>` elements, in document order.
+    pub alternates: Vec<RawAlternate>,
+    /// Every `<iframe>`, in document order.
+    pub iframes: Vec<RawIframe>,
+    /// The bodies of inline `<style>` elements, at most 64, each cut to 1 MiB.
+    pub inline_css: Vec<String>,
 }
+
+/// Inline `<style>` bodies kept per page.
+const INLINE_CSS_CAP: usize = 64;
+/// Bytes kept from one inline `<style>` body.
+const INLINE_CSS_BYTES: usize = 1024 * 1024;
 
 /// Read one page. Never fails; malformed markup gives partial facts.
 pub fn scan(html: &str) -> PageScan {
     let mut s = Scanner::default();
+    // True right after a `<style>` open tag, so that its raw body is the next token.
+    let mut style_next = false;
     for tok in tokenize(html) {
         match tok {
-            Token::Open(tag) => s.open(&tag),
-            Token::Close(tag) => s.close(&tag),
-            Token::Text(t) => s.text(t),
-            Token::Raw(_) => {}
+            Token::Open(tag) => {
+                style_next = tag.name == "style";
+                s.open(&tag);
+            }
+            Token::Close(tag) => {
+                style_next = false;
+                s.close(&tag);
+            }
+            Token::Text(t) => {
+                style_next = false;
+                s.text(t);
+            }
+            Token::Raw(body) => {
+                if style_next && s.out.inline_css.len() < INLINE_CSS_CAP {
+                    let cut = body.len().min(INLINE_CSS_BYTES);
+                    let end = (0..=cut)
+                        .rev()
+                        .find(|&i| body.is_char_boundary(i))
+                        .unwrap_or(0);
+                    s.out.inline_css.push(body[..end].to_string());
+                }
+                style_next = false;
+            }
         }
     }
     s.finish()
@@ -117,6 +197,8 @@ struct Picture {
 #[derive(Default)]
 struct Scanner {
     out: PageScan,
+    /// Open `<head>` elements.
+    head: usize,
     nav: usize,
     footer: usize,
     main: usize,
@@ -140,6 +222,7 @@ impl Scanner {
             }
         }
         match tag.name.as_str() {
+            "head" => self.head += 1,
             "base" => {
                 if self.out.base_href.is_none() {
                     self.out.base_href = non_empty(tag.attr("href"));
@@ -181,16 +264,13 @@ impl Scanner {
             "source" => {
                 if let Some(kind) = self.media.last().copied() {
                     if let Some(src) = non_empty(tag.attr("src")) {
-                        self.out.subs.push(RawSub { kind, raw: src });
+                        self.sub(kind, src, tag);
                     }
                 } else if self.picture.is_some() {
                     let srcset = tag.attr("srcset").is_some();
                     let sizes = tag.attr("sizes").is_some();
                     for raw in candidates(tag) {
-                        self.out.subs.push(RawSub {
-                            kind: "image",
-                            raw: raw.clone(),
-                        });
+                        self.sub("image", raw.clone(), tag);
                         if let Some(p) = self.picture.as_mut() {
                             p.sources.push((raw, srcset, sizes));
                         }
@@ -205,14 +285,11 @@ impl Scanner {
                 };
                 self.media.push(kind);
                 if let Some(src) = non_empty(tag.attr("src")) {
-                    self.out.subs.push(RawSub { kind, raw: src });
+                    self.sub(kind, src, tag);
                 }
                 if kind == "video" {
                     if let Some(poster) = non_empty(tag.attr("poster")) {
-                        self.out.subs.push(RawSub {
-                            kind: "image",
-                            raw: poster,
-                        });
+                        self.sub("image", poster, tag);
                     }
                 }
             }
@@ -255,9 +332,25 @@ impl Scanner {
                 }
             }
             "link" => {
-                if let Some(href) = non_empty(tag.attr("href")) {
+                let rel = tokens(tag.attr("rel"));
+                let href = non_empty(tag.attr("href"));
+                if let Some(href) = href.clone() {
                     if let Some(kind) = link_kind(tag) {
-                        self.out.subs.push(RawSub { kind, raw: href });
+                        self.sub(kind, href, tag);
+                    }
+                }
+                for name in ["preconnect", "dns-prefetch"] {
+                    if let (true, Some(raw)) = (rel.iter().any(|r| r == name), href.clone()) {
+                        self.out.hints.push(RawHint {
+                            rel: name,
+                            raw,
+                            crossorigin: tag.attr("crossorigin").is_some(),
+                        });
+                    }
+                }
+                if rel.iter().any(|r| r == "alternate") {
+                    if let (Some(href), Some(media)) = (href, non_empty(tag.attr("media"))) {
+                        self.out.alternates.push(RawAlternate { href, media });
                     }
                 }
             }
@@ -274,31 +367,60 @@ impl Scanner {
             }
             "iframe" => {
                 if let Some(src) = non_empty(tag.attr("src")) {
-                    self.out.subs.push(RawSub {
-                        kind: "iframe",
-                        raw: src,
+                    self.out.iframes.push(RawIframe {
+                        src: src.clone(),
+                        title: non_empty(tag.attr("title")),
+                        loading: non_empty(tag.attr("loading")).map(|l| l.to_ascii_lowercase()),
                     });
+                    self.sub("iframe", src, tag);
                 }
             }
             "script" => {
                 if let Some(src) = non_empty(tag.attr("src")) {
-                    self.out.subs.push(RawSub {
-                        kind: "script",
-                        raw: src,
-                    });
+                    self.sub("script", src, tag);
                 }
             }
             _ => {}
         }
         if let Some(style) = tag.attr("style") {
             for raw in css_urls(style) {
-                self.out.subs.push(RawSub { kind: "image", raw });
+                self.sub("image", raw, tag);
             }
+        }
+    }
+
+    /// Record one subresource reference with the markup of the element that declares it.
+    fn sub(&mut self, kind: &'static str, raw: String, tag: &Tag) {
+        let markup = self.markup_of(tag);
+        self.out.subs.push(RawSub { kind, raw, markup });
+    }
+
+    fn markup_of(&self, tag: &Tag) -> SubMarkup {
+        SubMarkup {
+            in_head: self.head > 0,
+            media: non_empty(tag.attr("media")),
+            is_async: tag.attr("async").is_some(),
+            is_defer: tag.attr("defer").is_some(),
+            is_module: tag
+                .attr("type")
+                .is_some_and(|t| t.trim().eq_ignore_ascii_case("module")),
+            rel: non_empty(tag.attr("rel")).map(|r| r.to_ascii_lowercase()),
+            as_attr: non_empty(tag.attr("as")).map(|a| a.to_ascii_lowercase()),
+            fetchpriority: non_empty(tag.attr("fetchpriority")).map(|f| f.to_ascii_lowercase()),
+            crossorigin: tag.attr("crossorigin").map(|c| {
+                let c = c.trim().to_ascii_lowercase();
+                if c.is_empty() {
+                    "anonymous".to_string()
+                } else {
+                    c
+                }
+            }),
         }
     }
 
     fn close(&mut self, tag: &Tag) {
         match tag.name.as_str() {
+            "head" => self.head = self.head.saturating_sub(1),
             "a" => self.end_anchor(),
             "nav" | "header" => self.nav = self.nav.saturating_sub(1),
             "footer" => self.footer = self.footer.saturating_sub(1),
@@ -357,10 +479,7 @@ impl Scanner {
         let srcset = tag.attr("srcset").is_some();
         let sizes = tag.attr("sizes").is_some();
         for raw in candidates(tag) {
-            self.out.subs.push(RawSub {
-                kind: "image",
-                raw: raw.clone(),
-            });
+            self.sub("image", raw.clone(), tag);
             self.out
                 .uses
                 .push(use_from(raw, Some(tag), srcset, sizes, in_picture));

@@ -666,6 +666,9 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
 }
 
 #[cfg(test)]
+mod defect_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::seo_rules::Probes;

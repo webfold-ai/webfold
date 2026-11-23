@@ -355,6 +355,7 @@ mod tests {
                 .collect(),
             link_count: 0,
             error: None,
+            ..Default::default()
         }
     }
 
@@ -416,6 +417,7 @@ mod tests {
             body_prefix: "{}".to_string(),
             looks_like_json: true,
             error: None,
+            ..Default::default()
         };
         let mut net = NetFacts::default();
         net.api_probes.push(api.clone());

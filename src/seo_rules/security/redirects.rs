@@ -240,6 +240,7 @@ mod tests {
             etag: false,
             last_modified: false,
             same_origin: true,
+            ..Default::default()
         };
         let inputs = SiteInputs {
             probes: Probes {

@@ -69,7 +69,10 @@ fn inbound_checks(inputs: &SiteInputs, facts: &LinkScanFacts, out: &mut Vec<Find
                     "is linked only from navigation and header links, not from the content",
                 );
             }
-        } else if !facts.crawl_capped && !facts.click_depth.is_empty() && !reached.contains(&key) {
+        } else if !crate::seo_rules::links::facts::crawl_capped(inputs)
+            && !facts.click_depth.is_empty()
+            && !reached.contains(&key)
+        {
             push(
                 out,
                 "CRAWL_ISOLATED_URL",
