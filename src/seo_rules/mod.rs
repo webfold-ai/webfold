@@ -209,6 +209,18 @@ pub fn finding(
     }
 }
 
+/// An observation that is reported and never scored: what an incumbent lists as an informational
+/// entry (a tag manager is present, an alternate was seen). It has its own code; an informational
+/// entry is never claimed against a warning or failure code.
+pub fn info(
+    category: &'static str,
+    code: &'static str,
+    message: impl Into<String>,
+    url: Option<&str>,
+) -> Finding {
+    finding(category, code, SignalSeverity::Pass, message, url, false)
+}
+
 /// Case-insensitive lookup of one header value.
 pub fn header_of<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
     headers
