@@ -416,3 +416,39 @@ fn crawl_cap_suppresses_isolation_findings() {
     inputs.probes.linkscan.crawl_capped = true;
     assert!(!has(&run(&inputs), "LINK_ORPHAN_PAGE"));
 }
+
+#[test]
+fn rendered_aspect_ratio_must_match_the_natural_size() {
+    let url = "https://ex.test/wide.jpg";
+    let mut inputs = site(vec![page(
+        "https://ex.test/",
+        "<img src=\"/wide.jpg\" alt=\"a\">",
+    )]);
+    let layout = |h: i64| LayoutFacts {
+        images: vec![ImageBoxFact {
+            src: Some(url.into()),
+            desktop: Some(Rect {
+                x: 0,
+                y: 0,
+                w: 200,
+                h,
+            }),
+            ..Default::default()
+        }],
+        ..mobile_layout()
+    };
+    inputs.probes.linkscan.images = vec![ImageFact {
+        url: url.into(),
+        status: 200,
+        bytes: 5_000,
+        format: Some("jpeg"),
+        natural_width: Some(400),
+        natural_height: Some(200),
+        animated: None,
+        declared: Vec::new(),
+    }];
+    inputs.probes.layout = vec![layout(200)];
+    assert!(has(&run(&inputs), "IMG_RENDERED_ASPECT_MISMATCH"));
+    inputs.probes.layout = vec![layout(100)];
+    assert!(!has(&run(&inputs), "IMG_RENDERED_ASPECT_MISMATCH"));
+}

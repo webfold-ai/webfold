@@ -17,6 +17,7 @@ use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 
 mod api;
+mod console;
 mod coverage;
 mod headers;
 mod integrity;
@@ -28,6 +29,7 @@ mod tests;
 mod tls;
 
 use api::api_findings;
+use console::{console_error_finding, deprecation_finding};
 use integrity::{
     brand_findings, chrome_outlier_findings, cloaking_findings, doorway_findings,
     fake_auth_overlay_finding, kit_signature_finding, template_findings,
@@ -293,6 +295,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     let layout =
         crate::seo_rules::page_index(inputs, page).and_then(|i| inputs.probes.layout.get(i));
     out.extend(fake_auth_overlay_finding(page, layout, &doc, url));
+    out.extend(console_error_finding(inputs, page, url));
+    out.extend(deprecation_finding(inputs, page, url));
 
     // Subresources.
     let sri: Vec<String> = resources

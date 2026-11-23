@@ -358,4 +358,3 @@ fn visible_text_keeps_rated_value_outside_scripts() {
     assert!(vis.shows("4.8"), "text was {:?}", vis.text_for_test());
     assert!(!vis.shows("9.9"));
 }
-

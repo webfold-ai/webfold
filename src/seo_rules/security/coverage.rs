@@ -228,4 +228,17 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:site-integrity/template-discontinuity",
         "INTEGRITY_TEMPLATE_DISCONTINUITY",
     ),
+    ("lighthouse:is-on-https", "SECURITY_HTTPS"),
+    ("lighthouse:redirects-http", "SECURITY_HTTP_NO_REDIRECT"),
+    ("lighthouse:has-hsts", "SECURITY_HSTS"),
+    ("lighthouse:csp-xss", "SECURITY_CSP_WEAK"),
+    (
+        "lighthouse:clickjacking-mitigation",
+        "SECURITY_X_FRAME_OPTIONS",
+    ),
+    ("lighthouse:origin-isolation", "SECURITY_COOP"),
+    ("lighthouse:trusted-types-xss", "SECURITY_TRUSTED_TYPES"),
+    ("lighthouse:errors-in-console", "SECURITY_CONSOLE_ERRORS"),
+    ("lighthouse:deprecations", "SECURITY_DEPRECATION_WARNING"),
+    ("ansvisor:https", "SECURITY_HTTPS"),
 ];

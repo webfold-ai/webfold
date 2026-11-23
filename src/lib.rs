@@ -172,6 +172,7 @@ pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-O
 pub mod seo; // SEO analysis
 pub mod seo_audit; // site-level SEO audit: crawl-wide checks, scoring, JS-render comparison
 pub mod seo_score; // SEO audit scoring: canonical categories, weights, category and site scores
+pub mod lighthouse; // Lighthouse-compatible audits on webfold's own engine: artifacts, Lantern, scoring, result JSON
 pub mod seo_probe; // fact collectors for the site audit: engine render, layout, vitals, network, sitemaps, link scan
 pub mod seo_rules; // rule families judged by seo_audit (one file per family)
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
