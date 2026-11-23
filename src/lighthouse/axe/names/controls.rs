@@ -1,11 +1,11 @@
 //! Names of form controls and buttons: `button`, `input` (buttons, image buttons, fields), `label`
 //! targets, `select`, and the ARIA field roles.
 
-use crate::lighthouse::axe::aria::support::{
-    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden,
-    tag, Names, Tally,
-};
 use crate::lighthouse::axe::aria::roles;
+use crate::lighthouse::axe::aria::support::{
+    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag,
+    Names, Tally,
+};
 use crate::lighthouse::axe::{AxeCx, Outcome};
 
 /// The `input` types that are buttons (their name comes from `value` or a label).
@@ -37,7 +37,10 @@ pub(crate) fn button_name(cx: &AxeCx<'_>) -> Outcome {
     let nc = names.computer();
     let mut t = Tally::default();
     for el in elements(cx.doc) {
-        if tag(cx.doc, el) != "button" || screen_hidden(&nc, cx.doc, el) || is_presentational(cx.doc, el) {
+        if tag(cx.doc, el) != "button"
+            || screen_hidden(&nc, cx.doc, el)
+            || is_presentational(cx.doc, el)
+        {
             continue;
         }
         t.select();
@@ -69,7 +72,11 @@ pub(crate) fn input_button_name(cx: &AxeCx<'_>) -> Outcome {
         if empty_value && !explicit_name(&nc, cx.doc, el) {
             t.fail(node(cx.doc, el, "The button's value attribute is empty, so the button has no name; add a value or an aria-label."));
         } else if nc.name(el).is_empty() {
-            t.fail(node(cx.doc, el, "The button has no accessible name; add a value, an aria-label or a label."));
+            t.fail(node(
+                cx.doc,
+                el,
+                "The button has no accessible name; add a value, an aria-label or a label.",
+            ));
         }
     }
     t.finish()
@@ -92,10 +99,17 @@ pub(crate) fn input_image_alt(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         t.select();
-        if attr_nonblank(e, "alt").is_some() || explicit_name(&nc, cx.doc, el) || nc.labels_text(el).is_some() {
+        if attr_nonblank(e, "alt").is_some()
+            || explicit_name(&nc, cx.doc, el)
+            || nc.labels_text(el).is_some()
+        {
             continue;
         }
-        t.fail(node(cx.doc, el, "The image button has no alt text; set alt to describe what the button does."));
+        t.fail(node(
+            cx.doc,
+            el,
+            "The image button has no alt text; set alt to describe what the button does.",
+        ));
     }
     t.finish()
 }
@@ -107,7 +121,10 @@ pub(crate) fn label(cx: &AxeCx<'_>) -> Outcome {
     let nc = names.computer();
     let mut t = Tally::default();
     for el in elements(cx.doc) {
-        if !labelled_field(cx.doc, el) || screen_hidden(&nc, cx.doc, el) || is_presentational(cx.doc, el) {
+        if !labelled_field(cx.doc, el)
+            || screen_hidden(&nc, cx.doc, el)
+            || is_presentational(cx.doc, el)
+        {
             continue;
         }
         if tag(cx.doc, el) == "select" {
@@ -127,7 +144,10 @@ pub(crate) fn select_name(cx: &AxeCx<'_>) -> Outcome {
     let nc = names.computer();
     let mut t = Tally::default();
     for el in elements(cx.doc) {
-        if tag(cx.doc, el) != "select" || screen_hidden(&nc, cx.doc, el) || is_presentational(cx.doc, el) {
+        if tag(cx.doc, el) != "select"
+            || screen_hidden(&nc, cx.doc, el)
+            || is_presentational(cx.doc, el)
+        {
             continue;
         }
         t.select();
@@ -149,9 +169,17 @@ pub(crate) fn form_field_multiple_labels(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         t.select();
-        let visible = nc.labels_of(el).into_iter().filter(|l| !nc.is_hidden(*l)).count();
+        let visible = nc
+            .labels_of(el)
+            .into_iter()
+            .filter(|l| !nc.is_hidden(*l))
+            .count();
         if visible > 1 {
-            t.fail(node(cx.doc, el, format!("The field has {visible} labels; keep one.")));
+            t.fail(node(
+                cx.doc,
+                el,
+                format!("The field has {visible} labels; keep one."),
+            ));
         }
     }
     t.finish()
@@ -193,7 +221,14 @@ fn aria_field_names(cx: &AxeCx<'_>, roles_wanted: &[&str], what: &str) -> Outcom
 pub(crate) fn aria_input_field_name(cx: &AxeCx<'_>) -> Outcome {
     aria_field_names(
         cx,
-        &["combobox", "listbox", "searchbox", "slider", "spinbutton", "textbox"],
+        &[
+            "combobox",
+            "listbox",
+            "searchbox",
+            "slider",
+            "spinbutton",
+            "textbox",
+        ],
         "field",
     )
 }
@@ -203,7 +238,14 @@ pub(crate) fn aria_input_field_name(cx: &AxeCx<'_>) -> Outcome {
 pub(crate) fn aria_toggle_field_name(cx: &AxeCx<'_>) -> Outcome {
     aria_field_names(
         cx,
-        &["checkbox", "menuitemcheckbox", "menuitemradio", "radio", "switch", "option"],
+        &[
+            "checkbox",
+            "menuitemcheckbox",
+            "menuitemradio",
+            "radio",
+            "switch",
+            "option",
+        ],
         "control",
     )
 }

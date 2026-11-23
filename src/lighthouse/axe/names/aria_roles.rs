@@ -128,7 +128,8 @@ pub(crate) fn label_content_name_mismatch(cx: &AxeCx<'_>) -> Outcome {
             continue;
         };
         let is_widget = roles::role_spec(role).is_some_and(|s| s.kind == "widget");
-        let attr_named = attr_nonblank(e, "aria-label").is_some() || attr_nonblank(e, "aria-labelledby").is_some();
+        let attr_named = attr_nonblank(e, "aria-label").is_some()
+            || attr_nonblank(e, "aria-labelledby").is_some();
         if !is_widget || !attr_named || screen_hidden(&nc, cx.doc, el) {
             continue;
         }

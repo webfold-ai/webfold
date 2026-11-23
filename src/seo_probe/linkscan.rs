@@ -82,7 +82,7 @@ pub struct ExternalLinkFact {
 }
 
 /// One `<a>` element of a crawled page.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct AnchorFact {
     /// The page the anchor is on.
     pub page: String,

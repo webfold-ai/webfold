@@ -1,13 +1,18 @@
 //! The document type declaration of the served HTML, and whether it selects quirks mode.
 //!
-//! The quirks decision follows the HTML standard's rules for the doctype: a name other than `html`,
-//! an exact or prefix match on a quirky public identifier, the IBM system identifier, and the HTML 4.01
-//! frameset and transitional identifiers with no system identifier (these are limited-quirks, not
-//! quirks, when a system identifier is present).
+//! The quirks decision follows the HTML standard, section 13.2.6.4.1 ("The initial insertion mode"),
+//! which lists the doctypes that set quirks mode: a name other than `html`, an exact or prefix match on
+//! a quirky public identifier, the IBM system identifier, and the HTML 4.01 frameset and transitional
+//! identifiers with no system identifier. Those two are limited-quirks, not quirks, when a system
+//! identifier is present; limited-quirks is treated as not quirks here.
+//!
+//! The identifier lists were written from memory of that section and have not been checked against the
+//! published text in this repository.
 
 use super::DoctypeFact;
 
 /// Public identifiers (lower-case) that select quirks mode when they are exactly this.
+/// Section 13.2.6.4.1 of the HTML standard ("The initial insertion mode").
 const QUIRKS_PUBLIC_EXACT: [&str; 3] = [
     "-//w3o//dtd w3 html strict 3.0//en//",
     "-/w3c/dtd html 4.0 transitional/en",
@@ -15,6 +20,7 @@ const QUIRKS_PUBLIC_EXACT: [&str; 3] = [
 ];
 
 /// Public identifiers (lower-case) that select quirks mode by prefix.
+/// Section 13.2.6.4.1 of the HTML standard ("The initial insertion mode").
 const QUIRKS_PUBLIC_PREFIXES: [&str; 55] = [
     "+//silmaril//dtd html pro v0r11 19970101//",
     "-//as//dtd html 3.0 aswedit + extensions//",
@@ -74,7 +80,7 @@ const QUIRKS_PUBLIC_PREFIXES: [&str; 55] = [
 ];
 
 /// Public identifiers that select quirks mode only when no system identifier follows them, and
-/// limited-quirks mode when one does.
+/// limited-quirks mode when one does. Section 13.2.6.4.1 of the HTML standard ("The initial insertion mode").
 const LIMITED_QUIRKS_PREFIXES: [&str; 2] = [
     "-//w3c//dtd html 4.01 frameset//",
     "-//w3c//dtd html 4.01 transitional//",

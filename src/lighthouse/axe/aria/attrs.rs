@@ -3,7 +3,7 @@
 
 use super::roles::{self, ValueKind};
 use super::support::{
-    aria_attr_names, ancestors, attr_nonblank, elements, has_aria_attr, meaningful_role, node,
+    ancestors, aria_attr_names, attr_nonblank, elements, has_aria_attr, meaningful_role, node,
     role_of, screen_hidden, tag, value_ok, Names, Tally,
 };
 use crate::a11y::is_focusable;
@@ -24,7 +24,11 @@ pub(crate) fn valid_attr(cx: &AxeCx<'_>) -> Outcome {
         t.select();
         for name in aria_attr_names(e) {
             if roles::attr_spec(&name).is_none() {
-                t.fail(node(cx.doc, el, format!("{name} is not an ARIA attribute.")));
+                t.fail(node(
+                    cx.doc,
+                    el,
+                    format!("{name} is not an ARIA attribute."),
+                ));
             }
         }
     }
@@ -60,7 +64,10 @@ pub(crate) fn valid_attr_value(cx: &AxeCx<'_>) -> Outcome {
                 t.fail(node(
                     cx.doc,
                     el,
-                    format!("The value \"{raw}\" is not valid for {name}: {}.", describe_kind(spec.kind)),
+                    format!(
+                        "The value \"{raw}\" is not valid for {name}: {}.",
+                        describe_kind(spec.kind)
+                    ),
                 ));
             }
         }
@@ -113,7 +120,10 @@ pub(crate) fn allowed_attr(cx: &AxeCx<'_>) -> Outcome {
             ));
             continue;
         }
-        let who = role.map_or_else(|| "an element with no role".to_string(), |r| format!("role \"{r}\""));
+        let who = role.map_or_else(
+            || "an element with no role".to_string(),
+            |r| format!("role \"{r}\""),
+        );
         t.fail(node(
             cx.doc,
             el,
@@ -127,7 +137,9 @@ pub(crate) fn allowed_attr(cx: &AxeCx<'_>) -> Outcome {
 fn ignored_attr(e: &crate::dom::Element, name: &str) -> bool {
     match name {
         "aria-required" => e.attr(name).map(str::trim) == Some("false"),
-        "aria-multiline" => e.attr(name).map(str::trim) == Some("false") && e.attr("contenteditable").is_some(),
+        "aria-multiline" => {
+            e.attr(name).map(str::trim) == Some("false") && e.attr("contenteditable").is_some()
+        }
         _ => false,
     }
 }
@@ -170,13 +182,18 @@ pub(crate) fn required_attr(cx: &AxeCx<'_>) -> Outcome {
             .required
             .iter()
             .copied()
-            .filter(|a| !e.attr(a).is_some_and(|v| !v.is_empty()) && !implicit_attr(&tag(cx.doc, el), e, a))
+            .filter(|a| {
+                !e.attr(a).is_some_and(|v| !v.is_empty()) && !implicit_attr(&tag(cx.doc, el), e, a)
+            })
             .collect();
         if !missing.is_empty() {
             t.fail(node(
                 cx.doc,
                 el,
-                format!("Element with role \"{role}\" is missing required {}.", missing.join(", ")),
+                format!(
+                    "Element with role \"{role}\" is missing required {}.",
+                    missing.join(", ")
+                ),
             ));
         }
     }
@@ -187,8 +204,16 @@ pub(crate) fn required_attr(cx: &AxeCx<'_>) -> Outcome {
 fn implicit_attr(tag: &str, e: &crate::dom::Element, attr: &str) -> bool {
     match attr {
         "aria-level" => matches!(tag, "h1" | "h2" | "h3" | "h4" | "h5" | "h6"),
-        "aria-checked" => tag == "input" && e.attr("type").is_some_and(|t| t.eq_ignore_ascii_case("checkbox")),
-        "aria-valuenow" => tag == "input" && e.attr("type").is_some_and(|t| t.eq_ignore_ascii_case("range")),
+        "aria-checked" => {
+            tag == "input"
+                && e.attr("type")
+                    .is_some_and(|t| t.eq_ignore_ascii_case("checkbox"))
+        }
+        "aria-valuenow" => {
+            tag == "input"
+                && e.attr("type")
+                    .is_some_and(|t| t.eq_ignore_ascii_case("range"))
+        }
         _ => false,
     }
 }
@@ -224,10 +249,17 @@ pub(crate) fn prohibited_attr(cx: &AxeCx<'_>) -> Outcome {
         let text = cx.doc.inner_text(el);
         let msg = match role {
             Some(r) => format!("{} is prohibited on role \"{r}\".", present.join(", ")),
-            None => format!("{} is prohibited on an element with no role.", present.join(", ")),
+            None => format!(
+                "{} is prohibited on an element with no role.",
+                present.join(", ")
+            ),
         };
         if !text.trim().is_empty() {
-            t.review(node(cx.doc, el, format!("{msg} The element has text, so check whether the name is needed.")));
+            t.review(node(
+                cx.doc,
+                el,
+                format!("{msg} The element has text, so check whether the name is needed."),
+            ));
         } else {
             t.fail(node(cx.doc, el, msg));
         }
@@ -258,11 +290,22 @@ pub(crate) fn conditional_attr(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         t.select();
-        if tag(cx.doc, el) == "input" && e.attr("type").is_some_and(|ty| ty.eq_ignore_ascii_case("checkbox")) {
+        if tag(cx.doc, el) == "input"
+            && e.attr("type")
+                .is_some_and(|ty| ty.eq_ignore_ascii_case("checkbox"))
+        {
             if let Some(raw) = e.attr("aria-checked") {
                 let lowered = raw.trim().to_ascii_lowercase();
-                let want = if lowered == "mixed" || lowered == "true" { lowered } else { "false".to_string() };
-                let have = if e.attr("checked").is_some() { "true" } else { "false" };
+                let want = if lowered == "mixed" || lowered == "true" {
+                    lowered
+                } else {
+                    "false".to_string()
+                };
+                let have = if e.attr("checked").is_some() {
+                    "true"
+                } else {
+                    "false"
+                };
                 if want != have {
                     t.fail(node(
                         cx.doc,
@@ -273,10 +316,15 @@ pub(crate) fn conditional_attr(cx: &AxeCx<'_>) -> Outcome {
             }
         }
         if role_of(cx.doc, el) == Some("row") {
-            let invalid: Vec<&str> = ["aria-posinset", "aria-setsize", "aria-expanded", "aria-level"]
-                .into_iter()
-                .filter(|a| e.attr(a).is_some())
-                .collect();
+            let invalid: Vec<&str> = [
+                "aria-posinset",
+                "aria-setsize",
+                "aria-expanded",
+                "aria-level",
+            ]
+            .into_iter()
+            .filter(|a| e.attr(a).is_some())
+            .collect();
             if invalid.is_empty() {
                 continue;
             }
@@ -285,7 +333,10 @@ pub(crate) fn conditional_attr(cx: &AxeCx<'_>) -> Outcome {
                     t.fail(node(
                         cx.doc,
                         el,
-                        format!("{} is supported on treegrid rows only, not on a {owner} row.", invalid.join(", ")),
+                        format!(
+                            "{} is supported on treegrid rows only, not on a {owner} row.",
+                            invalid.join(", ")
+                        ),
                     ));
                 }
             }

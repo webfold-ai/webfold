@@ -105,213 +105,726 @@ pub(crate) static ROLES: &[RoleSpec] = &[
     RoleSpec::new("window", "abstract", &["roletype"], &[]),
     // Concrete roles.
     RoleSpec::new("alert", "structure", &["section"], &["aria-expanded"]),
-    RoleSpec::new("alertdialog", "window", &["alert", "dialog"], &["aria-expanded", "aria-modal"])
-        .name_required(),
-    RoleSpec::new("application", "landmark", &["structure"], &["aria-activedescendant", "aria-expanded"])
-        .name_required(),
-    RoleSpec::new("article", "structure", &["document"], &["aria-posinset", "aria-setsize", "aria-expanded"]),
+    RoleSpec::new(
+        "alertdialog",
+        "window",
+        &["alert", "dialog"],
+        &["aria-expanded", "aria-modal"],
+    )
+    .name_required(),
+    RoleSpec::new(
+        "application",
+        "landmark",
+        &["structure"],
+        &["aria-activedescendant", "aria-expanded"],
+    )
+    .name_required(),
+    RoleSpec::new(
+        "article",
+        "structure",
+        &["document"],
+        &["aria-posinset", "aria-setsize", "aria-expanded"],
+    ),
     RoleSpec::new("banner", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("blockquote", "structure", &["section"], &[]),
-    RoleSpec::new("button", "widget", &["command"], &["aria-expanded", "aria-pressed"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
-    RoleSpec::new("caption", "structure", &["section"], &[]).context(&["figure", "table", "grid", "treegrid"]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("cell", "structure", &["section"], &["aria-colindex", "aria-colspan", "aria-rowindex", "aria-rowspan", "aria-expanded"])
-        .context(&["row"])
-        .from_content(),
-    RoleSpec::new("checkbox", "widget", &["input"], &["aria-readonly", "aria-expanded", "aria-required"])
-        .required(&["aria-checked"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
+    RoleSpec::new(
+        "button",
+        "widget",
+        &["command"],
+        &["aria-expanded", "aria-pressed"],
+    )
+    .name_required()
+    .from_content()
+    .presentational_children(),
+    RoleSpec::new("caption", "structure", &["section"], &[])
+        .context(&["figure", "table", "grid", "treegrid"])
+        .prohibited(NAMING_PROHIBITED),
+    RoleSpec::new(
+        "cell",
+        "structure",
+        &["section"],
+        &[
+            "aria-colindex",
+            "aria-colspan",
+            "aria-rowindex",
+            "aria-rowspan",
+            "aria-expanded",
+        ],
+    )
+    .context(&["row"])
+    .from_content(),
+    RoleSpec::new(
+        "checkbox",
+        "widget",
+        &["input"],
+        &["aria-readonly", "aria-expanded", "aria-required"],
+    )
+    .required(&["aria-checked"])
+    .name_required()
+    .from_content()
+    .presentational_children(),
     RoleSpec::new("code", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("columnheader", "structure", &["cell", "gridcell", "sectionhead"], &["aria-sort", "aria-colindex", "aria-colspan", "aria-expanded", "aria-readonly", "aria-required", "aria-rowindex", "aria-rowspan", "aria-selected"])
-        .context(&["row"])
-        .from_content(),
-    RoleSpec::new("combobox", "widget", &["select"], &["aria-owns", "aria-autocomplete", "aria-readonly", "aria-required", "aria-activedescendant", "aria-orientation"])
-        .required(&["aria-expanded", "aria-controls"])
-        .name_required(),
-    RoleSpec::new("comment", "structure", &["article"], &["aria-level", "aria-posinset", "aria-setsize"]),
-    RoleSpec::new("complementary", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "columnheader",
+        "structure",
+        &["cell", "gridcell", "sectionhead"],
+        &[
+            "aria-sort",
+            "aria-colindex",
+            "aria-colspan",
+            "aria-expanded",
+            "aria-readonly",
+            "aria-required",
+            "aria-rowindex",
+            "aria-rowspan",
+            "aria-selected",
+        ],
+    )
+    .context(&["row"])
+    .from_content(),
+    RoleSpec::new(
+        "combobox",
+        "widget",
+        &["select"],
+        &[
+            "aria-owns",
+            "aria-autocomplete",
+            "aria-readonly",
+            "aria-required",
+            "aria-activedescendant",
+            "aria-orientation",
+        ],
+    )
+    .required(&["aria-expanded", "aria-controls"])
+    .name_required(),
+    RoleSpec::new(
+        "comment",
+        "structure",
+        &["article"],
+        &["aria-level", "aria-posinset", "aria-setsize"],
+    ),
+    RoleSpec::new(
+        "complementary",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("contentinfo", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("definition", "structure", &["section"], &["aria-expanded"]),
     RoleSpec::new("deletion", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("dialog", "window", &["window"], &["aria-expanded", "aria-modal"]).name_required(),
-    RoleSpec::new("directory", "structure", &["list"], &["aria-expanded"]).from_content().deprecated(),
+    RoleSpec::new(
+        "dialog",
+        "window",
+        &["window"],
+        &["aria-expanded", "aria-modal"],
+    )
+    .name_required(),
+    RoleSpec::new("directory", "structure", &["list"], &["aria-expanded"])
+        .from_content()
+        .deprecated(),
     RoleSpec::new("document", "structure", &["structure"], &["aria-expanded"]),
     RoleSpec::new("emphasis", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
     RoleSpec::new("feed", "structure", &["list"], &["aria-expanded"]).owned(&["article"]),
     RoleSpec::new("figure", "structure", &["section"], &["aria-expanded"]).from_content(),
     RoleSpec::new("form", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("generic", "structure", &["structure"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("grid", "composite", &["composite", "table"], &["aria-level", "aria-multiselectable", "aria-readonly", "aria-activedescendant", "aria-colcount", "aria-expanded", "aria-rowcount"])
-        .owned(&["rowgroup", "row"]),
-    RoleSpec::new("gridcell", "widget", &["cell", "widget"], &["aria-readonly", "aria-required", "aria-selected", "aria-colindex", "aria-colspan", "aria-expanded", "aria-rowindex", "aria-rowspan"])
-        .context(&["row"])
+    RoleSpec::new(
+        "grid",
+        "composite",
+        &["composite", "table"],
+        &[
+            "aria-level",
+            "aria-multiselectable",
+            "aria-readonly",
+            "aria-activedescendant",
+            "aria-colcount",
+            "aria-expanded",
+            "aria-rowcount",
+        ],
+    )
+    .owned(&["rowgroup", "row"]),
+    RoleSpec::new(
+        "gridcell",
+        "widget",
+        &["cell", "widget"],
+        &[
+            "aria-readonly",
+            "aria-required",
+            "aria-selected",
+            "aria-colindex",
+            "aria-colspan",
+            "aria-expanded",
+            "aria-rowindex",
+            "aria-rowspan",
+        ],
+    )
+    .context(&["row"])
+    .from_content(),
+    RoleSpec::new(
+        "group",
+        "structure",
+        &["section"],
+        &["aria-activedescendant", "aria-expanded"],
+    ),
+    RoleSpec::new("heading", "structure", &["sectionhead"], &["aria-expanded"])
+        .required(&["aria-level"])
         .from_content(),
-    RoleSpec::new("group", "structure", &["section"], &["aria-activedescendant", "aria-expanded"]),
-    RoleSpec::new("heading", "structure", &["sectionhead"], &["aria-expanded"]).required(&["aria-level"]).from_content(),
-    RoleSpec::new("img", "structure", &["section"], &["aria-expanded"]).name_required().presentational_children(),
+    RoleSpec::new("img", "structure", &["section"], &["aria-expanded"])
+        .name_required()
+        .presentational_children(),
     RoleSpec::new("insertion", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("link", "widget", &["command"], &["aria-expanded"]).name_required().from_content(),
-    RoleSpec::new("list", "structure", &["section"], &["aria-expanded"]).owned(&["listitem"]),
-    RoleSpec::new("listbox", "widget", &["select"], &["aria-multiselectable", "aria-readonly", "aria-required", "aria-activedescendant", "aria-expanded", "aria-orientation"])
-        .owned(&["group", "option"])
-        .name_required(),
-    RoleSpec::new("listitem", "structure", &["section"], &["aria-level", "aria-posinset", "aria-setsize", "aria-expanded"])
-        .context(&["list"])
+    RoleSpec::new("link", "widget", &["command"], &["aria-expanded"])
+        .name_required()
         .from_content(),
+    RoleSpec::new("list", "structure", &["section"], &["aria-expanded"]).owned(&["listitem"]),
+    RoleSpec::new(
+        "listbox",
+        "widget",
+        &["select"],
+        &[
+            "aria-multiselectable",
+            "aria-readonly",
+            "aria-required",
+            "aria-activedescendant",
+            "aria-expanded",
+            "aria-orientation",
+        ],
+    )
+    .owned(&["group", "option"])
+    .name_required(),
+    RoleSpec::new(
+        "listitem",
+        "structure",
+        &["section"],
+        &[
+            "aria-level",
+            "aria-posinset",
+            "aria-setsize",
+            "aria-expanded",
+        ],
+    )
+    .context(&["list"])
+    .from_content(),
     RoleSpec::new("log", "structure", &["section"], &["aria-expanded"]),
     RoleSpec::new("main", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("marquee", "structure", &["section"], &["aria-expanded"]),
     RoleSpec::new("math", "structure", &["section"], &["aria-expanded"]).presentational_children(),
     RoleSpec::new("mark", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("menu", "composite", &["select"], &["aria-activedescendant", "aria-expanded", "aria-orientation"])
-        .owned(&["group", "menuitemradio", "menuitem", "menuitemcheckbox", "menu", "separator"]),
-    RoleSpec::new("menubar", "composite", &["menu"], &["aria-activedescendant", "aria-expanded", "aria-orientation"])
-        .owned(&["group", "menuitemradio", "menuitem", "menuitemcheckbox", "menu", "separator"]),
-    RoleSpec::new("menuitem", "widget", &["command"], &["aria-posinset", "aria-setsize", "aria-expanded"])
-        .context(&["menu", "menubar", "group"])
-        .name_required()
-        .from_content(),
-    RoleSpec::new("menuitemcheckbox", "widget", &["checkbox", "menuitem"], &["aria-expanded", "aria-posinset", "aria-readonly", "aria-setsize"])
-        .required(&["aria-checked"])
-        .context(&["menu", "menubar", "group"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
-    RoleSpec::new("menuitemradio", "widget", &["menuitemcheckbox", "radio"], &["aria-expanded", "aria-posinset", "aria-readonly", "aria-setsize"])
-        .required(&["aria-checked"])
-        .context(&["menu", "menubar", "group"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
-    RoleSpec::new("meter", "structure", &["range"], &["aria-valuemax", "aria-valuemin", "aria-valuetext"])
-        .required(&["aria-valuenow"])
-        .name_required()
-        .presentational_children(),
+    RoleSpec::new(
+        "menu",
+        "composite",
+        &["select"],
+        &["aria-activedescendant", "aria-expanded", "aria-orientation"],
+    )
+    .owned(&[
+        "group",
+        "menuitemradio",
+        "menuitem",
+        "menuitemcheckbox",
+        "menu",
+        "separator",
+    ]),
+    RoleSpec::new(
+        "menubar",
+        "composite",
+        &["menu"],
+        &["aria-activedescendant", "aria-expanded", "aria-orientation"],
+    )
+    .owned(&[
+        "group",
+        "menuitemradio",
+        "menuitem",
+        "menuitemcheckbox",
+        "menu",
+        "separator",
+    ]),
+    RoleSpec::new(
+        "menuitem",
+        "widget",
+        &["command"],
+        &["aria-posinset", "aria-setsize", "aria-expanded"],
+    )
+    .context(&["menu", "menubar", "group"])
+    .name_required()
+    .from_content(),
+    RoleSpec::new(
+        "menuitemcheckbox",
+        "widget",
+        &["checkbox", "menuitem"],
+        &[
+            "aria-expanded",
+            "aria-posinset",
+            "aria-readonly",
+            "aria-setsize",
+        ],
+    )
+    .required(&["aria-checked"])
+    .context(&["menu", "menubar", "group"])
+    .name_required()
+    .from_content()
+    .presentational_children(),
+    RoleSpec::new(
+        "menuitemradio",
+        "widget",
+        &["menuitemcheckbox", "radio"],
+        &[
+            "aria-expanded",
+            "aria-posinset",
+            "aria-readonly",
+            "aria-setsize",
+        ],
+    )
+    .required(&["aria-checked"])
+    .context(&["menu", "menubar", "group"])
+    .name_required()
+    .from_content()
+    .presentational_children(),
+    RoleSpec::new(
+        "meter",
+        "structure",
+        &["range"],
+        &["aria-valuemax", "aria-valuemin", "aria-valuetext"],
+    )
+    .required(&["aria-valuenow"])
+    .name_required()
+    .presentational_children(),
     RoleSpec::new("navigation", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("none", "structure", &["structure"], &[]).prohibited(NAMING_PROHIBITED),
     RoleSpec::new("note", "structure", &["section"], &["aria-expanded"]),
-    RoleSpec::new("option", "widget", &["input"], &["aria-selected", "aria-checked", "aria-posinset", "aria-setsize"])
-        .context(&["group", "listbox"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
+    RoleSpec::new(
+        "option",
+        "widget",
+        &["input"],
+        &[
+            "aria-selected",
+            "aria-checked",
+            "aria-posinset",
+            "aria-setsize",
+        ],
+    )
+    .context(&["group", "listbox"])
+    .name_required()
+    .from_content()
+    .presentational_children(),
     RoleSpec::new("paragraph", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
     RoleSpec::new("presentation", "structure", &["structure"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("progressbar", "widget", &["range"], &["aria-expanded", "aria-valuemax", "aria-valuemin", "aria-valuenow", "aria-valuetext"])
-        .name_required()
-        .presentational_children(),
-    RoleSpec::new("radio", "widget", &["input"], &["aria-posinset", "aria-setsize", "aria-required"])
-        .required(&["aria-checked"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
-    RoleSpec::new("radiogroup", "composite", &["select"], &["aria-readonly", "aria-required", "aria-activedescendant", "aria-expanded", "aria-orientation"]),
+    RoleSpec::new(
+        "progressbar",
+        "widget",
+        &["range"],
+        &[
+            "aria-expanded",
+            "aria-valuemax",
+            "aria-valuemin",
+            "aria-valuenow",
+            "aria-valuetext",
+        ],
+    )
+    .name_required()
+    .presentational_children(),
+    RoleSpec::new(
+        "radio",
+        "widget",
+        &["input"],
+        &["aria-posinset", "aria-setsize", "aria-required"],
+    )
+    .required(&["aria-checked"])
+    .name_required()
+    .from_content()
+    .presentational_children(),
+    RoleSpec::new(
+        "radiogroup",
+        "composite",
+        &["select"],
+        &[
+            "aria-readonly",
+            "aria-required",
+            "aria-activedescendant",
+            "aria-expanded",
+            "aria-orientation",
+        ],
+    ),
     RoleSpec::new("region", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("row", "structure", &["group", "widget"], &["aria-colindex", "aria-level", "aria-rowindex", "aria-selected", "aria-activedescendant", "aria-expanded", "aria-posinset", "aria-setsize"])
-        .context(&["grid", "rowgroup", "table", "treegrid"])
-        .owned(&["cell", "columnheader", "gridcell", "rowheader"])
+    RoleSpec::new(
+        "row",
+        "structure",
+        &["group", "widget"],
+        &[
+            "aria-colindex",
+            "aria-level",
+            "aria-rowindex",
+            "aria-selected",
+            "aria-activedescendant",
+            "aria-expanded",
+            "aria-posinset",
+            "aria-setsize",
+        ],
+    )
+    .context(&["grid", "rowgroup", "table", "treegrid"])
+    .owned(&["cell", "columnheader", "gridcell", "rowheader"])
+    .from_content(),
+    RoleSpec::new("rowgroup", "structure", &["structure"], &[])
+        .context(&["grid", "table", "treegrid"])
+        .owned(&["row"])
         .from_content(),
-    RoleSpec::new("rowgroup", "structure", &["structure"], &[]).context(&["grid", "table", "treegrid"]).owned(&["row"]).from_content(),
-    RoleSpec::new("rowheader", "structure", &["cell", "gridcell", "sectionhead"], &["aria-sort", "aria-colindex", "aria-colspan", "aria-expanded", "aria-readonly", "aria-required", "aria-rowindex", "aria-rowspan", "aria-selected"])
-        .context(&["row"])
-        .from_content(),
-    RoleSpec::new("scrollbar", "widget", &["range"], &["aria-controls", "aria-orientation", "aria-valuemax", "aria-valuemin", "aria-valuetext"])
-        .required(&["aria-valuenow"])
-        .presentational_children(),
+    RoleSpec::new(
+        "rowheader",
+        "structure",
+        &["cell", "gridcell", "sectionhead"],
+        &[
+            "aria-sort",
+            "aria-colindex",
+            "aria-colspan",
+            "aria-expanded",
+            "aria-readonly",
+            "aria-required",
+            "aria-rowindex",
+            "aria-rowspan",
+            "aria-selected",
+        ],
+    )
+    .context(&["row"])
+    .from_content(),
+    RoleSpec::new(
+        "scrollbar",
+        "widget",
+        &["range"],
+        &[
+            "aria-controls",
+            "aria-orientation",
+            "aria-valuemax",
+            "aria-valuemin",
+            "aria-valuetext",
+        ],
+    )
+    .required(&["aria-valuenow"])
+    .presentational_children(),
     RoleSpec::new("search", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("searchbox", "widget", &["textbox"], &["aria-activedescendant", "aria-autocomplete", "aria-multiline", "aria-placeholder", "aria-readonly", "aria-required"])
-        .name_required(),
-    RoleSpec::new("separator", "structure", &["structure", "widget"], &["aria-valuemax", "aria-valuemin", "aria-orientation", "aria-valuetext"])
-        .required(&["aria-valuenow"])
-        .presentational_children(),
-    RoleSpec::new("slider", "widget", &["input", "range"], &["aria-valuemax", "aria-valuemin", "aria-orientation", "aria-readonly", "aria-required", "aria-valuetext"])
-        .required(&["aria-valuenow"])
-        .name_required()
-        .presentational_children(),
-    RoleSpec::new("spinbutton", "widget", &["composite", "input", "range"], &["aria-valuemax", "aria-valuemin", "aria-readonly", "aria-required", "aria-activedescendant", "aria-valuetext", "aria-valuenow"])
-        .name_required(),
+    RoleSpec::new(
+        "searchbox",
+        "widget",
+        &["textbox"],
+        &[
+            "aria-activedescendant",
+            "aria-autocomplete",
+            "aria-multiline",
+            "aria-placeholder",
+            "aria-readonly",
+            "aria-required",
+        ],
+    )
+    .name_required(),
+    RoleSpec::new(
+        "separator",
+        "structure",
+        &["structure", "widget"],
+        &[
+            "aria-valuemax",
+            "aria-valuemin",
+            "aria-orientation",
+            "aria-valuetext",
+        ],
+    )
+    .required(&["aria-valuenow"])
+    .presentational_children(),
+    RoleSpec::new(
+        "slider",
+        "widget",
+        &["input", "range"],
+        &[
+            "aria-valuemax",
+            "aria-valuemin",
+            "aria-orientation",
+            "aria-readonly",
+            "aria-required",
+            "aria-valuetext",
+        ],
+    )
+    .required(&["aria-valuenow"])
+    .name_required()
+    .presentational_children(),
+    RoleSpec::new(
+        "spinbutton",
+        "widget",
+        &["composite", "input", "range"],
+        &[
+            "aria-valuemax",
+            "aria-valuemin",
+            "aria-readonly",
+            "aria-required",
+            "aria-activedescendant",
+            "aria-valuetext",
+            "aria-valuenow",
+        ],
+    )
+    .name_required(),
     RoleSpec::new("status", "structure", &["section"], &["aria-expanded"]),
     RoleSpec::new("strong", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
     RoleSpec::new("subscript", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
     RoleSpec::new("superscript", "structure", &["section"], &[]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("suggestion", "structure", &["section"], &[]).owned(&["insertion", "deletion"]).prohibited(NAMING_PROHIBITED),
-    RoleSpec::new("switch", "widget", &["checkbox"], &["aria-expanded", "aria-readonly", "aria-required"])
-        .required(&["aria-checked"])
-        .name_required()
-        .from_content()
-        .presentational_children(),
-    RoleSpec::new("tab", "widget", &["sectionhead", "widget"], &["aria-posinset", "aria-selected", "aria-setsize", "aria-expanded"])
-        .context(&["tablist"])
-        .from_content()
-        .presentational_children(),
-    RoleSpec::new("table", "structure", &["section"], &["aria-colcount", "aria-rowcount", "aria-expanded"])
-        .owned(&["rowgroup", "row"])
-        .from_content(),
-    RoleSpec::new("tablist", "composite", &["composite"], &["aria-level", "aria-multiselectable", "aria-orientation", "aria-activedescendant", "aria-expanded"])
-        .owned(&["tab"]),
+    RoleSpec::new("suggestion", "structure", &["section"], &[])
+        .owned(&["insertion", "deletion"])
+        .prohibited(NAMING_PROHIBITED),
+    RoleSpec::new(
+        "switch",
+        "widget",
+        &["checkbox"],
+        &["aria-expanded", "aria-readonly", "aria-required"],
+    )
+    .required(&["aria-checked"])
+    .name_required()
+    .from_content()
+    .presentational_children(),
+    RoleSpec::new(
+        "tab",
+        "widget",
+        &["sectionhead", "widget"],
+        &[
+            "aria-posinset",
+            "aria-selected",
+            "aria-setsize",
+            "aria-expanded",
+        ],
+    )
+    .context(&["tablist"])
+    .from_content()
+    .presentational_children(),
+    RoleSpec::new(
+        "table",
+        "structure",
+        &["section"],
+        &["aria-colcount", "aria-rowcount", "aria-expanded"],
+    )
+    .owned(&["rowgroup", "row"])
+    .from_content(),
+    RoleSpec::new(
+        "tablist",
+        "composite",
+        &["composite"],
+        &[
+            "aria-level",
+            "aria-multiselectable",
+            "aria-orientation",
+            "aria-activedescendant",
+            "aria-expanded",
+        ],
+    )
+    .owned(&["tab"]),
     RoleSpec::new("tabpanel", "structure", &["section"], &["aria-expanded"]),
     RoleSpec::new("term", "structure", &["section"], &["aria-expanded"]).from_content(),
     RoleSpec::new("text", "structure", &["section"], &[]).from_content(),
-    RoleSpec::new("textbox", "widget", &["input"], &["aria-activedescendant", "aria-autocomplete", "aria-multiline", "aria-placeholder", "aria-readonly", "aria-required"])
-        .name_required(),
+    RoleSpec::new(
+        "textbox",
+        "widget",
+        &["input"],
+        &[
+            "aria-activedescendant",
+            "aria-autocomplete",
+            "aria-multiline",
+            "aria-placeholder",
+            "aria-readonly",
+            "aria-required",
+        ],
+    )
+    .name_required(),
     RoleSpec::new("time", "structure", &["section"], &[]),
     RoleSpec::new("timer", "structure", &["status"], &["aria-expanded"]),
-    RoleSpec::new("toolbar", "structure", &["group"], &["aria-orientation", "aria-activedescendant", "aria-expanded"]).name_required(),
+    RoleSpec::new(
+        "toolbar",
+        "structure",
+        &["group"],
+        &["aria-orientation", "aria-activedescendant", "aria-expanded"],
+    )
+    .name_required(),
     RoleSpec::new("tooltip", "structure", &["section"], &["aria-expanded"]).from_content(),
-    RoleSpec::new("tree", "composite", &["select"], &["aria-multiselectable", "aria-required", "aria-activedescendant", "aria-expanded", "aria-orientation"])
-        .owned(&["group", "treeitem"]),
-    RoleSpec::new("treegrid", "composite", &["grid", "tree"], &["aria-activedescendant", "aria-colcount", "aria-expanded", "aria-level", "aria-multiselectable", "aria-orientation", "aria-readonly", "aria-required", "aria-rowcount"])
-        .owned(&["rowgroup", "row"]),
-    RoleSpec::new("treeitem", "widget", &["listitem", "option"], &["aria-checked", "aria-expanded", "aria-level", "aria-posinset", "aria-selected", "aria-setsize"])
-        .context(&["group", "tree"])
-        .name_required()
-        .from_content(),
+    RoleSpec::new(
+        "tree",
+        "composite",
+        &["select"],
+        &[
+            "aria-multiselectable",
+            "aria-required",
+            "aria-activedescendant",
+            "aria-expanded",
+            "aria-orientation",
+        ],
+    )
+    .owned(&["group", "treeitem"]),
+    RoleSpec::new(
+        "treegrid",
+        "composite",
+        &["grid", "tree"],
+        &[
+            "aria-activedescendant",
+            "aria-colcount",
+            "aria-expanded",
+            "aria-level",
+            "aria-multiselectable",
+            "aria-orientation",
+            "aria-readonly",
+            "aria-required",
+            "aria-rowcount",
+        ],
+    )
+    .owned(&["rowgroup", "row"]),
+    RoleSpec::new(
+        "treeitem",
+        "widget",
+        &["listitem", "option"],
+        &[
+            "aria-checked",
+            "aria-expanded",
+            "aria-level",
+            "aria-posinset",
+            "aria-selected",
+            "aria-setsize",
+        ],
+    )
+    .context(&["group", "tree"])
+    .name_required()
+    .from_content(),
     // Graphics roles (Graphics ARIA module).
     RoleSpec::new("graphics-document", "structure", &["document"], &[]).name_required(),
     RoleSpec::new("graphics-object", "structure", &["group"], &[]).from_content(),
-    RoleSpec::new("graphics-symbol", "structure", &["img"], &[]).name_required().presentational_children(),
+    RoleSpec::new("graphics-symbol", "structure", &["img"], &[])
+        .name_required()
+        .presentational_children(),
     // Document-structure roles (Digital Publishing ARIA module).
     RoleSpec::new("doc-abstract", "section", &["section"], &["aria-expanded"]),
-    RoleSpec::new("doc-acknowledgments", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("doc-afterword", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("doc-appendix", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-acknowledgments",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
+    RoleSpec::new(
+        "doc-afterword",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
+    RoleSpec::new(
+        "doc-appendix",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-backlink", "link", &["link"], &["aria-expanded"]).from_content(),
-    RoleSpec::new("doc-biblioentry", "listitem", &["listitem"], &["aria-expanded", "aria-level", "aria-posinset", "aria-setsize"]).deprecated(),
-    RoleSpec::new("doc-bibliography", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-biblioentry",
+        "listitem",
+        &["listitem"],
+        &[
+            "aria-expanded",
+            "aria-level",
+            "aria-posinset",
+            "aria-setsize",
+        ],
+    )
+    .deprecated(),
+    RoleSpec::new(
+        "doc-bibliography",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-biblioref", "link", &["link"], &["aria-expanded"]).from_content(),
     RoleSpec::new("doc-chapter", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("doc-colophon", "section", &["section"], &["aria-expanded"]),
-    RoleSpec::new("doc-conclusion", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-conclusion",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-cover", "img", &["img"], &["aria-expanded"]),
     RoleSpec::new("doc-credit", "section", &["section"], &["aria-expanded"]),
     RoleSpec::new("doc-credits", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("doc-dedication", "section", &["section"], &["aria-expanded"]),
-    RoleSpec::new("doc-endnote", "listitem", &["listitem"], &["aria-expanded", "aria-level", "aria-posinset", "aria-setsize"]).deprecated(),
-    RoleSpec::new("doc-endnotes", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-dedication",
+        "section",
+        &["section"],
+        &["aria-expanded"],
+    ),
+    RoleSpec::new(
+        "doc-endnote",
+        "listitem",
+        &["listitem"],
+        &[
+            "aria-expanded",
+            "aria-level",
+            "aria-posinset",
+            "aria-setsize",
+        ],
+    )
+    .deprecated(),
+    RoleSpec::new(
+        "doc-endnotes",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-epigraph", "section", &["section"], &["aria-expanded"]),
-    RoleSpec::new("doc-epilogue", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-epilogue",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-errata", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("doc-example", "section", &["section"], &["aria-expanded"]),
     RoleSpec::new("doc-footnote", "section", &["section"], &["aria-expanded"]),
-    RoleSpec::new("doc-foreword", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("doc-glossary", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-foreword",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
+    RoleSpec::new(
+        "doc-glossary",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-glossref", "link", &["link"], &["aria-expanded"]).from_content(),
     RoleSpec::new("doc-index", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("doc-introduction", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-introduction",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-noteref", "link", &["link"], &["aria-expanded"]).from_content(),
     RoleSpec::new("doc-notice", "note", &["note"], &["aria-expanded"]),
-    RoleSpec::new("doc-pagebreak", "separator", &["separator"], &["aria-expanded"]),
-    RoleSpec::new("doc-pagelist", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-pagebreak",
+        "separator",
+        &["separator"],
+        &["aria-expanded"],
+    ),
+    RoleSpec::new(
+        "doc-pagelist",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-part", "landmark", &["landmark"], &["aria-expanded"]),
     RoleSpec::new("doc-preface", "landmark", &["landmark"], &["aria-expanded"]),
-    RoleSpec::new("doc-prologue", "landmark", &["landmark"], &["aria-expanded"]),
+    RoleSpec::new(
+        "doc-prologue",
+        "landmark",
+        &["landmark"],
+        &["aria-expanded"],
+    ),
     RoleSpec::new("doc-pullquote", "section", &["section"], &["aria-expanded"]),
     RoleSpec::new("doc-qna", "section", &["section"], &["aria-expanded"]),
-    RoleSpec::new("doc-subtitle", "sectionhead", &["sectionhead"], &["aria-expanded"]).from_content(),
+    RoleSpec::new(
+        "doc-subtitle",
+        "sectionhead",
+        &["sectionhead"],
+        &["aria-expanded"],
+    )
+    .from_content(),
     RoleSpec::new("doc-tip", "section", &["section"], &["aria-expanded"]),
     RoleSpec::new("doc-toc", "landmark", &["landmark"], &["aria-expanded"]),
 ];
@@ -382,57 +895,312 @@ const TRI_UNDEF: &[&str] = &["true", "false", "undefined"];
 
 /// Every `aria-*` state and property of ARIA 1.2 that the rules know.
 pub(crate) static ATTRS: &[AttrSpec] = &[
-    AttrSpec { name: "aria-activedescendant", kind: ValueKind::IdRef, empty_ok: true, global: false },
-    AttrSpec { name: "aria-atomic", kind: ValueKind::Boolean, empty_ok: false, global: true },
-    AttrSpec { name: "aria-autocomplete", kind: ValueKind::Token(&["inline", "list", "both", "none"]), empty_ok: false, global: false },
-    AttrSpec { name: "aria-braillelabel", kind: ValueKind::Text, empty_ok: true, global: true },
-    AttrSpec { name: "aria-brailleroledescription", kind: ValueKind::Text, empty_ok: true, global: true },
-    AttrSpec { name: "aria-busy", kind: ValueKind::Boolean, empty_ok: false, global: true },
-    AttrSpec { name: "aria-checked", kind: ValueKind::Token(&["false", "mixed", "true", "undefined"]), empty_ok: false, global: false },
-    AttrSpec { name: "aria-colcount", kind: ValueKind::Int(-1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-colindex", kind: ValueKind::Int(1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-colspan", kind: ValueKind::Int(1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-controls", kind: ValueKind::IdRefs, empty_ok: true, global: true },
-    AttrSpec { name: "aria-current", kind: ValueKind::Token(&["page", "step", "location", "date", "time", "true", "false"]), empty_ok: true, global: true },
-    AttrSpec { name: "aria-describedby", kind: ValueKind::IdRefs, empty_ok: true, global: true },
-    AttrSpec { name: "aria-description", kind: ValueKind::Text, empty_ok: true, global: true },
-    AttrSpec { name: "aria-details", kind: ValueKind::IdRef, empty_ok: true, global: true },
-    AttrSpec { name: "aria-disabled", kind: ValueKind::Boolean, empty_ok: false, global: true },
-    AttrSpec { name: "aria-dropeffect", kind: ValueKind::Tokens(&["copy", "execute", "link", "move", "none", "popup"]), empty_ok: false, global: true },
-    AttrSpec { name: "aria-errormessage", kind: ValueKind::IdRef, empty_ok: true, global: true },
-    AttrSpec { name: "aria-expanded", kind: ValueKind::Token(TRI_UNDEF), empty_ok: false, global: false },
-    AttrSpec { name: "aria-flowto", kind: ValueKind::IdRefs, empty_ok: true, global: true },
-    AttrSpec { name: "aria-grabbed", kind: ValueKind::Token(TRI_UNDEF), empty_ok: false, global: true },
-    AttrSpec { name: "aria-haspopup", kind: ValueKind::Token(&["true", "false", "menu", "listbox", "tree", "grid", "dialog"]), empty_ok: true, global: true },
-    AttrSpec { name: "aria-hidden", kind: ValueKind::Token(TRI_UNDEF), empty_ok: false, global: true },
-    AttrSpec { name: "aria-invalid", kind: ValueKind::Token(&["grammar", "false", "spelling", "true"]), empty_ok: false, global: true },
-    AttrSpec { name: "aria-keyshortcuts", kind: ValueKind::Text, empty_ok: true, global: true },
-    AttrSpec { name: "aria-label", kind: ValueKind::Text, empty_ok: true, global: true },
-    AttrSpec { name: "aria-labelledby", kind: ValueKind::IdRefs, empty_ok: true, global: true },
-    AttrSpec { name: "aria-level", kind: ValueKind::Int(1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-live", kind: ValueKind::Token(&["assertive", "off", "polite"]), empty_ok: false, global: true },
-    AttrSpec { name: "aria-modal", kind: ValueKind::Boolean, empty_ok: false, global: false },
-    AttrSpec { name: "aria-multiline", kind: ValueKind::Boolean, empty_ok: false, global: false },
-    AttrSpec { name: "aria-multiselectable", kind: ValueKind::Boolean, empty_ok: false, global: false },
-    AttrSpec { name: "aria-orientation", kind: ValueKind::Token(&["horizontal", "undefined", "vertical"]), empty_ok: false, global: false },
-    AttrSpec { name: "aria-owns", kind: ValueKind::IdRefs, empty_ok: true, global: true },
-    AttrSpec { name: "aria-placeholder", kind: ValueKind::Text, empty_ok: true, global: false },
-    AttrSpec { name: "aria-posinset", kind: ValueKind::Int(1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-pressed", kind: ValueKind::Token(&["false", "mixed", "true", "undefined"]), empty_ok: false, global: false },
-    AttrSpec { name: "aria-readonly", kind: ValueKind::Boolean, empty_ok: false, global: false },
-    AttrSpec { name: "aria-relevant", kind: ValueKind::Tokens(&["additions", "all", "removals", "text"]), empty_ok: false, global: true },
-    AttrSpec { name: "aria-required", kind: ValueKind::Boolean, empty_ok: false, global: false },
-    AttrSpec { name: "aria-roledescription", kind: ValueKind::Text, empty_ok: true, global: true },
-    AttrSpec { name: "aria-rowcount", kind: ValueKind::Int(-1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-rowindex", kind: ValueKind::Int(1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-rowspan", kind: ValueKind::Int(0), empty_ok: false, global: false },
-    AttrSpec { name: "aria-selected", kind: ValueKind::Token(&["false", "true", "undefined"]), empty_ok: false, global: false },
-    AttrSpec { name: "aria-setsize", kind: ValueKind::Int(-1), empty_ok: false, global: false },
-    AttrSpec { name: "aria-sort", kind: ValueKind::Token(&["ascending", "descending", "none", "other"]), empty_ok: false, global: false },
-    AttrSpec { name: "aria-valuemax", kind: ValueKind::Decimal, empty_ok: false, global: false },
-    AttrSpec { name: "aria-valuemin", kind: ValueKind::Decimal, empty_ok: false, global: false },
-    AttrSpec { name: "aria-valuenow", kind: ValueKind::Decimal, empty_ok: false, global: false },
-    AttrSpec { name: "aria-valuetext", kind: ValueKind::Text, empty_ok: true, global: false },
+    AttrSpec {
+        name: "aria-activedescendant",
+        kind: ValueKind::IdRef,
+        empty_ok: true,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-atomic",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-autocomplete",
+        kind: ValueKind::Token(&["inline", "list", "both", "none"]),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-braillelabel",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-brailleroledescription",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-busy",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-checked",
+        kind: ValueKind::Token(&["false", "mixed", "true", "undefined"]),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-colcount",
+        kind: ValueKind::Int(-1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-colindex",
+        kind: ValueKind::Int(1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-colspan",
+        kind: ValueKind::Int(1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-controls",
+        kind: ValueKind::IdRefs,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-current",
+        kind: ValueKind::Token(&["page", "step", "location", "date", "time", "true", "false"]),
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-describedby",
+        kind: ValueKind::IdRefs,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-description",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-details",
+        kind: ValueKind::IdRef,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-disabled",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-dropeffect",
+        kind: ValueKind::Tokens(&["copy", "execute", "link", "move", "none", "popup"]),
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-errormessage",
+        kind: ValueKind::IdRef,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-expanded",
+        kind: ValueKind::Token(TRI_UNDEF),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-flowto",
+        kind: ValueKind::IdRefs,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-grabbed",
+        kind: ValueKind::Token(TRI_UNDEF),
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-haspopup",
+        kind: ValueKind::Token(&["true", "false", "menu", "listbox", "tree", "grid", "dialog"]),
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-hidden",
+        kind: ValueKind::Token(TRI_UNDEF),
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-invalid",
+        kind: ValueKind::Token(&["grammar", "false", "spelling", "true"]),
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-keyshortcuts",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-label",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-labelledby",
+        kind: ValueKind::IdRefs,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-level",
+        kind: ValueKind::Int(1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-live",
+        kind: ValueKind::Token(&["assertive", "off", "polite"]),
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-modal",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-multiline",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-multiselectable",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-orientation",
+        kind: ValueKind::Token(&["horizontal", "undefined", "vertical"]),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-owns",
+        kind: ValueKind::IdRefs,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-placeholder",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-posinset",
+        kind: ValueKind::Int(1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-pressed",
+        kind: ValueKind::Token(&["false", "mixed", "true", "undefined"]),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-readonly",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-relevant",
+        kind: ValueKind::Tokens(&["additions", "all", "removals", "text"]),
+        empty_ok: false,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-required",
+        kind: ValueKind::Boolean,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-roledescription",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: true,
+    },
+    AttrSpec {
+        name: "aria-rowcount",
+        kind: ValueKind::Int(-1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-rowindex",
+        kind: ValueKind::Int(1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-rowspan",
+        kind: ValueKind::Int(0),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-selected",
+        kind: ValueKind::Token(&["false", "true", "undefined"]),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-setsize",
+        kind: ValueKind::Int(-1),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-sort",
+        kind: ValueKind::Token(&["ascending", "descending", "none", "other"]),
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-valuemax",
+        kind: ValueKind::Decimal,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-valuemin",
+        kind: ValueKind::Decimal,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-valuenow",
+        kind: ValueKind::Decimal,
+        empty_ok: false,
+        global: false,
+    },
+    AttrSpec {
+        name: "aria-valuetext",
+        kind: ValueKind::Text,
+        empty_ok: true,
+        global: false,
+    },
 ];
 
 /// The state or property named `name`, when it is a known ARIA attribute.
@@ -498,7 +1266,10 @@ pub(crate) fn native_role(el: &Element) -> Option<&'static str> {
         "figure" => "figure",
         "footer" => "contentinfo",
         "form" => {
-            if el.attr("aria-label").is_some() || el.attr("aria-labelledby").is_some() || el.attr("title").is_some() {
+            if el.attr("aria-label").is_some()
+                || el.attr("aria-labelledby").is_some()
+                || el.attr("title").is_some()
+            {
                 "form"
             } else {
                 return None;
@@ -537,14 +1308,20 @@ pub(crate) fn native_role(el: &Element) -> Option<&'static str> {
         "p" => "paragraph",
         "progress" => "progressbar",
         "section" => {
-            if el.attr("aria-label").is_some() || el.attr("aria-labelledby").is_some() || el.attr("title").is_some() {
+            if el.attr("aria-label").is_some()
+                || el.attr("aria-labelledby").is_some()
+                || el.attr("title").is_some()
+            {
                 "region"
             } else {
                 return None;
             }
         }
         "select" => {
-            let size = el.attr("size").and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(1);
+            let size = el
+                .attr("size")
+                .and_then(|s| s.trim().parse::<u32>().ok())
+                .unwrap_or(1);
             if el.attr("multiple").is_some() || size > 1 {
                 "listbox"
             } else {
@@ -558,7 +1335,10 @@ pub(crate) fn native_role(el: &Element) -> Option<&'static str> {
         "tbody" | "thead" | "tfoot" => "rowgroup",
         "td" => "cell",
         "th" => {
-            if el.attr("scope").is_some_and(|s| s.eq_ignore_ascii_case("row")) {
+            if el
+                .attr("scope")
+                .is_some_and(|s| s.eq_ignore_ascii_case("row"))
+            {
                 "rowheader"
             } else {
                 "columnheader"
@@ -579,13 +1359,40 @@ pub(crate) fn html_allowed_roles(el: &Element) -> Option<&'static [&'static str]
     let tag = el.tag_name.to_ascii_lowercase();
     let list: &'static [&'static str] = match tag.as_str() {
         "a" | "area" if el.attr("href").is_some() => &[
-            "button", "checkbox", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab", "treeitem", "doc-backlink", "doc-biblioref", "doc-glossref", "doc-noteref",
+            "button",
+            "checkbox",
+            "menuitem",
+            "menuitemcheckbox",
+            "menuitemradio",
+            "option",
+            "radio",
+            "switch",
+            "tab",
+            "treeitem",
+            "doc-backlink",
+            "doc-biblioref",
+            "doc-glossref",
+            "doc-noteref",
         ],
         "area" => &["button", "link"],
         "button" => &[
-            "checkbox", "combobox", "gridcell", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "separator", "slider", "switch", "tab", "treeitem",
+            "checkbox",
+            "combobox",
+            "gridcell",
+            "link",
+            "menuitem",
+            "menuitemcheckbox",
+            "menuitemradio",
+            "option",
+            "radio",
+            "separator",
+            "slider",
+            "switch",
+            "tab",
+            "treeitem",
         ],
-        "caption" | "dd" | "details" | "legend" | "label" | "link" | "main" | "math" | "meter" | "option" | "optgroup" | "summary" | "textarea" => &[],
+        "caption" | "dd" | "details" | "legend" | "label" | "link" | "main" | "math" | "meter"
+        | "option" | "optgroup" | "summary" | "textarea" => &[],
         "dl" => &["group", "list"],
         "dt" => &["listitem"],
         "dialog" => &["alertdialog"],
@@ -597,7 +1404,23 @@ pub(crate) fn html_allowed_roles(el: &Element) -> Option<&'static [&'static str]
         "hr" => &["doc-pagebreak"],
         "iframe" | "embed" => &["application", "document", "img"],
         "img" if el.attr("alt").is_some_and(|a| !a.is_empty()) => &[
-            "button", "checkbox", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "meter", "option", "progressbar", "radio", "scrollbar", "separator", "slider", "switch", "tab", "treeitem", "doc-cover",
+            "button",
+            "checkbox",
+            "link",
+            "menuitem",
+            "menuitemcheckbox",
+            "menuitemradio",
+            "meter",
+            "option",
+            "progressbar",
+            "radio",
+            "scrollbar",
+            "separator",
+            "slider",
+            "switch",
+            "tab",
+            "treeitem",
+            "doc-cover",
         ],
         "img" => &[],
         "input" => {
@@ -605,24 +1428,78 @@ pub(crate) fn html_allowed_roles(el: &Element) -> Option<&'static [&'static str]
             match ty.as_str() {
                 "checkbox" => &["button", "menuitemcheckbox", "option", "switch"],
                 "button" | "submit" | "reset" => &[
-                    "checkbox", "combobox", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "tab",
+                    "checkbox",
+                    "combobox",
+                    "link",
+                    "menuitem",
+                    "menuitemcheckbox",
+                    "menuitemradio",
+                    "option",
+                    "radio",
+                    "switch",
+                    "tab",
                 ],
                 "text" => &["combobox", "searchbox", "spinbutton"],
                 _ => return None,
             }
         }
         "li" => &[
-            "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "separator", "tab", "treeitem", "doc-biblioentry", "doc-endnote",
+            "menuitem",
+            "menuitemcheckbox",
+            "menuitemradio",
+            "option",
+            "radio",
+            "separator",
+            "tab",
+            "treeitem",
+            "doc-biblioentry",
+            "doc-endnote",
         ],
         "menu" | "ol" | "ul" => &[
-            "directory", "group", "listbox", "menu", "menubar", "radiogroup", "tablist", "toolbar", "tree",
+            "directory",
+            "group",
+            "listbox",
+            "menu",
+            "menubar",
+            "radiogroup",
+            "tablist",
+            "toolbar",
+            "tree",
         ],
-        "nav" => &["doc-index", "doc-pagelist", "doc-toc", "menu", "menubar", "tablist"],
+        "nav" => &[
+            "doc-index",
+            "doc-pagelist",
+            "doc-toc",
+            "menu",
+            "menubar",
+            "tablist",
+        ],
         "section" => &[
-            "alert", "alertdialog", "application", "banner", "complementary", "contentinfo", "dialog", "document", "feed", "group", "log", "main", "marquee", "navigation", "note", "region", "search", "status", "tabpanel",
+            "alert",
+            "alertdialog",
+            "application",
+            "banner",
+            "complementary",
+            "contentinfo",
+            "dialog",
+            "document",
+            "feed",
+            "group",
+            "log",
+            "main",
+            "marquee",
+            "navigation",
+            "note",
+            "region",
+            "search",
+            "status",
+            "tabpanel",
         ],
         "select" => {
-            let size = el.attr("size").and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(1);
+            let size = el
+                .attr("size")
+                .and_then(|s| s.trim().parse::<u32>().ok())
+                .unwrap_or(1);
             if el.attr("multiple").is_none() && size <= 1 {
                 &["menu"]
             } else {
@@ -643,7 +1520,11 @@ mod tests {
     #[test]
     fn role_table_has_no_duplicates() {
         for (i, a) in ROLES.iter().enumerate() {
-            assert!(!ROLES[i + 1..].iter().any(|b| b.name == a.name), "duplicate role {}", a.name);
+            assert!(
+                !ROLES[i + 1..].iter().any(|b| b.name == a.name),
+                "duplicate role {}",
+                a.name
+            );
         }
     }
 

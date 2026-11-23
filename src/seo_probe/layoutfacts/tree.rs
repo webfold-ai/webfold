@@ -5,7 +5,7 @@ use super::elements::MAX_TREE;
 use super::sheets::child_elements;
 use super::DomFacts;
 use crate::a11y::css_path;
-use crate::dom::{Document, Element};
+use crate::dom::{ChildRef, Document, Element};
 
 /// Snippets are cut to this many characters.
 pub(super) const SNIPPET_CHARS: usize = 200;
@@ -65,9 +65,47 @@ pub(super) fn descendants(doc: &Document, idx: usize) -> Vec<usize> {
 }
 
 /// The text of an element's subtree with whitespace runs collapsed to one space, cut to `max` characters.
+/// Text nodes are read directly, with a space at each element boundary, so inline markup does not join
+/// words (`Secret <a>link</a>` reads `Secret link`). Script, style and template content is skipped.
 pub(super) fn collapsed_text(doc: &Document, idx: usize, max: usize) -> String {
-    doc.inner_text(idx)
-        .split_whitespace()
+    enum Item {
+        Text(usize),
+        Elem(usize),
+    }
+    let mut raw = String::new();
+    let mut stack = vec![Item::Elem(idx)];
+    let mut visited = 0usize;
+    while let Some(item) = stack.pop() {
+        visited += 1;
+        if visited > MAX_TREE {
+            break;
+        }
+        match item {
+            Item::Text(t) => {
+                if let Some(node) = doc.nodes.get(t) {
+                    raw.push_str(&node.node_value);
+                    raw.push(' ');
+                }
+            }
+            Item::Elem(e) => {
+                let Some(el) = doc.elements.get(e) else {
+                    continue;
+                };
+                let tag = el.tag_name.to_ascii_lowercase();
+                if matches!(tag.as_str(), "script" | "style" | "template") {
+                    continue;
+                }
+                raw.push(' ');
+                for child in el.node.children.iter().rev() {
+                    stack.push(match child {
+                        ChildRef::Element(c) => Item::Elem(*c),
+                        ChildRef::Text(t) => Item::Text(*t),
+                    });
+                }
+            }
+        }
+    }
+    raw.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .chars()

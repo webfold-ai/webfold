@@ -3,8 +3,8 @@
 
 use super::roles::{self, native_role, RoleSpec};
 use super::support::{
-    ancestors, element_children, elements, global_aria_attr, meaningful_role, node,
-    node_related, role_attr, screen_hidden, tag, Names, Tally,
+    ancestors, element_children, elements, global_aria_attr, meaningful_role, node, node_related,
+    role_attr, screen_hidden, tag, Names, Tally,
 };
 use crate::a11y::is_focusable;
 use crate::dom::Document;
@@ -43,7 +43,9 @@ pub(crate) fn roles_valid(cx: &AxeCx<'_>) -> Outcome {
         if roles::resolve_role_attr(raw).is_some() {
             continue;
         }
-        let abstract_used = raw.split_whitespace().any(|tok| roles::role_spec(tok).is_some());
+        let abstract_used = raw
+            .split_whitespace()
+            .any(|tok| roles::role_spec(tok).is_some());
         let why = if abstract_used {
             "uses an abstract role, which authors may not use"
         } else {
@@ -72,7 +74,11 @@ pub(crate) fn deprecated_role(cx: &AxeCx<'_>) -> Outcome {
             continue;
         };
         if roles::role_spec(role).is_some_and(|s| s.deprecated) {
-            t.fail(node(cx.doc, el, format!("The role \"{role}\" is deprecated in ARIA 1.2; use a current role.")));
+            t.fail(node(
+                cx.doc,
+                el,
+                format!("The role \"{role}\" is deprecated in ARIA 1.2; use a current role."),
+            ));
         }
     }
     t.finish()
@@ -109,7 +115,10 @@ pub(crate) fn allowed_role(cx: &AxeCx<'_>) -> Outcome {
         t.fail(node(
             cx.doc,
             el,
-            format!("The role \"{role}\" is not allowed on a <{}> element.", tag(cx.doc, el)),
+            format!(
+                "The role \"{role}\" is not allowed on a <{}> element.",
+                tag(cx.doc, el)
+            ),
         ));
     }
     t.finish()
@@ -146,7 +155,12 @@ pub(crate) fn focusable_descendants(doc: &Document, el: usize) -> Vec<usize> {
     let mut out = Vec::new();
     let mut stack = element_children(doc, el);
     while let Some(c) = stack.pop() {
-        if is_focusable(doc, c) && doc.elements.get(c).is_some_and(|e| e.attr("disabled").is_none()) {
+        if is_focusable(doc, c)
+            && doc
+                .elements
+                .get(c)
+                .is_some_and(|e| e.attr("disabled").is_none())
+        {
             out.push(c);
         }
         stack.extend(element_children(doc, c));
@@ -166,7 +180,12 @@ struct Owned {
 /// The owned elements of `el` that matter for `required` (axe's `getOwnedVirtual` walk). Hidden
 /// elements are skipped; an element with no role and no global attribute or focus is looked
 /// through; so is a `group`/`rowgroup` the role itself requires.
-fn owned_elements(doc: &Document, nc: &crate::a11y::NameComputer<'_>, el: usize, spec: &RoleSpec) -> Vec<Owned> {
+fn owned_elements(
+    doc: &Document,
+    nc: &crate::a11y::NameComputer<'_>,
+    el: usize,
+    spec: &RoleSpec,
+) -> Vec<Owned> {
     let mut out = Vec::new();
     let mut queue = element_children(doc, el);
     let mut steps = 0usize;
@@ -181,7 +200,8 @@ fn owned_elements(doc: &Document, nc: &crate::a11y::NameComputer<'_>, el: usize,
         let role = meaningful_role(doc, c);
         let global = doc.elements.get(c).and_then(global_aria_attr);
         let focusable = is_focusable(doc, c);
-        let transparent = role.is_some_and(|r| (r == "group" || r == "rowgroup") && spec.owned.contains(&r));
+        let transparent =
+            role.is_some_and(|r| (r == "group" || r == "rowgroup") && spec.owned.contains(&r));
         if (role.is_none() && global.is_none() && !focusable) || transparent {
             queue.extend(element_children(doc, c));
         } else if role.is_some() || global.is_some() || focusable {
@@ -243,20 +263,30 @@ pub(crate) fn required_children(cx: &AxeCx<'_>) -> Outcome {
             ));
             continue;
         }
-        if owned.iter().any(|o| o.role.is_some_and(|r| spec.owned.contains(&r))) {
+        if owned
+            .iter()
+            .any(|o| o.role.is_some_and(|r| spec.owned.contains(&r)))
+        {
             continue;
         }
         if e.attr("aria-busy").map(str::trim) == Some("true") {
             continue;
         }
         if REVIEW_EMPTY.contains(&role) && owned.is_empty() {
-            t.review(node(cx.doc, el, format!("Role \"{role}\" has no children yet; check that it is populated.")));
+            t.review(node(
+                cx.doc,
+                el,
+                format!("Role \"{role}\" has no children yet; check that it is populated."),
+            ));
             continue;
         }
         t.fail(node(
             cx.doc,
             el,
-            format!("Role \"{role}\" must contain one of: {}.", spec.owned.join(", ")),
+            format!(
+                "Role \"{role}\" must contain one of: {}.",
+                spec.owned.join(", ")
+            ),
         ));
     }
     t.finish()
@@ -287,13 +317,19 @@ pub(crate) fn required_parent(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         let owners = aria_owners(cx.doc, el);
-        if owners.iter().any(|o| context_ok(cx.doc, *o, spec.context, true)) {
+        if owners
+            .iter()
+            .any(|o| context_ok(cx.doc, *o, spec.context, true))
+        {
             continue;
         }
         t.fail(node(
             cx.doc,
             el,
-            format!("Role \"{role}\" must be inside an element with one of these roles: {}.", spec.context.join(", ")),
+            format!(
+                "Role \"{role}\" must be inside an element with one of these roles: {}.",
+                spec.context.join(", ")
+            ),
         ));
     }
     t.finish()
@@ -337,7 +373,10 @@ fn aria_owners(doc: &Document, el: usize) -> Vec<usize> {
             doc.elements
                 .get(*o)
                 .and_then(|e| e.attr("aria-owns"))
-                .is_some_and(|v| v.split_whitespace().any(|t| ids.iter().any(|id| id.as_str() == t)))
+                .is_some_and(|v| {
+                    v.split_whitespace()
+                        .any(|t| ids.iter().any(|id| id.as_str() == t))
+                })
         })
         .collect()
 }

@@ -103,9 +103,15 @@ rule_cases! {
 #[test]
 fn document_title_fails_without_a_title_and_passes_with_one() {
     let rule = find(RULES, "document-title");
-    assert_violation(&run(rule, "<html><head></head><body><p>x</p></body></html>"), 1);
+    assert_violation(
+        &run(rule, "<html><head></head><body><p>x</p></body></html>"),
+        1,
+    );
     assert!(matches!(
-        run(rule, "<html><head><title>Home</title></head><body></body></html>"),
+        run(
+            rule,
+            "<html><head><title>Home</title></head><body></body></html>"
+        ),
         Outcome::Pass
     ));
 }
@@ -113,23 +119,44 @@ fn document_title_fails_without_a_title_and_passes_with_one() {
 #[test]
 fn image_redundant_alt_flags_alt_that_repeats_the_link_text() {
     let rule = find(RULES, "image-redundant-alt");
-    assert_violation(&run(rule, r#"<a href="/"><img src="l.png" alt="Home"> Home</a>"#), 1);
+    assert_violation(
+        &run(rule, r#"<a href="/"><img src="l.png" alt="Home"> Home</a>"#),
+        1,
+    );
     assert!(matches!(
-        run(rule, r#"<a href="/"><img src="l.png" alt="Webfold logo"> Home</a>"#),
+        run(
+            rule,
+            r#"<a href="/"><img src="l.png" alt="Webfold logo"> Home</a>"#
+        ),
         Outcome::Pass
     ));
-    assert!(matches!(run(rule, r#"<img src="a.png" alt="x">"#), Outcome::NotApplicable));
+    assert!(matches!(
+        run(rule, r#"<img src="a.png" alt="x">"#),
+        Outcome::NotApplicable
+    ));
 }
 
 #[test]
 fn label_content_name_mismatch_needs_the_visible_text_in_the_name() {
     let rule = find(RULES, "label-content-name-mismatch");
-    assert_violation(&run(rule, r#"<button aria-label="Submit form">Send now</button>"#), 1);
+    assert_violation(
+        &run(
+            rule,
+            r#"<button aria-label="Submit form">Send now</button>"#,
+        ),
+        1,
+    );
     assert!(matches!(
-        run(rule, r#"<button aria-label="Send now form">Send now</button>"#),
+        run(
+            rule,
+            r#"<button aria-label="Send now form">Send now</button>"#
+        ),
         Outcome::Pass
     ));
-    assert!(matches!(run(rule, "<button>Send</button>"), Outcome::NotApplicable));
+    assert!(matches!(
+        run(rule, "<button>Send</button>"),
+        Outcome::NotApplicable
+    ));
 }
 
 #[test]
@@ -149,11 +176,17 @@ fn identical_links_with_different_targets_are_a_review() {
 #[test]
 fn dialog_name_does_not_come_from_its_content() {
     let rule = find(RULES, "aria-dialog-name");
-    assert_violation(&run(rule, r#"<div role="dialog"><h2>Confirm</h2></div>"#), 1);
+    assert_violation(
+        &run(rule, r#"<div role="dialog"><h2>Confirm</h2></div>"#),
+        1,
+    );
 }
 
 #[test]
 fn label_with_a_hidden_label_has_no_name() {
     let rule = find(RULES, "label");
-    assert_violation(&run(rule, r#"<label for="e" hidden>Email</label><input id="e">"#), 1);
+    assert_violation(
+        &run(rule, r#"<label for="e" hidden>Email</label><input id="e">"#),
+        1,
+    );
 }

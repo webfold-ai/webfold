@@ -17,7 +17,10 @@ pub(crate) fn image_alt(cx: &AxeCx<'_>) -> Outcome {
         let Some(e) = cx.doc.elements.get(el) else {
             continue;
         };
-        if tag(cx.doc, el) != "img" || screen_hidden(&nc, cx.doc, el) || is_presentational(cx.doc, el) {
+        if tag(cx.doc, el) != "img"
+            || screen_hidden(&nc, cx.doc, el)
+            || is_presentational(cx.doc, el)
+        {
             continue;
         }
         t.select();
@@ -42,7 +45,10 @@ pub(crate) fn image_alt(cx: &AxeCx<'_>) -> Outcome {
 
 /// Whitespace-collapsed, lowercase text, for comparing link text with alt text.
 fn comparable(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// `image-redundant-alt`: an image inside a link or button should not repeat the text of that
@@ -86,7 +92,9 @@ fn is_link_or_button(doc: &crate::dom::Document, el: usize) -> bool {
     };
     tag(doc, el) == "button"
         || (tag(doc, el) == "a" && e.attr("href").is_some())
-        || role_attr(e).and_then(roles::resolve_role_attr).is_some_and(|r| r == "button" || r == "link")
+        || role_attr(e)
+            .and_then(roles::resolve_role_attr)
+            .is_some_and(|r| r == "button" || r == "link")
 }
 
 /// `svg-img-alt`: an SVG graphic (`role="img"`, `role="graphics-symbol"`, or an `svg` with
@@ -168,7 +176,11 @@ pub(crate) fn frame_title(cx: &AxeCx<'_>) -> Outcome {
         }
         t.select();
         if !explicit_name(&nc, cx.doc, el) {
-            t.fail(node(cx.doc, el, "The frame has no title; add a title that says what it contains."));
+            t.fail(node(
+                cx.doc,
+                el,
+                "The frame has no title; add a title that says what it contains.",
+            ));
         }
     }
     t.finish()
@@ -180,7 +192,11 @@ pub(crate) fn document_title(cx: &AxeCx<'_>) -> Outcome {
     if let Some(html) = cx.doc.document_element {
         t.select();
         if cx.doc.title.trim().is_empty() {
-            t.fail(node(cx.doc, html, "The document has no <title>, or its <title> is empty."));
+            t.fail(node(
+                cx.doc,
+                html,
+                "The document has no <title>, or its <title> is empty.",
+            ));
         }
     }
     t.finish()

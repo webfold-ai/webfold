@@ -999,26 +999,17 @@ pub fn zz_probe() -> String {
     };
     let base = "<html><head><title>o</title></head><body><button id=b>b</button><p>x</p></body></html>";
     let title = |e: &crate::engine::Engine, pid: u64| e.page_document(pid).map(|d| d.title.clone());
-    let cases: [(&str, &str); 9] = [
-        ("fetch-override", "window.fetch = function (u) { document.title = 'f:' + u; return 1; }; fetch('/a');"),
-        ("docwrite-override", "document.write = function (s) { document.title = 'w:' + s; }; document.write('<p>q</p>');"),
-        ("geo-override", "navigator.geolocation.getCurrentPosition = function () { document.title = 'geo'; }; navigator.geolocation.getCurrentPosition(function () {});"),
-        ("perfmark-override", "performance.mark = function (n) { document.title = 'pm:' + n; }; performance.mark('q');"),
-        ("eventtarget-proto", "var o = EventTarget.prototype.addEventListener; var log = []; EventTarget.prototype.addEventListener = function (t, f, x) { log.push(t); return o.call(this, t, f, x); }; document.addEventListener('zz', function () {}); document.title = 'et:' + log.join(',');"),
-        ("dispatch-doc-dcl", "document.addEventListener('DOMContentLoaded', function () { document.title = 'dcl'; }); document.dispatchEvent(new Event('DOMContentLoaded'));"),
-        ("dispatch-win-load", "window.addEventListener('load', function () { document.title = 'wload'; }); window.dispatchEvent(new Event('load'));"),
-        ("xhr-ctor-override", "var R = window.XMLHttpRequest; window.XMLHttpRequest = function () { document.title = 'xhrctor'; }; new XMLHttpRequest();"),
-        ("image-ctor-and-script-create", "var img = new Image(); img.src = '/i.png'; var s = document.createElement('script'); s.src = '/x.js'; document.head.appendChild(s); document.title = 'img:' + typeof Image + ' src:' + s.src;"),
+    let cases: [(&str, &str); 5] = [
+        ("winproto-ael", "var P = Object.getPrototypeOf(window); var o = P.addEventListener; var log = []; P.addEventListener = function (t, f, x) { log.push(t); return o.call(this, t, f, x); }; window.addEventListener('unload', function () {}); document.title = 'wp:' + log.join(',') + ':' + typeof o;"),
+        ("docproto-ael", "var P = Object.getPrototypeOf(document); var o = P.addEventListener; var log = []; P.addEventListener = function (t, f, x) { log.push(t); return o.call(this, t, f, x); }; document.addEventListener('paste', function () {}); document.title = 'dp:' + log.join(',') + ':' + typeof o;"),
+        ("elproto-ael", "var P = Object.getPrototypeOf(document.getElementById('b')); var log = []; var o = P.addEventListener; P.addEventListener = function (t, f, x) { log.push(t); return o.call(this, t, f, x); }; document.getElementById('b').addEventListener('touchstart', function () {}); document.title = 'ep:' + log.join(',');"),
+        ("perf-entries", "performance.mark('m1'); performance.measure('ms1', 'm1'); var a = performance.getEntriesByType('mark'); var b = performance.getEntriesByType('measure'); document.title = 'pe:' + a.length + ':' + b.length + ':' + (a.length ? a[0].name + '@' + a[0].startTime : '') + ':' + (b.length ? b[0].name + '@' + b[0].duration : '');"),
+        ("image-src-setter", "var I = window.Image; window.Image = function () { var im = new I(); var rec = []; var store = ''; Object.defineProperty(im, 'src', { configurable: true, get: function () { return store; }, set: function (v) { rec.push(v); store = v; } }); im.__rec = rec; return im; }; var im2 = new Image(); im2.src = '/p.png'; document.title = 'imgs:' + im2.src + ':' + im2.__rec.join(',');"),
     ];
     for (name, src) in cases {
         let (mut e, pid) = page(base);
         let r = run(&mut e, pid, src);
         out += &format!("{name}: {r:?} title={:?}\n", title(&e, pid));
-    }
-    {
-        let (mut e, pid) = page("<html><head><title>o</title><script>var hoisted = 3; document.title = 'h' + hoisted;</script></head><body></body></html>");
-        out += &format!("inline-run-by-engine(no defer): title={:?}\n", title(&e, pid));
-        let _ = &mut e;
     }
     out
 }

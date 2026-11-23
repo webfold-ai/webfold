@@ -11,6 +11,7 @@
 //! - `prose`: per-page checks on visible copy (placeholders, markup leaks, dates, conversion).
 //! - `site`: site-wide checks (duplicates, norms, drift, loops, divergence).
 
+mod ansvisor;
 mod html;
 mod markup;
 mod page;
@@ -484,6 +485,19 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:content/reading-level",
         "CONTENT_READING_LEVEL",
     ),
+    // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule).
+    ("ansvisor:h1-quality", "CONTENT_H1_QUALITY"),
+    ("ansvisor:h2-coverage", "CONTENT_H2_COVERAGE"),
+    ("ansvisor:structural-depth", "CONTENT_HEADING_DEPTH"),
+    ("ansvisor:length", "CONTENT_LENGTH_BAND"),
+    ("ansvisor:lists", "CONTENT_LIST_COVERAGE"),
+    ("ansvisor:tables", "CONTENT_TABLE_STRUCTURE"),
+    ("ansvisor:youtube-embed", "CONTENT_YOUTUBE_EMBED_MISSING"),
+    ("ansvisor:readability", "CONTENT_READABILITY_BAND"),
+    ("ansvisor:meta-description", "DESC_TOO_SHORT"),
+    ("ansvisor:meta-description", "DESC_TOO_LONG"),
+    ("ansvisor:meta-description", "MISSING_DESC"),
+    ("seosmith:nosnippet", "CORE_NOSNIPPET"),
 ];
 
 /// Per-page view shared by the submodules: the parsed document, the page's robots directives
@@ -649,6 +663,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     if ctx.judgeable() {
         page::run(&ctx, &mut out);
         markup::run(&ctx, &mut out);
+        ansvisor::run(&ctx, &mut out);
         prose::run(&ctx, &mut out);
         readable::run(&ctx, &mut out);
         visual::page(&ctx, &mut out);

@@ -629,6 +629,11 @@ fn is_affiliate(href: &str) -> bool {
     (h.contains("amazon.") && h.contains("tag=")) || AFFILIATE_HOSTS.iter().any(|d| h.contains(*d))
 }
 
+/// Whether an external host is one of the authority domains (shared with the ansvisor band).
+pub(super) fn authoritative_host(host: &str) -> bool {
+    authoritative(host)
+}
+
 fn authoritative(host: &str) -> bool {
     AUTHORITATIVE
         .iter()
