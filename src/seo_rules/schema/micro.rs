@@ -33,8 +33,6 @@ pub struct Faults {
 pub struct Micro {
     /// Top-level items, JSON-LD shaped: `@type` is the `itemtype`, `@id` the `itemid`.
     pub items: Vec<Value>,
-    /// Item objects in `items`, nested ones included.
-    pub count: usize,
     pub faults: Faults,
 }
 
@@ -94,10 +92,8 @@ pub fn read(html: &str) -> Micro {
             merge(item, rec, &props, 1);
         }
     }
-    let count = items.iter().map(count_objects).sum();
     Micro {
         items,
-        count,
         faults: scanned.faults,
     }
 }

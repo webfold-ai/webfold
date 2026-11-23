@@ -1,1 +1,1 @@
-//! Lighthouse site. Filled in by its owner; see `crate::lighthouse`.
+//! Many pages: discovery, sampling, a job queue, score history, budgets and reports.

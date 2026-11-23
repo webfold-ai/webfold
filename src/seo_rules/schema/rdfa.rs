@@ -3,7 +3,7 @@
 //! `property`. Other vocabularies, including Open Graph (`property="og:title"`), are ignored.
 //! Items come out JSON-LD shaped, like the microdata items, so the same rules read both.
 
-use super::micro::{bound, count_objects, MAX_NODES};
+use super::micro::{bound, MAX_NODES};
 use super::scan::{attr, attr_value, events, Ev};
 use serde_json::{Map, Value};
 
@@ -15,8 +15,6 @@ const MAX_TEXT: usize = 4096;
 pub struct Rdfa {
     /// Top-level items, bounded like the microdata items.
     pub items: Vec<Value>,
-    /// Item objects in `items`, nested ones included.
-    pub count: usize,
 }
 
 /// Where a property's value goes: the owner item and the property names.
@@ -142,8 +140,7 @@ pub fn read(html: &str) -> Rdfa {
         .into_iter()
         .filter_map(|v| bound(v, 1, &mut budget))
         .collect();
-    let count = items.iter().map(count_objects).sum();
-    Rdfa { items, count }
+    Rdfa { items }
 }
 
 /// The nearest open schema.org item, when properties in this position belong to one.
@@ -297,7 +294,7 @@ mod tests {
             r#"<div vocab="http://example.com/" typeof="Thing"><b property="name">x</b></div>"#,
         );
         assert!(r.items.is_empty());
-        assert_eq!(r.count, 0);
+        assert!(r.items.is_empty());
     }
 
     #[test]

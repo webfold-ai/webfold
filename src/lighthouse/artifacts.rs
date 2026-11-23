@@ -1,8 +1,561 @@
 //! Everything gathered for one page. This file owns `Artifacts` and `gather`.
+//!
+//! The names follow Lighthouse's artifacts (`docs/seo/incumbents/lighthouse-engine.md`,
+//! "Artifacts") so an audit ported from Lighthouse reads the same data. The values come from
+//! webfold: `gather` is a pure function of the site audit's inputs for one page (the crawled page,
+//! and the facts of every `seo_probe` collector). It opens no socket; a fact a collector does not
+//! hold yet is added to that collector, not fetched here.
+//!
+//! Every list is empty and every option `None` when the fact was not gathered. `gaps` names what
+//! was not gathered, so an audit can return "not applicable" or an error with the reason and never
+//! pass on missing data.
 
-/// What webfold gathered for one page. Every field is empty when it was not gathered.
+use super::Settings;
+
+/// What webfold gathered for one page.
 #[derive(Debug, Clone, Default)]
 pub struct Artifacts {
-    /// Why gathering failed or was skipped, when it was.
+    /// Why gathering failed or was skipped as a whole, when it was.
     pub error: Option<String>,
+    /// Facts that could not be gathered, one line each ("JsUsage: the engine reports no function
+    /// coverage"). Audits that need the fact quote the line.
+    pub gaps: Vec<String>,
+    pub url: UrlArtifact,
+    pub host_user_agent: String,
+    /// The emulated viewport: 412 x 823 at 1.75 for mobile, 1350 x 940 at 1 for desktop.
+    pub viewport: ViewportDimensions,
+    /// The HTML as served.
+    pub main_document_content: String,
+    /// The HTML after scripts ran. Empty when the page was not rendered.
+    pub rendered_html: String,
+    /// HTTP status and response headers of the main document.
+    pub main_document_status: u16,
+    pub main_document_headers: Vec<(String, String)>,
+    pub doctype: Option<Doctype>,
+    pub meta_elements: Vec<MetaElement>,
+    pub link_elements: Vec<LinkElement>,
+    pub anchor_elements: Vec<AnchorElement>,
+    pub image_elements: Vec<ImageElement>,
+    pub iframe_elements: Vec<IframeElement>,
+    pub inputs: Vec<InputElement>,
+    pub scripts: Vec<ScriptArtifact>,
+    pub stylesheets: Vec<StylesheetArtifact>,
+    pub font_faces: Vec<FontFace>,
+    pub console_messages: Vec<ConsoleMessage>,
+    pub robots_txt: FetchedText,
+    pub llms_txt: FetchedText,
+    /// Every request the page load made, the main document first.
+    pub network_requests: Vec<NetworkRequest>,
+    /// Main-thread work measured by webfold's engine at host speed (no slowdown applied).
+    pub main_thread_tasks: Vec<MainThreadTask>,
+    pub dom_stats: DomStats,
+    pub trace_elements: TraceElements,
+    pub accessibility: Accessibility,
+    pub stacks: Vec<Stack>,
+    pub source_maps: Vec<SourceMap>,
+    pub bf_cache_failures: Vec<BfCacheFailure>,
+    pub inspector_issues: InspectorIssues,
+    pub web_mcp: WebMcp,
+    pub agent_resource_discovery: Option<FetchedText>,
+    pub user_timings: Vec<UserTiming>,
+    /// Timings webfold observed on this host, unthrottled.
+    pub observed: ObservedTimings,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UrlArtifact {
+    pub requested_url: String,
+    /// The URL of the document after redirects.
+    pub main_document_url: String,
+    pub final_displayed_url: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ViewportDimensions {
+    pub inner_width: u32,
+    pub inner_height: u32,
+    pub device_pixel_ratio: f64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Doctype {
+    pub name: String,
+    pub public_id: String,
+    pub system_id: String,
+    /// `CSS1Compat` (standards) or `BackCompat` (quirks).
+    pub document_compat_mode: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MetaElement {
+    pub name: Option<String>,
+    pub http_equiv: Option<String>,
+    pub property: Option<String>,
+    pub charset: Option<String>,
+    pub content: Option<String>,
+    pub selector: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LinkElement {
+    pub rel: String,
+    pub href: Option<String>,
+    /// The href exactly as written.
+    pub href_raw: Option<String>,
+    pub hreflang: Option<String>,
+    pub as_attr: Option<String>,
+    pub crossorigin: Option<String>,
+    pub media: Option<String>,
+    pub fetchpriority: Option<String>,
+    /// `head`, `body` or `headers` (a `Link:` response header).
+    pub source: &'static str,
+    pub selector: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AnchorElement {
+    /// The resolved href; empty when there is none.
+    pub href: String,
+    pub raw_href: String,
+    pub text: String,
+    pub rel: String,
+    pub role: Option<String>,
+    pub name: Option<String>,
+    pub id: Option<String>,
+    pub target: Option<String>,
+    pub onclick: Option<String>,
+    /// Event types with a listener on the anchor (`click`, ...), where the engine knows them.
+    pub listeners: Vec<String>,
+    pub selector: String,
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ImageElement {
+    pub src: String,
+    pub selector: String,
+    pub snippet: String,
+    pub alt: Option<String>,
+    /// CSS pixels on the emulated viewport.
+    pub displayed_width: u32,
+    pub displayed_height: u32,
+    pub natural_width: Option<u32>,
+    pub natural_height: Option<u32>,
+    pub attribute_width: Option<String>,
+    pub attribute_height: Option<String>,
+    /// Width and height both fixed by CSS (so the image reserves its space without attributes).
+    pub css_sized: bool,
+    /// A CSS `background-image`, not an `<img>`.
+    pub is_css: bool,
+    pub is_picture: bool,
+    pub has_srcset: bool,
+    pub loading: Option<String>,
+    pub fetch_priority: Option<String>,
+    pub in_viewport: bool,
+    pub mime_type: Option<String>,
+    /// Bytes on the wire and after decoding the content encoding.
+    pub transfer_size: Option<u64>,
+    pub resource_size: Option<u64>,
+    pub animated: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct IframeElement {
+    pub src: String,
+    pub title: Option<String>,
+    pub loading: Option<String>,
+    pub selector: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct InputElement {
+    pub tag: String,
+    pub input_type: Option<String>,
+    pub name: Option<String>,
+    pub id: Option<String>,
+    pub autocomplete: Option<String>,
+    pub placeholder: Option<String>,
+    pub labels: Vec<String>,
+    /// A paste handler on the field (attribute or listener) that cancels the paste.
+    pub prevents_paste: bool,
+    /// Declared on the enclosing form: the WebMCP `toolname` and `tooldescription` attributes.
+    pub form_tool_name: Option<String>,
+    pub form_tool_description: Option<String>,
+    pub selector: String,
+    pub snippet: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ScriptArtifact {
+    /// Empty for an inline script.
+    pub url: String,
+    pub inline: bool,
+    pub is_module: bool,
+    pub is_async: bool,
+    pub is_defer: bool,
+    pub in_head: bool,
+    /// The source text, kept for first-party and third-party scripts alike, up to the collector's
+    /// cap; `None` when it was not kept.
+    pub content: Option<String>,
+    pub resource_size: u64,
+    pub transfer_size: u64,
+    /// Bytes of the source the engine executed during load; `None` when unknown.
+    pub executed_bytes: Option<u64>,
+    /// Time the engine spent evaluating this script at host speed.
+    pub evaluate_ms: Option<f64>,
+    /// The `sourceMappingURL` the script names.
+    pub source_map_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StylesheetArtifact {
+    /// Empty for an inline `<style>`.
+    pub url: String,
+    pub inline: bool,
+    pub media: Option<String>,
+    pub content: Option<String>,
+    pub resource_size: u64,
+    pub transfer_size: u64,
+    /// Bytes of rules that matched no element on the page; `None` when not computed.
+    pub unused_bytes: Option<u64>,
+    pub render_blocking: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FontFace {
+    pub family: String,
+    pub src: Option<String>,
+    pub font_display: Option<String>,
+    /// The font file was requested during load.
+    pub loaded: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ConsoleMessage {
+    /// `error`, `warning`, `info`, `log` or `debug`.
+    pub level: String,
+    /// `console.error`, `exception`, `network`, `deprecation`, `violation`, `security` or `other`.
+    pub source: String,
+    pub text: String,
+    pub url: Option<String>,
+    pub line: Option<u32>,
+}
+
+/// A text file fetched from the origin (`robots.txt`, `llms.txt`, an agent discovery document).
+#[derive(Debug, Clone, Default)]
+pub struct FetchedText {
+    /// 0 when the file was not requested or the request failed.
+    pub status: u16,
+    pub content: Option<String>,
+    pub content_type: Option<String>,
+    pub url: String,
+    pub error: Option<String>,
+}
+
+/// Lighthouse's resource types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ResourceType {
+    Document,
+    Stylesheet,
+    Script,
+    Image,
+    Font,
+    Media,
+    Xhr,
+    Fetch,
+    Manifest,
+    #[default]
+    Other,
+}
+
+impl ResourceType {
+    /// The string Lighthouse writes (`Document`, `Stylesheet`, ...).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Document => "Document",
+            Self::Stylesheet => "Stylesheet",
+            Self::Script => "Script",
+            Self::Image => "Image",
+            Self::Font => "Font",
+            Self::Media => "Media",
+            Self::Xhr => "XHR",
+            Self::Fetch => "Fetch",
+            Self::Manifest => "Manifest",
+            Self::Other => "Other",
+        }
+    }
+}
+
+/// Chrome's request priority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum Priority {
+    VeryLow,
+    Low,
+    #[default]
+    Medium,
+    High,
+    VeryHigh,
+}
+
+/// One request of the page load. Times are milliseconds from navigation start, observed by
+/// webfold on this host without throttling.
+#[derive(Debug, Clone, Default)]
+pub struct NetworkRequest {
+    /// Index of this request in `Artifacts::network_requests`.
+    pub id: usize,
+    pub url: String,
+    pub resource_type: ResourceType,
+    pub status: u16,
+    pub failed: bool,
+    pub mime_type: Option<String>,
+    /// `http/1.1`, `h2` or `h3`.
+    pub protocol: Option<String>,
+    pub priority: Priority,
+    pub is_secure: bool,
+    /// Bytes on the wire (headers and encoded body) and the decoded body size.
+    pub transfer_size: u64,
+    pub resource_size: u64,
+    pub start_ms: f64,
+    pub response_headers_ms: f64,
+    pub end_ms: f64,
+    /// Time the server took to answer, without connection setup, where webfold measured it.
+    pub server_response_ms: Option<f64>,
+    /// The request reused an open connection.
+    pub connection_reused: bool,
+    pub from_cache: bool,
+    /// The request that caused this one (the document for a parser-found resource, a stylesheet
+    /// for an `@import` or a font, a script for a script-injected resource).
+    pub initiator: Option<usize>,
+    /// `parser`, `script`, `preload`, `redirect` or `other`.
+    pub initiator_type: &'static str,
+    /// The request this one redirected to.
+    pub redirect_destination: Option<usize>,
+    /// Blocks first paint: a stylesheet in the head without a non-matching media query, or a
+    /// parser-blocking script.
+    pub render_blocking: bool,
+    pub response_headers: Vec<(String, String)>,
+    /// Same site (registrable domain) as the main document.
+    pub first_party: bool,
+    /// The third-party entity name when webfold recognises the host (`Google Analytics`, ...).
+    pub entity: Option<String>,
+}
+
+/// One stretch of main-thread work, at host speed.
+#[derive(Debug, Clone, Default)]
+pub struct MainThreadTask {
+    pub start_ms: f64,
+    pub duration_ms: f64,
+    /// Lighthouse's task groups: `scriptEvaluation`, `scriptParseCompile`, `styleLayout`,
+    /// `paintCompositeRender`, `parseHTML`, `garbageCollection` or `other`.
+    pub group: &'static str,
+    /// The script or document the work is attributed to.
+    pub url: Option<String>,
+    /// The work forced a synchronous layout from script.
+    pub forced_reflow: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DomStats {
+    pub total_body_elements: usize,
+    pub max_depth: usize,
+    pub max_depth_selector: Option<String>,
+    pub max_children: usize,
+    pub max_children_selector: Option<String>,
+}
+
+/// Elements tied to a metric.
+#[derive(Debug, Clone, Default)]
+pub struct TraceElements {
+    pub lcp: Option<LcpElement>,
+    pub layout_shifts: Vec<LayoutShift>,
+    /// Elements with a CSS animation or transition that cannot be composited (it animates a
+    /// property other than transform, opacity or filter).
+    pub non_composited_animations: Vec<AnimatedElement>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LcpElement {
+    pub selector: String,
+    pub snippet: String,
+    /// `image` or `text`.
+    pub kind: String,
+    /// The image request, when the element is an image.
+    pub request: Option<usize>,
+    /// The image is named in the served HTML (not added by script or CSS).
+    pub discoverable_in_html: bool,
+    pub lazy_loaded: bool,
+    pub fetch_priority_high: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LayoutShift {
+    pub selector: String,
+    pub snippet: String,
+    pub score: f64,
+    /// `unsized-image`, `web-font`, `injected-content`, `late-stylesheet` or `unknown`.
+    pub cause: &'static str,
+    pub cause_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AnimatedElement {
+    pub selector: String,
+    pub snippet: String,
+    pub animation_name: Option<String>,
+    pub properties: Vec<String>,
+}
+
+/// The result of webfold's accessibility rules, in axe-core's shape. Rule ids are axe's.
+#[derive(Debug, Clone, Default)]
+pub struct Accessibility {
+    pub violations: Vec<AxeRuleResult>,
+    /// Rules that could not decide; Lighthouse shows them as failures with a note.
+    pub incomplete: Vec<AxeRuleResult>,
+    /// Ids of rules that ran and found nothing wrong.
+    pub passes: Vec<String>,
+    /// Ids of rules with nothing to test on this page.
+    pub not_applicable: Vec<String>,
+    /// The version string reported in the result (`webfold-axe/<n>`).
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AxeRuleResult {
+    /// The axe rule id (`color-contrast`, `aria-allowed-attr`, ...).
+    pub id: String,
+    /// `minor`, `moderate`, `serious` or `critical`.
+    pub impact: Option<&'static str>,
+    pub tags: Vec<&'static str>,
+    pub nodes: Vec<AxeNode>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AxeNode {
+    pub selector: String,
+    pub snippet: String,
+    /// What is wrong with this node and how to fix it.
+    pub explanation: String,
+    /// Other elements involved (the duplicate, the label, ...), as selectors.
+    pub related: Vec<String>,
+}
+
+/// A detected library or framework.
+#[derive(Debug, Clone, Default)]
+pub struct Stack {
+    pub id: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub npm: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SourceMap {
+    pub script_url: String,
+    pub map_url: Option<String>,
+    pub status: u16,
+    /// The map parsed and has `sources` and `mappings`.
+    pub valid: bool,
+    pub sources: Vec<String>,
+    /// Entries of `sourcesContent` that are missing.
+    pub missing_sources_content: usize,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BfCacheFailure {
+    /// Chrome's reason name where there is one (`UnloadHandlerExistsInMainFrame`,
+    /// `MainResourceHasCacheControlNoStore`, ...).
+    pub reason: String,
+    /// `PageSupportNeeded` (the page can fix it), `SupportPending` or `Circumstantial`.
+    pub kind: &'static str,
+    pub explanation: String,
+}
+
+/// What Chrome reports as DevTools issues, found by webfold's own checks.
+#[derive(Debug, Clone, Default)]
+pub struct InspectorIssues {
+    pub mixed_content: Vec<IssueEntry>,
+    /// Cookies set without `SameSite`, `Secure` or with other problems, and third-party cookies.
+    pub cookie: Vec<IssueEntry>,
+    pub third_party_cookies: Vec<IssueEntry>,
+    pub content_security_policy: Vec<IssueEntry>,
+    pub deprecation: Vec<IssueEntry>,
+    pub quirks_mode: Vec<IssueEntry>,
+    pub blocked_by_response: Vec<IssueEntry>,
+    pub cors: Vec<IssueEntry>,
+    pub heavy_ad: Vec<IssueEntry>,
+    pub generic: Vec<IssueEntry>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct IssueEntry {
+    pub kind: String,
+    pub url: Option<String>,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WebMcp {
+    /// Tools the page registered from script (`navigator.modelContext.registerTool` and
+    /// `provideContext`) or declared on forms (`toolname`).
+    pub tools: Vec<WebMcpTool>,
+    pub schema_issues: Vec<IssueEntry>,
+    /// Forms on the page, with whether each declares a tool.
+    pub forms: Vec<WebMcpForm>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WebMcpTool {
+    pub name: String,
+    pub description: Option<String>,
+    pub input_schema: Option<serde_json::Value>,
+    /// `script` or `form`.
+    pub source: &'static str,
+    pub selector: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WebMcpForm {
+    pub selector: String,
+    pub snippet: String,
+    pub tool_name: Option<String>,
+    pub tool_description: Option<String>,
+    pub field_count: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UserTiming {
+    pub name: String,
+    /// `mark` or `measure`.
+    pub kind: &'static str,
+    pub start_ms: f64,
+    pub duration_ms: f64,
+}
+
+/// What webfold observed on this host, unthrottled. `None` when not observed.
+#[derive(Debug, Clone, Default)]
+pub struct ObservedTimings {
+    pub ttfb_ms: Option<f64>,
+    pub fcp_ms: Option<f64>,
+    pub lcp_ms: Option<f64>,
+    pub dom_content_loaded_ms: Option<f64>,
+    pub load_ms: Option<f64>,
+    pub cls: Option<f64>,
+    /// The slowest interaction webfold dispatched, when it dispatched any.
+    pub inp_ms: Option<f64>,
+    /// Share of the final above-the-fold content painted at each time, ascending, ending at 1.0.
+    pub visual_progress: Vec<(f64, f64)>,
+}
+
+/// Build the artifacts of page `page` of the audit from what the collectors hold.
+pub fn gather(
+    inputs: &crate::seo_audit::SiteInputs,
+    page: usize,
+    settings: &Settings,
+) -> Artifacts {
+    let _ = (inputs, page, settings);
+    Artifacts {
+        error: Some("artifact gathering is not built yet".to_string()),
+        ..Artifacts::default()
+    }
 }
