@@ -369,7 +369,8 @@ pub(super) fn unused_javascript(cx: &AuditCx<'_>) -> AuditResult {
         ScoreDisplayMode::MetricSavings,
         "Unused JavaScript",
         "Scripts with code that never ran during the page load add bytes that could be deferred \
-         or split.",
+         or split. Coverage is per function (Chrome's is per block), so the unused bytes shown are \
+         a lower bound.",
     );
     let artifacts = cx.artifacts;
     let scripts = &artifacts.scripts;

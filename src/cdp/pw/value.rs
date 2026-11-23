@@ -610,6 +610,10 @@ pub(super) struct FuncDef {
     pub source: Rc<str>,
     /// Strict-mode code (`'use strict'`, a class body, or nested in either).
     pub strict: bool,
+    /// The page script this function was parsed from (see `coverage.rs`); 0 when it was not parsed as one.
+    pub script: u32,
+    /// The function's byte span in that script's text (`(0, 0)` when `script` is 0).
+    pub span: (usize, usize),
 }
 
 #[derive(Debug)]
