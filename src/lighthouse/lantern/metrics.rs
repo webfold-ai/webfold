@@ -104,15 +104,30 @@ fn lcp_estimate(
     let optimistic = graph::lcp_optimistic_mask(graph, records, lcp_ms, fcp_ms, facts)
         .map_err(|e| format!("Largest Contentful Paint: {e}"))?;
     let pessimistic = graph::lcp_pessimistic_mask(graph, records, lcp_ms, fcp_ms, facts);
-    let opt = sim("Largest Contentful Paint", opts, graph, &optimistic, records)?.time_ms;
-    let pess_run = sim("Largest Contentful Paint", opts, graph, &pessimistic, records)?;
+    let opt = sim(
+        "Largest Contentful Paint",
+        opts,
+        graph,
+        &optimistic,
+        records,
+    )?
+    .time_ms;
+    let pess_run = sim(
+        "Largest Contentful Paint",
+        opts,
+        graph,
+        &pessimistic,
+        records,
+    )?;
     // The pessimistic estimate is when the last node that is not a low-priority image ends.
     let pess = pess_run
         .order
         .iter()
         .filter(|&&i| !is_low_priority_image(graph, records, i))
         .filter_map(|&i| pess_run.timings[i].map(|t| t.end))
-        .fold(None, |acc: Option<f64>, end| Some(acc.map_or(end, |a| a.max(end))))
+        .fold(None, |acc: Option<f64>, end| {
+            Some(acc.map_or(end, |a| a.max(end)))
+        })
         .ok_or("Largest Contentful Paint: no node is left once low-priority images are removed")?;
     let timing = (0.5 * opt + 0.5 * pess).max(fcp.timing);
     Ok(Est { timing, opt, pess })
@@ -375,7 +390,11 @@ pub(super) fn compute(
             .as_ref()
             .map(|lcp| lcp.kind.clone())
             .unwrap_or_default(),
-        request: artifacts.trace_elements.lcp.as_ref().and_then(|lcp| lcp.request),
+        request: artifacts
+            .trace_elements
+            .lcp
+            .as_ref()
+            .and_then(|lcp| lcp.request),
     };
     let mut errors = Vec::new();
 
@@ -408,9 +427,8 @@ pub(super) fn compute(
     };
     metrics.largest_contentful_paint = lcp.map(|e| e.value());
 
-    let speed_index = fcp.map(|fcp| {
-        speed_index_estimate(&graph, &full, fcp, &obs.visual_progress, opts.rtt)
-    });
+    let speed_index =
+        fcp.map(|fcp| speed_index_estimate(&graph, &full, fcp, &obs.visual_progress, opts.rtt));
     metrics.speed_index = speed_index.map(|e| e.value());
 
     let tti = match (lcp, fcp) {
@@ -493,7 +511,11 @@ pub(super) fn savings(
                 .as_ref()
                 .map(|lcp| lcp.kind.clone())
                 .unwrap_or_default(),
-            request: artifacts.trace_elements.lcp.as_ref().and_then(|lcp| lcp.request),
+            request: artifacts
+                .trace_elements
+                .lcp
+                .as_ref()
+                .and_then(|lcp| lcp.request),
         };
         let mask_before = graph::lcp_optimistic_mask(&before_graph, before, lcp_ms, fcp_ms, &facts);
         let mask_after = graph::lcp_optimistic_mask(&after_graph, after, lcp_ms, fcp_ms, &facts);

@@ -711,6 +711,7 @@ mod tests {
             html: html.to_string(),
             headers,
             fetch_ms: 0,
+            ..Default::default()
         }
     }
 

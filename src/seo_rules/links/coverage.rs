@@ -310,11 +310,14 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seosmith:space_url", "URL_SPACES"),
     ("seosmith:too_many_links", "LINK_EXCESSIVE_LINKS"),
     ("seosmith:underscore_url", "URL_UNDERSCORES"),
-    // seosmith observation records (advisory-policy candidate): no finding of their own. Each is
-    // claimed against the code that judges the same status or presence.
-    ("seosmith:external_link", "LINK_EXTERNAL_BROKEN"),
-    ("seosmith:external_target", "LINK_EXTERNAL_BROKEN"),
-    ("seosmith:alternates_observed", "I18N_HREFLANG_MISSING"),
+    // seosmith observation records are informational: each is reported as an unscored observation
+    // with its own code, never claimed against a warning or failure.
+    ("seosmith:external_link", "EXTERNAL_LINK_OBSERVED"),
+    ("seosmith:external_target", "EXTERNAL_TARGET_OBSERVED"),
+    ("seosmith:alternates_observed", "HREFLANG_ALTERNATES_OBSERVED"),
+    ("seosmith:http_links", "LINK_HTTPS_DOWNGRADE"),
+    ("seosmith:deep_page", "LINK_DEEP_PAGE"),
+    ("ansvisor:viewport", "MOBILE_VIEWPORT_MISSING"),
     // rustyseo
     ("rustyseo:broken-images", "IMG_BROKEN"),
     ("rustyseo:broken-internal-links", "LINK_BROKEN"),

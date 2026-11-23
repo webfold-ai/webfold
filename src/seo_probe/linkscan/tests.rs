@@ -103,6 +103,7 @@ fn page(url: &str, html: &str) -> CrawledPage {
         html: html.to_string(),
         headers: Vec::new(),
         fetch_ms: 0,
+        ..Default::default()
     }
 }
 

@@ -561,6 +561,7 @@ mod tests {
             html,
             headers: Vec::new(),
             fetch_ms: 0,
+            ..Default::default()
         };
         collect(&cx, &[page])
     }
@@ -978,6 +979,7 @@ mod tests {
             html: html.to_string(),
             headers: Vec::new(),
             fetch_ms: 0,
+            ..Default::default()
         }
     }
 

@@ -182,4 +182,3 @@ fn hidden_focus_ignores_content_the_cascade_hides() {
         Outcome::Pass
     ));
 }
-

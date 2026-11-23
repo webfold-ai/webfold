@@ -46,6 +46,17 @@ mod tests;
 /// Pairs of (incumbent rule id, our finding code). Codes are unique across the table, so an
 /// incumbent that overlaps another shares its check with that code and is named in the report.
 pub const COVERAGE: &[(&str, &str)] = &[
+    // ansvisor canonical checks (same checks as the core canonical codes, or the crawl's own).
+    ("ansvisor:canonical", "NO_CANONICAL"),
+    ("ansvisor:canonical-other-host", "CANONICAL_CROSS_HOST"),
+    ("ansvisor:canonical-noindex", "CANONICAL_TO_NOINDEX"),
+    ("ansvisor:canonical-redirect", "CRAWL_CANONICAL_REDIRECT"),
+    ("ansvisor:canonical-invalid", "CRAWL_CANONICAL_INVALID"),
+    ("ansvisor:canonical-error-status", "CRAWL_CANONICAL_ERROR"),
+    ("ansvisor:canonical-not-found", "CRAWL_CANONICAL_NOT_FOUND"),
+    ("ansvisor:ai-bot-access", "AI_CRAWLER_BLOCKED"),
+    ("canonry:site.reachability.down", "CRAWL_SITE_UNREACHABLE"),
+    ("seosmith:nosnippet", "CRAWL_NOSNIPPET"),
     ("squirrelscan:crawl/indexability", "CRAWL_HEADER_NOINDEX"),
     ("squirrelscan:crawl/html-size", "CRAWL_HTML_SIZE"),
     ("seomator:crawl-pdf-size", "CRAWL_PDF_SIZE"),
@@ -402,6 +413,9 @@ pub(super) struct Index<'a> {
     /// Normalised URLs that redirect, from the link targets and from the link scan's traced
     /// chains (which also cover canonical and hreflang targets that no page links to).
     pub redirects: std::collections::HashSet<String>,
+    /// Final status of every traced URL that no crawled page covers (canonical and hreflang targets),
+    /// keyed by its normalised URL. `0` when the request failed.
+    pub traced_status: HashMap<String, u16>,
     /// robots.txt as Googlebot reads it: its own group, else `*`.
     pub robots: Option<Robots>,
     /// Normalised sitemap URLs; `None` when no sitemap was found.
@@ -434,11 +448,19 @@ impl<'a> Index<'a> {
             )
             .filter_map(normalize)
             .collect();
+        let traced_status = inputs
+            .probes
+            .linkscan
+            .chains
+            .iter()
+            .filter_map(|c| normalize(&c.start).map(|k| (k, c.final_status)))
+            .collect();
         Index {
             pages: &inputs.pages,
             by_key,
             link_targets: &inputs.link_targets,
             redirects,
+            traced_status,
             robots: inputs
                 .robots_txt
                 .as_deref()

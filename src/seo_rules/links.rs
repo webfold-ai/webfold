@@ -84,6 +84,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     urls::page_checks(&p, &mut out);
     i18n::page_checks(&p, &mut out);
     inbound::page_checks(&p, &mut out);
+    observations(page, &mut out);
     out
 }
 
@@ -99,7 +100,49 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     hreflang_targets::site_checks(&site, &mut out);
     mobile_web::site_checks(inputs, &mut out);
     inbound::site_checks(&site, &mut out);
+    external_observed(inputs, &mut out);
     out
+}
+
+/// Informational observations an incumbent records without judging them. They are reported with
+/// their own codes and never scored: an external link is a fact about the page, not a defect.
+fn observations(page: &CrawledPage, out: &mut Vec<Finding>) {
+    let external = page.analysis.external_links;
+    if external > 0 {
+        out.push(super::info(
+            "links",
+            "EXTERNAL_LINK_OBSERVED",
+            format!("{external} external link(s) on this page"),
+            Some(&page.url),
+        ));
+    }
+    let alternates = page.analysis.hreflang.len();
+    if alternates > 0 {
+        let x_default = page
+            .analysis
+            .hreflang
+            .iter()
+            .any(|(lang, _)| lang.eq_ignore_ascii_case("x-default"));
+        out.push(super::info(
+            "links",
+            "HREFLANG_ALTERNATES_OBSERVED",
+            format!("{alternates} hreflang alternate(s) declared; x-default present: {x_default}"),
+            Some(&page.url),
+        ));
+    }
+}
+
+/// The distinct external link targets the link scan traced, as one observation for the site.
+fn external_observed(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    let targets = inputs.probes.linkscan.external.len();
+    if targets > 0 {
+        out.push(super::info(
+            "links",
+            "EXTERNAL_TARGET_OBSERVED",
+            format!("{targets} distinct external link target(s) observed"),
+            None,
+        ));
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -814,6 +857,17 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
                     out.push(flag(
                         "links",
                         "LINK_CLICK_DEPTH",
+                        message,
+                        Some(p.page.url.as_str()),
+                        true,
+                    ));
+                }
+                // The incumbent's deeper threshold: more than four clicks is a warning of its own.
+                if d > 4 && !noindex(p.page) {
+                    let message = format!("Page is {d} clicks from the start page (more than 4)");
+                    out.push(flag(
+                        "links",
+                        "LINK_DEEP_PAGE",
                         message,
                         Some(p.page.url.as_str()),
                         true,

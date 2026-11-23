@@ -33,6 +33,7 @@ fn rule(id: &str, nodes: Vec<AxeNode>) -> AxeRuleResult {
         impact: Some("critical"),
         tags: vec!["wcag2a", "wcag111"],
         nodes,
+        ..Default::default()
     }
 }
 

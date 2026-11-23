@@ -161,6 +161,34 @@ fn canonicals(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
                 format!("Canonical {canon_url} is reached through a redirect"),
             );
         }
+        // The canonical target's own answer: a crawled page, else the link scan's trace of it.
+        let status = index
+            .by_key
+            .get(&target)
+            .map(|p| p.status)
+            .or_else(|| index.traced_status.get(&target).copied());
+        if let Some(status) = status {
+            if status == 404 || status == 410 {
+                push(
+                    out,
+                    "CRAWL_CANONICAL_NOT_FOUND",
+                    SignalSeverity::Warn,
+                    true,
+                    Some(&page.url),
+                    format!("Canonical {canon_url} answers HTTP {status}"),
+                );
+            }
+            if status == 0 || status >= 400 {
+                push(
+                    out,
+                    "CRAWL_CANONICAL_ERROR",
+                    SignalSeverity::Warn,
+                    true,
+                    Some(&page.url),
+                    format!("Canonical {canon_url} answers with an error (HTTP {status})"),
+                );
+            }
+        }
         if walks_back(&own, &step, limit) {
             push(
                 out,

@@ -112,7 +112,9 @@ pub(super) fn js_text(value: &Js) -> String {
         Js::Func => "function".to_string(),
         Js::Promise => "[object Promise]".to_string(),
         Js::Ref(_) | Js::HandleRef(_) => "[circular]".to_string(),
-        Js::Injected | Js::Utility | Js::PuppeteerUtil | Js::Opaque => "[object Object]".to_string(),
+        Js::Injected | Js::Utility | Js::PuppeteerUtil | Js::Opaque => {
+            "[object Object]".to_string()
+        }
     }
 }
 
@@ -139,10 +141,19 @@ mod tests {
     #[test]
     fn console_levels_map_to_sources() {
         let e = console_entry("error", &[Js::Str("bad".into())], None);
-        assert_eq!((e.level.as_str(), e.source.as_str()), ("error", "console.error"));
+        assert_eq!(
+            (e.level.as_str(), e.source.as_str()),
+            ("error", "console.error")
+        );
         let w = console_entry("warning", &[Js::Str("w".into())], None);
-        assert_eq!((w.level.as_str(), w.source.as_str()), ("warning", "console.warn"));
+        assert_eq!(
+            (w.level.as_str(), w.source.as_str()),
+            ("warning", "console.warn")
+        );
         let l = console_entry("log", &[Js::Str("hi".into()), Js::Num(2.0)], None);
-        assert_eq!((l.level.as_str(), l.source.as_str(), l.text.as_str()), ("log", "console.log", "hi 2"));
+        assert_eq!(
+            (l.level.as_str(), l.source.as_str(), l.text.as_str()),
+            ("log", "console.log", "hi 2")
+        );
     }
 }

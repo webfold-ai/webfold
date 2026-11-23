@@ -352,6 +352,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     out.extend(token_storage_finding(&scripts, url));
     out.extend(obfuscated_script_finding(&scripts, url));
     out.extend(meta::generator_version_finding(&doc, url));
+    out.extend(meta::tag_manager_observed(page));
     out.extend(leaked_secret_findings(page, is_start, inputs, url));
 
     // Consent and analytics heuristics.
@@ -399,6 +400,7 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
         out.extend(http_root_finding(probe));
     }
     out.extend(version_disclosure_findings(inputs));
+    out.extend(supabase_rls_finding(inputs));
     if let Some(probe) = &inputs.probes.security_txt {
         out.extend(security_txt_finding(probe));
     }
@@ -1081,6 +1083,31 @@ fn http_root_finding(probe: &Probe) -> Option<Finding> {
         }
         _ => None,
     }
+}
+
+/// A Supabase table that answered an anonymous request with rows: row-level security is off for it.
+fn supabase_rls_finding(inputs: &SiteInputs) -> Option<Finding> {
+    let sb = inputs.probes.net.supabase.as_ref()?;
+    let open: Vec<&str> = sb
+        .tables_probed
+        .iter()
+        .filter(|(_, status, has_row)| (200..300).contains(status) && *has_row)
+        .map(|(table, _, _)| table.as_str())
+        .collect();
+    (!open.is_empty()).then(|| {
+        finding(
+            "security",
+            "SECURITY_SUPABASE_RLS_OPEN",
+            SignalSeverity::Warn,
+            format!(
+                "Supabase project {} returns rows to an anonymous request for {}: row-level security may be off",
+                sb.project_url,
+                open.join(", ")
+            ),
+            None,
+            true,
+        )
+    })
 }
 
 fn version_disclosure_findings(inputs: &SiteInputs) -> Vec<Finding> {

@@ -1,7 +1,7 @@
 //! Per-page checks. Each reads one page's own HTML and headers, so nothing here needs the rest
 //! of the crawl. Cross-page checks live in `graph` and `site`.
 
-use crate::crawl_plan::normalize;
+use crate::crawl_plan::{normalize, resolve};
 use crate::seo::{attr_in, SignalSeverity};
 use crate::seo_audit::{CrawledPage, Finding};
 use crate::seo_rules::{header_of, is_ok};
@@ -52,8 +52,66 @@ pub(super) fn page_checks(page: &CrawledPage) -> Vec<Finding> {
     url_structure(page, &mut out);
     indexing(page, &mut out);
     canonical_checks(page, &mut out);
+    canonical_invalid(page, &mut out);
+    nosnippet(page, &mut out);
     pagination_checks(page, &mut out);
     out
+}
+
+/// A canonical that does not resolve to an http(s) URL (a script, a mail link, a bare scheme). A
+/// relative path resolves against the page and is valid.
+fn canonical_invalid(page: &CrawledPage, out: &mut Vec<Finding>) {
+    if !is_ok(page) {
+        return;
+    }
+    let Some(raw) = page
+        .analysis
+        .canonical
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    else {
+        return;
+    };
+    let valid = resolve(&page.url, raw)
+        .is_some_and(|c| c.starts_with("http://") || c.starts_with("https://"));
+    if !valid {
+        push(
+            out,
+            "CRAWL_CANONICAL_INVALID",
+            SignalSeverity::Warn,
+            true,
+            Some(&page.url),
+            format!("Canonical {raw} is not a valid http(s) URL"),
+        );
+    }
+}
+
+/// `nosnippet` in the robots meta or the X-Robots-Tag keeps search engines from showing a snippet.
+fn nosnippet(page: &CrawledPage, out: &mut Vec<Finding>) {
+    let in_meta = page.analysis.robots.as_deref().is_some_and(has_nosnippet);
+    let in_header = page
+        .headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case("x-robots-tag"))
+        .any(|(_, v)| has_nosnippet(v));
+    if in_meta || in_header {
+        push(
+            out,
+            "CRAWL_NOSNIPPET",
+            SignalSeverity::Warn,
+            true,
+            Some(&page.url),
+            "Page sets nosnippet, so search results show no text snippet for it".to_string(),
+        );
+    }
+}
+
+/// Whether a robots directive list (comma, space or semicolon separated) has the `nosnippet` token.
+fn has_nosnippet(directives: &str) -> bool {
+    directives
+        .split([',', ' ', ';'])
+        .any(|d| d.trim().eq_ignore_ascii_case("nosnippet"))
 }
 
 fn html_size(page: &CrawledPage, out: &mut Vec<Finding>) {

@@ -35,7 +35,11 @@ pub(super) fn map_from_headers(headers: &[(String, String)]) -> Option<String> {
 
 /// True when `script_url` is on the same host as the audit's origin.
 fn first_party(origin: &str, script_url: &str) -> bool {
-    let host = |u: &str| url::Url::parse(u).ok().and_then(|p| p.host_str().map(str::to_string));
+    let host = |u: &str| {
+        url::Url::parse(u)
+            .ok()
+            .and_then(|p| p.host_str().map(str::to_string))
+    };
     match (host(origin), host(script_url)) {
         (Some(a), Some(b)) => a == b,
         _ => false,
@@ -75,7 +79,10 @@ fn fetch_map(cx: &ProbeCx<'_>, script_url: &str, reference: &str) -> SourceMapFa
         return fact;
     };
     fact.map_url = Some(abs.clone());
-    let resp = match cx.rt.block_on(cx.backend.fetch(&abs, &FetchOptions::default())) {
+    let resp = match cx
+        .rt
+        .block_on(cx.backend.fetch(&abs, &FetchOptions::default()))
+    {
         Ok(resp) => resp,
         Err(e) => {
             fact.error = Some(e);
@@ -101,10 +108,19 @@ fn fetch_map(cx: &ProbeCx<'_>, script_url: &str, reference: &str) -> SourceMapFa
     let sources: Vec<String> = value
         .get("sources")
         .and_then(serde_json::Value::as_array)
-        .map(|items| items.iter().map(|s| s.as_str().unwrap_or_default().to_string()).collect())
+        .map(|items| {
+            items
+                .iter()
+                .map(|s| s.as_str().unwrap_or_default().to_string())
+                .collect()
+        })
         .unwrap_or_default();
-    let has_mappings = value.get("mappings").is_some_and(serde_json::Value::is_string);
-    let contents = value.get("sourcesContent").and_then(serde_json::Value::as_array);
+    let has_mappings = value
+        .get("mappings")
+        .is_some_and(serde_json::Value::is_string);
+    let contents = value
+        .get("sourcesContent")
+        .and_then(serde_json::Value::as_array);
     fact.missing_sources_content = (0..sources.len())
         .filter(|i| {
             contents
@@ -112,7 +128,10 @@ fn fetch_map(cx: &ProbeCx<'_>, script_url: &str, reference: &str) -> SourceMapFa
                 .is_none_or(|v| !v.is_string())
         })
         .count();
-    fact.valid = value.get("sources").is_some_and(serde_json::Value::is_array) && has_mappings;
+    fact.valid = value
+        .get("sources")
+        .is_some_and(serde_json::Value::is_array)
+        && has_mappings;
     if !fact.valid {
         fact.error = Some("map has no sources array or no mappings string".to_string());
     }
@@ -140,6 +159,9 @@ mod tests {
     #[test]
     fn first_party_compares_hosts() {
         assert!(first_party("https://site.test", "https://site.test/a.js"));
-        assert!(!first_party("https://site.test", "https://cdn.other.test/a.js"));
+        assert!(!first_party(
+            "https://site.test",
+            "https://cdn.other.test/a.js"
+        ));
     }
 }

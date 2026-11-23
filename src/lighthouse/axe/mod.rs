@@ -83,6 +83,7 @@ fn result(rule: &RuleDef, nodes: Vec<AxeNode>) -> AxeRuleResult {
         id: rule.id.to_string(),
         impact: Some(rule.impact),
         tags: rule.tags.to_vec(),
+        help: String::new(),
         nodes,
     }
 }

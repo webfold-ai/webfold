@@ -70,6 +70,7 @@ pub(super) fn page(url: &str, status: u16, html: &str) -> CrawledPage {
         html: html.to_string(),
         headers: Vec::new(),
         fetch_ms: 0,
+        ..Default::default()
     }
 }
 

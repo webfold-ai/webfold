@@ -317,6 +317,7 @@ pub(crate) mod testutil {
             html: html.to_string(),
             headers: Vec::new(),
             fetch_ms: 0,
+            ..Default::default()
         }
     }
 
@@ -358,7 +359,7 @@ mod tests {
                     || CORE_CODES.contains(code),
                 "{id} maps to {code}"
             );
-            assert!(id.starts_with("seomator:") || id.starts_with("squirrelscan:"));
+            assert!(["seomator:", "squirrelscan:", "ansvisor:", "seosmith:"].iter().any(|p| id.starts_with(p)));
         }
     }
 

@@ -208,10 +208,7 @@ fn link_network_nodes(g: &mut Graph, records: &[Record]) {
         }
     }
     for (id, source) in redirect_source.iter().enumerate() {
-        let (Some(from), Some(to)) = (
-            *source,
-            g.network_node.get(id).copied().flatten(),
-        ) else {
+        let (Some(from), Some(to)) = (*source, g.network_node.get(id).copied().flatten()) else {
             continue;
         };
         if let Some(from_node) = g.network_node.get(from).copied().flatten() {
@@ -488,7 +485,8 @@ pub(super) fn first_paint_mask(
 
     // Webfold has no Layout, Paint or ParseHTML events, so the first task of each kind is found by
     // its group: styleLayout (or a forced reflow), paintCompositeRender and parseHTML.
-    let first_of = |pred: &dyn Fn(&Node) -> bool| cpu_before.iter().copied().find(|&i| pred(&g.nodes[i]));
+    let first_of =
+        |pred: &dyn Fn(&Node) -> bool| cpu_before.iter().copied().find(|&i| pred(&g.nodes[i]));
     for found in [
         first_of(&|node| node.did_layout),
         first_of(&|node| node.group == "paintCompositeRender"),

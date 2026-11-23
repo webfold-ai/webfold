@@ -24,7 +24,7 @@ fn guide(url: &str, author: bool, date: bool, privacy: bool) -> CrawledPage {
     let byline = match (author, date) {
         (true, true) => "<p class=\"byline\">By <span rel=\"author\">Ana Reyes</span> &middot; Updated <time datetime=\"2026-05-19\">19 May 2026</time></p>",
         (true, false) => "<p class=\"byline\">By <span rel=\"author\">Ana Reyes</span></p>",
-        (false, true) => "<p class=\"byline\">Updated <time datetime=\"2026-05-19\">19 May 2026</time></p>",
+        (false, true) => "<p class=\"meta\">Updated <time datetime=\"2026-05-19\">19 May 2026</time></p>",
         (false, false) => "",
     };
     let link = if privacy {

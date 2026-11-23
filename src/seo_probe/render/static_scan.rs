@@ -35,7 +35,9 @@ pub(super) fn attribute_listeners(doc: &Document) -> Vec<ListenerFact> {
                 selector: format!("{}{id}", el.tag_name.to_ascii_lowercase()),
                 event: event.to_string(),
                 passive: Some(false),
-                cancels_default: Some(text.contains("return false") || text.contains("preventDefault")),
+                cancels_default: Some(
+                    text.contains("return false") || text.contains("preventDefault"),
+                ),
             });
         }
     }
@@ -79,7 +81,9 @@ pub(super) fn deprecated_apis(texts: &[&str]) -> Vec<String> {
         if text.contains("webkitStorageInfo") {
             add("window.webkitStorageInfo", &mut out);
         }
-        if text.contains("addEventListener('unload'") || text.contains("addEventListener(\"unload\"") {
+        if text.contains("addEventListener('unload'")
+            || text.contains("addEventListener(\"unload\"")
+        {
             add("unload listener", &mut out);
         }
         if has_sync_xhr_open(text) {
@@ -167,6 +171,9 @@ mod tests {
 
     #[test]
     fn asynchronous_open_is_not_reported() {
-        assert!(deprecated_apis(&["x.open('GET', '/api', true);", "document.domain == 'a';"]).is_empty());
+        assert!(
+            deprecated_apis(&["x.open('GET', '/api', true);", "document.domain == 'a';"])
+                .is_empty()
+        );
     }
 }

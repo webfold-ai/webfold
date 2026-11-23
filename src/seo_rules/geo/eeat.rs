@@ -150,7 +150,7 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
     if matches!(about, Presence::Crawled) {
         if let Some(f) = page_for(
             facts,
-            |p| ABOUT.contains(&p),
+            |p| slug_match(p, ABOUT),
             |f| f.has_type(&["AboutPage"]),
         ) {
             if f.words < 200 {
@@ -177,7 +177,7 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
     if matches!(contact, Presence::Crawled) {
         if let Some(f) = page_for(
             facts,
-            |p| CONTACT.contains(&p),
+            |p| slug_match(p, CONTACT),
             |f| f.has_type(&["ContactPage"]),
         ) {
             let mail = has_scheme(f, "mailto:");
@@ -208,7 +208,7 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
     if matches!(privacy, Presence::Crawled) {
         let linking = facts
             .iter()
-            .filter(|f| links_to(f, &host, |p| PRIVACY.contains(&p)))
+            .filter(|f| links_to(f, &host, |p| slug_match(p, PRIVACY)))
             .count();
         let pct = linking * 100 / facts.len();
         if pct < 50 {
@@ -221,7 +221,7 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         } else {
             // Most pages link the policy, so a page without the link breaks the site's convention
             // and is reported on its own URL (the incumbents judge each page's footer).
-            for f in facts.iter().filter(|f| !links_to(f, &host, |p| PRIVACY.contains(&p))) {
+            for f in facts.iter().filter(|f| !links_to(f, &host, |p| slug_match(p, PRIVACY))) {
                 out.push(warn(
                     "EEAT_PRIVACY_UNLINKED",
                     format!("This page does not link the privacy policy; {pct}% of {} crawled page(s) do", facts.len()),
@@ -320,7 +320,7 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         .filter(|f| f.anchors.iter().any(|a| is_affiliate(&a.href)))
         .collect();
     if let Some(first) = affiliate.first() {
-        let found = presence(inputs, facts, |p| DISCLOSURE.contains(&p), |_| false);
+        let found = presence(inputs, facts, |p| slug_match(p, DISCLOSURE), |_| false);
         if !matches!(found, Presence::Crawled | Presence::Linked) {
             out.push(warn(
                 "EEAT_AFFILIATE_UNDISCLOSED",
@@ -369,6 +369,7 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
                 )
             })
             .collect();
+        // The summary is unscored; each page that breaks the convention is scored on its own URL.
         out.push(warn(
             "EEAT_BYLINE_INCONSISTENT",
             format!(
@@ -376,8 +377,19 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
                 detail.join("; ")
             ),
             None,
-            true,
+            false,
         ));
+        for b in &breaks {
+            let code = if b.kind == "author" { "EEAT_AUTHOR_MISSING" } else { "EEAT_DATE_MISSING" };
+            for url in &b.urls {
+                out.push(warn(
+                    code,
+                    format!("This page has no visible {} although {}% of its {} carry one", b.kind, b.carried * 100 / b.size, b.group),
+                    Some(url.as_str()),
+                    true,
+                ));
+            }
+        }
     }
 
     // Pages that break their type's convention are reported once, above, not again as missing.
@@ -465,6 +477,12 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
 
 /// Presence of a site-wide page, with a warning when it is missing or its link is broken.
 #[allow(clippy::too_many_arguments)]
+/// Whether a lowercase path names one of the site-wide page slugs, with or without `.html`.
+fn slug_match(path: &str, slugs: &[&str]) -> bool {
+    let bare = path.strip_suffix(".html").or_else(|| path.strip_suffix(".htm")).unwrap_or(path);
+    slugs.contains(&bare)
+}
+
 fn check_presence(
     inputs: &SiteInputs,
     facts: &[PageFacts],
@@ -475,7 +493,7 @@ fn check_presence(
     penalized: bool,
     by_content: impl Fn(&PageFacts) -> bool,
 ) -> Presence {
-    let found = presence(inputs, facts, |p| slugs.contains(&p), by_content);
+    let found = presence(inputs, facts, |p| slug_match(p, slugs), by_content);
     match found {
         Presence::Missing => out.push(warn(
             code,

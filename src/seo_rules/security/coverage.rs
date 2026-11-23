@@ -2,6 +2,8 @@
 
 /// Pairs of (incumbent rule id, our finding code) this family covers.
 pub const COVERAGE: &[(&str, &str)] = &[
+    ("squirrelscan:analytics/gtm-present", "ANALYTICS_GTM_PRESENT"),
+    ("squirrelscan:security/supabase-rls", "SECURITY_SUPABASE_RLS_OPEN"),
     ("seomator:security-https", "SECURITY_HTTPS"),
     ("squirrelscan:security/https", "SECURITY_HTTPS"),
     (

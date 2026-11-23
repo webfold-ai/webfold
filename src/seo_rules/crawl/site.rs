@@ -38,7 +38,31 @@ pub(super) fn site_checks(inputs: &SiteInputs, index: &Index) -> Vec<Finding> {
     search_results(index, &mut out);
     single_page(inputs, index, &mut out);
     probes(inputs, &mut out);
+    start_unreachable(inputs, &mut out);
     out
+}
+
+/// The start page could not be fetched at all (status 0: no answer, a refused address, too many
+/// redirects) or answered with a server error. Any 4xx counts as up, as the incumbent reads it.
+fn start_unreachable(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    let Some(start) = inputs.pages.first() else {
+        return;
+    };
+    if start.status == 0 || start.status >= 500 {
+        let what = if start.status == 0 {
+            "could not be fetched".to_string()
+        } else {
+            format!("answers HTTP {}", start.status)
+        };
+        push(
+            out,
+            "CRAWL_SITE_UNREACHABLE",
+            SignalSeverity::Fail,
+            true,
+            Some(&start.url),
+            format!("The start page {what}, so the site cannot be audited from its root"),
+        );
+    }
 }
 
 /// robots.txt lines that are not a directive, directives outside a group, and unknown names.

@@ -3,8 +3,8 @@
 
 use crate::lighthouse::axe::aria::roles;
 use crate::lighthouse::axe::aria::support::{
-    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, role_of, screen_hidden,
-    tag, Names, Tally,
+    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, role_of,
+    screen_hidden, tag, Names, Tally,
 };
 use crate::lighthouse::axe::{AxeCx, Outcome};
 use std::collections::BTreeMap;

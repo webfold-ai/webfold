@@ -55,15 +55,17 @@ pub(crate) fn run_with(
             continue;
         }
         let started = std::time::Instant::now();
-        let (status, body, headers, final_url) =
+        let (status, body, headers, final_url, protocol, ttfb_ms) =
             match rt.block_on(backend.fetch_with_metadata(&url, &plain)) {
                 Ok(fetched) => (
                     fetched.response.status,
                     String::from_utf8_lossy(&fetched.response.body).into_owned(),
                     fetched.response.headers,
                     fetched.effective_url.filter(|u| *u != url),
+                    fetched.protocol,
+                    fetched.ttfb_ms,
                 ),
-                Err(_) => (0, String::new(), Vec::new(), None),
+                Err(_) => (0, String::new(), Vec::new(), None, None, None),
             };
         let fetch_ms = started.elapsed().as_millis() as u64;
         let analysis = if (200..300).contains(&status) {
@@ -89,6 +91,8 @@ pub(crate) fn run_with(
             headers,
             fetch_ms,
             final_url,
+            protocol,
+            ttfb_ms,
         });
     }
 
