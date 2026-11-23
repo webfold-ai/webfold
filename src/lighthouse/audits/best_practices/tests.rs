@@ -1,6 +1,7 @@
 //! Offline tests of the best-practices group: each audit fails, passes, or is not applicable or in
 //! error, the CSP checks, the charset rules, and the registry against `config::categories()`.
 
+use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
 use crate::lighthouse::artifacts::{
     Artifacts, Doctype, ImageElement, InputElement, IssueEntry, MetaElement, NetworkRequest,
@@ -81,12 +82,10 @@ fn is_on_https_fails_on_an_insecure_request_and_passes_on_secure_ones() {
 }
 
 #[test]
-fn is_on_https_is_an_error_without_network_requests() {
-    let artifacts = page(|a| {
-        a.gaps
-            .push("network requests: the engine reported none".to_string())
-    });
-    assert_eq!(
+fn is_on_https_does_not_need_the_redirect_timing_gap() {
+    // is-on-https reads each request's URL, not its timing, so a redirect-timing gap is not an error.
+    let artifacts = page(|a| a.gaps.push(Gap::new(facts::REDIRECT_TIMING, "hops are not timed")));
+    assert_ne!(
         run("is-on-https", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
     );
@@ -260,12 +259,10 @@ fn csp_xss_reports_a_page_with_no_policy() {
 }
 
 #[test]
-fn csp_xss_is_an_error_without_meta_elements() {
-    let artifacts = page(|a| {
-        a.gaps
-            .push("MetaElements: the collector did not run".to_string())
-    });
-    assert_eq!(
+fn csp_xss_does_not_error_without_meta_elements() {
+    // CSP reads the policy headers and the meta elements; an empty meta list is real data.
+    let artifacts = page(|_| {});
+    assert_ne!(
         run("csp-xss", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
     );
@@ -295,7 +292,7 @@ fn errors_in_console_fails_on_an_error_and_passes_with_none() {
 
 #[test]
 fn errors_in_console_is_an_error_when_console_was_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("console: not gathered".to_string()));
+    let artifacts = page(|a| a.gaps.push(Gap::new(facts::CONSOLE_COLLECTED, "not gathered")));
     assert_eq!(
         run("errors-in-console", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -332,8 +329,8 @@ fn inspector_issues_fail_on_mixed_content_and_pass_when_clean() {
 
 #[test]
 fn inspector_issues_warn_on_a_missing_kind_and_still_judge_the_gathered_ones() {
-    let gap = "InspectorIssues: heavy ad frames are not detected, so heavy_ad stays empty";
-    let clean = page(|a| a.gaps.push(gap.to_string()));
+    let gap = "heavy ad frames are not detected, so heavy_ad stays empty";
+    let clean = page(|a| a.gaps.push(Gap::new(facts::HEAVY_AD, gap)));
     let clean_result = run("inspector-issues", &clean);
     assert_eq!(clean_result.score_display_mode, ScoreDisplayMode::Binary);
     assert_eq!(clean_result.score, Some(1.0));
@@ -342,7 +339,7 @@ fn inspector_issues_warn_on_a_missing_kind_and_still_judge_the_gathered_ones() {
         .iter()
         .any(|w| w.contains("heavy ad frames")));
     let failing = page(|a| {
-        a.gaps.push(gap.to_string());
+        a.gaps.push(Gap::new(facts::HEAVY_AD, gap));
         a.inspector_issues.mixed_content = vec![IssueEntry {
             kind: "MixedContentBlocked".to_string(),
             url: Some("http://img.example.net/x.png".to_string()),
@@ -357,7 +354,7 @@ fn inspector_issues_warn_on_a_missing_kind_and_still_judge_the_gathered_ones() {
 
 #[test]
 fn inspector_issues_is_an_error_when_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("InspectorIssues: not gathered".to_string()));
+    let artifacts = page(|a| a.error = Some("the page was not gathered".to_string()));
     assert_eq!(
         run("inspector-issues", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -548,7 +545,7 @@ fn doctype_passes_standards_mode_and_fails_quirks_or_absence() {
 
 #[test]
 fn doctype_is_an_error_when_the_doctype_was_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("Doctype: not gathered".to_string()));
+    let artifacts = page(|a| a.error = Some("the page was not gathered".to_string()));
     assert_eq!(
         run("doctype", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -599,7 +596,7 @@ fn paste_preventing_inputs_fail_on_a_blocking_field_and_pass_without_one() {
 
 #[test]
 fn paste_preventing_inputs_is_an_error_when_inputs_were_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("Inputs: not gathered".to_string()));
+    let artifacts = page(|a| a.gaps.push(Gap::new(facts::INPUT_LAYOUT, "not gathered")));
     assert_eq!(
         run("paste-preventing-inputs", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -690,4 +687,16 @@ fn every_best_practices_ref_is_registered_exactly_once_across_the_groups() {
         );
     }
     assert_eq!(AUDITS.len(), category.audit_refs.len());
+}
+
+#[test]
+fn an_optional_gap_does_not_error_an_audit_that_does_not_read_it() {
+    // Heavy-ad detection is read by inspector-issues only (a warning there); line numbers only label
+    // console rows. Neither fact decides deprecations, third-party-cookies or errors-in-console.
+    let heavy = page(|a| a.gaps.push(Gap::new(facts::HEAVY_AD, "heavy ad frames are not detected")));
+    for id in ["deprecations", "third-party-cookies"] {
+        assert_ne!(run(id, &heavy).score_display_mode, ScoreDisplayMode::Error, "{id}");
+    }
+    let lines = page(|a| a.gaps.push(Gap::new(facts::CONSOLE_LINES, "no line numbers")));
+    assert_ne!(run("errors-in-console", &lines).score_display_mode, ScoreDisplayMode::Error);
 }

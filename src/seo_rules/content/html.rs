@@ -385,6 +385,25 @@ impl<'a> Doc<'a> {
         out
     }
 
+    /// Visible prose split at block boundaries (paragraphs, list items, table cells): one line of
+    /// single-spaced words per block. Two adjacent blocks never join into one run of words.
+    pub fn visible_blocks(&self) -> Vec<String> {
+        let mut blocks = vec![String::new()];
+        for chunk in self.prose_chunks() {
+            if chunk.is_empty() {
+                blocks.push(String::new());
+            } else if let Some(last) = blocks.last_mut() {
+                last.push(' ');
+                last.push_str(&chunk);
+            }
+        }
+        blocks
+            .iter()
+            .map(|b| collapse(b))
+            .filter(|b| !b.is_empty())
+            .collect()
+    }
+
     /// Visible prose as one line of single-spaced words.
     pub fn visible(&self) -> String {
         let chunks = self.prose_chunks();

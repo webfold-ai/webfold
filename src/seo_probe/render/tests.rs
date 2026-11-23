@@ -525,6 +525,7 @@ fn fetch_and_inserted_script_are_script_requests() {
             url: "https://site.test/api/items".to_string(),
             kind: "fetch",
             status: None,
+            blocked: None,
         }),
         "{:?}",
         f.script_requests
@@ -534,6 +535,7 @@ fn fetch_and_inserted_script_are_script_requests() {
             url: "https://site.test/late.js".to_string(),
             kind: "dynamic-script",
             status: None,
+            blocked: None,
         }),
         "{:?}",
         f.script_requests

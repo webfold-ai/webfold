@@ -1,9 +1,10 @@
 //! The interaction and layout-shift insights: the phases of the slowest interaction, and the
 //! elements behind the worst layout shift. Models: `INPBreakdown.js` and `CLSCulprits.js`.
 
+use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
-use super::common::{list_gap, run_insight, Category, Insight, Spec, State, Verdict};
+use super::common::{fact_gap, run_insight, Category, Insight, Spec, State, Verdict};
 use crate::lighthouse::audits::best_practices::common::{node, table};
 use crate::lighthouse::{AuditCx, AuditResult};
 
@@ -83,7 +84,7 @@ fn judge_cls_culprits(cx: &AuditCx<'_>) -> Verdict {
     };
     let shifts = &cx.artifacts.trace_elements.layout_shifts;
     if cls.value > 0.0 {
-        if let Some(v) = list_gap(cx, shifts, "trace") {
+        if let Some(v) = fact_gap(cx, &[facts::LAYOUT_SHIFTS]) {
             return v;
         }
     }

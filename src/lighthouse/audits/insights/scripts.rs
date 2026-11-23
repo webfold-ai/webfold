@@ -2,12 +2,13 @@
 //! reflows. Models: `LegacyJavaScript.js`, `DuplicatedJavaScript.js` (with `Extras/ScriptDuplication`),
 //! `ThirdParties.js` and `ForcedReflow.js`.
 
+use crate::lighthouse::artifacts::facts;
 use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
 use super::common::{
-    lantern_savings, list_gap, request_index, run_insight, Category, Insight, Spec, State, Verdict,
+    lantern_savings, fact_gap, request_index, run_insight, Category, Insight, Spec, State, Verdict,
 };
 use super::legacy_patterns::{detect, Detection};
 use super::network::is_compressed;
@@ -71,7 +72,7 @@ struct LegacyScript<'a> {
 
 fn judge_legacy_javascript(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, &cx.artifacts.scripts, "script") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
     let mut found: Vec<LegacyScript<'_>> = Vec::new();
@@ -189,10 +190,10 @@ struct Copy {
 
 fn judge_duplicated_javascript(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, &cx.artifacts.scripts, "script") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
-    if let Some(v) = list_gap(cx, &cx.artifacts.source_maps, "sourcemap") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
     // Groups keyed by normalised module name, in name order for a stable result.
@@ -350,7 +351,7 @@ pub(super) fn forced_reflow_insight(cx: &AuditCx<'_>) -> AuditResult {
 
 fn judge_forced_reflow(cx: &AuditCx<'_>) -> Verdict {
     let tasks = &cx.artifacts.main_thread_tasks;
-    if let Some(v) = list_gap(cx, tasks, "mainthread") {
+    if let Some(v) = fact_gap(cx, &[facts::MAIN_THREAD, facts::FORCED_REFLOW]) {
         return v;
     }
     // Attributed by script URL: webfold keeps no call-stack frames to name the function.
@@ -416,7 +417,7 @@ struct EntityTotals {
 
 fn judge_third_parties(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[facts::SUBRESOURCE_TIMING]) {
         return v;
     }
     let mut entities: BTreeMap<String, EntityTotals> = BTreeMap::new();

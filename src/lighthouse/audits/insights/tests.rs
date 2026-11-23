@@ -2,6 +2,7 @@
 //! not-applicable cases. Savings amounts are not asserted here (they come from Lantern); the
 //! assertions are on the state, the score mode, the score direction and the details.
 
+use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
 use crate::lighthouse::artifacts::{
     Artifacts, DomStats, FontFace, ImageElement, LayoutShift, LcpElement, MainThreadTask,
@@ -203,8 +204,8 @@ fn cache_is_an_error_without_response_headers() {
 #[test]
 fn cache_is_an_error_when_the_request_list_was_not_gathered() {
     let mut art = page();
-    art.gaps = vec!["NetworkRequests: the engine recorded none".to_string()];
-    assert_error(&run("cache-insight", &Fixture::new(art)), "NetworkRequests");
+    art.error = Some("the page was not gathered".to_string());
+    assert_error(&run("cache-insight", &Fixture::new(art)), "not gathered");
 }
 
 // --- document latency ------------------------------------------------------------------------------
@@ -685,8 +686,8 @@ fn viewport_fails_without_a_viewport_declaration() {
 #[test]
 fn viewport_is_an_error_when_the_meta_elements_were_not_gathered() {
     let mut art = page();
-    art.gaps = vec!["MetaElements: not read".to_string()];
-    assert_error(&run("viewport-insight", &Fixture::new(art)), "MetaElements");
+    art.error = Some("the page was not gathered".to_string());
+    assert_error(&run("viewport-insight", &Fixture::new(art)), "not gathered");
 }
 
 // --- INP breakdown and CLS culprits ----------------------------------------------------------------
@@ -891,10 +892,10 @@ fn duplicated_javascript_fails_when_two_bundles_hold_one_module() {
 #[test]
 fn duplicated_javascript_is_an_error_when_source_maps_were_not_gathered() {
     let mut art = page();
-    art.gaps = vec!["SourceMaps: not fetched".to_string()];
+    art.error = Some("the page was not gathered".to_string());
     assert_error(
         &run("duplicated-javascript-insight", &Fixture::new(art)),
-        "SourceMaps",
+        "not gathered",
     );
 }
 
@@ -927,7 +928,7 @@ fn forced_reflow_fails_for_a_forced_reflow_task() {
 #[test]
 fn forced_reflow_is_an_error_when_the_tasks_were_not_gathered() {
     let mut art = page();
-    art.gaps = vec!["MainThreadTasks: not recorded".to_string()];
+    art.gaps = vec![Gap::new(facts::MAIN_THREAD, "not recorded")];
     assert_error(
         &run("forced-reflow-insight", &Fixture::new(art)),
         "MainThreadTasks",
@@ -962,7 +963,7 @@ fn third_parties_is_informative_with_a_third_party_request() {
 #[test]
 fn third_parties_is_an_error_when_the_requests_were_not_gathered() {
     let mut art = page();
-    art.gaps = vec!["NetworkRequests: none".to_string()];
+    art.gaps = vec![Gap::new(facts::SUBRESOURCE_TIMING, "none")];
     assert_error(
         &run("third-parties-insight", &Fixture::new(art)),
         "NetworkRequests",
@@ -1032,4 +1033,15 @@ fn every_insight_is_registered_with_its_id() {
     sorted.dedup();
     assert_eq!(sorted.len(), 17, "a duplicate insight id");
     assert!(ids.iter().all(|id| id.ends_with("-insight")));
+}
+
+#[test]
+fn cors_gap_does_not_error_the_script_insights() {
+    // Script CORS responses are not read by the duplicated or legacy script insights.
+    let mut art = page();
+    art.gaps = vec![Gap::new(facts::CORS_RESPONSES, "need their response, which is not held")];
+    for id in ["duplicated-javascript-insight", "legacy-javascript-insight"] {
+        let result = run(id, &Fixture::new(art.clone()));
+        assert_ne!(result.score_display_mode, ScoreDisplayMode::Error, "{id}");
+    }
 }

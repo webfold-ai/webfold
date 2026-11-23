@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use crate::lighthouse::artifacts::Artifacts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use super::common::{base, header_values, list_gap, not_applicable, scored, table};
+use super::common::{base, fact_gap, header_values, not_applicable, scored, table};
 
 /// Directive names the evaluator knows (CSP Level 3 and the names it reports as deprecated).
 const KNOWN_DIRECTIVES: &[&str] = &[
@@ -438,7 +438,7 @@ pub fn csp_xss(cx: &AuditCx<'_>) -> AuditResult {
         "Content Security Policy mitigates XSS",
         "A strict Content Security Policy limits which scripts can run, which reduces the damage of cross-site scripting.",
     );
-    if let Some(reason) = list_gap(cx.artifacts, &cx.artifacts.meta_elements, "MetaElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return super::common::error(out, reason);
     }
     let (headers, metas) = raw_policies(cx.artifacts);

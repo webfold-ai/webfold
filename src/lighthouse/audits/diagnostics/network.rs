@@ -10,9 +10,10 @@ use crate::lighthouse::audits::best_practices::common::{
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use super::shared::{analysis_missing, elide_data_uri, first_document, is_http, missing};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
+use crate::lighthouse::artifacts::facts;
+use super::shared::{analysis_missing, elide_data_uri, first_document, is_http};
 
-const REQUEST_NAMES: &[&str] = &["network_requests", "DevtoolsLog"];
 
 /// `network-requests`: every request of the load, with its timing, size and initiator.
 pub(super) fn network_requests(cx: &AuditCx<'_>) -> AuditResult {
@@ -23,7 +24,7 @@ pub(super) fn network_requests(cx: &AuditCx<'_>) -> AuditResult {
         "Every request the page made, with its timing, size and initiator.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let rows: Vec<Value> = requests
@@ -84,15 +85,15 @@ pub(super) fn network_rtt(cx: &AuditCx<'_>) -> AuditResult {
          the user would help.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::START_TIMES, facts::SUBRESOURCE_TIMING]) {
         return error(out, reason);
     }
     if requests.is_empty() {
         return not_applicable(out);
     }
     let base_rtt = match cx.metrics.rtt_ms {
-        Some(rtt) if rtt.is_finite() => rtt,
-        _ => return error(out, analysis_missing(cx.metrics)),
+        Some(rtt) => rtt,
+        None => return error(out, analysis_missing(cx.metrics)),
     };
     let mut rows: Vec<(String, f64)> = cx
         .metrics
@@ -135,7 +136,7 @@ pub(super) fn network_server_latency(cx: &AuditCx<'_>) -> AuditResult {
         "Time each origin took to answer its requests. A high value points at a slow server.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::START_TIMES, facts::SUBRESOURCE_TIMING]) {
         return error(out, reason);
     }
     if requests.is_empty() {
@@ -243,7 +244,7 @@ pub(super) fn resource_summary(cx: &AuditCx<'_>) -> AuditResult {
         "Requests and transfer size grouped by resource type.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::RESPONSE_FACTS]) {
         return error(out, reason);
     }
     let tallies = tally(requests);
@@ -295,7 +296,7 @@ pub(super) fn diagnostics_summary(cx: &AuditCx<'_>) -> AuditResult {
         "Counts and totals about the page load.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::RESPONSE_FACTS]) {
         return error(out, reason);
     }
     let tasks = &cx.artifacts.main_thread_tasks;
@@ -307,12 +308,10 @@ pub(super) fn diagnostics_summary(cx: &AuditCx<'_>) -> AuditResult {
             .filter(|r| r.resource_type == resource)
             .count()
     };
-    let Some(rtt) = cx.metrics.rtt_ms.filter(|rtt| rtt.is_finite()) else {
+    let Some(rtt) = cx.metrics.rtt_ms else {
         return error(out, analysis_missing(cx.metrics));
     };
-    let Some(throughput) = cx.metrics.throughput_kbps else {
-        return error(out, analysis_missing(cx.metrics));
-    };
+    let throughput = cx.metrics.throughput_kbps.unwrap_or(0.0);
     let Some(document) = first_document(requests) else {
         return error(out, "no main document request was recorded");
     };

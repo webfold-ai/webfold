@@ -28,10 +28,13 @@ fn page(url: &str, html: &str, blocks: &[&str]) -> CrawledPage {
     p
 }
 
-/// Codes from the page checks of one page. Also checks that no Pass is ever emitted.
+/// Codes from the page checks of one page. Also checks that a Pass (an observation made with
+/// `info`) is never penalised, so it cannot change a score.
 fn run_page(p: &CrawledPage) -> Vec<&'static str> {
     let found = page_checks(&SiteInputs::default(), p, false);
-    assert!(found.iter().all(|f| f.severity != SignalSeverity::Pass));
+    assert!(found
+        .iter()
+        .all(|f| f.severity != SignalSeverity::Pass || !f.penalized));
     found.iter().map(|f| f.code).collect()
 }
 

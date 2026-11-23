@@ -4,7 +4,7 @@
 use super::wcag::capped;
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding};
-use crate::seo_probe::layoutfacts::{ElementFact, LayoutFacts};
+use crate::seo_probe::layoutfacts::{ElementFact, LayoutFacts, Rect};
 use crate::seo_rules::finding;
 use std::collections::{HashMap, HashSet};
 
@@ -12,9 +12,73 @@ pub(super) fn findings(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
     let mut out = Vec::new();
     out.extend(focus_outline(l, page));
     out.extend(reduced_motion(l, page));
+    out.extend(target_size(l, page));
     out.extend(tap_targets(l, page));
     out.extend(link_in_text(l, page));
     out
+}
+
+/// WCAG 2.5.8 target size, decided from the modelled mobile layout's element boxes. A link or
+/// control under 24x24 CSS px passes when a 24 px circle centred on it meets no other target (the
+/// spacing exception). The engine's own desktop reading of the same rule is not used: its boxes do
+/// not match the layout the page renders at. The finding is advisory (`penalized: false`).
+fn target_size(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+    let found = sized_targets(l)
+        .into_iter()
+        .map(|(sel, r)| {
+            finding(
+                "accessibility",
+                "A11Y_WCAG_TARGET_SIZE_MINIMUM",
+                SignalSeverity::Warn,
+                format!("WCAG 2.5.8 target size (modelled mobile layout at 390px): target `{sel}` is {}x{} CSS px and another target lies within its 24 px spacing circle. Source: webfold's layout model.", r.w, r.h),
+                Some(&page.url),
+                false,
+            )
+        })
+        .collect();
+    capped(found)
+}
+
+/// Minimum WCAG 2.5.8 target edge, in CSS px.
+const TARGET_MIN: i64 = 24;
+
+/// The targets that fail 2.5.8 in the mobile layout, as (selector, box).
+fn sized_targets(l: &LayoutFacts) -> Vec<(String, Rect)> {
+    let targets: Vec<(&str, Rect)> = l
+        .elements
+        .iter()
+        .filter(|e| e.is_link || e.is_control)
+        .filter_map(|e| {
+            e.mobile
+                .filter(|r| r.w > 0 && r.h > 0)
+                .map(|r| (e.selector.as_str(), r))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (i, &(sel, r)) in targets.iter().enumerate() {
+        if r.w >= TARGET_MIN && r.h >= TARGET_MIN {
+            continue;
+        }
+        let cx = r.x as f64 + r.w as f64 / 2.0;
+        let cy = r.y as f64 + r.h as f64 / 2.0;
+        let crowded = targets
+            .iter()
+            .enumerate()
+            .any(|(k, &(_, o))| k != i && circle_meets(cx, cy, TARGET_MIN as f64 / 2.0, o));
+        if crowded {
+            out.push((sel.to_string(), r));
+        }
+    }
+    out
+}
+
+/// Whether a circle of `radius` around (cx, cy) meets the box `r`.
+fn circle_meets(cx: f64, cy: f64, radius: f64, r: Rect) -> bool {
+    let (x0, y0) = (r.x as f64, r.y as f64);
+    let (x1, y1) = (x0 + r.w as f64, y0 + r.h as f64);
+    let dx = (x0 - cx).max(0.0).max(cx - x1);
+    let dy = (y0 - cy).max(0.0).max(cy - y1);
+    dx * dx + dy * dy < radius * radius
 }
 
 /// The stylesheet removes the focus outline and adds no replacement, and the engine's
@@ -56,15 +120,10 @@ fn reduced_motion(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
     )]
 }
 
-/// Links and controls under 48x48 CSS px in the mobile layout (a modelled layout). The engine's
-/// target-size rule runs on desktop, so a selector it already reported is not repeated here.
+/// Links and controls under 48x48 CSS px in the mobile layout (a modelled layout). A selector that
+/// already fails the 24 px target-size finding (`target_size`) is not repeated here.
 fn tap_targets(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
-    let engine: HashSet<&str> = l
-        .a11y
-        .iter()
-        .filter(|f| f.rule == "target-size-minimum")
-        .map(|f| f.selector.as_str())
-        .collect();
+    let sized: HashSet<String> = sized_targets(l).into_iter().map(|(sel, _)| sel).collect();
     // A target that sits off the left edge of the mobile viewport (a skip link parked at
     // left:-999px until it takes focus) is not a tap target while it is hidden.
     let off_screen: HashSet<&str> = l
@@ -77,7 +136,7 @@ fn tap_targets(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
         .tap_targets_small_mobile
         .iter()
         .map(|entry| entry.rsplit_once(" (").map_or(entry.as_str(), |(sel, _)| sel))
-        .filter(|sel| !engine.contains(sel) && !off_screen.contains(sel))
+        .filter(|sel| !sized.contains(*sel) && !off_screen.contains(sel))
         .map(|sel| {
             finding(
                 "accessibility",

@@ -6,6 +6,7 @@
 //! emitted. A rule whose fact was not collected emits nothing; `COVERAGE` lists what each rule
 //! covers.
 
+pub mod aliases;
 mod coverage;
 mod css_background;
 mod external;

@@ -38,6 +38,9 @@ pub struct Finding {
     pub url: Option<String>,
     /// False when the finding is reported but does not change any score.
     pub penalized: bool,
+    /// Codes of other findings folded into this one: each reports the same problem on the same
+    /// page (see `crate::seo_rules::fold`). Empty when nothing was folded.
+    pub also: Vec<&'static str>,
 }
 
 /// One page of the crawl, as fetched.
@@ -134,6 +137,7 @@ pub fn audit(inputs: &SiteInputs) -> SiteReport {
     for f in &mut findings {
         f.category = canonical_category(f.category);
     }
+    let findings = crate::seo_rules::fold::fold_aliases(findings);
 
     let cards: Vec<PageCard> = inputs
         .pages
@@ -291,6 +295,7 @@ fn finding(
         message: message.into(),
         url: url.map(str::to_string),
         penalized,
+        also: Vec::new(),
     }
 }
 

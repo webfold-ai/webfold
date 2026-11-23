@@ -10,7 +10,7 @@ use url::Url;
 
 use crate::lighthouse::artifacts::AnchorElement;
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, list_gap, node, scored, table,
+    base, error, fact_gap, node, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -140,7 +140,7 @@ pub fn crawlable_anchors(cx: &AuditCx<'_>) -> AuditResult {
         "Each link has a destination a crawler can follow, so search engines can find the pages it points to.",
     );
     let anchors = &cx.artifacts.anchor_elements;
-    if let Some(reason) = list_gap(cx.artifacts, anchors, "AnchorElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let page = page_base(cx);
@@ -216,7 +216,7 @@ pub fn link_text(cx: &AuditCx<'_>) -> AuditResult {
         "Link text says where the link goes, rather than a generic phrase such as click here.",
     );
     let anchors = &cx.artifacts.anchor_elements;
-    if let Some(reason) = list_gap(cx.artifacts, anchors, "AnchorElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let page = page_base(cx);

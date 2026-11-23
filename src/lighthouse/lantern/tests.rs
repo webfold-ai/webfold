@@ -362,7 +362,8 @@ fn assert_no_numbers(metrics: &Metrics) {
     assert!(metrics.max_potential_fid.is_none());
     assert!(metrics.time_to_first_byte.is_none());
     assert!(metrics.request_end_ms.is_empty());
-    assert!(metrics.rtt_ms.is_none());
+    // Lighthouse's fallback for a failed analysis: an infinite RTT, not a missing value.
+    assert!(metrics.rtt_ms.is_some_and(f64::is_infinite));
 }
 
 #[test]

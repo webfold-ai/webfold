@@ -2,10 +2,11 @@
 //! requests and the chains of critical requests. Models: `CacheTTL` and `Cache.js`,
 //! `DocumentLatency.js`, `ModernHTTP.js`, `RenderBlocking.js`, `NetworkDependencyTree.js`.
 
+use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
 use super::common::{
-    checklist, lantern_change, lantern_savings, list_gap, main_document, run_insight, Category,
+    checklist, lantern_change, lantern_savings, fact_gap, main_document, run_insight, Category,
     Insight, Spec, State, Verdict,
 };
 use crate::lighthouse::artifacts::{NetworkRequest, Priority, ResourceType};
@@ -70,7 +71,7 @@ struct CacheEntry {
 
 fn judge_cache(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
     let now_seconds = now_unix_seconds();
@@ -332,7 +333,7 @@ const COMPRESSION_IGNORE_BYTES: f64 = 1400.0;
 
 fn judge_document_latency(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[facts::TTFB]) {
         return v;
     }
     let Some(doc_index) = main_document(cx) else {
@@ -479,7 +480,7 @@ const RENDER_BLOCKING_MIN_MS: f64 = 50.0;
 
 fn judge_render_blocking(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
     let Some(first_paint) = cx.artifacts.observed.fcp_ms else {
@@ -579,7 +580,7 @@ const MULTIPLEX_MIN_REQUESTS: usize = 6;
 
 fn judge_modern_http(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
     // A request with no protocol recorded is left out of the judgement and named in a warning.
@@ -725,7 +726,7 @@ pub(super) fn network_dependency_tree_insight(cx: &AuditCx<'_>) -> AuditResult {
 
 fn judge_network_tree(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[facts::SCRIPT_INITIATOR]) {
         return v;
     }
     let Some(doc) = main_document(cx) else {

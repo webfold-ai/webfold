@@ -4,6 +4,7 @@
 //! The layout is webfold's own modelled layout, not a screenshot. Sizes are in CSS pixels.
 
 use super::facts;
+use super::scan::El;
 use super::{finding, flag, Parsed};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{Finding, SiteInputs};
@@ -15,7 +16,6 @@ const INPUT_FONT: f64 = 16.0;
 /// Touch targets under this many pixels in either direction are too small.
 const TAP_TARGET: u32 = 44;
 /// Inline widths over this many pixels overflow a phone screen.
-const WIDE: u32 = 500;
 /// Body text under this many CSS pixels on a phone fails the 16px minimum.
 const SMALL_BODY: f64 = 16.0;
 /// A fixed element covering this share of the mobile viewport is an intrusive interstitial.
@@ -313,20 +313,35 @@ fn horizontal_scroll(
         }
         return;
     }
-    let wide = p
-        .els
-        .iter()
-        .filter(|e| {
-            e.attr("style")
-                .and_then(|s| style_px(s, "width"))
-                .is_some_and(|w| w > WIDE)
-        })
-        .count();
-    let tables = p.named("table").len();
-    let iframes = p.named("iframe").iter().filter(|f| f.has("width")).count();
-    if wide + tables + iframes > 0 {
+    // Static markup: report only evidence that something is wider than the viewport. A table in a
+    // scroll container, or one with at most SIMPLE_COLUMNS columns, does not make the page scroll.
+    let mut wide = 0usize;
+    let mut tables = 0usize;
+    let mut nowrap = 0usize;
+    let mut images = 0usize;
+    for e in &p.els {
+        let style = e.attr("style").unwrap_or("");
+        let contained = in_scroll_container(p, e);
+        match e.name.as_str() {
+            "table" if !contained && table_columns(p, e) > SIMPLE_COLUMNS => tables += 1,
+            "img" if !contained && image_is_too_wide(e, style) => images += 1,
+            _ if contained => {}
+            _ => {
+                if style_px(style, "width").is_some_and(|w| w > FALLBACK_WIDTH)
+                    && declared(style, "max-width").is_none()
+                {
+                    wide += 1;
+                } else if declared(style, "white-space").as_deref() == Some("nowrap")
+                    && visible_text_chars(p, e) > LONG_TEXT
+                {
+                    nowrap += 1;
+                }
+            }
+        }
+    }
+    if wide + tables + nowrap + images > 0 {
         let message = format!(
-            "May scroll sideways on mobile: {wide} fixed-width element(s), {tables} table(s), {iframes} iframe(s) with a fixed width"
+            "May scroll sideways on mobile: {wide} fixed-width element(s) over {FALLBACK_WIDTH}px, {tables} table(s) over {SIMPLE_COLUMNS} columns outside a scroll container, {nowrap} nowrap block(s) of long text, {images} image(s) wider than {FALLBACK_WIDTH}px"
         );
         out.push(flag(
             "mobile",
@@ -336,6 +351,77 @@ fn horizontal_scroll(
             false,
         ));
     }
+}
+
+/// Widths over this many CSS px overflow a 390px phone.
+const FALLBACK_WIDTH: u32 = 480;
+/// Tables with at most this many columns are assumed to fit the viewport.
+const SIMPLE_COLUMNS: usize = 6;
+/// Text longer than this, set nowrap, cannot wrap on a phone.
+const LONG_TEXT: usize = 60;
+
+/// Whether an ancestor of `e` scrolls or clips its own overflow sideways, or `e` does itself.
+fn in_scroll_container(p: &Parsed, e: &El) -> bool {
+    let scrolls = |style: &str| {
+        ["auto", "scroll", "hidden"].iter().any(|v| {
+            declared(style, "overflow-x").as_deref() == Some(*v)
+                || declared(style, "overflow").as_deref() == Some(*v)
+        })
+    };
+    if scrolls(e.attr("style").unwrap_or("")) {
+        return true;
+    }
+    p.els
+        .iter()
+        .any(|a| a.open < e.open && a.close >= e.end && scrolls(a.attr("style").unwrap_or("")))
+}
+
+/// Widest row of a table, counted from its cells in the first row that has any.
+fn table_columns(p: &Parsed, table: &El) -> usize {
+    let Some(body) = p.page.html.get(table.body..table.close) else {
+        return 0;
+    };
+    let lower = body.to_ascii_lowercase();
+    let mut widest = 0usize;
+    let mut rest = lower.as_str();
+    // Walk the rows in order, so a later row cannot hide an earlier, wider one.
+    while let Some(start) = rest.find("<tr") {
+        let after = &rest[start..];
+        let end = after.find("</tr").unwrap_or(after.len());
+        let row = &after[..end];
+        let cells = row.matches("<td").count() + row.matches("<th").count();
+        widest = widest.max(cells);
+        rest = &after[end.max(1)..];
+    }
+    widest
+}
+
+/// A replaced image wider than the fallback width, with no `max-width` to shrink it.
+fn image_is_too_wide(e: &El, style: &str) -> bool {
+    let attr_width = e.attr("width").and_then(|w| w.trim().parse::<u32>().ok());
+    attr_width.is_some_and(|w| w > FALLBACK_WIDTH) && declared(style, "max-width").is_none()
+}
+
+/// Visible text characters inside an element, tags stripped.
+fn visible_text_chars(p: &Parsed, e: &El) -> usize {
+    let Some(inner) = p.page.html.get(e.body..e.close) else {
+        return 0;
+    };
+    let mut in_tag = false;
+    inner
+        .chars()
+        .filter(|c| match c {
+            '<' => {
+                in_tag = true;
+                false
+            }
+            '>' => {
+                in_tag = false;
+                false
+            }
+            _ => !in_tag && !c.is_whitespace(),
+        })
+        .count()
 }
 
 fn popups(
@@ -547,12 +633,59 @@ mod tests {
             r#"<div style="width: 900px">x</div>"#,
             "MOBILE_HORIZONTAL_SCROLL"
         ));
-        assert!(check(
-            "<table><tr><td>1</td></tr></table>",
+        assert!(!check(
+            r#"<div style="width: 300px">x</div>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        // A fixed width that can shrink, or that sits in a scroll container, does not overflow.
+        assert!(!check(
+            r#"<div style="width: 900px; max-width: 100%">x</div>"#,
             "MOBILE_HORIZONTAL_SCROLL"
         ));
         assert!(!check(
-            r#"<div style="width: 300px">x</div>"#,
+            r#"<div style="overflow-x: auto"><div style="width: 900px">x</div></div>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+    }
+
+    #[test]
+    fn tables_scroll_only_when_wide_and_unwrapped() {
+        // A plain table with few columns, and a wide one inside a scroll container, are fine.
+        assert!(!check(
+            "<table><tr><td>1</td><td>2</td></tr></table>",
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<div style="overflow-x: auto"><table><tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td></tr></table></div>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(check(
+            "<table><tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td></tr></table>",
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+    }
+
+    #[test]
+    fn nowrap_long_text_and_wide_images_are_evidence() {
+        let long = "word ".repeat(20);
+        assert!(check(
+            &format!(r#"<p style="white-space: nowrap">{long}</p>"#),
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<p style="white-space: nowrap">Short</p>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(check(
+            r#"<img src="/a.webp" width="800" height="450" alt="x">"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<img src="/a.webp" width="800" style="max-width: 100%" alt="x">"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<iframe width="300"></iframe>"#,
             "MOBILE_HORIZONTAL_SCROLL"
         ));
     }

@@ -101,8 +101,12 @@ pub struct ScriptRequestFact {
     pub url: String,
     /// `fetch`, `xhr`, `beacon`, `dynamic-script` or `dynamic-image`.
     pub kind: &'static str,
-    /// Always None: the render engine has no network context, so no request is sent.
+    /// Always None: the status of a request is not kept. A request that was sent is answered by the audit's fetch backend.
     pub status: Option<u16>,
+    /// Why the request was not sent: `"method"` for a method other than GET or HEAD (POST is sent only with
+    /// `AuditOptions::script_post`). None when the request was sent. A request past the page's budget is not recorded;
+    /// `RenderFacts::script_request_budget_exhausted` says so.
+    pub blocked: Option<&'static str>,
 }
 
 /// One tool the page registered with `navigator.modelContext`.

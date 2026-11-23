@@ -5,6 +5,7 @@
 //! here only when the gather failed or `gaps` names WebMCP; otherwise the page's tools and forms
 //! are the facts, and an empty `WebMcp` means the page has none.
 
+use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
 use crate::lighthouse::artifacts::IssueEntry;
@@ -23,7 +24,7 @@ pub fn webmcp_registered_tools(cx: &AuditCx<'_>) -> AuditResult {
         "WebMCP tools are registered",
         "Lists the tools the page offers to AI agents, whether registered from script or declared on forms.",
     );
-    if let Some(gap) = require(cx, &out, "webmcp") {
+    if let Some(gap) = require(cx, &out, &[facts::WEBMCP_TOOLS]) {
         return gap;
     }
     let tools = &cx.artifacts.web_mcp.tools;
@@ -101,7 +102,7 @@ pub fn webmcp_form_coverage(cx: &AuditCx<'_>) -> AuditResult {
         "Forms declare WebMCP tools",
         "Each form names a tool or describes itself, so an agent can tell what the form does.",
     );
-    if let Some(gap) = require(cx, &out, "webmcp") {
+    if let Some(gap) = require(cx, &out, &[facts::WEBMCP_FORMS]) {
         return gap;
     }
     let forms = &cx.artifacts.web_mcp.forms;
@@ -141,7 +142,7 @@ pub fn webmcp_schema_validity(cx: &AuditCx<'_>) -> AuditResult {
         "WebMCP form schemas are valid",
         "Forms that declare tools give each tool a name, a description and named parameters.",
     );
-    if let Some(gap) = require(cx, &out, "webmcp") {
+    if let Some(gap) = require(cx, &out, &[facts::WEBMCP_TOOLS]) {
         return gap;
     }
     let web_mcp = &cx.artifacts.web_mcp;

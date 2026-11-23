@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.0.0";
+pub const CATALOGUE_VERSION: &str = "1.1.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,7 +93,7 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("CONTENT_META_IN_BODY", "core", "warn", true, "CONTENT_META_IN_BODY"),
     ("CONTENT_MIME_TYPE", "core", "warn", true, "CONTENT_MIME_TYPE"),
     ("CONTENT_MOJIBAKE", "core", "warn", true, "CONTENT_MOJIBAKE"),
-    ("CONTENT_NO_MEDIA", "core", "warn", false, "CONTENT_NO_MEDIA"),
+    ("CONTENT_NO_MEDIA", "core", "info", false, "CONTENT_NO_MEDIA"),
     ("CONTENT_PLACEHOLDER_CONTACT", "core", "warn", true, "CONTENT_PLACEHOLDER_CONTACT"),
     ("CONTENT_PLACEHOLDER_MEDIA", "core", "warn", true, "CONTENT_PLACEHOLDER_MEDIA"),
     ("CONTENT_PLACEHOLDER_TEXT", "core", "warn", true, "CONTENT_PLACEHOLDER_TEXT"),
@@ -361,7 +361,7 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("SCHEMA_MICRODATA_ITEMSCOPE_NO_ITEMTYPE", "structured_data", "warn", true, "A microdata itemscope has no itemtype"),
     ("SCHEMA_MICRODATA_ITEMTYPE_NOT_SCHEMA_URL", "structured_data", "warn", true, "A microdata itemtype is not a schema.org URL"),
     ("SCHEMA_MICRODATA_PROPERTY_OUTSIDE_ITEM", "structured_data", "warn", true, "A microdata itemprop is outside any itemscope"),
-    ("SCHEMA_NO_HIGH_VALUE_TYPE", "structured_data", "warn", false, "No high-value structured data type is declared"),
+    ("SCHEMA_NO_HIGH_VALUE_TYPE", "structured_data", "info", false, "No high-value structured data type is declared"),
     ("SCHEMA_OG_TYPE_MISSING", "structured_data", "warn", false, "No og:type is declared"),
     ("SCHEMA_ORGANIZATION_FIELD_MISSING", "structured_data", "warn", true, "An Organization is missing a required or recommended field"),
     ("SCHEMA_ORGANIZATION_LOGO_MISSING", "structured_data", "warn", false, "An Organization has no logo"),
@@ -428,7 +428,7 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("SOCIAL_OG_URL", "core", "warn", true, "SOCIAL_OG_URL"),
     ("SOCIAL_OG_URL_MATCH", "core", "warn", true, "SOCIAL_OG_URL_MATCH"),
     ("SOCIAL_PROFILES", "core", "warn", false, "SOCIAL_PROFILES"),
-    ("SOCIAL_SHARE_BUTTONS", "core", "warn", false, "SOCIAL_SHARE_BUTTONS"),
+    ("SOCIAL_SHARE_BUTTONS", "core", "info", false, "SOCIAL_SHARE_BUTTONS"),
     ("SOCIAL_TWITTER_ATTRIBUTE", "core", "warn", false, "SOCIAL_TWITTER_ATTRIBUTE"),
     ("SOCIAL_TWITTER_CARD", "core", "warn", true, "SOCIAL_TWITTER_CARD"),
     ("THIN_CONTENT", "content", "warn", true, "Only … words (thin content may rank poorly)"),

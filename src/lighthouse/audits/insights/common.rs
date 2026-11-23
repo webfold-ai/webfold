@@ -187,11 +187,10 @@ fn category_key(category: Category) -> Option<&'static str> {
     }
 }
 
-/// The error verdict when a list fact is needed but was not gathered. An empty list that the
-/// gather did not name is real data.
-pub(super) fn list_gap<T>(cx: &AuditCx<'_>, list: &[T], needle: &str) -> Option<Verdict> {
-    crate::lighthouse::audits::best_practices::common::list_gap(cx.artifacts, list, needle)
-        .map(Verdict::Error)
+/// The error verdict when a fact the audit requires was not gathered. Optional facts are not
+/// checked here.
+pub(super) fn fact_gap(cx: &AuditCx<'_>, needs: &[crate::lighthouse::artifacts::Fact]) -> Option<Verdict> {
+    crate::lighthouse::audits::best_practices::common::fact_gap(cx.artifacts, needs).map(Verdict::Error)
 }
 
 /// The main document's request index: the first document request whose URL is the page's main

@@ -26,14 +26,116 @@ mod timing;
 
 use context::{gap, Ctx};
 
+/// One fact a collector could not gather: a typed name, so an audit can ask for exactly the facts
+/// it reads and ignore the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fact {
+    /// The artifact, in Lighthouse's spelling (`NetworkRequests`, `InspectorIssues`).
+    pub artifact: &'static str,
+    /// The fact's name within the artifact (`redirect_hops`, `heavy_ad`).
+    pub name: &'static str,
+}
+
+/// A missing fact with the collector's explanation of why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gap {
+    pub artifact: &'static str,
+    pub fact: &'static str,
+    pub detail: String,
+}
+
+impl Gap {
+    /// A gap for `fact` with the collector's explanation.
+    pub fn new(fact: Fact, detail: &str) -> Self {
+        Self {
+            artifact: fact.artifact,
+            fact: fact.name,
+            detail: detail.to_string(),
+        }
+    }
+
+    /// The line written to the report: `artifact: detail`.
+    pub fn render(&self) -> String {
+        format!("{}: {}", self.artifact, self.detail)
+    }
+
+    /// True when this gap is the given fact.
+    pub fn is(&self, fact: Fact) -> bool {
+        self.artifact == fact.artifact && self.fact == fact.name
+    }
+}
+
+/// Every fact a collector can report missing. Producers pass one of these to `gap`; audits name
+/// the ones they read. Both sides use this list, so a fact name cannot drift between them.
+pub mod facts {
+    use super::Fact;
+
+    macro_rules! fact {
+        ($name:ident, $artifact:literal, $fact:literal) => {
+            pub const $name: Fact = Fact {
+                artifact: $artifact,
+                name: $fact,
+            };
+        };
+    }
+
+    fact!(DOCTYPE_COMPAT, "Doctype", "compat_mode");
+    fact!(ANCHOR_LISTENERS, "AnchorElements", "listeners");
+    fact!(LLMS_REQUEST, "LlmsTxt", "requested");
+    fact!(LLMS_BODY, "LlmsTxt", "body");
+    fact!(ROBOTS_REQUEST, "RobotsTxt", "requested");
+    fact!(AGENT_DISCOVERY, "AgentResourceDiscovery", "probed");
+    fact!(IMAGE_LAYOUT, "ImageElements", "layout");
+    fact!(IMAGE_SIZES, "ImageElements", "displayed_size");
+    fact!(INPUT_LAYOUT, "Inputs", "layout");
+    fact!(LCP_ELEMENT, "TraceElements", "lcp");
+    fact!(LAYOUT_SHIFTS, "TraceElements", "layout_shifts");
+    fact!(ANIMATIONS, "TraceElements", "animations");
+    fact!(CONSOLE_COLLECTED, "ConsoleMessages", "collected");
+    fact!(CONSOLE_LINES, "ConsoleMessages", "line_numbers");
+    fact!(BF_UNLOAD, "BFCacheFailures", "unload_handlers");
+    fact!(BF_BLOCKERS, "BFCacheFailures", "blockers");
+    fact!(HEAVY_AD, "InspectorIssues", "heavy_ad");
+    fact!(CORS_RESPONSES, "InspectorIssues", "cors_responses");
+    fact!(WEBMCP_TOOLS, "WebMcpSchemaIssues", "tools");
+    fact!(WEBMCP_FORMS, "WebMCP", "forms");
+    fact!(REDIRECT_TIMING, "NetworkRequests", "redirect_timing");
+    fact!(REDIRECT_HOPS, "NetworkRequests", "redirect_hops");
+    fact!(SCRIPT_INITIATOR, "NetworkRequests", "initiator");
+    fact!(RESPONSE_FACTS, "NetworkRequests", "response_facts");
+    fact!(SUBRESOURCE_TIMING, "NetworkRequests", "timing");
+    fact!(START_TIMES, "NetworkRequests", "start_times");
+    fact!(SCRIPT_FETCHES, "NetworkRequests", "script_fetches");
+    fact!(CONNECTION_REUSE, "NetworkRequests", "connection_reuse");
+    fact!(RESPONSE_HEAD, "NetworkRequests", "response_head");
+    fact!(TTFB, "ObservedTimings", "ttfb");
+    fact!(JS_EVALUATION, "JsUsage", "evaluation");
+    fact!(CSS_RULE_USAGE, "CSSUsage", "rule_usage");
+    fact!(CSS_RULE_USAGE_PARTIAL, "CSSUsage", "rule_usage_partial");
+    fact!(CSS_UNUSED_BOUND, "CSSUsage", "unused_bytes_bound");
+    fact!(FONT_FACE_RULES, "FontFace", "rules");
+    fact!(SOURCE_MAPS, "SourceMaps", "fetched");
+    fact!(MAIN_THREAD, "MainThreadTasks", "measured");
+    fact!(FORCED_REFLOW, "MainThreadTasks", "forced_reflow");
+    fact!(USER_TIMINGS, "UserTimings", "marks");
+    fact!(DOM_LOAD_TIMES, "ObservedTimings", "dom_content_loaded_and_load");
+    fact!(VITALS, "ObservedTimings", "vitals");
+    fact!(VISUAL_PROGRESS, "ObservedTimings", "visual_progress");
+    fact!(FIRST_PAINT, "ObservedTimings", "first_paint");
+    fact!(IMAGE_REQUEST, "ObservedTimings", "image_request");
+    fact!(VISIBLE_BLOCKS, "ObservedTimings", "visible_blocks");
+    fact!(AXE_LAYOUT, "Accessibility", "layout");
+    fact!(AXE_RUN, "Accessibility", "axe_run");
+}
+
 /// What webfold gathered for one page.
 #[derive(Debug, Clone, Default)]
 pub struct Artifacts {
     /// Why gathering failed or was skipped as a whole, when it was.
     pub error: Option<String>,
-    /// Facts that could not be gathered, one line each ("JsUsage: the engine reports no function
-    /// coverage"). Audits that need the fact quote the line.
-    pub gaps: Vec<String>,
+    /// Facts that could not be gathered. Each names its artifact and fact, so an audit errors only
+    /// for a fact it reads. `render` gives the line written to the report.
+    pub gaps: Vec<Gap>,
     pub url: UrlArtifact,
     pub host_user_agent: String,
     /// The emulated viewport: 412 x 823 at 1.75 for mobile, 1350 x 940 at 1 for desktop.
@@ -642,7 +744,7 @@ pub fn gather(
             ..Artifacts::default()
         };
     }
-    let mut gaps: Vec<String> = Vec::new();
+    let mut gaps: Vec<Gap> = Vec::new();
     let (requests, doc) = network::network_requests(&cx, &mut gaps);
     let main_thread_tasks = scripts::main_thread_tasks(&cx, doc.end, &mut gaps);
     let mut observed = timing::observed(&cx, &requests, doc, &mut gaps);
@@ -731,11 +833,11 @@ fn final_screenshot(cx: &Ctx<'_>) -> Option<Vec<u8>> {
 
 /// The accessibility result of the layout collector's axe run at the form factor's Lighthouse
 /// viewport: 412 x 823 on mobile, 1350 x 940 on desktop.
-fn accessibility(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Accessibility {
+fn accessibility(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Accessibility {
     let Some(layout) = cx.layout else {
         gap(
             gaps,
-            "Accessibility",
+            facts::AXE_LAYOUT,
             "the layout collector did not run, so axe did not run",
         );
         return Accessibility::default();
@@ -748,7 +850,7 @@ fn accessibility(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Accessibility {
     if axe.version.is_empty() {
         gap(
             gaps,
-            "Accessibility",
+            facts::AXE_RUN,
             "the axe run did not complete for this page",
         );
     }

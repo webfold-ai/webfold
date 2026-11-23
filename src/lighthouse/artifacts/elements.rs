@@ -1,6 +1,7 @@
 //! Elements the audits point at: images (markup, displayed size, natural size and bytes), form
 //! inputs, and the trace elements (the LCP element, layout shifts and non-composited animations).
 
+use super::{facts, Gap};
 use super::context::{gap, opening_tag, resolve, selector, url_key, walk, Ctx};
 use super::{
     AnimatedElement, ImageElement, InputElement, LayoutShift, LcpElement, NetworkRequest,
@@ -14,7 +15,7 @@ fn attr_opt(el: &crate::dom::Element, name: &str) -> Option<String> {
 
 /// The `<img>` elements of the document, each with its displayed size from the layout, its
 /// natural size and bytes from the link scan, plus the CSS background images the layout placed.
-pub(super) fn image_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ImageElement> {
+pub(super) fn image_elements(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<ImageElement> {
     let base = cx.base.clone();
     let boxes: &[ImageBoxFact] = cx.layout.map(|l| l.images.as_slice()).unwrap_or(&[]);
     let mut used = vec![false; boxes.len()];
@@ -71,14 +72,14 @@ pub(super) fn image_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ImageE
     if cx.layout.is_none() {
         gap(
             gaps,
-            "ImageElements",
+            facts::IMAGE_LAYOUT,
             "the layout collector did not run, so displayed sizes, CSS backgrounds and in-viewport flags are missing",
         );
     } else if !out.is_empty() {
         if cx.layout.is_some_and(|l| l.elements_truncated) {
             gap(
                 gaps,
-                "ImageElements",
+                facts::IMAGE_SIZES,
                 "the layout holds facts for the first elements of the document only, so later images have no displayed size",
             );
         }
@@ -142,7 +143,7 @@ fn enrich_from_scan(cx: &Ctx<'_>, img: &mut ImageElement) {
 
 /// The form controls of the document. The layout's entries carry labels and the form's tool
 /// attributes; without the layout only the markup is read.
-pub(super) fn inputs(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<InputElement> {
+pub(super) fn inputs(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<InputElement> {
     if let Some(layout) = cx.layout {
         // `prevents_paste` is the attribute form only: an `onpaste` handler whose text cancels the
         // paste. A bare `paste` listener registered with addEventListener does not count, since
@@ -168,7 +169,7 @@ pub(super) fn inputs(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<InputElement> 
     }
     gap(
         gaps,
-        "Inputs",
+        facts::INPUT_LAYOUT,
         "the layout collector did not run, so labels and the enclosing form's tool attributes are missing",
     );
     let mut out = Vec::new();
@@ -212,7 +213,7 @@ fn cancels_paste(handler: &str) -> bool {
 pub(super) fn trace_elements(
     cx: &Ctx<'_>,
     requests: &[NetworkRequest],
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> TraceElements {
     TraceElements {
         lcp: lcp(cx, requests, gaps),
@@ -221,11 +222,11 @@ pub(super) fn trace_elements(
     }
 }
 
-fn lcp(cx: &Ctx<'_>, requests: &[NetworkRequest], gaps: &mut Vec<String>) -> Option<LcpElement> {
+fn lcp(cx: &Ctx<'_>, requests: &[NetworkRequest], gaps: &mut Vec<Gap>) -> Option<LcpElement> {
     let Some(vitals) = cx.vitals else {
         gap(
             gaps,
-            "TraceElements",
+            facts::LCP_ELEMENT,
             "the LCP element comes from the vitals model, which did not run",
         );
         return None;
@@ -288,11 +289,11 @@ fn lcp(cx: &Ctx<'_>, requests: &[NetworkRequest], gaps: &mut Vec<String>) -> Opt
 
 /// One layout shift per contributor in the vitals model. The model keeps each contributor as a
 /// line whose score is its trailing number; a line it cannot read is a shift of unknown cause.
-fn layout_shifts(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<LayoutShift> {
+fn layout_shifts(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<LayoutShift> {
     let Some(vitals) = cx.vitals else {
         gap(
             gaps,
-            "TraceElements",
+            facts::LAYOUT_SHIFTS,
             "layout shifts come from the vitals model, which did not run",
         );
         return Vec::new();
@@ -346,11 +347,11 @@ fn trailing_number(line: &str, marker: &str) -> Option<f64> {
     tail.parse().ok()
 }
 
-fn animations(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<AnimatedElement> {
+fn animations(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<AnimatedElement> {
     let Some(layout) = cx.layout else {
         gap(
             gaps,
-            "TraceElements",
+            facts::ANIMATIONS,
             "animations come from the layout collector, which did not run",
         );
         return Vec::new();

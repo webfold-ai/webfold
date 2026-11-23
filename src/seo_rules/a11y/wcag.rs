@@ -113,6 +113,11 @@ pub(super) fn findings(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
         .collect();
     let mut out = Vec::new();
     for &(rule, code) in ENGINE_CODES {
+        // Target size is decided from the mobile boxes in `layout_facts::target_size`: the engine's
+        // desktop boxes disagree with the rendered layout.
+        if rule == "target-size-minimum" {
+            continue;
+        }
         let found: Vec<Finding> = l
             .a11y
             .iter()

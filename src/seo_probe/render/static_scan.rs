@@ -149,6 +149,7 @@ pub(super) fn dynamic_requests(
             url,
             kind,
             status: None,
+            blocked: None,
         });
     }
     out

@@ -1,6 +1,6 @@
 //! Content audits: `meta-description` (the description meta tag) and `structured-data` (manual).
 
-use crate::lighthouse::audits::best_practices::common::{base, error, list_gap, scored};
+use crate::lighthouse::audits::best_practices::common::{base, error, fact_gap, scored};
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 pub fn meta_description(cx: &AuditCx<'_>) -> AuditResult {
@@ -11,7 +11,7 @@ pub fn meta_description(cx: &AuditCx<'_>) -> AuditResult {
         "The page has a description meta tag with text in it, which search engines may show in results.",
     );
     let metas = &cx.artifacts.meta_elements;
-    if let Some(reason) = list_gap(cx.artifacts, metas, "MetaElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let Some(description) = metas

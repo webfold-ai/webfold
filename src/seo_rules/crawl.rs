@@ -27,6 +27,7 @@ use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, LinkTarget, SiteInputs};
 use crate::seo_rules::{finding, header_of, is_ok};
 
+pub mod aliases;
 #[cfg(test)]
 mod defect_tests;
 mod graph;

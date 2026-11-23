@@ -3,6 +3,7 @@
 //! navigation start: the document starts at 0, its response headers come at `headers`, its body
 //! ends at `end`, and every subresource starts after the headers (the asset probe's own clock).
 
+use super::{facts, Gap};
 use super::context::{gap, host_of, is_first_party, resolve, same_resource, url_key, walk, Ctx};
 use super::{NetworkRequest, Priority, ResourceType};
 use std::collections::{HashMap, HashSet};
@@ -105,7 +106,7 @@ impl Cand {
 /// The document's request and its timing, and every subresource request of the page.
 pub(super) fn network_requests(
     cx: &Ctx<'_>,
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> (Vec<NetworkRequest>, DocTiming) {
     let main_url = cx.main_url().to_string();
     let doc = document_timing(cx, gaps);
@@ -130,7 +131,7 @@ pub(super) fn network_requests(
     if !hops.is_empty() {
         gap(
             gaps,
-            "NetworkRequests",
+            facts::REDIRECT_TIMING,
             "redirect hops are not timed and carry no protocol, so each hop starts and ends at 0 ms",
         );
     }
@@ -256,7 +257,7 @@ pub(super) fn network_requests(
             injected_listed = true;
             gap(
                 gaps,
-                "NetworkRequests",
+                facts::SCRIPT_INITIATOR,
                 "script-injected requests do not name the script that made them",
             );
         }
@@ -267,7 +268,7 @@ pub(super) fn network_requests(
     if unmatched > 0 {
         gap(
             gaps,
-            "NetworkRequests",
+            facts::RESPONSE_FACTS,
             &format!(
                 "{unmatched} subresource(s) of this page have no response facts (the asset probe budget ran out or they were not probed)"
             ),
@@ -276,17 +277,17 @@ pub(super) fn network_requests(
     if no_timing > 0 {
         gap(
             gaps,
-            "NetworkRequests",
+            facts::SUBRESOURCE_TIMING,
             &format!("{no_timing} subresource(s) have no timing (the asset probe budget ran out before them)"),
         );
     }
     if !timing_known_any && out.len() > 1 {
-        gap(gaps, "NetworkRequests", "no subresource has a start time");
+        gap(gaps, facts::START_TIMES, "no subresource has a start time");
     }
     if redirected > 0 {
         gap(
             gaps,
-            "NetworkRequests",
+            facts::REDIRECT_HOPS,
             &format!(
                 "{redirected} subresource(s) redirected, and their hops are not listed as requests"
             ),
@@ -304,25 +305,25 @@ pub(super) fn network_requests(
     if fetches > 0 {
         gap(
             gaps,
-            "NetworkRequests",
+            facts::SCRIPT_FETCHES,
             &format!("{fetches} script fetch, XHR or beacon request(s) have no status or timing, so they are not listed"),
         );
     }
     gap(
         gaps,
-        "NetworkRequests",
+        facts::CONNECTION_REUSE,
         "connection reuse and the disk cache are not recorded, so connection_reused and from_cache read false",
     );
     gap(
         gaps,
-        "NetworkRequests",
+        facts::RESPONSE_HEAD,
         "the native backend reports no response-head time for subresources, so response headers end with the response",
     );
     (out, doc)
 }
 
 /// The document's timing: its headers from the time to first byte, its end from the fetch.
-fn document_timing(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> DocTiming {
+fn document_timing(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> DocTiming {
     let end = cx.page.fetch_ms as f64;
     let ttfb = cx
         .page
@@ -341,12 +342,29 @@ fn document_timing(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> DocTiming {
         None => {
             gap(
                 gaps,
-                "ObservedTimings",
+                facts::TTFB,
                 "the document's time to first byte is not measured for this page, so response headers end with the fetch",
             );
             DocTiming { headers: end, end }
         }
     }
+}
+
+/// The server's own response time of the main document: the time to the response head less the
+/// connection setup (Lighthouse's serverResponseTime measures from the request being sent). The
+/// connect time is known only for the start page; elsewhere the head time is used as measured.
+/// None when no time to the head was measured.
+fn server_response(cx: &Ctx<'_>, doc: DocTiming) -> Option<f64> {
+    let measured = cx.page.ttfb_ms.is_some() || (cx.is_start_page() && cx.net.ttfb_ms.is_some());
+    if !measured {
+        return None;
+    }
+    let connect = if cx.is_start_page() {
+        cx.net.connect_ms.unwrap_or(0) as f64
+    } else {
+        0.0
+    };
+    Some((doc.headers - connect).max(0.0))
 }
 
 /// The main document's request, timed from navigation start.
@@ -369,11 +387,7 @@ fn main_document(cx: &Ctx<'_>, id: usize, doc: DocTiming) -> NetworkRequest {
         start_ms: 0.0,
         response_headers_ms: doc.headers,
         end_ms: doc.end,
-        server_response_ms: if cx.is_start_page() {
-            cx.net.server_response_ms.map(|v| v as f64)
-        } else {
-            None
-        },
+        server_response_ms: server_response(cx, doc),
         initiator_type: "other",
         response_headers: cx.page.headers.clone(),
         first_party: true,

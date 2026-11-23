@@ -2,6 +2,7 @@
 //! passes (or is populated and empty) on hand-built artifacts and metrics, and each reports an
 //! error when the fact it needs was not gathered.
 
+use crate::lighthouse::artifacts::{facts, Gap};
 use crate::lighthouse::artifacts::{
     AnimatedElement, BfCacheFailure, ImageElement, LayoutShift, MainThreadTask, ResourceType,
     ScriptArtifact, UserTiming,
@@ -93,7 +94,7 @@ fn bootup_time_is_not_applicable_below_the_threshold() {
 fn bootup_time_errors_when_the_main_thread_was_not_gathered() {
     let artifacts = page(|a| {
         a.gaps
-            .push("Trace: the engine recorded no tasks".to_string())
+            .push(Gap::new(facts::MAIN_THREAD, "the engine recorded no tasks"))
     });
     let result = run("bootup-time", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
@@ -186,7 +187,7 @@ fn main_thread_tasks_list_the_tasks_over_five_ms() {
 fn main_thread_tasks_are_empty_with_no_tasks() {
     let result = run(
         "main-thread-tasks",
-        &page(|a| a.gaps.push("Trace: none".to_string())),
+        &page(|a| a.gaps.push(Gap::new(facts::MAIN_THREAD, "none"))),
     );
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
     let empty = run("main-thread-tasks", &page(|_| {}));
@@ -285,7 +286,7 @@ fn bf_cache_fails_with_a_reason_and_passes_without() {
 
 #[test]
 fn bf_cache_errors_when_the_failures_were_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("BFCacheFailures: not collected".to_string()));
+    let artifacts = page(|a| a.gaps.push(Gap::new(facts::BF_UNLOAD, "not collected")));
     let result = run("bf-cache", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
 }
@@ -368,7 +369,7 @@ fn network_requests_list_every_request() {
 
 #[test]
 fn network_requests_error_when_the_log_was_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("DevtoolsLog: not collected".to_string()));
+    let artifacts = page(|a| a.error = Some("the page was not gathered".to_string()));
     assert_eq!(
         run("network-requests", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -652,7 +653,7 @@ fn unsized_images_pass_with_attributes_or_css_sizing() {
 
 #[test]
 fn unsized_images_error_when_images_were_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("ImageElements: not collected".to_string()));
+    let artifacts = page(|a| a.gaps.push(Gap::new(facts::IMAGE_LAYOUT, "not collected")));
     assert_eq!(
         run("unsized-images", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -714,7 +715,7 @@ fn script_treemap_data_has_one_node_per_script() {
 
 #[test]
 fn script_treemap_data_errors_when_scripts_were_not_gathered() {
-    let artifacts = page(|a| a.gaps.push("Scripts: not collected".to_string()));
+    let artifacts = page(|a| a.error = Some("the page was not gathered".to_string()));
     assert_eq!(
         run("script-treemap-data", &artifacts).score_display_mode,
         ScoreDisplayMode::Error

@@ -10,11 +10,12 @@ use crate::lighthouse::audits::best_practices::common::{
 use crate::lighthouse::scoring::quantize_metric_savings;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use super::shared::{curve, elide_data_uri, finish_savings, missing};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
+use crate::lighthouse::artifacts::facts;
+use super::shared::{curve, elide_data_uri, finish_savings};
 
 /// Layout shifts listed at most, the largest first.
 const MAX_LAYOUT_SHIFTS: usize = 15;
-const LAYOUT_NAMES: &[&str] = &["trace_elements", "TraceElements", "layout_shifts"];
 
 /// The cause text of a layout shift, for the causes webfold recognises.
 fn cause_label(cause: &str) -> Option<&'static str> {
@@ -58,7 +59,7 @@ pub(super) fn layout_shifts(cx: &AuditCx<'_>) -> AuditResult {
         "Elements that moved while the page loaded, with the causes found for each.",
     );
     let shifts = &cx.artifacts.trace_elements.layout_shifts;
-    if let Some(reason) = missing(cx.artifacts, shifts.is_empty(), LAYOUT_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::LAYOUT_SHIFTS]) {
         return error(out, reason);
     }
     let Some(cls) = cx.metrics.cumulative_layout_shift.as_ref() else {
@@ -158,11 +159,7 @@ pub(super) fn non_composited_animations(cx: &AuditCx<'_>) -> AuditResult {
         return not_applicable(out);
     }
     let animated = &cx.artifacts.trace_elements.non_composited_animations;
-    if let Some(reason) = missing(
-        cx.artifacts,
-        animated.is_empty(),
-        &["trace_elements", "TraceElements"],
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::ANIMATIONS]) {
         return error(out, reason);
     }
     let mut rows: Vec<Value> = Vec::new();
@@ -231,11 +228,7 @@ pub(super) fn unsized_images(cx: &AuditCx<'_>) -> AuditResult {
          they load.",
     );
     let images = &cx.artifacts.image_elements;
-    if let Some(reason) = missing(
-        cx.artifacts,
-        images.is_empty(),
-        &["image_elements", "ImageElements"],
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::IMAGE_LAYOUT, facts::IMAGE_SIZES]) {
         return error(out, reason);
     }
     let mut unsized_rows: Vec<Value> = Vec::new();

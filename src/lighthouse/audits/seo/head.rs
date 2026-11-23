@@ -10,7 +10,7 @@ use url::Url;
 
 use crate::lighthouse::artifacts::LinkElement;
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, list_gap, not_applicable, scored, table,
+    base, error, fact_gap, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -41,7 +41,7 @@ pub fn canonical(cx: &AuditCx<'_>) -> AuditResult {
         "The page names one absolute canonical URL, and that URL is a sensible target for this page.",
     );
     let links = &cx.artifacts.link_elements;
-    if let Some(reason) = list_gap(cx.artifacts, links, "LinkElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let Ok(page) = Url::parse(&cx.artifacts.url.main_document_url) else {
@@ -153,7 +153,7 @@ pub fn hreflang(cx: &AuditCx<'_>) -> AuditResult {
         "Each alternate language link uses a valid language code and a fully qualified URL.",
     );
     let links = &cx.artifacts.link_elements;
-    if let Some(reason) = list_gap(cx.artifacts, links, "LinkElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let mut items: Vec<Value> = Vec::new();

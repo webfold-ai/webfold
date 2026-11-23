@@ -343,6 +343,12 @@ pub(super) fn compute(
     analysis: Option<&Analysis>,
 ) -> Metrics {
     let mut metrics = Metrics::default();
+    // Lighthouse's fallback when the analysis fails for lack of transfer data: throughput 0 and an
+    // infinite RTT, with no per-origin estimates.
+    if analysis.is_none() && !records.is_empty() {
+        metrics.rtt_ms = Some(f64::INFINITY);
+        metrics.throughput_kbps = Some(0.0);
+    }
     if let Some(a) = analysis {
         metrics.rtt_ms = a.rtt_ms;
         metrics.throughput_kbps = Some(a.throughput_bps / 1024.0);

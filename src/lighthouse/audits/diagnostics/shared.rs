@@ -4,46 +4,12 @@
 
 use serde_json::Value;
 
-use crate::lighthouse::artifacts::{Artifacts, NetworkRequest, ResourceType};
+use crate::lighthouse::artifacts::{NetworkRequest, ResourceType};
 use crate::lighthouse::audits::best_practices::common::{scored, table};
 use crate::lighthouse::config::score_curve;
 use crate::lighthouse::lantern::{self, Metrics, WhatIf};
 use crate::lighthouse::scoring::{metric_savings_score, quantize_metric_savings};
 use crate::lighthouse::{AuditCx, AuditResult};
-
-/// Lower-cases a name and keeps letters and digits, so `bf_cache`, `BFCache` and `bf-cache` match.
-fn norm(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
-}
-
-/// The gap line that names one of `names`, when `gaps` has one.
-pub(super) fn named_gap(artifacts: &Artifacts, names: &[&str]) -> Option<String> {
-    let wanted: Vec<String> = names.iter().map(|n| norm(n)).collect();
-    artifacts
-        .gaps
-        .iter()
-        .find(|gap| {
-            let gap = norm(gap);
-            wanted.iter().any(|w| gap.contains(w.as_str()))
-        })
-        .map(|gap| format!("not gathered: {gap}"))
-}
-
-/// The reason a fact cannot be used: the whole gather failed, or the fact's list is empty and
-/// `gaps` names it. An empty list that `gaps` does not name is real data.
-pub(super) fn missing(artifacts: &Artifacts, is_empty: bool, names: &[&str]) -> Option<String> {
-    if let Some(error) = &artifacts.error {
-        return Some(format!("artifacts were not gathered: {error}"));
-    }
-    if is_empty {
-        named_gap(artifacts, names)
-    } else {
-        None
-    }
-}
 
 /// The reason the network analysis behind the RTT figures cannot be used.
 pub(super) fn analysis_missing(metrics: &Metrics) -> String {

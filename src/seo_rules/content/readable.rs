@@ -2,6 +2,7 @@
 
 use super::{text, warn, Ctx, CONTENT};
 use crate::seo_audit::Finding;
+use crate::seo_rules::info;
 
 /// Flesch reading ease below which the copy is reported. RustySEO passes Standard (60) and easier.
 const READING_EASE_FLOOR: f64 = 60.0;
@@ -78,14 +79,13 @@ fn media(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         .iter()
         .any(|tag| ctx.doc.count_opens(tag) > 0);
     if !present {
-        warn(
-            out,
+        // An observation: a guide does not need media, so the absence is reported, not scored.
+        out.push(info(
             CONTENT,
             "CONTENT_NO_MEDIA",
             "No video, iframe or embed on the page",
             Some(ctx.page.url.as_str()),
-            false,
-        );
+        ));
     }
 }
 

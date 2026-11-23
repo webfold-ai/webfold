@@ -88,8 +88,23 @@ fn finding_cells(f: &Value) -> [String; 6] {
         text_of(f, "severity").to_string(),
         cell_text(f.get("penalized")),
         cell_text(f.get("url")),
-        text_of(f, "message").to_string(),
+        message_with_also(f),
     ]
+}
+
+/// The message, with " (also: CODE, CODE)" after it when the finding folded other codes.
+fn message_with_also(f: &Value) -> String {
+    let codes: Vec<&str> = f
+        .get("also")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let message = text_of(f, "message");
+    if codes.is_empty() {
+        message.to_string()
+    } else {
+        format!("{message} (also: {})", codes.join(", "))
+    }
 }
 
 /// `pages.csv`: one row per page, CRLF line endings.

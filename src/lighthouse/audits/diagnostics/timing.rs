@@ -13,9 +13,10 @@ use crate::lighthouse::lantern::throttling_for;
 use crate::lighthouse::scoring::{log_normal_score, quantize_metric_savings};
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use super::shared::{curve, finish_savings, missing, opportunity};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
+use crate::lighthouse::artifacts::facts;
+use super::shared::{curve, finish_savings, opportunity};
 
-const MAIN_THREAD_NAMES: &[&str] = &["main_thread", "Trace"];
 /// Tasks shorter than this do not count as long, and bootup-time drops URLs below it.
 const LONG_TASK_MS: f64 = 50.0;
 const BOOTUP_THRESHOLD_MS: f64 = 50.0;
@@ -147,11 +148,7 @@ pub(super) fn bootup_time(cx: &AuditCx<'_>) -> AuditResult {
         "JavaScript execution time",
         "Time spent parsing, compiling and running JavaScript, by script.",
     );
-    if let Some(reason) = missing(
-        cx.artifacts,
-        cx.artifacts.main_thread_tasks.is_empty(),
-        MAIN_THREAD_NAMES,
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
     let (p10, median) = match curve(cx, "bootup-time") {
@@ -228,11 +225,7 @@ pub(super) fn mainthread_work_breakdown(cx: &AuditCx<'_>) -> AuditResult {
         "Main-thread work by category",
         "Time the main thread spent on each kind of work during the page load.",
     );
-    if let Some(reason) = missing(
-        cx.artifacts,
-        cx.artifacts.main_thread_tasks.is_empty(),
-        MAIN_THREAD_NAMES,
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
     let (p10, median) = match curve(cx, "mainthread-work-breakdown") {
@@ -318,11 +311,7 @@ pub(super) fn long_tasks(cx: &AuditCx<'_>) -> AuditResult {
         "Long main-thread tasks",
         "Tasks of 50 ms or more block input and delay the next frame.",
     );
-    if let Some(reason) = missing(
-        cx.artifacts,
-        cx.artifacts.main_thread_tasks.is_empty(),
-        MAIN_THREAD_NAMES,
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
     let timings = match long_task_timings(cx) {
@@ -392,11 +381,7 @@ pub(super) fn main_thread_tasks(cx: &AuditCx<'_>) -> AuditResult {
         "Main-thread tasks",
         "Top-level main-thread tasks that ran during the page load.",
     );
-    if let Some(reason) = missing(
-        cx.artifacts,
-        cx.artifacts.main_thread_tasks.is_empty(),
-        MAIN_THREAD_NAMES,
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
     let rows: Vec<Value> = cx

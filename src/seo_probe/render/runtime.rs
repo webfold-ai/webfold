@@ -10,11 +10,12 @@ use serde_json::Value;
 /// Runs its argument as global code.
 const EVAL_FN: &str = "(s) => (0, eval)(s)";
 
-/// Installed before any page script runs. It keeps a record of geolocation, notification and `fetch` calls
-/// and calls the original functions, so the page sees the same behaviour. `Notification` does not exist in
-/// the runtime, so a stub is defined for it; that stub is the one page-visible difference.
+/// Installed before any page script runs. It records what the page asked for that the render does not send (`sendBeacon`
+/// calls, WebSocket and EventSource constructions) and makes those constructors fail as a refused connection. `Notification`
+/// does not exist in the runtime, so a stub is defined for it; that stub is the one page-visible difference. Requests the
+/// page makes through `fetch`, XMLHttpRequest and element loads are not seen here: `network` answers them.
 const PRELUDE: &str = r#"
-var __webfoldRecord = { permissions: [], fetches: [] };
+var __webfoldRecord = { permissions: [], beacons: [], unsupported: [] };
 (function () {
   var rec = __webfoldRecord;
   function note(list, value) { if (list.indexOf(value) < 0) { list.push(value); } }
@@ -48,14 +49,32 @@ var __webfoldRecord = { permissions: [], fetches: [] };
     var nrp = Notification.requestPermission;
     Notification.requestPermission = function () { note(rec.permissions, 'notifications'); return nrp.apply(this, arguments); };
   }
-  if (typeof fetch === 'function') {
-    var f0 = fetch;
-    window.fetch = function (input) {
-      var u = typeof input === 'string' ? input : (input && input.url) || String(input);
-      rec.fetches.push(String(u));
-      return f0.apply(this, arguments);
+  // navigator.sendBeacon cannot be installed: navigator is a host object that refuses the property, and the refusal is
+  // not catchable by the page. A beacon therefore stays a TypeError (not sent, not recorded).
+  // A socket is never connected. The constructor returns a closed socket and reports the error and close later,
+  // as a refused connection does.
+  function refused(name) {
+    var Refused = function (url) {
+      if (!(this instanceof Refused)) { throw new TypeError("Failed to construct '" + name + "': Please use the 'new' operator"); }
+      var self = this;
+      note(rec.unsupported, name + ' ' + String(url) + ': not connected by the render');
+      this.url = String(url);
+      this.readyState = 3;
+      this.onopen = null; this.onmessage = null; this.onerror = null; this.onclose = null;
+      setTimeout(function () {
+        if (typeof self.onerror === 'function') { self.onerror({ type: 'error' }); }
+        if (typeof self.onclose === 'function') { self.onclose({ type: 'close', code: 1006, reason: '', wasClean: false }); }
+      }, 0);
     };
+    Refused.prototype.send = function () { throw new Error("Failed to execute 'send' on '" + name + "': Still in CLOSED state."); };
+    Refused.prototype.close = function () {};
+    Refused.prototype.addEventListener = function () {};
+    Refused.prototype.removeEventListener = function () {};
+    Refused.CONNECTING = 0; Refused.OPEN = 1; Refused.CLOSING = 2; Refused.CLOSED = 3;
+    return Refused;
   }
+  window.WebSocket = refused('WebSocket');
+  window.EventSource = refused('EventSource');
 })();
 "#;
 
@@ -64,8 +83,10 @@ var __webfoldRecord = { permissions: [], fetches: [] };
 pub(super) struct Recorded {
     /// `geolocation` and `notifications`, each once, in the order first requested.
     pub permissions: Vec<String>,
-    /// The URLs given to `fetch`, as written, in call order.
-    pub fetches: Vec<String>,
+    /// The URLs given to `navigator.sendBeacon`, as written, in call order.
+    pub beacons: Vec<String>,
+    /// Features the prelude refused, one line each.
+    pub unsupported: Vec<String>,
 }
 
 /// Run `source` as global code. Returns the value, or the runtime's error text.
@@ -108,7 +129,8 @@ pub(super) fn read_record(engine: &mut Engine, page: u64) -> Recorded {
     }
     Recorded {
         permissions,
-        fetches: strings("fetches"),
+        beacons: strings("beacons"),
+        unsupported: strings("unsupported"),
     }
 }
 

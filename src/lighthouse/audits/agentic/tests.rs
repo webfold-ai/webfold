@@ -1,6 +1,7 @@
 //! Offline tests of the agentic group: each audit fails, passes, or is not applicable or in error,
 //! and the registry matches `config::categories()`.
 
+use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
 use crate::lighthouse::artifacts::{
     Accessibility, Artifacts, AxeNode, AxeRuleResult, FetchedText, IssueEntry, LinkElement, WebMcp,
@@ -155,7 +156,9 @@ fn registered_tools_without_tools_has_no_details_and_scores_one() {
 fn webmcp_facts_not_gathered_are_an_error() {
     let artifacts = with(|a| {
         a.gaps
-            .push("WebMcp: the engine reports no tools".to_string())
+            .push(Gap::new(facts::WEBMCP_TOOLS, "the engine reports no tools"));
+        a.gaps
+            .push(Gap::new(facts::WEBMCP_FORMS, "the layout collector did not run"));
     });
     for id in [
         "webmcp-registered-tools",

@@ -263,8 +263,7 @@ fn meta_description_passes_with_text_and_fails_when_missing_or_blank() {
 #[test]
 fn meta_description_is_an_error_when_meta_elements_were_not_gathered() {
     let artifacts = page(|a| {
-        a.gaps
-            .push("MetaElements: the collector did not run".to_string())
+        a.error = Some("the page was not gathered".to_string())
     });
     assert_eq!(
         run("meta-description", &artifacts).score_display_mode,
@@ -323,8 +322,7 @@ fn link_text_fails_a_generic_phrase_and_passes_a_descriptive_one() {
 #[test]
 fn link_text_is_an_error_when_anchors_were_not_gathered() {
     let artifacts = page(|a| {
-        a.gaps
-            .push("AnchorElements: the collector did not run".to_string())
+        a.error = Some("the page was not gathered".to_string())
     });
     assert_eq!(
         run("link-text", &artifacts).score_display_mode,
@@ -417,8 +415,7 @@ fn hreflang_fails_an_unknown_language_and_a_relative_href() {
 #[test]
 fn hreflang_is_an_error_when_link_elements_were_not_gathered() {
     let artifacts = page(|a| {
-        a.gaps
-            .push("LinkElements: the collector did not run".to_string())
+        a.error = Some("the page was not gathered".to_string())
     });
     assert_eq!(
         run("hreflang", &artifacts).score_display_mode,

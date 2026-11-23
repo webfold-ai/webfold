@@ -496,19 +496,34 @@ fn finding_json(f: &Finding) -> JsonValue {
         crate::seo::SignalSeverity::Warn => "Warn",
         crate::seo::SignalSeverity::Fail => "Fail",
     };
-    JsonValue::Object(vec![
-        ("category".into(), JsonValue::String(f.category.into())),
-        ("code".into(), JsonValue::String(f.code.into())),
-        ("severity".into(), JsonValue::String(severity.into())),
-        ("message".into(), JsonValue::String(f.message.clone())),
-        (
-            "url".into(),
-            f.url
-                .as_ref()
-                .map_or(JsonValue::Null, |u| JsonValue::String(u.clone())),
-        ),
-        ("penalized".into(), JsonValue::Bool(f.penalized)),
-    ])
+    JsonValue::Object(
+        vec![
+            ("category".into(), JsonValue::String(f.category.into())),
+            ("code".into(), JsonValue::String(f.code.into())),
+            ("severity".into(), JsonValue::String(severity.into())),
+            ("message".into(), JsonValue::String(f.message.clone())),
+            (
+                "url".into(),
+                f.url
+                    .as_ref()
+                    .map_or(JsonValue::Null, |u| JsonValue::String(u.clone())),
+            ),
+            ("penalized".into(), JsonValue::Bool(f.penalized)),
+        ]
+        .into_iter()
+        .chain((!f.also.is_empty()).then(|| {
+            (
+                "also".into(),
+                JsonValue::Array(
+                    f.also
+                        .iter()
+                        .map(|c| JsonValue::String((*c).into()))
+                        .collect(),
+                ),
+            )
+        }))
+        .collect(),
+    )
 }
 
 /// Largest body kept from one probe response.
@@ -795,6 +810,59 @@ mod tests {
                 })
                 .collect(),
             _ => Vec::new(),
+        }
+    }
+
+    /// No two findings on one URL report the same check: after folding, a group keeps one finding
+    /// per URL, and every folded code is listed in `also` of the kept finding.
+    #[test]
+    fn no_two_findings_on_one_url_share_an_alias_group() {
+        let mock = site();
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
+        )
+        .expect("audit runs");
+        let Some(JsonValue::Array(items)) = result.get("findings") else {
+            panic!("no findings array");
+        };
+        let groups = crate::seo_rules::alias_groups();
+        let group_of = |code: &str| {
+            groups
+                .iter()
+                .position(|(p, a)| *p == code || a.contains(&code))
+        };
+        let text = |f: &JsonValue, key: &str| match f.get(key) {
+            Some(JsonValue::String(v)) => v.clone(),
+            _ => String::new(),
+        };
+        let mut seen: std::collections::HashSet<(String, usize)> = std::collections::HashSet::new();
+        for f in items {
+            let url = text(f, "url");
+            let code = text(f, "code");
+            let mut members = vec![code.clone()];
+            if let Some(JsonValue::Array(also)) = f.get("also") {
+                for c in also {
+                    if let JsonValue::String(c) = c {
+                        members.push(c.clone());
+                    }
+                }
+            }
+            // A finding and its own aliases are one group: count each group once per finding.
+            let mut own: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+            own.extend(members.iter().filter_map(|m| group_of(m)));
+            for g in own {
+                assert!(
+                    seen.insert((url.clone(), g)),
+                    "two findings on {url} report alias group {g}"
+                );
+            }
         }
     }
 

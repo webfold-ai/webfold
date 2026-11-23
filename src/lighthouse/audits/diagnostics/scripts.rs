@@ -10,7 +10,8 @@ use crate::lighthouse::artifacts::ScriptArtifact;
 use crate::lighthouse::audits::best_practices::common::{base, error, scored};
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use super::shared::{missing, request_index, truncate};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
+use super::shared::{request_index, truncate};
 
 /// One script as a treemap node: its name, its decoded and encoded sizes, and the unused bytes
 /// when the engine reported coverage.
@@ -47,7 +48,7 @@ pub(super) fn script_treemap_data(cx: &AuditCx<'_>) -> AuditResult {
         "Script sizes for the treemap view.",
     );
     let scripts = &cx.artifacts.scripts;
-    if let Some(reason) = missing(cx.artifacts, scripts.is_empty(), &["scripts", "Scripts"]) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let requests = &cx.artifacts.network_requests;

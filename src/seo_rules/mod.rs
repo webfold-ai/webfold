@@ -11,6 +11,7 @@
 pub mod a11y;
 pub mod content;
 pub mod crawl;
+pub mod fold;
 pub mod geo;
 pub mod links;
 pub mod perf;
@@ -194,6 +195,19 @@ pub fn coverage() -> Vec<(&'static str, &'static str)> {
     .concat()
 }
 
+/// Alias groups of every family: (primary code, codes that report the same check). Read by
+/// [`fold::fold_aliases`]. A code is in at most one group (a test checks it).
+pub fn alias_groups() -> Vec<(&'static str, &'static [&'static str])> {
+    [
+        a11y::aliases::ALIAS_GROUPS,
+        content::aliases::ALIAS_GROUPS,
+        crawl::aliases::ALIAS_GROUPS,
+        links::aliases::ALIAS_GROUPS,
+        security::aliases::ALIAS_GROUPS,
+    ]
+    .concat()
+}
+
 /// A finding about a page (`Some(url)`) or the site (`None`).
 pub fn finding(
     category: &'static str,
@@ -210,6 +224,7 @@ pub fn finding(
         message: message.into(),
         url: url.map(str::to_string),
         penalized,
+        also: Vec::new(),
     }
 }
 
@@ -271,6 +286,33 @@ mod tests {
                     "code {code} claimed by {prev:?} and {family}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn alias_groups_name_known_codes_once() {
+        let known: std::collections::HashSet<&str> = coverage()
+            .iter()
+            .map(|(_, code)| *code)
+            .chain(CORE_CODES.iter().copied())
+            .collect();
+        let mut seen: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        for (primary, aliases) in alias_groups() {
+            for code in std::iter::once(primary).chain(aliases.iter().copied()) {
+                assert!(
+                    known.contains(code),
+                    "{code} is in an alias group but in no coverage row"
+                );
+                if let Some(prev) = seen.insert(code, primary) {
+                    panic!("{code} is in two alias groups: {prev} and {primary}");
+                }
+            }
+        }
+        for code in fold::UMBRELLA_CODES {
+            assert!(
+                known.contains(code),
+                "umbrella {code} is in no coverage row"
+            );
         }
     }
 

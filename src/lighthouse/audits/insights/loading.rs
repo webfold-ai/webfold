@@ -1,10 +1,11 @@
 //! The LCP insights: the phases of the largest contentful paint, and whether its image is found and
 //! loaded early. Models: `LCPBreakdown.js` and `LCPDiscovery.js`.
 
+use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
 use super::common::{
-    checklist, list_gap, main_document, run_insight, Category, Insight, Spec, State, Verdict,
+    checklist, fact_gap, main_document, run_insight, Category, Insight, Spec, State, Verdict,
 };
 use crate::lighthouse::artifacts::{LcpElement, NetworkRequest};
 use crate::lighthouse::audits::best_practices::common::{list, node, table};
@@ -34,7 +35,7 @@ fn judge_lcp_breakdown(cx: &AuditCx<'_>) -> Verdict {
     let Some(lcp) = cx.artifacts.trace_elements.lcp.as_ref() else {
         return Verdict::Error("the largest contentful paint element was not gathered".to_string());
     };
-    if let Some(v) = list_gap(cx, &cx.artifacts.network_requests, "network") {
+    if let Some(v) = fact_gap(cx, &[facts::TTFB, facts::SUBRESOURCE_TIMING]) {
         return v;
     }
     let Some(doc) = main_document(cx) else {
@@ -122,7 +123,7 @@ fn judge_lcp_discovery(cx: &AuditCx<'_>) -> Verdict {
     if index >= cx.artifacts.network_requests.len() {
         return Verdict::Error("the LCP image request was not gathered".to_string());
     }
-    if let Some(v) = list_gap(cx, &cx.artifacts.network_requests, "network") {
+    if let Some(v) = fact_gap(cx, &[facts::SUBRESOURCE_TIMING]) {
         return v;
     }
     if main_document(cx).is_none() {

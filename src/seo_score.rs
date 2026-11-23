@@ -284,6 +284,7 @@ mod tests {
             message: code.to_string(),
             url: url.map(str::to_string),
             penalized,
+            also: Vec::new(),
         }
     }
 
@@ -293,6 +294,20 @@ mod tests {
 
     fn fail(category: &'static str, code: &'static str, url: Option<&str>) -> Finding {
         finding(category, code, SignalSeverity::Fail, url, true)
+    }
+
+    #[test]
+    fn a_folded_group_is_scored_once_at_its_most_severe_member() {
+        // Two codes of one check on one page: the kept finding carries the higher severity, so
+        // the group costs one Fail (30), not a Fail and a Warn (40), and not less than a Fail.
+        let folded = crate::seo_rules::fold::fold_aliases(vec![
+            warn("accessibility", "A11Y_BUTTON_NAME", Some(HOME)),
+            fail("accessibility", "A11Y_SQ_BUTTON_NAME", Some(HOME)),
+        ]);
+        assert_eq!(folded.len(), 1);
+        assert_eq!(folded[0].also, vec!["A11Y_SQ_BUTTON_NAME"]);
+        let card = page_card(HOME, 200, &folded);
+        assert_eq!(card.categories["accessibility"], 70);
     }
 
     fn cards_of(findings: &[Finding]) -> Vec<PageCard> {

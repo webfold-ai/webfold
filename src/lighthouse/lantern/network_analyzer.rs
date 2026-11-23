@@ -467,7 +467,9 @@ pub(super) fn analyze(records: &[Record]) -> Option<Analysis> {
         .fold(None, |acc: Option<f64>, v| {
             Some(acc.map_or(v, |a| a.min(v)))
         });
-    let rtt_ms = minimum;
+    // Lighthouse's summary of no estimates is Math.min() over nothing: infinity. It is a value, not
+    // a missing analysis, so the audits show their empty tables.
+    let rtt_ms = Some(minimum.unwrap_or(f64::INFINITY));
     let minimum = minimum.unwrap_or(0.0);
 
     let responses = response_summaries(&recs, &rtt_map, summary_rtt);
