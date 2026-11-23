@@ -77,10 +77,10 @@ pub(super) fn image_elements(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<ImageElem
         );
     } else if !out.is_empty() {
         if cx.layout.is_some_and(|l| l.elements_truncated) {
-            gap(
+            super::context::partial_gap(
                 gaps,
                 facts::IMAGE_SIZES,
-                "the layout holds facts for the first elements of the document only, so later images have no displayed size",
+                "every <img> has its displayed size, but CSS background images after the first 3000 elements of the document are not listed",
             );
         }
     }

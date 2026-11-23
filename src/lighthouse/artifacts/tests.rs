@@ -222,6 +222,7 @@ fn site(rendered: bool, laid_out: bool) -> SiteInputs {
                 forced_reflow: false,
                 clock_reads: 0,
                 parse_ms: 0.0,
+                ..Default::default()
             }],
             dom_content_loaded_ms: Some(50.0),
             load_ms: Some(90.0),
@@ -878,6 +879,7 @@ mod script_calibration {
             forced_reflow: false,
             clock_reads,
             parse_ms,
+            ..Default::default()
         }
     }
 

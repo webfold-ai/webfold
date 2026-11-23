@@ -56,6 +56,10 @@ const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CONTENT_BYTES_PER_SCRIPT: usize = 512 * 1024;
 /// Script text kept per page in `ScriptRun::content`, in bytes.
 const MAX_CONTENT_BYTES_PER_PAGE: usize = 4 * 1024 * 1024;
+/// The same per-page cap for a Lighthouse run, whose audits read every script that ran (each is at most
+/// `MAX_SCRIPT_BYTES`, and at most `MAX_EXTERNAL_SCRIPTS` are fetched). A Lighthouse run audits few pages, so the text
+/// it holds stays bounded.
+const MAX_CONTENT_BYTES_PER_PAGE_LIGHTHOUSE: usize = 32 * 1024 * 1024;
 /// Timer callbacks and microtask drains pumped after load, per page.
 const MAX_PUMP_STEPS: usize = 500;
 /// Timers due within this many milliseconds of the world clock are pumped; the clock jumps to them.
@@ -110,6 +114,12 @@ pub struct RenderFacts {
     pub ran: bool,
     /// The DOM serialised after scripts ran. Empty when `ran` is false.
     pub rendered_html: String,
+    /// The DOM as it stood when the load finished (after the scripts and the `load` event, before the timers and
+    /// other work they queued ran), kept only when that later work added elements. What a script inserts while the
+    /// document loads is in place before the first frame is drawn and moves nothing a reader has seen; what a timer
+    /// inserts afterwards moves content that was already on screen. The layout-shift model compares this with
+    /// `rendered_html`.
+    pub html_at_load: Option<String>,
     /// Console lines the page's scripts wrote, in order. Empty when the engine recorded none.
     pub console: Vec<String>,
     /// Uncaught script errors, one message each, plus console lines that begin with `error`. Empty when none.
@@ -263,6 +273,8 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, benchmark: bool) -> RenderF
         group: "parseHTML",
         url: None,
         forced_reflow: false,
+        forced_layouts: 0,
+        forced_layout_ms: 0.0,
         clock_reads: 0,
         parse_ms: 0.0,
     });
@@ -319,7 +331,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, benchmark: bool) -> RenderF
             None => {
                 facts.inline_script_bytes += script.body.len();
                 run.bytes = script.body.len();
-                run.content = keep_content(&script.body, &mut content_bytes);
+                run.content = keep_content(&script.body, &mut content_bytes, cx.options.lighthouse);
                 run.source_map_url = sourcemap::map_from_comment(&script.body);
                 texts.push(Some(script.body.clone()));
                 runs.push(run);
@@ -382,7 +394,8 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, benchmark: bool) -> RenderF
                                 script.inline_with(&text),
                             ));
                             fact.inlined = true;
-                            run.content = keep_content(&text, &mut content_bytes);
+                            run.content =
+                                keep_content(&text, &mut content_bytes, cx.options.lighthouse);
                             body_text = Some(text);
                         }
                         facts.external_scripts.push(fact);
@@ -436,20 +449,22 @@ fn pump_queued_work(
     entries: &mut Vec<ConsoleEntry>,
 ) {
     for _ in 0..MAX_PUMP_STEPS {
-        let clock_before = runtime::read_clock(engine, page);
+        let counted_before = runtime::Counters::read(engine, page);
         let t = Instant::now();
         if fire_queued_timers(engine, page, 1, MAX_TIMER_VIRTUAL_MS) == 0 {
             break;
         }
         let end = Instant::now();
-        let clock_reads = runtime::read_clock(engine, page).saturating_sub(clock_before) as u32;
+        let counted = runtime::Counters::read(engine, page).since(counted_before);
         facts.tasks.push(TaskFact {
             start_ms: ms_between(started, t),
             duration_ms: ms_between(t, end),
             group: "other",
             url: None,
-            forced_reflow: false,
-            clock_reads,
+            forced_reflow: counted.forced_layouts > 0,
+            forced_layouts: counted.forced_layouts as u32,
+            forced_layout_ms: counted.forced_layout_ms,
+            clock_reads: counted.clock_reads as u32,
             parse_ms: 0.0,
         });
         drain_console(engine, page, base, entries);
@@ -553,10 +568,15 @@ fn record_failure(
     }
 }
 
-/// `text` when it fits the per-script and per-page caps, otherwise None. `total` counts what was kept.
-fn keep_content(text: &str, total: &mut usize) -> Option<String> {
-    if text.len() > MAX_CONTENT_BYTES_PER_SCRIPT || *total + text.len() > MAX_CONTENT_BYTES_PER_PAGE
-    {
+/// `text` when it fits the per-script and per-page caps, otherwise None. `total` counts what was kept. A Lighthouse
+/// run (`whole`) keeps every script that ran, up to its own per-page cap.
+fn keep_content(text: &str, total: &mut usize, whole: bool) -> Option<String> {
+    let (per_script, per_page) = if whole {
+        (MAX_SCRIPT_BYTES, MAX_CONTENT_BYTES_PER_PAGE_LIGHTHOUSE)
+    } else {
+        (MAX_CONTENT_BYTES_PER_SCRIPT, MAX_CONTENT_BYTES_PER_PAGE)
+    };
+    if text.len() > per_script || *total + text.len() > per_page {
         return None;
     }
     *total += text.len();

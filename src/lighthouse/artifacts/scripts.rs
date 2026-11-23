@@ -454,7 +454,7 @@ pub(crate) const CLOCK_BOUND_READS: u32 = 16;
 ///
 /// Each script's time is split at the parse boundary the render measured. The parse and compile share is webfold's
 /// own parser, which is native code, so the JavaScript benchmark index does not measure it and it is kept as measured
-/// (`scriptParseCompile`). The execution share (`scriptEvaluation`) runs on webfold's interpreter, which the index does
+/// (`scriptParseCompile`). So is the time of the layouts the script forced. The execution share (`scriptEvaluation`) runs on webfold's interpreter, which the index does
 /// measure: it is scaled by `interpreter index / REFERENCE_INDEX`, except for a script the page's clock bounds.
 ///
 /// What the scaling assumes: that webfold's interpreter is slower than the reference host's engine by the same ratio on
@@ -474,15 +474,6 @@ pub(super) fn main_thread_tasks(
         );
         return (Vec::new(), None);
     };
-    if !render.tasks.is_empty() {
-        gap(
-            gaps,
-            facts::FORCED_REFLOW,
-            "forced reflows are not observed: a layout read is a method of each element, and the runtime does not route an \
-             element's call through a replacement on its prototype (getBoundingClientRect, getComputedStyle through a bare \
-             global name, and the offset, client and scroll properties cannot be counted), so forced_reflow is false",
-        );
-    }
     let (out, calibration) = split_tasks(render, render_base, &cx.page.url);
     match &calibration {
         Some(c) => gap_partial(
@@ -534,6 +525,7 @@ pub(super) fn split_tasks(
                 group: t.group,
                 url: t.url.clone(),
                 forced_reflow: t.forced_reflow,
+                forced_layout_ms: t.forced_layout_ms,
             });
             continue;
         }
@@ -542,7 +534,9 @@ pub(super) fn split_tasks(
             .clone()
             .or_else(|| (t.group == "other").then(|| document_url.to_string()));
         let parse_ms = t.parse_ms.clamp(0.0, t.duration_ms);
-        let exec_ms = t.duration_ms - parse_ms;
+        // Layout the script forced is webfold's layout engine, native code like the parser: it is kept as measured.
+        let layout_ms = t.forced_layout_ms.clamp(0.0, t.duration_ms - parse_ms);
+        let exec_ms = t.duration_ms - parse_ms - layout_ms;
         let clock_bound = t.clock_reads >= CLOCK_BOUND_READS;
         let mut factor = 1.0;
         if let Some(c) = calibration.as_mut() {
@@ -561,14 +555,16 @@ pub(super) fn split_tasks(
                 group: "scriptParseCompile",
                 url: url.clone(),
                 forced_reflow: false,
+                forced_layout_ms: 0.0,
             });
         }
         out.push(MainThreadTask {
             start_ms: start + parse_ms,
-            duration_ms: exec_ms * factor,
+            duration_ms: exec_ms * factor + layout_ms,
             group: "scriptEvaluation",
             url,
             forced_reflow: t.forced_reflow,
+            forced_layout_ms: layout_ms,
         });
     }
     (out, calibration)

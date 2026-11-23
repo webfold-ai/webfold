@@ -764,6 +764,7 @@ fn collect_after_script(served: &str, rendered: &str) -> LayoutFacts {
     let render = RenderFacts {
         ran: true,
         rendered_html: rendered.to_string(),
+        html_at_load: Some(served.to_string()),
         static_node_count: 6,
         rendered_node_count: 8,
         ..RenderFacts::default()
@@ -773,7 +774,7 @@ fn collect_after_script(served: &str, rendered: &str) -> LayoutFacts {
 }
 
 #[test]
-fn a_banner_the_script_inserts_above_text_moves_the_text() {
+fn a_banner_inserted_after_load_above_text_moves_the_text() {
     let served =
         r#"<html><body><p id="text">Hello there, this is the page text.</p></body></html>"#;
     let rendered = r#"<html><body><div id="banner" style="height:100px">Sale</div><p id="text">Hello there, this is the page text.</p></body></html>"#;

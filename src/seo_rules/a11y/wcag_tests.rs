@@ -2,7 +2,7 @@
 //! fallback (`autocomplete`). They run offline on hand-built layout facts.
 
 use super::rules::Concept;
-use super::wcag::{engine_rule_for, ENGINE_CODES, PER_RULE_CAP};
+use super::wcag::{engine_check_for, same_check, ENGINE_CODES, PER_RULE_CAP};
 use super::{page_checks, COVERAGE};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
@@ -232,7 +232,10 @@ fn engine_finding_folds_into_the_markup_finding_for_the_same_problem() {
     // The incumbent's code fires on a laid-out page, once, and carries the engine's code.
     assert_eq!(count(&found, "A11Y_DUPLICATE_ID"), 1);
     assert_eq!(count(&found, "A11Y_WCAG_DUPLICATE_ID"), 0);
-    let kept = found.iter().find(|f| f.code == "A11Y_DUPLICATE_ID").unwrap();
+    let kept = found
+        .iter()
+        .find(|f| f.code == "A11Y_DUPLICATE_ID")
+        .unwrap();
     assert_eq!(kept.also, vec!["A11Y_WCAG_DUPLICATE_ID"]);
     assert_eq!(kept.severity, SignalSeverity::Fail);
     assert!(kept.penalized);
@@ -262,26 +265,78 @@ fn markup_finding_stands_when_the_engine_is_silent_and_the_engine_stands_alone_o
 }
 
 #[test]
-fn concepts_map_to_the_engine_rule_that_checks_the_same_problem() {
+fn concepts_map_to_the_engine_check_that_reports_the_same_problem() {
     for c in [
-        Concept::ButtonName,
         Concept::SkipLink,
         Concept::TabindexPositive,
-        Concept::AriaRole,
-        Concept::AriaHiddenFocus,
         Concept::FormLabel,
         Concept::MainLandmark,
     ] {
-        assert_eq!(engine_rule_for(c), None, "{c:?}");
+        assert!(engine_check_for(c).is_none(), "{c:?}");
     }
-    assert_eq!(engine_rule_for(Concept::DuplicateIdAll), Some("duplicate-id"));
-    assert_eq!(engine_rule_for(Concept::ListStructure), Some("info-relationships"));
+    assert_eq!(
+        engine_check_for(Concept::DuplicateIdAll),
+        Some(("duplicate-id", &[][..]))
+    );
     // Every mapped rule is one the engine has.
-    for c in [Concept::AxeImageAlt, Concept::ZoomDisabled, Concept::LinkEmpty, Concept::EmptyHeading,
-              Concept::LabelNameMismatch, Concept::AutocompleteToken, Concept::AriaIdRef] {
-        let rule = engine_rule_for(c).unwrap();
-        assert!(ENGINE_CODES.iter().any(|(r, _)| *r == rule), "{rule}");
+    for &c in Concept::ALL {
+        if let Some((rule, _)) = engine_check_for(c) {
+            assert!(ENGINE_CODES.iter().any(|(r, _)| *r == rule), "{rule}");
+        }
     }
+    // A broad rule is matched by the check's wording, not by the rule id alone.
+    assert!(same_check(
+        Concept::ListStructure,
+        "info-relationships",
+        "WCAG 1.3.1 Level A (info-relationships, deterministic): <ul> has a <div> child that is not an <li> Selector: ul"
+    ));
+    assert!(!same_check(
+        Concept::ListStructure,
+        "info-relationships",
+        "WCAG 1.3.1 Level A (info-relationships, advisory): Table looks like a data table but has no header cells (<th>) Selector: table"
+    ));
+    assert!(!same_check(
+        Concept::ListStructure,
+        "non-text-content",
+        "child that is not an <li>"
+    ));
+}
+
+#[test]
+fn a_different_check_under_the_same_engine_rule_is_not_folded_away() {
+    // Two defects under 1.3.1: a list with a non-li child (markup and engine both see it) and a data table without
+    // header cells that only the engine reports here. The table finding must stay its own finding.
+    let html = r#"<main><ul><div>x</div></ul><p>text</p></main>"#;
+    let mut list = fact(
+        "info-relationships",
+        "serious",
+        "deterministic",
+        "ul > div",
+        Some(3),
+    );
+    list.message = "<ul> has a <div> child that is not an <li>".to_string();
+    let mut table = fact(
+        "info-relationships",
+        "moderate",
+        "advisory",
+        "table",
+        Some(9),
+    );
+    table.message = "Table looks like a data table but has no header cells (<th>)".to_string();
+    let found = run(&site(html, Some(with_a11y(vec![list, table]))));
+
+    let kept = found
+        .iter()
+        .find(|f| f.also.contains(&"A11Y_WCAG_INFO_RELATIONSHIPS"))
+        .expect("the list finding carries the engine's code");
+    assert!(kept.message.contains("child that is not an <li>"));
+    assert!(!kept.message.contains("Table looks like"));
+    let alone: Vec<_> = found
+        .iter()
+        .filter(|f| f.code == "A11Y_WCAG_INFO_RELATIONSHIPS")
+        .collect();
+    assert_eq!(alone.len(), 1, "the table finding stands on its own");
+    assert!(alone[0].message.contains("Table looks like a data table"));
 }
 
 #[test]

@@ -534,6 +534,8 @@ pub struct MainThreadTask {
     pub url: Option<String>,
     /// The work forced a synchronous layout from script.
     pub forced_reflow: bool,
+    /// Milliseconds of the work spent in the layouts it forced, on webfold's layout engine. Part of `duration_ms`.
+    pub forced_layout_ms: f64,
 }
 
 #[derive(Debug, Clone, Default)]

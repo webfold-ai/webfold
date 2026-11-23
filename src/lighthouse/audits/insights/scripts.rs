@@ -349,6 +349,10 @@ pub(super) fn forced_reflow_insight(cx: &AuditCx<'_>) -> AuditResult {
     run_insight(&FORCED_REFLOW, cx, judge_forced_reflow)
 }
 
+/// A task's forced layouts count once they add up to this much (trace engine `WarningsHandler.js`,
+/// `FORCED_REFLOW_THRESHOLD`: 30 ms of style and layout work forced inside one task).
+const FORCED_REFLOW_THRESHOLD_MS: f64 = 30.0;
+
 fn judge_forced_reflow(cx: &AuditCx<'_>) -> Verdict {
     let tasks = &cx.artifacts.main_thread_tasks;
     if let Some(v) = fact_gap(cx, &[facts::MAIN_THREAD, facts::FORCED_REFLOW]) {
@@ -356,11 +360,14 @@ fn judge_forced_reflow(cx: &AuditCx<'_>) -> Verdict {
     }
     // Attributed by script URL: webfold keeps no call-stack frames to name the function.
     let mut by_url: BTreeMap<String, f64> = BTreeMap::new();
-    let mut any = false;
+    let mut forced_any = false;
     for task in tasks.iter().filter(|t| t.forced_reflow) {
-        any = true;
+        forced_any = true;
+        if task.forced_layout_ms < FORCED_REFLOW_THRESHOLD_MS {
+            continue;
+        }
         let url = task.url.clone().unwrap_or_default();
-        *by_url.entry(url).or_default() += task.duration_ms;
+        *by_url.entry(url).or_default() += task.forced_layout_ms;
     }
     let mut rows: Vec<(String, f64)> = by_url.into_iter().collect();
     rows.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -377,8 +384,22 @@ fn judge_forced_reflow(cx: &AuditCx<'_>) -> Verdict {
             })
         })
         .collect();
+    let warnings = if forced_any {
+        vec![
+            "Forced layouts are counted by webfold's runtime and timed on webfold's layout engine, which lays the \
+             whole document out again each time; a browser's incremental layout can be faster, so a task near the \
+             30 ms line may be judged differently."
+                .to_string(),
+        ]
+    } else {
+        Vec::new()
+    };
     Verdict::Judged(Insight {
-        state: if any { State::Fail } else { State::Pass },
+        state: if rows.is_empty() {
+            State::Pass
+        } else {
+            State::Fail
+        },
         savings: None,
         wasted_bytes: None,
         numeric: None,
@@ -389,8 +410,8 @@ fn judge_forced_reflow(cx: &AuditCx<'_>) -> Verdict {
             ],
             items,
         ),
-        warnings: Vec::new(),
-        modelled: false,
+        warnings,
+        modelled: forced_any,
     })
 }
 

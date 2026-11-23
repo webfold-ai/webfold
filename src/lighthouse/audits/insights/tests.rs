@@ -661,6 +661,7 @@ fn dom_size_is_informative_with_a_long_style_task() {
         group: "styleLayout",
         url: None,
         forced_reflow: false,
+        ..Default::default()
     }];
     let result = run("dom-size-insight", &Fixture::new(art));
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Informative);
@@ -932,18 +933,30 @@ fn forced_reflow_passes_without_forced_reflows() {
 }
 
 #[test]
-fn forced_reflow_fails_for_a_forced_reflow_task() {
-    let mut art = page();
-    art.main_thread_tasks = vec![MainThreadTask {
+fn forced_reflow_fails_when_a_task_forces_thirty_milliseconds_of_layout() {
+    let task = |forced_layout_ms: f64| MainThreadTask {
         start_ms: 10.0,
-        duration_ms: 12.0,
-        group: "styleLayout",
+        duration_ms: 120.0,
+        group: "scriptEvaluation",
         url: Some("https://site.test/app.js".to_string()),
         forced_reflow: true,
-    }];
+        forced_layout_ms,
+    };
+    let mut art = page();
+    art.main_thread_tasks = vec![task(42.0)];
+    let failing = run("forced-reflow-insight", &Fixture::new(art));
+    assert_eq!(judged_state(&failing), Some(0.0));
+    // The reflow time reported is the layout time, not the length of the task around it.
+    let text = serde_json::to_string(&failing.details).unwrap();
+    assert!(text.contains("42"), "{text}");
+    assert!(!text.contains("120"), "{text}");
+
+    // Forced layouts under the trace engine's 30 ms line are not reported.
+    let mut art = page();
+    art.main_thread_tasks = vec![task(12.0)];
     assert_eq!(
         judged_state(&run("forced-reflow-insight", &Fixture::new(art))),
-        Some(0.0)
+        Some(1.0)
     );
 }
 

@@ -56,7 +56,7 @@ mod observers;
 mod parse;
 mod perf_timeline;
 pub(crate) use coverage::{eval_script, parse_ms, script_coverage, set_coverage, unused_bytes};
-pub(crate) use perf_timeline::{clock_reads, user_timeline};
+pub(crate) use perf_timeline::{clock_reads, forced_layouts, user_timeline};
 mod platform;
 mod profile;
 mod protos;

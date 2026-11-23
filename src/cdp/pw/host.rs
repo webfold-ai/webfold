@@ -282,6 +282,9 @@ impl Interp<'_> {
 
     pub(super) fn layout(&mut self) -> &(Vec<ElementRect>, (i64, i64)) {
         if self.layout.is_none() {
+            // A layout computed here is one that code asked for while layout was out of date. It is counted and timed
+            // so a collector can report forced synchronous layouts (see `perf_timeline::forced_layouts`).
+            let began = std::time::Instant::now();
             let (vw, vh) = self.env.viewport;
             let media = self.env.media;
             let computed = self
@@ -291,6 +294,10 @@ impl Interp<'_> {
                     crate::cdp::dom::rich_layout(&d, vw, vh)
                 })
                 .unwrap_or_default();
+            let took_ms = began.elapsed().as_secs_f64() * 1000.0;
+            let w = self.w();
+            w.forced_layouts += 1;
+            w.forced_layout_ms += took_ms;
             self.layout = Some(computed);
         }
         self.layout.get_or_insert_with(Default::default)

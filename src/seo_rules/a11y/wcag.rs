@@ -2,7 +2,7 @@
 //!
 //! The engine runs on the desktop layout of every page. Each of its 23 rules has one code here,
 //! so the audit reports the whole engine. Where a markup concept of ours reports the same problem
-//! on the page (see [`engine_rule_for`]), the engine's findings fold into the markup finding, so
+//! on the page (see [`engine_check_for`]), the engine's findings fold into the markup finding, so
 //! the incumbent's code fires and the defect is reported once.
 
 use super::rules::Concept;
@@ -52,31 +52,86 @@ pub(super) fn layout_for<'a>(
     (l.error.is_none() && !l.a11y_rules_run.is_empty()).then_some(l)
 }
 
-/// The engine rule that checks the same problem as one of our markup concepts, when there is one.
+/// The engine check that reports the same problem as one of our markup concepts, when there is one: the engine rule
+/// id, and the wording that identifies the check inside that rule. Several engine rules are broad (1.3.1 covers
+/// lists, tables and headings; 4.1.2 covers roles, names and ARIA attributes), so the rule id alone does not say two
+/// findings are about one problem. An empty wording list means the rule has a single check.
 ///
-/// The markup concept is always judged, so the incumbent's code fires with or without layout
-/// facts. When the engine reports the same rule on the page, its findings fold into the markup
-/// finding (see [`absorb`]), so the defect is reported once. `MainLandmark` has no engine rule: the
-/// engine's bypass-blocks passes a page that has headings and no `main`.
-pub(super) fn engine_rule_for(c: Concept) -> Option<&'static str> {
+/// The markup concept is always judged, so the incumbent's code fires with or without layout facts. When the engine
+/// reports the same check on the page, those findings fold into the markup finding (see [`absorb`]), so the defect
+/// is reported once. An engine finding of another check under the same rule is not folded. `MainLandmark` has no
+/// engine check: the engine's bypass-blocks passes a page that has headings and no `main`.
+pub(super) fn engine_check_for(c: Concept) -> Option<(&'static str, &'static [&'static str])> {
     use Concept::*;
     Some(match c {
-        AxeImageAlt | InputImageAlt | ObjectAlt => "non-text-content",
-        HeadingOrder | TableHeaders | TdHeaders | ThDataCells | DefinitionList | Dlitem
-        | ListStructure | ListitemParent => "info-relationships",
-        AutocompleteToken => "identify-input-purpose",
-        ZoomDisabled => "resize-text",
-        LinkEmpty | LinkGeneric | IdenticalLinks => "link-purpose",
-        EmptyHeading => "headings-labels",
-        LabelNameMismatch => "label-in-name",
-        DuplicateIdAll => "duplicate-id",
-        AriaValidAttr | AriaValidValue | AriaRequiredAttr | AriaRequiredParent
-        | AriaRequiredChildren | AriaIdRef => "name-role-value",
+        AxeImageAlt => ("non-text-content", &["Image has no alt attribute"]),
+        InputImageAlt => ("non-text-content", &["Image button has no alt text"]),
+        ObjectAlt => (
+            "non-text-content",
+            &["<object> has no text alternative or fallback content"],
+        ),
+        HeadingOrder => ("info-relationships", &["Heading level skipped"]),
+        TableHeaders => (
+            "info-relationships",
+            &["Table looks like a data table but has no header cells"],
+        ),
+        TdHeaders => (
+            "info-relationships",
+            &["headers= references an id that does not exist"],
+        ),
+        Dlitem => ("info-relationships", &["is not contained in a <dl>"]),
+        ListStructure => ("info-relationships", &["child that is not an <li>"]),
+        ListitemParent => ("info-relationships", &["<li> is not contained in"]),
+        AutocompleteToken => (
+            "identify-input-purpose",
+            &["autocomplete has an invalid value"],
+        ),
+        ZoomDisabled => ("resize-text", &[]),
+        LinkEmpty => ("link-purpose", &["Link has no accessible name"]),
+        LinkGeneric => ("link-purpose", &["Link text does not describe its purpose"]),
+        IdenticalLinks => (
+            "link-purpose",
+            &["Same link text leads to a different destination"],
+        ),
+        EmptyHeading => ("headings-labels", &["Heading is empty"]),
+        LabelNameMismatch => ("label-in-name", &[]),
+        DuplicateIdAll => ("duplicate-id", &[]),
+        ButtonName => (
+            "name-role-value",
+            &["Element with role \"button\" has no accessible name"],
+        ),
+        FrameTitle => ("name-role-value", &["Frame has no title"]),
+        AriaRole => (
+            "name-role-value",
+            &["Invalid ARIA role", "Abstract ARIA role must not be used"],
+        ),
+        AriaHiddenFocus | AriaHiddenBody => (
+            "name-role-value",
+            &["element is, or contains, focusable content"],
+        ),
+        AriaValidAttr => ("name-role-value", &["Unknown ARIA attribute"]),
+        AriaValidValue => ("name-role-value", &["ARIA attribute has an invalid value"]),
+        AriaRequiredAttr => ("name-role-value", &["requires the "]),
+        AriaRequiredParent => ("name-role-value", &["is not inside a required parent role"]),
+        AriaIdRef => (
+            "name-role-value",
+            &["ARIA attribute references an id that does not exist"],
+        ),
         _ => return None,
     })
 }
 
-/// Folds the engine's findings of one rule into the markup finding for the same problem: the
+/// Whether an engine finding (as built by `engine_finding`) is of the check `engine_check_for` names for `c`.
+pub(super) fn same_check(c: Concept, engine_rule: &str, engine_message: &str) -> bool {
+    match engine_check_for(c) {
+        Some((rule, wording)) if rule == engine_rule => {
+            wording.is_empty() || wording.iter().any(|w| engine_message.contains(w))
+        }
+        _ => false,
+    }
+}
+
+/// Folds the engine's findings of one check into the markup finding for the same problem: the
 /// engine's code goes into `also`, the severity is the higher of the two, the finding is scored
 /// when either was, and the message says what the engine saw.
 pub(super) fn absorb(into: &mut Finding, engine: Vec<Finding>) {
