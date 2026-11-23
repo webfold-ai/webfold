@@ -43,7 +43,7 @@ pub(super) fn checks(
             "JS_CONSOLE_ERRORS",
             SignalSeverity::Warn,
             format!(
-                "webfold's script runtime reported {} error(s) while rendering this page{tail}: {} (the engine may lack a browser API the page uses)",
+                "webfold's script runtime reported {} uncaught script exception(s) while rendering this page{tail}: {} (the engine may lack a browser API the page uses)",
                 r.js_errors.len(),
                 shown.join(" | ")
             ),

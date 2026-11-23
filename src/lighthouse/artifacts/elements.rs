@@ -75,16 +75,6 @@ pub(super) fn image_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ImageE
             "the layout collector did not run, so displayed sizes, CSS backgrounds and in-viewport flags are missing",
         );
     } else if !out.is_empty() {
-        gap(
-            gaps,
-            "ImageElements",
-            "displayed sizes are measured at 390 x 844 (mobile) and 1280 x 800 (desktop), not at the Lighthouse viewports 412 x 823 and 1350 x 940",
-        );
-        gap(
-            gaps,
-            "ImageElements",
-            "object-fit and image-rendering are not in the computed-style facts",
-        );
         if cx.layout.is_some_and(|l| l.elements_truncated) {
             gap(
                 gaps,
@@ -99,16 +89,21 @@ pub(super) fn image_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ImageE
 /// Copy the layout box of an image: the displayed size at the form factor, CSS sizing, viewport
 /// membership and the picture flag.
 fn apply_box(img: &mut ImageElement, b: &ImageBoxFact, mobile: bool) {
+    // The displayed size at the form factor's Lighthouse viewport (412x823 or 1350x940).
     let rect = if mobile {
-        b.mobile.as_ref()
+        b.lighthouse_mobile.as_ref()
     } else {
-        b.desktop.as_ref()
+        b.lighthouse_desktop.as_ref()
     };
     if let Some(r) = rect {
         img.displayed_width = r.w.max(0) as u32;
         img.displayed_height = r.h.max(0) as u32;
     }
     img.css_sized = b.css_sized;
+    img.object_fit = b.object_fit.clone();
+    img.image_rendering = b.image_rendering.clone();
+    img.position = b.position.clone();
+    img.aspect_ratio = b.aspect_ratio.clone();
     img.in_viewport = if mobile {
         b.in_viewport_mobile
     } else {
@@ -149,13 +144,9 @@ fn enrich_from_scan(cx: &Ctx<'_>, img: &mut ImageElement) {
 /// attributes; without the layout only the markup is read.
 pub(super) fn inputs(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<InputElement> {
     if let Some(layout) = cx.layout {
-        if !layout.inputs.is_empty() {
-            gap(
-                gaps,
-                "Inputs",
-                "paste listeners added with addEventListener are not visible; only an onpaste attribute is read",
-            );
-        }
+        // `prevents_paste` is the attribute form only: an `onpaste` handler whose text cancels the
+        // paste. A bare `paste` listener registered with addEventListener does not count, since
+        // the runtime does not say whether it cancels the event.
         return layout
             .inputs
             .iter()

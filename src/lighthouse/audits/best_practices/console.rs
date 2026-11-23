@@ -1,6 +1,6 @@
 //! Console, issue and script audits: `errors-in-console`, `deprecations`, `inspector-issues`,
 //! `third-party-cookies`, `valid-source-maps`, `js-libraries`, `geolocation-on-start`,
-//! `notification-on-start` and `baseline`.
+//! `notification-on-start`.
 
 use std::collections::HashSet;
 
@@ -331,8 +331,7 @@ pub fn js_libraries(cx: &AuditCx<'_>) -> AuditResult {
 }
 
 /// The on-load permission requests of the page that mention `needle`, from the rendered page's
-/// facts. Each request is one line of text. Used once `RenderFacts` carries the requests.
-#[cfg_attr(not(test), allow(dead_code))]
+/// facts. Each request is one line of text.
 pub(super) fn on_load_requests<'a>(requests: &'a [String], needle: &str) -> Vec<&'a str> {
     requests
         .iter()
@@ -341,19 +340,29 @@ pub(super) fn on_load_requests<'a>(requests: &'a [String], needle: &str) -> Vec<
         .collect()
 }
 
-/// The result of a permission-on-start audit while the rendered page's permission requests are
-/// not in `RenderFacts`: an error naming the missing fact, or the page's absence from the inputs.
-fn permission_error(cx: &AuditCx<'_>, out: AuditResult) -> AuditResult {
+/// Shared body of the permission-on-start audits. Fails when the page asked for `needle` while it
+/// loaded, passes when the page was rendered and did not, and is an error only when the page was
+/// not rendered (no script ran, so no request could be seen).
+fn permission_on_start(cx: &AuditCx<'_>, out: AuditResult, needle: &str) -> AuditResult {
     if page_index(cx).is_none() {
         return error(
             out,
             "the requested page is not among the audit inputs".to_string(),
         );
     }
-    error(
-        out,
-        "RenderFacts::permission_requests is not in src/seo_probe/render.rs yet, so permission requests on page load cannot be read".to_string(),
-    )
+    if !cx.artifacts.rendered {
+        return error(
+            out,
+            "the page was not rendered, so its permission requests on load are not known"
+                .to_string(),
+        );
+    }
+    let asked = on_load_requests(&cx.artifacts.permission_requests, needle);
+    let rows: Vec<Value> = asked.iter().map(|r| json!({"request": r})).collect();
+    let failing = !rows.is_empty();
+    let mut out = out;
+    out.details = Some(table(&[("request", "text", "Request")], rows));
+    scored(out, if failing { 0.0 } else { 1.0 })
 }
 
 /// `geolocation-on-start`: the page asks for location before any user action.
@@ -364,7 +373,7 @@ pub fn geolocation_on_start(cx: &AuditCx<'_>) -> AuditResult {
         "Location is not requested on page load",
         "The page does not ask for the user's location as soon as it loads, before any user action.",
     );
-    permission_error(cx, out)
+    permission_on_start(cx, out, "geolocation")
 }
 
 /// `notification-on-start`: the page asks for notification permission before any user action.
@@ -375,21 +384,5 @@ pub fn notification_on_start(cx: &AuditCx<'_>) -> AuditResult {
         "Notifications are not requested on page load",
         "The page does not ask to show notifications as soon as it loads, before any user action.",
     );
-    permission_error(cx, out)
-}
-
-/// `baseline`: the web features the page uses and their Baseline status. The feature-usage trace
-/// events are not gathered, so this is an error.
-pub fn baseline(_cx: &AuditCx<'_>) -> AuditResult {
-    let out = base(
-        "baseline",
-        ScoreDisplayMode::Informative,
-        "Baseline web features",
-        "Lists the web platform features the page uses, with their Baseline availability.",
-    );
-    error(
-        out,
-        "Trace: the Baseline feature-usage events (blink.webdx_feature_usage) are not in Artifacts"
-            .to_string(),
-    )
+    permission_on_start(cx, out, "notification")
 }

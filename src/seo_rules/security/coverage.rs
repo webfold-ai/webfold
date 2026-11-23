@@ -249,4 +249,16 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("lighthouse:errors-in-console", "SECURITY_CONSOLE_ERRORS"),
     ("lighthouse:deprecations", "SECURITY_DEPRECATION_WARNING"),
     ("ansvisor:https", "SECURITY_HTTPS"),
+    (
+        "squirrelscan:security/graphql-get-mutations",
+        "SECURITY_GRAPHQL_GET_MUTATION",
+    ),
+    (
+        "squirrelscan:security/client-side-authz",
+        "SECURITY_CLIENT_SIDE_AUTHZ",
+    ),
+    (
+        "squirrelscan:site-integrity/known-malicious-url",
+        "INTEGRITY_KNOWN_MALICIOUS_URL",
+    ),
 ];

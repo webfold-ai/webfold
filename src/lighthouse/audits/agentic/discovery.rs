@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use crate::lighthouse::artifacts::FetchedText;
+use super::ard_manifest::{validate, Severity};
 use crate::lighthouse::audits::best_practices::common::{
     base, error, fact_gap, js_len, not_applicable, scored, table,
 };
@@ -110,10 +110,35 @@ fn has_link(text: &str) -> bool {
     })
 }
 
+/// The discovery signals an explicit pointer to an ARD manifest, read from the artifacts: an
+/// `Agentmap:` line in robots.txt, a `rel="ard"` or `rel="ai-catalog"` link in the head or body,
+/// or the same relation in a `Link` response header.
+fn has_explicit_signal(cx: &AuditCx<'_>) -> bool {
+    let agentmap = cx
+        .artifacts
+        .robots_txt
+        .content
+        .as_deref()
+        .is_some_and(|text| {
+            text.lines().any(|line| {
+                line.trim_start()
+                    .get(..9)
+                    .is_some_and(|head| head.eq_ignore_ascii_case("agentmap:"))
+            })
+        });
+    let linked = cx.artifacts.link_elements.iter().any(|link| {
+        link.rel
+            .split_ascii_whitespace()
+            .any(|r| r.eq_ignore_ascii_case("ard") || r.eq_ignore_ascii_case("ai-catalog"))
+    });
+    agentmap || linked
+}
+
+/// `ard-schema`: the ARD manifest is found and validated with the ARD rules.
 pub fn ard_schema(cx: &AuditCx<'_>) -> AuditResult {
     let mut out = base(
         "ard-schema",
-        ScoreDisplayMode::Binary,
+        ScoreDisplayMode::Numeric,
         "ARD manifest is valid",
         "An Agentic Resource Discovery manifest, served at the well-known path or linked from the page, lists the site's agent resources in valid form.",
     );
@@ -132,63 +157,60 @@ pub fn ard_schema(cx: &AuditCx<'_>) -> AuditResult {
             "the agent resource discovery document was not requested".to_string(),
         );
     }
-    // A fetch that failed, or a server error, is a failure.
+    let signal = has_explicit_signal(cx);
+    if !signal && (400..500).contains(&ard.status) {
+        return not_applicable(out);
+    }
+    let mut rows: Vec<Value> = Vec::new();
     if let Some(err) = &ard.error {
-        out.display_value = Some(format!("ARD manifest could not be loaded: {err}"));
-        return scored(out, 0.0);
-    }
-    if ard.status >= 500 {
-        out.display_value = Some(format!(
-            "ARD manifest location returned HTTP {}",
-            ard.status
+        rows.push(issue_row(&ard.url, &format!("Could not be loaded: {err}"), "Error"));
+    } else if ard.status == 0 || ard.status >= 400 || ard.content.is_none() {
+        rows.push(issue_row(
+            &ard.url,
+            &format!("Could not be loaded (HTTP status {}).", ard.status),
+            "Error",
         ));
-        return scored(out, 0.0);
     }
-    // A 4xx answer is not applicable only when no ARD signal points at the location. The
-    // discovery signals are not in `Artifacts` yet, so that case cannot be decided here.
-    if ard.status >= 400 {
-        return error(
-            out,
-            format!(
-                "ARD manifest location returned HTTP {}; whether a discovery signal points at it is not in Artifacts",
-                ard.status
-            ),
-        );
+    if rows.is_empty() {
+        if let Some(content) = ard.content.as_deref() {
+            for issue in validate(content) {
+                let severity = match issue.severity {
+                    Severity::Error => "Error",
+                    Severity::Warning => "Low",
+                };
+                rows.push(issue_row(&issue.element, &issue.message, severity));
+            }
+        }
+        if ard.url.ends_with("/.well-known/ai-catalog.json") {
+            rows.push(issue_row(
+                &ard.url,
+                "Found only at the legacy ai-catalog location, which ARD consumers are not required to check.",
+                "Low",
+            ));
+        }
     }
-    let Some(content) = ard.content.as_deref() else {
-        out.display_value = Some("ARD manifest could not be loaded".to_string());
-        return scored(out, 0.0);
+    let has_error = rows.iter().any(|r| r["severity"] == "Error");
+    let score = if rows.is_empty() {
+        1.0
+    } else if has_error {
+        0.0
+    } else {
+        0.9
     };
-    validate_manifest(out, ard, content)
+    if !rows.is_empty() {
+        out.details = Some(table(
+            &[
+                ("element", "text", "Element"),
+                ("issue", "text", "Issue"),
+                ("severity", "text", "Severity"),
+            ],
+            rows,
+        ));
+    }
+    scored(out, score)
 }
 
-/// The checks that can be decided from the document: JSON that parses, and a top-level `entries`
-/// array. Those failures score 0. The full ARD schema (`third-party/ard/schema-validator.js`) is
-/// not ported, so a document that passes these is an error, not a pass.
-fn validate_manifest(mut out: AuditResult, ard: &FetchedText, content: &str) -> AuditResult {
-    let parsed: Value = match serde_json::from_str(content) {
-        Ok(v) => v,
-        Err(e) => {
-            out.display_value = Some(format!("Malformed JSON in manifest: {e}"));
-            return scored(out, 0.0);
-        }
-    };
-    match parsed.get("entries") {
-        Some(Value::Array(_)) => {}
-        Some(_) => {
-            out.display_value = Some("'entries' must be a JSON array".to_string());
-            return scored(out, 0.0);
-        }
-        None => {
-            out.display_value = Some("Missing required 'entries' array".to_string());
-            return scored(out, 0.0);
-        }
-    }
-    error(
-        out,
-        format!(
-            "the ARD schema check is not ported: {} parsed as JSON with an entries array, which is not enough to pass",
-            ard.url
-        ),
-    )
+/// One row of the ARD details table.
+fn issue_row(element: &str, issue: &str, severity: &str) -> Value {
+    serde_json::json!({"element": element, "issue": issue, "severity": severity})
 }

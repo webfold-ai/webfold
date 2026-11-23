@@ -218,11 +218,13 @@ fn parse_link_header(entry: &str, base: &str) -> Option<LinkElement> {
     Some(link)
 }
 
-/// The `a` elements of the document. Listeners are the `on*` attributes; listeners added with
-/// `addEventListener` are not visible to the engine, and a gap says so.
+/// The `a` elements of the document. Listeners are the `on*` attributes, and the watched events
+/// the render collector saw registered with `addEventListener` on the same anchor (matched by the
+/// anchor's position among the `a` elements).
 pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<AnchorElement> {
     let base = cx.base.clone();
     let mut out = Vec::new();
+    let mut ordinal = 0usize;
     for visit in walk(&cx.dom) {
         let Some(el) = cx.dom.elements.get(visit.idx) else {
             continue;
@@ -230,14 +232,25 @@ pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<Ancho
         if !el.local_name().eq_ignore_ascii_case("a") {
             continue;
         }
+        let this = ordinal;
+        ordinal += 1;
         let raw = el.attr("href").unwrap_or("").to_string();
-        let listeners = el
+        let mut listeners: Vec<String> = el
             .attr_order
             .iter()
             .filter_map(|n| n.strip_prefix("on"))
             .filter(|e| !e.is_empty())
             .map(str::to_string)
             .collect();
+        if let Some(render) = cx.render {
+            for l in render.listeners.iter().filter(|l| {
+                l.tag_ordinal == Some(this) && l.selector.split('#').next() == Some("a")
+            }) {
+                if !listeners.contains(&l.event) {
+                    listeners.push(l.event.clone());
+                }
+            }
+        }
         out.push(AnchorElement {
             href: resolve(&base, &raw).unwrap_or_default(),
             raw_href: raw,
@@ -256,11 +269,19 @@ pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<Ancho
         });
     }
     if !out.is_empty() {
-        gap(
-            gaps,
-            "AnchorElements",
-            "listeners added with addEventListener are not visible to the engine; only on* attributes are listed",
-        );
+        match cx.render {
+            None => gap(
+                gaps,
+                "AnchorElements",
+                "the page was not rendered, so listeners added with addEventListener are not known",
+            ),
+            Some(render) if render.listeners_truncated => gap(
+                gaps,
+                "AnchorElements",
+                "the listener scan stopped at its element cap, so later anchors' addEventListener calls are not known",
+            ),
+            Some(_) => {}
+        }
     }
     out
 }

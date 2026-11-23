@@ -21,6 +21,7 @@ const USAGE: &str = "\
 USAGE:
     {prog} <url> [--max-pages N] [--json] [--no-render]
                       [--no-api-probes] [--offline-extras] [--out FILE] [--fail-under N]
+                      [--threat-list FILE] [--llm-quality]
 
 OPTIONS:
     --max-pages N       pages to crawl, clamped to 1..=500 (default 50)
@@ -30,6 +31,8 @@ OPTIONS:
     --offline-extras    make no live network requests beyond the crawl
     --out FILE          also write the JSON report to FILE
     --fail-under N      exit 1 when the overall score is below N (0..=100)
+    --threat-list FILE  hosts or URLs, one per line, checked against the page's outbound references
+    --llm-quality       ask the configured model to judge up to 10 pages' main text (OPENAI_API_KEY)
     -h, --help          this help
 
 EXIT CODES:
@@ -54,6 +57,8 @@ pub struct SeoAuditArgs {
     pub live_network: bool,
     pub out: Option<String>,
     pub fail_under: Option<u32>,
+    pub threat_list: Option<String>,
+    pub llm_quality: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -74,6 +79,8 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
         live_network: true,
         out: None,
         fail_under: None,
+        threat_list: None,
+        llm_quality: false,
     };
     let mut i = 0;
     while i < args.len() {
@@ -84,6 +91,8 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             "--no-render" => parsed.render = false,
             "--no-api-probes" => parsed.api_probes = false,
             "--offline-extras" => parsed.live_network = false,
+            "--llm-quality" => parsed.llm_quality = true,
+            "--threat-list" => parsed.threat_list = Some(flag_value(args, &mut i, arg)?),
             "--max-pages" => {
                 let v = flag_value(args, &mut i, arg)?;
                 parsed.max_pages = parse_max_pages(&v)?;
@@ -190,6 +199,8 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
         live_network: parsed.live_network,
         render: parsed.render,
         api_probes: parsed.api_probes,
+        threat_list: parsed.threat_list.clone(),
+        llm_quality: parsed.llm_quality,
         ..AuditOptions::default()
     };
     eprintln!(

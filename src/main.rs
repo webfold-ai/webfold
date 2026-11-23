@@ -29,6 +29,14 @@ mod cli_replay;
 mod cli_report;
 #[path = "cli/seo_audit.rs"]
 mod cli_seo_audit;
+#[path = "cli/seo_logs.rs"]
+mod cli_seo_logs;
+#[path = "cli/seo_urls.rs"]
+mod cli_seo_urls;
+#[path = "cli/seo_gsc.rs"]
+mod cli_seo_gsc;
+#[path = "cli/lighthouse.rs"]
+mod cli_lighthouse;
 #[path = "dns/cli.rs"]
 mod cli_dns;
 #[path = "cli/route.rs"]
@@ -125,6 +133,8 @@ Social:
   social crawl <url> [--max n] [--jsonl]
   social trajectory <url>...
 
+  lighthouse <url> [--site] [--form-factor mobile|desktop] [--output json|md|csv] [--fail-under N] [--budget FILE] [--history DIR]
+
 WARC & batch:
   warc  <file.warc|file.warc.gz> [--threads n] [--max n]
   dump  <warc-file> <out-file> [--max n]
@@ -162,6 +172,12 @@ Reachability:
                                    (slurps a previous run for diffing).
   verify --diff <new> <old>        Compare two JSONL files and print rows
                                    whose status changed.
+
+SEO (site audit companions):
+  seo-audit <url> [--json] [--out FILE] [--max-pages N] [--fail-under N]
+  seo-logs <logfile>... [--audit report.json] [--format text|json|csv] [--out FILE] [--verify-bots] [--top N]
+  seo-urls <file-or-> [--format text|json|csv] [--out FILE] [--max N] [--concurrency N]
+  seo-gsc <export.csv> --audit report.json [--queries FILE] [--format text|json|csv] [--out FILE]
 
 Diagnostics:
   doctor [--json]   build profile, pinned dep revisions, git HEAD, environment check (no I/O)
@@ -912,6 +928,10 @@ fn main() {
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
         "seo-audit" => std::process::exit(cli_seo_audit::run_seo_audit(&args)),
+        "seo-logs" => std::process::exit(cli_seo_logs::run(&args)),
+        "seo-urls" => std::process::exit(cli_seo_urls::run(&args)),
+        "seo-gsc" => std::process::exit(cli_seo_gsc::run(&args)),
+        "lighthouse" => std::process::exit(cli_lighthouse::run_lighthouse(&args)),
         "dns" => std::process::exit(cli_dns::run_dns(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {

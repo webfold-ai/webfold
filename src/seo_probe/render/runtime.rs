@@ -14,7 +14,7 @@ const EVAL_FN: &str = "(s) => (0, eval)(s)";
 /// and calls the original functions, so the page sees the same behaviour. `Notification` does not exist in
 /// the runtime, so a stub is defined for it; that stub is the one page-visible difference.
 const PRELUDE: &str = r#"
-var __webfoldRecord = { permissions: [], fetches: [] };
+var __webfoldRecord = { permissions: [], fetches: [], timings: [], timingHooked: false };
 (function () {
   var rec = __webfoldRecord;
   function note(list, value) { if (list.indexOf(value) < 0) { list.push(value); } }
@@ -56,16 +56,60 @@ var __webfoldRecord = { permissions: [], fetches: [] };
       return f0.apply(this, arguments);
     };
   }
+  // User timing: wrap performance.mark and performance.measure in place, keeping the originals and
+  // calling them, and time each call from performance.now() of the same object.
+  if (typeof performance === 'object' && performance !== null) {
+    var pm = performance.mark;
+    var pms = performance.measure;
+    var pnow = performance.now;
+    var marks = {};
+    var clock = function () { return typeof pnow === 'function' ? Number(pnow.call(performance)) : 0; };
+    var at = function (v, fallback) {
+      if (typeof v === 'number') { return v; }
+      if (typeof v === 'string' && typeof marks[v] === 'number') { return marks[v]; }
+      return fallback;
+    };
+    if (typeof pm === 'function' && typeof pms === 'function') {
+      performance.mark = function (name) {
+        var r = pm.apply(this, arguments);
+        var t = clock();
+        var n = String(name);
+        marks[n] = t;
+        rec.timings.push({ name: n, kind: 'mark', start: t, duration: 0 });
+        return r;
+      };
+      performance.measure = function (name, startOrOptions, endMark) {
+        var r = pms.apply(this, arguments);
+        var end = clock();
+        var start = 0;
+        if (startOrOptions && typeof startOrOptions === 'object') {
+          start = at(startOrOptions.start, 0);
+          if (startOrOptions.end !== undefined) { end = at(startOrOptions.end, end); }
+          else if (typeof startOrOptions.duration === 'number') { end = start + startOrOptions.duration; }
+        } else {
+          start = at(startOrOptions, 0);
+          end = at(endMark, end);
+        }
+        rec.timings.push({ name: String(name), kind: 'measure', start: start, duration: end - start });
+        return r;
+      };
+      rec.timingHooked = performance.mark !== pm && performance.measure !== pms;
+    }
+  }
 })();
 "#;
 
 /// What the prelude recorded during load.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Recorded {
     /// `geolocation` and `notifications`, each once, in the order first requested.
     pub permissions: Vec<String>,
     /// The URLs given to `fetch`, as written, in call order.
     pub fetches: Vec<String>,
+    /// The marks and measures the page made, in call order, timed from the wrapper's clock.
+    pub timings: Vec<crate::seo_probe::render::UserTimingFact>,
+    /// True when the prelude wrapped `performance.mark` and `performance.measure` in place.
+    pub timing_hooked: bool,
 }
 
 /// Run `source` as global code. Returns the value, or the runtime's error text.
@@ -106,10 +150,38 @@ pub(super) fn read_record(engine: &mut Engine, page: u64) -> Recorded {
             permissions.push(name);
         }
     }
+    let timings = record
+        .get("timings")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(timing_of).collect())
+        .unwrap_or_default();
     Recorded {
         permissions,
         fetches: strings("fetches"),
+        timings,
+        timing_hooked: record
+            .get("timingHooked")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     }
+}
+
+/// One recorded mark or measure. An entry without a name, a known kind and finite times is skipped.
+fn timing_of(item: &Value) -> Option<crate::seo_probe::render::UserTimingFact> {
+    let name = item.get("name")?.as_str()?.to_string();
+    let kind = match item.get("kind")?.as_str()? {
+        "mark" => "mark",
+        "measure" => "measure",
+        _ => return None,
+    };
+    let start_ms = item.get("start")?.as_f64().filter(|v| v.is_finite())?;
+    let duration_ms = item.get("duration")?.as_f64().filter(|v| v.is_finite())?;
+    Some(crate::seo_probe::render::UserTimingFact {
+        name,
+        kind,
+        start_ms,
+        duration_ms,
+    })
 }
 
 /// Dispatch `DOMContentLoaded` on the document, or `load` on the window, as the browser does after scripts ran.

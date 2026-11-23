@@ -29,7 +29,11 @@ const BULK_EMAIL_COUNT: usize = 5;
 pub(super) fn api_findings(inputs: &SiteInputs) -> Vec<Finding> {
     let mut out = Vec::new();
     for fact in &inputs.probes.net.api_probes {
-        if fact.error.is_some() || !(200..300).contains(&fact.status) {
+        // The GraphQL mutation probe answers `__typename` only; api_probes.rs judges it.
+        if fact.probe == "graphql-get-mutation"
+            || fact.error.is_some()
+            || !(200..300).contains(&fact.status)
+        {
             continue;
         }
         let json = fact.looks_like_json

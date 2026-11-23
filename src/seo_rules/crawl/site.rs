@@ -45,6 +45,9 @@ pub(super) fn site_checks(inputs: &SiteInputs, index: &Index) -> Vec<Finding> {
 /// The start page could not be fetched at all (status 0: no answer, a refused address, too many
 /// redirects) or answered with a server error. Any 4xx counts as up, as the incumbent reads it.
 fn start_unreachable(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    if super::refused::start_refused(inputs, out) {
+        return;
+    }
     let Some(start) = inputs.pages.first() else {
         return;
     };

@@ -3,8 +3,8 @@
 
 use super::AUDITS;
 use crate::lighthouse::artifacts::{
-    Accessibility, Artifacts, AxeNode, AxeRuleResult, FetchedText, IssueEntry, WebMcp, WebMcpForm,
-    WebMcpTool,
+    Accessibility, Artifacts, AxeNode, AxeRuleResult, FetchedText, IssueEntry, LinkElement, WebMcp,
+    WebMcpForm, WebMcpTool,
 };
 use crate::lighthouse::config;
 use crate::lighthouse::lantern::Metrics;
@@ -27,6 +27,14 @@ fn run(id: &str, artifacts: &Artifacts) -> AuditResult {
         .find(|d| d.id == id)
         .expect("the audit is registered");
     (def.run)(&cx)
+}
+
+fn rows(result: &AuditResult) -> usize {
+    result
+        .details
+        .as_ref()
+        .and_then(|d| d["items"].as_array().map(Vec::len))
+        .unwrap_or(0)
 }
 
 fn with(f: impl FnOnce(&mut Artifacts)) -> Artifacts {
@@ -325,56 +333,91 @@ fn ard_schema_not_gathered_is_an_error() {
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
 }
 
+const GOOD_ARD: &str = r#"{"entries": [{
+    "identifier": "urn:air:acme.example:agents:support-bot",
+    "displayName": "Support bot",
+    "type": "application/json",
+    "url": "https://acme.example/support.json",
+    "representativeQueries": ["order status", "refund"]
+}]}"#;
+
+fn ard(status: u16, content: Option<&str>) -> FetchedText {
+    FetchedText {
+        status,
+        content: content.map(str::to_string),
+        content_type: Some("application/json".to_string()),
+        url: "https://site.test/.well-known/ard.json".to_string(),
+        error: None,
+    }
+}
+
 #[test]
-fn ard_schema_malformed_json_fails() {
-    let artifacts = with(|a| {
-        a.agent_resource_discovery = Some(FetchedText {
-            status: 200,
-            content: Some("{ not json".to_string()),
-            ..FetchedText::default()
-        });
-    });
-    assert_eq!(run("ard-schema", &artifacts).score, Some(0.0));
+fn ard_schema_malformed_json_fails_with_a_row() {
+    let artifacts = with(|a| a.agent_resource_discovery = Some(ard(200, Some("{ not json"))));
+    let result = run("ard-schema", &artifacts);
+    assert_eq!(result.score, Some(0.0));
+    assert_eq!(rows(&result), 1);
 }
 
 #[test]
 fn ard_schema_missing_entries_fails() {
-    let artifacts = with(|a| {
-        a.agent_resource_discovery = Some(FetchedText {
-            status: 200,
-            content: Some("{\"other\": []}".to_string()),
-            ..FetchedText::default()
-        });
-    });
+    let artifacts = with(|a| a.agent_resource_discovery = Some(ard(200, Some("{\"other\": []}"))));
     let result = run("ard-schema", &artifacts);
     assert_eq!(result.score, Some(0.0));
-    assert_eq!(
-        result.display_value.as_deref(),
-        Some("Missing required 'entries' array")
-    );
+    assert!(result.details.is_some());
 }
 
 #[test]
-fn ard_schema_valid_shape_is_not_passed_without_the_full_schema() {
-    let artifacts = with(|a| {
-        a.agent_resource_discovery = Some(FetchedText {
-            status: 200,
-            content: Some("{\"entries\": []}".to_string()),
-            ..FetchedText::default()
-        });
-    });
+fn ard_schema_a_valid_manifest_scores_one() {
+    let artifacts = with(|a| a.agent_resource_discovery = Some(ard(200, Some(GOOD_ARD))));
     let result = run("ard-schema", &artifacts);
-    assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
-    assert_eq!(result.score, None);
+    assert_eq!(result.score_display_mode, ScoreDisplayMode::Numeric);
+    assert_eq!(result.score, Some(1.0));
+}
+
+#[test]
+fn ard_schema_a_warning_only_manifest_scores_point_nine() {
+    let no_queries = GOOD_ARD.replace(
+        ", \"representativeQueries\": [\"order status\", \"refund\"]",
+        "",
+    );
+    let artifacts = with(|a| a.agent_resource_discovery = Some(ard(200, Some(&no_queries))));
+    assert_eq!(run("ard-schema", &artifacts).score, Some(0.9));
 }
 
 #[test]
 fn ard_schema_server_error_fails() {
+    let artifacts = with(|a| a.agent_resource_discovery = Some(ard(500, None)));
+    assert_eq!(run("ard-schema", &artifacts).score, Some(0.0));
+}
+
+#[test]
+fn ard_schema_client_error_without_a_signal_is_not_applicable() {
+    let artifacts = with(|a| a.agent_resource_discovery = Some(ard(404, None)));
+    assert_eq!(
+        run("ard-schema", &artifacts).score_display_mode,
+        ScoreDisplayMode::NotApplicable
+    );
+}
+
+#[test]
+fn ard_schema_client_error_with_a_robots_agentmap_fails() {
     let artifacts = with(|a| {
-        a.agent_resource_discovery = Some(FetchedText {
-            status: 500,
-            ..FetchedText::default()
-        });
+        a.robots_txt = text("User-agent: *\nAgentmap: https://site.test/ard.json\n", 200);
+        a.agent_resource_discovery = Some(ard(404, None));
+    });
+    let result = run("ard-schema", &artifacts);
+    assert_eq!(result.score, Some(0.0));
+}
+
+#[test]
+fn ard_schema_client_error_with_a_rel_ard_link_fails() {
+    let artifacts = with(|a| {
+        a.link_elements = vec![LinkElement {
+            rel: "alternate ard".to_string(),
+            ..LinkElement::default()
+        }];
+        a.agent_resource_discovery = Some(ard(404, None));
     });
     assert_eq!(run("ard-schema", &artifacts).score, Some(0.0));
 }

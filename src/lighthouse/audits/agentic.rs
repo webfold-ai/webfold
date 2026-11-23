@@ -8,6 +8,7 @@
 use crate::lighthouse::AuditDef;
 
 mod accessibility_tree;
+mod ard_manifest;
 mod discovery;
 #[cfg(test)]
 mod tests;

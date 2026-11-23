@@ -25,6 +25,26 @@ pub(crate) fn run_with(
     options: &crate::seo_probe::AuditOptions,
 ) -> Result<JsonValue, String> {
     let audit_started = std::time::Instant::now();
+    let (inputs, facts, js_status) =
+        crawl_inputs(backend, rt, start, max_pages, options, false)?;
+    let report = seo_audit::audit(&inputs);
+    let audit_ms = audit_started.elapsed().as_millis() as u64;
+    Ok(report_json(
+        start, &report, &facts, js_status, audit_ms, options,
+    ))
+}
+
+/// The crawl and collectors behind `run_with`, as the inputs the rule families judge. When
+/// `seed_sitemap` is set, the same-host URLs the sitemaps list are queued after the start page,
+/// so they are fetched too (the site audit does not do this).
+fn crawl_inputs(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    start: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+    seed_sitemap: bool,
+) -> Result<(SiteInputs, Facts, JsonValue), String> {
     let origin = site_origin(start).ok_or("start URL has no scheme and host")?;
     let plain = FetchOptions {
         follow_redirects: true,
@@ -43,6 +63,15 @@ pub(crate) fn run_with(
     let mut pages: Vec<CrawledPage> = Vec::new();
     let mut visited: HashSet<String> = HashSet::new();
     let mut queue: VecDeque<String> = VecDeque::from([start.to_string()]);
+    if seed_sitemap {
+        queue.extend(
+            sitemap
+                .iter()
+                .flatten()
+                .filter(|u| host_of(u) == host)
+                .cloned(),
+        );
+    }
     let mut sources: BTreeMap<String, Vec<String>> = BTreeMap::new();
     while let Some(url) = queue.pop_front() {
         if pages.len() >= max_pages {
@@ -55,6 +84,7 @@ pub(crate) fn run_with(
             continue;
         }
         let started = std::time::Instant::now();
+        let mut fetch_error: Option<String> = None;
         let (status, body, headers, final_url, protocol, ttfb_ms) =
             match rt.block_on(backend.fetch_with_metadata(&url, &plain)) {
                 Ok(fetched) => (
@@ -65,7 +95,10 @@ pub(crate) fn run_with(
                     fetched.protocol,
                     fetched.ttfb_ms,
                 ),
-                Err(_) => (0, String::new(), Vec::new(), None, None, None),
+                Err(e) => {
+                    fetch_error = Some(e);
+                    (0, String::new(), Vec::new(), None, None, None)
+                }
             };
         let fetch_ms = started.elapsed().as_millis() as u64;
         let analysis = if (200..300).contains(&status) {
@@ -90,6 +123,7 @@ pub(crate) fn run_with(
             html: body,
             headers,
             fetch_ms,
+            fetch_error,
             final_url,
             protocol,
             ttfb_ms,
@@ -131,6 +165,18 @@ pub(crate) fn run_with(
         }
     }
 
+    // The threat list is read once here; the rules only match against it. The judge runs only
+    // when the audit asked for it, and its facts are index-aligned with the pages.
+    probes.threat_list = match options.threat_list.as_deref() {
+        Some(path) => Some(crate::seo_rules::security::threat_list::load(path)?),
+        None => None,
+    };
+    probes.quality = crate::seo_rules::content::quality::collect(
+        &crate::seo_rules::content::quality::ChatJudge,
+        &pages,
+        options.llm_quality,
+    );
+
     let mut link_targets = Vec::new();
     for (target, srcs) in sources.iter().take(LINK_TARGET_CAP) {
         let mut srcs = srcs.clone();
@@ -169,11 +215,26 @@ pub(crate) fn run_with(
         extra_findings: js_findings,
         probes,
     };
-    let report = seo_audit::audit(&inputs);
-    let audit_ms = audit_started.elapsed().as_millis() as u64;
-    Ok(report_json(
-        start, &report, &facts, js_status, audit_ms, options,
-    ))
+    Ok((inputs, facts, js_status))
+}
+
+impl crate::lighthouse::site::Crawl {
+    /// The site audit's crawl and collectors, as the inputs the Lighthouse rebuild reads, with
+    /// the findings the rule families make of them. Same crawl as `site_audit`, with
+    /// `seed_sitemap` as described on `crawl_inputs`.
+    pub fn collect(
+        backend: &dyn FetchBackend,
+        rt: &tokio::runtime::Handle,
+        start: &str,
+        max_pages: usize,
+        options: &crate::seo_probe::AuditOptions,
+        seed_sitemap: bool,
+    ) -> Result<Self, String> {
+        let (inputs, _facts, _js) =
+            crawl_inputs(backend, rt, start, max_pages, options, seed_sitemap)?;
+        let findings = seo_audit::audit(&inputs).findings;
+        Ok(Self { inputs, findings })
+    }
 }
 
 /// Facts about the site that are reported beside the score.

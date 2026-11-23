@@ -218,11 +218,23 @@ fn judge_duplicated_javascript(cx: &AuditCx<'_>) -> Verdict {
         if sources.is_empty() {
             continue;
         }
+        if map.source_sizes.is_empty() {
+            // The map's mappings were not decoded (the script text was not kept whole), so the
+            // bytes of each source are not known: the script is not judged.
+            unparsed += 1;
+            continue;
+        }
         let ratio = compression_ratio(requests, script);
-        // The per-source sizes are not gathered: each source is given an even share of the script.
-        let share = script.resource_size as f64 / sources.len() as f64;
-        let attributed = (share * ratio + 0.5).floor();
         for source in sources {
+            let Some(size) = map
+                .source_sizes
+                .iter()
+                .find(|(name, _)| name == source)
+                .map(|(_, bytes)| *bytes as f64)
+            else {
+                continue;
+            };
+            let attributed = (size * ratio + 0.5).floor();
             groups
                 .entry(normalize_source(source))
                 .or_default()

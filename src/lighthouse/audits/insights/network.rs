@@ -582,11 +582,19 @@ fn judge_modern_http(cx: &AuditCx<'_>) -> Verdict {
     if let Some(v) = list_gap(cx, requests, "network") {
         return v;
     }
-    for request in requests.iter().filter(|r| is_web_url(&r.url)) {
-        if request.protocol.is_none() {
-            return Verdict::Error(format!("the protocol of {} was not gathered", request.url));
-        }
+    // A request with no protocol recorded is left out of the judgement and named in a warning.
+    // The audit errors only when no web request has a protocol at all.
+    let web: Vec<&NetworkRequest> = requests.iter().filter(|r| is_web_url(&r.url)).collect();
+    if !web.is_empty() && web.iter().all(|r| r.protocol.is_none()) {
+        return Verdict::Error(
+            "no web request has a protocol recorded, so the HTTP version cannot be judged".to_string(),
+        );
     }
+    let unknown: Vec<&str> = web
+        .iter()
+        .filter(|r| r.protocol.is_none())
+        .map(|r| r.url.as_str())
+        .collect();
     let mut per_origin: Vec<(&str, usize)> = Vec::new();
     for request in requests
         .iter()
@@ -645,10 +653,19 @@ fn judge_modern_http(cx: &AuditCx<'_>) -> Verdict {
             &[("url", "url", "URL"), ("protocol", "text", "Protocol")],
             items,
         ),
-        warnings: if http1.is_empty() {
-            Vec::new()
-        } else {
-            vec!["Savings from a protocol change are not simulated.".to_string()]
+        warnings: {
+            let mut warnings = Vec::new();
+            if !http1.is_empty() {
+                warnings.push("Savings from a protocol change are not simulated.".to_string());
+            }
+            if !unknown.is_empty() {
+                warnings.push(format!(
+                    "{} request(s) had no protocol recorded and were not judged: {}",
+                    unknown.len(),
+                    unknown.join(", ")
+                ));
+            }
+            warnings
         },
         modelled: false,
     })

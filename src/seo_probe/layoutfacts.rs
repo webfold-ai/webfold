@@ -44,6 +44,7 @@ use crate::layout::{
 };
 use crate::lighthouse::artifacts::Accessibility;
 use crate::lighthouse::axe::{self, AxeCx};
+use crate::render::page::{render_page, RenderOptions};
 use crate::render::FontBook;
 use crate::seo_audit::CrawledPage;
 use intrinsic::NaturalSizes;
@@ -54,6 +55,10 @@ pub const DESKTOP_VIEWPORT: (i64, i64) = (1280, 800);
 pub const MOBILE_VIEWPORT: (i64, i64) = (390, 844);
 /// Lighthouse's mobile emulation viewport, in CSS px. The axe-style rules run here.
 pub const LIGHTHOUSE_MOBILE_VIEWPORT: (i64, i64) = (412, 823);
+/// Lighthouse's desktop viewport (1350x940), where its desktop audits measure and run axe.
+pub const LIGHTHOUSE_DESKTOP_VIEWPORT: (i64, i64) = (1350, 940);
+/// The device scale factor Lighthouse emulates for each form factor: 1.75 on mobile, 1 on desktop.
+const MOBILE_DEVICE_SCALE: f32 = 1.75;
 /// Elements that get an `ElementFact` per page; later elements in document order are dropped.
 pub const MAX_ELEMENT_FACTS: usize = 3000;
 
@@ -93,6 +98,15 @@ pub struct LayoutFacts {
     pub mobile: ViewportFacts,
     /// Geometry at Lighthouse's mobile viewport (412x823), the one `axe` ran at. Zero when skipped.
     pub lighthouse_mobile: ViewportFacts,
+    /// Geometry at Lighthouse's desktop viewport (1350x940). Zero when skipped.
+    pub lighthouse_desktop: ViewportFacts,
+    /// The axe-style rule results at 1350x940. Default when skipped.
+    pub axe_desktop: Accessibility,
+    /// The final screenshot of the page at Lighthouse's mobile viewport (412x823, scale 1.75). Only for the
+    /// first page of a run; None for the others, when the render failed, or when the page was skipped.
+    pub final_screenshot_mobile: Option<ScreenshotFact>,
+    /// The final screenshot of the page at Lighthouse's desktop viewport (1350x940). Same rules as above.
+    pub final_screenshot_desktop: Option<ScreenshotFact>,
     /// Every finding of `a11y::audit_all` at the desktop viewport. Empty when skipped.
     pub a11y: Vec<A11yFact>,
     /// Ids of every rule in `a11y::rule_catalog()`, in catalog order. Empty when skipped.
@@ -160,6 +174,14 @@ pub struct LayoutFacts {
     /// Visible content boxes inside the first viewport (text, images, CSS backgrounds), largest first
     /// by the larger of their two viewport areas (at most 200). Empty when skipped.
     pub above_fold_blocks: Vec<AboveFoldBlock>,
+}
+
+/// A PNG the render produced, with its pixel size.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScreenshotFact {
+    pub png: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// Geometry of one viewport. All zero when the page was not laid out.
@@ -320,11 +342,23 @@ pub struct ImageBoxFact {
     pub loading_attr: Option<String>,
     /// The `fetchpriority` attribute, as written.
     pub fetchpriority_attr: Option<String>,
+    /// Displayed box at Lighthouse's mobile viewport (412x823). None when the element has no box there.
+    pub lighthouse_mobile: Option<Rect>,
+    /// Displayed box at Lighthouse's desktop viewport (1350x940). None when the element has no box there.
+    pub lighthouse_desktop: Option<Rect>,
     /// Width and height both fixed by CSS at the desktop viewport (a length each), or an
     /// `aspect-ratio` other than `auto` with one of them.
     pub css_sized: bool,
     /// True for an entry made from an element's `background-image` URL rather than an `<img>`.
     pub is_css_background: bool,
+    /// Computed `object-fit`, as the style engine gives it (`fill` when not set).
+    pub object_fit: Option<String>,
+    /// Computed `image-rendering`.
+    pub image_rendering: Option<String>,
+    /// Computed `position` (`static`, `relative`, `absolute`, `fixed`, `sticky`).
+    pub position: Option<String>,
+    /// Computed `aspect-ratio`, as written (`auto` when not set).
+    pub aspect_ratio: Option<String>,
     /// True when the desktop box touches the 1280x800 viewport (zero-size boxes at the edge count).
     pub in_viewport_desktop: bool,
     /// True when the mobile box touches the 390x844 viewport.
@@ -542,7 +576,7 @@ pub fn collect_with_images(
             _ => page.html.as_str(),
         };
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            page_facts(cx, page, html, &mut cache, book, &natural)
+            page_facts(cx, page, html, &mut cache, book, &natural, i == 0)
         }));
         out.push(match run {
             Ok(Ok(facts)) => facts,
@@ -582,6 +616,7 @@ fn page_facts(
     cache: &mut sheets::SheetCache,
     book: Option<&'static FontBook>,
     natural: &NaturalSizes,
+    capture: bool,
 ) -> Result<LayoutFacts, String> {
     let doc = build_dom_tree(html, &page.url);
     let order = elements::tree_order(&doc);
@@ -592,6 +627,8 @@ fn page_facts(
     let import_depth = linked.import_depth;
     let mut spans = linked.spans;
     let mut raw = linked.text;
+    // The linked sheets alone: the first `linked_len` bytes of `raw`.
+    let linked_len = raw.len();
     let link_count = linked.sheets.len();
     // Linked sheets first, then the document's own <style> blocks: the source order of the cascade.
     raw.push('\n');
@@ -609,12 +646,15 @@ fn page_facts(
     };
     let (dw, dh, mw, mh) = (dims.dw, dims.dh, dims.mw, dims.mh);
     let (lw, lh) = LIGHTHOUSE_MOBILE_VIEWPORT;
+    let (ldw, ldh) = LIGHTHOUSE_DESKTOP_VIEWPORT;
     let flat_desk = css_scan::flatten_media(&raw, &css_scan::media_for(dw, dh), 0);
     let flat_mob = css_scan::flatten_media(&raw, &css_scan::media_for(mw, mh), 0);
     let flat_lh = css_scan::flatten_media(&raw, &css_scan::media_for(lw, lh), 0);
     let csheet_desk = cascade_sheet(&doc, &flat_desk);
     let csheet_mob = cascade_sheet(&doc, &flat_mob);
     let csheet_lh = cascade_sheet(&doc, &flat_lh);
+    let flat_lhd = css_scan::flatten_media(&raw, &css_scan::media_for(ldw, ldh), 0);
+    let csheet_lhd = cascade_sheet(&doc, &flat_lhd);
 
     // Layout works on a copy whose <style> blocks are emptied: the layout reads its own sheet from
     // the flattened text, and reading the blocks again would apply every rule twice.
@@ -635,6 +675,7 @@ fn page_facts(
     let lay_desk = layout_at(&ldoc, &flat_desk, dw, dh, env.as_ref());
     let lay_mob = layout_at(&ldoc, &flat_mob, mw, mh, env.as_ref());
     let lay_lh = layout_at(&ldoc, &flat_lh, lw, lh, env.as_ref());
+    let lay_lhd = layout_at(&ldoc, &flat_lhd, ldw, ldh, env.as_ref());
 
     let findings = audit_all(&doc, &csheet_desk, ViewportParams::new(dw, dh));
     let a11y = findings
@@ -658,6 +699,14 @@ fn page_facts(
         viewport_height: lh,
     });
 
+    let axe_desktop = axe::run(&AxeCx {
+        doc: &doc,
+        sheet: &csheet_lhd,
+        rects: &lay_lhd.rects,
+        viewport_width: ldw,
+        viewport_height: ldh,
+    });
+
     let views = elements::Views::new(
         &doc,
         &page.url,
@@ -675,7 +724,17 @@ fn page_facts(
         .map(|&i| views.mob.style(i).font_size_px());
     let (title_px, description_px) = derived::title_and_description(&doc, book);
     let (viewport_meta, user_scalable_no, maximum_scale) = derived::viewport_meta(&doc, &order);
-    let (images, above_fold_images) = derived::images(&facts, &views, &parents, dims);
+    let lh_rects = (rect_map(&lay_lh), rect_map(&lay_lhd));
+    let (images, above_fold_images) = derived::images(&facts, &views, &parents, dims, &lh_rects);
+    let (final_screenshot_mobile, final_screenshot_desktop) = if capture {
+        let linked_css = &raw[..linked_len];
+        (
+            capture_final(&doc, linked_css, (lw, lh), MOBILE_DEVICE_SCALE).ok(),
+            capture_final(&doc, linked_css, (ldw, ldh), 1.0).ok(),
+        )
+    } else {
+        (None, None)
+    };
     let (css, span_unused) = css_scan::css_facts(&views, &raw, &order, import_depth, &spans);
 
     let mobile_media = css_scan::media_for(mw, mh);
@@ -701,6 +760,10 @@ fn page_facts(
         desktop: viewport_facts(dw, dh, &lay_desk),
         mobile: viewport_facts(mw, mh, &lay_mob),
         lighthouse_mobile: viewport_facts(lw, lh, &lay_lh),
+        lighthouse_desktop: viewport_facts(ldw, ldh, &lay_lhd),
+        axe_desktop,
+        final_screenshot_mobile,
+        final_screenshot_desktop,
         a11y,
         a11y_rules_run: rule_catalog().iter().map(|r| r.id.to_string()).collect(),
         axe,
@@ -734,6 +797,31 @@ fn page_facts(
 
 /// The cascade sheet for one viewport: flattened text parsed as CSS, with the document's registered
 /// custom properties.
+/// Render the page at one viewport with the linked sheets (the document's own `<style>` blocks are
+/// already in the document). The PNG and its pixel size, or the renderer's reason it failed.
+fn capture_final(
+    doc: &Document,
+    linked_css: &str,
+    viewport: (i64, i64),
+    device_scale_factor: f32,
+) -> Result<ScreenshotFact, String> {
+    let (w, h) = viewport;
+    let flat = css_scan::flatten_media(linked_css, &css_scan::media_for(w, h), 0);
+    let sheet = parse_stylesheet(&flat);
+    let opts = RenderOptions {
+        viewport_w: u32::try_from(w).unwrap_or(0),
+        viewport_h: u32::try_from(h).unwrap_or(0),
+        device_scale_factor,
+        ..RenderOptions::default()
+    };
+    let shot = render_page(doc, Some(&sheet), &opts).map_err(|e| format!("{e:?}"))?;
+    Ok(ScreenshotFact {
+        png: shot.bytes,
+        width: shot.pixel_width,
+        height: shot.pixel_height,
+    })
+}
+
 fn cascade_sheet(doc: &Document, flat: &str) -> Stylesheet {
     let mut sheet = parse_stylesheet(flat);
     sheet

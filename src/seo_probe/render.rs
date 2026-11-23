@@ -35,7 +35,7 @@ use console::{classify, console_entry, exception_entry, Failure};
 use runtime::{
     dispatch_lifecycle, eval_source, install_prelude, read_record, webmcp_tools, Lifecycle,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
@@ -78,7 +78,7 @@ pub struct ScriptFact {
 }
 
 /// One synthetic click on a clickable element of the rendered DOM.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct InteractionFact {
     /// The element's tag, its `#id` when it has one, and its index among the clickable selector's matches in
     /// document order (for example `button#save[2]`).
@@ -89,6 +89,8 @@ pub struct InteractionFact {
     pub handler_ms: u64,
     /// The engine's error text when the call failed. None when it ran.
     pub error: Option<String>,
+    /// When the click was dispatched, in milliseconds since the render started (the render clock).
+    pub dispatched_at_ms: Option<f64>,
 }
 
 /// See the module doc. Every field is empty, zero or `None` when the fact was not collected.
@@ -166,10 +168,17 @@ pub struct RenderFacts {
     pub webmcp_tools: Vec<WebMcpToolFact>,
     /// `performance.mark` and `performance.measure` entries. Always empty: the runtime keeps no performance timeline.
     pub user_timings: Vec<UserTimingFact>,
+    /// True when the script runtime let the render wrap `performance.mark` and `performance.measure`,
+    /// so `user_timings` lists what the page recorded. False when the wrap was refused or not run.
+    pub user_timing_hooked: bool,
     /// Deprecated or discouraged APIs named in the text of the scripts that ran, each once. A text match.
     pub deprecated_apis: Vec<String>,
-    /// Listeners declared in markup (`on*` attributes). Listeners added with `addEventListener` are not listed.
+    /// Listeners declared in markup (`on*` attributes) and the watched events registered with
+    /// `addEventListener`, each on its element (`tag_ordinal`).
     pub listeners: Vec<ListenerFact>,
+    /// True when the document had more elements than the listener scan reads, so listeners on the
+    /// later ones are not known.
+    pub listeners_truncated: bool,
     /// Requests the scripts made during load: `fetch` calls, and script or image elements they inserted.
     /// Empty when none. `status` is always None: no network context is attached.
     pub script_requests: Vec<ScriptRequestFact>,
@@ -474,6 +483,8 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     // What the prelude recorded during load: before any synthetic interaction, so only load-time activity counts.
     let recorded = read_record(&mut engine, pid);
     facts.permission_requests = recorded.permissions;
+    facts.user_timings = recorded.timings;
+    facts.user_timing_hooked = recorded.timing_hooked;
     facts.script_requests = recorded
         .fetches
         .iter()
@@ -551,6 +562,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
             kind: candidate.kind.to_string(),
             handler_ms,
             error,
+            dispatched_at_ms: Some(ms_between(started, started_click)),
         });
         let moved = engine
             .page_url(pid)
@@ -616,16 +628,23 @@ fn pump_queued_work(
 /// not reachable from here.
 fn collect_listeners(engine: &mut Engine, page: u64, facts: &mut RenderFacts) {
     const GROUP: &str = "webfold-render-listeners";
-    let mut targets: Vec<(ListenTarget, String)> = vec![
-        (ListenTarget::Window, "window".to_string()),
-        (ListenTarget::Document, "document".to_string()),
+    let mut targets: Vec<(ListenTarget, String, Option<usize>)> = vec![
+        (ListenTarget::Window, "window".to_string(), None),
+        (ListenTarget::Document, "document".to_string(), None),
     ];
     if let Some(doc) = engine.page_document(page) {
-        for idx in reachable_elements(doc, None)
-            .into_iter()
-            .take(MAX_LISTENER_ELEMENTS)
-        {
+        let all = reachable_elements(doc, None);
+        facts.listeners_truncated = all.len() > MAX_LISTENER_ELEMENTS;
+        let mut per_tag: HashMap<String, usize> = HashMap::new();
+        for (pos, idx) in all.into_iter().enumerate() {
             let el = &doc.elements[idx];
+            let tag = el.tag_name.to_ascii_lowercase();
+            let slot = per_tag.entry(tag.clone()).or_insert(0);
+            let ordinal = *slot;
+            *slot += 1;
+            if pos >= MAX_LISTENER_ELEMENTS {
+                continue;
+            }
             let id = el
                 .attr("id")
                 .filter(|v| !v.is_empty())
@@ -633,11 +652,12 @@ fn collect_listeners(engine: &mut Engine, page: u64, facts: &mut RenderFacts) {
                 .unwrap_or_default();
             targets.push((
                 ListenTarget::Element(idx),
-                format!("{}{id}", el.tag_name.to_ascii_lowercase()),
+                format!("{tag}{id}"),
+                Some(ordinal),
             ));
         }
     }
-    for (target, selector) in targets {
+    for (target, selector, ordinal) in targets {
         let is_window = matches!(target, ListenTarget::Window);
         for (ty, _capture, _once) in listeners_on(engine, page, target, GROUP) {
             if is_window {
@@ -649,16 +669,16 @@ fn collect_listeners(engine: &mut Engine, page: u64, facts: &mut RenderFacts) {
                 }
             }
             if WATCHED_EVENTS.contains(&ty.as_str())
-                && !facts
-                    .listeners
-                    .iter()
-                    .any(|l| l.selector == selector && l.event == ty)
+                && !facts.listeners.iter().any(|l| {
+                    l.selector == selector && l.event == ty && l.tag_ordinal == ordinal
+                })
             {
                 facts.listeners.push(ListenerFact {
                     selector: selector.clone(),
                     event: ty,
                     passive: None,
                     cancels_default: None,
+                    tag_ordinal: ordinal,
                 });
             }
         }
