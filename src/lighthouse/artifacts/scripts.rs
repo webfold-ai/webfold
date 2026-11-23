@@ -433,6 +433,7 @@ pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<SourceMap
             sources: m.sources.clone(),
             missing_sources_content: m.missing_sources_content,
             error: m.error.clone(),
+            source_sizes: m.source_sizes.clone(),
         })
         .collect()
 }
@@ -473,11 +474,31 @@ pub(super) fn main_thread_tasks(
 }
 
 /// `performance.mark` and `performance.measure`: the runtime keeps no timeline, so none is listed.
-pub(super) fn user_timings(gaps: &mut Vec<String>) -> Vec<UserTiming> {
-    gap(
-        gaps,
-        "UserTimings",
-        "the runtime keeps no performance timeline, so no mark or measure is reported",
-    );
-    Vec::new()
+pub(super) fn user_timings(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<UserTiming> {
+    let Some(render) = cx.render else {
+        gap(
+            gaps,
+            "UserTimings",
+            "the page was not rendered, so its marks and measures are not known",
+        );
+        return Vec::new();
+    };
+    if !render.user_timing_hooked {
+        gap(
+            gaps,
+            "UserTimings",
+            "the script runtime refused the wrap of performance.mark and performance.measure, so no mark or measure is recorded",
+        );
+        return Vec::new();
+    }
+    render
+        .user_timings
+        .iter()
+        .map(|t| UserTiming {
+            name: t.name.clone(),
+            kind: t.kind,
+            start_ms: t.start_ms,
+            duration_ms: t.duration_ms,
+        })
+        .collect()
 }

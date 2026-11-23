@@ -10,6 +10,8 @@ const MAX_MAPS: usize = 10;
 const MAX_MAP_BYTES: usize = 5 * 1024 * 1024;
 /// `sources` entries kept.
 const MAX_SOURCES: usize = 200;
+/// Sources with a size kept (`SourceMapFact::source_sizes`).
+pub(super) const MAX_SIZED_SOURCES: usize = 500;
 
 /// The `sourceMappingURL` a script names in its trailing comment, if any.
 pub(super) fn map_from_comment(text: &str) -> Option<String> {
@@ -59,12 +61,21 @@ pub(super) fn collect(cx: &ProbeCx<'_>, runs: &[ScriptRun]) -> Vec<SourceMapFact
         if run.url.is_empty() || !first_party(cx.origin, &run.url) {
             continue;
         }
-        out.push(fetch_map(cx, &run.url, reference));
+        let generated = run
+            .content
+            .as_deref()
+            .filter(|text| text.len() == run.bytes);
+        out.push(fetch_map(cx, &run.url, reference, generated));
     }
     out
 }
 
-fn fetch_map(cx: &ProbeCx<'_>, script_url: &str, reference: &str) -> SourceMapFact {
+fn fetch_map(
+    cx: &ProbeCx<'_>,
+    script_url: &str,
+    reference: &str,
+    generated: Option<&str>,
+) -> SourceMapFact {
     let mut fact = SourceMapFact {
         script_url: script_url.to_string(),
         ..SourceMapFact::default()
@@ -135,13 +146,149 @@ fn fetch_map(cx: &ProbeCx<'_>, script_url: &str, reference: &str) -> SourceMapFa
     if !fact.valid {
         fact.error = Some("map has no sources array or no mappings string".to_string());
     }
+    if fact.valid {
+        if let (Some(text), Some(mappings)) = (generated, value.get("mappings").and_then(serde_json::Value::as_str)) {
+            fact.source_sizes = source_sizes(mappings, text, &sources);
+        }
+    }
     fact.sources = sources.into_iter().take(MAX_SOURCES).collect();
     fact
+}
+
+/// Bytes of generated code each source accounts for, from the map's `mappings`. A segment covers the
+/// generated text from its column to the next segment's column on its line (or the line's end), and
+/// the covered bytes go to the source the segment names. Largest first, at most `MAX_SIZED_SOURCES`.
+pub(super) fn source_sizes(mappings: &str, generated: &str, sources: &[String]) -> Vec<(String, u64)> {
+    let mut bytes = vec![0u64; sources.len()];
+    let lines: Vec<&str> = generated.split('\n').collect();
+    let mut source_index: i64 = 0;
+    for (line_no, segments) in mappings.split(';').enumerate() {
+        let Some(line) = lines.get(line_no) else {
+            break;
+        };
+        if segments.is_empty() {
+            continue;
+        }
+        let offsets = unit_offsets(line);
+        let units = offsets.len() - 1;
+        let mut gen_col: i64 = 0;
+        // (generated column in UTF-16 units, source index when the segment names one)
+        let mut marks: Vec<(usize, Option<usize>)> = Vec::new();
+        for segment in segments.split(',') {
+            let Some(fields) = vlq_fields(segment) else {
+                continue;
+            };
+            let Some(&column_delta) = fields.first() else {
+                continue;
+            };
+            gen_col += column_delta;
+            let source = if fields.len() >= 4 {
+                source_index += fields[1];
+                usize::try_from(source_index).ok().filter(|i| *i < sources.len())
+            } else {
+                None
+            };
+            marks.push((usize::try_from(gen_col.max(0)).unwrap_or(usize::MAX).min(units), source));
+        }
+        for (k, &(start, source)) in marks.iter().enumerate() {
+            let Some(src) = source else {
+                continue;
+            };
+            let end = marks.get(k + 1).map_or(units, |m| m.0);
+            if end > start {
+                bytes[src] += (offsets[end] - offsets[start]) as u64;
+            }
+        }
+    }
+    let mut out: Vec<(String, u64)> = sources
+        .iter()
+        .zip(bytes)
+        .filter(|(_, b)| *b > 0)
+        .map(|(name, b)| (name.clone(), b))
+        .collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    out.truncate(MAX_SIZED_SOURCES);
+    out
+}
+
+/// Byte offset of each UTF-16 unit boundary of `line`: entry `u` is where unit `u` starts, and the
+/// last entry is the line's byte length. A character outside the BMP spans two units, both starting
+/// at its first byte.
+fn unit_offsets(line: &str) -> Vec<usize> {
+    let mut out = Vec::with_capacity(line.len() + 1);
+    out.push(0);
+    for (i, c) in line.char_indices() {
+        for _ in 1..c.len_utf16() {
+            out.push(i);
+        }
+        out.push(i + c.len_utf8());
+    }
+    out
+}
+
+/// The signed values of one base64-VLQ segment. None when a character is not base64 or the last
+/// value is not terminated.
+fn vlq_fields(segment: &str) -> Option<Vec<i64>> {
+    const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let mut value: i64 = 0;
+    let mut shift: u32 = 0;
+    for byte in segment.bytes() {
+        let digit = i64::try_from(B64.iter().position(|c| *c == byte)?).ok()?;
+        if shift > 50 {
+            return None;
+        }
+        value += (digit & 31) << shift;
+        if digit & 32 != 0 {
+            shift += 5;
+        } else {
+            let magnitude = value >> 1;
+            out.push(if value & 1 == 1 { -magnitude } else { magnitude });
+            value = 0;
+            shift = 0;
+        }
+    }
+    (shift == 0 && !out.is_empty()).then_some(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vlq_decodes_signed_values() {
+        assert_eq!(vlq_fields("AAAA"), Some(vec![0, 0, 0, 0]));
+        assert_eq!(vlq_fields("AACA"), Some(vec![0, 0, 1, 0]));
+        assert_eq!(vlq_fields("D"), Some(vec![-1]));
+        assert_eq!(vlq_fields("g"), None, "unterminated");
+        assert_eq!(vlq_fields("!"), None, "not base64");
+    }
+
+    #[test]
+    fn source_sizes_split_each_line_between_its_segments() {
+        // Line 1 "var a=1;" (8 bytes): source 0 covers cols 0..4, source 1 covers cols 4..8 (`IBCA`:
+        // column +4, source +1). Line 2 "b();" (4 bytes) is source 1 again (running index).
+        let generated = "var a=1;\nb();";
+        let mappings = "AAAA,IBCA;AAAA";
+        let sizes = source_sizes(mappings, generated, &["a.js".to_string(), "b.js".to_string()]);
+        let map: std::collections::HashMap<String, u64> = sizes.into_iter().collect();
+        assert_eq!(map.get("a.js"), Some(&4));
+        assert_eq!(map.get("b.js"), Some(&8));
+    }
+
+    #[test]
+    fn source_sizes_count_bytes_not_units_for_multibyte_text() {
+        // "é" is two bytes and one UTF-16 unit; the first segment covers "é", the second "x": 3 bytes.
+        let generated = "\u{e9}x";
+        let sizes = source_sizes("AAAA,CACA", generated, &["m.js".to_string()]);
+        assert_eq!(sizes, vec![("m.js".to_string(), 3)]);
+    }
+
+    #[test]
+    fn source_sizes_ignore_segments_without_a_source() {
+        let sizes = source_sizes("A", "abc", &["m.js".to_string()]);
+        assert!(sizes.is_empty());
+    }
 
     #[test]
     fn map_reference_comes_from_the_last_comment_line() {

@@ -39,6 +39,8 @@ mod resources;
 mod shapes;
 mod site;
 mod sitemap_docs;
+mod no_js;
+mod refused;
 mod snippets;
 #[cfg(test)]
 mod tests;
@@ -56,6 +58,8 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("ansvisor:canonical-not-found", "CRAWL_CANONICAL_NOT_FOUND"),
     ("ansvisor:ai-bot-access", "AI_CRAWLER_BLOCKED"),
     ("canonry:site.reachability.down", "CRAWL_SITE_UNREACHABLE"),
+    ("ansvisor:no-js-content", "CRAWL_NO_JS_CONTENT"),
+    ("canonry:site.reachability.refused-address", "CRAWL_SITE_REFUSED_ADDRESS"),
     ("seosmith:nosnippet", "CRAWL_NOSNIPPET"),
     ("squirrelscan:crawl/indexability", "CRAWL_HEADER_NOINDEX"),
     ("squirrelscan:crawl/html-size", "CRAWL_HTML_SIZE"),
@@ -384,9 +388,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seosmith:canonical_to_redirect", "CRAWL_CANONICAL_REDIRECT"),
 ];
 
-pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
+pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
     let mut out = page::page_checks(page);
     snippets::page_checks(page, &mut out);
+    no_js::no_js_findings(inputs, page, &mut out);
     out
 }
 

@@ -5,7 +5,7 @@
 //! - `csp.rs`: `csp-xss` and the Content Security Policy parser and checks.
 //! - `console.rs`: `errors-in-console`, `deprecations`, `inspector-issues`, `third-party-cookies`,
 //!   `valid-source-maps`, `js-libraries`, `geolocation-on-start`, `notification-on-start`,
-//!   `baseline`.
+//!   `baseline` (in `baseline.rs`).
 //! - `content.rs`: `doctype`, `charset`, `paste-preventing-inputs`.
 //! - `images.rs`: `image-aspect-ratio`, `image-size-responsive`.
 //!
@@ -15,6 +15,7 @@
 use crate::lighthouse::AuditDef;
 
 pub(in crate::lighthouse::audits) mod common;
+mod baseline;
 mod console;
 mod content;
 mod csp;
@@ -40,7 +41,7 @@ pub const AUDITS: &[AuditDef] = &[
     AuditDef { id: "image-size-responsive", run: images::image_size_responsive },
     AuditDef { id: "doctype", run: content::doctype },
     AuditDef { id: "charset", run: content::charset },
-    AuditDef { id: "baseline", run: console::baseline },
+    AuditDef { id: "baseline", run: baseline::baseline },
     AuditDef { id: "js-libraries", run: console::js_libraries },
     AuditDef { id: "deprecations", run: console::deprecations },
     AuditDef { id: "third-party-cookies", run: console::third_party_cookies },

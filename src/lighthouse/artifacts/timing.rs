@@ -61,6 +61,7 @@ pub(super) fn observed(
         load_ms: load,
         cls,
         inp_ms: inp,
+        inp_phases: None,
         visual_progress,
     }
 }
@@ -173,4 +174,46 @@ fn visual_progress(
         last.1 = 1.0;
     }
     out
+}
+
+/// One frame, the presentation delay before any forced layout is added.
+const FRAME_MS: f64 = 16.0;
+
+/// The phases of the slowest dispatched interaction (the longest handler that ran without error).
+/// `None` when no interaction ran, or the slowest one was not dispatched on the render clock.
+pub(super) fn inp_phases(
+    cx: &Ctx<'_>,
+    tasks: &[super::MainThreadTask],
+    doc_end: f64,
+) -> Option<super::InpPhases> {
+    let render = cx.render?;
+    let slowest = render
+        .interactions
+        .iter()
+        .filter(|i| i.error.is_none())
+        .max_by_key(|i| i.handler_ms)?;
+    let dispatched = doc_end + slowest.dispatched_at_ms?;
+    let input_delay_ms = tasks
+        .iter()
+        .filter(|t| t.start_ms <= dispatched && dispatched < t.start_ms + t.duration_ms)
+        .map(|t| t.start_ms + t.duration_ms - dispatched)
+        .fold(0.0, f64::max);
+    let processing_ms = slowest.handler_ms as f64;
+    let handler_end = dispatched + processing_ms;
+    let forced_layout_ms: f64 = tasks
+        .iter()
+        .filter(|t| {
+            t.forced_reflow
+                && t.group == "styleLayout"
+                && t.start_ms >= dispatched
+                && t.start_ms < handler_end
+        })
+        .map(|t| t.duration_ms)
+        .sum();
+    Some(super::InpPhases {
+        selector: slowest.selector.clone(),
+        input_delay_ms,
+        processing_ms,
+        presentation_delay_ms: FRAME_MS + forced_layout_ms,
+    })
 }

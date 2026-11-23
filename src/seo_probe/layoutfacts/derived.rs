@@ -213,6 +213,10 @@ pub(super) fn images(
     v: &Views<'_>,
     parents: &[Option<usize>],
     dims: Dims,
+    lh_rects: &(
+        std::collections::HashMap<usize, Rect>,
+        std::collections::HashMap<usize, Rect>,
+    ),
 ) -> (Vec<ImageBoxFact>, Vec<ImageBoxFact>) {
     let mut all = Vec::new();
     let mut above = Vec::new();
@@ -224,6 +228,12 @@ pub(super) fn images(
             desktop: f.desktop,
             mobile: f.mobile,
             css_sized: css_sized(&style),
+            lighthouse_mobile: lh_rects.0.get(&f.el_idx).copied(),
+            lighthouse_desktop: lh_rects.1.get(&f.el_idx).copied(),
+            object_fit: style.get("object-fit").map(str::to_string),
+            image_rendering: style.get("image-rendering").map(str::to_string),
+            position: style.get("position").map(str::to_string),
+            aspect_ratio: style.get("aspect-ratio").map(str::to_string),
             in_viewport_desktop: f.desktop.is_some_and(|r| touches(r, dims.dw, dims.dh)),
             in_viewport_mobile: f.mobile.is_some_and(|r| touches(r, dims.mw, dims.mh)),
             snippet: f.snippet.clone(),

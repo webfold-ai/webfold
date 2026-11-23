@@ -36,6 +36,10 @@ pub struct AuditOptions {
     pub max_sitemap_urls: usize,
     /// Read-only API exposure probes (GraphQL introspection, actuator, and similar).
     pub api_probes: bool,
+    /// Path to a threat list (hosts or URLs, one per line). Read by the audit; no request is made.
+    pub threat_list: Option<String>,
+    /// Ask a model to judge the main text of up to 10 pages. Needs a configured provider.
+    pub llm_quality: bool,
 }
 
 impl Default for AuditOptions {
@@ -48,6 +52,8 @@ impl Default for AuditOptions {
             max_assets: 300,
             max_sitemap_urls: 200,
             api_probes: true,
+            threat_list: None,
+            llm_quality: false,
         }
     }
 }

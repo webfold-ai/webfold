@@ -1,11 +1,11 @@
 //! The visual audits: `layout-shifts`, `non-composited-animations`, `unsized-images`, and the two
-//! screenshot audits, which webfold cannot fill yet because `Artifacts` carries no screenshot.
+//! screenshot audits, which show the start page's final frame from `Artifacts::final_screenshot`.
 
 use serde_json::{json, Map, Value};
 
 use crate::lighthouse::artifacts::{ImageElement, LayoutShift};
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, node, not_applicable, scored, table,
+    base, error, node, not_applicable, page_index, scored, table,
 };
 use crate::lighthouse::scoring::quantize_metric_savings;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
@@ -243,6 +243,10 @@ pub(super) fn unsized_images(cx: &AuditCx<'_>) -> AuditResult {
         if is_non_network_svg(&image.src) || is_sized(image) {
             continue;
         }
+        // Fixed and absolutely positioned images are taken out of the flow, so they reserve no space.
+        if matches!(image.position.as_deref(), Some("fixed" | "absolute")) {
+            continue;
+        }
         // An image with no box does not take part in the layout.
         if image.displayed_width == 0 && image.displayed_height == 0 {
             continue;
@@ -252,17 +256,6 @@ pub(super) fn unsized_images(cx: &AuditCx<'_>) -> AuditResult {
             "node": node(&image.selector, &image.snippet),
         }));
     }
-    if !images.is_empty() {
-        out.warnings.push(
-            "The computed position is not gathered, so fixed and absolute images are not left out."
-                .to_string(),
-        );
-        out.warnings.push(
-            "The CSS aspect ratio is not gathered, so an image sized by a width and an aspect ratio \
-             alone is reported."
-                .to_string(),
-        );
-    }
     let passed = unsized_rows.is_empty();
     out.details = Some(table(
         &[("node", "node", "Element"), ("url", "url", "URL")],
@@ -271,34 +264,99 @@ pub(super) fn unsized_images(cx: &AuditCx<'_>) -> AuditResult {
     finish_savings(out, passed, &[("CLS", 0.0)])
 }
 
-/// The reason a screenshot audit has nothing to show: `Artifacts` carries no screenshot yet.
-fn screenshot_not_gathered(id: &'static str, title: &str, description: &str) -> AuditResult {
-    let mut out = base(id, ScoreDisplayMode::Informative, title, description);
-    out.display_value = Some("No screenshot was gathered".to_string());
-    out.warnings.push(
-        "Artifacts has no screenshot field. The render collector must supply a PNG as \
-         Artifacts::final_screenshot before this audit can show one."
-            .to_string(),
-    );
-    out
+/// The PNG as a data URL, as Lighthouse's screenshot details carry it.
+fn png_data_url(png: &[u8]) -> String {
+    use apeiron::map::hashtrinity::base64::{engine::general_purpose::STANDARD, Engine};
+    format!("data:image/png;base64,{}", STANDARD.encode(png))
 }
 
-/// `final-screenshot`: the last screenshot of the load. Not applicable until a screenshot is
-/// gathered.
-pub(super) fn final_screenshot(_cx: &AuditCx<'_>) -> AuditResult {
-    screenshot_not_gathered(
+/// The page-load time the screenshot is placed at: the load event when it is known, else the
+/// render's end. Modelled from webfold's timings, so the caller marks the result modelled.
+fn shot_timing(cx: &AuditCx<'_>) -> Option<f64> {
+    cx.artifacts
+        .observed
+        .load_ms
+        .or(cx.artifacts.observed.dom_content_loaded_ms)
+}
+
+/// The screenshot for the start page, or the reason there is none: not the start page (not
+/// applicable), or the renderer produced no PNG for it (an error).
+fn start_page_screenshot<'a>(cx: &'a AuditCx<'_>) -> Result<&'a [u8], Option<String>> {
+    match page_index(cx) {
+        Some(0) => {}
+        Some(_) => return Err(None),
+        None => {
+            return Err(Some(
+                "the requested page is not among the audit inputs".to_string(),
+            ))
+        }
+    }
+    cx.artifacts.final_screenshot.as_deref().ok_or_else(|| {
+        Some(
+            "the renderer did not produce a screenshot of the start page (see the layout collector)"
+                .to_string(),
+        )
+    })
+}
+
+/// `final-screenshot`: the last screenshot of the load, of the start page. Informative: score 1.
+pub(super) fn final_screenshot(cx: &AuditCx<'_>) -> AuditResult {
+    let mut out = base(
         "final-screenshot",
+        ScoreDisplayMode::Informative,
         "Final screenshot",
         "The last screenshot captured of the page load.",
-    )
+    );
+    let png = match start_page_screenshot(cx) {
+        Ok(png) => png,
+        Err(None) => return not_applicable(out),
+        Err(Some(reason)) => return error(out, reason),
+    };
+    let timing = shot_timing(cx);
+    out.details = Some(json!({
+        "type": "screenshot",
+        "timing": timing.unwrap_or(0.0),
+        "timestamp": Value::Null,
+        "data": png_data_url(png),
+        "width": cx.artifacts.screenshot_width,
+        "height": cx.artifacts.screenshot_height,
+    }));
+    out.modelled = true;
+    out.warnings.push(
+        "Lighthouse shows the final frame of the load; webfold renders the page once, after its scripts ran, so this is that frame at the load time."
+            .to_string(),
+    );
+    scored(out, 1.0)
 }
 
-/// `screenshot-thumbnails`: screenshots across the load. Not applicable until a screenshot is
-/// gathered.
-pub(super) fn screenshot_thumbnails(_cx: &AuditCx<'_>) -> AuditResult {
-    screenshot_not_gathered(
+/// `screenshot-thumbnails`: the filmstrip of the load. webfold has one final frame, so the strip
+/// holds that frame alone. Informative: score 1.
+pub(super) fn screenshot_thumbnails(cx: &AuditCx<'_>) -> AuditResult {
+    let mut out = base(
         "screenshot-thumbnails",
+        ScoreDisplayMode::Informative,
         "Screenshot thumbnails",
         "Screenshots across the page load.",
-    )
+    );
+    let png = match start_page_screenshot(cx) {
+        Ok(png) => png,
+        Err(None) => return not_applicable(out),
+        Err(Some(reason)) => return error(out, reason),
+    };
+    let timing = shot_timing(cx).unwrap_or(0.0);
+    out.details = Some(json!({
+        "type": "filmstrip",
+        "scale": 1.0,
+        "items": [{
+            "timing": timing,
+            "timestamp": Value::Null,
+            "data": png_data_url(png),
+        }],
+    }));
+    out.modelled = true;
+    out.warnings.push(
+        "webfold has one frame, the final one, so the strip has one thumbnail where Lighthouse shows eight."
+            .to_string(),
+    );
+    scored(out, 1.0)
 }

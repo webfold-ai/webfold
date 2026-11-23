@@ -22,8 +22,13 @@ const WINDOW_ATTRS: [&str; 3] = ["onunload", "onbeforeunload", "onpagehide"];
 /// `passive` is false for an attribute handler. `cancels_default` is a text match on the handler's source.
 pub(super) fn attribute_listeners(doc: &Document) -> Vec<ListenerFact> {
     let mut out = Vec::new();
+    let mut per_tag: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for idx in super::reachable_elements(doc, None) {
         let el = &doc.elements[idx];
+        let tag = el.tag_name.to_ascii_lowercase();
+        let slot = per_tag.entry(tag).or_insert(0);
+        let ordinal = *slot;
+        *slot += 1;
         for (attr, event) in LISTENER_ATTRS {
             let Some(text) = el.attr(attr) else { continue };
             let id = el
@@ -38,6 +43,7 @@ pub(super) fn attribute_listeners(doc: &Document) -> Vec<ListenerFact> {
                 cancels_default: Some(
                     text.contains("return false") || text.contains("preventDefault"),
                 ),
+                tag_ordinal: Some(ordinal),
             });
         }
     }

@@ -170,7 +170,11 @@ pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence 
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-Options/etc)
 pub mod seo; // SEO analysis
+pub mod seo_report; // reporting for the site audit: pages table, exports, history, diff, rule catalogue, policy, extractor
 pub mod seo_audit; // site-level SEO audit: crawl-wide checks, scoring, JS-render comparison
+pub mod seo_logs; // server access-log analysis: crawler classes, bot verification, audit join
+pub mod seo_urls; // URL list checker: status, redirects, timing, headers, title, robots, canonical
+pub mod seo_gsc; // Search Console Pages export joined to an audit report
 pub mod seo_score; // SEO audit scoring: canonical categories, weights, category and site scores
 pub mod lighthouse; // Lighthouse-compatible audits on webfold's own engine: artifacts, Lantern, scoring, result JSON
 pub mod seo_probe; // fact collectors for the site audit: engine render, layout, vitals, network, sitemaps, link scan

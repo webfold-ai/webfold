@@ -7,6 +7,7 @@
 //! covers.
 
 mod coverage;
+mod css_background;
 mod external;
 pub(crate) mod facts;
 mod hreflang_targets;
@@ -77,6 +78,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     page_link_rules(&p, &mut out);
     broken_resources(inputs, &p, is_start, &mut out);
     images::page_checks(inputs, &p, is_start, &mut out);
+    css_background::page_checks(inputs, page, &mut out);
     mobile::page_checks(inputs, &p, &mut out);
     mobile_web::page_checks(inputs, &p, &mut out);
     oversize::page_checks(inputs, &p, &mut out);

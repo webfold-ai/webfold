@@ -88,6 +88,10 @@ pub struct Probes {
     pub net: crate::seo_probe::net::NetFacts,
     /// Detailed sitemap documents and the status of sitemap URLs.
     pub sitemaps: crate::seo_probe::sitemap::SitemapFacts,
+    /// The threat list the audit was given (`AuditOptions::threat_list`), loaded once. None when none was given.
+    pub threat_list: Option<security::threat_list::ThreatList>,
+    /// Model-judged content quality (`AuditOptions::llm_quality`). Empty unless enabled.
+    pub quality: content::quality::QualityFacts,
     /// Redirect chains, external links, per-page subresources and image sizes.
     pub linkscan: crate::seo_probe::linkscan::LinkScanFacts,
 }

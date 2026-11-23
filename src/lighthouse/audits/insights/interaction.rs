@@ -28,13 +28,34 @@ fn judge_inp_breakdown(cx: &AuditCx<'_>) -> Verdict {
     if cx.artifacts.observed.inp_ms.is_none() {
         return Verdict::NotApplicable;
     }
-    // The phases of the slowest interaction (input delay, main-thread handling, presentation delay)
-    // are not in `Artifacts`: webfold reports only the total. The breakdown cannot be built, and
-    // the total alone does not show where the time went, so the insight is an error.
-    Verdict::Error(
-        "the phases of the slowest interaction (input delay, main-thread handling, presentation delay) are not gathered"
-            .to_string(),
-    )
+    let Some(phases) = cx.artifacts.observed.inp_phases.as_ref() else {
+        return Verdict::Error(
+            "the slowest interaction has no dispatch time or handler time, so its phases are not known"
+                .to_string(),
+        );
+    };
+    let total = phases.input_delay_ms + phases.processing_ms + phases.presentation_delay_ms;
+    let rows = vec![
+        json!({"phase": "Input delay", "duration": format!("{:.0} ms", phases.input_delay_ms)}),
+        json!({"phase": "Processing", "duration": format!("{:.0} ms", phases.processing_ms)}),
+        json!({"phase": "Presentation delay", "duration": format!("{:.0} ms", phases.presentation_delay_ms)}),
+        json!({"phase": "Total", "duration": format!("{total:.0} ms")}),
+    ];
+    Verdict::Judged(Insight {
+        state: State::Informative,
+        savings: None,
+        wasted_bytes: None,
+        numeric: None,
+        details: table(
+            &[("phase", "text", "Phase"), ("duration", "text", "Duration")],
+            rows,
+        ),
+        warnings: vec![format!(
+            "Modelled for the interaction on {}: input delay from the task list, processing from the handler's time, presentation as one frame plus forced layout.",
+            phases.selector
+        )],
+        modelled: true,
+    })
 }
 
 // --- CLS culprits ----------------------------------------------------------------------------------

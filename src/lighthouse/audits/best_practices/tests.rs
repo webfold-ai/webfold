@@ -428,6 +428,46 @@ fn permission_audits_name_the_missing_render_field() {
 }
 
 #[test]
+fn permission_audits_fail_on_a_load_time_request_and_pass_on_a_rendered_quiet_page() {
+    let asked = page(|a| {
+        a.rendered = true;
+        a.permission_requests = vec!["geolocation".to_string()];
+    });
+    let geo = run("geolocation-on-start", &asked);
+    assert_eq!(geo.score_display_mode, ScoreDisplayMode::Binary);
+    assert_eq!(geo.score, Some(0.0));
+    assert_eq!(rows(&geo), 1);
+    let note = run("notification-on-start", &asked);
+    assert_eq!(note.score, Some(1.0));
+
+    let quiet = page(|a| a.rendered = true);
+    assert_eq!(run("geolocation-on-start", &quiet).score, Some(1.0));
+    assert_eq!(run("notification-on-start", &quiet).score, Some(1.0));
+}
+
+#[test]
+fn permission_audits_error_when_the_page_was_not_rendered() {
+    let unrendered = page(|a| {
+        a.permission_requests = vec!["notifications".to_string()];
+    });
+    for id in ["geolocation-on-start", "notification-on-start"] {
+        let result = run(id, &unrendered);
+        assert_eq!(result.score_display_mode, ScoreDisplayMode::Error, "{id}");
+        assert!(result.error_message.unwrap_or_default().contains("not rendered"));
+    }
+}
+
+#[test]
+fn notification_request_fails_notification_audit_only() {
+    let asked = page(|a| {
+        a.rendered = true;
+        a.permission_requests = vec!["notifications".to_string()];
+    });
+    assert_eq!(run("notification-on-start", &asked).score, Some(0.0));
+    assert_eq!(run("geolocation-on-start", &asked).score, Some(1.0));
+}
+
+#[test]
 fn permission_request_matching_fails_on_a_request_and_passes_without_one() {
     use super::console::on_load_requests;
     let requests = vec!["Geolocation permission requested on page load".to_string()];
@@ -436,11 +476,16 @@ fn permission_request_matching_fails_on_a_request_and_passes_without_one() {
 }
 
 #[test]
-fn baseline_is_an_error_until_feature_usage_is_gathered() {
-    assert_eq!(
-        run("baseline", &page(|_| {})).score_display_mode,
-        ScoreDisplayMode::Error
-    );
+fn baseline_lists_each_used_feature_with_its_status() {
+    let result = run("baseline", &page(|a| {
+        a.feature_usage = vec!["has".to_string(), "anchor-positioning".to_string(), "not-a-feature".to_string()];
+    }));
+    assert_eq!(result.score_display_mode, ScoreDisplayMode::Informative);
+    assert_eq!(rows(&result), 3);
+    assert!(!result.warnings.is_empty());
+    let none = run("baseline", &page(|_| {}));
+    assert_eq!(none.score_display_mode, ScoreDisplayMode::Informative);
+    assert_eq!(rows(&none), 0);
 }
 
 // ── doctype, charset, paste ──────────────────────────────────────────────────────────────

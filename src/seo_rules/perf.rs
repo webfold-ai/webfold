@@ -10,9 +10,11 @@ mod assets;
 mod dom;
 mod js;
 mod layout;
+mod lantern;
 mod libs;
 mod linked;
 mod transfer;
+mod unused;
 mod vitals;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,6 +133,9 @@ const CAROUSEL_PREFIXES: &[&str] = &[
 /// Every code this family can emit. The tests check it against `COVERAGE` and the naming rule.
 #[cfg(test)]
 const CODES: &[&str] = &[
+    "PERF_UNUSED_JS",
+    "PERF_SPEED_INDEX_MODELLED",
+    "PERF_INTERACTIVE_MODELLED",
     "PERF_TTFB_ESTIMATE",
     "PERF_RESPONSE_TIME_SLOW",
     "PERF_DOM_LARGE",
@@ -233,6 +238,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     css_checks(&inline_css, url, &mut out);
     vitals::checks(inputs, page, url, &mut out);
     js::checks(inputs, page, url, &mut out);
+    lantern::lantern_checks(inputs, page, url, &mut out);
+    unused::page_checks(inputs, page, url, &mut out);
     layout::checks(inputs, page, url, &mut out);
     linked::page_redirects(inputs, page, url, &mut out);
     transfer::request_count(&doc, url, &mut out);

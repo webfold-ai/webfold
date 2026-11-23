@@ -320,12 +320,25 @@ fn modern_http_fails_for_six_http1_requests_to_one_origin() {
 }
 
 #[test]
-fn modern_http_is_an_error_when_a_protocol_was_not_gathered() {
+fn modern_http_is_an_error_only_when_no_request_has_a_protocol() {
     let mut art = page();
     let mut r = request(0, "https://site.test/x.js", ResourceType::Script);
     r.protocol = None;
     art.network_requests = vec![r];
     assert_error(&run("modern-http-insight", &Fixture::new(art)), "protocol");
+}
+
+#[test]
+fn modern_http_judges_known_protocols_and_warns_about_unknown_ones() {
+    let mut art = page();
+    let mut unknown = request(0, "https://site.test/redirect", ResourceType::Document);
+    unknown.protocol = None;
+    let mut known = request(1, "https://site.test/a.js", ResourceType::Script);
+    known.protocol = Some("h2".to_string());
+    art.network_requests = vec![unknown, known];
+    let result = run("modern-http-insight", &Fixture::new(art));
+    assert_eq!(result.score, Some(1.0));
+    assert!(result.warnings.iter().any(|w| w.contains("/redirect")));
 }
 
 // --- network dependency tree -----------------------------------------------------------------------
@@ -688,6 +701,23 @@ fn inp_breakdown_is_an_error_when_the_phases_are_not_gathered() {
     let mut art = page();
     art.observed.inp_ms = Some(350.0);
     assert_error(&run("inp-breakdown-insight", &Fixture::new(art)), "phases");
+}
+
+#[test]
+fn inp_breakdown_lists_the_three_modelled_phases() {
+    let mut art = page();
+    art.observed.inp_ms = Some(350.0);
+    art.observed.inp_phases = Some(crate::lighthouse::artifacts::InpPhases {
+        selector: "button#save[0]".to_string(),
+        input_delay_ms: 40.0,
+        processing_ms: 200.0,
+        presentation_delay_ms: 16.0,
+    });
+    let result = run("inp-breakdown-insight", &Fixture::new(art));
+    assert_eq!(result.score_display_mode, ScoreDisplayMode::Informative);
+    assert!(result.modelled);
+    let rows = result.details.as_ref().and_then(|d| d["items"].as_array()).map_or(0, Vec::len);
+    assert_eq!(rows, 4);
 }
 
 fn cls_metric(value: f64) -> Metrics {

@@ -424,4 +424,5 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("lighthouse:crawlable-anchors", "LINK_INVALID_HREF"),
     ("lighthouse:crawlable-anchors", "LINK_FILE_PROTOCOL_HREF"),
     ("lighthouse:crawlable-anchors", "LINK_ONCLICK_NAV"),
+    ("seomator:images-background-seo", "LINK_CSS_BACKGROUND_IMAGES"),
 ];

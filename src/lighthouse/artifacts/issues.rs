@@ -58,11 +58,6 @@ pub(super) fn bf_cache_failures(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<BfC
                     explanation: "The page declares an unload handler on body or html, which blocks the back/forward cache.".to_string(),
                 });
             }
-            gap(
-                gaps,
-                "BFCacheFailures",
-                "unload handlers added with addEventListener are not visible to the engine",
-            );
         }
         None => gap(
             gaps,

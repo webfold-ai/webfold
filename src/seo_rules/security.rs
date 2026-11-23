@@ -11,12 +11,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{finding, header_of, AssetKind, Probe};
+use super::{finding, header_of, info, AssetKind, Probe};
 use crate::crawl_plan::{host_of, normalize, resolve};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 
 mod api;
+mod api_probes;
 mod console;
 mod coverage;
 #[cfg(test)]
@@ -30,8 +31,10 @@ mod redirects;
 #[cfg(test)]
 mod tests;
 mod tls;
+pub mod threat_list;
 
 use api::api_findings;
+use api_probes::{admin_path_findings, graphql_mutation_findings};
 use console::{console_error_finding, deprecation_finding};
 use integrity::{
     brand_findings, chrome_outlier_findings, cloaking_findings, doorway_findings,
@@ -300,6 +303,9 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     out.extend(fake_auth_overlay_finding(page, layout, &doc, url));
     out.extend(console_error_finding(inputs, page, url));
     out.extend(deprecation_finding(inputs, page, url));
+    if let Some(list) = &inputs.probes.threat_list {
+        out.extend(threat_list::page_findings(list, page));
+    }
 
     // Subresources.
     let sri: Vec<String> = resources
@@ -414,6 +420,16 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     out.extend(orphan_findings(inputs));
     out.extend(tls_findings(inputs));
     out.extend(api_findings(inputs));
+    if inputs.probes.threat_list.is_none() {
+        out.push(info(
+            "security",
+            "INTEGRITY_THREAT_LIST_NOT_PROVIDED",
+            "The known-malicious URL check did not run: no threat list was given (--threat-list FILE)",
+            None,
+        ));
+    }
+    out.extend(graphql_mutation_findings(inputs));
+    out.extend(admin_path_findings(inputs));
     out.extend(open_redirect_findings(inputs));
     out.extend(http_url_findings(inputs));
     out.extend(cloaking_findings(inputs));

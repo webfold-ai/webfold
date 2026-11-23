@@ -61,6 +61,9 @@ pub struct CrawledPage {
     pub protocol: Option<String>,
     /// Milliseconds from the request to the response headers, when the backend reports it.
     pub ttfb_ms: Option<u64>,
+    /// The fetch layer's error text when the request failed outright (status 0), for example the
+    /// hop guard's refusal of a non-public address. `None` when the request got a response.
+    pub fetch_error: Option<String>,
 }
 
 /// One internal link target, traced through its redirect chain.

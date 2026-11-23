@@ -16,6 +16,8 @@ mod html;
 mod markup;
 mod page;
 mod prose;
+mod product_opening;
+pub mod quality;
 mod readable;
 mod site;
 mod targets;
@@ -487,6 +489,8 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ),
     // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule).
     ("ansvisor:h1-quality", "CONTENT_H1_QUALITY"),
+    ("squirrelscan:content/quality", "CONTENT_QUALITY_LOW"),
+    ("ansvisor:product-description-opening", "CONTENT_PRODUCT_DESCRIPTION_OPENING"),
     ("ansvisor:h2-coverage", "CONTENT_H2_COVERAGE"),
     ("ansvisor:structural-depth", "CONTENT_HEADING_DEPTH"),
     ("ansvisor:length", "CONTENT_LENGTH_BAND"),
@@ -668,6 +672,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         readable::run(&ctx, &mut out);
         visual::page(&ctx, &mut out);
     }
+    out.extend(quality::page_findings(inputs, page));
+    out.extend(product_opening::page_findings(inputs, page));
     out
 }
 
@@ -677,6 +683,7 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     site::run(inputs, &mut out);
     targets::run(inputs, &mut out);
     visual::site(inputs, &mut out);
+    out.extend(quality::site_findings(inputs));
     out
 }
 

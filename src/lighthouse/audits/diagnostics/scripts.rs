@@ -51,6 +51,7 @@ pub(super) fn script_treemap_data(cx: &AuditCx<'_>) -> AuditResult {
         return error(out, reason);
     }
     let requests = &cx.artifacts.network_requests;
+    let mut split = 0usize;
     let nodes: Vec<Value> = scripts
         .iter()
         .map(|script| {
@@ -61,14 +62,30 @@ pub(super) fn script_treemap_data(cx: &AuditCx<'_>) -> AuditResult {
                     .map(|i| requests[i].transfer_size)
                     .or(Some(script.transfer_size).filter(|&bytes| bytes > 0))
             };
-            node_for(script, transfer)
+            let mut node = node_for(script, transfer);
+            let sizes = cx
+                .artifacts
+                .source_maps
+                .iter()
+                .find(|m| m.script_url == script.url && m.valid && !m.source_sizes.is_empty())
+                .map(|m| &m.source_sizes);
+            if let Some(sizes) = sizes {
+                split += 1;
+                let children: Vec<Value> = sizes
+                    .iter()
+                    .map(|(name, bytes)| json!({"name": name, "resourceBytes": bytes}))
+                    .collect();
+                node["children"] = Value::Array(children);
+            }
+            node
         })
         .collect();
-    out.warnings.push(
-        "Each script is one node: the modules inside a bundle need its source maps, which this \
-         view does not split."
-            .to_string(),
-    );
+    if split < scripts.len() {
+        out.warnings.push(
+            "Scripts without a usable source map are one node each; the modules inside them are not split."
+                .to_string(),
+        );
+    }
     out.details = Some(json!({"type": "treemap-data", "nodes": nodes}));
     scored(out, 1.0)
 }

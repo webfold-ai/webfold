@@ -1,0 +1,571 @@
+//! The finding-code catalogue: every code webfold can emit, with its category, default severity,
+//! whether it is scored, and a one-line description.
+//!
+//! `RULES` is a static table generated once from the source: every `finding(`, `info(`, `flag(`,
+//! `at(`, `warn(`, `warn_site(`, `fail_site(`, `engine_finding(` and `signal(` call site in
+//! `src/seo_rules/`, `src/seo.rs` and `src/seo_audit.rs`, plus the three Open Graph codes that
+//! `src/seo.rs` builds from a table. Where a code has several call sites, its severity is the
+//! highest one any site emits, and it is scored if any site is scored. The `*_OK` pass signals are
+//! not findings and are not listed.
+//!
+//! The incumbent ids for each code come from `crate::seo_rules::coverage()` at run time. Tests in
+//! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
+
+/// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
+pub const CATALOGUE_VERSION: &str = "1.0.0";
+
+/// One catalogue row as stored in the table, with the incumbents resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub code: &'static str,
+    /// Canonical category id (`crate::seo_score::CATEGORY_IDS`).
+    pub category: &'static str,
+    /// `fail`, `warn` or `info`.
+    pub severity: &'static str,
+    /// Whether a finding with this code can change a score.
+    pub scored: bool,
+    pub description: &'static str,
+    /// Incumbent rule ids that `coverage()` maps to this code, sorted.
+    pub incumbents: Vec<&'static str>,
+}
+
+/// The static table: (code, category, severity, scored, description).
+#[rustfmt::skip]
+const RULES: &[(&str, &str, &str, bool, &str)] = &[
+    ("A11Y_ALT_TEXT_RATIO", "accessibility", "warn", false, "… of … image(s) that need a description have alt text (…%; 80% expected)"),
+    ("A11Y_FOCUS_OUTLINE_REMOVED", "accessibility", "warn", false, "Stylesheet removes the focus outline on `…` with no replacement focus style (WCAG 2.4.7). Advisory: a script may add one."),
+    ("A11Y_LINK_IN_TEXT_BLOCK", "accessibility", "warn", false, "Link `…` is …:1 against the surrounding text colour … (below 3:1) while a stylesheet removes link underlines, so the link is not distinguishable without colour (WCAG 1.4.1, advisory)."),
+    ("A11Y_REDUCED_MOTION", "accessibility", "warn", false, "Stylesheets declare animations or transitions but no prefers-reduced-motion query (WCAG 2.3.3, advisory: the facts cannot show which motion is essential)."),
+    ("A11Y_TAP_TARGETS_SMALL", "accessibility", "warn", false, "Target `…` is under 48x48 CSS px at the 390px mobile layout (modelled; advisory, WCAG 2.5.8 asks for 24x24)."),
+    ("A11Y_WCAG_CONTRAST_MINIMUM", "accessibility", "warn", true, "Text … on background … has a contrast ratio of …:1, below …:1 for … text (WCAG 1.4.3, static read of the inline style). Selector: …."),
+    ("A11Y_WCAG_IDENTIFY_INPUT_PURPOSE", "accessibility", "warn", true, "WCAG 1.3.5 Level AA (identify-input-purpose, deterministic): <…> has invalid autocomplete='…'. Markup fallback: webfold's style and layout facts were not collected for this page."),
+    ("AGENT_AI_CRAWLER_CLASS_BLOCKED", "core", "warn", false, "An AI crawler class is blocked by robots.txt or the site policy"),
+    ("AGENT_ANSWER_BLOCK_WEAK", "core", "warn", false, "The page has no concise answer block that an answer engine can quote"),
+    ("AGENT_API_DESCRIPTOR_INVALID", "core", "warn", false, "A published API descriptor does not parse or lacks required fields"),
+    ("AGENT_API_UNDESCRIBED", "core", "warn", false, "The site exposes an API without a machine-readable descriptor"),
+    ("AGENT_ARCHIVE_NOT_INDEXED", "core", "warn", false, "The page is not reachable for web archive crawlers"),
+    ("AGENT_COMMERCE_OFFER_INCOMPLETE", "core", "warn", true, "A commerce offer is missing fields that agents need to compare it"),
+    ("AGENT_CONTENT_SIGNAL_CONFLICT", "core", "warn", false, "Content-usage signals in robots.txt and headers disagree"),
+    ("AGENT_CONTENT_SIGNAL_INVALID", "core", "warn", false, "A content-usage signal value is not a recognised term"),
+    ("AGENT_PAY_PER_CRAWL", "core", "warn", false, "The site declares a pay-per-crawl or licence term for agents"),
+    ("AGENT_RSL_LICENCE_INVALID", "core", "warn", false, "A Really Simple Licensing document is invalid"),
+    ("AGENT_TABLE_SOURCE_MISSING", "core", "warn", false, "A data table has no source or attribution"),
+    ("AGENT_TEXT_RATIO_LOW", "core", "warn", false, "Visible text is a small share of the HTML an agent must read"),
+    ("AGENT_TOKEN_BUDGET", "core", "warn", false, "The page is larger than an agent token budget"),
+    ("AGENT_UA_BLOCKED", "core", "warn", false, "The site blocks an agent user agent that the audit requested"),
+    ("AGENT_WEBMCP_INVALID", "core", "warn", false, "A WebMCP tool declaration is invalid"),
+    ("AGENT_WELL_KNOWN_INVALID", "core", "warn", false, "A well-known agent discovery document is invalid"),
+    ("AI_CRAWLER_BLOCKED", "ai_readiness", "warn", false, "robots.txt disallows … from the site root"),
+    ("AI_LLMS_TXT_MISSING", "ai_readiness", "warn", true, "No /llms.txt is served at the site root"),
+    ("ANALYTICS_GTM_PRESENT", "security", "info", false, "A Google Tag Manager container is present on this page"),
+    ("CANONICAL_CROSS_HOST", "core", "warn", true, "Canonical is on another host: …"),
+    ("CANONICAL_TO_NOINDEX", "crawlability", "fail", true, "Canonical … is noindex, so search engines discard this canonical"),
+    ("CANONICAL_TO_OTHER_URL", "core", "warn", true, "Canonical points to …"),
+    ("CONTENT_ARTICLE_LINKS", "core", "warn", true, "CONTENT_ARTICLE_LINKS"),
+    ("CONTENT_AUTHOR_INFO", "core", "warn", false, "CONTENT_AUTHOR_INFO"),
+    ("CONTENT_BROKEN_HTML", "core", "warn", true, "CONTENT_BROKEN_HTML"),
+    ("CONTENT_COLOR_SPRAWL", "core", "warn", false, "CONTENT_COLOR_SPRAWL"),
+    ("CONTENT_COMMON_MISSPELLING", "core", "warn", true, "CONTENT_COMMON_MISSPELLING"),
+    ("CONTENT_CONVERSION_PATH", "core", "warn", true, "CONTENT_CONVERSION_PATH"),
+    ("CONTENT_DATE_AGREEMENT", "core", "warn", true, "CONTENT_DATE_AGREEMENT"),
+    ("CONTENT_DESCRIPTION_PIXEL_WIDTH", "core", "warn", false, "CONTENT_DESCRIPTION_PIXEL_WIDTH"),
+    ("CONTENT_DEV_LEAKAGE", "core", "warn", true, "CONTENT_DEV_LEAKAGE"),
+    ("CONTENT_DUPLICATE_DESCRIPTION", "core", "warn", true, "CONTENT_DUPLICATE_DESCRIPTION"),
+    ("CONTENT_DUPLICATE_EXACT", "core", "warn", true, "CONTENT_DUPLICATE_EXACT"),
+    ("CONTENT_DUPLICATE_H1", "core", "warn", true, "CONTENT_DUPLICATE_H1"),
+    ("CONTENT_DUPLICATE_NEAR", "core", "warn", true, "CONTENT_DUPLICATE_NEAR"),
+    ("CONTENT_DUPLICATE_SNIPPET", "core", "warn", false, "CONTENT_DUPLICATE_SNIPPET"),
+    ("CONTENT_FONT_SPRAWL", "core", "warn", true, "CONTENT_FONT_SPRAWL"),
+    ("CONTENT_FRESHNESS", "core", "warn", false, "CONTENT_FRESHNESS"),
+    ("CONTENT_H1_QUALITY", "core", "warn", false, "CONTENT_H1_QUALITY"),
+    ("CONTENT_H1_TITLE_ALIGNMENT", "core", "warn", false, "CONTENT_H1_TITLE_ALIGNMENT"),
+    ("CONTENT_H2_COVERAGE", "core", "warn", false, "CONTENT_H2_COVERAGE"),
+    ("CONTENT_H2_MISSING", "core", "warn", false, "CONTENT_H2_MISSING"),
+    ("CONTENT_HEADING_DEPTH", "core", "warn", false, "CONTENT_HEADING_DEPTH"),
+    ("CONTENT_HEADING_EMPTY", "core", "warn", true, "CONTENT_HEADING_EMPTY"),
+    ("CONTENT_HEADING_HIERARCHY", "core", "warn", true, "CONTENT_HEADING_HIERARCHY"),
+    ("CONTENT_HEADING_LENGTH", "core", "warn", true, "CONTENT_HEADING_LENGTH"),
+    ("CONTENT_HEADING_UNIQUE", "core", "warn", true, "CONTENT_HEADING_UNIQUE"),
+    ("CONTENT_HIDDEN_TEXT", "core", "warn", true, "CONTENT_HIDDEN_TEXT"),
+    ("CONTENT_KEYWORD_STUFFING", "core", "warn", true, "CONTENT_KEYWORD_STUFFING"),
+    ("CONTENT_LENGTH_BAND", "core", "warn", false, "CONTENT_LENGTH_BAND"),
+    ("CONTENT_LIST_COVERAGE", "core", "warn", false, "CONTENT_LIST_COVERAGE"),
+    ("CONTENT_META_IN_BODY", "core", "warn", true, "CONTENT_META_IN_BODY"),
+    ("CONTENT_MIME_TYPE", "core", "warn", true, "CONTENT_MIME_TYPE"),
+    ("CONTENT_MOJIBAKE", "core", "warn", true, "CONTENT_MOJIBAKE"),
+    ("CONTENT_NO_MEDIA", "core", "warn", false, "CONTENT_NO_MEDIA"),
+    ("CONTENT_PLACEHOLDER_CONTACT", "core", "warn", true, "CONTENT_PLACEHOLDER_CONTACT"),
+    ("CONTENT_PLACEHOLDER_MEDIA", "core", "warn", true, "CONTENT_PLACEHOLDER_MEDIA"),
+    ("CONTENT_PLACEHOLDER_TEXT", "core", "warn", true, "CONTENT_PLACEHOLDER_TEXT"),
+    ("CONTENT_PLACEHOLDER_TITLE", "core", "warn", true, "CONTENT_PLACEHOLDER_TITLE"),
+    ("CONTENT_READABILITY_BAND", "core", "warn", false, "CONTENT_READABILITY_BAND"),
+    ("CONTENT_READING_LEVEL", "core", "warn", false, "CONTENT_READING_LEVEL"),
+    ("CONTENT_READING_TIME", "core", "warn", false, "CONTENT_READING_TIME"),
+    ("CONTENT_STALE_COPYRIGHT", "core", "warn", true, "CONTENT_STALE_COPYRIGHT"),
+    ("CONTENT_STALE_DATED_COPY", "core", "warn", true, "CONTENT_STALE_DATED_COPY"),
+    ("CONTENT_TABLE_STRUCTURE", "core", "warn", false, "CONTENT_TABLE_STRUCTURE"),
+    ("CONTENT_TERMINOLOGY", "core", "warn", true, "CONTENT_TERMINOLOGY"),
+    ("CONTENT_TEXT_HTML_RATIO", "core", "warn", true, "CONTENT_TEXT_HTML_RATIO"),
+    ("CONTENT_THIN_VS_SITE", "core", "warn", true, "CONTENT_THIN_VS_SITE"),
+    ("CONTENT_TITLE_PATTERN", "core", "warn", true, "CONTENT_TITLE_PATTERN"),
+    ("CONTENT_TITLE_PIXEL_WIDTH", "core", "warn", false, "CONTENT_TITLE_PIXEL_WIDTH"),
+    ("CONTENT_TITLE_SAME_DESCRIPTION", "core", "warn", false, "CONTENT_TITLE_SAME_DESCRIPTION"),
+    ("CONTENT_TITLE_SAME_H1", "core", "warn", false, "CONTENT_TITLE_SAME_H1"),
+    ("CONTENT_TRUNCATION", "core", "warn", true, "CONTENT_TRUNCATION"),
+    ("CONTENT_TYPOGRAPHY", "core", "warn", false, "CONTENT_TYPOGRAPHY"),
+    ("CONTENT_UNRENDERED_MARKUP", "core", "warn", true, "CONTENT_UNRENDERED_MARKUP"),
+    ("CONTENT_UNSTRUCTURED", "core", "warn", false, "CONTENT_UNSTRUCTURED"),
+    ("CONTENT_VOICE_CONSISTENCY", "core", "warn", false, "CONTENT_VOICE_CONSISTENCY"),
+    ("CONTENT_WORD_COUNT", "core", "warn", true, "CONTENT_WORD_COUNT"),
+    ("CORE_CANONICAL_ATTRIBUTES", "core", "warn", true, "CORE_CANONICAL_ATTRIBUTES"),
+    ("CORE_CANONICAL_EXTERNAL", "core", "warn", false, "CORE_CANONICAL_EXTERNAL"),
+    ("CORE_CANONICAL_FORM_DRIFT", "core", "warn", true, "CORE_CANONICAL_FORM_DRIFT"),
+    ("CORE_CANONICAL_FRAGMENT", "core", "warn", false, "CORE_CANONICAL_FRAGMENT"),
+    ("CORE_CANONICAL_HEADER", "core", "warn", true, "CORE_CANONICAL_HEADER"),
+    ("CORE_CANONICAL_HTTP_MISMATCH", "core", "warn", true, "CORE_CANONICAL_HTTP_MISMATCH"),
+    ("CORE_CANONICAL_LOOP", "core", "warn", true, "CORE_CANONICAL_LOOP"),
+    ("CORE_CANONICAL_MULTIPLE", "core", "warn", true, "CORE_CANONICAL_MULTIPLE"),
+    ("CORE_CANONICAL_OUTSIDE_HEAD", "core", "warn", true, "CORE_CANONICAL_OUTSIDE_HEAD"),
+    ("CORE_CANONICAL_PRESENT", "core", "warn", true, "CORE_CANONICAL_PRESENT"),
+    ("CORE_CANONICAL_TO_HOMEPAGE", "core", "warn", true, "CORE_CANONICAL_TO_HOMEPAGE"),
+    ("CORE_CANONICAL_TO_NOINDEX", "core", "warn", true, "CORE_CANONICAL_TO_NOINDEX"),
+    ("CORE_CANONICAL_VALID", "core", "warn", true, "CORE_CANONICAL_VALID"),
+    ("CORE_DESCRIPTION_LENGTH", "core", "warn", true, "CORE_DESCRIPTION_LENGTH"),
+    ("CORE_DESCRIPTION_PRESENT", "core", "warn", true, "CORE_DESCRIPTION_PRESENT"),
+    ("CORE_FAVICON_PRESENT", "core", "warn", true, "CORE_FAVICON_PRESENT"),
+    ("CORE_H1_PRESENT", "core", "warn", true, "CORE_H1_PRESENT"),
+    ("CORE_H1_SINGLE", "core", "warn", true, "CORE_H1_SINGLE"),
+    ("CORE_NOSNIPPET", "core", "warn", true, "CORE_NOSNIPPET"),
+    ("CORE_OBSOLETE_ROBOTS", "core", "warn", false, "CORE_OBSOLETE_ROBOTS"),
+    ("CORE_ROBOTS_DIRECTIVE_MISMATCH", "core", "warn", true, "CORE_ROBOTS_DIRECTIVE_MISMATCH"),
+    ("CORE_ROBOTS_META", "core", "warn", false, "CORE_ROBOTS_META"),
+    ("CORE_TITLE_LENGTH", "core", "warn", true, "CORE_TITLE_LENGTH"),
+    ("CORE_TITLE_PRESENT", "core", "warn", true, "CORE_TITLE_PRESENT"),
+    ("CORE_TITLE_UNIQUE", "core", "warn", true, "CORE_TITLE_UNIQUE"),
+    ("CORE_UNAVAILABLE_AFTER", "core", "warn", false, "CORE_UNAVAILABLE_AFTER"),
+    ("CORE_VIEWPORT_PRESENT", "core", "warn", true, "CORE_VIEWPORT_PRESENT"),
+    ("DESC_TOO_LONG", "core", "warn", true, "Meta description is … chars (best: 120–160)"),
+    ("DESC_TOO_SHORT", "core", "warn", true, "Meta description is … chars (best: 120–160)"),
+    ("DUPLICATE_DESCRIPTION", "core", "warn", true, "Meta description is shared with other crawled pages"),
+    ("DUPLICATE_TITLE", "core", "warn", true, "Title is shared with other crawled pages"),
+    ("EEAT_ABOUT_THIN", "core", "warn", false, "The about page is too thin to establish who publishes the site"),
+    ("EEAT_ADDRESS_MISSING", "core", "warn", false, "No postal address is shown for the publisher"),
+    ("EEAT_AFFILIATE_UNDISCLOSED", "core", "warn", true, "Affiliate links appear without a disclosure"),
+    ("EEAT_AUTHORITY_SIGNALS_MISSING", "core", "warn", false, "The page shows no authority signals such as credentials or sources"),
+    ("EEAT_AUTHOR_EXPERTISE_MISSING", "core", "warn", false, "The author is named without any expertise statement"),
+    ("EEAT_AUTHOR_MISSING", "core", "warn", true, "No author is named on content that needs one"),
+    ("EEAT_BYLINE_INCONSISTENT", "core", "warn", false, "Bylines differ between the page and its structured data"),
+    ("EEAT_BYLINE_MISSING", "eeat", "fail", false, "No author byline: no author in JSON-LD or meta, no author element, and no 'By First Last' line in the first 2,000 characters"),
+    ("EEAT_CITATIONS_MISSING", "core", "warn", false, "Factual claims carry no citations"),
+    ("EEAT_CONTACT_METHODS", "core", "warn", false, "Too few contact methods are offered"),
+    ("EEAT_DATE_MISSING", "core", "warn", true, "No publication date is shown on dated content"),
+    ("EEAT_DATE_MODIFIED_MISSING", "core", "warn", false, "No last-modified date is shown on updated content"),
+    ("EEAT_PRIVACY_UNLINKED", "core", "warn", true, "The privacy policy is not linked from the page"),
+    ("EEAT_TRUST_SIGNALS_MISSING", "core", "warn", false, "The page shows no trust signals such as reviews, policies or security notices"),
+    ("EEAT_YMYL_DETECTED", "core", "warn", false, "The page covers a your-money-or-your-life topic that needs stronger trust signals"),
+    ("EXTERNAL_LINK_OBSERVED", "links", "info", false, "… external link(s) on this page"),
+    ("EXTERNAL_TARGET_OBSERVED", "links", "info", false, "… distinct external link target(s) observed"),
+    ("FAVICON_MISSING", "core", "warn", true, "No icon <link> in <head>"),
+    ("GEO_AGENTS_MD", "core", "warn", false, "An agents.md file is missing or malformed"),
+    ("GEO_AUTHORITY_LINKS", "ai_readiness", "fail", false, "The page cites too few authoritative external sources"),
+    ("GEO_CITATION_DENSITY", "ai_readiness", "fail", false, "Citation density is low for the amount of factual text"),
+    ("GEO_CONTACT_INFO_MISSING", "ai_readiness", "fail", false, "No contact details: no mailto or tel link, no contact link, and no email address in the text"),
+    ("GEO_CONTENT_STRUCTURE", "core", "warn", true, "The content lacks the headings and lists that answer engines extract"),
+    ("GEO_FIRST_PERSON_LOW", "ai_readiness", "fail", false, "The page uses little first-person experience language"),
+    ("GEO_FRESHNESS_AGE", "ai_readiness", "fail", false, "No dated signal on the page, so its age is unknown"),
+    ("GEO_LLMS_TXT_FORMAT", "core", "warn", false, "llms.txt does not follow the expected format"),
+    ("GEO_LLMS_TXT_HTML_FALLBACK", "core", "warn", true, "llms.txt is served as HTML instead of plain text"),
+    ("GEO_LLMS_TXT_PRESENCE", "ai_readiness", "info", false, "No llms.txt file is served at the site root"),
+    ("GEO_MARKDOWN_NEGOTIATION_ERROR", "core", "warn", true, "The Markdown variant of a page answers Accept: text/markdown incorrectly"),
+    ("GEO_MARKDOWN_PAGE_NOT_ADVERTISED", "core", "warn", false, "The Markdown variant of a page is not advertised"),
+    ("GEO_MARKDOWN_UNAVAILABLE", "core", "warn", false, "No Markdown variant is served on Accept: text/markdown"),
+    ("GEO_NOAI_DECLARED", "core", "warn", false, "The page declares a noai or noimageai preference"),
+    ("GEO_PAGE_TYPE_MISMATCH", "core", "warn", false, "The page type does not match its structured data type"),
+    ("GEO_PARSABILITY_STRUCTURE", "core", "warn", false, "The page structure is hard for a parser to extract"),
+    ("GEO_PRIVACY_TERMS_LINKS", "ai_readiness", "fail", false, "Neither a privacy nor a terms link on the page"),
+    ("GEO_QUOTATIONS_MISSING", "ai_readiness", "fail", false, "No blockquote or q element on the page"),
+    ("GEO_SCHEMA_DRIFT", "core", "warn", true, "Structured data disagrees with the visible content"),
+    ("GEO_SEMANTIC_HTML_MISSING", "core", "warn", true, "The page uses generic containers where semantic elements would apply"),
+    ("GEO_STATISTIC_DENSITY", "ai_readiness", "fail", false, "Statistics appear without enough context or sources"),
+    ("HREFLANG_ALTERNATES_OBSERVED", "links", "info", false, "… hreflang alternate(s) declared; x-default present: …"),
+    ("HREFLANG_DUPLICATE", "i18n", "warn", true, "hreflang lists a language more than once: …"),
+    ("HREFLANG_INVALID_CODE", "i18n", "warn", true, "hreflang codes are not valid language tags: …"),
+    ("HREFLANG_RELATIVE_URL", "i18n", "warn", true, "hreflang hrefs must be absolute: …"),
+    ("HREFLANG_SELF_MISSING", "i18n", "warn", true, "hreflang set does not include this page itself"),
+    ("HREFLANG_X_DEFAULT_MISSING", "i18n", "warn", true, "hreflang set has no x-default entry"),
+    ("HTMLVAL_BASE_URL", "core", "warn", true, "HTMLVAL_BASE_URL"),
+    ("HTMLVAL_BODY_STRUCTURE", "core", "warn", false, "HTMLVAL_BODY_STRUCTURE"),
+    ("HTMLVAL_CHARSET", "core", "warn", true, "HTMLVAL_CHARSET"),
+    ("HTMLVAL_DOCTYPE", "core", "warn", true, "HTMLVAL_DOCTYPE"),
+    ("HTMLVAL_INVALID_HEAD", "core", "warn", true, "HTMLVAL_INVALID_HEAD"),
+    ("HTMLVAL_LOREM_IPSUM", "core", "warn", true, "HTMLVAL_LOREM_IPSUM"),
+    ("HTMLVAL_MULTIPLE_DESCRIPTIONS", "core", "warn", true, "HTMLVAL_MULTIPLE_DESCRIPTIONS"),
+    ("HTMLVAL_MULTIPLE_HEADS", "core", "warn", true, "HTMLVAL_MULTIPLE_HEADS"),
+    ("HTMLVAL_MULTIPLE_TITLES", "core", "warn", true, "HTMLVAL_MULTIPLE_TITLES"),
+    ("HTMLVAL_NOSCRIPT_IN_HEAD", "core", "warn", true, "HTMLVAL_NOSCRIPT_IN_HEAD"),
+    ("HTMLVAL_SIZE_LIMIT", "core", "warn", true, "HTMLVAL_SIZE_LIMIT"),
+    ("HTMLVAL_TITLE_OUTSIDE_HEAD", "core", "warn", true, "HTMLVAL_TITLE_OUTSIDE_HEAD"),
+    ("I18N_HREFLANG_INCOMING_INVALID", "i18n", "warn", true, "An incoming hreflang annotation from another page is invalid"),
+    ("I18N_HREFLANG_LANG_MISMATCH", "i18n", "warn", true, "An hreflang code does not match the target page language"),
+    ("I18N_HREFLANG_MISSING", "i18n", "warn", true, "A translated page has no hreflang alternates"),
+    ("I18N_HREFLANG_MULTIPLE_METHODS", "i18n", "warn", false, "hreflang is declared in more than one place"),
+    ("I18N_HREFLANG_NO_RETURN", "i18n", "warn", true, "An hreflang alternate does not link back to this page"),
+    ("I18N_HREFLANG_TO_BROKEN", "i18n", "warn", true, "An hreflang alternate returns an error"),
+    ("I18N_HREFLANG_TO_NOINDEX", "i18n", "warn", true, "An hreflang alternate is noindex"),
+    ("I18N_HREFLANG_TO_NON_CANONICAL", "i18n", "warn", true, "An hreflang alternate is not its own canonical"),
+    ("I18N_HREFLANG_TO_REDIRECT", "i18n", "warn", true, "An hreflang alternate redirects"),
+    ("I18N_HREFLANG_URL_MULTI_LANG", "i18n", "warn", true, "One URL is declared for several languages"),
+    ("I18N_HREFLANG_XDEFAULT_SHARED", "i18n", "warn", false, "x-default is shared by pages of different languages"),
+    ("I18N_LANG_FORMAT", "i18n", "warn", false, "The lang attribute is not a valid language tag"),
+    ("I18N_LOCALE_MIXING", "i18n", "warn", false, "Locales are mixed within one page or site section"),
+    ("IMG_FIGURE_NO_CAPTION", "images", "warn", false, "A figure has no caption"),
+    ("IMG_OVERSIZED_DELIVERY", "images", "warn", false, "An image is delivered much larger than it is displayed"),
+    ("IMG_PICTURE_NO_FALLBACK", "images", "warn", true, "A picture element has no img fallback"),
+    ("IMG_RENDERED_ASPECT_MISMATCH", "images", "warn", false, "An image is stretched because its rendered aspect ratio differs from its intrinsic one"),
+    ("INTEGRITY_CLOAKING", "integrity", "warn", false, "Heuristic: Googlebot receives title … but desktop Chrome receives …"),
+    ("INTEGRITY_FAKE_AUTH_OVERLAY", "integrity", "warn", false, "Heuristic: fixed element … covers …% of the mobile viewport on a page with a password field (mobile layout only)"),
+    ("INTEGRITY_KIT_SIGNATURE", "integrity", "warn", false, "Heuristic: markup names phishing-kit file(s) …"),
+    ("INTEGRITY_SEO_DOORWAY", "integrity", "warn", false, "Heuristic: … pages share at least …% of their body text with … distinct titles (e.g. …)"),
+    ("JS_CANONICAL_ADDED", "core", "warn", true, "JavaScript adds canonical …"),
+    ("JS_CANONICAL_CHANGED", "core", "warn", true, "JavaScript changes the canonical from … to …"),
+    ("JS_CANONICAL_REMOVED", "core", "warn", true, "JavaScript removes the canonical …"),
+    ("JS_CONSOLE_ERRORS", "performance", "warn", false, "webfold's script runtime reported … error(s) while rendering this page…: … (the engine may lack a browser API the page uses)"),
+    ("JS_CONTENT_ONLY_RENDERED", "content", "warn", true, "… of … words appear only after JavaScript runs"),
+    ("JS_DESCRIPTION_CHANGED", "core", "warn", true, "Meta description changes after JavaScript runs"),
+    ("JS_H1_CHANGED", "core", "warn", true, "H1 count is … in the HTML but … after JavaScript runs"),
+    ("JS_NOINDEX_ADDED", "crawlability", "fail", true, "JavaScript adds a noindex robots directive that the HTML does not have"),
+    ("JS_RENDERED_LINKS_ONLY", "performance", "warn", true, "Some links appear only after JavaScript runs"),
+    ("JS_STATIC_BLOCKED_RESOURCE", "performance", "warn", true, "A script or stylesheet needed by the page is blocked"),
+    ("JS_STATIC_FAILED_SUBRESOURCE", "performance", "warn", true, "A subresource the static HTML needs fails to load"),
+    ("JS_TITLE_CHANGED", "core", "warn", true, "Title changes after JavaScript runs: '…' → '…'"),
+    ("LANG_MISSING", "i18n", "warn", true, "<html> has no lang attribute"),
+    ("LEGAL_SUBPROCESSOR_DISCLOSURE", "legal", "warn", false, "Heuristic: third-party trackers (…) on a commercial site, but no subprocessor list or privacy page was found among the crawled pages"),
+    ("LINK_ANCHOR_MISMATCH", "links", "warn", false, "Anchor text does not describe the target page"),
+    ("LINK_ANCHOR_TARGET_CONFLICT", "links", "warn", false, "The same anchor text points to different targets"),
+    ("LINK_BROKEN", "links", "warn", true, "An internal link target returns an error or cannot be reached"),
+    ("LINK_BROKEN_FRAGMENT", "links", "warn", true, "A link fragment names an element that does not exist on the target page"),
+    ("LINK_CHROME_ONLY_INBOUND", "links", "warn", true, "A page is linked only from site chrome such as navigation or footer"),
+    ("LINK_CLICK_DEPTH", "links", "warn", true, "A page is too many clicks from the start page"),
+    ("LINK_DEAD_END", "links", "warn", true, "A page has no followed internal links out"),
+    ("LINK_DEEP_PAGE", "links", "warn", true, "A page sits deep in the site structure"),
+    ("LINK_EQUITY_LOW", "links", "warn", false, "The modelled internal link score (PageRank over the crawl) is below the pass mark"),
+    ("LINK_EXCESSIVE_LINKS", "links", "warn", true, "A page has more internal links than is useful"),
+    ("LINK_EXTERNAL_BROKEN", "links", "warn", true, "An external link target returns an error or cannot be reached"),
+    ("LINK_EXTERNAL_COUNT", "links", "warn", true, "A page has an unusually high number of external links"),
+    ("LINK_EXTERNAL_REDIRECT", "links", "warn", false, "An external link target redirects"),
+    ("LINK_FORM_ACTION_DEAD", "links", "warn", true, "A form action points to a dead URL"),
+    ("LINK_FORM_ACTION_NON_PRODUCTION", "links", "warn", true, "A form action points to a non-production host"),
+    ("LINK_FORM_UNNAMED_FIELD", "links", "warn", true, "A form field has no name"),
+    ("LINK_GENERIC_ANCHOR_DENSITY", "links", "warn", true, "Too many links use generic anchor text such as ’click here’"),
+    ("LINK_INBOUND_ALL_NOFOLLOW", "links", "warn", true, "Every inbound internal link to a page is nofollow"),
+    ("LINK_INBOUND_GENERIC_ANCHORS", "links", "warn", true, "Inbound links to a page use generic anchor text"),
+    ("LINK_INBOUND_MIXED_FOLLOW", "links", "warn", false, "Inbound internal links mix followed and nofollow links"),
+    ("LINK_JS_ERROR", "js_rendering", "warn", true, "A script on the page throws an error that affects links"),
+    ("LINK_LOW_INTERNAL_COUNT", "links", "warn", false, "A page has fewer than five distinct internal link targets"),
+    ("LINK_NAV_DIVERGENT", "links", "warn", true, "Navigation links differ between desktop and mobile"),
+    ("LINK_ORPHAN_PAGE", "links", "warn", true, "A crawled page has no internal links pointing to it"),
+    ("LINK_REDIRECTED", "links", "warn", false, "Links to …, which redirects to …"),
+    ("LINK_REDIRECT_CHAIN", "links", "warn", true, "Links to …, which redirects … time(s) before reaching …"),
+    ("LINK_SCRIPT_FAILED", "js_rendering", "warn", true, "A script that adds links fails"),
+    ("LINK_WEAK_INBOUND", "links", "warn", true, "A page has very few followed inbound internal links"),
+    ("LOCAL_GEO_META_INVALID", "core", "warn", true, "Local geo meta tags have invalid values"),
+    ("LOCAL_GEO_META_MISSING", "core", "warn", false, "Local geo meta tags are missing"),
+    ("LOCAL_NAP_ADDRESS_MISMATCH", "core", "warn", true, "The business address differs between pages"),
+    ("LOCAL_NAP_FORMAT_DRIFT", "core", "warn", true, "The name, address and phone format differs between pages"),
+    ("LOCAL_NAP_PHONE_MISMATCH", "core", "warn", true, "The business phone number differs between pages"),
+    ("LOCAL_SERVICE_AREA_MISSING", "core", "warn", false, "No service area is stated for a local business"),
+    ("MISSING_DESC", "core", "fail", true, "Page has no meta description"),
+    ("MISSING_H1", "core", "fail", true, "Page has no H1 heading"),
+    ("MISSING_TITLE", "core", "fail", true, "Page has no <title> tag"),
+    ("MOBILE_FONT_SIZE_SMALL", "mobile", "warn", true, "Text on mobile is smaller than the legible minimum"),
+    ("MOBILE_HORIZONTAL_SCROLL", "mobile", "warn", false, "The page scrolls horizontally on a mobile viewport"),
+    ("MOBILE_IMAGE_MAP", "mobile", "warn", false, "An image map is used, which is hard to use on mobile"),
+    ("MOBILE_INPUT_ZOOM", "mobile", "warn", false, "A form input is smaller than 16px and causes zoom on iOS"),
+    ("MOBILE_INTERSTITIAL", "mobile", "warn", false, "An interstitial covers the content on mobile"),
+    ("MOBILE_MANIFEST_BROKEN", "mobile", "warn", false, "The web app manifest cannot be fetched or parsed"),
+    ("MOBILE_MANIFEST_INCOMPLETE", "mobile", "warn", false, "The web app manifest is missing fields"),
+    ("MOBILE_PARITY_CANONICAL", "mobile", "warn", true, "The mobile and desktop canonicals differ"),
+    ("MOBILE_PARITY_CONTENT", "mobile", "warn", true, "Mobile and desktop content differ"),
+    ("MOBILE_PARITY_LINKS", "mobile", "warn", false, "Mobile and desktop links differ"),
+    ("MOBILE_PARITY_STRUCTURED_DATA", "mobile", "warn", true, "Mobile and desktop structured data differ"),
+    ("MOBILE_PARITY_TITLE", "mobile", "warn", true, "The mobile and desktop titles differ"),
+    ("MOBILE_SEPARATE_URL", "mobile", "warn", true, "The mobile site uses a separate URL"),
+    ("MOBILE_TAP_TARGET_SMALL", "mobile", "warn", false, "A tap target is smaller than the recommended size"),
+    ("MOBILE_VIEWPORT_CONTENT", "mobile", "warn", true, "The viewport meta content is not a valid device-width setting"),
+    ("MOBILE_VIEWPORT_FIXED_WIDTH", "mobile", "warn", true, "The viewport declares a fixed width"),
+    ("MOBILE_VIEWPORT_MISSING", "mobile", "fail", true, "No viewport meta tag is present"),
+    ("MOBILE_VIEWPORT_MULTIPLE", "mobile", "warn", true, "More than one viewport meta tag is present"),
+    ("MOBILE_VIEWPORT_ZOOM_DISABLED", "mobile", "warn", true, "The viewport disables user zoom"),
+    ("MULTIPLE_H1", "core", "warn", true, "Page has … H1 headings (best: 1)"),
+    ("NOFOLLOW", "crawlability", "warn", true, "robots meta is '…': links on the page are not followed"),
+    ("NOINDEX", "crawlability", "fail", true, "robots meta is '…': the page is excluded from search"),
+    ("NO_CANONICAL", "core", "warn", true, "No canonical URL declared"),
+    ("NO_EXTERNAL_LINKS", "links", "warn", true, "Page has no external links (consider linking to authoritative sources)"),
+    ("NO_JSON_LD", "structured_data", "warn", true, "No Schema.org JSON-LD structured data found"),
+    ("NO_LINKS", "links", "warn", true, "Page has no outbound links"),
+    ("OG_DESCRIPTION_MISSING", "social", "warn", true, "No og:description meta tag; social previews fall back to scraped text"),
+    ("OG_IMAGE_MISSING", "social", "warn", true, "No og:image meta tag; social previews fall back to scraped text"),
+    ("OG_TITLE_MISSING", "social", "warn", true, "No og:title meta tag; social previews fall back to scraped text"),
+    ("PAGE_HTTP_ERROR", "crawlability", "fail", true, "The page did not return a 2xx status"),
+    ("PERF_ASSET_CACHE_SHORT", "performance", "warn", true, "A static asset has a short cache lifetime"),
+    ("PERF_ASSET_TOTAL_WEIGHT", "performance", "warn", true, "The page loads a large total of subresource bytes"),
+    ("PERF_BROTLI_NOT_USED", "performance", "warn", true, "Brotli compression is not used for text responses"),
+    ("PERF_CACHE_HEADERS_MISSING", "performance", "warn", true, "Static assets are served without cache headers"),
+    ("PERF_CONTENT_IN_JS", "performance", "warn", true, "Content is delivered only through JavaScript"),
+    ("PERF_CSS_FILE_LARGE", "performance", "warn", true, "A stylesheet is large"),
+    ("PERF_HTTP2_MISSING", "performance", "warn", true, "The page is not served over HTTP/2 or later"),
+    ("PERF_IMAGE_ENCODING", "performance", "warn", true, "An image uses an encoding that is larger than a modern alternative"),
+    ("PERF_JS_FILE_LARGE", "performance", "warn", true, "A script is large"),
+    ("PERF_LONG_TASKS", "performance", "warn", true, "The page runs long main-thread tasks"),
+    ("PERF_PAGE_REDIRECTS", "performance", "warn", true, "The page itself redirects before it renders"),
+    ("PERF_REQUEST_COUNT_HIGH", "performance", "warn", true, "The page makes a high number of requests"),
+    ("PERF_SCORE_LOW", "performance", "warn", true, "The modelled performance score is low"),
+    ("PERF_SCRIPT_REDIRECTED", "performance", "warn", true, "A script URL redirects before it loads"),
+    ("PERF_SOURCE_MAP_EXPOSED", "performance", "warn", true, "A source map is publicly served"),
+    ("PERF_TBT_HIGH", "performance", "warn", true, "Modelled total blocking time is high"),
+    ("PERF_TEXT_UNCOMPRESSED", "performance", "warn", true, "Text responses are not compressed"),
+    ("PERF_UNMINIFIED_CSS", "performance", "warn", true, "A stylesheet is not minified"),
+    ("PERF_UNMINIFIED_JS", "performance", "warn", true, "A script is not minified"),
+    ("PERF_UNUSED_CSS", "performance", "warn", true, "A stylesheet has many rules the page does not use"),
+    ("ROBOTS_BLOCKS_SITE", "crawlability", "fail", true, "robots.txt disallows the site root for crawlers without their own rules"),
+    ("ROBOTS_MISSING", "crawlability", "warn", true, "No robots.txt is served at the site root"),
+    ("ROBOTS_NO_SITEMAP", "crawlability", "warn", true, "robots.txt does not name a Sitemap"),
+    ("SCHEMA_AGGREGATE_RATING_MISSING", "structured_data", "warn", true, "An aggregate rating is missing where its type expects one"),
+    ("SCHEMA_ARTICLE_DATE_NOT_ISO", "structured_data", "warn", true, "An article date is not ISO 8601"),
+    ("SCHEMA_ARTICLE_FIELD_MISSING", "structured_data", "warn", true, "An Article is missing a required or recommended field"),
+    ("SCHEMA_AUTHOR_NOT_ENTITY", "structured_data", "warn", true, "An author is a plain string instead of a Person or Organization"),
+    ("SCHEMA_BREADCRUMB_INVALID", "structured_data", "warn", true, "A BreadcrumbList is invalid"),
+    ("SCHEMA_BREADCRUMB_MISSING", "structured_data", "warn", true, "No BreadcrumbList on a page with a breadcrumb trail"),
+    ("SCHEMA_COVERAGE_OUTLIER", "structured_data", "warn", true, "A page type has much less structured data than its peers"),
+    ("SCHEMA_DATE_MARKUP_MISSING", "structured_data", "warn", false, "Dated content has no date in its structured data"),
+    ("SCHEMA_ENTITY_CONFLICT", "structured_data", "warn", true, "Entities of the same identity disagree across pages"),
+    ("SCHEMA_ENTITY_DANGLING", "structured_data", "warn", true, "A structured data reference points to an entity that is not declared"),
+    ("SCHEMA_ENTITY_FAMILY_DRIFT", "structured_data", "warn", true, "Entities of one family use different type families"),
+    ("SCHEMA_ENTITY_ID_MISSING", "structured_data", "warn", false, "An entity has no @id"),
+    ("SCHEMA_ENTITY_ID_RELATIVE", "structured_data", "warn", true, "An entity @id is relative"),
+    ("SCHEMA_ENTITY_NAME_CONFLICT", "structured_data", "warn", true, "An entity has conflicting names across pages"),
+    ("SCHEMA_ENTITY_ORPHAN", "structured_data", "warn", false, "A declared entity is never referenced"),
+    ("SCHEMA_ENTITY_REF_UNDECLARED", "structured_data", "fail", true, "A reference names an entity that is never declared"),
+    ("SCHEMA_ENTITY_TYPE_DRIFT", "structured_data", "warn", true, "An entity changes type across pages"),
+    ("SCHEMA_ENTITY_UNIDENTIFIED", "structured_data", "fail", true, "An entity has no identifying property"),
+    ("SCHEMA_EXPECTED_TYPE_MISSING", "structured_data", "warn", true, "The page type expects a structured data type that is absent"),
+    ("SCHEMA_FAQ_ANSWER_TEXT_MISSING", "structured_data", "warn", true, "An FAQ answer has no text"),
+    ("SCHEMA_FAQ_FIELD_MISSING", "structured_data", "warn", true, "An FAQPage question is missing a field"),
+    ("SCHEMA_FAQ_MARKUP_ABSENT", "structured_data", "warn", false, "FAQ content has no FAQPage markup"),
+    ("SCHEMA_JSON_INVALID", "structured_data", "warn", true, "A JSON-LD block is not valid JSON"),
+    ("SCHEMA_JSON_LD_INJECTED_BY_SCRIPT", "structured_data", "warn", false, "JSON-LD is added by a script rather than present in the HTML"),
+    ("SCHEMA_JSON_LD_STRUCTURE", "structured_data", "warn", true, "A JSON-LD block has an invalid structure"),
+    ("SCHEMA_LOCAL_BUSINESS_FIELD_MISSING", "structured_data", "warn", true, "A LocalBusiness is missing a required field"),
+    ("SCHEMA_LOCAL_BUSINESS_LOCATION_MISSING", "structured_data", "warn", true, "A LocalBusiness has no location"),
+    ("SCHEMA_LOCAL_BUSINESS_REPEATED", "structured_data", "warn", true, "A LocalBusiness is declared more than once"),
+    ("SCHEMA_MICRODATA_ITEMSCOPE_NO_ITEMTYPE", "structured_data", "warn", true, "A microdata itemscope has no itemtype"),
+    ("SCHEMA_MICRODATA_ITEMTYPE_NOT_SCHEMA_URL", "structured_data", "warn", true, "A microdata itemtype is not a schema.org URL"),
+    ("SCHEMA_MICRODATA_PROPERTY_OUTSIDE_ITEM", "structured_data", "warn", true, "A microdata itemprop is outside any itemscope"),
+    ("SCHEMA_NO_HIGH_VALUE_TYPE", "structured_data", "warn", false, "No high-value structured data type is declared"),
+    ("SCHEMA_OG_TYPE_MISSING", "structured_data", "warn", false, "No og:type is declared"),
+    ("SCHEMA_ORGANIZATION_FIELD_MISSING", "structured_data", "warn", true, "An Organization is missing a required or recommended field"),
+    ("SCHEMA_ORGANIZATION_LOGO_MISSING", "structured_data", "warn", false, "An Organization has no logo"),
+    ("SCHEMA_ORGANIZATION_MISSING", "structured_data", "warn", false, "No Organization is declared on the home page"),
+    ("SCHEMA_ORGANIZATION_SAMEAS_MISSING", "structured_data", "warn", false, "An Organization has no sameAs links"),
+    ("SCHEMA_ORGANIZATION_SAMEAS_SOCIAL_MISSING", "structured_data", "warn", false, "An Organization has no sameAs links to its social profiles"),
+    ("SCHEMA_PRODUCT_FIELD_MISSING", "structured_data", "warn", true, "A Product is missing a required or recommended field"),
+    ("SCHEMA_PRODUCT_RATING_MISSING", "structured_data", "warn", true, "A Product has no rating"),
+    ("SCHEMA_PUBLISHER_MISMATCH", "structured_data", "warn", true, "The article publisher differs from the site organization"),
+    ("SCHEMA_RATING_NOT_VISIBLE", "structured_data", "warn", false, "A rating in structured data is not visible on the page"),
+    ("SCHEMA_RATING_OFF_TOPIC", "structured_data", "warn", false, "A rating is marked up on a page that is not about the rated item"),
+    ("SCHEMA_RATING_SITEWIDE", "structured_data", "warn", true, "A rating is marked up sitewide"),
+    ("SCHEMA_REQUIRED_FIELD_MISSING", "structured_data", "warn", true, "A structured data type is missing a required field"),
+    ("SCHEMA_REVIEW_FIELD_MISSING", "structured_data", "warn", true, "A Review is missing a required field"),
+    ("SCHEMA_STRUCTURED_DATA_MISSING", "structured_data", "warn", false, "The page has no structured data"),
+    ("SCHEMA_STRUCTURED_DATA_NOT_VISIBLE", "structured_data", "warn", true, "Structured data describes content the page does not show"),
+    ("SCHEMA_TWITTER_IMAGE_MISSING", "structured_data", "warn", false, "No twitter:image is declared"),
+    ("SCHEMA_TYPE_MISSING", "structured_data", "warn", true, "A structured data item has no @type"),
+    ("SCHEMA_VIDEO_CAPTIONS_MISSING", "structured_data", "warn", true, "A video has no captions"),
+    ("SCHEMA_VIDEO_DURATION_INVALID", "structured_data", "warn", true, "A video duration is not an ISO 8601 duration"),
+    ("SCHEMA_VIDEO_FIELD_MISSING", "structured_data", "warn", true, "A VideoObject is missing a required field"),
+    ("SCHEMA_VIDEO_MARKUP_MISSING", "structured_data", "warn", true, "A video on the page has no VideoObject markup"),
+    ("SCHEMA_VIDEO_POSTER_MISSING", "structured_data", "warn", false, "A video has no poster image"),
+    ("SCHEMA_WEBSITE_MISSING", "structured_data", "warn", false, "No WebSite is declared on the home page"),
+    ("SCHEMA_WEBSITE_SEARCH_INCOMPLETE", "structured_data", "warn", false, "The WebSite search action is incomplete"),
+    ("SCHEMA_WEBSITE_SEARCH_MISSING", "structured_data", "warn", false, "The site has a search box but no WebSite search action"),
+    ("SECURITY_AUTH_ENDPOINT_DISCLOSURE", "security", "fail", true, "Anonymous GET on … returns credential field …"),
+    ("SECURITY_BRAND_IMPERSONATION", "security", "warn", false, "Heuristic: brand sign-in link points away from the brand and this host: …"),
+    ("SECURITY_CLIENT_SIDE_AUTHZ", "security", "warn", false, "Heuristic: the admin-looking path … answers an anonymous GET with JSON data; access control may live only in the client"),
+    ("SECURITY_CONSOLE_ERRORS", "js_rendering", "warn", false, "… console error(s) while the engine ran the page's scripts: …"),
+    ("SECURITY_COOKIE_FLAGS", "security", "warn", true, "Cookie flags: …"),
+    ("SECURITY_COOKIE_LIFETIME", "security", "warn", true, "Cookies outlive the 400-day browser cap: …"),
+    ("SECURITY_COOP", "core", "warn", false, "Cross-Origin-Opener-Policy is missing or weak"),
+    ("SECURITY_CSP_MISSING", "core", "warn", true, "No Content-Security-Policy is served"),
+    ("SECURITY_CSP_WEAK", "core", "warn", true, "The Content-Security-Policy allows unsafe sources"),
+    ("SECURITY_DEPRECATION_WARNING", "js_rendering", "warn", false, "Heuristic: … console line(s) mention a deprecated API: …"),
+    ("SECURITY_EXPOSED_ACTUATOR", "security", "fail", true, "Spring Boot actuator on … returns environment or configuration properties"),
+    ("SECURITY_GRAPHQL_GET_MUTATION", "security", "fail", true, "GraphQL endpoint … accepts a mutation sent as a GET and returns a data object (it asked only for __typename)"),
+    ("SECURITY_GRAPHQL_INTROSPECTION", "security", "fail", true, "GraphQL schema returned to an anonymous GET on … (__schema in the first 2 KiB)"),
+    ("SECURITY_HSTS", "core", "warn", true, "Strict-Transport-Security is missing or weak"),
+    ("SECURITY_HTTP_URL_OBSERVED", "security", "warn", false, "… observed URL(s) use http: (subresources of http pages and external targets): …"),
+    ("SECURITY_JSON_SENSITIVE_FIELDS", "security", "fail", true, "Anonymous GET on … returns credential field …"),
+    ("SECURITY_OPEN_REDIRECT", "security", "warn", true, "Redirect parameter `…` on … sends visitors to external host … (redirect chain confirmed)"),
+    ("SECURITY_PERMISSIONS_POLICY", "core", "warn", false, "No Permissions-Policy is served"),
+    ("SECURITY_REFERRER_POLICY", "core", "warn", true, "No Referrer-Policy is served"),
+    ("SECURITY_TLS_CERTIFICATE", "security", "fail", true, "TLS certificate does not verify against the system trust store: …"),
+    ("SECURITY_TLS_PROTOCOL", "security", "fail", true, "Negotiated protocol … is below TLS 1.2 (only the version this handshake negotiated was observed)"),
+    ("SECURITY_TRUSTED_TYPES", "core", "warn", false, "No Trusted Types policy is declared"),
+    ("SECURITY_UNAUTHENTICATED_API", "security", "warn", true, "Anonymous GET on … returns a list of records (first 2 KiB; field sensitivity not judged)"),
+    ("SECURITY_VERSION_DISCLOSURE", "security", "warn", true, "generator meta tag reveals a software version: …"),
+    ("SECURITY_X_CONTENT_TYPE", "core", "warn", true, "X-Content-Type-Options is missing"),
+    ("SECURITY_X_FRAME_OPTIONS", "core", "warn", true, "X-Frame-Options is missing"),
+    ("SITEMAP_EMPTY", "crawlability", "warn", true, "The sitemap lists no URLs"),
+    ("SITEMAP_MISSING", "crawlability", "warn", true, "No sitemap was found in robots.txt or at /sitemap.xml"),
+    ("SITEMAP_ORPHANS", "links", "warn", true, "… sitemap URL(s) are not linked from any crawled page, e.g. …"),
+    ("SOCIAL_ASSET_DIVERGENCE", "core", "warn", true, "SOCIAL_ASSET_DIVERGENCE"),
+    ("SOCIAL_DUPLICATE_OG", "core", "warn", false, "SOCIAL_DUPLICATE_OG"),
+    ("SOCIAL_META_MULTIPLE", "core", "warn", false, "SOCIAL_META_MULTIPLE"),
+    ("SOCIAL_OG_DESCRIPTION", "core", "warn", true, "SOCIAL_OG_DESCRIPTION"),
+    ("SOCIAL_OG_IMAGE", "core", "warn", true, "SOCIAL_OG_IMAGE"),
+    ("SOCIAL_OG_IMAGE_SIZE", "core", "warn", true, "SOCIAL_OG_IMAGE_SIZE"),
+    ("SOCIAL_OG_IMAGE_UNREACHABLE", "core", "warn", false, "SOCIAL_OG_IMAGE_UNREACHABLE"),
+    ("SOCIAL_OG_TITLE", "core", "warn", true, "SOCIAL_OG_TITLE"),
+    ("SOCIAL_OG_URL", "core", "warn", true, "SOCIAL_OG_URL"),
+    ("SOCIAL_OG_URL_MATCH", "core", "warn", true, "SOCIAL_OG_URL_MATCH"),
+    ("SOCIAL_PROFILES", "core", "warn", false, "SOCIAL_PROFILES"),
+    ("SOCIAL_SHARE_BUTTONS", "core", "warn", false, "SOCIAL_SHARE_BUTTONS"),
+    ("SOCIAL_TWITTER_ATTRIBUTE", "core", "warn", false, "SOCIAL_TWITTER_ATTRIBUTE"),
+    ("SOCIAL_TWITTER_CARD", "core", "warn", true, "SOCIAL_TWITTER_CARD"),
+    ("THIN_CONTENT", "content", "warn", true, "Only … words (thin content may rank poorly)"),
+    ("TITLE_TOO_LONG", "core", "warn", true, "<title> is … chars (best: 30–60)"),
+    ("TITLE_TOO_SHORT", "core", "warn", true, "<title> is only … chars (best: 30–60)"),
+    ("TWITTER_CARD_MISSING", "social", "warn", true, "No twitter:card meta tag"),
+    ("URL_DEPTH_DEEP", "url", "warn", false, "The URL path is deeper than the recommended depth"),
+    ("URL_DOUBLE_SLASH", "url", "warn", true, "The URL path contains a double slash"),
+    ("URL_HTTP_DUPLICATE", "url", "warn", true, "The http and https versions of a URL both answer"),
+    ("URL_INTERNAL_SEARCH", "url", "warn", true, "An internal search results URL is crawlable"),
+    ("URL_LENGTH", "url", "warn", true, "The URL is longer than the recommended length"),
+    ("URL_LENGTH_LONG", "url", "warn", false, "The URL is very long"),
+    ("URL_NON_ASCII", "url", "warn", false, "The URL contains non-ASCII characters"),
+    ("URL_PARAMETERS_EXCESSIVE", "url", "warn", true, "The URL has too many query parameters"),
+    ("URL_QUERY_STRING", "url", "warn", false, "The URL carries a query string"),
+    ("URL_REPETITIVE_PATH", "url", "warn", true, "The URL path repeats a segment"),
+    ("URL_SESSION_ID", "url", "warn", true, "The URL carries a session identifier"),
+    ("URL_SLUG_CONVENTION", "url", "warn", false, "The URL slug breaks the site slug convention"),
+    ("URL_SLUG_NUMERIC_ID", "url", "warn", true, "The URL slug is a numeric identifier"),
+    ("URL_SPACES", "url", "warn", true, "The URL contains spaces or encoded spaces"),
+    ("URL_SPECIAL_CHARS", "url", "warn", true, "The URL contains special characters"),
+    ("URL_STOP_WORDS", "url", "warn", false, "The URL slug contains stop words"),
+    ("URL_TRACKING_PARAM", "url", "warn", false, "The URL carries a tracking parameter"),
+    ("URL_TRAILING_SLASH", "url", "warn", false, "The URL is served with and without a trailing slash"),
+    ("URL_TRAILING_SLASH_DUPLICATE", "url", "warn", true, "Trailing-slash variants of the URL both answer"),
+    ("URL_UNDERSCORES", "url", "warn", true, "The URL slug uses underscores"),
+    ("URL_UPPERCASE", "url", "warn", true, "The URL contains uppercase characters"),
+];
+
+/// Every catalogue entry, sorted by code, with incumbents taken from `coverage()`.
+pub fn entries() -> Vec<Entry> {
+    let coverage = crate::seo_rules::coverage();
+    let mut out: Vec<Entry> = RULES
+        .iter()
+        .map(|&(code, category, severity, scored, description)| {
+            let mut incumbents: Vec<&'static str> = coverage
+                .iter()
+                .filter(|(_, c)| *c == code)
+                .map(|(id, _)| *id)
+                .collect();
+            incumbents.sort_unstable();
+            incumbents.dedup();
+            Entry {
+                code,
+                category,
+                severity,
+                scored,
+                description,
+                incumbents,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.code.cmp(b.code));
+    out
+}
+
+/// The static table's codes, in table order.
+pub fn table_codes() -> impl Iterator<Item = &'static str> {
+    RULES.iter().map(|r| r.0)
+}
+
+/// Entries whose category and code match the filters (both optional; codes compare exactly).
+pub fn filter(entries: Vec<Entry>, category: Option<&str>, code: Option<&str>) -> Vec<Entry> {
+    entries
+        .into_iter()
+        .filter(|e| category.is_none_or(|c| e.category == c))
+        .filter(|e| code.is_none_or(|c| e.code == c))
+        .collect()
+}
+
+fn md_escape(text: &str) -> String {
+    text.replace('|', "\\|")
+}
+
+/// The catalogue as a Markdown document. `docs/seo/RULES.md` is this output, checked by a test.
+pub fn to_markdown(entries: &[Entry]) -> String {
+    let mut out = String::new();
+    out.push_str("# Finding catalogue\n\n");
+    out.push_str("Generated by `webfold seo-rules --format md` from the rule catalogue. Do not edit by hand.\n\n");
+    out.push_str(&format!("- Catalogue version: {CATALOGUE_VERSION}\n"));
+    out.push_str(&format!("- Codes: {}\n", entries.len()));
+    out.push_str(&format!(
+        "- Scored codes: {}\n\n",
+        entries.iter().filter(|e| e.scored).count()
+    ));
+    out.push_str("| Code | Category | Severity | Scored | Description | Incumbent rules |\n");
+    out.push_str("| --- | --- | --- | --- | --- | --- |\n");
+    for e in entries {
+        let incumbents = if e.incumbents.is_empty() {
+            "-".to_string()
+        } else {
+            md_escape(&e.incumbents.join(", "))
+        };
+        out.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} |\n",
+            e.code,
+            e.category,
+            e.severity,
+            if e.scored { "yes" } else { "no" },
+            md_escape(e.description),
+            incumbents
+        ));
+    }
+    out
+}
+
+/// The catalogue as readable text, one code per line.
+pub fn to_text(entries: &[Entry]) -> String {
+    let mut out = format!("Catalogue version {CATALOGUE_VERSION}: {} codes\n", entries.len());
+    for e in entries {
+        out.push_str(&format!(
+            "{}  {}  {}  {}  {}\n",
+            e.code,
+            e.category,
+            e.severity,
+            if e.scored { "scored" } else { "not scored" },
+            e.description
+        ));
+        if !e.incumbents.is_empty() {
+            out.push_str(&format!("    incumbents: {}\n", e.incumbents.join(", ")));
+        }
+    }
+    out
+}
+
+/// The catalogue as JSON: the version and one object per code.
+#[cfg(feature = "native")]
+pub fn to_json(entries: &[Entry]) -> serde_json::Value {
+    serde_json::json!({
+        "catalogue_version": CATALOGUE_VERSION,
+        "rules": entries.iter().map(|e| serde_json::json!({
+            "code": e.code,
+            "category": e.category,
+            "severity": e.severity,
+            "scored": e.scored,
+            "description": e.description,
+            "incumbents": e.incumbents,
+        })).collect::<Vec<_>>(),
+    })
+}
