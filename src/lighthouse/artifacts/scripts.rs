@@ -473,8 +473,9 @@ pub(super) fn main_thread_tasks(
         gap(
             gaps,
             facts::FORCED_REFLOW,
-            "forced reflows are counted for getBoundingClientRect and getComputedStyle only: the offset, client and scroll \
-             properties are own data properties of each element and cannot be wrapped, so they are not counted",
+            "forced reflows are not observed: a layout read is a method of each element, and the runtime does not route an \
+             element's call through a replacement on its prototype (getBoundingClientRect, getComputedStyle through a bare \
+             global name, and the offset, client and scroll properties cannot be counted), so forced_reflow is false",
         );
     }
     let (out, calibration) = split_tasks(render, render_base);

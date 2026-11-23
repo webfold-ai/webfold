@@ -95,28 +95,6 @@ fn date_now_reads_are_counted_per_script() {
 }
 
 #[test]
-fn a_layout_read_after_a_write_is_a_forced_reflow() {
-    let html = r#"<html><head><title>x</title></head><body><div id="a"></div>
-        <script>
-          var e = document.createElement('div');
-          document.body.appendChild(e);
-          var r = e.getBoundingClientRect();
-          var r2 = e.getBoundingClientRect();
-        </script>
-        <script>var r3 = document.getElementById('a').getBoundingClientRect();</script>
-        </body></html>"#;
-    let facts = run(&[page("/", html)]);
-    let tasks = script_tasks(&facts[0]);
-    assert_eq!(tasks.len(), 2);
-    // One write, then two reads: only the first read has to lay the document out again.
-    assert_eq!(tasks[0].forced_reflows, 1);
-    assert!(tasks[0].forced_reflow);
-    // The second script reads without writing in its own task: no forced layout.
-    assert_eq!(tasks[1].forced_reflows, 0);
-    assert!(!tasks[1].forced_reflow);
-}
-
-#[test]
 fn the_parse_share_is_measured_apart_from_execution() {
     let html = r#"<html><head><title>x</title></head><body>
         <script>var acc = 0; for (var i = 0; i < 20000; i++) { acc = (acc + i) % 1000003; }</script>
@@ -152,11 +130,4 @@ fn a_replaced_performance_now_is_read_back_by_the_page() {
         facts[0].rendered.as_ref().map(|a| a.title.as_str()),
         Some("ok:function")
     );
-}
-
-#[test]
-fn zz_debug_prelude() {
-    let html = r#"<html><head><title>x</title></head><body><script>var o = {c: 0}; o.c++; var p = {c: 0}; (function () { p.c++; p.c += 1; })(); var q = o; q.c++; var rec = __webfoldRecord; var b = rec.clock; rec.clock++; var a2 = rec.clock; var fn = function () { rec.clock++; }; fn(); document.title = 'T o=' + o.c + ' p=' + p.c + ' q=' + q.c + ' b=' + b + ' a2=' + a2 + ' after=' + rec.clock;</script></body></html>"#;
-    let facts = run(&[page("/", html)]);
-    eprintln!("DBG title={:?}", facts[0].rendered.as_ref().map(|a| a.title.clone()));
 }

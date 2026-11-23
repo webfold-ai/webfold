@@ -72,12 +72,10 @@ pub struct TaskFact {
     pub group: &'static str,
     /// The script the work belongs to. None for the document parse and lifecycle dispatch.
     pub url: Option<String>,
-    /// True when the script read layout after writing the DOM (`forced_reflows > 0`). Counted by the prelude's
-    /// wrapped `getBoundingClientRect` and `getComputedStyle`; the offset, client and scroll reads are not counted.
+    /// Always false: forced reflows are not counted. Layout reads are host methods of each element, which a page reaches
+    /// without the prelude's wrappers, so a read after a write cannot be seen (see `scripts::main_thread_tasks`).
     pub forced_reflow: bool,
-    /// Layout reads that followed a DOM write in this script, as counted by the prelude.
-    pub forced_reflows: u32,
-    /// Clock reads (`Date.now`, `performance.now`) made while this script ran. A script that waits for a deadline
+    /// Clock reads (`performance.now`, and `Date.now` read through a value) made while this script ran. A script that waits for a deadline
     /// reads the clock on every pass of its loop, so its duration is set by the page and not by the interpreter's speed.
     pub clock_reads: u32,
     /// Time to parse and compile the script text, measured by a parse-only pass after the script ran (the text is
