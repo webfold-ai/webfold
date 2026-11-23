@@ -35,19 +35,18 @@ scripts/__pycache__/
 target/
 
 # Lean build artifacts (Lake) - should NEVER be committed
-docs/dag/proof/.lake/
-docs/dag/proof/build/
-docs/dag/proof/.lake/build/
-docs/dag/proof/.lake/lib/
-docs/dag/proof/.lake/packages/
+webfold-dag/proof/.lake/
+webfold-dag/proof/build/
+webfold-dag/proof/.lake/build/
+webfold-dag/proof/.lake/lib/
+webfold-dag/proof/.lake/packages/
 
 # Tool build/output artifacts
-docs/dag/tools/target/
-# The bench harnesses, absorbed from the webfold-bench repository, live under bench/ and are
-# tracked source now; only their build outputs and caches stay ignored.
+webfold-dag/tools/target/
+# webfold-bench checkout and its links (tools/webfold/link_bench.sh)
 /.webfold-bench/
 /benchmarks
-**/target/
+/bench/*
 # Test fixtures read by src/crawl_index.rs tests (copied from webfold-bench).
 !/bench/dev-search-bench/
 /bench/dev-search-bench/*
@@ -58,9 +57,6 @@ docs/dag/tools/target/
 # cargo-mutants output (the desktop lane's atspi-controls mutation checks)
 **/mutants.out*/
 
-# The bench harnesses' own ignore rules, prefixed for their new home under bench/.
-/bench/.env
-/bench/*.log
-/bench/.harness/
-/bench/external-eval/data/
-/bench/target/
+# P4's fetched build and run logs: evidence lives in the results the run wrote, not in the log.
+.p4-logs/
+.baseline-main/
