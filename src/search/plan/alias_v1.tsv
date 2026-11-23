@@ -1,0 +1,260 @@
+# Alias dictionary v1 — canonical<TAB>alt1|alt2|...
+# Case-insensitive, bidirectional. ~150 general ML/NLP/IR entries from public knowledge.
+# No ArXivQA benchmark leakage. Malformed lines and duplicate keys are rejected at parse time.
+
+GRPO	Group Relative Policy Optimization|Group-Relative Policy Optimization
+PPO	Proximal Policy Optimization
+DPO	Direct Preference Optimization
+RLHF	Reinforcement Learning from Human Feedback
+RLAIF	Reinforcement Learning from AI Feedback
+SFT	Supervised Fine-Tuning
+LoRA	Low-Rank Adaptation
+QLoRA	Quantized Low-Rank Adaptation
+DoRA	Weight-Decomposed Low-Rank Adaptation
+Adapter	Adapter Tuning
+Prefix Tuning	Prefix-Tuning
+Prompt Tuning	Soft Prompt Tuning
+In-Context Learning	ICL|Few-Shot Learning
+Chain of Thought	CoT|Chain-of-Thought
+Tree of Thoughts	ToT
+Graph of Thoughts	GoT
+Self-Consistency	Self Consistency
+Majority Voting	Self-Consistency Decoding
+Beam Search	Beam Decoding
+Temperature Sampling	Temperature Decoding
+Top-k Sampling	Top-k Decoding
+Top-p Sampling	Nucleus Sampling|Top-p Decoding
+Speculative Decoding	Speculative Sampling|Assisted Decoding
+KV Cache	Key-Value Cache|KV Caching
+Flash Attention	FlashAttention|Flash Attention v2
+Paged Attention	PagedAttention|vLLM Paged Attention
+Continuous Batching	Continuous Batching|Iteration-Level Scheduling
+Mixture of Experts	MoE|Mixture-of-Experts
+Sparse Mixture of Experts	Sparse MoE
+Expert Parallelism	Expert Parallelism|EP
+Tensor Parallelism	Tensor Parallelism|TP
+Pipeline Parallelism	Pipeline Parallelism|PP
+Data Parallelism	Data Parallelism|DP
+Sequence Parallelism	Sequence Parallelism|SP
+Zero Redundancy Optimizer	ZeRO|Zero Redundancy Optimizer
+Activation Checkpointing	Gradient Checkpointing|Activation Recomputation
+Mixed Precision Training	Mixed Precision|FP16 Training|BF16 Training
+FP8 Training	FP8|8-bit Floating Point Training
+Quantization	Model Quantization|Weight Quantization
+Post-Training Quantization	PTQ|Post Training Quantization
+Quantization-Aware Training	QAT|Quantization Aware Training
+GPTQ	GPTQ Quantization
+AWQ	Activation-aware Weight Quantization|AWQ
+BitsAndBytes	BitsAndBytes Quantization|BNB Quantization|BitsAndBytes|BNB
+Knowledge Distillation	KD|Model Distillation
+Teacher-Student Training	Teacher Student Training
+Contrastive Learning	Contrastive Learning|InfoNCE
+SimCLR	Simple Contrastive Learning
+MoCo	Momentum Contrast
+BYOL	Bootstrap Your Own Latent
+SimSiam	Simple Siamese
+MAE	Masked Autoencoder
+BEiT	BERT Pre-training of Image Transformers
+CLIP	Contrastive Language-Image Pre-training
+ALIGN	ALIGN Model
+BLIP	Bootstrapping Language-Image Pre-training
+Flamingo	Flamingo Visual Language Model
+LLaVA	Large Language and Vision Assistant
+Vision Transformer	ViT|Vision Transformer
+Swin Transformer	Swin|Swin Transformer
+DeiT	Data-efficient Image Transformers
+ConvNeXt	ConvNeXt
+Mlp Mixer	MLP-Mixer
+ResNet	Residual Network
+EfficientNet	EfficientNet
+RegNet	RegNet
+YOLO	You Only Look Once
+DETR	Detection Transformer
+Mask R-CNN	Mask R-CNN
+Faster R-CNN	Faster R-CNN
+RetinaNet	RetinaNet
+SSD	Single Shot MultiBox Detector
+U-Net	U-Net
+DeepLab	DeepLab
+PSPNet	Pyramid Scene Parsing Network
+Transformer	Attention Is All You Need
+BERT	Bidirectional Encoder Representations from Transformers
+RoBERTa	Robustly Optimized BERT Approach
+DeBERTa	Decoding-Enhanced BERT with Disentangled Attention
+ALBERT	A Lite BERT
+ELECTRA	ELECTRA
+T5	Text-to-Text Transfer Transformer
+BART	Denoising Sequence-to-Sequence Pre-training
+PEGASUS	Pre-training with Extracted Gap-sentences for Abstractive Summarization
+GPT	Generative Pre-trained Transformer
+GPT-2	GPT-2
+GPT-3	GPT-3
+GPT-4	GPT-4
+LLaMA	LLaMA|Large Language Model Meta AI
+LLaMA 2	LLaMA-2|LLaMA 2
+LLaMA 3	LLaMA-3|LLaMA 3
+Mistral	Mistral AI
+Mixtral	Mixtral of Experts
+Gemma	Gemma
+Phi	Phi Language Model
+Qwen	Qwen
+Yi	Yi
+Falcon	Falcon
+MPT	MosaicML Pretrained Transformer
+RWKV	RWKV|Receptance Weighted Key Value
+Mamba	Mamba|State Space Model
+S4	Structured State Space Sequence Model
+S5	S5 State Space Model
+Liquid Neural Networks	Liquid Neural Network|Liquid Time-Constant Networks
+Neural ODE	Neural Ordinary Differential Equation
+Diffusion Model	Diffusion Model|Score-Based Generative Model
+DDPM	Denoising Diffusion Probabilistic Model
+DDIM	Denoising Diffusion Implicit Models
+Score Matching	Score Matching
+Flow Matching	Flow Matching
+Rectified Flow	Rectified Flow
+Consistency Model	Consistency Model
+Stable Diffusion	Stable Diffusion
+Midjourney	Midjourney
+DALL-E	DALL-E|DALL-E 2|DALL-E 3
+Imagen	Imagen
+Parti	Pathways Autoregressive Text-to-Image
+Make-A-Scene	Make-A-Scene
+VQ-VAE	Vector Quantized Variational Autoencoder
+VQ-GAN	VQ-GAN
+Latent Diffusion	Latent Diffusion Model
+Autoencoder	Autoencoder|AE
+Variational Autoencoder	VAE|Variational Autoencoder
+Beta-VAE	Beta-VAE
+WAE	Wasserstein Autoencoder
+Adversarial Autoencoder	Adversarial Autoencoder
+GAN	Generative Adversarial Network
+DCGAN	Deep Convolutional GAN
+WGAN	Wasserstein GAN
+StyleGAN	StyleGAN
+StyleGAN2	StyleGAN2
+BigGAN	BigGAN
+CycleGAN	CycleGAN
+Pix2Pix	Pix2Pix
+Attention Mechanism	Attention|Self-Attention
+Multi-Head Attention	Multi-Head Attention|MHA
+Cross Attention	Cross-Attention
+Sparse Attention	Sparse Attention
+Linear Attention	Linear Attention
+Performer	Performer|Linear Transformer
+Linformer	Linformer
+Nyströmformer	Nystromformer
+Longformer	Longformer
+BigBird	BigBird
+Reformer	Reformer
+ETC	Extended Transformer Construction
+Transformer-XL	Transformer-XL
+Compressive Transformer	Compressive Transformer
+Memory Transformer	Memory Transformer
+Recurrent Transformer	Recurrent Transformer
+Universal Transformer	Universal Transformer
+Adaptive Computation Time	Adaptive Computation Time|ACT
+Mixture of Depths	Mixture of Depths|MoD
+Mixture of Tokens	Mixture of Tokens|MoT
+Router	Router|Gating Network
+Expert Choice Routing	Expert Choice Routing
+Token Choice Routing	Token Choice Routing
+Load Balancing	Load Balancing|Auxiliary Loss
+Capacity Factor	Capacity Factor
+Drop Tokens	Drop Tokens
+Z-Loss	Z-Loss
+Switch Transformer	Switch Transformer
+GShard	GShard
+MEGATRON-MoE	Megatron-MoE
+DeepSpeed	DeepSpeed
+Megatron-LM	Megatron-LM
+Colossal-AI	Colossal-AI
+Alpa	Alpa
+Ray	Ray
+vLLM	vLLM
+TGI	Text Generation Inference
+SGLang	SGLang
+LMDeploy	LMDeploy
+TensorRT-LLM	TensorRT-LLM
+ONNX Runtime	ONNX Runtime
+OpenVINO	OpenVINO
+PyTorch	PyTorch
+TensorFlow	TensorFlow
+JAX	JAX
+Flax	Flax
+Haiku	Haiku
+Equinox	Equinox
+Optax	Optax
+Gradient Descent	Gradient Descent|GD
+Stochastic Gradient Descent	SGD
+Adam	Adam Optimizer
+AdamW	AdamW
+Adafactor	Adafactor
+LAMB	LAMB Optimizer
+LION	LION Optimizer
+Sophia	Sophia Optimizer
+Learning Rate Schedule	Learning Rate Schedule|LR Schedule
+Cosine Annealing	Cosine Annealing
+Warmup	Warmup|Learning Rate Warmup
+Weight Decay	Weight Decay
+Gradient Clipping	Gradient Clipping
+Batch Normalization	Batch Normalization|BatchNorm
+Layer Normalization	Layer Normalization|LayerNorm
+Group Normalization	Group Normalization|GroupNorm
+Instance Normalization	Instance Normalization|InstanceNorm
+RMSNorm	RMSNorm|Root Mean Square Layer Normalization
+Dropout	Dropout
+Stochastic Depth	Stochastic Depth|DropPath
+Label Smoothing	Label Smoothing
+Mixup	Mixup
+CutMix	CutMix
+AugMix	AugMix
+RandAugment	RandAugment
+AutoAugment	AutoAugment
+Test-Time Augmentation	TTA|Test Time Augmentation
+Ensemble	Ensemble Learning
+Bagging	Bagging|Bootstrap Aggregating
+Boosting	Boosting
+Gradient Boosting	Gradient Boosting
+XGBoost	XGBoost
+LightGBM	LightGBM
+CatBoost	CatBoost
+Random Forest	Random Forest
+Decision Tree	Decision Tree
+SVM	Support Vector Machine
+KNN	K-Nearest Neighbors
+K-Means	K-Means Clustering
+DBSCAN	DBSCAN
+HDBSCAN	HDBSCAN
+PCA	Principal Component Analysis
+t-SNE	t-SNE|t-Distributed Stochastic Neighbor Embedding
+UMAP	UMAP|Uniform Manifold Approximation and Projection
+AutoML	AutoML
+Neural Architecture Search	NAS|Neural Architecture Search
+Hyperparameter Optimization	HPO|Hyperparameter Optimisation
+Bayesian Optimization	Bayesian Optimization
+Optuna	Optuna
+Ray Tune	Ray Tune
+Weights & Biases	Weights and Biases|Wandb
+MLflow	MLflow
+ClearML	ClearML
+TensorBoard	TensorBoard
+Hugging Face	Hugging Face|HF
+Transformers Library	Transformers|Hugging Face Transformers
+Datasets Library	Datasets|Hugging Face Datasets
+Accelerate	Accelerate|Hugging Face Accelerate
+PEFT	PEFT|Parameter-Efficient Fine-Tuning
+TRL	TRL|Transformer Reinforcement Learning
+AutoGPTQ	AutoGPTQ
+LLM.int8()	LLM.int8|Int8 Inference
+GPTQ-for-LLaMA	GPTQ-for-LLaMA
+ExLlama	ExLlama
+ExLlamaV2	ExLlamaV2
+AutoAWQ	AutoAWQ
+Llama.cpp	Llama.cpp|GGML|GGUF
+Ollama	Ollama
+LM Studio	LM Studio
+Text Generation WebUI	Text Generation WebUI|Oobabooga
+KoboldCPP	KoboldCPP
+MLC LLM	MLC LLM
+AI Engine	AI Engine

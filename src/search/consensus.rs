@@ -19,10 +19,15 @@ pub const RRF_K: f64 = 60.0;
 
 /// Index family of an engine. Unknown engines are their own family.
 pub fn family(engine: &str) -> String {
-    match engine.to_ascii_lowercase().as_str() {
-        "bing" | "bing_uk" | "bing_in" | "bing_de" | "bing_news" | "duckduckgo" | "ddg"
-        | "yahoo" => "bing".into(),
-        "ecosia" | "google" | "startpage" => "google".into(),
+    let name = engine.to_ascii_lowercase();
+    // The registry is the one place that says which index an engine speaks
+    // for, so the family map and the engine table cannot drift apart.
+    if let Some(spec) = crate::search::engine::registry::default_registry().get(&name) {
+        return spec.family().to_string();
+    }
+    match name.as_str() {
+        "bing_uk" | "bing_in" | "bing_de" => "bing".into(),
+        "ddg" => "duckduckgo".into(),
         // Every other engine, including the API ones, is its own index.
         other => other.to_string(),
     }
