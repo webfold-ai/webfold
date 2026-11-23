@@ -3,8 +3,8 @@
 
 use crate::lighthouse::axe::aria::roles;
 use crate::lighthouse::axe::aria::support::{
-    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag,
-    Names, Tally,
+    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, role_of, screen_hidden,
+    tag, Names, Tally,
 };
 use crate::lighthouse::axe::{AxeCx, Outcome};
 use std::collections::BTreeMap;
@@ -124,7 +124,7 @@ pub(crate) fn label_content_name_mismatch(cx: &AxeCx<'_>) -> Outcome {
         let Some(e) = cx.doc.elements.get(el) else {
             continue;
         };
-        let Some(role) = role_attr(e).and_then(roles::resolve_role_attr) else {
+        let Some(role) = role_of(cx.doc, el) else {
             continue;
         };
         let is_widget = roles::role_spec(role).is_some_and(|s| s.kind == "widget");

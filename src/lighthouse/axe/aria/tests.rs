@@ -183,12 +183,3 @@ fn hidden_focus_ignores_content_the_cascade_hides() {
     ));
 }
 
-#[test]
-fn zz_debug_dump() {
-    let d = super::support::test_util::doc(r#"<div id="a">x</div><div id="a">y</div><span aria-labelledby="a">z</span>"#);
-    let els = super::support::elements(&d);
-    for el in els {
-        let e = &d.elements[el];
-        eprintln!("DBG {} id={:?} attr_id={:?} order={:?} lookup={:?}", e.tag_name, e.id, e.attr("id"), e.attr_order, d.get_element_by_id("a"));
-    }
-}

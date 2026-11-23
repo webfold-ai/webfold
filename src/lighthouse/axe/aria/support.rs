@@ -15,12 +15,28 @@ pub(crate) const MAX_NODES: usize = 100;
 /// The longest snippet kept.
 const MAX_SNIPPET: usize = 200;
 
-/// Every element of the document, the root first, in document order.
+/// Every element of the document, in document order: every top-level element first, then its
+/// descendants. Walking from the document's own children (not only `document_element`) keeps
+/// sibling roots in a fragment.
 pub(crate) fn elements(doc: &Document) -> Vec<usize> {
     let mut out = Vec::new();
-    if let Some(root) = doc.document_element {
-        out.push(root);
-        doc.walk_children(root, &mut |idx, _| out.push(idx));
+    for child in &doc.node.children {
+        if let ChildRef::Element(i) = child {
+            out.push(*i);
+            doc.walk_children(*i, &mut |idx, _| out.push(idx));
+        }
+    }
+    out
+}
+
+/// Element index of every id in the document, found by scanning the id attributes. The
+/// document's own id map is not filled for every parsed fragment, so it is not used here.
+pub(crate) fn id_map(doc: &Document) -> std::collections::HashMap<String, usize> {
+    let mut out = std::collections::HashMap::new();
+    for el in elements(doc) {
+        if let Some(id) = doc.elements.get(el).and_then(|e| e.attr("id")).map(str::trim).filter(|s| !s.is_empty()) {
+            out.entry(id.to_string()).or_insert(el);
+        }
     }
     out
 }
@@ -257,7 +273,7 @@ impl<'a> Names<'a> {
 }
 
 /// Is the value `raw` acceptable for a state or property of the given value type?
-pub(crate) fn value_ok(doc: &Document, kind: ValueKind, empty_ok: bool, raw: &str) -> bool {
+pub(crate) fn value_ok(ids: &std::collections::HashMap<String, usize>, kind: ValueKind, empty_ok: bool, raw: &str) -> bool {
     let v = raw.trim();
     if v.is_empty() {
         return empty_ok;
@@ -268,10 +284,8 @@ pub(crate) fn value_ok(doc: &Document, kind: ValueKind, empty_ok: bool, raw: &st
         ValueKind::Tokens(list) => v
             .split_whitespace()
             .all(|t| list.iter().any(|x| x.eq_ignore_ascii_case(t))),
-        ValueKind::IdRef => doc.get_element_by_id(v).is_some(),
-        ValueKind::IdRefs => v
-            .split_whitespace()
-            .any(|id| doc.get_element_by_id(id).is_some()),
+        ValueKind::IdRef => ids.contains_key(v),
+        ValueKind::IdRefs => v.split_whitespace().any(|id| ids.contains_key(id)),
         ValueKind::Int(min) => v.parse::<i64>().is_ok_and(|n| n >= min),
         ValueKind::Decimal => v.parse::<f64>().is_ok_and(f64::is_finite),
         ValueKind::Text => true,
@@ -286,7 +300,13 @@ pub(crate) mod test_util {
 
     /// Parse `html` the way the page is parsed (the real HTML builder).
     pub(crate) fn doc(html: &str) -> Document {
-        crate::headless::build_dom_tree(html, "http://test/")
+        let trimmed = html.trim_start();
+        if trimmed.starts_with("<html") || trimmed.starts_with("<!") {
+            crate::headless::build_dom_tree(html, "http://test/")
+        } else {
+            // One container, so the parser's document element covers every fixture node.
+            crate::headless::build_dom_tree(&format!("<div>{html}</div>"), "http://test/")
+        }
     }
 
     /// Run `rule` against `html` with an empty stylesheet and no layout.
