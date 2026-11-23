@@ -21,10 +21,22 @@ pub(super) fn run_with(
     settings: &Settings,
 ) -> AuditResult {
     let inputs = SiteInputs::default();
+    // The timing audits read the simulated task durations. A test that gives none gets what the
+    // simulator produces for these tasks: each task of at least 10 ms, scaled by the CPU slowdown.
+    let mut metrics = metrics.clone();
+    if metrics.simulated_tasks.is_empty() {
+        let slowdown = crate::lighthouse::lantern::throttling_for(settings).cpu_slowdown_multiplier;
+        for (i, task) in artifacts.main_thread_tasks.iter().enumerate() {
+            if task.duration_ms >= 10.0 {
+                metrics.simulated_tasks.push((task.start_ms, task.duration_ms * slowdown));
+                metrics.simulated_task_source.push(i);
+            }
+        }
+    }
     let cx = AuditCx {
         artifacts,
         settings,
-        metrics,
+        metrics: &metrics,
         inputs: &inputs,
         findings: &[],
     };

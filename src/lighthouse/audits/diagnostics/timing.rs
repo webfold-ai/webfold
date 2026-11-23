@@ -54,36 +54,27 @@ fn timed(task: &MainThreadTask, duration_ms: f64) -> Timed {
     }
 }
 
-/// The main-thread tasks with the run's CPU slowdown applied to each duration.
-fn observed(cx: &AuditCx<'_>) -> Vec<Timed> {
-    let slowdown = throttling_for(cx.settings).cpu_slowdown_multiplier;
-    cx.artifacts
-        .main_thread_tasks
-        .iter()
-        .map(|task| timed(task, task.duration_ms * slowdown))
-        .collect()
-}
-
-/// The tasks with the durations long-tasks uses: the simulated ones when Lantern produced them
-/// (they already carry the slowdown), otherwise the observed durations with the slowdown.
+/// The main-thread tasks with their simulated durations (the simulator applies the CPU slowdown).
+/// Pass/fail and savings read only these: the observed durations are the host's wall clock, which
+/// varies from run to run, so they never decide an audit.
 fn long_task_timings(cx: &AuditCx<'_>) -> Result<Vec<Timed>, String> {
     let simulated = &cx.metrics.simulated_tasks;
+    let sources = &cx.metrics.simulated_task_source;
     let tasks = &cx.artifacts.main_thread_tasks;
     if simulated.is_empty() {
-        return Ok(observed(cx));
+        return Err("the simulated task durations were not computed".to_string());
     }
-    if simulated.len() != tasks.len() {
-        return Err(format!(
-            "the simulated tasks ({}) do not match the main-thread tasks ({}), so the simulated \
-             durations cannot be attributed",
-            simulated.len(),
-            tasks.len()
-        ));
+    // The simulator drops tasks under 10 ms, so the lists differ in length by design. Each
+    // simulated task names its source task, and that index is what pairs them.
+    if sources.len() != simulated.len() || sources.iter().any(|&s| s >= tasks.len()) {
+        return Err(
+            "the simulated tasks have no valid source index in the main-thread tasks".to_string(),
+        );
     }
-    Ok(tasks
+    Ok(sources
         .iter()
         .zip(simulated)
-        .map(|(task, &(_, duration))| timed(task, duration))
+        .map(|(&source, &(_, duration))| timed(&tasks[source], duration))
         .collect())
 }
 
@@ -158,7 +149,11 @@ pub(super) fn bootup_time(cx: &AuditCx<'_>) -> AuditResult {
     let mut rows: Vec<UrlRow> = Vec::new();
     let mut bootup_total = 0.0;
     let mut extension_heavy = false;
-    for (url, groups) in by_url(&observed(cx)) {
+    let simulated = match long_task_timings(cx) {
+        Ok(timings) => timings,
+        Err(reason) => return error(out, reason),
+    };
+    for (url, groups) in by_url(&simulated) {
         // Lighthouse leaves out its own evaluation helper.
         if url == "_lighthouse-eval.js" {
             continue;
@@ -233,7 +228,11 @@ pub(super) fn mainthread_work_breakdown(cx: &AuditCx<'_>) -> AuditResult {
         Err(reason) => return error(out, reason),
     };
     let mut totals: Vec<(&'static str, f64)> = Vec::new();
-    for task in observed(cx) {
+    let simulated = match long_task_timings(cx) {
+        Ok(timings) => timings,
+        Err(reason) => return error(out, reason),
+    };
+    for task in simulated {
         add_to_group(&mut totals, task.group, task.duration_ms);
     }
     let total: f64 = totals.iter().map(|&(_, ms)| ms).sum();
@@ -318,13 +317,6 @@ pub(super) fn long_tasks(cx: &AuditCx<'_>) -> AuditResult {
         Ok(timings) => timings,
         Err(reason) => return error(out, reason),
     };
-    if cx.metrics.simulated_tasks.is_empty() {
-        out.warnings.push(
-            "Simulated task durations are not available, so observed durations with the CPU \
-             slowdown are used."
-                .to_string(),
-        );
-    }
     let mut long: Vec<&Timed> = timings
         .iter()
         .filter(|t| t.duration_ms >= LONG_TASK_MS)
