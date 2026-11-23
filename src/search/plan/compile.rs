@@ -94,12 +94,27 @@ fn concepts_for<'a>(plan: &'a QueryPlan, search: &PlannedSearch) -> Vec<&'a Conc
     }
 }
 
+/// The surfaces a concept asks for, when the person wrote a slash.
+///
+/// "LoRA/QloRA" means two things, and the arXiv query language has no `/`. The slash is
+/// split into alternatives, so the concept is asked for as "LoRA" OR "QloRA" — which is what
+/// the person wrote.
+fn split_slashes(surface: &str) -> Vec<String> {
+    let parts: Vec<String> = surface
+        .split('/')
+        .map(|part| part.trim().to_owned())
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.len() > 1 { parts } else { vec![surface.to_owned()] }
+}
+
 /// One concept as a boolean group: its surface OR-ed with its alternatives.
 fn group(concept: &Concept) -> Result<String, CompileError> {
-    let mut parts = Vec::with_capacity(concept.alternatives.len() + 1);
-    let surface = sanitize_term(&concept.surface)
-        .ok_or(CompileError::EmptyTerm)?;
-    parts.push(surface);
+    let mut parts = Vec::with_capacity(concept.alternatives.len() + 2);
+    for surface in split_slashes(&concept.surface) {
+        let term = sanitize_term(&surface).ok_or(CompileError::EmptyTerm)?;
+        parts.push(term);
+    }
     for alternative in &concept.alternatives {
         if let Some(term) = sanitize_term(alternative) {
             parts.push(term);
@@ -204,9 +219,9 @@ impl BackendCompiler for ArxivCompiler {
         if search.relax == Relax::AnyOf {
             let mut terms = Vec::new();
             for concept in &concepts {
-                terms.push(
-                    sanitize_term(&concept.surface).ok_or(CompileError::EmptyTerm)?,
-                );
+                for surface in split_slashes(&concept.surface) {
+                    terms.push(sanitize_term(&surface).ok_or(CompileError::EmptyTerm)?);
+                }
                 for alternative in &concept.alternatives {
                     if let Some(term) = sanitize_term(alternative) {
                         terms.push(term);
@@ -269,7 +284,9 @@ impl BackendCompiler for WebCompiler {
         }
         let mut terms: Vec<String> = Vec::new();
         for concept in &concepts {
-            terms.push(concept.surface.trim().to_owned());
+            for surface in split_slashes(&concept.surface) {
+                terms.push(surface.trim().to_owned());
+            }
             for alternative in &concept.alternatives {
                 terms.push(alternative.trim().to_owned());
             }
@@ -444,6 +461,25 @@ mod tests {
 
         let web = WebCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
         assert!(web.params.iter().any(|(k, v)| k == "cat" && v == "cs.LG"));
+    }
+
+    #[test]
+    fn a_slash_in_a_term_becomes_an_alternative() {
+        let plan = plan_with(
+            vec![concept(0, "LoRA/QloRA", &[], true, 1.0)],
+            vec![PlannedSearch {
+                id: 0,
+                concepts: vec![0],
+                relax: Relax::Strict,
+                max_results: 5,
+            }],
+        );
+        let compiled = ArxivCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        // The query language has no `/`, so the slash becomes an OR.
+        assert!(compiled.text.contains("\"LoRA\""));
+        assert!(compiled.text.contains("\"QloRA\""));
+        assert!(compiled.text.contains(" OR "));
+        assert!(!compiled.text.contains('/'));
     }
 
     #[test]

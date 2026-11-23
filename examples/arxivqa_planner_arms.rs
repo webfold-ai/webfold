@@ -123,6 +123,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for record in &records {
             let line = serde_json::to_string(&json!({
                 "qid": record.qid,
+                // The published scorer reads "query" and "arxiv_ids"; it is the same
+                // question, under the name the scorer expects.
+                "query": record.question,
                 "question": record.question,
                 "planner": name,
                 "plan": record.plan,
