@@ -28,7 +28,8 @@ fn manual(
         return out;
     };
     if let Some(error) = &layout.error {
-        out.warnings.push(format!("webfold's layout check did not run: {error}"));
+        out.warnings
+            .push(format!("webfold's layout check did not run: {error}"));
         return out;
     }
     if !rules

@@ -957,7 +957,10 @@ fn lcp(doc: &Doc, page: &CrawledPage, url: Option<&str>, out: &mut Vec<Finding>)
             .iter()
             .any(|k| preloads.contains(k))
     };
-    if !candidates.iter().any(|&i| preloaded(i)) {
+    // An eager <img> in the HTML is found by the preload scanner at high priority, so it needs no
+    // preload. Only a hero the page deprioritises (fetchpriority="low") is a finding.
+    let deprioritised = doc.els[hero].attr("fetchpriority") == Some("low");
+    if deprioritised && !candidates.iter().any(|&i| preloaded(i)) {
         let src = src_of(&doc.els[hero]).unwrap_or_default();
         warn(
             out,
@@ -967,7 +970,7 @@ fn lcp(doc: &Doc, page: &CrawledPage, url: Option<&str>, out: &mut Vec<Finding>)
             format!("Likely LCP image {src} is loaded without a preload"),
         );
     }
-    if !preloaded(hero) && doc.els[hero].attr("fetchpriority") != Some("high") {
+    if deprioritised && !preloaded(hero) {
         let src = src_of(&doc.els[hero]).unwrap_or_default();
         warn(out, "PERF_LCP_NOT_PRIORITIZED", url, false, format!("Likely LCP image {src} is loaded eagerly without fetchpriority=\"high\" or a preload"));
     }

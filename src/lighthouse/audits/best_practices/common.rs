@@ -24,7 +24,10 @@ pub(in crate::lighthouse::audits) fn base(
 }
 
 /// The error result: no score, and the message says what was missing.
-pub(in crate::lighthouse::audits) fn error(mut out: AuditResult, message: impl Into<String>) -> AuditResult {
+pub(in crate::lighthouse::audits) fn error(
+    mut out: AuditResult,
+    message: impl Into<String>,
+) -> AuditResult {
     out.score_display_mode = ScoreDisplayMode::Error;
     out.score = None;
     out.error_message = Some(message.into());
@@ -55,7 +58,10 @@ pub(in crate::lighthouse::audits) fn scored(mut out: AuditResult, raw: f64) -> A
 
 /// The reason a fact named by `needle` cannot be read: the whole gather failed, or `gaps` names
 /// the fact. `None` when the fact was gathered.
-pub(in crate::lighthouse::audits) fn fact_gap(artifacts: &Artifacts, needle: &str) -> Option<String> {
+pub(in crate::lighthouse::audits) fn fact_gap(
+    artifacts: &Artifacts,
+    needle: &str,
+) -> Option<String> {
     if let Some(e) = &artifacts.error {
         return Some(format!("artifacts were not gathered: {e}"));
     }
@@ -91,10 +97,15 @@ pub(in crate::lighthouse::audits) fn require(
 
 /// Lighthouse's table: headings are `(key, valueType, label)` triples; each item is an object keyed
 /// by heading key.
-pub(in crate::lighthouse::audits) fn table(headings: &[(&str, &str, &str)], items: Vec<Value>) -> Value {
+pub(in crate::lighthouse::audits) fn table(
+    headings: &[(&str, &str, &str)],
+    items: Vec<Value>,
+) -> Value {
     let headings: Vec<Value> = headings
         .iter()
-        .map(|(key, value_type, label)| json!({"key": key, "valueType": value_type, "label": label}))
+        .map(
+            |(key, value_type, label)| json!({"key": key, "valueType": value_type, "label": label}),
+        )
         .collect();
     json!({"type": "table", "headings": headings, "items": items})
 }

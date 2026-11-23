@@ -100,10 +100,12 @@ fn has_link(text: &str) -> bool {
     text.split('\n').any(|line| {
         let chars: Vec<char> = line.chars().collect();
         (0..chars.len()).filter(|&i| chars[i] == '[').any(|open| {
-            (open + 2..chars.len()).filter(|&close| chars[close] == ']').any(|close| {
-                chars.get(close + 1) == Some(&'(')
-                    && chars.iter().skip(close + 3).any(|&e| e == ')')
-            })
+            (open + 2..chars.len())
+                .filter(|&close| chars[close] == ']')
+                .any(|close| {
+                    chars.get(close + 1) == Some(&'(')
+                        && chars.iter().skip(close + 3).any(|&e| e == ')')
+                })
         })
     })
 }
@@ -125,7 +127,10 @@ pub fn ard_schema(cx: &AuditCx<'_>) -> AuditResult {
         return error(out, reason);
     }
     if ard.status == 0 && ard.error.is_none() && ard.content.is_none() {
-        return error(out, "the agent resource discovery document was not requested".to_string());
+        return error(
+            out,
+            "the agent resource discovery document was not requested".to_string(),
+        );
     }
     // A fetch that failed, or a server error, is a failure.
     if let Some(err) = &ard.error {
@@ -133,7 +138,10 @@ pub fn ard_schema(cx: &AuditCx<'_>) -> AuditResult {
         return scored(out, 0.0);
     }
     if ard.status >= 500 {
-        out.display_value = Some(format!("ARD manifest location returned HTTP {}", ard.status));
+        out.display_value = Some(format!(
+            "ARD manifest location returned HTTP {}",
+            ard.status
+        ));
         return scored(out, 0.0);
     }
     // A 4xx answer is not applicable only when no ARD signal points at the location. The
