@@ -37,10 +37,6 @@ const MAX_INTERACTIONS: usize = 10;
 const MAX_ADDED_LINKS: usize = 200;
 /// Elements visited per walk; a bound against a mutated DOM that loops.
 const MAX_WALK_NODES: usize = 200_000;
-/// The clickable selector. Interaction indexes count matches of this selector in document order.
-const CLICKABLE_SELECTOR: &str =
-    r##"button, a[href^="#"], [role="button"], input[type="button"], input[type="submit"]"##;
-
 /// One external script the page referenced, in document order. Empty when the page has no `<script src>`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScriptFact {
