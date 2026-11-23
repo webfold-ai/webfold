@@ -35,16 +35,16 @@ pub(super) struct Problem {
 }
 
 /// The lines of a robots.txt body, split the way the source splits them: CRLF, CR or LF.
-fn lines(content: &str) -> Vec<&str> {
+fn lines(content: &str) -> Vec<String> {
     let normalised = content.replace("\r\n", "\n").replace('\r', "\n");
-    normalised.split('\n').collect()
+    normalised.split('\n').map(str::to_string).collect()
 }
 
 /// Checks every line of `content` and returns the problems, in line order.
 pub(super) fn validate(content: &str) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut in_group = false;
-    for (index, line) in lines(content).into_iter().enumerate() {
+    for (index, line) in lines(content).iter().enumerate() {
         let parsed = match parse_line(line) {
             Ok(parsed) => parsed,
             Err(message) => {
@@ -140,7 +140,7 @@ impl Rules {
     pub(super) fn parse(content: &str) -> Self {
         let mut groups: Vec<Group> = Vec::new();
         let mut previous_was_agent = false;
-        for (index, line) in lines(content).into_iter().enumerate() {
+        for (index, line) in lines(content).iter().enumerate() {
             let Ok(Some((name, value))) = parse_line(line) else {
                 continue;
             };

@@ -1478,22 +1478,3 @@ mod tests {
         assert_eq!(f.unsupported_features.len(), 1, "{:?}", f.unsupported_features);
     }
 }
-
-#[cfg(test)]
-mod zz_probe_tests {
-    use crate::cdp::call_page_function;
-    #[test]
-    fn zz_probe_persist() {
-        let mut e = crate::engine::Engine::new();
-        e.set_defer_callbacks(true);
-        let pid = e.new_page("https://site.test/");
-        let rt = tokio::runtime::Runtime::new().expect("rt");
-        let _ = rt.block_on(e.commit_document(pid, "https://site.test/", "<html><body></body></html>", 200, vec![]));
-        let ev = |e: &mut crate::engine::Engine, s: &str| call_page_function(e, pid, "(s) => (0, eval)(s)", &[serde_json::Value::String(s.into())]);
-        let r1 = ev(&mut e, "window.__g = navigator.geolocation; navigator.geolocation.foo = 1; window.__n = navigator; navigator.zzprop = 2; var __f0 = window.fetch; window.fetch = function () { return 9; };");
-        let r2 = ev(&mut e, "JSON.stringify([navigator.geolocation.foo, window.__g === navigator.geolocation, navigator.zzprop, window.__n === navigator, typeof window.__g, window.fetch(), typeof __f0])");
-        let r3 = ev(&mut e, "var a1 = navigator.geolocation; var a2 = navigator.geolocation; JSON.stringify([a1 === a2, typeof navigator.geolocation.getCurrentPosition])");
-        println!("PROBE r1={r1:?}\nPROBE r2={r2:?}\nPROBE r3={r3:?}");
-        panic!("show");
-    }
-}

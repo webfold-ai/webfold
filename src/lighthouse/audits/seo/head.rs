@@ -45,7 +45,10 @@ pub fn canonical(cx: &AuditCx<'_>) -> AuditResult {
         return error(out, reason);
     }
     let Ok(page) = Url::parse(&cx.artifacts.url.main_document_url) else {
-        return error(out, "not gathered: the main document URL is absent or invalid".to_string());
+        return error(
+            out,
+            "not gathered: the main document URL is absent or invalid".to_string(),
+        );
     };
     let collected = collect_canonicals(links);
     if let Some(raw) = &collected.invalid {
@@ -69,7 +72,10 @@ pub fn canonical(cx: &AuditCx<'_>) -> AuditResult {
             scored(out, 1.0)
         }
         _ => {
-            out.display_value = Some(format!("Multiple conflicting URLs ({})", collected.unique.join(", ")));
+            out.display_value = Some(format!(
+                "Multiple conflicting URLs ({})",
+                collected.unique.join(", ")
+            ));
             scored(out, 0.0)
         }
     }
@@ -173,7 +179,9 @@ pub fn hreflang(cx: &AuditCx<'_>) -> AuditResult {
                 "snippet": format!("<link rel=\"alternate\" hreflang=\"{lang}\" href=\"{raw_href}\" />"),
                 "selector": link.selector,
             }),
-            "headers" => json!(format!("Link: <{raw_href}>; rel=\"alternate\"; hreflang=\"{lang}\"")),
+            "headers" => json!(format!(
+                "Link: <{raw_href}>; rel=\"alternate\"; hreflang=\"{lang}\""
+            )),
             _ => continue,
         };
         if reasons.is_empty() {

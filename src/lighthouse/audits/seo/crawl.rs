@@ -6,12 +6,12 @@
 
 use serde_json::{json, Value};
 
+use super::robots::{validate, Rules};
 use crate::lighthouse::artifacts::{Artifacts, FetchedText, MetaElement};
 use crate::lighthouse::audits::best_practices::common::{
     base, error, fact_gap, header_values, list_gap, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
-use super::robots::{validate, Rules};
 
 /// The user agents a page must be blocked for, in source order. `None` is the generic agent.
 const BOT_AGENTS: [Option<&str>; 5] = [
@@ -28,10 +28,16 @@ const BLOCKLIST: &[&str] = &["noindex", "none"];
 /// One directive that blocks a bot, with where it was found.
 #[derive(Debug, Clone, PartialEq)]
 enum Blocker {
-    Meta { selector: String, snippet: String },
+    Meta {
+        selector: String,
+        snippet: String,
+    },
     Header(String),
     /// The robots.txt file and the 1-based line of the rule that blocks.
-    Robots { url: String, line: usize },
+    Robots {
+        url: String,
+        line: usize,
+    },
 }
 
 pub fn is_crawlable(cx: &AuditCx<'_>) -> AuditResult {
@@ -51,10 +57,16 @@ pub fn is_crawlable(cx: &AuditCx<'_>) -> AuditResult {
         return error(out, reason);
     }
     let Some(page) = page_url(cx.artifacts) else {
-        return error(out, "not gathered: the main document URL is absent or invalid".to_string());
+        return error(
+            out,
+            "not gathered: the main document URL is absent or invalid".to_string(),
+        );
     };
     let Ok(robots_url) = page.join("/robots.txt") else {
-        return error(out, "the robots.txt URL cannot be formed from the page URL".to_string());
+        return error(
+            out,
+            "the robots.txt URL cannot be formed from the page URL".to_string(),
+        );
     };
     let robots_url = robots_url.to_string();
     let rules = cx
@@ -90,7 +102,10 @@ pub fn is_crawlable(cx: &AuditCx<'_>) -> AuditResult {
     } else {
         Vec::new()
     };
-    out.details = Some(table(&[("source", "code", "Blocking directive source")], items));
+    out.details = Some(table(
+        &[("source", "code", "Blocking directive source")],
+        items,
+    ));
     scored(out, if all_blocked { 0.0 } else { 1.0 })
 }
 
@@ -150,7 +165,9 @@ fn blocking_directives(
 fn meta_for<'a>(metas: &'a [MetaElement], agent: Option<&str>) -> Option<&'a MetaElement> {
     let named = agent.and_then(|name| {
         let lower = name.to_lowercase();
-        metas.iter().find(|m| m.name.as_deref() == Some(lower.as_str()))
+        metas
+            .iter()
+            .find(|m| m.name.as_deref() == Some(lower.as_str()))
     });
     named.or_else(|| metas.iter().find(|m| m.name.as_deref() == Some("robots")))
 }
@@ -253,7 +270,10 @@ pub fn robots_txt(cx: &AuditCx<'_>) -> AuditResult {
         return error(out, "robots.txt was not requested".to_string());
     }
     if robots.status >= 500 || robots.status == 429 {
-        out.display_value = Some(format!("Request for robots.txt returned HTTP status: {}", robots.status));
+        out.display_value = Some(format!(
+            "Request for robots.txt returned HTTP status: {}",
+            robots.status
+        ));
         return scored(out, 0.0);
     }
     if robots.status >= 400 || robots.content.as_deref() == Some("") {
@@ -310,7 +330,10 @@ pub fn http_status_code(cx: &AuditCx<'_>) -> AuditResult {
     );
     let status = cx.artifacts.main_document_status;
     if status == 0 {
-        return error(out, "not gathered: the main document has no HTTP status".to_string());
+        return error(
+            out,
+            "not gathered: the main document has no HTTP status".to_string(),
+        );
     }
     if (400..=599).contains(&status) {
         out.display_value = Some(status.to_string());
@@ -318,4 +341,3 @@ pub fn http_status_code(cx: &AuditCx<'_>) -> AuditResult {
     }
     scored(out, 1.0)
 }
-

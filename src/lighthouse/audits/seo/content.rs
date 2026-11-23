@@ -4,7 +4,7 @@ use crate::lighthouse::audits::best_practices::common::{base, error, list_gap, s
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 pub fn meta_description(cx: &AuditCx<'_>) -> AuditResult {
-    let out = base(
+    let mut out = base(
         "meta-description",
         ScoreDisplayMode::Binary,
         "Page has a meta description",
@@ -14,11 +14,13 @@ pub fn meta_description(cx: &AuditCx<'_>) -> AuditResult {
     if let Some(reason) = list_gap(cx.artifacts, metas, "MetaElements") {
         return error(out, reason);
     }
-    let Some(description) = metas.iter().find(|m| m.name.as_deref() == Some("description")) else {
+    let Some(description) = metas
+        .iter()
+        .find(|m| m.name.as_deref() == Some("description"))
+    else {
         return scored(out, 0.0);
     };
     let text = description.content.as_deref().unwrap_or("");
-    let mut out = out;
     if text.trim().is_empty() {
         out.display_value = Some("Description text is empty".to_string());
         return scored(out, 0.0);

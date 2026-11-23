@@ -100,10 +100,7 @@ fn not_applicable_has_no_score() {
     });
     let result = run("aria-hidden-body", &artifacts);
     assert_eq!(result.score, None);
-    assert_eq!(
-        result.score_display_mode,
-        ScoreDisplayMode::NotApplicable
-    );
+    assert_eq!(result.score_display_mode, ScoreDisplayMode::NotApplicable);
     assert_eq!(result.error_message, None);
 }
 

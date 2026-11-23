@@ -18,37 +18,117 @@ use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 const NON_DESCRIPTIVE: &[&[&str]] = &[
     // English
     &[
-        "click here", "click this", "go", "here", "information", "learn more", "more",
-        "more info", "more information", "right here", "read more", "see more", "start", "this",
+        "click here",
+        "click this",
+        "go",
+        "here",
+        "information",
+        "learn more",
+        "more",
+        "more info",
+        "more information",
+        "right here",
+        "read more",
+        "see more",
+        "start",
+        "this",
     ],
     // Japanese
-    &["ここをクリック", "こちらをクリック", "リンク", "続きを読む", "続く", "全文表示"],
+    &[
+        "ここをクリック",
+        "こちらをクリック",
+        "リンク",
+        "続きを読む",
+        "続く",
+        "全文表示",
+    ],
     // Spanish
     &[
-        "click aquí", "click aqui", "clicka aquí", "clicka aqui", "pincha aquí", "pincha aqui",
-        "aquí", "aqui", "más", "mas", "más información", "más informacion", "mas información",
-        "mas informacion", "este", "enlace", "este enlace", "empezar",
+        "click aquí",
+        "click aqui",
+        "clicka aquí",
+        "clicka aqui",
+        "pincha aquí",
+        "pincha aqui",
+        "aquí",
+        "aqui",
+        "más",
+        "mas",
+        "más información",
+        "más informacion",
+        "mas información",
+        "mas informacion",
+        "este",
+        "enlace",
+        "este enlace",
+        "empezar",
     ],
     // Portuguese
-    &["clique aqui", "ir", "mais informação", "mais informações", "mais", "veja mais"],
+    &[
+        "clique aqui",
+        "ir",
+        "mais informação",
+        "mais informações",
+        "mais",
+        "veja mais",
+    ],
     // Korean
     &[
-        "여기", "여기를 클릭", "클릭", "링크", "자세히", "자세히 보기", "계속", "이동", "전체 보기",
+        "여기",
+        "여기를 클릭",
+        "클릭",
+        "링크",
+        "자세히",
+        "자세히 보기",
+        "계속",
+        "이동",
+        "전체 보기",
     ],
     // Swedish
-    &["här", "klicka här", "läs mer", "mer", "mer info", "mer information"],
+    &[
+        "här",
+        "klicka här",
+        "läs mer",
+        "mer",
+        "mer info",
+        "mer information",
+    ],
     // German
-    &["klicke hier", "hier klicken", "hier", "mehr", "siehe", "dies", "das", "weiterlesen"],
+    &[
+        "klicke hier",
+        "hier klicken",
+        "hier",
+        "mehr",
+        "siehe",
+        "dies",
+        "das",
+        "weiterlesen",
+    ],
     // Tamil
     &[
-        "அடுத்த பக்கம்", "மறுபக்கம்", "முந்தைய பக்கம்", "முன்பக்கம்", "மேலும் அறிக",
-        "மேலும் தகவலுக்கு", "மேலும் தரவுகளுக்கு", "தயவுசெய்து இங்கே அழுத்தவும்",
+        "அடுத்த பக்கம்",
+        "மறுபக்கம்",
+        "முந்தைய பக்கம்",
+        "முன்பக்கம்",
+        "மேலும் அறிக",
+        "மேலும் தகவலுக்கு",
+        "மேலும் தரவுகளுக்கு",
+        "தயவுசெய்து இங்கே அழுத்தவும்",
         "இங்கே கிளிக் செய்யவும்",
     ],
     // Persian
     &[
-        "اطلاعات بیشتر", "اطلاعات", "این", "اینجا بزنید", "اینجا کلیک کنید", "اینجا", "برو",
-        "بیشتر بخوانید", "بیشتر بدانید", "بیشتر", "شروع",
+        "اطلاعات بیشتر",
+        "اطلاعات",
+        "این",
+        "اینجا بزنید",
+        "اینجا کلیک کنید",
+        "اینجا",
+        "برو",
+        "بیشتر بخوانید",
+        "بیشتر بدانید",
+        "بیشتر",
+        "شروع",
     ],
 ];
 
@@ -78,7 +158,11 @@ pub fn crawlable_anchors(cx: &AuditCx<'_>) -> AuditResult {
 
 /// Whether a crawler cannot follow this anchor, after the source's order of checks.
 fn is_uncrawlable(anchor: &AnchorElement, page: Option<&Url>) -> bool {
-    let raw: String = anchor.raw_href.chars().filter(|c| !c.is_whitespace()).collect();
+    let raw: String = anchor
+        .raw_href
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     let name = anchor.name.as_deref().unwrap_or("").trim();
     let role = anchor.role.as_deref().unwrap_or("").trim();
     if !role.is_empty() {
@@ -152,7 +236,10 @@ pub fn link_text(cx: &AuditCx<'_>) -> AuditResult {
         .map(|a| json!({"href": a.href, "text": a.text.trim()}))
         .collect();
     out.details = Some(table(
-        &[("href", "url", "Link destination"), ("text", "text", "Link text")],
+        &[
+            ("href", "url", "Link destination"),
+            ("text", "text", "Link text"),
+        ],
         items,
     ));
     scored(out, if failing.is_empty() { 1.0 } else { 0.0 })
@@ -175,7 +262,9 @@ fn is_non_descriptive(anchor: &AnchorElement, page: Option<&Url>) -> bool {
     if term.is_empty() {
         return false;
     }
-    NON_DESCRIPTIVE.iter().any(|words| words.contains(&term.as_str()))
+    NON_DESCRIPTIVE
+        .iter()
+        .any(|words| words.contains(&term.as_str()))
 }
 
 /// Whether `href` is the page itself, ignoring the fragment.

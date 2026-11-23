@@ -82,7 +82,10 @@ fn accessibility_tree_fails_on_a_target_rule_violation() {
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Binary);
     let details = result.details.expect("a list of failed checks");
     assert_eq!(details["type"], "list");
-    assert_eq!(details["items"][0]["value"]["items"][0]["node"]["selector"], "button.menu");
+    assert_eq!(
+        details["items"][0]["value"]["items"][0]["node"]["selector"],
+        "button.menu"
+    );
 }
 
 #[test]
@@ -118,7 +121,12 @@ fn tool(name: &str, source: &'static str) -> WebMcpTool {
 #[test]
 fn registered_tools_lists_tools_and_warns_above_forty() {
     let tools: Vec<WebMcpTool> = (0..41).map(|i| tool(&format!("t{i}"), "script")).collect();
-    let artifacts = with(|a| a.web_mcp = WebMcp { tools, ..WebMcp::default() });
+    let artifacts = with(|a| {
+        a.web_mcp = WebMcp {
+            tools,
+            ..WebMcp::default()
+        }
+    });
     let result = run("webmcp-registered-tools", &artifacts);
     assert_eq!(result.score, Some(1.0));
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Informative);
@@ -136,7 +144,10 @@ fn registered_tools_without_tools_has_no_details_and_scores_one() {
 
 #[test]
 fn webmcp_facts_not_gathered_are_an_error() {
-    let artifacts = with(|a| a.gaps.push("WebMcp: the engine reports no tools".to_string()));
+    let artifacts = with(|a| {
+        a.gaps
+            .push("WebMcp: the engine reports no tools".to_string())
+    });
     for id in [
         "webmcp-registered-tools",
         "webmcp-form-coverage",
@@ -171,14 +182,25 @@ fn form_coverage_counts_forms_without_a_tool() {
     let result = run("webmcp-form-coverage", &artifacts);
     assert_eq!(result.score, Some(1.0));
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Informative);
-    assert_eq!(result.display_value.as_deref(), Some("1 form missing annotations"));
-    assert_eq!(result.details.expect("a table")["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        result.display_value.as_deref(),
+        Some("1 form missing annotations")
+    );
+    assert_eq!(
+        result.details.expect("a table")["items"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
 }
 
 #[test]
 fn form_coverage_passes_when_every_form_is_annotated() {
     let artifacts = with(|a| {
-        a.web_mcp.forms = vec![form("#a", Some("a"), None), form("#b", None, Some("does b"))];
+        a.web_mcp.forms = vec![
+            form("#a", Some("a"), None),
+            form("#b", None, Some("does b")),
+        ];
     });
     let result = run("webmcp-form-coverage", &artifacts);
     assert_eq!(result.score, Some(1.0));
@@ -211,7 +233,9 @@ fn schema_validity_is_zero_with_an_error_issue() {
     });
     let result = run("webmcp-schema-validity", &artifacts);
     assert_eq!(result.score, Some(0.0));
-    assert!(result.details.expect("a table")["items"][0]["issue"].as_str().is_some());
+    assert!(result.details.expect("a table")["items"][0]["issue"]
+        .as_str()
+        .is_some());
 }
 
 #[test]
@@ -243,26 +267,45 @@ fn llms_txt_passes_a_heading_and_a_link() {
 
 #[test]
 fn llms_txt_fails_without_heading_or_link() {
-    let body = "Just some plain prose with no heading and no link, long enough to pass the length check.";
+    let body =
+        "Just some plain prose with no heading and no link, long enough to pass the length check.";
     let artifacts = with(|a| a.llms_txt = text(body, 200));
     let result = run("llms-txt", &artifacts);
     assert_eq!(result.score, Some(0.0));
-    assert_eq!(result.details.expect("a table")["items"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        result.details.expect("a table")["items"]
+            .as_array()
+            .map(Vec::len),
+        Some(2)
+    );
 }
 
 #[test]
 fn llms_txt_client_error_is_not_applicable() {
-    let artifacts = with(|a| a.llms_txt = FetchedText { status: 404, ..FetchedText::default() });
+    let artifacts = with(|a| {
+        a.llms_txt = FetchedText {
+            status: 404,
+            ..FetchedText::default()
+        }
+    });
     let result = run("llms-txt", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::NotApplicable);
 }
 
 #[test]
 fn llms_txt_server_error_fails() {
-    let artifacts = with(|a| a.llms_txt = FetchedText { status: 503, ..FetchedText::default() });
+    let artifacts = with(|a| {
+        a.llms_txt = FetchedText {
+            status: 503,
+            ..FetchedText::default()
+        }
+    });
     let result = run("llms-txt", &artifacts);
     assert_eq!(result.score, Some(0.0));
-    assert_eq!(result.display_value.as_deref(), Some("Failed with HTTP status 503"));
+    assert_eq!(
+        result.display_value.as_deref(),
+        Some("Failed with HTTP status 503")
+    );
 }
 
 #[test]
@@ -303,7 +346,10 @@ fn ard_schema_missing_entries_fails() {
     });
     let result = run("ard-schema", &artifacts);
     assert_eq!(result.score, Some(0.0));
-    assert_eq!(result.display_value.as_deref(), Some("Missing required 'entries' array"));
+    assert_eq!(
+        result.display_value.as_deref(),
+        Some("Missing required 'entries' array")
+    );
 }
 
 #[test]
@@ -346,6 +392,10 @@ fn every_agentic_ref_is_registered_once() {
             continue;
         }
         let count = all.iter().filter(|d| d.id == r.id).count();
-        assert_eq!(count, 1, "agentic audit {} is registered {count} times", r.id);
+        assert_eq!(
+            count, 1,
+            "agentic audit {} is registered {count} times",
+            r.id
+        );
     }
 }

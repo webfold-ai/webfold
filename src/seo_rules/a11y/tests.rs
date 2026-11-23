@@ -380,6 +380,7 @@ const INCUMBENTS: &[&str] = &[
     "squirrelscan:accessibility/table-duplicate-name",
     "squirrelscan:accessibility/label-content-name-mismatch",
     "seosmith:duplicate_ids",
+    "ansvisor:alt-text",
 ];
 
 #[test]
@@ -394,7 +395,7 @@ fn every_incumbent_is_covered_or_explained() {
     for id in &covered {
         assert!(INCUMBENTS.contains(id), "{id} is not a known incumbent");
     }
-    assert_eq!(INCUMBENTS.len(), 110);
+    assert_eq!(INCUMBENTS.len(), 111);
 }
 
 #[test]
