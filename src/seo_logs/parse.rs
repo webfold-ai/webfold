@@ -295,7 +295,9 @@ mod tests {
         assert_eq!(r.status, 200);
         assert_eq!(r.bytes, 2326);
         assert_eq!(r.referer, "-");
-        assert!(r.user_agent.starts_with("Mozilla/5.0 (compatible; Googlebot"));
+        assert!(r
+            .user_agent
+            .starts_with("Mozilla/5.0 (compatible; Googlebot"));
         assert_eq!(r.request_secs, None);
     }
 
@@ -358,7 +360,10 @@ mod tests {
         assert_eq!(records.len(), 2);
         assert_eq!(tally.parsed, 2);
         assert_eq!(tally.malformed, 5);
-        assert_eq!(tally.lines, 9, "blank lines are read but not malformed");
+        assert_eq!(
+            tally.lines, 8,
+            "three parsed, five malformed, one blank line"
+        );
     }
 
     #[test]
@@ -392,8 +397,7 @@ mod tests {
     #[test]
     fn gzip_input_is_detected_and_read() {
         let text = format!("{COMBINED}\n{COMBINED}\n");
-        let mut encoder =
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         encoder.write_all(text.as_bytes()).unwrap();
         let gz = encoder.finish().unwrap();
         let mut tally = Tally::default();

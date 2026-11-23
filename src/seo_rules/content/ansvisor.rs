@@ -48,6 +48,23 @@ fn h1_quality(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     }
 }
 
+/// An answer-engine format observation: reported, never scored. The label names what the incumbent
+/// looks for, and the message starts with it.
+fn observe(
+    out: &mut Vec<Finding>,
+    label: &str,
+    code: &'static str,
+    message: impl Into<String>,
+    url: Option<&str>,
+) {
+    out.push(crate::seo_rules::info(
+        "ai_readiness",
+        code,
+        format!("{label}: {}", message.into()),
+        url,
+    ));
+}
+
 /// Pass: three or more h2 headings. Warn: one or two. Fail: none.
 fn h2_coverage(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let n = heading_texts(ctx, 2).len();
@@ -55,11 +72,13 @@ fn h2_coverage(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     let message = format!("{n} h2 heading(s), three or more expected");
-    if n == 0 {
-        fail(out, CONTENT, "CONTENT_H2_COVERAGE", message, url, false);
-    } else {
-        warn(out, CONTENT, "CONTENT_H2_COVERAGE", message, url, false);
-    }
+    observe(
+        out,
+        "h2 headings (three or more expected)",
+        "CONTENT_H2_COVERAGE",
+        message,
+        url,
+    );
 }
 
 /// Pass: h1, h2 and h3 all present with no skipped level. Warn: at least two heading levels
@@ -86,11 +105,13 @@ fn heading_depth(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         distinct.iter().map(|l| format!("h{l}")).collect::<Vec<_>>().join(", "),
         if skipped { " (a level is skipped)" } else { "" }
     );
-    if distinct.len() >= 2 {
-        warn(out, CONTENT, "CONTENT_HEADING_DEPTH", message, url, false);
-    } else {
-        fail(out, CONTENT, "CONTENT_HEADING_DEPTH", message, url, false);
-    }
+    observe(
+        out,
+        "heading structure (h1 to h3, no skipped level)",
+        "CONTENT_HEADING_DEPTH",
+        message,
+        url,
+    );
 }
 
 /// Word-count bands: 800 to 3000 pass; 400 to 799 or 3001 to 5000 warn; otherwise fail.
@@ -99,8 +120,13 @@ fn length_band(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let message = format!("Page has {words} words; 800 to 3000 is the target band");
     match words {
         800..=3000 => {}
-        400..=799 | 3001..=5000 => warn(out, CONTENT, "CONTENT_LENGTH_BAND", message, url, false),
-        _ => fail(out, CONTENT, "CONTENT_LENGTH_BAND", message, url, false),
+        _ => observe(
+            out,
+            "word count band (800 to 3000)",
+            "CONTENT_LENGTH_BAND",
+            message,
+            url,
+        ),
     }
 }
 
@@ -136,13 +162,12 @@ fn lists(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     if sizes.is_empty() {
-        fail(
+        observe(
             out,
-            CONTENT,
+            "lists (three or more items)",
             "CONTENT_LIST_COVERAGE",
             "No ul or ol list on the page",
             url,
-            false,
         );
     } else {
         warn(
@@ -163,13 +188,12 @@ fn lists(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
 fn tables(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let opens = ctx.doc.opens("table");
     if opens.is_empty() {
-        fail(
+        observe(
             out,
-            CONTENT,
+            "tables (thead and tbody)",
             "CONTENT_TABLE_STRUCTURE",
             "No table on the page",
             url,
-            false,
         );
         return;
     }
@@ -205,13 +229,12 @@ fn youtube_embed(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         })
     });
     if !found {
-        fail(
+        observe(
             out,
-            CONTENT,
+            "YouTube embed",
             "CONTENT_YOUTUBE_EMBED_MISSING",
             "No YouTube embed (iframe with a youtube.com, youtube-nocookie.com or youtu.be source)",
             url,
-            false,
         );
     }
 }
@@ -235,25 +258,13 @@ fn readability_band(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     if (50.0..=70.0).contains(&score) {
         return;
     }
-    if (30.0..50.0).contains(&score) || score > 70.0 {
-        warn(
-            out,
-            CONTENT,
-            "CONTENT_READABILITY_BAND",
-            message,
-            url,
-            false,
-        );
-    } else {
-        fail(
-            out,
-            CONTENT,
-            "CONTENT_READABILITY_BAND",
-            message,
-            url,
-            false,
-        );
-    }
+    observe(
+        out,
+        "Flesch reading ease (50 to 70)",
+        "CONTENT_READABILITY_BAND",
+        message,
+        url,
+    );
 }
 
 #[cfg(test)]

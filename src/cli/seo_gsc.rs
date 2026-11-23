@@ -114,7 +114,9 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
             positional => {
                 if pages.is_some() {
-                    return Err(format!("only one export may be given, found a second: {positional}"));
+                    return Err(format!(
+                        "only one export may be given, found a second: {positional}"
+                    ));
                 }
                 pages = Some(positional.to_string());
             }
@@ -150,9 +152,8 @@ fn run_with(rest: &[String], prog: &str) -> i32 {
             return 2;
         }
     };
-    let read = |path: &str| {
-        std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))
-    };
+    let read =
+        |path: &str| std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"));
     let pages_text = match read(&args.pages) {
         Ok(t) => t,
         Err(e) => {
@@ -168,7 +169,9 @@ fn run_with(rest: &[String], prog: &str) -> i32 {
         }
     };
     let queries = match &args.queries {
-        Some(path) => match read(path).and_then(|t| seo_gsc::parse_queries(&t).map_err(|e| format!("{path}: {e}"))) {
+        Some(path) => match read(path)
+            .and_then(|t| seo_gsc::parse_queries(&t).map_err(|e| format!("{path}: {e}")))
+        {
             Ok(q) => Some(q),
             Err(e) => {
                 eprintln!("{prog}: {e}");
@@ -259,15 +262,25 @@ mod tests {
 
     #[test]
     fn argument_errors_are_specific() {
-        assert!(parse_args(&s(&["Pages.csv"])).unwrap_err().contains("--audit"));
-        assert!(parse_args(&s(&["--audit", "r.json"])).unwrap_err().contains("missing <export.csv>"));
-        assert!(parse_args(&s(&["a", "b", "--audit", "r"])).unwrap_err().contains("only one export"));
+        assert!(parse_args(&s(&["Pages.csv"]))
+            .unwrap_err()
+            .contains("--audit"));
+        assert!(parse_args(&s(&["--audit", "r.json"]))
+            .unwrap_err()
+            .contains("missing <export.csv>"));
+        assert!(parse_args(&s(&["a", "b", "--audit", "r"]))
+            .unwrap_err()
+            .contains("only one export"));
         assert!(parse_args(&s(&["a", "--audit", "r", "--format", "xml"])).is_err());
-        assert!(parse_args(&s(&["a", "--audit", "r", "--low-ctr", "150"])).unwrap_err().contains("between 0 and 100"));
+        assert!(parse_args(&s(&["a", "--audit", "r", "--low-ctr", "150"]))
+            .unwrap_err()
+            .contains("between 0 and 100"));
         assert!(parse_args(&s(&["a", "--audit", "r", "--low-ctr", "x"])).is_err());
         assert!(parse_args(&s(&["a", "--audit", "r", "--top", "0"])).is_err());
         assert!(parse_args(&s(&["a", "--audit", "r", "--min-impressions", "-1"])).is_err());
-        assert!(parse_args(&s(&["a", "--audit", "r", "--queries"])).unwrap_err().contains("needs a value"));
+        assert!(parse_args(&s(&["a", "--audit", "r", "--queries"]))
+            .unwrap_err()
+            .contains("needs a value"));
         assert_eq!(
             parse_args(&s(&["a", "--audit", "r", "--zap"])).unwrap_err(),
             "unknown option: --zap"
@@ -282,10 +295,21 @@ mod tests {
     #[test]
     fn unreadable_inputs_exit_2() {
         assert_eq!(
-            run_with(&s(&["/nonexistent/webfold-test/Pages.csv", "--audit", "/nonexistent/r.json"]), "t"),
+            run_with(
+                &s(&[
+                    "/nonexistent/webfold-test/Pages.csv",
+                    "--audit",
+                    "/nonexistent/r.json"
+                ]),
+                "t"
+            ),
             2
         );
-        assert_eq!(run_with(&s(&["x.csv"]), "t"), 2, "no --audit is a usage error");
+        assert_eq!(
+            run_with(&s(&["x.csv"]), "t"),
+            2,
+            "no --audit is a usage error"
+        );
     }
 
     #[test]
@@ -298,7 +322,11 @@ mod tests {
         std::fs::write(&audit, "{\"pages\": []}").expect("write fixture");
         let args = s(&[export.to_str().unwrap(), "--audit", audit.to_str().unwrap()]);
         let code = run_with(&args, "t");
-        std::fs::write(&export, "Top pages,Clicks,Impressions,CTR,Position\nhttps://ex.test/,1,10,10%,2\n").expect("rewrite");
+        std::fs::write(
+            &export,
+            "Top pages,Clicks,Impressions,CTR,Position\nhttps://ex.test/,1,10,10%,2\n",
+        )
+        .expect("rewrite");
         std::fs::write(&audit, "not json").expect("rewrite");
         let bad_json = run_with(&args, "t");
         let _ = std::fs::remove_file(&export);

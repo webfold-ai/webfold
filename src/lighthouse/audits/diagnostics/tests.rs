@@ -77,7 +77,6 @@ pub(super) fn rows(result: &AuditResult) -> usize {
 }
 
 /// The audits that show a screenshot. They are informative because `Artifacts` has none yet.
-const SCREENSHOT_AUDITS: &[&str] = &["final-screenshot", "screenshot-thumbnails"];
 
 #[test]
 fn audit_ids_are_unique() {
@@ -137,15 +136,6 @@ fn a_failed_gather_is_an_error_never_a_pass() {
     let artifacts = page(|a| a.error = Some("the page did not load".to_string()));
     for def in AUDITS {
         let result = run(def.id, &artifacts);
-        if SCREENSHOT_AUDITS.contains(&def.id) {
-            assert_eq!(
-                result.score_display_mode,
-                ScoreDisplayMode::Informative,
-                "{}",
-                def.id
-            );
-            continue;
-        }
         assert_eq!(
             result.score_display_mode,
             ScoreDisplayMode::Error,

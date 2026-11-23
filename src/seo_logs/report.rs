@@ -12,19 +12,23 @@ use super::verify;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Options for one analysis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReportOptions {
     /// Rows kept in each ranked list.
     pub top: usize,
-    /// Check every request's client IP against the embedded ranges.
+    /// Verify each crawler request's client IP (`--verify-bots`). Without a range file for a
+    /// crawler, its requests are "not verifiable".
     pub verify: bool,
+    /// Published ranges per crawler name, from `--bot-ranges`.
+    pub ranges: verify::RangeSet,
 }
 
-impl Default for ReportOptions {
-    fn default() -> Self {
+impl ReportOptions {
+    /// Options with the default list length and verification off.
+    pub fn new() -> Self {
         Self {
             top: 20,
-            verify: false,
+            ..Self::default()
         }
     }
 }
@@ -59,7 +63,6 @@ struct ClassAgg {
 
 #[derive(Debug, Clone, Default)]
 struct BotAgg {
-    operator: Option<&'static str>,
     requests: u64,
     bytes: u64,
     urls: HashSet<String>,
@@ -113,7 +116,9 @@ impl Aggregator {
     pub fn add(&mut self, rec: &LogRecord) {
         self.requests += 1;
         self.bytes += rec.bytes;
-        let period = self.period.get_or_insert_with(|| (rec.day.clone(), rec.day.clone()));
+        let period = self
+            .period
+            .get_or_insert_with(|| (rec.day.clone(), rec.day.clone()));
         if rec.day < period.0 {
             period.0.clone_from(&rec.day);
         }
@@ -130,7 +135,6 @@ impl Aggregator {
         }
 
         let bot = self.bots.entry((id.class, id.name)).or_default();
-        bot.operator = id.operator;
         bot.requests += 1;
         bot.bytes += rec.bytes;
         if !bot.urls.contains(&rec.path) {
@@ -138,7 +142,7 @@ impl Aggregator {
         }
         *bot.statuses.entry(rec.status).or_insert(0) += 1;
         if self.opts.verify {
-            let label = verify::verify(&id, &rec.ip).label();
+            let label = verify::verify(&id, &rec.ip, &self.opts.ranges).label();
             *bot.verdicts.entry(label).or_insert(0) += 1;
         }
 
@@ -192,7 +196,6 @@ impl Aggregator {
             .map(|((class, name), agg)| BotRow {
                 class: *class,
                 name: *name,
-                operator: agg.operator,
                 requests: agg.requests,
                 bytes: agg.bytes,
                 distinct_urls: agg.urls.len() as u64,
@@ -206,14 +209,18 @@ impl Aggregator {
         paths.sort_by(|a, b| b.hits.cmp(&a.hits).then(a.path.cmp(&b.path)));
         let top_urls: Vec<UrlRow> = paths.iter().take(top).map(|p| url_row(p)).collect();
 
-        let mut error_paths: Vec<&PathHits> =
-            paths.iter().copied().filter(|p| p.error_hits() > 0).collect();
+        let mut error_paths: Vec<&PathHits> = paths
+            .iter()
+            .copied()
+            .filter(|p| p.error_hits() > 0)
+            .collect();
         error_paths.sort_by(|a, b| {
             b.error_hits()
                 .cmp(&a.error_hits())
                 .then(a.path.cmp(&b.path))
         });
-        let crawler_errors: Vec<UrlRow> = error_paths.iter().take(top).map(|p| url_row(p)).collect();
+        let crawler_errors: Vec<UrlRow> =
+            error_paths.iter().take(top).map(|p| url_row(p)).collect();
 
         let mut slowest: Vec<SlowRow> = self
             .timing
@@ -312,7 +319,6 @@ pub struct ClassRow {
 pub struct BotRow {
     pub class: Class,
     pub name: &'static str,
-    pub operator: Option<&'static str>,
     pub requests: u64,
     pub bytes: u64,
     pub distinct_urls: u64,
@@ -367,7 +373,16 @@ mod tests {
 
     const GOOGLE: &str = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
 
-    fn line(ip: &str, day: &str, hour: u8, path: &str, status: u16, bytes: u64, ua: &str, tail: &str) -> String {
+    fn line(
+        ip: &str,
+        day: &str,
+        hour: u8,
+        path: &str,
+        status: u16,
+        bytes: u64,
+        ua: &str,
+        tail: &str,
+    ) -> String {
         format!(
             "{ip} - - [{day_part}:{hour:02}:00:00 +0000] \"GET {path} HTTP/1.1\" {status} {bytes} \"-\" \"{ua}\"{tail}",
             day_part = day_part(day)
@@ -377,31 +392,105 @@ mod tests {
     /// `2026-10-10` to `10/Oct/2026`.
     fn day_part(day: &str) -> String {
         let parts: Vec<&str> = day.split('-').collect();
-        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-            [parts[1].parse::<usize>().unwrap() - 1];
+        let month = [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ][parts[1].parse::<usize>().unwrap() - 1];
         format!("{}/{}/{}", parts[2], month, parts[0])
     }
 
     fn records(lines: &[String]) -> Vec<LogRecord> {
-        lines.iter().map(|l| parse_line(l).expect("fixture parses")).collect()
+        lines
+            .iter()
+            .map(|l| parse_line(l).expect("fixture parses"))
+            .collect()
     }
 
     fn synthetic() -> Vec<LogRecord> {
         let human = "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0";
         records(&[
-            line("66.249.66.1", "2026-10-10", 9, "/", 200, 1000, GOOGLE, " 0.100"),
-            line("66.249.66.1", "2026-10-10", 9, "/blog/a/", 200, 2000, GOOGLE, " 0.300"),
-            line("66.249.66.2", "2026-10-11", 14, "/blog/a", 200, 2000, GOOGLE, " 0.500"),
+            line(
+                "66.249.66.1",
+                "2026-10-10",
+                9,
+                "/",
+                200,
+                1000,
+                GOOGLE,
+                " 0.100",
+            ),
+            line(
+                "66.249.66.1",
+                "2026-10-10",
+                9,
+                "/blog/a/",
+                200,
+                2000,
+                GOOGLE,
+                " 0.300",
+            ),
+            line(
+                "66.249.66.2",
+                "2026-10-11",
+                14,
+                "/blog/a",
+                200,
+                2000,
+                GOOGLE,
+                " 0.500",
+            ),
             line("66.249.66.2", "2026-10-11", 14, "/gone", 404, 0, GOOGLE, ""),
             line("203.0.113.9", "2026-10-11", 15, "/gone", 404, 0, GOOGLE, ""),
-            line("20.15.1.1", "2026-10-12", 3, "/private/x", 500, 10, "GPTBot/1.2", ""),
-            line("198.51.100.4", "2026-10-12", 4, "/blog/b", 200, 500, human, ""),
-            line("198.51.100.4", "2026-10-12", 4, "/blog/b", 200, 500, human, ""),
+            line(
+                "20.15.1.1",
+                "2026-10-12",
+                3,
+                "/private/x",
+                500,
+                10,
+                "GPTBot/1.2",
+                "",
+            ),
+            line(
+                "198.51.100.4",
+                "2026-10-12",
+                4,
+                "/blog/b",
+                200,
+                500,
+                human,
+                "",
+            ),
+            line(
+                "198.51.100.4",
+                "2026-10-12",
+                4,
+                "/blog/b",
+                200,
+                500,
+                human,
+                "",
+            ),
         ])
     }
 
+    /// Ranges for the fixture: Googlebot is published as 66.249.64.0/19 and an IPv6 block.
+    fn fixture_ranges() -> verify::RangeSet {
+        let mut set = verify::RangeSet::default();
+        let cidrs = verify::parse_range_file(
+            r#"{"prefixes":[{"ipv4Prefix":"66.249.64.0/19"},{"ipv6Prefix":"2001:4860:4801::/48"}]}"#,
+        )
+        .expect("fixture parses");
+        set.insert("googlebot", cidrs);
+        set
+    }
+
     fn analyse(recs: &[LogRecord], verify: bool) -> Report {
-        let mut agg = Aggregator::new(ReportOptions { top: 20, verify });
+        let opts = ReportOptions {
+            top: 20,
+            verify,
+            ranges: fixture_ranges(),
+        };
+        let mut agg = Aggregator::new(opts);
         for r in recs {
             agg.add(r);
         }
@@ -418,7 +507,10 @@ mod tests {
         let report = analyse(&synthetic(), false);
         assert_eq!(report.totals.requests, 8);
         assert_eq!(report.totals.crawler_requests, 6);
-        assert_eq!(report.totals.bytes, 1000 + 2000 + 2000 + 0 + 0 + 10 + 500 + 500);
+        assert_eq!(
+            report.totals.bytes,
+            1000 + 2000 + 2000 + 0 + 0 + 10 + 500 + 500
+        );
         assert_eq!(report.totals.first_day.as_deref(), Some("2026-10-10"));
         assert_eq!(report.totals.last_day.as_deref(), Some("2026-10-12"));
         assert!(!report.totals.verified_checks);
@@ -442,10 +534,15 @@ mod tests {
         let google = report.bots.iter().find(|b| b.name == "Googlebot").unwrap();
         assert_eq!(google.requests, 5);
         assert_eq!(google.bytes, 1000 + 2000 + 2000);
-        assert_eq!(google.distinct_urls, 3, "/, /blog/a (trailing slash merged), /gone");
+        assert_eq!(
+            google.distinct_urls, 3,
+            "/, /blog/a (trailing slash merged), /gone"
+        );
         assert_eq!(google.statuses, vec![(200, 3), (404, 2)]);
-        assert_eq!(google.operator, Some("google"));
-        assert!(google.verdicts.is_empty(), "no verdicts when verification is off");
+        assert!(
+            google.verdicts.is_empty(),
+            "no verdicts when verification is off"
+        );
         let gpt = report.bots.iter().find(|b| b.name == "GPTBot").unwrap();
         assert_eq!(gpt.statuses, vec![(500, 1)]);
     }
@@ -456,11 +553,14 @@ mod tests {
         let google = report.bots.iter().find(|b| b.name == "Googlebot").unwrap();
         assert_eq!(
             google.verdicts,
-            vec![("not in embedded ranges", 1), ("verified", 4)],
+            vec![("outside published ranges", 1), ("verified", 4)],
             "the impostor IP is not verified"
         );
         let gpt = report.bots.iter().find(|b| b.name == "GPTBot").unwrap();
-        assert_eq!(gpt.verdicts, vec![("not verifiable offline", 1)]);
+        assert_eq!(
+            gpt.verdicts,
+            vec![("not verifiable (no range file given)", 1)]
+        );
         assert!(report.totals.verified_checks);
     }
 
@@ -500,7 +600,11 @@ mod tests {
         assert_eq!(report.by_hour[9], 2);
         assert_eq!(report.by_hour[14], 2);
         assert_eq!(report.by_hour[4], 0, "the human hour is not counted");
-        let segments: Vec<(&str, u64)> = report.segments.iter().map(|(s, n)| (s.as_str(), *n)).collect();
+        let segments: Vec<(&str, u64)> = report
+            .segments
+            .iter()
+            .map(|(s, n)| (s.as_str(), *n))
+            .collect();
         assert_eq!(segments[0], ("blog", 2));
         assert!(segments.contains(&("(root)", 1)));
         assert!(segments.contains(&("private", 1)));
@@ -520,7 +624,10 @@ mod tests {
 
     #[test]
     fn top_limit_trims_every_ranked_list() {
-        let mut agg = Aggregator::new(ReportOptions { top: 1, verify: false });
+        let mut agg = Aggregator::new(ReportOptions {
+            top: 1,
+            ..ReportOptions::new()
+        });
         for r in &synthetic() {
             agg.add(r);
         }

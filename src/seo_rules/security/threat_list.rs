@@ -129,14 +129,20 @@ pub(super) fn page_findings(list: &ThreatList, page: &CrawledPage) -> Vec<Findin
 mod tests {
     use super::*;
 
-    fn page(html: &str) -> CrawledPage {
+    /// A page whose analysis carries the anchors in `markdown` (the crawl derives them from the
+    /// rendered Markdown) and whose HTML carries the scripts, iframes and forms.
+    fn page_md(html: &str, markdown: &str) -> CrawledPage {
         CrawledPage {
             url: "https://ex.test/".into(),
             status: 200,
             html: html.into(),
-            analysis: crate::seo::analyze("https://ex.test/", "https://ex.test/", "", html),
+            analysis: crate::seo::analyze("https://ex.test/", "https://ex.test/", markdown, html),
             ..Default::default()
         }
+    }
+
+    fn page(html: &str) -> CrawledPage {
+        page_md(html, "")
     }
 
     #[test]
@@ -154,13 +160,16 @@ mod tests {
     #[test]
     fn listed_host_in_script_and_link_fires() {
         let list = parse("bad.example\n");
-        let p = page(
+        let p = page_md(
             r#"<a href="https://bad.example/x">x</a><script src="https://bad.example/a.js"></script>"#,
+            "[x](https://bad.example/x)",
         );
         let f = page_findings(&list, &p);
         // The anchor and the script are two references, one finding each.
         assert_eq!(f.len(), 2);
-        assert!(f.iter().all(|x| x.code == "INTEGRITY_KNOWN_MALICIOUS_URL" && x.penalized));
+        assert!(f
+            .iter()
+            .all(|x| x.code == "INTEGRITY_KNOWN_MALICIOUS_URL" && x.penalized));
     }
 
     #[test]
@@ -173,7 +182,10 @@ mod tests {
     #[test]
     fn clean_references_do_not_fire() {
         let list = parse("bad.example\n");
-        let p = page(r#"<a href="https://good.example/">g</a><iframe src="https://good.example/f"></iframe>"#);
+        let p = page_md(
+            r#"<a href="https://good.example/">g</a><iframe src="https://good.example/f"></iframe>"#,
+            "[g](https://good.example/)",
+        );
         assert!(page_findings(&list, &p).is_empty());
     }
 

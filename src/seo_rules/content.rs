@@ -15,8 +15,8 @@ mod ansvisor;
 mod html;
 mod markup;
 mod page;
-mod prose;
 mod product_opening;
+mod prose;
 pub mod quality;
 mod readable;
 mod site;
@@ -490,7 +490,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule).
     ("ansvisor:h1-quality", "CONTENT_H1_QUALITY"),
     ("squirrelscan:content/quality", "CONTENT_QUALITY_LOW"),
-    ("ansvisor:product-description-opening", "CONTENT_PRODUCT_DESCRIPTION_OPENING"),
+    (
+        "ansvisor:product-description-opening",
+        "CONTENT_PRODUCT_DESCRIPTION_OPENING",
+    ),
     ("ansvisor:h2-coverage", "CONTENT_H2_COVERAGE"),
     ("ansvisor:structural-depth", "CONTENT_HEADING_DEPTH"),
     ("ansvisor:length", "CONTENT_LENGTH_BAND"),

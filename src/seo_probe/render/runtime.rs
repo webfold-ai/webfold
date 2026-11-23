@@ -70,7 +70,7 @@ var __webfoldRecord = { permissions: [], fetches: [], timings: [], timingHooked:
       return fallback;
     };
     if (typeof pm === 'function' && typeof pms === 'function') {
-      performance.mark = function (name) {
+      try { performance.mark = function (name) {
         var r = pm.apply(this, arguments);
         var t = clock();
         var n = String(name);
@@ -93,6 +93,7 @@ var __webfoldRecord = { permissions: [], fetches: [], timings: [], timingHooked:
         rec.timings.push({ name: String(name), kind: 'measure', start: start, duration: end - start });
         return r;
       };
+      } catch (e) { /* the runtime refused the assignment: no timing is recorded */ }
       rec.timingHooked = performance.mark !== pm && performance.measure !== pms;
     }
   }

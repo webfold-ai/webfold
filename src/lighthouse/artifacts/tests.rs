@@ -255,6 +255,18 @@ fn site(rendered: bool, laid_out: bool) -> SiteInputs {
                     has_width_height_attrs: true,
                     in_viewport_desktop: true,
                     in_viewport_mobile: true,
+                    lighthouse_desktop: Some(Rect {
+                        x: 0,
+                        y: 0,
+                        w: 800,
+                        h: 400,
+                    }),
+                    lighthouse_mobile: Some(Rect {
+                        x: 0,
+                        y: 0,
+                        w: 390,
+                        h: 195,
+                    }),
                     snippet: "<img class=\"hero\" src=\"/hero.jpg\">".to_string(),
                     ..ImageBoxFact::default()
                 },
@@ -339,6 +351,20 @@ fn site(rendered: bool, laid_out: bool) -> SiteInputs {
                 properties: vec!["left".to_string()],
                 composited: false,
             }],
+            final_screenshot_mobile: Some(crate::seo_probe::layoutfacts::ScreenshotFact {
+                png: vec![0x89, b'P', b'N', b'G'],
+                width: 412,
+                height: 823,
+            }),
+            final_screenshot_desktop: Some(crate::seo_probe::layoutfacts::ScreenshotFact {
+                png: vec![0x89, b'P', b'N', b'G'],
+                width: 1350,
+                height: 940,
+            }),
+            axe_desktop: crate::lighthouse::artifacts::Accessibility {
+                version: "webfold-axe/test".to_string(),
+                ..Default::default()
+            },
             axe: crate::lighthouse::artifacts::Accessibility {
                 version: "webfold-axe/test".to_string(),
                 // A clean page: every rule ran and passed or did not apply.
@@ -384,9 +410,20 @@ fn site(rendered: bool, laid_out: bool) -> SiteInputs {
             render: vec![render],
             layout: vec![layout],
             vitals: vec![vitals],
+            llms_txt: Some(Probe {
+                url: "https://site.test/llms.txt".to_string(),
+                status: 404,
+                headers: Vec::new(),
+                body: String::new(),
+            }),
             net: NetFacts {
                 ttfb_ms: Some(40),
                 server_response_ms: Some(30),
+                well_known: vec![crate::seo_probe::net::WellKnownFact {
+                    url: "https://site.test/.well-known/agents.json".to_string(),
+                    status: 404,
+                    ..Default::default()
+                }],
                 ..NetFacts::default()
             },
             linkscan,
@@ -710,10 +747,7 @@ fn the_desktop_form_factor_reads_desktop_boxes_and_records_the_axe_viewport() {
     assert_eq!(a.viewport.inner_width, 1350);
     let hero = a.image_elements.iter().find(|i| i.src == HERO).unwrap();
     assert_eq!(hero.displayed_width, 800);
-    assert!(a
-        .gaps
-        .iter()
-        .any(|g| g.starts_with("Accessibility:") && g.contains("desktop")));
+    assert!(!a.gaps.iter().any(|g| g.starts_with("Accessibility:")));
 }
 
 #[test]

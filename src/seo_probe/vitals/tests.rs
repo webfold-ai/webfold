@@ -313,12 +313,14 @@ fn interactions_give_inp_and_script_time_gives_tbt() {
                     kind: "button".to_string(),
                     handler_ms: 12,
                     error: None,
+                    ..Default::default()
                 },
                 InteractionFact {
                     selector: "button#b[1]".to_string(),
                     kind: "button".to_string(),
                     handler_ms: 40,
                     error: None,
+                    ..Default::default()
                 },
             ],
             ..RenderFacts::default()

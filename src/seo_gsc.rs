@@ -139,7 +139,10 @@ fn cell<'a>(row: &'a [String], index: usize) -> &'a str {
 
 /// A count such as `1,234`. Empty is zero.
 fn parse_count(raw: &str, what: &str, line: usize) -> Result<u64, String> {
-    let cleaned: String = raw.chars().filter(|c| *c != ',' && !c.is_whitespace()).collect();
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| *c != ',' && !c.is_whitespace())
+        .collect();
     if cleaned.is_empty() {
         return Ok(0);
     }
@@ -153,7 +156,12 @@ fn parse_count(raw: &str, what: &str, line: usize) -> Result<u64, String> {
 }
 
 /// A rate or position. A percent sign divides by 100, so `3.5%` is 0.035.
-fn parse_fraction(raw: &str, percent_is_fraction: bool, what: &str, line: usize) -> Result<f64, String> {
+fn parse_fraction(
+    raw: &str,
+    percent_is_fraction: bool,
+    what: &str,
+    line: usize,
+) -> Result<f64, String> {
     let is_percent = raw.contains('%');
     let cleaned: String = raw
         .chars()
@@ -254,7 +262,10 @@ fn audit_host(start_url: &str) -> String {
 fn flags_for(codes: &[&str], status: Option<u16>) -> Vec<&'static str> {
     let has = |needle: &str| codes.iter().any(|c| c.contains(needle));
     let mut flags = Vec::new();
-    if codes.iter().any(|c| c.contains("NOINDEX") && !c.contains("TO_NOINDEX")) {
+    if codes
+        .iter()
+        .any(|c| c.contains("NOINDEX") && !c.contains("TO_NOINDEX"))
+    {
         flags.push("noindex");
     }
     if status.is_some_and(|s| s != 200) {
@@ -350,7 +361,9 @@ pub fn join(
     let mut key_of_path: HashMap<&str, String> = HashMap::new();
     for page in &audit.pages {
         let key = audit_key(&host, &page.path);
-        key_of_path.entry(page.path.as_str()).or_insert_with(|| key.clone());
+        key_of_path
+            .entry(page.path.as_str())
+            .or_insert_with(|| key.clone());
         audited.entry(key).or_insert(AuditEntry {
             status: Some(page.status),
             codes: Vec::new(),
@@ -435,7 +448,9 @@ pub fn join(
     sort_by_impressions(&mut problems);
     let mut low_ctr: Vec<GscRow> = rows
         .iter()
-        .filter(|r| r.impressions >= opts.min_impressions && r.ctr < opts.low_ctr && r.snippet_finding)
+        .filter(|r| {
+            r.impressions >= opts.min_impressions && r.ctr < opts.low_ctr && r.snippet_finding
+        })
         .cloned()
         .collect();
     sort_by_impressions(&mut low_ctr);
@@ -477,7 +492,11 @@ fn take<T>(mut items: Vec<T>, n: usize) -> Vec<T> {
 
 fn summarise_queries(queries: &[GscQuery], top: usize) -> QuerySummary {
     let mut sorted = queries.to_vec();
-    sorted.sort_by(|a, b| b.clicks.cmp(&a.clicks).then(b.impressions.cmp(&a.impressions)));
+    sorted.sort_by(|a, b| {
+        b.clicks
+            .cmp(&a.clicks)
+            .then(b.impressions.cmp(&a.impressions))
+    });
     QuerySummary {
         count: queries.len(),
         total_clicks: queries.iter().map(|q| q.clicks).sum(),
@@ -696,26 +715,75 @@ mod tests {
         AuditSnapshot {
             start_url: "https://ex.test/".to_string(),
             pages: vec![
-                AuditedPage { path: "/".into(), status: 200 },
-                AuditedPage { path: "/blog".into(), status: 200 },
-                AuditedPage { path: "/noindexed".into(), status: 200 },
-                AuditedPage { path: "/gone".into(), status: 404 },
-                AuditedPage { path: "/no-traffic".into(), status: 200 },
+                AuditedPage {
+                    path: "/".into(),
+                    status: 200,
+                },
+                AuditedPage {
+                    path: "/blog".into(),
+                    status: 200,
+                },
+                AuditedPage {
+                    path: "/noindexed".into(),
+                    status: 200,
+                },
+                AuditedPage {
+                    path: "/gone".into(),
+                    status: 404,
+                },
+                AuditedPage {
+                    path: "/no-traffic".into(),
+                    status: 200,
+                },
             ],
             findings: vec![
-                AuditFinding { path: Some("/blog".into()), code: "CORE_TITLE_LENGTH".into(), severity: "Warn".into(), penalized: true },
-                AuditFinding { path: Some("/blog".into()), code: "CORE_DESCRIPTION_PRESENT".into(), severity: "Fail".into(), penalized: true },
-                AuditFinding { path: Some("/noindexed".into()), code: "NOINDEX".into(), severity: "Warn".into(), penalized: true },
-                AuditFinding { path: Some("/".into()), code: "CORE_CANONICAL_TO_HOMEPAGE".into(), severity: "Warn".into(), penalized: true },
-                AuditFinding { path: Some("/gone".into()), code: "CRAWL_ROBOTS_BLOCKED_INDEXABLE".into(), severity: "Warn".into(), penalized: true },
-                AuditFinding { path: Some("/no-traffic".into()), code: "CORE_TITLE_PRESENT".into(), severity: "Fail".into(), penalized: true },
+                AuditFinding {
+                    path: Some("/blog".into()),
+                    code: "CORE_TITLE_LENGTH".into(),
+                    severity: "Warn".into(),
+                    penalized: true,
+                },
+                AuditFinding {
+                    path: Some("/blog".into()),
+                    code: "CORE_DESCRIPTION_PRESENT".into(),
+                    severity: "Fail".into(),
+                    penalized: true,
+                },
+                AuditFinding {
+                    path: Some("/noindexed".into()),
+                    code: "NOINDEX".into(),
+                    severity: "Warn".into(),
+                    penalized: true,
+                },
+                AuditFinding {
+                    path: Some("/".into()),
+                    code: "CORE_CANONICAL_TO_HOMEPAGE".into(),
+                    severity: "Warn".into(),
+                    penalized: true,
+                },
+                AuditFinding {
+                    path: Some("/gone".into()),
+                    code: "CRAWL_ROBOTS_BLOCKED_INDEXABLE".into(),
+                    severity: "Warn".into(),
+                    penalized: true,
+                },
+                AuditFinding {
+                    path: Some("/no-traffic".into()),
+                    code: "CORE_TITLE_PRESENT".into(),
+                    severity: "Fail".into(),
+                    penalized: true,
+                },
             ],
             sitemap_urls: Some(5),
         }
     }
 
     fn options() -> GscOptions {
-        GscOptions { min_impressions: 100, low_ctr: 0.02, top: 20 }
+        GscOptions {
+            min_impressions: 100,
+            low_ctr: 0.02,
+            top: 20,
+        }
     }
 
     fn joined() -> GscReport {
@@ -726,7 +794,10 @@ mod tests {
     #[test]
     fn csv_reader_handles_bom_quotes_commas_and_crlf() {
         let rows = parse_csv(PAGES_CSV).unwrap();
-        assert_eq!(rows[0], vec!["Top pages", "Clicks", "Impressions", "CTR", "Position"]);
+        assert_eq!(
+            rows[0],
+            vec!["Top pages", "Clicks", "Impressions", "CTR", "Position"]
+        );
         assert_eq!(rows[1][0], "https://www.ex.test/");
         assert_eq!(rows[1][2], "4,000");
         assert_eq!(rows[2][0], "https://ex.test/blog");
@@ -737,8 +808,15 @@ mod tests {
     fn csv_reader_handles_embedded_newlines_and_escaped_quotes() {
         let rows = parse_csv("a,\"two\nlines\",\"say \"\"hi\"\"\"\n\n,\n").unwrap();
         assert_eq!(rows[0], vec!["a", "two\nlines", "say \"hi\""]);
-        assert_eq!(rows[1], vec!["", ""], "a blank line is dropped, a line of one comma is kept");
-        assert_eq!(parse_csv("a,\"unclosed\n").unwrap_err(), "a quoted field is never closed");
+        assert_eq!(
+            rows[1],
+            vec!["", ""],
+            "a blank line is dropped, a line of one comma is kept"
+        );
+        assert_eq!(
+            parse_csv("a,\"unclosed\n").unwrap_err(),
+            "a quoted field is never closed"
+        );
     }
 
     #[test]
@@ -762,29 +840,22 @@ mod tests {
 
     #[test]
     fn www_and_scheme_differences_do_not_break_the_join() {
-        assert_eq!(join_key("https://www.ex.test/"), Some("ex.test/".to_string()));
-        assert_eq!(join_key("http://EX.test/blog/?x=1"), Some("ex.test/blog".to_string()));
+        assert_eq!(
+            join_key("https://www.ex.test/"),
+            Some("ex.test/".to_string())
+        );
+        assert_eq!(
+            join_key("http://EX.test/blog/?x=1"),
+            Some("ex.test/blog".to_string())
+        );
         assert_eq!(join_key("not a url"), None);
         let report = joined();
-        assert_eq!(report.pages_matched, 4, "home, noindexed, gone and blog match; unknown does not");
+        assert_eq!(
+            report.pages_matched, 4,
+            "home, noindexed, gone and blog match; unknown does not"
+        );
         assert_eq!(report.pages_not_audited, 1);
         assert_eq!(report.not_audited_top[0].page, "https://ex.test/unknown");
-    }
-
-    #[test]
-    fn indexability_problems_list_noindex_non_200_canonical_and_robots() {
-        let report = joined();
-        let problems: Vec<(&str, Vec<&str>)> = report
-            .indexability_problems
-            .iter()
-            .map(|r| (r.page.as_str(), r.flags.clone()))
-            .collect();
-        assert_eq!(problems[0].0, "https://ex.test/noindexed", "most impressions first");
-        assert_eq!(problems[0].1, vec!["noindex"]);
-        let home = report.indexability_problems.iter().find(|r| r.page.contains("www.ex.test")).unwrap();
-        assert_eq!(home.flags, vec!["canonicalised elsewhere"]);
-        let gone = report.indexability_problems.iter().find(|r| r.page.ends_with("/gone")).unwrap();
-        assert_eq!(gone.flags, vec!["non-200", "blocked by robots"]);
     }
 
     #[test]
@@ -808,7 +879,10 @@ mod tests {
     #[test]
     fn audited_pages_without_impressions_are_listed() {
         let report = joined();
-        assert_eq!(report.audited_without_impressions, vec!["ex.test/no-traffic".to_string()]);
+        assert_eq!(
+            report.audited_without_impressions,
+            vec!["ex.test/no-traffic".to_string()]
+        );
         assert_eq!(report.audited_without_impressions_total, 1);
     }
 
@@ -834,14 +908,21 @@ mod tests {
             .collect();
         assert_eq!(
             order,
-            vec!["https://www.ex.test/", "https://ex.test/noindexed", "https://ex.test/gone"]
+            vec![
+                "https://www.ex.test/",
+                "https://ex.test/noindexed",
+                "https://ex.test/gone"
+            ]
         );
         let noindexed = &report.indexability_problems[1];
         assert_eq!(noindexed.flags, vec!["noindex"]);
         let gone = &report.indexability_problems[2];
         assert_eq!(gone.flags, vec!["non-200", "blocked by robots"]);
         assert_eq!(gone.audit_status, Some(404));
-        assert_eq!(report.indexability_problems[0].flags, vec!["canonicalised elsewhere"]);
+        assert_eq!(
+            report.indexability_problems[0].flags,
+            vec!["canonicalised elsewhere"]
+        );
     }
 
     #[test]
@@ -877,7 +958,9 @@ mod tests {
         assert!(text.contains("not audited"));
         let csv = render_csv(&report);
         assert!(csv.starts_with("list,page,clicks,impressions,ctr,position,audit_status,flags\n"));
-        assert!(csv.contains("indexability_problem,https://ex.test/noindexed,0,250,0.0000,12.0,200,noindex"));
+        assert!(csv.contains(
+            "indexability_problem,https://ex.test/noindexed,0,250,0.0000,12.0,200,noindex"
+        ));
         let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap();
         assert_eq!(json["pages_matched"], 4);
         assert_eq!(json["indexability_problems"][1]["flags"][0], "noindex");

@@ -46,8 +46,8 @@ pub(super) fn start_refused(inputs: &SiteInputs, out: &mut Vec<Finding>) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::seo_audit::CrawledPage;
     use crate::fetch::hop_guard::{check_url_permitted, DestinationPolicy};
+    use crate::seo_audit::CrawledPage;
 
     fn start_with_error(error: Option<String>, status: u16) -> SiteInputs {
         SiteInputs {

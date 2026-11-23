@@ -660,20 +660,23 @@ fn unsized_images_error_when_images_were_not_gathered() {
 }
 
 #[test]
-fn the_screenshot_audits_are_informative_and_show_nothing_yet() {
+fn the_screenshot_audits_error_without_a_screenshot_and_show_one_when_present() {
     for id in ["final-screenshot", "screenshot-thumbnails"] {
         let result = run(id, &page(|_| {}));
-        assert_eq!(
-            result.score_display_mode,
-            ScoreDisplayMode::Informative,
-            "{id}"
+        assert_eq!(result.score_display_mode, ScoreDisplayMode::Error, "{id}");
+        let shot = page(|a| {
+            a.final_screenshot = Some(vec![0x89, b'P', b'N', b'G']);
+            a.screenshot_width = 10;
+            a.screenshot_height = 20;
+        });
+        let shown = run(id, &shot);
+        assert_eq!(shown.score_display_mode, ScoreDisplayMode::Informative, "{id}");
+        assert!(shown.modelled);
+        assert!(shown.details.is_some());
+        assert!(
+            result.error_message.as_deref().is_some_and(|m| !m.is_empty()),
+            "{id} names the missing screenshot"
         );
-        assert_eq!(result.score, None, "{id}");
-        assert_eq!(
-            result.display_value.as_deref(),
-            Some("No screenshot was gathered")
-        );
-        assert!(!result.warnings.is_empty(), "{id} names the missing field");
     }
 }
 

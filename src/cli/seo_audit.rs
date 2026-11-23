@@ -31,6 +31,11 @@ OPTIONS:
     --offline-extras    make no live network requests beyond the crawl
     --out FILE          also write the JSON report to FILE
     --fail-under N      exit 1 when the overall score is below N (0..=100)
+    --export-dir DIR    write pages.csv, findings.csv, report.md and report.json into DIR
+    --history DIR       store the report as DIR/<host>/<UTC time>.json (newest 50 kept per host)
+    --policy FILE       apply a rule policy (JSON: disable, severity, unscored, categories)
+    --extract 'NAME=CSS'  extract the text of matching elements on each page (repeatable)
+    --search 'TEXT'     check whether TEXT occurs in each page's visible text (repeatable)
     --threat-list FILE  hosts or URLs, one per line, checked against the page's outbound references
     --llm-quality       ask the configured model to judge up to 10 pages' main text (OPENAI_API_KEY)
     -h, --help          this help
@@ -59,6 +64,11 @@ pub struct SeoAuditArgs {
     pub fail_under: Option<u32>,
     pub threat_list: Option<String>,
     pub llm_quality: bool,
+    pub export_dir: Option<String>,
+    pub history: Option<String>,
+    pub policy: Option<String>,
+    pub extract: Vec<String>,
+    pub search: Vec<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -81,6 +91,11 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
         fail_under: None,
         threat_list: None,
         llm_quality: false,
+        export_dir: None,
+        history: None,
+        policy: None,
+        extract: Vec::new(),
+        search: Vec::new(),
     };
     let mut i = 0;
     while i < args.len() {
@@ -102,6 +117,11 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
                 let v = flag_value(args, &mut i, arg)?;
                 parsed.fail_under = Some(parse_score(&v)?);
             }
+            "--export-dir" => parsed.export_dir = Some(flag_value(args, &mut i, arg)?),
+            "--history" => parsed.history = Some(flag_value(args, &mut i, arg)?),
+            "--policy" => parsed.policy = Some(flag_value(args, &mut i, arg)?),
+            "--extract" => parsed.extract.push(flag_value(args, &mut i, arg)?),
+            "--search" => parsed.search.push(flag_value(args, &mut i, arg)?),
             flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
             positional => {
                 if url.is_some() {
@@ -187,6 +207,13 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
         return 2;
     }
 
+    let ropts = match build_report_options(&parsed) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("{prog}: {e}");
+            return 2;
+        }
+    };
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(rt) => rt,
         Err(e) => {
@@ -214,7 +241,9 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
     let max_pages = parsed.max_pages;
     let outcome = runtime.block_on(async move {
         tokio::task::spawn_blocking(move || {
-            webfold::mcp::site_audit_report(&fetcher, &handle, &url, max_pages, &options)
+            webfold::seo_report::with_options(ropts, || {
+                webfold::mcp::site_audit_report(&fetcher, &handle, &url, max_pages, &options)
+            })
         })
         .await
     });
@@ -232,6 +261,39 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
     finish(&parsed, &json, prog)
 }
 
+/// The report options named by `--policy`, `--extract` and `--search`. Policy warnings go to
+/// stderr here, and are also listed in the report.
+fn build_report_options(args: &SeoAuditArgs) -> Result<webfold::seo_report::ReportOptions, String> {
+    use webfold::seo_report::{extract, policy::Policy};
+    let policy = match &args.policy {
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| format!("cannot read policy {path}: {e}"))?;
+            let policy = Policy::from_json(&text).map_err(|e| format!("policy {path}: {e}"))?;
+            for warning in &policy.warnings {
+                eprintln!("policy: warning: {warning}");
+            }
+            policy
+        }
+        None => Policy::default(),
+    };
+    let extract = args
+        .extract
+        .iter()
+        .map(|raw| extract::parse_extract(raw))
+        .collect::<Result<Vec<_>, _>>()?;
+    let search = args
+        .search
+        .iter()
+        .map(|raw| extract::parse_search(raw))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(webfold::seo_report::ReportOptions {
+        policy,
+        extract,
+        search,
+    })
+}
+
 /// Write the outputs for a finished audit and choose the exit code.
 fn finish(args: &SeoAuditArgs, json: &str, prog: &str) -> i32 {
     let report: Value = match serde_json::from_str(json) {
@@ -244,6 +306,31 @@ fn finish(args: &SeoAuditArgs, json: &str, prog: &str) -> i32 {
     if start_page_unreachable(&report) {
         eprintln!("{prog}: the start page {} could not be fetched", args.url);
         return 2;
+    }
+    if let Some(dir) = &args.export_dir {
+        if let Err(e) = webfold::seo_report::export::write_all(std::path::Path::new(dir), json) {
+            eprintln!("{prog}: {e}");
+            return 2;
+        }
+    }
+    if let Some(dir) = &args.history {
+        let host = url::Url::parse(&args.url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_string))
+            .unwrap_or_default();
+        let stored = webfold::seo_report::history::store(
+            std::path::Path::new(dir),
+            &host,
+            json,
+            webfold::seo_report::history::now_unix(),
+        );
+        match stored {
+            Ok(path) => eprintln!("{prog}: stored {}", path.display()),
+            Err(e) => {
+                eprintln!("{prog}: {e}");
+                return 2;
+            }
+        }
     }
     if let Some(path) = &args.out {
         if let Err(e) = std::fs::write(path, json) {
@@ -407,6 +494,17 @@ mod tests {
             Ok(Parsed::Run(a)) => a,
             other => panic!("expected a run, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn threat_list_and_llm_quality_flags_are_parsed_and_off_by_default() {
+        let a = run_args(&["http://a/"]);
+        assert_eq!(a.threat_list, None);
+        assert!(!a.llm_quality);
+        let b = run_args(&["http://a/", "--threat-list", "hosts.txt", "--llm-quality"]);
+        assert_eq!(b.threat_list.as_deref(), Some("hosts.txt"));
+        assert!(b.llm_quality);
+        assert!(parse_args(&s(&["http://a/", "--threat-list"])).is_err());
     }
 
     #[test]

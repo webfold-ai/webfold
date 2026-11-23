@@ -163,7 +163,11 @@ pub fn ard_schema(cx: &AuditCx<'_>) -> AuditResult {
     }
     let mut rows: Vec<Value> = Vec::new();
     if let Some(err) = &ard.error {
-        rows.push(issue_row(&ard.url, &format!("Could not be loaded: {err}"), "Error"));
+        rows.push(issue_row(
+            &ard.url,
+            &format!("Could not be loaded: {err}"),
+            "Error",
+        ));
     } else if ard.status == 0 || ard.status >= 400 || ard.content.is_none() {
         rows.push(issue_row(
             &ard.url,

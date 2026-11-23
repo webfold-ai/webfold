@@ -378,8 +378,8 @@ fn ard_schema_a_valid_manifest_scores_one() {
 #[test]
 fn ard_schema_a_warning_only_manifest_scores_point_nine() {
     let no_queries = GOOD_ARD.replace(
-        ", \"representativeQueries\": [\"order status\", \"refund\"]",
-        "",
+        "\"representativeQueries\": [\"order status\", \"refund\"]",
+        "\"description\": \"x\"",
     );
     let artifacts = with(|a| a.agent_resource_discovery = Some(ard(200, Some(&no_queries))));
     assert_eq!(run("ard-schema", &artifacts).score, Some(0.9));

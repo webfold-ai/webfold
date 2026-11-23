@@ -587,7 +587,8 @@ fn judge_modern_http(cx: &AuditCx<'_>) -> Verdict {
     let web: Vec<&NetworkRequest> = requests.iter().filter(|r| is_web_url(&r.url)).collect();
     if !web.is_empty() && web.iter().all(|r| r.protocol.is_none()) {
         return Verdict::Error(
-            "no web request has a protocol recorded, so the HTTP version cannot be judged".to_string(),
+            "no web request has a protocol recorded, so the HTTP version cannot be judged"
+                .to_string(),
         );
     }
     let unknown: Vec<&str> = web

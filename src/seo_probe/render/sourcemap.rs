@@ -147,7 +147,10 @@ fn fetch_map(
         fact.error = Some("map has no sources array or no mappings string".to_string());
     }
     if fact.valid {
-        if let (Some(text), Some(mappings)) = (generated, value.get("mappings").and_then(serde_json::Value::as_str)) {
+        if let (Some(text), Some(mappings)) = (
+            generated,
+            value.get("mappings").and_then(serde_json::Value::as_str),
+        ) {
             fact.source_sizes = source_sizes(mappings, text, &sources);
         }
     }
@@ -158,7 +161,11 @@ fn fetch_map(
 /// Bytes of generated code each source accounts for, from the map's `mappings`. A segment covers the
 /// generated text from its column to the next segment's column on its line (or the line's end), and
 /// the covered bytes go to the source the segment names. Largest first, at most `MAX_SIZED_SOURCES`.
-pub(super) fn source_sizes(mappings: &str, generated: &str, sources: &[String]) -> Vec<(String, u64)> {
+pub(super) fn source_sizes(
+    mappings: &str,
+    generated: &str,
+    sources: &[String],
+) -> Vec<(String, u64)> {
     let mut bytes = vec![0u64; sources.len()];
     let lines: Vec<&str> = generated.split('\n').collect();
     let mut source_index: i64 = 0;
@@ -184,11 +191,18 @@ pub(super) fn source_sizes(mappings: &str, generated: &str, sources: &[String]) 
             gen_col += column_delta;
             let source = if fields.len() >= 4 {
                 source_index += fields[1];
-                usize::try_from(source_index).ok().filter(|i| *i < sources.len())
+                usize::try_from(source_index)
+                    .ok()
+                    .filter(|i| *i < sources.len())
             } else {
                 None
             };
-            marks.push((usize::try_from(gen_col.max(0)).unwrap_or(usize::MAX).min(units), source));
+            marks.push((
+                usize::try_from(gen_col.max(0))
+                    .unwrap_or(usize::MAX)
+                    .min(units),
+                source,
+            ));
         }
         for (k, &(start, source)) in marks.iter().enumerate() {
             let Some(src) = source else {
@@ -243,7 +257,11 @@ fn vlq_fields(segment: &str) -> Option<Vec<i64>> {
             shift += 5;
         } else {
             let magnitude = value >> 1;
-            out.push(if value & 1 == 1 { -magnitude } else { magnitude });
+            out.push(if value & 1 == 1 {
+                -magnitude
+            } else {
+                magnitude
+            });
             value = 0;
             shift = 0;
         }
@@ -267,10 +285,14 @@ mod tests {
     #[test]
     fn source_sizes_split_each_line_between_its_segments() {
         // Line 1 "var a=1;" (8 bytes): source 0 covers cols 0..4, source 1 covers cols 4..8 (`IBCA`:
-        // column +4, source +1). Line 2 "b();" (4 bytes) is source 1 again (running index).
+        // column +4, source +1: `C`). Line 2 "b();" (4 bytes) is source 1 again (running index).
         let generated = "var a=1;\nb();";
-        let mappings = "AAAA,IBCA;AAAA";
-        let sizes = source_sizes(mappings, generated, &["a.js".to_string(), "b.js".to_string()]);
+        let mappings = "AAAA,ICCA;AAAA";
+        let sizes = source_sizes(
+            mappings,
+            generated,
+            &["a.js".to_string(), "b.js".to_string()],
+        );
         let map: std::collections::HashMap<String, u64> = sizes.into_iter().collect();
         assert_eq!(map.get("a.js"), Some(&4));
         assert_eq!(map.get("b.js"), Some(&8));

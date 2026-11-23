@@ -49,7 +49,9 @@ pub fn parse(text: &str) -> Result<Budget, String> {
     let mut budget = Budget::default();
 
     if let Some(v) = obj.get("categories") {
-        let map = v.as_object().ok_or("budget: categories must be an object")?;
+        let map = v
+            .as_object()
+            .ok_or("budget: categories must be an object")?;
         let ids: Vec<&'static str> = config::categories().iter().map(|c| c.id).collect();
         for (key, value) in map {
             let id = static_id(key, ids.iter())
@@ -98,7 +100,10 @@ pub fn check_page(budget: &Budget, page: &PageSummary) -> Vec<String> {
         match page.category(id) {
             None => out.push(format!("{id}: not scored (budget {min:.0})")),
             Some(s) if s * 100.0 < min => {
-                out.push(format!("{id}: {:.0} is below the budget {min:.0}", s * 100.0));
+                out.push(format!(
+                    "{id}: {:.0} is below the budget {min:.0}",
+                    s * 100.0
+                ));
             }
             Some(_) => {}
         }
@@ -188,10 +193,16 @@ mod tests {
         assert_eq!(b.metrics, vec![("largest-contentful-paint", 2500.0)]);
         assert_eq!(b.audits, vec!["is-on-https"]);
         assert!(parse("[]").is_err());
-        assert!(parse(r#"{"catgories": {}}"#).unwrap_err().contains("unknown key"));
-        assert!(parse(r#"{"categories": {"speed": 90}}"#).unwrap_err().contains("unknown category"));
+        assert!(parse(r#"{"catgories": {}}"#)
+            .unwrap_err()
+            .contains("unknown key"));
+        assert!(parse(r#"{"categories": {"speed": 90}}"#)
+            .unwrap_err()
+            .contains("unknown category"));
         assert!(parse(r#"{"categories": {"seo": 101}}"#).is_err());
-        assert!(parse(r#"{"metrics": {"fcp-ms": 1}}"#).unwrap_err().contains("unknown metric"));
+        assert!(parse(r#"{"metrics": {"fcp-ms": 1}}"#)
+            .unwrap_err()
+            .contains("unknown metric"));
         assert!(parse(r#"{"metrics": {"interactive": -1}}"#).is_err());
         assert!(parse(r#"{"audits": {"is-on-https": "fail"}}"#).is_err());
         assert!(parse(r#"{"audits": {"no-such-audit": "pass"}}"#).is_err());
@@ -200,8 +211,10 @@ mod tests {
 
     #[test]
     fn a_page_inside_every_limit_passes() {
-        let b = parse(r#"{"categories": {"performance": 90}, "metrics": {"largest-contentful-paint": 2500}}"#)
-            .unwrap();
+        let b = parse(
+            r#"{"categories": {"performance": 90}, "metrics": {"largest-contentful-paint": 2500}}"#,
+        )
+        .unwrap();
         assert!(check_page(&b, &page(Some(0.95), Some(2000.0), false)).is_empty());
     }
 
@@ -209,10 +222,24 @@ mod tests {
     fn a_page_over_a_limit_is_listed_with_the_reason() {
         let b = parse(FULL).unwrap();
         let msgs = check_page(&b, &page(Some(0.5), Some(3100.0), true));
-        assert!(msgs.iter().any(|m| m.starts_with("performance: 50 is below")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("over the budget 2500") && m.contains("(modelled)")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.starts_with("seo: not scored")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("is-on-https: errored")), "{msgs:?}");
+        assert!(
+            msgs.iter()
+                .any(|m| m.starts_with("performance: 50 is below")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("over the budget 2500") && m.contains("(modelled)")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.starts_with("seo: not scored")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("is-on-https: errored")),
+            "{msgs:?}"
+        );
     }
 
     #[test]

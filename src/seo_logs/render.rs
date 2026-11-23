@@ -39,7 +39,11 @@ pub fn text(r: &Report) -> String {
         t.parsed,
         t.malformed,
         t.oversize,
-        if t.truncated { "  (stopped at the line cap)" } else { "" }
+        if t.truncated {
+            "  (stopped at the line cap)"
+        } else {
+            ""
+        }
     );
     let period = match (&t.first_day, &t.last_day) {
         (Some(a), Some(b)) => format!("{a} to {b}"),
@@ -88,14 +92,15 @@ pub fn text(r: &Report) -> String {
         }
     }
     if t.verified_checks {
-        out.push_str(&format!(
-            "  verification uses embedded ranges written {}; no network was used\n",
-            super::bots::RANGES_WRITTEN_ON
-        ));
+        out.push_str("  verification uses the --bot-ranges files; no network was used\n");
     }
 
     push_url_section(&mut out, "Most crawled URLs", &r.top_urls);
-    push_url_section(&mut out, "URLs with 4xx or 5xx for crawlers", &r.crawler_errors);
+    push_url_section(
+        &mut out,
+        "URLs with 4xx or 5xx for crawlers",
+        &r.crawler_errors,
+    );
 
     out.push_str("\nCrawl by day (crawler requests):\n");
     for (day, n) in &r.by_day {
@@ -238,7 +243,6 @@ fn bot_json(b: &BotRow) -> Value {
     json!({
         "name": b.name,
         "class": b.class.label(),
-        "operator": b.operator,
         "requests": b.requests,
         "bytes": b.bytes,
         "distinct_urls": b.distinct_urls,
@@ -276,7 +280,6 @@ pub fn json(r: &Report) -> String {
             "first_day": t.first_day,
             "last_day": t.last_day,
             "verified_checks": t.verified_checks,
-            "ranges_written_on": super::bots::RANGES_WRITTEN_ON,
         },
         "classes": r.classes.iter().map(|c| json!({
             "class": c.class.label(),
@@ -314,7 +317,13 @@ pub fn csv(r: &Report) -> String {
         ]
     };
     for c in &r.classes {
-        rows.push(row("class", c.class.label(), c.requests, c.bytes, format!("{} urls", c.distinct_urls)));
+        rows.push(row(
+            "class",
+            c.class.label(),
+            c.requests,
+            c.bytes,
+            format!("{} urls", c.distinct_urls),
+        ));
     }
     for b in &r.bots {
         let mut detail = statuses_text(&b.statuses);
@@ -325,10 +334,22 @@ pub fn csv(r: &Report) -> String {
         rows.push(row("bot", b.name, b.requests, b.bytes, detail));
     }
     for u in &r.top_urls {
-        rows.push(row("top_url", &u.path, u.hits, u.bytes, statuses_text(&u.statuses)));
+        rows.push(row(
+            "top_url",
+            &u.path,
+            u.hits,
+            u.bytes,
+            statuses_text(&u.statuses),
+        ));
     }
     for u in &r.crawler_errors {
-        rows.push(row("error_url", &u.path, u.error_hits, u.bytes, statuses_text(&u.statuses)));
+        rows.push(row(
+            "error_url",
+            &u.path,
+            u.error_hits,
+            u.bytes,
+            statuses_text(&u.statuses),
+        ));
     }
     for (day, n) in &r.by_day {
         rows.push(row("day", day, *n, 0, String::new()));
@@ -340,12 +361,20 @@ pub fn csv(r: &Report) -> String {
         rows.push(row("segment", segment, *n, 0, String::new()));
     }
     for s in &r.slowest {
-        rows.push(row("slow_url", &s.path, s.timed, 0, format!("mean {:.3}s max {:.3}s", s.mean_secs, s.max_secs)));
+        rows.push(row(
+            "slow_url",
+            &s.path,
+            s.timed,
+            0,
+            format!("mean {:.3}s max {:.3}s", s.mean_secs, s.max_secs),
+        ));
     }
     if let Some(j) = &r.audit {
         let join_rows = |section: &str, items: &[JoinRow], rows: &mut Vec<[String; 5]>| {
             for item in items {
-                let audit = item.audit_status.map_or(String::new(), |s| format!("audit {s}"));
+                let audit = item
+                    .audit_status
+                    .map_or(String::new(), |s| format!("audit {s}"));
                 let findings = if item.findings > 0 {
                     format!("{} finding(s): {}", item.findings, join_codes(&item.codes))
                 } else {
@@ -364,7 +393,11 @@ pub fn csv(r: &Report) -> String {
         for path in &j.audited_not_crawled {
             rows.push(row("not_crawled", path, 0, 0, String::new()));
         }
-        join_rows("audited_with_findings", &j.audited_with_findings_crawled, &mut rows);
+        join_rows(
+            "audited_with_findings",
+            &j.audited_with_findings_crawled,
+            &mut rows,
+        );
         join_rows("non_200", &j.non_200_crawled, &mut rows);
     }
     let mut out = String::from("section,key,requests,bytes,detail\n");

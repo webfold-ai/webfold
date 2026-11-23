@@ -47,12 +47,22 @@ pub(super) fn validate(content: &str) -> Vec<Issue> {
     let root: Value = match serde_json::from_str(content) {
         Ok(v) => v,
         Err(e) => {
-            push(&mut issues, "Root", Severity::Error, format!("Malformed JSON in manifest: {e}"));
+            push(
+                &mut issues,
+                "Root",
+                Severity::Error,
+                format!("Malformed JSON in manifest: {e}"),
+            );
             return issues;
         }
     };
     let Some(root) = root.as_object() else {
-        push(&mut issues, "Root", Severity::Error, "The manifest must be a JSON object.".to_string());
+        push(
+            &mut issues,
+            "Root",
+            Severity::Error,
+            "The manifest must be a JSON object.".to_string(),
+        );
         return issues;
     };
     match root.get("entries") {
@@ -149,7 +159,12 @@ fn optional_type(
 }
 
 /// An array whose items must all be strings, when present.
-fn optional_string_array(entry: &Map<String, Value>, key: &str, label: &str, issues: &mut Vec<Issue>) {
+fn optional_string_array(
+    entry: &Map<String, Value>,
+    key: &str,
+    label: &str,
+    issues: &mut Vec<Issue>,
+) {
     match entry.get(key) {
         None | Some(Value::Null) => {}
         Some(Value::Array(items)) => {
@@ -202,8 +217,22 @@ fn validate_entry(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issu
     check_queries(entry, label, issues);
     optional_string_array(entry, "capabilities", label, issues);
     optional_string_array(entry, "tags", label, issues);
-    optional_type(entry, "description", label, issues, "a string", Value::is_string);
-    optional_type(entry, "version", label, issues, "a string", Value::is_string);
+    optional_type(
+        entry,
+        "description",
+        label,
+        issues,
+        "a string",
+        Value::is_string,
+    );
+    optional_type(
+        entry,
+        "version",
+        label,
+        issues,
+        "a string",
+        Value::is_string,
+    );
     check_updated_at(entry, label, issues);
     check_metadata(entry, label, issues);
     check_trust(entry, label, issues);
@@ -230,7 +259,12 @@ fn check_content(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issue
     }
     if let Some(url) = entry.get("url").filter(|v| !v.is_null()) {
         match url.as_str() {
-            None => push(issues, label, Severity::Error, "'url' must be a string.".to_string()),
+            None => push(
+                issues,
+                label,
+                Severity::Error,
+                "'url' must be a string.".to_string(),
+            ),
             Some(text) if url::Url::parse(text).is_err() => push(
                 issues,
                 label,
@@ -266,7 +300,10 @@ fn check_queries(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issue
                     issues,
                     label,
                     Severity::Warning,
-                    format!("'representativeQueries' has {} items; 2 to 5 are recommended.", queries.len()),
+                    format!(
+                        "'representativeQueries' has {} items; 2 to 5 are recommended.",
+                        queries.len()
+                    ),
                 );
             }
         }
@@ -286,7 +323,12 @@ fn check_updated_at(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Is
         return;
     };
     let Some(text) = v.as_str() else {
-        push(issues, label, Severity::Error, "'updatedAt' must be a string.".to_string());
+        push(
+            issues,
+            label,
+            Severity::Error,
+            "'updatedAt' must be a string.".to_string(),
+        );
         return;
     };
     if !is_date_time(text) {
@@ -305,7 +347,8 @@ fn is_date_time(text: &str) -> bool {
     if b.len() < 20 {
         return false;
     }
-    let digits = |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
+    let digits =
+        |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
     let num = |r: std::ops::Range<usize>| -> Option<u32> { text.get(r)?.parse().ok() };
     if !(digits(0..4)
         && b[4] == b'-'
@@ -326,7 +369,12 @@ fn is_date_time(text: &str) -> bool {
     else {
         return false;
     };
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
         return false;
     }
     let mut rest = &text[19..];
@@ -358,11 +406,19 @@ fn check_metadata(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issu
         return;
     };
     let Some(map) = v.as_object() else {
-        push(issues, label, Severity::Error, "'metadata' must be an object.".to_string());
+        push(
+            issues,
+            label,
+            Severity::Error,
+            "'metadata' must be an object.".to_string(),
+        );
         return;
     };
     for (key, value) in map {
-        let scalar = matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_) | Value::Null);
+        let scalar = matches!(
+            value,
+            Value::String(_) | Value::Number(_) | Value::Bool(_) | Value::Null
+        );
         if !scalar {
             push(
                 issues,
@@ -381,7 +437,12 @@ fn check_trust(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issue>)
         return;
     };
     let Some(trust) = trust.as_object() else {
-        push(issues, label, Severity::Error, "'trustManifest' must be a JSON object.".to_string());
+        push(
+            issues,
+            label,
+            Severity::Error,
+            "'trustManifest' must be a JSON object.".to_string(),
+        );
         return;
     };
     match trust.get("identity") {
@@ -402,7 +463,12 @@ fn check_trust(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issue>)
     if let Some(list) = trust.get("attestations").and_then(Value::as_array) {
         for item in list {
             let Some(item) = item.as_object() else {
-                push(issues, label, Severity::Error, "Each attestation must be an object.".to_string());
+                push(
+                    issues,
+                    label,
+                    Severity::Error,
+                    "Each attestation must be an object.".to_string(),
+                );
                 continue;
             };
             for key in ["type", "uri"] {
@@ -420,7 +486,12 @@ fn check_trust(entry: &Map<String, Value>, label: &str, issues: &mut Vec<Issue>)
     if let Some(list) = trust.get("provenance").and_then(Value::as_array) {
         for item in list {
             let Some(item) = item.as_object() else {
-                push(issues, label, Severity::Error, "Each provenance record must be an object.".to_string());
+                push(
+                    issues,
+                    label,
+                    Severity::Error,
+                    "Each provenance record must be an object.".to_string(),
+                );
                 continue;
             };
             for key in ["relation", "sourceId"] {
@@ -452,7 +523,10 @@ mod tests {
     }]}"#;
 
     fn errors(issues: &[Issue]) -> usize {
-        issues.iter().filter(|i| i.severity == Severity::Error).count()
+        issues
+            .iter()
+            .filter(|i| i.severity == Severity::Error)
+            .count()
     }
 
     #[test]
@@ -483,13 +557,23 @@ mod tests {
     fn the_identifier_must_be_a_three_part_urn() {
         let bad = GOOD.replace("urn:air:acme.example:agents:support-bot", "acme-support");
         assert!(errors(&validate(&bad)) >= 1);
-        let short = GOOD.replace("urn:air:acme.example:agents:support-bot", "urn:air:acme.example:bot");
-        assert_eq!(errors(&validate(&short)), 0, "publisher and name are enough");
+        let short = GOOD.replace(
+            "urn:air:acme.example:agents:support-bot",
+            "urn:air:acme.example:bot",
+        );
+        assert_eq!(
+            errors(&validate(&short)),
+            0,
+            "publisher and name are enough"
+        );
     }
 
     #[test]
     fn url_and_data_are_mutually_exclusive() {
-        let both = GOOD.replace("\"url\": \"https://acme.example/support.json\"", "\"url\": \"https://acme.example/s.json\", \"data\": {}");
+        let both = GOOD.replace(
+            "\"url\": \"https://acme.example/support.json\"",
+            "\"url\": \"https://acme.example/s.json\", \"data\": {}",
+        );
         assert_eq!(errors(&validate(&both)), 1);
         let relative = GOOD.replace("https://acme.example/support.json", "/support.json");
         assert_eq!(errors(&validate(&relative)), 1);
@@ -497,12 +581,17 @@ mod tests {
 
     #[test]
     fn queries_warn_when_missing_or_out_of_range_and_fail_when_not_strings() {
-        let none = GOOD.replace(", \"representativeQueries\": [\"order status\", \"refund\"]", "");
+        let none = GOOD.replace("\"representativeQueries\": [\"order status\", \"refund\"],", "");
         let issues = validate(&none);
         assert_eq!(errors(&issues), 0);
         assert!(issues.iter().any(|i| i.severity == Severity::Warning));
-        let many = GOOD.replace("[\"order status\", \"refund\"]", "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]");
-        assert!(validate(&many).iter().any(|i| i.severity == Severity::Warning));
+        let many = GOOD.replace(
+            "[\"order status\", \"refund\"]",
+            "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]",
+        );
+        assert!(validate(&many)
+            .iter()
+            .any(|i| i.severity == Severity::Warning));
         let numeric = GOOD.replace("[\"order status\", \"refund\"]", "[1, 2]");
         assert!(errors(&validate(&numeric)) >= 1);
     }

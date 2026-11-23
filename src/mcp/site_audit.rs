@@ -25,13 +25,16 @@ pub(crate) fn run_with(
     options: &crate::seo_probe::AuditOptions,
 ) -> Result<JsonValue, String> {
     let audit_started = std::time::Instant::now();
-    let (inputs, facts, js_status) =
-        crawl_inputs(backend, rt, start, max_pages, options, false)?;
-    let report = seo_audit::audit(&inputs);
+    let (inputs, facts, js_status) = crawl_inputs(backend, rt, start, max_pages, options, false)?;
+    let ropts = crate::seo_report::current_options();
+    let report =
+        crate::seo_report::policy::apply(&inputs, seo_audit::audit(&inputs), &ropts.policy);
     let audit_ms = audit_started.elapsed().as_millis() as u64;
-    Ok(report_json(
-        start, &report, &facts, js_status, audit_ms, options,
-    ))
+    let mut json = report_json(start, &report, &facts, js_status, audit_ms, options);
+    if let JsonValue::Object(fields) = &mut json {
+        fields.extend(crate::seo_report::report_fields(&inputs, &report, &ropts));
+    }
+    Ok(json)
 }
 
 /// The crawl and collectors behind `run_with`, as the inputs the rule families judge. When

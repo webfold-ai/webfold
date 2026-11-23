@@ -24,6 +24,7 @@ fn page(url: &str, status: u16, html: &str) -> CrawledPage {
         final_url: None,
         protocol: Some("h2".into()),
         ttfb_ms: Some(40),
+        ..Default::default()
     }
 }
 
@@ -97,7 +98,7 @@ fn page_table_reports_the_per_page_fields() {
     assert_eq!(string(&field(home, "url")), "https://ex.test/");
     assert_eq!(number(&field(home, "status")), 200.0);
     assert!(boolean(&field(home, "indexable")));
-    assert_eq!(string(&field(home, "content_type")), "");
+    assert!(matches!(field(home, "content_type"), JsonValue::Null));
     assert_eq!(string(&field(home, "protocol")), "h2");
     assert_eq!(number(&field(home, "ttfb_ms")), 40.0);
     assert_eq!(number(&field(home, "response_ms")), 12.0);
@@ -172,15 +173,18 @@ fn json_form_has_column_order_and_rows() {
 #[test]
 fn catalogue_covers_every_coverage_code_and_core_code() {
     let known: BTreeSet<&str> = catalogue::table_codes().collect();
+    let mut missing: BTreeSet<String> = BTreeSet::new();
     for (incumbent, code) in crate::seo_rules::coverage() {
-        assert!(
-            known.contains(code),
-            "{code} (covers {incumbent}) is in coverage() but missing from catalogue.rs"
-        );
+        if !known.contains(code) {
+            missing.insert(format!("{code} (covers {incumbent})"));
+        }
     }
     for code in crate::seo_rules::CORE_CODES {
-        assert!(known.contains(code), "{code} is a core code missing from catalogue.rs");
+        if !known.contains(code) {
+            missing.insert(format!("{code} (core)"));
+        }
     }
+    assert!(missing.is_empty(), "missing from catalogue.rs: {missing:?}");
 }
 
 /// A crawl with many kinds of problem, so that most families emit something.
@@ -209,8 +213,14 @@ fn catalogue_covers_every_code_an_audit_emits() {
     let known: BTreeSet<&str> = catalogue::table_codes().collect();
     let report = seo_audit::audit(&bad_site());
     assert!(!report.findings.is_empty());
+    let missing: BTreeSet<&str> = report
+        .findings
+        .iter()
+        .map(|f| f.code)
+        .filter(|c| !known.contains(c))
+        .collect();
+    assert!(missing.is_empty(), "emitted but missing from catalogue.rs: {missing:?}");
     for f in &report.findings {
-        assert!(known.contains(f.code), "{} is emitted but missing from catalogue.rs", f.code);
         assert!(
             CATEGORY_IDS.contains(&f.category),
             "{} files {} under {}, which is not canonical",
@@ -349,12 +359,29 @@ fn extractor_returns_first_matches_and_search_hits() {
 fn extractor_caps_text_length() {
     let long = "x".repeat(500);
     let html = format!("<p class=\"t\">{long}</p>");
-    let inp = inputs(vec![page("https://ex.test/", 200, &html)]);
+    let inp = inputs(vec![page("https://ex.test/", 200, &format!("<html><body>{html}</body></html>"))]);
     let sel = Selector {
         name: "t".into(),
         css: "p.t".into(),
     };
     let results = extract::run(&inp, &[sel], &[]);
+    let class_only = extract::run(
+        &inp,
+        &[Selector { name: "t".into(), css: ".t".into() }],
+        &[],
+    );
+    assert_eq!(
+        class_only[0].selectors[0].1.len(),
+        1,
+        "class-only selector '.t' should match: {:?}",
+        class_only[0].selectors
+    );
+    assert_eq!(
+        results[0].selectors[0].1.len(),
+        1,
+        "compound selector 'p.t' should match: {:?}",
+        results[0].selectors
+    );
     assert_eq!(results[0].selectors[0].1[0].chars().count(), extract::MAX_TEXT_CHARS);
 }
 
@@ -374,7 +401,7 @@ fn extract_option_parsing_reports_errors() {
 
 #[test]
 fn internal_link_score_matches_the_rule_message() {
-    let mut pages_vec = vec![page("https://ex.test/", 200, &hub_html(&["a", "b", "c", "d", "x"]))];
+    let mut pages_vec = vec![page("https://ex.test/", 200, &hub_html(&["a", "b", "c", "d"]))];
     for name in ["a", "b", "c", "d"] {
         let links: Vec<String> = if name == "a" || name == "b" {
             vec!["/".into(), "/x".into()]
@@ -395,7 +422,16 @@ fn internal_link_score_matches_the_rule_message() {
         .iter()
         .filter(|f| f.code == "LINK_EQUITY_LOW")
         .collect();
-    assert!(!emitted.is_empty(), "fixture must trigger LINK_EQUITY_LOW");
+    let link_codes: Vec<(&str, String)> = report
+        .findings
+        .iter()
+        .filter(|f| f.code.starts_with("LINK_"))
+        .map(|f| (f.code, f.url.clone().unwrap_or_default()))
+        .collect();
+    assert!(
+        !emitted.is_empty(),
+        "fixture must trigger LINK_EQUITY_LOW; link findings: {link_codes:?}"
+    );
     let rows = pages::table(&inp, &report.findings);
     for f in emitted {
         let url = f.url.as_deref().unwrap_or_default();
@@ -404,7 +440,7 @@ fn internal_link_score_matches_the_rule_message() {
         let stated: f64 = f
             .message
             .split_whitespace()
-            .nth(4)
+            .nth(3)
             .and_then(|s| s.parse().ok())
             .unwrap_or(-1.0);
         assert_eq!(format!("{shown:.0}"), format!("{stated:.0}"), "{}", f.message);

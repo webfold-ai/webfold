@@ -453,7 +453,10 @@ fn permission_audits_error_when_the_page_was_not_rendered() {
     for id in ["geolocation-on-start", "notification-on-start"] {
         let result = run(id, &unrendered);
         assert_eq!(result.score_display_mode, ScoreDisplayMode::Error, "{id}");
-        assert!(result.error_message.unwrap_or_default().contains("not rendered"));
+        assert!(result
+            .error_message
+            .unwrap_or_default()
+            .contains("not rendered"));
     }
 }
 
@@ -477,9 +480,16 @@ fn permission_request_matching_fails_on_a_request_and_passes_without_one() {
 
 #[test]
 fn baseline_lists_each_used_feature_with_its_status() {
-    let result = run("baseline", &page(|a| {
-        a.feature_usage = vec!["has".to_string(), "anchor-positioning".to_string(), "not-a-feature".to_string()];
-    }));
+    let result = run(
+        "baseline",
+        &page(|a| {
+            a.feature_usage = vec![
+                "has".to_string(),
+                "anchor-positioning".to_string(),
+                "not-a-feature".to_string(),
+            ];
+        }),
+    );
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Informative);
     assert_eq!(rows(&result), 3);
     assert!(!result.warnings.is_empty());

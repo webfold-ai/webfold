@@ -16,7 +16,12 @@ fn kib(bytes: u64) -> String {
     format!("{} KiB", bytes / 1024)
 }
 
-pub(super) fn page_checks(inputs: &SiteInputs, page: &CrawledPage, url: Option<&str>, out: &mut Vec<Finding>) {
+pub(super) fn page_checks(
+    inputs: &SiteInputs,
+    page: &CrawledPage,
+    url: Option<&str>,
+    out: &mut Vec<Finding>,
+) {
     let Some(render) = page_index(inputs, page).and_then(|i| inputs.probes.render.get(i)) else {
         return;
     };
@@ -124,7 +129,9 @@ mod tests {
 
     #[test]
     fn large_total_unused_fails() {
-        let scripts = (0..4).map(|_| script(100 * 1024, Some(10 * 1024))).collect();
+        let scripts = (0..4)
+            .map(|_| script(100 * 1024, Some(10 * 1024)))
+            .collect();
         let c = codes(scripts);
         assert_eq!(c, vec![("PERF_UNUSED_JS", SignalSeverity::Fail)]);
     }

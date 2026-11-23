@@ -108,7 +108,15 @@ mod tests {
 
     #[test]
     fn speed_index_bands_use_lighthouse_points() {
-        let at = |v| findings_for(&Metrics { speed_index: metric(v), ..Default::default() }, None);
+        let at = |v| {
+            findings_for(
+                &Metrics {
+                    speed_index: metric(v),
+                    ..Default::default()
+                },
+                None,
+            )
+        };
         assert!(at(3000.0).is_empty());
         assert!(at(3387.0).is_empty());
         let warn = at(4000.0);
@@ -122,7 +130,15 @@ mod tests {
 
     #[test]
     fn interactive_bands_use_lighthouse_points() {
-        let at = |v| findings_for(&Metrics { interactive: metric(v), ..Default::default() }, None);
+        let at = |v| {
+            findings_for(
+                &Metrics {
+                    interactive: metric(v),
+                    ..Default::default()
+                },
+                None,
+            )
+        };
         assert!(at(3785.0).is_empty());
         assert_eq!(at(3786.0)[0].severity, SignalSeverity::Warn);
         assert_eq!(at(7301.0)[0].severity, SignalSeverity::Fail);

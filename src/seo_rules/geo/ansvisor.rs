@@ -38,6 +38,12 @@ pub(super) fn site(inputs: &SiteInputs, out: &mut Vec<Finding>) {
 }
 
 /// A finding at the given severity, with the category of the warn helper.
+/// An answer-engine format observation: reported, never scored. The label names what the incumbent
+/// looks for, and the message starts with it.
+fn observe(code: &'static str, label: &str, message: String, url: Option<&str>) -> Finding {
+    crate::seo_rules::info("ai_readiness", code, format!("{label}: {message}"), url)
+}
+
 fn at(sev: SignalSeverity, code: &'static str, message: String, url: Option<&str>) -> Finding {
     let category = if code.starts_with("EEAT_") {
         "eeat"
@@ -119,16 +125,12 @@ fn citation_density(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if density >= 2.0 {
         return;
     }
-    if density >= 1.0 {
-        out.push(warn("GEO_CITATION_DENSITY", message, url, false));
-    } else {
-        out.push(at(
-            SignalSeverity::Fail,
-            "GEO_CITATION_DENSITY",
-            message,
-            url,
-        ));
-    }
+    out.push(observe(
+        "GEO_CITATION_DENSITY",
+        "outbound citations per 1,000 words (2 expected)",
+        message,
+        url,
+    ));
 }
 
 /// Pass: a mailto or tel link, a link whose href or text names contact (contact, kontakt,
@@ -189,16 +191,12 @@ fn first_person(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if n >= 2 {
         return;
     }
-    if n == 1 {
-        out.push(warn("GEO_FIRST_PERSON_LOW", message, url, false));
-    } else {
-        out.push(at(
-            SignalSeverity::Fail,
-            "GEO_FIRST_PERSON_LOW",
-            message,
-            url,
-        ));
-    }
+    out.push(observe(
+        "GEO_FIRST_PERSON_LOW",
+        "first-person sentences (2 expected)",
+        message,
+        url,
+    ));
 }
 
 /// Days since 1970-01-01 of a civil date.
@@ -322,9 +320,9 @@ fn quotations(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if lower.contains("<blockquote") || lower.contains("<q>") || lower.contains("<q ") {
         return;
     }
-    out.push(at(
-        SignalSeverity::Fail,
+    out.push(observe(
         "GEO_QUOTATIONS_MISSING",
+        "blockquote or q elements",
         "No blockquote or q element on the page".to_string(),
         url,
     ));
@@ -359,16 +357,12 @@ fn statistic_density(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if density >= 3.0 {
         return;
     }
-    if density >= 1.5 {
-        out.push(warn("GEO_STATISTIC_DENSITY", message, url, false));
-    } else {
-        out.push(at(
-            SignalSeverity::Fail,
-            "GEO_STATISTIC_DENSITY",
-            message,
-            url,
-        ));
-    }
+    out.push(observe(
+        "GEO_STATISTIC_DENSITY",
+        "numeric tokens per 1,000 words (3 expected)",
+        message,
+        url,
+    ));
 }
 
 /// Distinct external hosts classed as authority: 2 or more passes, 1 warns, 0 fails.
@@ -392,16 +386,12 @@ fn authority_links(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     let message = format!("{n} authoritative external host(s) linked (2 expected)");
-    if n == 1 {
-        out.push(warn("GEO_AUTHORITY_LINKS", message, url, false));
-    } else {
-        out.push(at(
-            SignalSeverity::Fail,
-            "GEO_AUTHORITY_LINKS",
-            message,
-            url,
-        ));
-    }
+    out.push(observe(
+        "GEO_AUTHORITY_LINKS",
+        "authoritative outbound links (2 expected)",
+        message,
+        url,
+    ));
 }
 
 #[cfg(test)]

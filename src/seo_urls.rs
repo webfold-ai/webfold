@@ -177,7 +177,9 @@ fn header_values<'a>(headers: &'a [(String, String)], name: &str) -> Vec<&'a str
 }
 
 fn first_header(headers: &[(String, String)], name: &str) -> Option<String> {
-    header_values(headers, name).first().map(|v| v.trim().to_string())
+    header_values(headers, name)
+        .first()
+        .map(|v| v.trim().to_string())
 }
 
 /// The URL from a `Link` header entry with `rel="canonical"`, if any.
@@ -254,9 +256,8 @@ async fn check_one(backend: &dyn FetchBackend, input: &str) -> UrlReport {
                 break;
             }
         };
-        let location = first_header(&resp.headers, "location").filter(|_| {
-            (300..400).contains(&resp.status)
-        });
+        let location =
+            first_header(&resp.headers, "location").filter(|_| (300..400).contains(&resp.status));
         let Some(location) = location else {
             fill_from_response(&mut report, &request_url, &resp);
             break;
@@ -508,7 +509,10 @@ mod tests {
             "https://ex.test/data.json",
             (
                 200,
-                vec![("Content-Type", "application/json"), ("Content-Length", "11")],
+                vec![
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", "11"),
+                ],
                 "{\"a\": 1  }",
             ),
         );
@@ -593,7 +597,11 @@ mod tests {
     fn invalid_and_non_http_inputs_are_rejected_without_a_request() {
         let site = site();
         let reports = check(&site, &["not a url", "ftp://ex.test/a"]);
-        assert!(reports[0].error.as_deref().unwrap().starts_with("invalid URL"));
+        assert!(reports[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("invalid URL"));
         assert_eq!(
             reports[1].error.as_deref(),
             Some("URL must be http or https, got ftp:")
@@ -647,7 +655,10 @@ mod tests {
         let text = "\u{feff}https://a.test/\n\n  # note\n  https://b.test/x  \r\n";
         assert_eq!(
             parse_url_list(text),
-            vec!["https://a.test/".to_string(), "https://b.test/x".to_string()]
+            vec![
+                "https://a.test/".to_string(),
+                "https://b.test/x".to_string()
+            ]
         );
         let (kept, dropped) = take_urls(parse_url_list("a\nb\nc"), 2);
         assert_eq!((kept.len(), dropped), (2, 1));
@@ -667,7 +678,11 @@ mod tests {
         let reports = check(&site, &["https://ex.test/page", "https://ex.test/old"]);
         let csv = render_csv(&reports);
         assert_eq!(csv.lines().count(), 3, "header plus two rows");
-        assert!(csv.lines().nth(1).unwrap().starts_with("https://ex.test/page,200,"));
+        assert!(csv
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("https://ex.test/page,200,"));
         let text = render_text(&reports, 4);
         assert!(text.contains("https://ex.test/old -> https://ex.test/page"));
         assert!(text.contains("not checked: 4 URL(s) above the --max limit"));

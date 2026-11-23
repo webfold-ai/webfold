@@ -19,6 +19,7 @@ mod mobile_web;
 mod oversize;
 mod reliability;
 mod scan;
+mod sitemap_orphans;
 mod urls;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -780,6 +781,7 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
     // Isolation findings (no inbound link, only weak or nofollow inbound links, chrome-only links)
     // need every internal target fetched. When the crawl stopped early, they are not judged.
     let capped = facts::crawl_capped(site.inputs);
+    sitemap_orphans::unlinked_sitemap_urls(site, &inbound, capped, out);
     if site.pages.len() >= 2 {
         for p in &site.pages {
             let Some(key) = p.key() else { continue };

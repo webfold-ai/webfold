@@ -233,10 +233,7 @@ mod tests {
         let mut links = vec!["/about".to_string()];
         links.extend((1..=20).map(|i| format!("/product/{i}")));
         let mut routes = HashMap::new();
-        routes.insert(
-            "https://shop.test/".to_string(),
-            page_html("Home", &links),
-        );
+        routes.insert("https://shop.test/".to_string(), page_html("Home", &links));
         routes.insert(
             "https://shop.test/about".to_string(),
             page_html("About", &[]),
@@ -284,7 +281,13 @@ mod tests {
         let text = lhr::to_json(&report.pages[0].lhr).to_string();
         let parsed: serde_json::Value = serde_json::from_str(&text).expect("JSON parses back");
         let categories = parsed["categories"].as_object().expect("categories object");
-        for id in ["performance", "accessibility", "best-practices", "seo", "agentic-browsing"] {
+        for id in [
+            "performance",
+            "accessibility",
+            "best-practices",
+            "seo",
+            "agentic-browsing",
+        ] {
             assert!(categories.contains_key(id), "missing category {id}");
         }
         let audits = parsed["audits"].as_object().expect("audits object");
@@ -325,7 +328,11 @@ mod tests {
         j.include = vec!["/product/*".into()];
         j.exclude = vec!["/product/1*".into()];
         let report = run(&shop(), &j);
-        let urls: Vec<&str> = report.pages.iter().map(|p| p.summary.url.as_str()).collect();
+        let urls: Vec<&str> = report
+            .pages
+            .iter()
+            .map(|p| p.summary.url.as_str())
+            .collect();
         assert_eq!(urls.len(), 9, "{urls:?}");
         assert!(urls.iter().all(|u| u.contains("/product/")));
         assert!(!urls.iter().any(|u| u.ends_with("/product/1")));

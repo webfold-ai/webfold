@@ -115,7 +115,11 @@ pub fn latest_pairs(entries: &[Value]) -> Vec<(String, String, &Value, &Value)> 
     let mut out: Vec<(String, String, &Value, &Value)> = Vec::new();
     let mut seen: Vec<(String, String)> = Vec::new();
     for e in entries.iter().rev() {
-        let url = e.get("url").and_then(Value::as_str).unwrap_or("").to_string();
+        let url = e
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let ff = e
             .get("form_factor")
             .and_then(Value::as_str)
@@ -190,8 +194,14 @@ pub fn compare(before: &Value, after: &Value) -> Comparison {
 
     let mut worse_pages = Vec::new();
     let empty = Vec::new();
-    let old_pages = before.get("pages").and_then(Value::as_array).unwrap_or(&empty);
-    let new_pages = after.get("pages").and_then(Value::as_array).unwrap_or(&empty);
+    let old_pages = before
+        .get("pages")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty);
+    let new_pages = after
+        .get("pages")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty);
     for page in new_pages {
         let url = page.get("url").and_then(Value::as_str).unwrap_or("");
         let Some(old) = old_pages
@@ -242,7 +252,9 @@ pub fn comparison_lines(c: &Comparison) -> Vec<String> {
         ));
     }
     if c.worse_pages.is_empty() {
-        out.push(format!("  no page dropped by more than {WORSE_BY:.0} points"));
+        out.push(format!(
+            "  no page dropped by more than {WORSE_BY:.0} points"
+        ));
     }
     for w in &c.worse_pages {
         out.push(format!(
@@ -276,10 +288,8 @@ mod tests {
 
     /// A fresh directory under the system temp dir, unique per test.
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "webfold-lh-history-{name}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("webfold-lh-history-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -340,8 +350,18 @@ mod tests {
         assert!((c.worse_pages[0].before - 90.0).abs() < 1e-9);
         assert!((c.worse_pages[0].after - 80.0).abs() < 1e-9);
         let lines = comparison_lines(&c);
-        assert!(lines.iter().any(|l| l.contains("performance: 90 -> 85 (-5)")), "{lines:?}");
-        assert!(lines.iter().any(|l| l.starts_with("  worse: https://h.test/ performance")), "{lines:?}");
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("performance: 90 -> 85 (-5)")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("  worse: https://h.test/ performance")),
+            "{lines:?}"
+        );
     }
 
     #[test]

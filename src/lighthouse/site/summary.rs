@@ -184,8 +184,8 @@ pub fn aggregate<'a>(pages: impl IntoIterator<Item = &'a PageSummary>) -> SiteSu
         .map(|&id| {
             let scores: Vec<Option<f64>> = pages.iter().map(|p| p.category(id)).collect();
             let scored: Vec<f64> = scores.iter().flatten().copied().collect();
-            let average = (!scored.is_empty())
-                .then(|| scored.iter().sum::<f64>() / scored.len() as f64);
+            let average =
+                (!scored.is_empty()).then(|| scored.iter().sum::<f64>() / scored.len() as f64);
             let mut worst: Vec<(String, Option<f64>)> = pages
                 .iter()
                 .zip(&scores)
@@ -268,9 +268,21 @@ mod tests {
     #[test]
     fn failure_predicate_counts_errors_and_low_scores_only() {
         assert!(audit_fails(&line("a", ScoreDisplayMode::Error, None)));
-        assert!(audit_fails(&line("b", ScoreDisplayMode::Numeric, Some(0.89))));
-        assert!(!audit_fails(&line("c", ScoreDisplayMode::Numeric, Some(0.9))));
-        assert!(!audit_fails(&line("d", ScoreDisplayMode::NotApplicable, None)));
+        assert!(audit_fails(&line(
+            "b",
+            ScoreDisplayMode::Numeric,
+            Some(0.89)
+        )));
+        assert!(!audit_fails(&line(
+            "c",
+            ScoreDisplayMode::Numeric,
+            Some(0.9)
+        )));
+        assert!(!audit_fails(&line(
+            "d",
+            ScoreDisplayMode::NotApplicable,
+            None
+        )));
     }
 
     #[test]
@@ -309,7 +321,13 @@ mod tests {
         let s = aggregate(&pages);
         let perf = &s.categories[0];
         assert!((perf.median.unwrap() - 0.5).abs() < 1e-9);
-        assert!(s.categories.iter().find(|c| c.id == "seo").unwrap().average.is_none());
+        assert!(s
+            .categories
+            .iter()
+            .find(|c| c.id == "seo")
+            .unwrap()
+            .average
+            .is_none());
     }
 
     #[test]
@@ -318,7 +336,11 @@ mod tests {
         a.failing = vec![("performance", "largest-contentful-paint"), ("seo", "x")];
         a.audits = vec![AuditLine {
             modelled: true,
-            ..line("largest-contentful-paint", ScoreDisplayMode::Numeric, Some(0.1))
+            ..line(
+                "largest-contentful-paint",
+                ScoreDisplayMode::Numeric,
+                Some(0.1),
+            )
         }];
         let mut b = page("https://s.test/b", Some(0.1), None);
         b.failing = vec![("performance", "largest-contentful-paint")];

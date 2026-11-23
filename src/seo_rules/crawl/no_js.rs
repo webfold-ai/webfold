@@ -20,7 +20,11 @@ const WARN_UP_TO: f64 = 0.30;
 
 /// The share of rendered text that is missing from the static HTML, or `None` when the comparison
 /// does not apply.
-pub(super) fn hidden_share(static_len: usize, rendered_len: usize, main_words: usize) -> Option<f64> {
+pub(super) fn hidden_share(
+    static_len: usize,
+    rendered_len: usize,
+    main_words: usize,
+) -> Option<f64> {
     if rendered_len == 0 || main_words < MIN_MAIN_WORDS {
         return None;
     }

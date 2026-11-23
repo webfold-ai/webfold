@@ -144,7 +144,9 @@ fn parse_bounded(raw: &str, flag: &str, min: usize, max: usize) -> Result<usize,
         .parse()
         .map_err(|_| format!("{flag} needs a whole number, got {raw:?}"))?;
     if n < min || n > max {
-        return Err(format!("{flag} needs a number from {min} to {max}, got {n}"));
+        return Err(format!(
+            "{flag} needs a number from {min} to {max}, got {n}"
+        ));
     }
     Ok(n)
 }
@@ -179,7 +181,9 @@ fn parse_categories(raw: &str) -> Result<Vec<String>, String> {
 
 fn parse_glob(raw: &str, flag: &str) -> Result<String, String> {
     if !raw.starts_with('/') {
-        return Err(format!("{flag} needs a path glob starting with /, got {raw:?}"));
+        return Err(format!(
+            "{flag} needs a path glob starting with /, got {raw:?}"
+        ));
     }
     Ok(raw.to_string())
 }
@@ -238,9 +242,7 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
                     "json" => Output::Json,
                     "md" => Output::Md,
                     "csv" => Output::Csv,
-                    other => {
-                        return Err(format!("--output needs json, md or csv, got {other:?}"))
-                    }
+                    other => return Err(format!("--output needs json, md or csv, got {other:?}")),
                 };
             }
             "--output-path" => a.output_path = Some(flag_value(args, &mut i, arg)?),
@@ -404,7 +406,8 @@ pub fn run(rest: &[String], prog: &str) -> i32 {
                         Some(prev) => {
                             let since = prev.get("time").and_then(|t| t.as_str()).unwrap_or("?");
                             let mut lines = vec![format!("History: change since {since}")];
-                            lines.extend(history::comparison_lines(&history::compare(prev, &entry)));
+                            lines
+                                .extend(history::comparison_lines(&history::compare(prev, &entry)));
                             lines
                         }
                         None => vec!["History: no earlier run of this URL and form factor".into()],
@@ -464,7 +467,8 @@ fn load_budget(path: &str) -> Result<budget::Budget, String> {
     if meta.len() > MAX_BUDGET_BYTES {
         return Err(format!("budget {path} is larger than 1 MiB"));
     }
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read budget {path}: {e}"))?;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| format!("cannot read budget {path}: {e}"))?;
     budget::parse(&text).map_err(|e| format!("budget {path}: {e}"))
 }
 
@@ -635,19 +639,55 @@ mod tests {
             (&[], "missing <url>"),
             (&["--bogus", "https://x.test/"], "unknown option"),
             (&["https://x.test/", "--form-factor"], "needs a value"),
-            (&["https://x.test/", "--form-factor", "tablet"], "mobile or desktop"),
-            (&["https://x.test/", "--only-categories", "fast"], "unknown category"),
-            (&["https://x.test/", "--only-categories", " , "], "at least one category"),
+            (
+                &["https://x.test/", "--form-factor", "tablet"],
+                "mobile or desktop",
+            ),
+            (
+                &["https://x.test/", "--only-categories", "fast"],
+                "unknown category",
+            ),
+            (
+                &["https://x.test/", "--only-categories", " , "],
+                "at least one category",
+            ),
             (&["https://x.test/", "--output", "html"], "json, md or csv"),
             (&["https://x.test/", "--fail-under", "101"], "from 0 to 100"),
-            (&["https://x.test/", "--fail-under", "high"], "from 0 to 100"),
-            (&["https://x.test/", "--site", "--max-pages", "0"], "from 1 to 500"),
-            (&["https://x.test/", "--site", "--max-pages", "501"], "from 1 to 500"),
-            (&["https://x.test/", "--site", "--max-pages", "many"], "whole number"),
+            (
+                &["https://x.test/", "--fail-under", "high"],
+                "from 0 to 100",
+            ),
+            (
+                &["https://x.test/", "--site", "--max-pages", "0"],
+                "from 1 to 500",
+            ),
+            (
+                &["https://x.test/", "--site", "--max-pages", "501"],
+                "from 1 to 500",
+            ),
+            (
+                &["https://x.test/", "--site", "--max-pages", "many"],
+                "whole number",
+            ),
             (&["https://x.test/", "--site", "--sample", "0"], "from 1 to"),
-            (&["https://x.test/", "--site", "--sample", "2", "--no-sampling"], "cannot be combined"),
-            (&["https://x.test/", "--site", "--include", "product/*"], "starting with /"),
-            (&["https://x.test/", "--site", "--exclude", "*.pdf"], "starting with /"),
+            (
+                &[
+                    "https://x.test/",
+                    "--site",
+                    "--sample",
+                    "2",
+                    "--no-sampling",
+                ],
+                "cannot be combined",
+            ),
+            (
+                &["https://x.test/", "--site", "--include", "product/*"],
+                "starting with /",
+            ),
+            (
+                &["https://x.test/", "--site", "--exclude", "*.pdf"],
+                "starting with /",
+            ),
             (&["https://x.test/", "--budget"], "needs a value"),
             (&["https://x.test/", "--output-path"], "needs a value"),
             (&["https://x.test/", "https://y.test/"], "only one URL"),
@@ -658,12 +698,21 @@ mod tests {
             (&["https://x.test/", "--include", "/a"], "needs --site"),
             (&["--compare"], "needs --history"),
             (&["--history", "/tmp/h"], "missing <url>"),
-            (&["--history", "/tmp/h", "--compare", "--site"], "needs a URL"),
-            (&["--history", "/tmp/h", "--compare", "--output", "json"], "needs a URL"),
+            (
+                &["--history", "/tmp/h", "--compare", "--site"],
+                "needs a URL",
+            ),
+            (
+                &["--history", "/tmp/h", "--compare", "--output", "json"],
+                "needs a URL",
+            ),
         ];
         for (args, want) in cases {
             let e = err(args);
-            assert!(e.contains(want), "{args:?}: {e:?} does not mention {want:?}");
+            assert!(
+                e.contains(want),
+                "{args:?}: {e:?} does not mention {want:?}"
+            );
         }
     }
 
@@ -671,19 +720,28 @@ mod tests {
     fn run_returns_the_usage_code_for_bad_arguments() {
         assert_eq!(run(&s(&["--bogus"]), "test"), 2);
         assert_eq!(run(&s(&["ftp://x.test/"]), "test"), 2);
-        assert_eq!(run(&s(&["https://x.test/", "--budget", "/nonexistent/b.json"]), "test"), 2);
+        assert_eq!(
+            run(
+                &s(&["https://x.test/", "--budget", "/nonexistent/b.json"]),
+                "test"
+            ),
+            2
+        );
     }
 
     #[test]
     fn budget_files_are_read_and_checked() {
-        let dir = std::env::temp_dir().join(format!("webfold-lh-cli-budget-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("webfold-lh-cli-budget-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let good = dir.join("good.json");
         std::fs::write(&good, r#"{"categories": {"performance": 90}}"#).unwrap();
         let bad = dir.join("bad.json");
         std::fs::write(&bad, r#"{"categories": {"speed": 90}}"#).unwrap();
         assert!(load_budget(good.to_str().unwrap()).is_ok());
-        assert!(load_budget(bad.to_str().unwrap()).unwrap_err().contains("unknown category"));
+        assert!(load_budget(bad.to_str().unwrap())
+            .unwrap_err()
+            .contains("unknown category"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
