@@ -2,7 +2,7 @@
 //! real backend does, plus tiny PNG and GIF files built byte by byte.
 
 use super::*;
-use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
+use crate::fetch::{FetchBackend, FetchOptions, FetchResponse, FetchedResponse};
 use crate::seo::SeoAnalysis;
 use crate::seo_probe::{AuditOptions, ProbeCx};
 use std::collections::HashMap;
@@ -17,9 +17,17 @@ const ORIGIN: &str = "https://ex.test";
 struct MockSite {
     routes: HashMap<String, (u16, Vec<(String, String)>, Vec<u8>)>,
     hits: Mutex<HashMap<String, usize>>,
+    /// Protocol and time to head the backend reports per URL. Absent URLs report neither.
+    meta: HashMap<String, (Option<String>, Option<u64>)>,
 }
 
 impl MockSite {
+    fn timing(mut self, url: &str, protocol: Option<&str>, ttfb_ms: Option<u64>) -> Self {
+        self.meta
+            .insert(url.to_string(), (protocol.map(str::to_string), ttfb_ms));
+        self
+    }
+
     fn route(mut self, url: &str, status: u16, headers: &[(&str, &str)], body: &[u8]) -> Self {
         let headers = headers
             .iter()
@@ -65,6 +73,23 @@ impl FetchBackend for MockSite {
                     body: Vec::new(),
                 }),
             }
+        })
+    }
+
+    fn fetch_with_metadata<'a>(
+        &'a self,
+        url: &'a str,
+        options: &'a FetchOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<FetchedResponse, String>> + Send + 'a>> {
+        Box::pin(async move {
+            let response = self.fetch(url, options).await?;
+            let (protocol, ttfb_ms) = self.meta.get(url).cloned().unwrap_or((None, None));
+            Ok(FetchedResponse {
+                response,
+                effective_url: None,
+                protocol,
+                ttfb_ms,
+            })
         })
     }
 }
@@ -809,16 +834,45 @@ fn asset_timing_is_empty_when_the_budget_ends_first() {
 }
 
 #[test]
-fn protocol_is_none_because_the_backend_reports_none() {
+fn protocol_and_ttfb_are_filled_from_the_backend() {
+    let site = MockSite::default()
+        .route(
+            "https://ex.test/a.png",
+            200,
+            &[("Content-Type", "image/png")],
+            &png_bytes(2, 2),
+        )
+        .timing("https://ex.test/a.png", Some("http/1.1"), Some(12));
+    let pages = [page(PAGE, r#"<img src="/a.png">"#)];
+    let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
+    let a = asset(&facts, "https://ex.test/a.png");
+    assert_eq!(a.protocol.as_deref(), Some("http/1.1"));
+    assert_eq!(a.ttfb_ms, Some(12.0));
+}
+
+#[test]
+fn protocol_and_ttfb_are_none_when_the_backend_reports_none() {
     let site = MockSite::default().route(
         "https://ex.test/a.png",
         200,
-        &[("Content-Type", "image/png"), ("Alt-Svc", "h3=\":443\"")],
+        &[("Content-Type", "image/png")],
         &png_bytes(2, 2),
     );
     let pages = [page(PAGE, r#"<img src="/a.png">"#)];
     let facts = run(&site, PAGE, &pages, &AuditOptions::offline());
-    assert!(facts.assets.iter().all(|a| a.protocol.is_none()));
+    let a = asset(&facts, "https://ex.test/a.png");
+    assert!(a.protocol.is_none());
+    assert!(a.ttfb_ms.is_none());
+}
+
+#[test]
+fn set_cookie_redaction_keeps_name_and_attributes_only() {
+    assert_eq!(
+        redact_set_cookie("sid=abc123; Path=/; Secure; Foo=bar"),
+        "sid=<redacted>; Path=/; Secure"
+    );
+    assert_eq!(redact_set_cookie("sid=abc123"), "sid=<redacted>");
+    assert_eq!(redact_set_cookie("bare-token"), "<redacted>");
 }
 
 #[test]
@@ -837,9 +891,17 @@ fn response_headers_and_set_cookie_are_kept_and_capped() {
     assert_eq!(
         a.set_cookie,
         vec![
-            "a=1; Path=/; Secure".to_string(),
-            "b=2; HttpOnly".to_string()
+            "a=<redacted>; Path=/; Secure".to_string(),
+            "b=<redacted>; HttpOnly".to_string()
         ]
+    );
+    assert!(
+        a.headers
+            .iter()
+            .filter(|(k, _)| k == "set-cookie")
+            .all(|(_, v)| !v.contains("=1") && !v.contains("=2")),
+        "cookie values must not reach the facts: {:?}",
+        a.headers
     );
     let long_value = a
         .headers

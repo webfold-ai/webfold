@@ -173,17 +173,23 @@ pub struct AssetFact {
     /// Negative when the answer was cached from an earlier phase of the collector. None when the
     /// request budget was spent first.
     pub start_ms: Option<f64>,
-    /// Always None: the fetch backend reports no time to first byte.
+    /// Milliseconds from the request start to the response head of the last response. None on
+    /// the native backend: the transport reads the whole body before it returns, so no head time
+    /// is observable. Also None on any backend that reports none.
     pub ttfb_ms: Option<f64>,
     /// From the first request to the end of the last response, redirects included. None when the
     /// budget was spent first.
     pub duration_ms: Option<f64>,
-    /// `http/1.1`, `h2` or `h3`. Always None: the fetch backend reports no protocol.
+    /// `http/1.0`, `http/1.1`, `h2` or `h3`, from the last response's HTTP version on the native
+    /// backend. None on backends that report none, and on the curl proxy route.
     pub protocol: Option<String>,
     /// Response headers of the last response, in response order: at most 40, names lowercased,
-    /// values at most 300 characters. Empty when the request failed.
+    /// values at most 300 characters. A `set-cookie` value keeps its name and the attributes
+    /// Secure, HttpOnly, SameSite, Path, Domain, Max-Age, Expires and Partitioned; the cookie value
+    /// is `<redacted>`. Empty when the request failed.
     pub headers: Vec<(String, String)>,
-    /// Every `Set-Cookie` value of the last response, at most 20, values at most 300 characters.
+    /// Every `Set-Cookie` value of the last response, at most 20, redacted as in `headers`: the
+    /// cookie value is `<redacted>`, and only the name and the listed attributes remain.
     pub set_cookie: Vec<String>,
     /// The URL that referenced this asset, when it was not the page: the stylesheet for an
     /// `@import` or a `@font-face` source. None for page references and inline style.
@@ -686,9 +692,9 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
             last_modified: e.last_modified,
             same_origin: host_of(&p.url) == host,
             start_ms,
-            ttfb_ms: None,
+            ttfb_ms: e.ttfb_ms.map(|ms| ms as f64),
             duration_ms,
-            protocol: None,
+            protocol: e.protocol.clone(),
             headers: e.headers.clone(),
             set_cookie: e.set_cookie.clone(),
             initiator: p.initiator.clone(),

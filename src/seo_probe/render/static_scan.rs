@@ -64,7 +64,7 @@ pub(super) fn window_attribute_flags(doc: &Document) -> (bool, bool, bool) {
 /// order first seen. This is a text match: a name in a comment or string counts.
 pub(super) fn deprecated_apis(texts: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut add = |name: &str, out: &mut Vec<String>| {
+    let add = |name: &str, out: &mut Vec<String>| {
         if !out.iter().any(|n| n == name) {
             out.push(name.to_string());
         }

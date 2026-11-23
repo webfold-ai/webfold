@@ -67,8 +67,6 @@ pub struct Elem {
     pub attrs: Vec<(String, String)>,
     pub parent: Option<usize>,
     pub kids: Vec<Kid>,
-    /// Byte offset of the start tag in the source.
-    pub offset: usize,
 }
 
 /// A parsed page. Element 0 is a synthetic `#document` node.
@@ -82,13 +80,12 @@ pub struct Doc {
 }
 
 impl Elem {
-    fn new(tag: &str, parent: Option<usize>, offset: usize) -> Self {
+    fn new(tag: &str, parent: Option<usize>) -> Self {
         Self {
             tag: tag.to_string(),
             attrs: Vec::new(),
             parent,
             kids: Vec::new(),
-            offset,
         }
     }
 }
@@ -99,7 +96,7 @@ pub fn parse(src: &str) -> Doc {
         src,
         b: src.as_bytes(),
         doc: Doc {
-            elems: vec![Elem::new("#document", None, 0)],
+            elems: vec![Elem::new("#document", None)],
             ..Doc::default()
         },
         stack: vec![0],
@@ -158,7 +155,7 @@ impl Parser<'_> {
                         i = tag.end;
                         let raw = RAW_TEXT.contains(&tag.name.as_str()) && !tag.self_closing;
                         let name = tag.name.clone();
-                        self.start_tag(tag, start);
+                        self.start_tag(tag);
                         if raw {
                             let close = find_ci(b, i, format!("</{name}").as_bytes());
                             let body_end = close.unwrap_or(n);
@@ -197,14 +194,14 @@ impl Parser<'_> {
         self.stack.last().copied().unwrap_or(0)
     }
 
-    fn start_tag(&mut self, tag: StartTag, offset: usize) {
+    fn start_tag(&mut self, tag: StartTag) {
         self.implicit_close(&tag.name);
         if self.doc.elems.len() >= MAX_ELEMENTS {
             return;
         }
         let parent = self.top();
         let idx = self.doc.elems.len();
-        let mut elem = Elem::new(&tag.name, Some(parent), offset);
+        let mut elem = Elem::new(&tag.name, Some(parent));
         elem.attrs = tag.attrs;
         let void = VOID.contains(&tag.name.as_str());
         self.doc.elems.push(elem);
