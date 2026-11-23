@@ -19,8 +19,8 @@ const TITLE_CHARS_LIMIT: usize = 60;
 const DESCRIPTION_CHARS_LIMIT: usize = 160;
 /// Largest og:image file most platforms accept, in bytes.
 const OG_IMAGE_MAX_BYTES: u64 = 5 * 1024 * 1024;
-/// Hidden elements with less text than this are ignored (the same bar as the markup path).
-const HIDDEN_MIN_CHARS: usize = 20;
+/// Hidden elements with less text than this are ignored: the incumbent's bar (seomator content-hidden-text).
+const HIDDEN_MIN_CHARS: usize = 80;
 /// Pages with layout facts needed before the palette is judged, as squirrelscan does.
 const PALETTE_MIN_PAGES: usize = 10;
 /// Visually indistinguishable colours allowed before the palette is reported.

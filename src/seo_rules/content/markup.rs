@@ -12,8 +12,8 @@ use crate::seo_rules::header_of;
 const SCREEN_READER_CLASSES: &[&str] = &["sr-only", "visually-hidden", "screen-reader-text"];
 /// Elements that may hold a booking or checkout hidden-link cluster; counted as hidden links.
 const DEPRECATED: &[&str] = &["center", "font", "marquee", "blink", "strike"];
-/// Shortest hidden block that is reported. A keyword phrase of a few words is enough.
-const HIDDEN_MIN_CHARS: usize = 20;
+/// Shortest hidden block that is reported: the incumbent's bar (seomator content-hidden-text).
+const HIDDEN_MIN_CHARS: usize = 80;
 /// Preview and tunnel domains that are not production hosts.
 const PREVIEW_DOMAINS: &[&str] = &[
     "vercel.app",
@@ -354,8 +354,6 @@ fn hidden_text(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         {
             continue;
         }
-        // Short keyword blocks count too: a hidden phrase repeated for search engines is the
-        // defect, and its length is not the measure of it.
         let text_len = ctx.doc.text_inside(idx).chars().count();
         if text_len < HIDDEN_MIN_CHARS {
             continue;
@@ -411,13 +409,14 @@ fn dev_host(raw: &str) -> Option<String> {
     (local || preview).then_some(host)
 }
 
-/// Notes a staging build leaves in the visible copy. Matched in lowercase visible text.
+/// Phrases a staging build leaves in the visible copy (lowercase match). Specific phrases only:
+/// no generic words such as "test" or "dev" on their own.
 const DEV_NOTES: &[&str] = &[
     "staging preview",
-    "preview build",
     "staging site",
     "remove before launch",
-    "not for production",
+    "do not index",
+    "test environment",
     "internal notes",
 ];
 
@@ -459,16 +458,17 @@ fn dev_leakage(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         );
     }
     if !notes.is_empty() {
+        // Heuristic: a phrase match on the copy, reported and never scored.
         warn(
             out,
             CONTENT,
             "CONTENT_DEV_LEAKAGE",
             format!(
-                "Staging or build note left in the visible copy: {}",
+                "Heuristic: a staging or build note appears in the visible copy: {}",
                 notes.join(", ")
             ),
             url,
-            true,
+            false,
         );
     }
 }

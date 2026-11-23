@@ -197,7 +197,7 @@ fn max_potential_fid_estimate(graph: &Graph, full: &Run, fcp: Est) -> Est {
 
 /// Speed Index from visual progress: the area above the progress curve, which starts at 0 at time
 /// zero and is joined linearly between samples.
-fn observed_speed_index(points: &[(f64, f64)]) -> Option<f64> {
+pub(super) fn observed_speed_index(points: &[(f64, f64)]) -> Option<f64> {
     let mut samples: Vec<(f64, f64)> = points
         .iter()
         .filter(|(t, v)| t.is_finite() && v.is_finite())
@@ -397,14 +397,8 @@ pub(super) fn compute(
                 &mut errors,
             )
         }
-        (None, _) => {
-            errors.push(
-                "Largest Contentful Paint: no LCP time was observed, so the simulation has no cutoff"
-                    .to_string(),
-            );
-            None
-        }
-        (Some(_), None) => None,
+        // A page that paints no element has no LCP: that is a result, not a failure, so no error.
+        (None, _) | (Some(_), None) => None,
     };
     metrics.largest_contentful_paint = lcp.map(|e| e.value());
 

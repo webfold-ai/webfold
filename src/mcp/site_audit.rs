@@ -114,7 +114,14 @@ pub(crate) fn run_with(
         probes.linkscan = sp::linkscan::collect(&cx, &pages);
         if options.render {
             probes.render = sp::render::collect(&cx, &pages);
-            probes.layout = sp::layoutfacts::collect(&cx, &pages, &probes.render);
+            // The link scan already decoded each image's size; layout uses it as the intrinsic
+            // size, so an image without width and height attributes still takes up its space.
+            probes.layout = sp::layoutfacts::collect_with_images(
+                &cx,
+                &pages,
+                &probes.render,
+                &probes.linkscan.images,
+            );
             let vitals = sp::vitals::collect(&cx, &pages, &probes);
             probes.vitals = vitals;
         }

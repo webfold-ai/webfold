@@ -122,10 +122,39 @@ fn staging_note_in_the_article_is_dev_leakage() {
 }
 
 #[test]
-fn short_hidden_keyword_block_is_hidden_text() {
+fn long_hidden_keyword_block_is_hidden_text() {
+    // The benchmark plants a realistic block; the incumbent's bar is 80 characters.
+    let block = "cheap loans buy now and compare cheap loans from lenders across the country today";
+    assert!(block.chars().count() > 80);
     let html = planted(
         "</article>",
-        "<div style=\"display:none\">cheap loans buy now cheap loans</div>\n</article>",
+        &format!("<div style=\"display:none\">{block}</div>\n</article>"),
     );
     assert!(judged(&html).contains("CONTENT_HIDDEN_TEXT"));
+}
+
+#[test]
+fn short_hidden_label_is_not_hidden_text() {
+    let html = planted(
+        "</article>",
+        "<div style=\"display:none\">cheap loans buy now</div>\n</article>",
+    );
+    assert!(!judged(&html).contains("CONTENT_HIDDEN_TEXT"));
+}
+
+#[test]
+fn staging_phrase_is_an_unpenalized_heuristic() {
+    let html = planted(
+        "</article>",
+        "<p>Staging preview build. Internal notes: remove before launch.</p>\n</article>",
+    );
+    let page = test_page("https://example.com/d/case.html", &html);
+    let i = inputs("https://example.com/", vec![page.clone()]);
+    let found: Vec<_> = page_checks(&i, &page, false)
+        .into_iter()
+        .filter(|f| f.code == "CONTENT_DEV_LEAKAGE")
+        .collect();
+    assert!(!found.is_empty());
+    assert!(found.iter().all(|f| !f.penalized));
+    assert!(found.iter().any(|f| f.message.starts_with("Heuristic:")));
 }

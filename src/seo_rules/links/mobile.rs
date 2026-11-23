@@ -264,11 +264,20 @@ fn layout_sizes(l: &crate::seo_probe::layoutfacts::LayoutFacts, url: &str, out: 
             false,
         ));
     }
-    if !l.tap_targets_small_mobile.is_empty() {
+    // A target that sits wholly outside the mobile viewport (a skip link parked at a negative
+    // offset) is not reachable by touch, so it is not a tap target.
+    let offscreen = offscreen_selectors(l);
+    let tap: Vec<String> = l
+        .tap_targets_small_mobile
+        .iter()
+        .filter(|t| !offscreen.iter().any(|sel| t.starts_with(&format!("{sel} ("))))
+        .cloned()
+        .collect();
+    if !tap.is_empty() {
         let message = format!(
             "Modelled mobile layout: {} link(s) or control(s) under 48x48px: {}",
-            l.tap_targets_small_mobile.len(),
-            examples_of(&l.tap_targets_small_mobile)
+            tap.len(),
+            examples_of(&tap)
         );
         out.push(flag(
             "mobile",
@@ -278,6 +287,32 @@ fn layout_sizes(l: &crate::seo_probe::layoutfacts::LayoutFacts, url: &str, out: 
             false,
         ));
     }
+}
+
+/// Selectors of the elements whose mobile box lies wholly outside the viewport horizontally.
+fn offscreen_selectors(l: &crate::seo_probe::layoutfacts::LayoutFacts) -> Vec<&str> {
+    let width = l.mobile.width;
+    l.elements
+        .iter()
+        .filter(|e| e.mobile.is_some_and(|r| r.x + r.w <= 0 || r.x >= width))
+        .map(|e| e.selector.as_str())
+        .collect()
+}
+
+/// Whether every element that sticks out of the mobile viewport is a replaced image, and every
+/// element was measured. The layout model sizes an `<img>` from its width attribute and does not
+/// apply `max-width: 100%`, so an image's overflow is not a figure this rule can trust.
+fn overflow_is_images_only(l: &crate::seo_probe::layoutfacts::LayoutFacts) -> bool {
+    if l.elements_truncated {
+        return false;
+    }
+    let width = l.mobile.width;
+    let mut overflowing = l
+        .elements
+        .iter()
+        .filter(|e| e.mobile.is_some_and(|r| r.x + r.w > width))
+        .peekable();
+    overflowing.peek().is_some() && overflowing.all(|e| e.tag == "img")
 }
 
 /// The first few entries of a list, for a message.
@@ -299,7 +334,7 @@ fn horizontal_scroll(
 ) {
     if let Some(l) = layout {
         let (width, content) = (l.mobile.width, l.mobile.content_width);
-        if content > width {
+        if content > width && !overflow_is_images_only(l) {
             let message = format!(
                 "Modelled mobile layout: content is {content}px wide on a {width}px viewport, so the page scrolls sideways"
             );

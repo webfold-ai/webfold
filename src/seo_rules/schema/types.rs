@@ -447,8 +447,10 @@ pub fn author(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     for m in doc.nodes.iter().filter(|m| is_type(m, ARTICLE)) {
         let bare = list(m.get("author")).into_iter().any(|a| match a {
             Value::String(s) => !s.trim().is_empty(),
+            // A typed Person object is itself an entity; only an untyped name is not.
             Value::Object(o) => {
                 present(o, "name")
+                    && o.get("@type").and_then(Value::as_str) != Some("Person")
                     && !(present(o, "@id") || present(o, "url") || present(o, "sameAs"))
             }
             _ => false,
@@ -464,7 +466,9 @@ pub fn author(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
 pub fn entity_ids(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     let mut no_id = 0;
     let mut relative = 0;
-    for m in doc.nodes.iter().filter(|m| graph::is_entity(m)) {
+    // Only the page's own entities need an @id to be referenced; an Organization embedded as a
+    // publisher or a Person embedded as an author is a helper object, not a graph node.
+    for m in doc.top.iter().filter(|m| graph::is_entity(m)) {
         match text(m, "@id") {
             None => no_id += 1,
             Some(id) if !graph::is_absolute(id) => relative += 1,

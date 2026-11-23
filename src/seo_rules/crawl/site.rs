@@ -309,7 +309,7 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
 
     // Conflicting signals on a listed page: two or more "do not index" signals at once.
     for page in index.pages.iter().filter(|p| is_ok(p)) {
-        let listed_here = normalize(&page.url).is_some_and(|k| listed.contains(&k));
+        let listed_here = normalize(&page.url).is_some_and(|k| listed_under_alias(listed, &k));
         if !listed_here {
             continue;
         }
@@ -335,7 +335,7 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
             .pages
             .iter()
             .filter(|p| is_ok(p) && is_html(p) && !is_noindex(p) && !index.blocked(&p.url))
-            .filter(|p| normalize(&p.url).is_some_and(|k| !listed.contains(&k)))
+            .filter(|p| normalize(&p.url).is_some_and(|k| !listed_under_alias(listed, &k)))
             .map(|p| p.url.clone())
             .collect();
         if !missing.is_empty() {
@@ -356,6 +356,21 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
 }
 
 /// robots.txt blocks against index directives, and the site-wide noindex roll-up.
+/// Whether the sitemap lists the page's document under its other spelling: `/` is `/index.html`.
+fn listed_under_alias(listed: &std::collections::HashSet<String>, key: &str) -> bool {
+    if listed.contains(key) {
+        return true;
+    }
+    let dir = if key.ends_with('/') {
+        key.to_string()
+    } else {
+        format!("{key}/")
+    };
+    ["index.html", "index.htm"]
+        .iter()
+        .any(|file| listed.contains(&format!("{dir}{file}")))
+}
+
 /// The URL of a listed sitemap entry that the crawl did not reach, when the sitemap probe answered
 /// 2xx and its robots meta or X-Robots-Tag keeps the page out of the index.
 fn probed_noindex(inputs: &SiteInputs, key: &str) -> Option<String> {
