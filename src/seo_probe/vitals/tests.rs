@@ -112,6 +112,25 @@ fn run(
     pages: &[CrawledPage],
     probes_of: impl Fn(Vec<LayoutFacts>) -> Probes,
 ) -> Vec<VitalsFacts> {
+    run_with(site, pages, true, probes_of)
+}
+
+/// Run `collect` with no layout facts. The layout collector also fetches stylesheets through the
+/// backend, so tests that count the vitals collector's own requests use this.
+fn run_plain(
+    site: &SlowSite,
+    pages: &[CrawledPage],
+    probes_of: impl Fn(Vec<LayoutFacts>) -> Probes,
+) -> Vec<VitalsFacts> {
+    run_with(site, pages, false, probes_of)
+}
+
+fn run_with(
+    site: &SlowSite,
+    pages: &[CrawledPage],
+    with_layout: bool,
+    probes_of: impl Fn(Vec<LayoutFacts>) -> Probes,
+) -> Vec<VitalsFacts> {
     let rt = tokio::runtime::Runtime::new().expect("runtime");
     let opts = options();
     let cx = ProbeCx {
@@ -122,7 +141,11 @@ fn run(
         options: &opts,
         max_pages: 50,
     };
-    let layout = layoutfacts::collect(&cx, pages, &[]);
+    let layout = if with_layout {
+        layoutfacts::collect(&cx, pages, &[])
+    } else {
+        Vec::new()
+    };
     let probes = probes_of(layout);
     collect(&cx, pages, &probes)
 }
@@ -158,7 +181,7 @@ fn render_blocking_counts_blocking_resources_and_takes_the_slowest() {
         ("https://site.test/b.css", 200, 10),
     ]);
     let pages = [page(SITE, html, 100)];
-    let out = run(&site, &pages, |layout| Probes {
+    let out = run_plain(&site, &pages, |layout| Probes {
         net: NetFacts {
             ttfb_ms: Some(20),
             ..NetFacts::default()
@@ -192,7 +215,7 @@ fn a_second_origin_adds_connection_overhead() {
         <body><p>text</p></body></html>"#;
     let site = SlowSite::new(&[("https://cdn.test/c.css", 200, 0)]);
     let pages = [page(SITE, html, 10)];
-    let out = run(&site, &pages, |layout| Probes {
+    let out = run_plain(&site, &pages, |layout| Probes {
         layout,
         ..Probes::default()
     });
@@ -278,7 +301,7 @@ fn interactions_give_inp_and_script_time_gives_tbt() {
     let html = r#"<html><body><button id="a">Go</button><p>text</p></body></html>"#;
     let site = SlowSite::new(&[]);
     let pages = [page(SITE, html, 10)];
-    let out = run(&site, &pages, |layout| Probes {
+    let out = run_plain(&site, &pages, |layout| Probes {
         layout,
         render: vec![RenderFacts {
             ran: true,
@@ -344,7 +367,7 @@ fn failed_blocking_request_is_modelled_from_its_bytes_and_noted() {
         r#"<html><head><link rel="stylesheet" href="/missing.css"></head><body></body></html>"#;
     let site = SlowSite::new(&[]);
     let pages = [page(SITE, html, 30)];
-    let out = run(&site, &pages, |layout| Probes {
+    let out = run_plain(&site, &pages, |layout| Probes {
         net: NetFacts {
             ttfb_ms: Some(100),
             ..NetFacts::default()
@@ -386,7 +409,7 @@ fn timed_requests_respect_the_page_and_run_budgets() {
         .collect();
     let html = format!("<html><head>{links}</head><body></body></html>");
     let site = SlowSite::new(&[]);
-    let out = run(&site, &[page(SITE, &html, 10)], |layout| Probes {
+    let out = run_plain(&site, &[page(SITE, &html, 10)], |layout| Probes {
         layout,
         ..Probes::default()
     });
@@ -414,7 +437,7 @@ fn timed_requests_respect_the_page_and_run_budgets() {
         })
         .collect();
     let site = SlowSite::new(&[]);
-    let _ = run(&site, &pages, |layout| Probes {
+    let _ = run_plain(&site, &pages, |layout| Probes {
         layout,
         ..Probes::default()
     });
@@ -432,7 +455,7 @@ fn a_url_shared_by_two_pages_is_timed_once() {
         page(SITE, html, 10),
         page("https://site.test/other", html, 10),
     ];
-    let out = run(&site, &pages, |layout| Probes {
+    let out = run_plain(&site, &pages, |layout| Probes {
         layout,
         ..Probes::default()
     });
@@ -451,15 +474,4 @@ fn media_queries_are_evaluated_at_the_mobile_viewport() {
     assert!(!media_matches("(min-width: 768px)"));
     assert!(!media_matches("(orientation: landscape)"));
     assert!(media_matches("(orientation: portrait)"));
-}
-
-#[test]
-fn zz_debug_layout_of_unsized_image() {
-    let html = r#"<html><body><img src="/hero.png" alt=""><p>Below the image</p></body></html>"#;
-    let site = SlowSite::new(&[("https://site.test/hero.png", 200, 0)]);
-    let rt = tokio::runtime::Runtime::new().expect("runtime");
-    let opts = options();
-    let cx = ProbeCx { rt: rt.handle(), backend: &site, start: SITE, origin: "https://site.test", options: &opts, max_pages: 50 };
-    let l = layoutfacts::collect(&cx, &[page(SITE, html, 10)], &[]);
-    eprintln!("DEBUG error={:?} mode={} images={:?}", l[0].error, l[0].layout_mode, l[0].images);
 }

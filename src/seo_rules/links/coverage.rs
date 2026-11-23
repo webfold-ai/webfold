@@ -245,6 +245,7 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "seomator:i18n-hreflang-relative-url",
         "HREFLANG_RELATIVE_URL",
     ),
+    ("seosmith:invalid_language", "I18N_LANG_FORMAT"),
     ("seomator:mobile-font-size", "MOBILE_FONT_SIZE_SMALL"),
     (
         "seomator:mobile-horizontal-scroll",

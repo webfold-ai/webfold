@@ -74,7 +74,10 @@ fn coverage_pairs_are_well_formed() {
             "{incumbent}"
         );
         // Each (incumbent, code) pair appears once.
-        assert!(seen.insert((*incumbent, *code)), "duplicate pair {incumbent} {code}");
+        assert!(
+            seen.insert((*incumbent, *code)),
+            "duplicate pair {incumbent} {code}"
+        );
     }
 }
 

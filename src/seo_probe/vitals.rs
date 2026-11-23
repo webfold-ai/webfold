@@ -49,8 +49,9 @@
 //!    - An `<img>` whose mobile box top `y` is inside the first viewport (`y < 844`), with no
 //!      `width` and `height` attributes, and whose laid-out mobile height is 0. The layout runs without decoded
 //!      image sizes, so a height above 0 can only come from CSS `height` or `aspect-ratio`; that counts as
-//!      reserved space. Its shift is `natural_h * w / natural_w` pixels, where `w` is the mobile box width,
-//!      and the natural size is from the linkscan image facts. The score is
+//!      reserved space. Its shift is `natural_h * w / natural_w` pixels, where `w` is the mobile box width
+//!      (390 px, the mobile viewport width, when that box is 0 px wide; the layout facts carry no container
+//!      width, so this is noted), and the natural size is from the linkscan image facts. The score is
 //!      `impact * distance`, with `impact = (844 - max(y, 0)) / 844` (content below the image moves) and
 //!      `distance = min(shift / 844, 1)`. An image with no natural size adds a note and no score.
 //!    - Each distinct web-font family (a `@font-face` with a `src`) whose `font-display` is not `swap`,

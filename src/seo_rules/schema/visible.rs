@@ -94,15 +94,23 @@ fn norm(s: &str) -> String {
 
 /// The text of the document with hidden subtrees removed.
 fn pruned_text(doc: &Document, hidden: &HashSet<String>) -> String {
-    let Some(root) = doc.document_element else {
-        return String::new();
-    };
+    // `document_element` is set only on some parse paths (fragments leave it empty), so walk from
+    // every element without a parent.
+    let roots: Vec<usize> = doc
+        .elements
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.node.parent.is_none())
+        .map(|(i, _)| i)
+        .collect();
     // Only elements whose tag appears in a hidden selector need a path computed, which keeps the
     // path work small on large pages.
     let candidates: HashSet<String> = hidden.iter().filter_map(|s| last_tag(s)).collect();
     let mut out = String::new();
     let mut budget = MAX_VISIT;
-    walk(doc, root, hidden, &candidates, &mut out, &mut budget, 0);
+    for root in roots {
+        walk(doc, root, hidden, &candidates, &mut out, &mut budget, 0);
+    }
     out
 }
 
