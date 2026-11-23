@@ -99,10 +99,33 @@ pub(super) fn install_prelude(engine: &mut Engine, page: u64) -> Result<(), Stri
     eval_source(engine, page, PRELUDE).map(|_| ())
 }
 
-/// The page's clock reads counted so far, from the runtime's own counter: `Date.now()`, `new Date()`, `Date()` and
-/// `performance.now()`, however the page calls them.
-pub(super) fn read_clock(engine: &mut Engine, page: u64) -> u64 {
-    crate::cdp::clock_reads(engine, page)
+/// What the runtime has counted for the page so far: clock reads (`Date.now()`, `new Date()`, `Date()` and
+/// `performance.now()`, however the page calls them) and the layouts its code forced, with their time.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Counters {
+    pub clock_reads: u64,
+    pub forced_layouts: u64,
+    pub forced_layout_ms: f64,
+}
+
+impl Counters {
+    pub(super) fn read(engine: &mut Engine, page: u64) -> Self {
+        let (forced_layouts, forced_layout_ms) = crate::cdp::forced_layouts(engine, page);
+        Self {
+            clock_reads: crate::cdp::clock_reads(engine, page),
+            forced_layouts,
+            forced_layout_ms,
+        }
+    }
+
+    /// What was counted since `before`.
+    pub(super) fn since(self, before: Self) -> Self {
+        Self {
+            clock_reads: self.clock_reads.saturating_sub(before.clock_reads),
+            forced_layouts: self.forced_layouts.saturating_sub(before.forced_layouts),
+            forced_layout_ms: (self.forced_layout_ms - before.forced_layout_ms).max(0.0),
+        }
+    }
 }
 
 /// Read what the prelude recorded. Missing or malformed records read as empty.

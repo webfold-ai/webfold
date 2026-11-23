@@ -165,8 +165,8 @@ pub struct LayoutFacts {
     /// Images whose desktop or mobile box touches the first viewport. Boxes with zero size stay in
     /// the list, so an image without width/height is still reported. Includes CSS background images.
     pub above_fold_images: Vec<ImageBoxFact>,
-    /// Every `<img>` among the first `MAX_ELEMENT_FACTS` elements, with both viewport boxes, plus one
-    /// entry per element whose `background-image` is a URL (`is_css_background` set). Each entry is in
+    /// Every `<img>` of the document, with both viewport boxes, plus one entry per element among the first
+    /// `MAX_ELEMENT_FACTS` whose `background-image` is a URL (`is_css_background` set). Each entry is in
     /// document order; an element with both gets two entries.
     pub images: Vec<ImageBoxFact>,
     /// The largest image or text block at the desktop viewport (area clipped to the viewport). This is
@@ -617,9 +617,9 @@ pub fn collect_with_images(
                 ..LayoutFacts::default()
             },
         };
-        // Script-inserted content: lay the served document out too, and compare the two layouts.
+        // Content inserted after the load finished: lay the document out as the load left it too, and compare.
         if let Some(r) = rendered.get(i) {
-            if r.ran && r.rendered_node_count > r.static_node_count && facts.error.is_none() {
+            if r.ran && r.html_at_load.is_some() && facts.error.is_none() {
                 injected_layout(cx, page, &mut facts, r, &mut cache, book, &natural);
             }
         }
@@ -628,8 +628,10 @@ pub fn collect_with_images(
     out
 }
 
-/// The shifts of content the page's script inserted: the served document is laid out at the mobile viewport and
-/// matched with `facts`, which is the layout after the script ran. Pages over `MAX_INJECTED_ELEMENTS` are not compared.
+/// The shifts of content inserted after the load finished (by a timer or other queued work): the document as the load
+/// left it is laid out at the mobile viewport and matched with `facts`, which is the layout after that work ran.
+/// Content a script inserts while the document loads is in both layouts and shifts nothing. Pages over
+/// `MAX_INJECTED_ELEMENTS` are not compared.
 fn injected_layout(
     cx: &ProbeCx<'_>,
     page: &CrawledPage,
@@ -646,8 +648,11 @@ fn injected_layout(
         ));
         return;
     }
+    let Some(at_load) = render.html_at_load.as_deref() else {
+        return;
+    };
     let served = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        page_facts(cx, page, &page.html, cache, book, natural, false)
+        page_facts(cx, page, at_load, cache, book, natural, false)
     }));
     match served {
         Ok(Ok(served)) => {
@@ -658,9 +663,9 @@ fn injected_layout(
             );
         }
         Ok(Err(e)) => {
-            facts.injected_note = Some(format!("the served layout could not be made: {e}"))
+            facts.injected_note = Some(format!("the layout at load could not be made: {e}"))
         }
-        Err(_) => facts.injected_note = Some("the served layout panicked".to_string()),
+        Err(_) => facts.injected_note = Some("the layout at load panicked".to_string()),
     }
 }
 
@@ -827,7 +832,21 @@ fn page_facts(
         (Some(mobile), Some(desktop)) => (rect_map(mobile), rect_map(desktop)),
         _ => Default::default(),
     };
-    let (images, above_fold_images) = derived::images(&facts, &views, &parents, dims, &lh_rects);
+    let (mut images, mut above_fold_images) =
+        derived::images(&facts, &views, &parents, dims, &lh_rects);
+    if capped {
+        // Element facts stop at the cap, but every `<img>` of the document is listed: a long page's later images
+        // still have their boxes. (CSS background images after the cap are not listed.)
+        let later: Vec<ElementFact> = order
+            .iter()
+            .skip(MAX_ELEMENT_FACTS)
+            .filter(|&&i| doc.elements[i].tag_name.eq_ignore_ascii_case("img"))
+            .map(|&i| elements::element_fact(&views, i, &parents))
+            .collect();
+        let (more, more_above) = derived::images(&later, &views, &parents, dims, &lh_rects);
+        images.extend(more);
+        above_fold_images.extend(more_above);
+    }
     let (final_screenshot_mobile, final_screenshot_desktop) = if capture && want_lh {
         let linked_css = &raw[..linked_len];
         (

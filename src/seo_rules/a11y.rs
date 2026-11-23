@@ -252,28 +252,37 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
     }
     match layout {
         Some(l) => {
-            // The engine's findings of a rule fold into the markup finding for the same problem:
-            // the scored row first, then a row that is not a broad wrapper, then table order.
+            // An engine finding folds into the markup finding of the same check: the scored row first, then a row
+            // that is not a broad wrapper, then table order. Findings of one engine check go to one row together.
             let mut engine_only = Vec::new();
             for (engine_rule, found) in wcag::findings_by_rule(l, page) {
-                let owner = rows
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, (_, cs))| {
-                        cs.iter()
-                            .any(|c| wcag::engine_rule_for(*c) == Some(engine_rule))
-                    })
-                    .min_by_key(|(i, (f, _))| {
-                        (
-                            !f.penalized,
-                            crate::seo_rules::fold::UMBRELLA_CODES.contains(&f.code),
-                            *i,
-                        )
-                    })
-                    .map(|(i, _)| i);
-                match owner {
-                    Some(i) => wcag::absorb(&mut rows[i].0, found),
-                    None => engine_only.extend(found),
+                let mut taken: Vec<(usize, Vec<Finding>)> = Vec::new();
+                for f in found {
+                    let owner = rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (_, cs))| {
+                            cs.iter()
+                                .any(|c| wcag::same_check(*c, engine_rule, &f.message))
+                        })
+                        .min_by_key(|(i, (row, _))| {
+                            (
+                                !row.penalized,
+                                crate::seo_rules::fold::UMBRELLA_CODES.contains(&row.code),
+                                *i,
+                            )
+                        })
+                        .map(|(i, _)| i);
+                    match owner {
+                        Some(i) => match taken.iter_mut().find(|(row, _)| *row == i) {
+                            Some((_, list)) => list.push(f),
+                            None => taken.push((i, vec![f])),
+                        },
+                        None => engine_only.push(f),
+                    }
+                }
+                for (i, list) in taken {
+                    wcag::absorb(&mut rows[i].0, list);
                 }
             }
             out.extend(rows.into_iter().map(|(f, _)| f));

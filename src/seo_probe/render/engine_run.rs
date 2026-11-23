@@ -4,7 +4,7 @@
 //! a time, pumps the queued work, reads the rendered DOM and dispatches the synthetic clicks.
 
 use super::network::{self, Served};
-use super::runtime::read_clock;
+use super::runtime::Counters;
 use super::*;
 use crate::cdp::{PageNet, PageNetCall};
 use crate::engine::NavRequest;
@@ -185,12 +185,12 @@ fn run_engine(
         } else {
             run.url.clone()
         };
-        let clock_before = read_clock(&mut engine, pid);
+        let counted_before = Counters::read(&mut engine, pid);
         let probe_before_ms = probe_total_ms;
         let t = Instant::now();
         let result = eval_script(&mut engine, pid, text, index as u32 + 1);
         let end = Instant::now();
-        let clock_after = read_clock(&mut engine, pid);
+        let counted = Counters::read(&mut engine, pid).since(counted_before);
         run.evaluate_ms = Some(ms_between(t, end));
         // The parse share of this script's time, from a pass that parses the text and runs nothing. Its time is
         // kept out of the timeline of later tasks.
@@ -207,8 +207,10 @@ fn run_engine(
             duration_ms: ms_between(t, end),
             group: "scriptEvaluation",
             url: (!run.url.is_empty()).then(|| run.url.clone()),
-            forced_reflow: false,
-            clock_reads: clock_after.saturating_sub(clock_before) as u32,
+            forced_reflow: counted.forced_layouts > 0,
+            forced_layouts: counted.forced_layouts as u32,
+            forced_layout_ms: counted.forced_layout_ms,
+            clock_reads: counted.clock_reads as u32,
             parse_ms,
         });
         drain_console(&mut engine, pid, &log_url, &mut console_entries);
@@ -221,18 +223,20 @@ fn run_engine(
     // The lifecycle events a browser fires after the scripts ran. The document is no longer loading from here on.
     engine.set_loading(pid, false);
     for event in [Lifecycle::DomContentLoaded, Lifecycle::Load] {
-        let clock_before = read_clock(&mut engine, pid);
+        let counted_before = Counters::read(&mut engine, pid);
         let t = Instant::now();
         let result = dispatch_lifecycle(&mut engine, pid, event);
         let end = Instant::now();
-        let clock_reads = read_clock(&mut engine, pid).saturating_sub(clock_before) as u32;
+        let counted = Counters::read(&mut engine, pid).since(counted_before);
         facts.tasks.push(TaskFact {
             start_ms: ms_between(started, t),
             duration_ms: ms_between(t, end),
             group: "other",
             url: None,
-            forced_reflow: false,
-            clock_reads,
+            forced_reflow: counted.forced_layouts > 0,
+            forced_layouts: counted.forced_layouts as u32,
+            forced_layout_ms: counted.forced_layout_ms,
+            clock_reads: counted.clock_reads as u32,
             parse_ms: 0.0,
         });
         match event {
@@ -247,6 +251,10 @@ fn run_engine(
             record_failure(&mut facts, &mut console_entries, base, &message);
         }
     }
+    // The document as the load leaves it, for the layout-shift model (see `RenderFacts::html_at_load`).
+    let at_load = engine
+        .page_document(pid)
+        .map(|d| (d.serialize_html(), reachable_elements(d, None).len()));
     // Timers and promise jobs the scripts queued run before the rendered DOM is read, as the browser would run them.
     pump_queued_work(
         &mut engine,
@@ -310,6 +318,11 @@ fn run_engine(
         facts.rendered_html = live.serialize_html();
         facts.rendered_text_len = visible_text_chars(live);
         facts.rendered_node_count = reachable_elements(live, None).len();
+        if let Some((html, nodes)) = at_load {
+            if facts.rendered_node_count > nodes {
+                facts.html_at_load = Some(html);
+            }
+        }
         let rendered_hrefs = anchor_hrefs(live);
         let mut seen: HashSet<&str> = HashSet::new();
         for href in &rendered_hrefs {

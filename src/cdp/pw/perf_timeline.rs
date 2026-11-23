@@ -258,6 +258,16 @@ pub(crate) fn clock_reads(engine: &mut Engine, page: u64) -> u64 {
     it.w().clock_reads
 }
 
+/// The layouts the page's code has forced so far: how many, and the milliseconds they took on webfold's layout
+/// engine. A layout is forced when code reads a box (`offsetWidth`, `getBoundingClientRect()` and the like) while the
+/// layout is out of date: on the first read, and on the first read after each change to the document.
+pub(crate) fn forced_layouts(engine: &mut Engine, page: u64) -> (u64, f64) {
+    let env = super::page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    let w = it.w();
+    (w.forced_layouts, w.forced_layout_ms)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::cdp::call_page_function;
@@ -273,6 +283,67 @@ mod tests {
         let mut eng = Engine::new();
         let id = eng.new_page("about:blank");
         (eng, id)
+    }
+
+    #[test]
+    fn clock_reads_are_counted_however_the_page_reads_the_clock() {
+        let (mut eng, id) = page();
+        let before = super::clock_reads(&mut eng, id);
+        run(
+            &mut eng,
+            id,
+            "var a = Date.now(); var f = Date.now; f(); new Date(); performance.now(); var p = performance.now; p.call(performance); return 0;",
+        )
+        .unwrap();
+        assert_eq!(super::clock_reads(&mut eng, id) - before, 5);
+    }
+
+    #[test]
+    fn a_layout_read_after_a_change_forces_a_layout_and_a_second_read_does_not() {
+        let (mut eng, id) = page();
+        let (before, _) = super::forced_layouts(&mut eng, id);
+        run(
+            &mut eng,
+            id,
+            "var d = document.createElement('div'); d.textContent = 'x'; document.body.appendChild(d);
+             var w1 = d.offsetWidth; var w2 = d.offsetHeight; var r = d.getBoundingClientRect();
+             return 0;",
+        )
+        .unwrap();
+        let (after_first, ms) = super::forced_layouts(&mut eng, id);
+        assert_eq!(
+            after_first - before,
+            1,
+            "three reads of one layout force it once"
+        );
+        assert!(ms >= 0.0);
+        run(
+            &mut eng,
+            id,
+            "var d = document.querySelector('div');
+             for (var i = 0; i < 3; i++) { d.setAttribute('data-n', String(i)); var w = d.offsetWidth; }
+             return 0;",
+        )
+        .unwrap();
+        let (after_loop, _) = super::forced_layouts(&mut eng, id);
+        assert_eq!(
+            after_loop - after_first,
+            3,
+            "each change followed by a read forces a layout"
+        );
+    }
+
+    #[test]
+    fn code_that_reads_no_layout_forces_none() {
+        let (mut eng, id) = page();
+        let (before, _) = super::forced_layouts(&mut eng, id);
+        run(
+            &mut eng,
+            id,
+            "var d = document.createElement('p'); document.body.appendChild(d); return 1 + 1;",
+        )
+        .unwrap();
+        assert_eq!(super::forced_layouts(&mut eng, id).0, before);
     }
 
     #[test]

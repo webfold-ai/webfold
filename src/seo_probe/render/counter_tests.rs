@@ -169,3 +169,37 @@ fn a_page_may_replace_performance_now() {
         Some("v:42")
     );
 }
+
+#[test]
+fn a_script_that_reads_layout_after_changing_the_page_has_forced_layouts() {
+    let html = r#"<html><head><title>x</title></head><body><div id="a">x</div>
+        <script>var a = document.getElementById('a'); for (var i = 0; i < 4; i++) { a.setAttribute('data-n', String(i)); var w = a.offsetWidth; }</script>
+        <script>var q = 1 + 1;</script>
+        </body></html>"#;
+    let facts = run(&[page("/", html)]);
+    let tasks = script_tasks(&facts[0]);
+    assert_eq!(tasks.len(), 2);
+    assert!(tasks[0].forced_reflow);
+    assert_eq!(tasks[0].forced_layouts, 4);
+    assert!(tasks[0].forced_layout_ms <= tasks[0].duration_ms);
+    assert!(!tasks[1].forced_reflow);
+    assert_eq!(tasks[1].forced_layouts, 0);
+}
+
+#[test]
+fn the_document_at_load_is_kept_only_when_later_work_adds_elements() {
+    // A script that inserts while the document loads: in place before the first frame, so nothing is kept.
+    let sync = r#"<html><head><title>x</title></head><body><p id="t">text</p>
+        <script>var b = document.createElement('div'); b.id = 'banner'; document.body.insertBefore(b, document.getElementById('t'));</script>
+        </body></html>"#;
+    // The same insertion from a timer: it happens after the load, so the document at load is kept without it.
+    let later = r#"<html><head><title>x</title></head><body><p id="t">text</p>
+        <script>setTimeout(function () { var b = document.createElement('div'); b.id = 'banner'; document.body.insertBefore(b, document.getElementById('t')); }, 500);</script>
+        </body></html>"#;
+    let facts = run(&[page("/", sync), page("/later", later)]);
+    assert!(facts[0].rendered_html.contains("banner"));
+    assert!(facts[0].html_at_load.is_none());
+    assert!(facts[1].rendered_html.contains("banner"));
+    let at_load = facts[1].html_at_load.as_deref().expect("kept");
+    assert!(!at_load.contains("id=\"banner\""), "{at_load}");
+}

@@ -30,7 +30,8 @@ pub struct ScriptRun {
     pub status: u16,
     /// Length of the script text in bytes. 0 when no text was obtained.
     pub bytes: usize,
-    /// The script text, kept up to 512 KB per script and 4 MB per page. None when not kept.
+    /// The script text, kept up to 512 KB per script and 4 MB per page (a Lighthouse run keeps every script that ran,
+    /// up to 2 MB each and 32 MB per page). None when not kept.
     pub content: Option<String>,
     /// Wall time the runtime spent evaluating this script. None when the script was not run.
     pub evaluate_ms: Option<f64>,
@@ -72,14 +73,18 @@ pub struct TaskFact {
     pub group: &'static str,
     /// The script the work belongs to. None for the document parse and lifecycle dispatch.
     pub url: Option<String>,
-    /// Always false: forced reflows are not counted. Layout reads are host methods of each element, which a page reaches
-    /// without the prelude's wrappers, so a read after a write cannot be seen (see `scripts::main_thread_tasks`).
+    /// The work read layout while it was out of date, so the runtime computed a layout inside it (a forced reflow).
     pub forced_reflow: bool,
-    /// Clock reads (`performance.now`, and `Date.now` read through a value) made while this script ran. A script that waits for a deadline
-    /// reads the clock on every pass of its loop, so its duration is set by the page and not by the interpreter's speed.
+    /// How many layouts the work forced, and the milliseconds they took on webfold's layout engine (part of
+    /// `duration_ms`). Counted by the runtime itself.
+    pub forced_layouts: u32,
+    pub forced_layout_ms: f64,
+    /// Clock reads (`Date.now()`, `new Date()`, `performance.now()`) made while this work ran, counted by the runtime. A
+    /// script that waits for a deadline reads the clock on every pass of its loop, so its duration is set by the page
+    /// and not by the interpreter's speed.
     pub clock_reads: u32,
-    /// Time to parse and compile the script text, measured by a parse-only pass after the script ran (the text is
-    /// wrapped so that nothing executes). Zero for tasks that are not scripts, and when the probe failed.
+    /// Time the runtime's parser takes on the script text, measured apart from the run (nothing executes). Zero for
+    /// tasks that are not scripts, when the text does not parse, and in a plain audit, which does not measure it.
     pub parse_ms: f64,
 }
 

@@ -33,6 +33,7 @@ fn task(group: &'static str, url: Option<&str>, start_ms: f64, duration_ms: f64)
         group,
         url: url.map(str::to_string),
         forced_reflow: false,
+        ..Default::default()
     }
 }
 

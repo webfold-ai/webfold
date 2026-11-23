@@ -61,7 +61,7 @@ mod login;
 mod network;
 mod page;
 mod pw;
-pub(crate) use pw::{clock_reads, user_timeline};
+pub(crate) use pw::{clock_reads, forced_layouts, user_timeline};
 pub(crate) use pw::{
     call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch,
     run_page_script, same_document_traversal, WorldBox,

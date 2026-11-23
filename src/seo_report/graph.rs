@@ -1,18 +1,13 @@
 //! The page-to-page link graph of a crawl: followed internal links between crawled pages, click
 //! depth from the start page, and the internal link score.
 //!
-//! The rules in `crate::seo_rules::links` keep their own copy of this computation private. This
-//! module repeats the same formula so the page table can show the value for every page: a
-//! PageRank with damping 0.85 over followed internal links (nofollow and self-links excluded),
-//! 30 iterations, dangling pages spread their rank evenly, and the best page scores 100.
+//! The link score is the one the `LINK_EQUITY_LOW` rule judges (`crate::seo_rules::links::inbound`,
+//! RustySEO's Link Score): the page table shows it for every page some crawled page links to.
 
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::crawl_plan::{host_of, normalize, resolve};
 use crate::seo_audit::SiteInputs;
-
-const DAMPING: f64 = 0.85;
-const ITERATIONS: usize = 30;
 
 /// Adjacency between the crawled pages, by index into `SiteInputs::pages`.
 pub struct Graph {
@@ -22,6 +17,8 @@ pub struct Graph {
     pub out: Vec<Vec<usize>>,
     /// Pages that link to each page (distinct sources, self-links excluded).
     pub sources: Vec<BTreeSet<usize>>,
+    /// Every internal link between two crawled pages, nofollow ones included, as (source, target).
+    pub links: BTreeSet<(usize, usize)>,
     /// Index of the start page among the crawled pages, when it was crawled.
     pub start: Option<usize>,
 }
@@ -37,6 +34,7 @@ pub fn build(inputs: &SiteInputs) -> Graph {
         .collect();
     let mut out: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut sources: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); n];
+    let mut links: BTreeSet<(usize, usize)> = BTreeSet::new();
     for (i, page) in inputs.pages.iter().enumerate() {
         let Some(own) = keys[i].as_deref() else {
             continue;
@@ -44,12 +42,9 @@ pub fn build(inputs: &SiteInputs) -> Graph {
         let host = host_of(&page.url);
         for attrs in super::html::tags(&page.html, "a") {
             let rel = super::html::attr(&attrs, "rel").unwrap_or("");
-            if rel
+            let nofollow = rel
                 .split_ascii_whitespace()
-                .any(|r| r.eq_ignore_ascii_case("nofollow"))
-            {
-                continue;
-            }
+                .any(|r| r.eq_ignore_ascii_case("nofollow"));
             let Some(href) = super::html::attr(&attrs, "href") else {
                 continue;
             };
@@ -63,6 +58,10 @@ pub fn build(inputs: &SiteInputs) -> Graph {
                 continue;
             };
             if j == i || target.is_empty() || own.is_empty() {
+                continue;
+            }
+            links.insert((i, j));
+            if nofollow {
                 continue;
             }
             out[i].push(j);
@@ -81,6 +80,7 @@ pub fn build(inputs: &SiteInputs) -> Graph {
         keys,
         out,
         sources,
+        links,
         start,
     }
 }
@@ -105,36 +105,17 @@ pub fn click_depth(graph: &Graph) -> Vec<Option<u32>> {
     depth
 }
 
-/// The internal link score of each page on a 0 to 100 scale, the best page at 100.
-pub fn link_scores(graph: &Graph) -> Vec<f64> {
+/// The internal link score of each page on the rule's 1 to 100 scale. `None` for a page no crawled page links to.
+pub fn link_scores(graph: &Graph) -> Vec<Option<f64>> {
     let n = graph.out.len();
-    if n == 0 {
-        return Vec::new();
+    let followed: BTreeSet<(usize, usize)> = graph
+        .out
+        .iter()
+        .enumerate()
+        .flat_map(|(i, targets)| targets.iter().map(move |&j| (i, j)))
+        .collect();
+    match crate::seo_rules::links::inbound::link_scores(n, &graph.links, &followed) {
+        Some(scores) => scores.into_iter().map(|s| s.map(f64::from)).collect(),
+        None => vec![None; n],
     }
-    let nf = n as f64;
-    let mut rank = vec![1.0 / nf; n];
-    for _ in 0..ITERATIONS {
-        let mut next = vec![(1.0 - DAMPING) / nf; n];
-        let mut dangling = 0.0;
-        for (i, targets) in graph.out.iter().enumerate() {
-            if targets.is_empty() {
-                dangling += rank[i];
-            } else {
-                let share = DAMPING * rank[i] / targets.len() as f64;
-                for &j in targets {
-                    next[j] += share;
-                }
-            }
-        }
-        let spread = DAMPING * dangling / nf;
-        for value in &mut next {
-            *value += spread;
-        }
-        rank = next;
-    }
-    let best = rank.iter().copied().fold(0.0_f64, f64::max);
-    if best <= 0.0 {
-        return vec![0.0; n];
-    }
-    rank.iter().map(|r| r / best * 100.0).collect()
 }

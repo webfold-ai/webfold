@@ -288,6 +288,8 @@ fn finding(
     url: Option<&str>,
     penalized: bool,
 ) -> Finding {
+    #[cfg(test)]
+    crate::seo_rules::catalogue_probe::record(category, code, severity, penalized);
     Finding {
         category,
         code,

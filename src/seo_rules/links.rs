@@ -14,7 +14,7 @@ pub(crate) mod facts;
 mod hreflang_targets;
 mod i18n;
 mod images;
-mod inbound;
+pub(crate) mod inbound;
 mod mobile;
 mod mobile_web;
 mod oversize;

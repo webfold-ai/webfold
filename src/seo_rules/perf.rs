@@ -6,6 +6,7 @@
 //! redirect facts (`linked`), CSS usage (`layout`) and library versions (`libs`) come from webfold's
 //! collectors. Every modelled figure is labelled as webfold's own model in its message.
 
+pub mod aliases;
 mod assets;
 mod dom;
 mod js;

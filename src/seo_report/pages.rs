@@ -72,7 +72,7 @@ pub fn table_with(
             assets: &assets,
             sitemap: sitemap.as_ref(),
             depth: depth.get(i).copied().flatten(),
-            link_score: scores.get(i).copied(),
+            link_score: scores.get(i).copied().flatten(),
             findings,
         };
         let extra = extractions

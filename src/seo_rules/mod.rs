@@ -203,6 +203,7 @@ pub fn alias_groups() -> Vec<(&'static str, &'static [&'static str])> {
         content::aliases::ALIAS_GROUPS,
         crawl::aliases::ALIAS_GROUPS,
         links::aliases::ALIAS_GROUPS,
+        perf::aliases::ALIAS_GROUPS,
         security::aliases::ALIAS_GROUPS,
     ]
     .concat()
@@ -217,6 +218,8 @@ pub fn finding(
     url: Option<&str>,
     penalized: bool,
 ) -> Finding {
+    #[cfg(test)]
+    catalogue_probe::record(category, code, severity, penalized);
     Finding {
         category,
         code,
@@ -225,6 +228,66 @@ pub fn finding(
         url: url.map(str::to_string),
         penalized,
         also: Vec::new(),
+    }
+}
+
+/// Test-only record of what the rules emit, for checking the finding catalogue against the code.
+///
+/// With `WEBFOLD_SEO_CATALOGUE_DUMP` set to a file path, every finding a test builds is recorded and the file is
+/// rewritten as `code<TAB>categories<TAB>highest severity<TAB>scored`, one line per code. `scripts/seo_catalogue.py`
+/// reads it and corrects `seo_report/catalogue.rs`. Without the variable nothing is recorded.
+#[cfg(test)]
+pub(crate) mod catalogue_probe {
+    use crate::seo::SignalSeverity;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::{Mutex, OnceLock};
+
+    type Seen = BTreeMap<&'static str, (BTreeSet<&'static str>, u8, bool)>;
+
+    fn path() -> Option<&'static str> {
+        static PATH: OnceLock<Option<String>> = OnceLock::new();
+        PATH.get_or_init(|| std::env::var("WEBFOLD_SEO_CATALOGUE_DUMP").ok())
+            .as_deref()
+    }
+
+    pub(crate) fn record(
+        category: &'static str,
+        code: &'static str,
+        severity: SignalSeverity,
+        penalized: bool,
+    ) {
+        let Some(path) = path() else {
+            return;
+        };
+        static SEEN: Mutex<Seen> = Mutex::new(BTreeMap::new());
+        let rank = match severity {
+            SignalSeverity::Pass => 0,
+            SignalSeverity::Warn => 1,
+            SignalSeverity::Fail => 2,
+        };
+        let Ok(mut seen) = SEEN.lock() else {
+            return;
+        };
+        let entry = seen.entry(code).or_default();
+        let before = (entry.0.len(), entry.1, entry.2);
+        entry
+            .0
+            .insert(crate::seo_score::canonical_category(category));
+        entry.1 = entry.1.max(rank);
+        entry.2 |= penalized;
+        if before == (entry.0.len(), entry.1, entry.2) {
+            return;
+        }
+        let mut out = String::new();
+        for (code, (categories, rank, scored)) in seen.iter() {
+            let categories: Vec<&str> = categories.iter().copied().collect();
+            let severity = ["info", "warn", "fail"][*rank as usize];
+            out.push_str(&format!(
+                "{code}\t{}\t{severity}\t{scored}\n",
+                categories.join("|")
+            ));
+        }
+        let _ = std::fs::write(path, out);
     }
 }
 

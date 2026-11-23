@@ -132,7 +132,7 @@ pub(super) fn element_facts(
         .collect()
 }
 
-fn element_fact(v: &Views<'_>, idx: usize, parents: &[Option<usize>]) -> ElementFact {
+pub(super) fn element_fact(v: &Views<'_>, idx: usize, parents: &[Option<usize>]) -> ElementFact {
     let doc = v.doc;
     let el = &doc.elements[idx];
     let tag = el.tag_name.to_ascii_lowercase();

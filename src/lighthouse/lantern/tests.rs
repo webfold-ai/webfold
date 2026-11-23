@@ -229,6 +229,7 @@ fn long_task_under_4x_slowdown_sets_tbt_and_max_potential_fid() {
         group: "other",
         url: None,
         forced_reflow: false,
+        ..Default::default()
     }];
     artifacts.observed.lcp_ms = Some(900.0);
     let metrics = lantern::simulate(&artifacts, &mobile());
