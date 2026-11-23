@@ -252,3 +252,31 @@ fn probe_service_worker_no_socket() {
 fn probe_iframe_src_no_socket() {
     assert_no_socket("iframe_src/live", r#"<script>var f=document.createElement("iframe");f.src="http://127.0.0.1:PORT/frame";document.body.appendChild(f);</script>"#, &LIVE());
 }
+
+/// The stub cannot be removed by the page: deleting it and looking it up again still finds a refused socket.
+#[test]
+fn probe_websocket_stub_survives_delete_no_socket() {
+    let listener = Listener::start();
+    let snippet = r#"<script>try{ delete window.WebSocket; }catch(e){} try{ var w = new WebSocket("ws://127.0.0.1:PORT/ws"); w.onerror=function(){console.log("ws error")}; }catch(e){ console.log("ws threw " + e) }</script>"#;
+    let (facts, _) = probe(snippet, &listener, &AuditOptions::default());
+    report("websocket_after_delete/live", &listener, &facts, &[]);
+    assert!(facts.ran);
+    assert_eq!(listener.hits(), 0, "a socket reached the listener after delete");
+}
+
+/// Known gaps (ignored; see docs/seo/RENDER-NETWORK.md): a bare `location = url` and `window.open` do not record a navigation.
+#[test]
+#[ignore = "runtime gap: bare `location = url` assigns a global property instead of navigating (src/cdp/pw/webapi.rs, host_window.rs)"]
+fn bare_location_assignment_is_recorded_as_navigation() {
+    let listener = Listener::start();
+    let (facts, _) = probe(r#"<script>location = "http://127.0.0.1:PORT/loc";</script>"#, &listener, &AuditOptions::default());
+    assert!(facts.script_navigations.iter().any(|u| u.ends_with("/loc")), "{:?}", facts.script_navigations);
+}
+
+#[test]
+#[ignore = "runtime gap: window.open does not record a navigation (src/cdp/pw)"]
+fn window_open_is_recorded_as_navigation() {
+    let listener = Listener::start();
+    let (facts, _) = probe(r#"<script>window.open("http://127.0.0.1:PORT/open");</script>"#, &listener, &AuditOptions::default());
+    assert!(facts.script_navigations.iter().any(|u| u.ends_with("/open")), "{:?}", facts.script_navigations);
+}

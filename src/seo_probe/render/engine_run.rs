@@ -194,7 +194,8 @@ fn run_engine(
         }
     }
 
-    // The lifecycle events a browser fires after the scripts ran.
+    // The lifecycle events a browser fires after the scripts ran. The document is no longer loading from here on.
+    engine.set_loading(pid, false);
     for event in [Lifecycle::DomContentLoaded, Lifecycle::Load] {
         let t = Instant::now();
         let result = dispatch_lifecycle(&mut engine, pid, event);

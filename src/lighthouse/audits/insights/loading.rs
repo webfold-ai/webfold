@@ -29,7 +29,8 @@ pub(super) fn lcp_breakdown_insight(cx: &AuditCx<'_>) -> AuditResult {
 }
 
 fn judge_lcp_breakdown(cx: &AuditCx<'_>) -> Verdict {
-    let Some(lcp_ms) = cx.artifacts.observed.lcp_ms else {
+    // The simulated largest contentful paint decides, never the host's observed one.
+    let Some(lcp_ms) = cx.metrics.largest_contentful_paint.as_ref().map(|m| m.value) else {
         return Verdict::NotApplicable;
     };
     let Some(lcp) = cx.artifacts.trace_elements.lcp.as_ref() else {
@@ -107,7 +108,7 @@ pub(super) fn lcp_discovery_insight(cx: &AuditCx<'_>) -> AuditResult {
 }
 
 fn judge_lcp_discovery(cx: &AuditCx<'_>) -> Verdict {
-    if cx.artifacts.observed.lcp_ms.is_none() {
+    if cx.metrics.largest_contentful_paint.is_none() {
         return Verdict::NotApplicable;
     }
     let Some(lcp) = cx.artifacts.trace_elements.lcp.as_ref() else {

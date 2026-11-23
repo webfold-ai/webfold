@@ -74,6 +74,10 @@ pub struct Metrics {
     pub request_end_ms: Vec<f64>,
     /// Simulated main-thread tasks (start, duration) with the CPU slowdown applied.
     pub simulated_tasks: Vec<(f64, f64)>,
+    /// For each simulated task, the index of its main-thread task in `Artifacts::main_thread_tasks`.
+    /// The simulator drops tasks under 10 ms, so the two lists differ in length; this maps one to
+    /// the other by index.
+    pub simulated_task_source: Vec<usize>,
 }
 
 /// A change to try: how the simulated load differs when some requests shrink or disappear. This is

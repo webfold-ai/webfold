@@ -250,6 +250,7 @@ fn long_task_under_4x_slowdown_sets_tbt_and_max_potential_fid() {
         metrics.max_potential_fid
     );
     assert_eq!(metrics.simulated_tasks, vec![(790.0, 2000.0)]);
+    assert_eq!(metrics.simulated_task_source.len(), metrics.simulated_tasks.len());
 }
 
 /// The same document on desktop: 40 ms RTT and no CPU slowdown. Its first byte takes 5 RTT plus the
@@ -362,8 +363,7 @@ fn assert_no_numbers(metrics: &Metrics) {
     assert!(metrics.max_potential_fid.is_none());
     assert!(metrics.time_to_first_byte.is_none());
     assert!(metrics.request_end_ms.is_empty());
-    // Lighthouse's fallback for a failed analysis: an infinite RTT, not a missing value.
-    assert!(metrics.rtt_ms.is_some_and(f64::is_infinite));
+    assert!(metrics.rtt_ms.is_none());
 }
 
 #[test]

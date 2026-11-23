@@ -975,3 +975,4 @@ mod tests;
 #[cfg(test)]
 mod network_tests;
 mod fixture_tests;
+mod script_tests;

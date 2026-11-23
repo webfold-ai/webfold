@@ -325,12 +325,18 @@ fn request_ends(count: usize, graph: &Graph, run: &Run) -> Vec<f64> {
     out
 }
 
-fn simulated_tasks(graph: &Graph, run: &Run) -> Vec<(f64, f64)> {
+/// The simulated tasks in run order: each one's source task index, start and duration.
+fn simulated_tasks(graph: &Graph, run: &Run) -> Vec<(usize, f64, f64)> {
     run.order
         .iter()
         .filter(|&&i| graph.nodes[i].is_cpu())
-        .filter_map(|&i| run.timings[i])
-        .map(|t| (t.start, t.duration()))
+        .filter_map(|&i| {
+            let source = match graph.nodes[i].kind {
+                Kind::Cpu(task) => task,
+                _ => return None,
+            };
+            run.timings[i].map(|t| (source, t.start, t.duration()))
+        })
         .collect()
 }
 
@@ -386,7 +392,9 @@ pub(super) fn compute(
         }
     };
     metrics.request_end_ms = request_ends(records.len(), &graph, &full);
-    metrics.simulated_tasks = simulated_tasks(&graph, &full);
+    let simulated = simulated_tasks(&graph, &full);
+    metrics.simulated_task_source = simulated.iter().map(|s| s.0).collect();
+    metrics.simulated_tasks = simulated.iter().map(|s| (s.1, s.2)).collect();
 
     let obs = &artifacts.observed;
     let lcp_facts = LcpFacts {

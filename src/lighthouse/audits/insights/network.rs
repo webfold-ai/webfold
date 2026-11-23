@@ -483,11 +483,10 @@ fn judge_render_blocking(cx: &AuditCx<'_>) -> Verdict {
     if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
-    let Some(first_paint) = cx.artifacts.observed.fcp_ms else {
-        return Verdict::Error("the first paint was not observed".to_string());
+    // The simulated first contentful paint decides, never the host's observed one.
+    let Some(first_paint) = cx.metrics.first_contentful_paint.as_ref().map(|m| m.value) else {
+        return Verdict::Error("the simulated first contentful paint was not computed".to_string());
     };
-    // The model compares against the first paint; the observed first contentful paint is the
-    // nearest figure webfold holds, and it is never earlier than the first paint.
     let mut blocking: Vec<(usize, f64)> = requests
         .iter()
         .enumerate()
