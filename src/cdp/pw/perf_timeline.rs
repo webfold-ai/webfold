@@ -113,7 +113,11 @@ impl Interp<'_> {
                 .map(|e| e.start);
             return match found {
                 Some(t) => Ok(t),
-                None => throw(self, "SyntaxError", &format!("The mark '{s}' does not exist.")),
+                None => throw(
+                    self,
+                    "SyntaxError",
+                    &format!("The mark '{s}' does not exist."),
+                ),
             };
         }
         self.to_num(v)
@@ -209,13 +213,20 @@ impl Interp<'_> {
             .iter()
             .filter(|e| kind.is_none_or(|k| k == e.kind) && name.is_none_or(|n| n == e.name))
             .collect();
-        picked.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+        picked.sort_by(|a, b| {
+            a.start
+                .partial_cmp(&b.start)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         V::array(picked.into_iter().map(entry_value).collect())
     }
 }
 
 /// The page's timeline as `(name, kind, start, duration)`, in call order, for the render collector.
-pub(crate) fn user_timeline(engine: &mut Engine, page: u64) -> Vec<(String, &'static str, f64, f64)> {
+pub(crate) fn user_timeline(
+    engine: &mut Engine,
+    page: u64,
+) -> Vec<(String, &'static str, f64, f64)> {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     it.w()
@@ -321,12 +332,8 @@ mod tests {
         )
         .unwrap_err();
         assert!(all_three.starts_with("TypeError"), "{all_three}");
-        let with_end_mark = run(
-            &mut eng,
-            id,
-            "performance.measure('m', { start: 1 }, 2);",
-        )
-        .unwrap_err();
+        let with_end_mark =
+            run(&mut eng, id, "performance.measure('m', { start: 1 }, 2);").unwrap_err();
         assert!(with_end_mark.starts_with("TypeError"), "{with_end_mark}");
     }
 

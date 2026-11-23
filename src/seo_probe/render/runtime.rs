@@ -113,15 +113,20 @@ pub(super) fn read_record(engine: &mut Engine, page: u64) -> Recorded {
 }
 
 /// The page's User Timing timeline after load: every mark and measure the runtime kept, in call order.
-pub(super) fn read_timeline(engine: &mut Engine, page: u64) -> Vec<crate::seo_probe::render::UserTimingFact> {
+pub(super) fn read_timeline(
+    engine: &mut Engine,
+    page: u64,
+) -> Vec<crate::seo_probe::render::UserTimingFact> {
     crate::cdp::user_timeline(engine, page)
         .into_iter()
-        .map(|(name, kind, start_ms, duration_ms)| crate::seo_probe::render::UserTimingFact {
-            name,
-            kind,
-            start_ms,
-            duration_ms,
-        })
+        .map(
+            |(name, kind, start_ms, duration_ms)| crate::seo_probe::render::UserTimingFact {
+                name,
+                kind,
+                start_ms,
+                duration_ms,
+            },
+        )
         .collect()
 }
 

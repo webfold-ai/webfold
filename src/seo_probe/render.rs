@@ -36,8 +36,7 @@ use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
 use console::{classify, console_entry, exception_entry, Failure};
 use runtime::{
-    dispatch_lifecycle, eval_source, install_prelude, read_record, read_timeline, webmcp_tools,
-    Lifecycle,
+    dispatch_lifecycle, install_prelude, read_record, read_timeline, webmcp_tools, Lifecycle,
 };
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};

@@ -11,6 +11,50 @@ use crate::engine::Engine;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+thread_local! {
+    /// The page script being parsed; `0` when the text is not a page script.
+    static SCRIPT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The byte spans of the functions parsed for `SCRIPT`, in the order they were finished.
+    static SPANS: std::cell::RefCell<Vec<(usize, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Parse with the functions defined in the text attributed to page script `script` (`0`: to none). Returns the result
+/// and the byte spans of the functions this parse finished, so a parse that backtracks keeps only its own.
+pub(super) fn with_script<T>(script: u32, f: impl FnOnce() -> T) -> (T, Vec<(usize, usize)>) {
+    let before = SCRIPT.with(|s| s.replace(script));
+    let saved = SPANS.with(|s| std::mem::take(&mut *s.borrow_mut()));
+    let out = f();
+    let spans = SPANS.with(|s| std::mem::replace(&mut *s.borrow_mut(), saved));
+    SCRIPT.with(|s| s.set(before));
+    (out, spans)
+}
+
+/// The page script the parser attributes the text it reads to (`0`: none).
+pub(super) fn current_script() -> u32 {
+    SCRIPT.with(|s| s.get())
+}
+
+/// Record a function's byte span as one of the page script's functions.
+pub(super) fn record_span(span: (usize, usize)) {
+    SPANS.with(|s| s.borrow_mut().push(span));
+}
+
+/// The byte offset of each character offset of `chars`, with one more entry for the end of the text. Empty for
+/// script 0, which is not a page script and needs none.
+pub(super) fn byte_offsets(script: u32, chars: &[char]) -> Vec<usize> {
+    if script == 0 {
+        return Vec::new();
+    }
+    let mut at = Vec::with_capacity(chars.len() + 1);
+    let mut total = 0usize;
+    at.push(0);
+    for c in chars {
+        total += c.len_utf8();
+        at.push(total);
+    }
+    at
+}
+
 /// What coverage has recorded so far in one world.
 #[derive(Default)]
 pub(super) struct Coverage {
@@ -68,11 +112,7 @@ pub(crate) fn set_coverage(engine: &mut Engine, page: u64, on: bool) {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     let w = it.w();
-    w.coverage = if on {
-        Some(Coverage::default())
-    } else {
-        None
-    };
+    w.coverage = if on { Some(Coverage::default()) } else { None };
 }
 
 /// Run `source` as global code, the way `(0, eval)(source)` runs it, with the functions it defines attributed to page
@@ -196,8 +236,12 @@ mod tests {
         assert!(s.ran);
         assert_eq!(s.functions.len(), 3, "{:?}", s.functions);
         assert_eq!(s.executed.len(), 2, "{:?}", s.executed);
-        assert!(s.executed.contains(&span_of(THREE, "function called() { return 1; }")));
-        assert!(s.executed.contains(&span_of(THREE, "function fromTimer() { return 2; }")));
+        assert!(s
+            .executed
+            .contains(&span_of(THREE, "function called() { return 1; }")));
+        assert!(s
+            .executed
+            .contains(&span_of(THREE, "function fromTimer() { return 2; }")));
         let never = span_of(THREE, "function never() { return 3; }");
         assert!(!s.executed.contains(&never));
         assert_eq!(
@@ -228,7 +272,10 @@ mod tests {
         eval_script(&mut eng, id, text, 1).unwrap();
         let s = &script_coverage(&mut eng, id)[0];
         assert!(s.executed.is_empty());
-        let outer = span_of(text, "function outer() { function inner() { return 1; } return 0; }");
+        let outer = span_of(
+            text,
+            "function outer() { function inner() { return 1; } return 0; }",
+        );
         assert_eq!(unused_bytes(&s.functions, &s.executed), outer.1 - outer.0);
     }
 

@@ -32,7 +32,9 @@ pub(crate) fn run_with(
     let audit_ms = audit_started.elapsed().as_millis() as u64;
     let mut json = report_json(start, &report, &facts, js_status, audit_ms, options);
     if let JsonValue::Object(fields) = &mut json {
-        fields.extend(crate::seo_report::report_fields(&inputs, &report, reporting));
+        fields.extend(crate::seo_report::report_fields(
+            &inputs, &report, reporting,
+        ));
     }
     Ok(json)
 }

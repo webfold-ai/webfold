@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::lighthouse::artifacts::{IssueEntry, SourceMap};
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, fact_gap, list_gap, not_applicable, scored, table,
+    base, error, list_gap, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -121,12 +121,18 @@ pub fn inspector_issues(cx: &AuditCx<'_>) -> AuditResult {
     if let Some(e) = &cx.artifacts.error {
         return error(out, format!("artifacts were not gathered: {e}"));
     }
-    if let Some(whole) = gaps.iter().find(|g| g.to_ascii_lowercase().contains("not gathered")) {
+    if let Some(whole) = gaps
+        .iter()
+        .find(|g| g.to_ascii_lowercase().contains("not gathered"))
+    {
         return error(out, format!("not gathered: {whole}"));
     }
     for gap in &gaps {
-        let what = gap.split_once(':').map_or(gap.as_str(), |(_, rest)| rest.trim());
-        out.warnings.push(format!("Not evaluated, not gathered: {what}"));
+        let what = gap
+            .split_once(':')
+            .map_or(gap.as_str(), |(_, rest)| rest.trim());
+        out.warnings
+            .push(format!("Not evaluated, not gathered: {what}"));
     }
     let issues = &cx.artifacts.inspector_issues;
     let mut rows: Vec<Value> = Vec::new();
