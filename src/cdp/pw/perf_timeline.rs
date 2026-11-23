@@ -39,7 +39,13 @@ impl Interp<'_> {
     /// The `Performance` methods the timeline answers. `None` for a name it does not know.
     pub(super) fn performance_method(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
         Ok(Some(match name {
-            "now" => V::Num(self.w().now()),
+            // A page's own call to `performance.now()` reaches a replacement assigned to it (see `host_set`).
+            "now" => match self.get_expando(&super::world::Tgt::Window, "%perf_now") {
+                Some(replacement) => return self.call(&replacement, V::Undef, args.to_vec()).map(Some),
+                None => V::Num(self.w().now()),
+            },
+            // The original clock, as bound by a read of `performance.now` (see `host_get`).
+            "%now" => V::Num(self.w().now()),
             "mark" => self.perf_mark(args)?,
             "measure" => self.perf_measure(args)?,
             "clearMarks" => {

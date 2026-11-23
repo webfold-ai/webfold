@@ -76,45 +76,16 @@ var __webfoldRecord = { permissions: [], beacons: [], unsupported: [] };
   window.WebSocket = refused('WebSocket');
   window.EventSource = refused('EventSource');
 })();
-// Counters for the cost model, read around each script. `clock` counts the page's clock reads (Date.now and
-// performance.now, which a loop waiting for a deadline polls). `forced` counts the layout reads that follow a write
-// in the same script: a read of geometry or computed style while the DOM is dirty. The offset, client and scroll
-// properties are own data properties of each element, so they cannot be wrapped and are not counted.
+// Clock counter for the cost model, read around each script: `clock` counts the page's clock reads that reach the
+// wrappers below. A direct `performance.now()` call reaches the replacement (the runtime dispatches it through the
+// replacement); a direct `Date.now()` call does not, so only Date.now reads made through a value are counted.
 (function () {
   var rec = __webfoldRecord;
   rec.clock = 0;
-  rec.forced = 0;
-  rec.dirty = false;
   var dateNow = Date.now;
   Date.now = function () { rec.clock++; return dateNow(); };
   var perfNow = performance.now;
   performance.now = function () { rec.clock++; return perfNow.call(performance); };
-  var writes = ['appendChild', 'insertBefore', 'removeChild', 'replaceChild', 'setAttribute', 'removeAttribute', 'remove'];
-  for (var w = 0; w < writes.length; w++) {
-    (function (name) {
-      var orig = Element.prototype[name];
-      if (typeof orig !== 'function') { return; }
-      Element.prototype[name] = function () { rec.dirty = true; return orig.apply(this, arguments); };
-    })(writes[w]);
-  }
-  var reads = ['getBoundingClientRect'];
-  for (var r = 0; r < reads.length; r++) {
-    (function (name) {
-      var orig = Element.prototype[name];
-      if (typeof orig !== 'function') { return; }
-      Element.prototype[name] = function () {
-        if (rec.dirty) { rec.forced++; rec.dirty = false; }
-        return orig.apply(this, arguments);
-      };
-    })(reads[r]);
-  }
-  var gcs = window.getComputedStyle;
-  if (typeof gcs === 'function') {
-    window.getComputedStyle = function () {
-      if (rec.dirty) { rec.forced++; rec.dirty = false; }
-      return gcs.apply(this, arguments);
-    };
-  }
 })();
 "#;
 
@@ -139,25 +110,11 @@ pub(super) fn install_prelude(engine: &mut Engine, page: u64) -> Result<(), Stri
     eval_source(engine, page, PRELUDE).map(|_| ())
 }
 
-/// Clear the dirty flag before a script runs: a write made by an earlier script does not make a read in this one a
-/// forced layout.
-pub(super) fn begin_task(engine: &mut Engine, page: u64) {
-    let _ = eval_source(engine, page, "__webfoldRecord.dirty = false");
-}
-
-/// The page's clock reads and forced layouts counted so far, as `(clock, forced)`. Zero when the prelude did not run.
-pub(super) fn read_counters(engine: &mut Engine, page: u64) -> (u64, u64) {
-    let Ok(Value::String(text)) = eval_source(
-        engine,
-        page,
-        "__webfoldRecord.clock + ' ' + __webfoldRecord.forced",
-    ) else {
-        return (0, 0);
-    };
-    let mut parts = text.split_whitespace().map(|p| p.parse::<u64>().ok());
-    match (parts.next().flatten(), parts.next().flatten()) {
-        (Some(clock), Some(forced)) => (clock, forced),
-        _ => (0, 0),
+/// The page's clock reads counted so far. Zero when the prelude did not run.
+pub(super) fn read_clock(engine: &mut Engine, page: u64) -> u64 {
+    match eval_source(engine, page, "__webfoldRecord.clock") {
+        Ok(Value::Number(n)) => n.as_u64().unwrap_or(0),
+        _ => 0,
     }
 }
 

@@ -4,7 +4,7 @@
 //! a time, pumps the queued work, reads the rendered DOM and dispatches the synthetic clicks.
 
 use super::network::{self, Served};
-use super::runtime::{begin_task, read_counters};
+use super::runtime::read_clock;
 use super::*;
 use crate::cdp::{PageNet, PageNetCall};
 use crate::engine::NavRequest;
@@ -182,13 +182,12 @@ fn run_engine(
         } else {
             run.url.clone()
         };
-        begin_task(&mut engine, pid);
-        let (clock_before, forced_before) = read_counters(&mut engine, pid);
+        let clock_before = read_clock(&mut engine, pid);
         let probe_before_ms = probe_total_ms;
         let t = Instant::now();
         let result = eval_script(&mut engine, pid, text, index as u32 + 1);
         let end = Instant::now();
-        let (clock_after, forced_after) = read_counters(&mut engine, pid);
+        let clock_after = read_clock(&mut engine, pid);
         run.evaluate_ms = Some(ms_between(t, end));
         // The parse share of this script's time, from a pass that parses the text and runs nothing. Its time is
         // kept out of the timeline of later tasks.
@@ -198,14 +197,12 @@ fn run_engine(
             0.0
         };
         probe_total_ms += parse_ms;
-        let forced_reflows = forced_after.saturating_sub(forced_before) as u32;
         facts.tasks.push(TaskFact {
             start_ms: (ms_between(started, t) - probe_before_ms).max(0.0),
             duration_ms: ms_between(t, end),
             group: "scriptEvaluation",
             url: (!run.url.is_empty()).then(|| run.url.clone()),
-            forced_reflow: forced_reflows > 0,
-            forced_reflows,
+            forced_reflow: false,
             clock_reads: clock_after.saturating_sub(clock_before) as u32,
             parse_ms,
         });
@@ -228,7 +225,6 @@ fn run_engine(
             group: "other",
             url: None,
             forced_reflow: false,
-            forced_reflows: 0,
             clock_reads: 0,
             parse_ms: 0.0,
         });

@@ -262,7 +262,6 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, benchmark: bool) -> RenderF
         group: "parseHTML",
         url: None,
         forced_reflow: false,
-        forced_reflows: 0,
         clock_reads: 0,
         parse_ms: 0.0,
     });
@@ -446,7 +445,6 @@ fn pump_queued_work(
             group: "other",
             url: None,
             forced_reflow: false,
-            forced_reflows: 0,
             clock_reads: 0,
             parse_ms: 0.0,
         });

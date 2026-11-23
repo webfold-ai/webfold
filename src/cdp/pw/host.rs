@@ -838,9 +838,10 @@ impl Interp<'_> {
             Host::History => self.history_get(this, key),
             Host::Performance => Ok(match key {
                 // A replacement the page assigned (see `host_set`) is what it reads back.
+                // The original is bound under its own name, so a replacement that calls it does not call itself.
                 "now" => match self.get_expando(&super::world::Tgt::Window, "%perf_now") {
                     Some(f) => f,
-                    None => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
+                    None => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("%now")))),
                 },
                 "timeOrigin" => V::Num(self.wall_ms() - self.w().now()),
                 "timing" | "navigation" => V::object(vec![]),

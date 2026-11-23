@@ -220,7 +220,6 @@ fn site(rendered: bool, laid_out: bool) -> SiteInputs {
                 group: "scriptEvaluation",
                 url: Some(APP_JS.to_string()),
                 forced_reflow: false,
-                forced_reflows: 0,
                 clock_reads: 0,
                 parse_ms: 0.0,
             }],
