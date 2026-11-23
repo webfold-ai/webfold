@@ -421,7 +421,8 @@ fn score_map(scores: &crate::seo_score::Scores) -> JsonValue {
 
 fn finding_json(f: &Finding) -> JsonValue {
     let severity = match f.severity {
-        crate::seo::SignalSeverity::Pass => "Pass",
+        // A rule finding with this severity is an observation: reported, never scored.
+        crate::seo::SignalSeverity::Pass => "Info",
         crate::seo::SignalSeverity::Warn => "Warn",
         crate::seo::SignalSeverity::Fail => "Fail",
     };

@@ -282,7 +282,7 @@ fn severity_rank(severity: &str) -> u8 {
     match severity {
         "Fail" => 0,
         "Warn" => 1,
-        "Pass" => 2,
+        "Pass" | "Info" => 2,
         _ => 3,
     }
 }
