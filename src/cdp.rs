@@ -66,6 +66,7 @@ pub(crate) use pw::{
     call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch,
     run_page_script, same_document_traversal, WorldBox,
 };
+pub(crate) use pw::{fire_queued_timers, listeners_on, ListenTarget};
 pub(crate) use pw::{
     sw_registration_id, DomEv, IdbData, Js, LiveNote, PauseInfo, PausedDecision, PendingMessage,
     SwReg,

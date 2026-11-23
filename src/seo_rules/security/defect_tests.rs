@@ -1,7 +1,7 @@
 //! Defect reproductions for the security family: each planted snippet on its own page, with no
 //! layout, render or link-scan facts, and a control page that must stay silent.
 
-use super::page_checks;
+use super::{page_checks, supabase_rls_finding};
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 
 const GOOD: [(&str, &str); 6] = [
@@ -103,4 +103,35 @@ fn hsts_and_nosniff_are_judged_on_every_page_not_only_the_start() {
     let good = run("/about.html", plain_body, &GOOD, false);
     assert!(!fires(&good, "SECURITY_HSTS"));
     assert!(!fires(&good, "SECURITY_X_CONTENT_TYPE"));
+}
+
+#[test]
+fn tag_manager_is_an_unscored_observation() {
+    let html = "<html><head><title>T</title><script src=\"https://www.googletagmanager.com/gtm.js?id=GTM-ABCD12\"></script></head><body></body></html>";
+    let found = run("/", html, &GOOD, true);
+    let obs = found.iter().find(|f| f.code == "ANALYTICS_GTM_PRESENT");
+    assert!(obs.is_some_and(|f| !f.penalized));
+    let none = run("/", "<html><head><title>T</title></head><body></body></html>", &GOOD, true);
+    assert!(!fires(&none, "ANALYTICS_GTM_PRESENT"));
+}
+
+#[test]
+fn supabase_table_answering_an_anonymous_request_with_rows_is_flagged() {
+    use crate::seo_probe::net::SupabaseFact;
+    let mut open = site(vec![page("/", "<html></html>", &[])]);
+    open.probes.net.supabase = Some(SupabaseFact {
+        project_url: "https://abc.supabase.co".to_string(),
+        anon_key_found: true,
+        tables_probed: vec![("posts".to_string(), 200, true), ("users".to_string(), 401, false)],
+    });
+    let found = supabase_rls_finding(&open);
+    assert!(found.is_some_and(|f| f.code == "SECURITY_SUPABASE_RLS_OPEN" && f.message.contains("posts")));
+
+    let mut closed = open.clone();
+    closed.probes.net.supabase = Some(SupabaseFact {
+        project_url: "https://abc.supabase.co".to_string(),
+        anon_key_found: true,
+        tables_probed: vec![("posts".to_string(), 401, false)],
+    });
+    assert!(supabase_rls_finding(&closed).is_none());
 }
