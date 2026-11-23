@@ -6,8 +6,8 @@ use super::roles::{self, ValueKind};
 use crate::a11y::{describe_selector, NameComputer};
 use crate::css::StyleResolver;
 use crate::dom::{ChildRef, Document, Element};
-use crate::lighthouse::axe::{AxeCx, Outcome};
 use crate::lighthouse::artifacts::AxeNode;
+use crate::lighthouse::axe::{AxeCx, Outcome};
 
 /// At most this many nodes are kept per rule (axe lists every node; the report caps the list).
 pub(crate) const MAX_NODES: usize = 100;

@@ -19,6 +19,7 @@
 //! markup rules, the autocomplete fallback and the static reads in `static_facts` for the two
 //! checks that otherwise need layout: text contrast and a removed focus outline.
 
+mod alt_ratio;
 mod aria;
 mod autocomplete;
 mod html;
@@ -187,6 +188,8 @@ rules! {
     // Same check as seomator:a11y-duplicate-id (two elements share an id). The code is emitted by
     // that row only; this row is an echo for coverage.
     "seosmith:duplicate_ids" => "A11Y_DUPLICATE_ID", false, [];
+    // Ansvisor's alt-text band, computed by `alt_ratio` on every page; the row has no markup concept.
+    "ansvisor:alt-text" => "A11Y_ALT_TEXT_RATIO", false, [];
 }
 
 /// Findings per page: a few examples and a count, so one page cannot flood the report.
@@ -217,7 +220,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
     let layout = wcag::layout_for(inputs, page);
     let doc = html::parse(&page.html);
     let mut cache: HashMap<Concept, Vec<String>> = HashMap::new();
-    let mut out = Vec::new();
+    let mut out = alt_ratio::findings(&doc, page);
     for rule in RULES {
         let mut parts: Vec<(Concept, Vec<String>)> = Vec::new();
         for &c in rule.concepts {

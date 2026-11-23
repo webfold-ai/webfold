@@ -2,7 +2,7 @@
 //! the pages of one run, one level of `@import`, inline `<style>` blocks, the combined CSS text, and the
 //! per-sheet facts.
 
-use super::css_scan::{import_url, items, keyword, strip_comments};
+use super::css_scan::{block_end, import_url, items, keyword, strip_comments};
 use super::tree::ancestor_tagged;
 use super::{ProbeCx, SheetFact};
 use crate::css::media::MediaQueryList;
@@ -319,32 +319,49 @@ fn keep_content(text: &str, budget: &mut usize) -> Option<String> {
 }
 
 /// `css` with every relative `url(...)` made absolute against `base`, quoted. `url(#id)` references and
-/// empty values are left as written.
+/// empty values are left as written, and `@font-face` blocks are copied verbatim so their `src` stays as
+/// the author wrote it.
 pub(super) fn absolutize_urls(css: &str, base: &str) -> String {
     let lower = css.to_ascii_lowercase();
     let mut out = String::with_capacity(css.len());
     let mut at = 0usize;
-    while let Some(rel) = lower[at..].find("url(") {
-        let start = at + rel;
-        let inner_start = start + 4;
-        let Some(close) = css[inner_start..].find(')') else {
-            break;
-        };
-        let inner_end = inner_start + close;
-        out.push_str(&css[at..start]);
-        let raw = css[inner_start..inner_end]
-            .trim()
-            .trim_matches(|c| c == '"' || c == '\'')
-            .trim();
-        if raw.is_empty() || raw.starts_with('#') {
-            out.push_str(&css[start..=inner_end]);
-        } else {
-            let abs = resolve_url(base, raw);
-            out.push_str("url(\"");
-            out.push_str(&abs.replace('\\', "\\\\").replace('"', "\\\""));
-            out.push_str("\")");
+    loop {
+        let url_at = lower[at..].find("url(").map(|r| at + r);
+        let face_at = lower[at..].find("@font-face").map(|r| at + r);
+        match (url_at, face_at) {
+            (Some(start), face) if face.is_none_or(|x| start < x) => {
+                let inner_start = start + 4;
+                let Some(close) = css[inner_start..].find(')') else {
+                    break;
+                };
+                let inner_end = inner_start + close;
+                out.push_str(&css[at..start]);
+                let raw = css[inner_start..inner_end]
+                    .trim()
+                    .trim_matches(|c| c == '"' || c == '\'')
+                    .trim();
+                if raw.is_empty() || raw.starts_with('#') {
+                    out.push_str(&css[start..=inner_end]);
+                } else {
+                    let abs = resolve_url(base, raw);
+                    out.push_str("url(\"");
+                    out.push_str(&abs.replace('\\', "\\\\").replace('"', "\\\""));
+                    out.push_str("\")");
+                }
+                at = inner_end + 1;
+            }
+            (_, Some(face)) => {
+                let Some(open) = css[face..].find('{') else {
+                    break;
+                };
+                let Some(end) = block_end(css.as_bytes(), face + open) else {
+                    break;
+                };
+                out.push_str(&css[at..end]);
+                at = end;
+            }
+            _ => break,
         }
-        at = inner_end + 1;
     }
     out.push_str(&css[at..]);
     out

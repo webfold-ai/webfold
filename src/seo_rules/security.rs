@@ -798,7 +798,7 @@ const PER_PAGE_HEADER_CODES: [&str; 3] = [
 ];
 
 /// Size-independent signatures: a packer header, or an eval/Function sink fed by a decoder and an
-/// encoded literal (base64 or hex with digits, at least 16 characters).
+/// encoded literal (base64 or hex with digits, at least 8 characters).
 fn decodes_and_runs(body: &str) -> bool {
     if body.contains("eval(function(p,a,c,k,e") || body.contains("eval(function(p, a, c, k, e") {
         return true;
@@ -807,7 +807,7 @@ fn decodes_and_runs(body: &str) -> bool {
     let decodes = ["atob(", "unescape(", "fromCharCode(", "decodeURIComponent("]
         .iter()
         .any(|p| body.contains(p));
-    runs && decodes && has_encoded_literal(body, 16)
+    runs && decodes && has_encoded_literal(body, 8)
 }
 
 /// A quoted run of at least `min` base64 or hex characters that contains a digit, `+`, `/` or `=`

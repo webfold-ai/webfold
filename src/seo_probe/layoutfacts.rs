@@ -271,7 +271,8 @@ pub struct ElementFact {
     /// The computed `background-image` URL, resolved (against the sheet that declared it, or the page
     /// for inline styles). `None` when the image is `none`, a gradient, or absent.
     pub background_image: Option<String>,
-    /// Computed `text-decoration-line` (or the declared `text-decoration`). `None` when neither is set.
+    /// Computed `text-decoration-line` (or the declared `text-decoration`). `none` when no rule declares a
+    /// decoration, which is the computed initial value.
     pub text_decoration: Option<String>,
     /// Computed numeric `font-weight` at the desktop viewport (400 when undeclared).
     pub font_weight: Option<u16>,

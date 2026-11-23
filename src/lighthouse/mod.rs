@@ -163,27 +163,30 @@ pub fn run(
                 || settings.only_categories.iter().any(|id| id == c.id)
         })
         .map(|c| {
-            let weighted: Vec<(Option<f64>, f64)> = c
+            // A ref whose audit did not run counts as an errored audit, as in Lighthouse.
+            let items: Vec<scoring::CategoryItem> = c
                 .audit_refs
                 .iter()
                 .map(|r| {
-                    (
-                        audits.iter().find(|a| a.id == r.id).and_then(|a| a.score),
-                        r.weight,
-                    )
+                    let audit = audits.iter().find(|a| a.id == r.id);
+                    scoring::CategoryItem {
+                        score: audit.and_then(|a| a.score),
+                        weight: r.weight,
+                        mode: audit.map_or(ScoreDisplayMode::Error, |a| a.score_display_mode),
+                    }
                 })
                 .collect();
             lhr::CategoryResult {
                 id: c.id,
                 title: c.title,
-                score: scoring::category_score(&weighted),
+                score: scoring::category_score_items(&items),
             }
         })
         .collect();
     lhr::Lhr {
         requested_url: artifacts.url.requested_url.clone(),
         final_url: artifacts.url.final_displayed_url.clone(),
-        fetch_time: String::new(),
+        fetch_time: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         settings: settings.clone(),
         audits,
         categories,

@@ -4,6 +4,7 @@
 //! such where they are judged. See `seo_rules/mod.rs` for the contract.
 
 mod agent;
+mod ansvisor;
 mod discovery;
 mod eeat;
 mod local;
@@ -248,6 +249,17 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:eeat/authority-signals",
         "EEAT_CITATIONS_MISSING",
     ),
+    // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule).
+    ("ansvisor:author-byline", "EEAT_BYLINE_MISSING"),
+    ("ansvisor:citation-density", "GEO_CITATION_DENSITY"),
+    ("ansvisor:contact-info", "GEO_CONTACT_INFO_MISSING"),
+    ("ansvisor:first-person", "GEO_FIRST_PERSON_LOW"),
+    ("ansvisor:freshness", "GEO_FRESHNESS_AGE"),
+    ("ansvisor:llms-txt-presence", "GEO_LLMS_TXT_PRESENCE"),
+    ("ansvisor:outbound-authority-links", "GEO_AUTHORITY_LINKS"),
+    ("ansvisor:privacy-terms", "GEO_PRIVACY_TERMS_LINKS"),
+    ("ansvisor:quotations", "GEO_QUOTATIONS_MISSING"),
+    ("ansvisor:statistic-density", "GEO_STATISTIC_DENSITY"),
 ];
 
 /// Page-level geo checks: local-business geo meta, semantic structure, schema drift, opt-out tags,
@@ -261,6 +273,7 @@ pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) ->
     local::page(&facts, &mut out);
     agent::page(&facts, &mut out);
     structure::page(&facts, &mut out);
+    ansvisor::page(&facts, &mut out);
     out
 }
 
@@ -278,6 +291,7 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     }
     let mut out = Vec::new();
     eeat::site(inputs, &facts, &mut out);
+    ansvisor::site(inputs, &mut out);
     local::site(inputs, &facts, &mut out);
     agent::site(inputs, &facts, &mut out);
     discovery::site(inputs, &mut out);

@@ -1,7 +1,9 @@
 //! Rules about content hidden from assistive technology and about ids that ARIA refers to.
 
 use super::relations::focusable_descendants;
-use super::support::{elements, global_aria_attr, node, node_related, screen_hidden, tag, Names, Tally};
+use super::support::{
+    elements, global_aria_attr, node, node_related, screen_hidden, tag, Names, Tally,
+};
 use crate::a11y::is_focusable;
 use crate::lighthouse::axe::{AxeCx, Outcome};
 use std::collections::{HashMap, HashSet};
@@ -21,9 +23,19 @@ const ID_REF_ATTRS: &[&str] = &[
 /// `aria-hidden-body`: the body must not be hidden from assistive technology.
 pub(crate) fn hidden_body(cx: &AxeCx<'_>) -> Outcome {
     let mut t = Tally::default();
-    if let Some(body) = elements(cx.doc).into_iter().find(|el| tag(cx.doc, *el) == "body") {
+    if let Some(body) = elements(cx.doc)
+        .into_iter()
+        .find(|el| tag(cx.doc, *el) == "body")
+    {
         t.select();
-        if cx.doc.elements.get(body).and_then(|e| e.attr("aria-hidden")).map(str::trim) == Some("true") {
+        if cx
+            .doc
+            .elements
+            .get(body)
+            .and_then(|e| e.attr("aria-hidden"))
+            .map(str::trim)
+            == Some("true")
+        {
             t.fail(node(
                 cx.doc,
                 body,
@@ -94,7 +106,14 @@ pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
     }
     let mut t = Tally::default();
     for el in all {
-        let Some(id) = cx.doc.elements.get(el).and_then(|e| e.attr("id")).map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(id) = cx
+            .doc
+            .elements
+            .get(el)
+            .and_then(|e| e.attr("id"))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         t.select();

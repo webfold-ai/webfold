@@ -68,7 +68,7 @@ fn skip_string(b: &[u8], mut i: usize) -> usize {
 }
 
 /// Index just past the `}` that closes the `{` at `open`, or `None` when it never closes.
-fn block_end(b: &[u8], open: usize) -> Option<usize> {
+pub(super) fn block_end(b: &[u8], open: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut i = open;
     while i < b.len() {

@@ -31,6 +31,24 @@ fn image_asset(page_path: &str, path: &str, status: u16) -> AssetFact {
 const PAGE: &str = "<html><head><title>Image page for the site</title></head><body><h1>Hero</h1><img src=\"/images/missing-hero.png\" alt=\"Hero\" width=\"800\" height=\"400\"></body></html>";
 const CONTROL: &str = "<html><head><title>Image page for the site</title></head><body><h1>Hero</h1><img src=\"/images/hero.png\" alt=\"Hero\" width=\"800\" height=\"400\"></body></html>";
 
+fn anchor(page: &str, href: &str, target: &str, is_internal: bool) -> AnchorFact {
+    AnchorFact {
+        page: format!("{BASE}{page}"),
+        href: href.to_string(),
+        text: String::new(),
+        rel: Vec::new(),
+        target: Some(format!("{BASE}{target}")),
+        is_internal,
+        in_nav: false,
+        in_footer: false,
+        in_main: true,
+        has_onclick: false,
+        aria_label: None,
+        title: None,
+        wraps_image_alt: None,
+    }
+}
+
 fn run(i: &SiteInputs, is_start: bool) -> Vec<Finding> {
     page_checks(i, &i.pages[1], is_start)
 }
@@ -72,13 +90,7 @@ fn an_index_alias_of_the_start_page_does_not_cap_the_crawl() {
     // The start page links to /index.html, which is the start page itself: no page was missed.
     let mut i = inputs_with(vec![]);
     i.probes.linkscan.crawl_capped = true;
-    i.probes.linkscan.anchors = vec![AnchorFact {
-        page: format!("{BASE}/"),
-        href: "/index.html".to_string(),
-        target: Some(format!("{BASE}/index.html")),
-        is_internal: true,
-        ..Default::default()
-    }];
+    i.probes.linkscan.anchors = vec![anchor("/", "/index.html", "/index.html", true)];
     assert!(!crawl_capped(&i));
 }
 
@@ -86,12 +98,6 @@ fn an_index_alias_of_the_start_page_does_not_cap_the_crawl() {
 fn a_linked_page_that_was_never_fetched_caps_the_crawl() {
     let mut i = inputs_with(vec![]);
     i.probes.linkscan.crawl_capped = true;
-    i.probes.linkscan.anchors = vec![AnchorFact {
-        page: format!("{BASE}/"),
-        href: "/missing.html".to_string(),
-        target: Some(format!("{BASE}/missing.html")),
-        is_internal: true,
-        ..Default::default()
-    }];
+    i.probes.linkscan.anchors = vec![anchor("/", "/missing.html", "/missing.html", true)];
     assert!(crawl_capped(&i));
 }

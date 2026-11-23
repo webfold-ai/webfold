@@ -150,10 +150,12 @@ fn element_fact(v: &Views<'_>, idx: usize, parents: &[Option<usize>]) -> Element
         .get("background-image")
         .and_then(css_url)
         .map(|u| resolve_url(v.base, &u));
+    // The computed value: `none` when no rule declares a decoration.
     let text_decoration = cs
         .get("text-decoration-line")
         .or_else(|| cs.get("text-decoration"))
-        .map(str::to_string);
+        .unwrap_or("none")
+        .to_string();
     let is_input_control = tag == "input"
         && !el
             .attr("type")
@@ -198,7 +200,7 @@ fn element_fact(v: &Views<'_>, idx: usize, parents: &[Option<usize>]) -> Element
         href,
         src,
         background_image,
-        text_decoration,
+        text_decoration: Some(text_decoration),
         font_weight: u16::try_from(cs.font_weight()).ok(),
         parent_idx: parents.get(idx).copied().flatten(),
         snippet: tree::snippet(doc, idx),

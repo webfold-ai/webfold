@@ -87,28 +87,48 @@ rule_cases! {
 #[test]
 fn hidden_body_fails_and_passes() {
     let rule = find(RULES, "aria-hidden-body");
-    assert_violation(&run(rule, r#"<html><body aria-hidden="true"><p>x</p></body></html>"#), 1);
-    assert!(matches!(run(rule, "<html><body><p>x</p></body></html>"), Outcome::Pass));
+    assert_violation(
+        &run(
+            rule,
+            r#"<html><body aria-hidden="true"><p>x</p></body></html>"#,
+        ),
+        1,
+    );
+    assert!(matches!(
+        run(rule, "<html><body><p>x</p></body></html>"),
+        Outcome::Pass
+    ));
 }
 
 #[test]
 fn prohibited_attr_with_text_is_a_review() {
     let rule = find(RULES, "aria-prohibited-attr");
-    assert!(matches!(run(rule, r#"<div aria-label="Hi">text</div>"#), Outcome::Incomplete(n) if n.len() == 1));
+    assert!(
+        matches!(run(rule, r#"<div aria-label="Hi">text</div>"#), Outcome::Incomplete(n) if n.len() == 1)
+    );
 }
 
 #[test]
 fn valid_attr_value_checks_id_references() {
     let rule = find(RULES, "aria-valid-attr-value");
     assert_violation(&run(rule, r#"<div aria-labelledby="missing">x</div>"#), 1);
-    assert!(matches!(run(rule, r#"<div id="t">x</div><div aria-labelledby="t">y</div>"#), Outcome::Pass));
+    assert!(matches!(
+        run(
+            rule,
+            r#"<div id="t">x</div><div aria-labelledby="t">y</div>"#
+        ),
+        Outcome::Pass
+    ));
 }
 
 #[test]
 fn collapsed_control_may_name_a_missing_popup() {
     let rule = find(RULES, "aria-valid-attr-value");
     assert!(matches!(
-        run(rule, r#"<button aria-expanded="false" aria-controls="menu">Menu</button>"#),
+        run(
+            rule,
+            r#"<button aria-expanded="false" aria-controls="menu">Menu</button>"#
+        ),
         Outcome::Pass
     ));
 }
@@ -116,26 +136,37 @@ fn collapsed_control_may_name_a_missing_popup() {
 #[test]
 fn required_children_empty_list_is_a_review() {
     let rule = find(RULES, "aria-required-children");
-    assert!(matches!(run(rule, r#"<ul role="list"></ul>"#), Outcome::Incomplete(n) if n.len() == 1));
+    assert!(
+        matches!(run(rule, r#"<ul role="list"></ul>"#), Outcome::Incomplete(n) if n.len() == 1)
+    );
 }
 
 #[test]
 fn conditional_attr_flags_aria_selected_on_a_plain_table_row() {
     let rule = find(RULES, "aria-conditional-attr");
-    assert_violation(&run(rule, "<table><tr aria-level=\"2\"><td>x</td></tr></table>"), 1);
+    assert_violation(
+        &run(rule, "<table><tr aria-level=\"2\"><td>x</td></tr></table>"),
+        1,
+    );
 }
 
 #[test]
 fn required_attr_accepts_implicit_heading_level() {
     let rule = find(RULES, "aria-required-attr");
-    assert!(matches!(run(rule, r#"<h2 role="heading">Title</h2>"#), Outcome::Pass));
+    assert!(matches!(
+        run(rule, r#"<h2 role="heading">Title</h2>"#),
+        Outcome::Pass
+    ));
 }
 
 #[test]
 fn required_parent_accepts_an_owner_through_aria_owns() {
     let rule = find(RULES, "aria-required-parent");
     assert!(matches!(
-        run(rule, r#"<ul aria-owns="item"></ul><li role="listitem" id="item">x</li>"#),
+        run(
+            rule,
+            r#"<ul aria-owns="item"></ul><li role="listitem" id="item">x</li>"#
+        ),
         Outcome::Pass
     ));
 }
@@ -144,7 +175,20 @@ fn required_parent_accepts_an_owner_through_aria_owns() {
 fn hidden_focus_ignores_content_the_cascade_hides() {
     let rule = find(RULES, "aria-hidden-focus");
     assert!(matches!(
-        run(rule, r#"<div aria-hidden="true"><button style="display:none">Go</button></div>"#),
+        run(
+            rule,
+            r#"<div aria-hidden="true"><button style="display:none">Go</button></div>"#
+        ),
         Outcome::Pass
     ));
+}
+
+#[test]
+fn zz_debug_dump() {
+    let d = super::support::test_util::doc(r#"<div id="a">x</div><div id="a">y</div><span aria-labelledby="a">z</span>"#);
+    let els = super::support::elements(&d);
+    for el in els {
+        let e = &d.elements[el];
+        eprintln!("DBG {} id={:?} attr_id={:?} order={:?} lookup={:?}", e.tag_name, e.id, e.attr("id"), e.attr_order, d.get_element_by_id("a"));
+    }
 }
