@@ -26,12 +26,11 @@ use std::borrow::Cow;
 
 use serde_json::Value;
 
-use super::alias::AliasDict;
 use super::compile::{sanitize_term, MAX_EXPRESSION_LEN};
 use super::protect::protected_spans;
 use super::types::{
     Concept, Filters, FilterSource, Lang, Origin, PlanError, PlanRequest, PlannedSearch, PlannerId,
-    QueryKind, QueryPlan, Relax, TraceStep, POLICY_VERSION,
+    QueryPlan, Relax, TraceStep, POLICY_VERSION,
 };
 use super::classify::classify;
 use super::lang;
@@ -143,7 +142,6 @@ impl Planner for LlmPlanner {
         let payload = parse_reply(&reply)
             .ok_or_else(|| PlanError::NoConcepts { question: question.clone() })?;
 
-        let dict = AliasDict::v1();
         let spans = protected_spans(&question);
         let mut concepts: Vec<Concept> = Vec::new();
         let mut refused: Vec<(String, String)> = Vec::new();
@@ -315,7 +313,7 @@ pub fn source_of(filter: &(String, FilterSource)) -> FilterSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::search::plan::types::FilterSource;
+    use crate::search::plan::types::{FilterSource, QueryKind};
 
     fn plan_from(payload: &str, budget: u8) -> Result<QueryPlan, PlanError> {
         // The model is not called: the parse path is exercised directly.

@@ -91,7 +91,7 @@ impl DeterministicPlanner {
             // The baseline: one concept per non-stopword word, plus the
             // protected spans, which are never dropped.
             Extractor::Stopword => {
-                let mut out = stopword_concepts(question, lang, spans);
+                let mut out = stopword_concepts(lang, spans);
                 if lang == PlanLang::En {
                     for token in rake::tokenize(question, spans) {
                         if token.is_stop || token.text.len() < 3 {
@@ -121,7 +121,6 @@ impl DeterministicPlanner {
 
 /// The protected spans as concepts, and nothing else.
 fn stopword_concepts(
-    question: &str,
     lang: PlanLang,
     spans: &[super::protect::ProtectedSpan],
 ) -> Vec<Concept> {

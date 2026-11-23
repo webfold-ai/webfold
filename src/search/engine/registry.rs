@@ -12,7 +12,7 @@
 //! query. That is the plan's job: the classifier picks the tab, the compiler
 //! writes the request, and the registry answers it.
 
-use super::{code, general, images, news, tier2, EngineRegistry, EngineSpec, EngineTab};
+use super::{code, general, images, news, tier2, EngineRegistry, EngineSpec};
 
 /// Every engine in the scope, first tier before second.
 pub fn all_engines() -> Vec<EngineSpec> {
@@ -40,6 +40,7 @@ pub fn first_tier_engines() -> Vec<EngineSpec> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::EngineTab;
     use super::*;
     use std::collections::BTreeSet;
 
