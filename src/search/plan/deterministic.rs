@@ -307,12 +307,14 @@ fn ladder(concepts: &[Concept], budget: usize, max_results: u16) -> Vec<PlannedS
         return Vec::new();
     }
     let anchor = concepts.iter().find(|c| c.protected).map(|c| c.id);
+    let required: Vec<u8> = concepts.iter().filter(|c| c.required).map(|c| c.id).collect();
+    let all: Vec<u8> = concepts.iter().map(|c| c.id).collect();
+    // The optional concepts, the best one first.
     let mut optional: Vec<u8> = concepts
         .iter()
         .filter(|c| !c.required && !c.protected)
         .map(|c| c.id)
         .collect();
-    // The optional concepts are dropped lowest weight first.
     optional.sort_by(|a, b| {
         let weight_of = |id: &u8| {
             concepts
@@ -321,41 +323,35 @@ fn ladder(concepts: &[Concept], budget: usize, max_results: u16) -> Vec<PlannedS
                 .map(|c| c.weight)
                 .unwrap_or(0.0)
         };
-        weight_of(a)
-            .total_cmp(&weight_of(b))
+        weight_of(b)
+            .total_cmp(&weight_of(a))
             .then_with(|| a.cmp(b))
     });
 
-    let required: Vec<u8> = concepts.iter().filter(|c| c.required).map(|c| c.id).collect();
-    let all: Vec<u8> = concepts.iter().map(|c| c.id).collect();
-
+    // The rungs are the **kinds** of relaxation, not one step at a time. Dropping one
+    // optional term per rung would need six requests to reach the anchor, and a budget of
+    // four would never get there — the run would spend every request on a query that is
+    // still too strict. Each rung below is a different kind of query.
     let mut rungs: Vec<(Vec<u8>, Relax)> = Vec::new();
-    // The tightest rung: everything.
+    // The tightest: everything must match.
     rungs.push((all.clone(), Relax::Strict));
-    // Then one rung per optional concept dropped.
-    let mut kept = all.clone();
-    for id in &optional {
-        if rungs.len() >= budget {
-            break;
-        }
-        kept.retain(|k| k != id);
-        rungs.push((kept.clone(), Relax::DropLowestOptional));
-    }
-    // Then only the required concepts.
-    if rungs.len() < budget && required.len() < all.len() {
+    // The required concepts alone: the anchor and the protected spans. A question with no
+    // protected span has no required concept, and an empty rung is no query at all — the
+    // compiler is right to refuse it, so the ladder must not build one.
+    if !required.is_empty() && required.len() < all.len() {
         rungs.push((required.clone(), Relax::RequiredOnly));
     }
-    // Then the anchor alone.
-    if rungs.len() < budget {
-        if let Some(anchor) = anchor {
+    // The anchor alone: the one term that identifies the subject.
+    if let Some(anchor) = anchor {
+        if anchor != required.first().copied().unwrap_or(u8::MAX) || required.len() > 1 {
             rungs.push((vec![anchor], Relax::AnchorOnly));
         }
     }
-    // Then everything, OR-ed.
-    if rungs.len() < budget {
-        rungs.push((all, Relax::AnyOf));
-    }
+    // Everything, OR-ed: the loosest, and the one that always returns something.
+    rungs.push((all, Relax::AnyOf));
 
+    // No empty rung: a query with no terms is not a query.
+    rungs.retain(|(concepts, _)| !concepts.is_empty());
     rungs.truncate(budget);
     rungs.into_iter()
         .enumerate()
@@ -378,6 +374,69 @@ pub fn filters_of(req: &PlanRequest) -> Filters {
 
 #[cfg(test)]
 mod tests {
+    use crate::search::plan::BackendCompiler;
+
+    /// A question with no protected span has no required concept, and the ladder must not
+    /// build a rung with no terms — the compiler refuses an empty query, and it is right to.
+    #[test]
+    fn no_rung_is_empty() {
+        let planner = DeterministicPlanner::rake();
+        let mut request = PlanRequest::new(
+            "Benchmarking agents for legal tasks such as issue identification, rule recall, and drawing conclusions.",
+        );
+        request.budget = 4;
+        let plan = planner.plan(&request).expect("a plan");
+        for search in &plan.searches {
+            assert!(!search.concepts.is_empty(), "a rung with no terms is not a query");
+        }
+        // And every rung compiles.
+        for search in &plan.searches {
+            let compiled = crate::search::plan::compile::ArxivCompiler
+                .compile(&plan, search);
+            assert!(compiled.is_ok(), "{search:?}: {compiled:?}");
+        }
+    }
+
+    /// The ladder must reach the anchor inside the default budget. The old ladder dropped
+    /// one optional term per rung, so six requests were needed to get there and a budget of
+    /// four never did — every request went to a query that was still too strict.
+    #[test]
+    fn the_ladder_reaches_the_anchor_within_the_default_budget() {
+        let planner = DeterministicPlanner::rake();
+        let mut request = PlanRequest::new(
+            "Which paper from Nvidia improves upon GRPO by decoupling the normalization of individual reward components?",
+        );
+        request.budget = 4;
+        let plan = planner.plan(&request).expect("a plan");
+        let relaxes: Vec<Relax> = plan.searches.iter().map(|s| s.relax).collect();
+        // A rung that is the anchor alone must be inside the budget: that is the query that
+        // finds the subject when the strict one is too strict.
+        let anchor = plan
+            .concepts
+            .iter()
+            .find(|c| c.protected)
+            .map(|c| c.id)
+            .expect("the anchor");
+        let has_anchor_rung = plan
+            .searches
+            .iter()
+            .any(|s| s.concepts.len() == 1 && s.concepts[0] == anchor);
+        assert!(has_anchor_rung, "the anchor rung must be inside the budget: {relaxes:?}");
+        assert!(relaxes.len() <= 4, "the budget is the cap: {relaxes:?}");
+        // And the rungs relax in order.
+        let rank = |r: Relax| match r {
+            Relax::Strict => 0,
+            Relax::DropLowestOptional => 1,
+            Relax::RequiredOnly => 2,
+            Relax::AnchorOnly => 3,
+            Relax::AnyOf => 4,
+        };
+        for pair in relaxes.windows(2) {
+            assert!(rank(pair[1]) >= rank(pair[0]), "the ladder tightened: {relaxes:?}");
+        }
+    }
+
+
     use super::*;
     use crate::search::plan::types::{FilterSource, Lang};
 
