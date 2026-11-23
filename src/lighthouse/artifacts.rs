@@ -42,6 +42,9 @@ pub struct Gap {
     pub artifact: &'static str,
     pub fact: &'static str,
     pub detail: String,
+    /// True when only some items of the fact are missing and the artifact still computes over the
+    /// rest. A partial gap is a run warning; it does not turn an audit into an Error.
+    pub partial: bool,
 }
 
 impl Gap {
@@ -51,6 +54,15 @@ impl Gap {
             artifact: fact.artifact,
             fact: fact.name,
             detail: detail.to_string(),
+            partial: false,
+        }
+    }
+
+    /// A gap that leaves the fact usable: some items are missing, the rest are computed over.
+    pub fn partial(fact: Fact, detail: &str) -> Self {
+        Self {
+            partial: true,
+            ..Self::new(fact, detail)
         }
     }
 
@@ -177,8 +189,11 @@ pub struct Artifacts {
     pub llms_txt: FetchedText,
     /// Every request the page load made, the main document first.
     pub network_requests: Vec<NetworkRequest>,
-    /// Main-thread work measured by webfold's engine at host speed (no slowdown applied).
+    /// Main-thread work at the reference host's speed (no slowdown applied): webfold's measured work, with script
+    /// execution calibrated to the reference host when `script_calibration` is set.
     pub main_thread_tasks: Vec<MainThreadTask>,
+    /// How script execution was scaled to the reference host. None when no benchmark index was measured.
+    pub script_calibration: Option<ScriptCalibration>,
     pub dom_stats: DomStats,
     pub trace_elements: TraceElements,
     pub accessibility: Accessibility,
@@ -490,7 +505,22 @@ pub struct NetworkRequest {
     pub entity: Option<String>,
 }
 
-/// One stretch of main-thread work, at host speed.
+/// The scaling of script execution to Lighthouse's reference host (see `scripts::main_thread_tasks`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ScriptCalibration {
+    /// webfold's own benchmark index, measured in the page runtime.
+    pub interpreter_index: f64,
+    /// Lighthouse's reference index for the default simulated throttling.
+    pub reference_index: f64,
+    /// `interpreter_index / reference_index`: execution time is multiplied by this.
+    pub factor: f64,
+    /// Scripts whose execution was scaled.
+    pub scaled_tasks: usize,
+    /// Scripts that waited on the page's clock and were left as measured.
+    pub clock_bound_tasks: usize,
+}
+
+/// One stretch of main-thread work, at the reference host's speed.
 #[derive(Debug, Clone, Default)]
 pub struct MainThreadTask {
     pub start_ms: f64,
@@ -772,7 +802,7 @@ pub fn gather(
     }
     let mut gaps: Vec<Gap> = Vec::new();
     let (requests, doc) = network::network_requests(&cx, &mut gaps);
-    let main_thread_tasks = scripts::main_thread_tasks(&cx, doc.end, &mut gaps);
+    let (main_thread_tasks, script_calibration) = scripts::main_thread_tasks(&cx, doc.end, &mut gaps);
     let mut observed = timing::observed(&cx, &requests, doc, &mut gaps);
     observed.inp_phases = timing::inp_phases(&cx, &main_thread_tasks, doc.end);
     let trace_elements = elements::trace_elements(&cx, &requests, &mut gaps);
@@ -825,6 +855,7 @@ pub fn gather(
         llms_txt,
         network_requests: requests,
         main_thread_tasks,
+        script_calibration,
         dom_stats: document::dom_stats(&cx),
         trace_elements,
         accessibility,

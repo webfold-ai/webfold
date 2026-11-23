@@ -143,6 +143,7 @@ pub(super) fn bootup_time(cx: &AuditCx<'_>) -> AuditResult {
         "JavaScript execution time",
         "Time spent parsing, compiling and running JavaScript, by script.",
     );
+    out.modelled = cx.artifacts.script_calibration.is_some();
     if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
@@ -224,6 +225,7 @@ pub(super) fn mainthread_work_breakdown(cx: &AuditCx<'_>) -> AuditResult {
         "Main-thread work by category",
         "Time the main thread spent on each kind of work during the page load.",
     );
+    out.modelled = cx.artifacts.script_calibration.is_some();
     if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
@@ -314,6 +316,7 @@ pub(super) fn long_tasks(cx: &AuditCx<'_>) -> AuditResult {
         "Long main-thread tasks",
         "Tasks of 50 ms or more block input and delay the next frame.",
     );
+    out.modelled = cx.artifacts.script_calibration.is_some();
     if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }
@@ -377,6 +380,7 @@ pub(super) fn main_thread_tasks(cx: &AuditCx<'_>) -> AuditResult {
         "Main-thread tasks",
         "Top-level main-thread tasks that ran during the page load.",
     );
+    out.modelled = cx.artifacts.script_calibration.is_some();
     if let Some(reason) = fact_gap(cx.artifacts, &[facts::MAIN_THREAD]) {
         return error(out, reason);
     }

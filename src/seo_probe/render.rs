@@ -15,6 +15,7 @@
 
 mod console;
 mod engine_run;
+mod benchmark;
 mod facts;
 mod network;
 mod runtime;
@@ -158,6 +159,9 @@ pub struct RenderFacts {
     /// Main-thread work during load: the document parse, each script's evaluation and the lifecycle events.
     /// Times are relative to the start of the render. Empty when the page was not rendered.
     pub tasks: Vec<TaskFact>,
+    /// The host benchmark index (Lighthouse's `computeBenchmarkIndex`, run in the page runtime). Measured once per
+    /// audit run, on the first rendered page only. None when that page was not rendered or the runtime returned no number.
+    pub benchmark_index: Option<f64>,
     /// When the `DOMContentLoaded` dispatch finished, in milliseconds from the render start. None when not rendered.
     pub dom_content_loaded_ms: Option<f64>,
     /// When the `load` dispatch finished, in milliseconds from the render start. None when not rendered.
@@ -220,7 +224,9 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> Vec<RenderFacts> {
             continue;
         }
         rendered += 1;
-        let facts = match catch_unwind(AssertUnwindSafe(|| render_page(cx, page))) {
+        // The host benchmark runs once per audit run: on the first page this collector renders.
+        let benchmark = rendered == 1;
+        let facts = match catch_unwind(AssertUnwindSafe(|| render_page(cx, page, benchmark))) {
             Ok(facts) => facts,
             Err(_) => RenderFacts {
                 error: Some("engine panicked while rendering this page".to_string()),
@@ -243,7 +249,7 @@ fn not_rendered(reason: &str) -> RenderFacts {
 ///
 /// Scripts run in the page's own runtime (`crate::cdp`'s interpreter, reached through the engine), one at a time, as
 /// global code. The engine only installs the document: with deferred callbacks it runs no script itself.
-fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
+fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, benchmark: bool) -> RenderFacts {
     let started = Instant::now();
     let mut facts = RenderFacts::default();
     let base = page.url.as_str();
@@ -256,6 +262,9 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         group: "parseHTML",
         url: None,
         forced_reflow: false,
+        forced_reflows: 0,
+        clock_reads: 0,
+        parse_ms: 0.0,
     });
     if depth_exceeded {
         facts.error = Some(format!(
@@ -404,6 +413,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         texts,
         facts,
         rt: cx.rt.clone(),
+        benchmark,
     };
     let (mut facts, runs) = engine_run::run_with_network(cx, input);
     let Some(runs) = runs else {
@@ -436,6 +446,9 @@ fn pump_queued_work(
             group: "other",
             url: None,
             forced_reflow: false,
+            forced_reflows: 0,
+            clock_reads: 0,
+            parse_ms: 0.0,
         });
         drain_console(engine, page, base, entries);
         drain_navigations(engine, page, base, &mut facts.script_navigations);
@@ -978,3 +991,6 @@ mod fixture_tests;
 mod network_tests;
 #[cfg(test)]
 mod script_tests;
+
+#[cfg(test)]
+mod counter_tests;
