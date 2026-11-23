@@ -148,7 +148,6 @@ impl Parser<'_> {
                 text_from = i;
             } else if rest.get(1).is_some_and(u8::is_ascii_alphabetic) {
                 self.text(text_from, i);
-                let start = i;
                 match parse_start_tag(self.src, i + 1) {
                     None => i = n,
                     Some(tag) => {

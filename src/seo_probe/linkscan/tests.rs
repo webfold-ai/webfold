@@ -867,6 +867,7 @@ fn protocol_and_ttfb_are_none_when_the_backend_reports_none() {
 
 #[test]
 fn set_cookie_redaction_keeps_name_and_attributes_only() {
+    use super::trace::redact_set_cookie;
     assert_eq!(
         redact_set_cookie("sid=abc123; Path=/; Secure; Foo=bar"),
         "sid=<redacted>; Path=/; Secure"
