@@ -68,9 +68,16 @@ fn coverage_pairs_are_well_formed() {
             "{code}"
         );
         assert!(
-            ["seomator:", "squirrelscan:", "seosmith:", "rustyseo:"]
-                .iter()
-                .any(|p| incumbent.starts_with(p)),
+            [
+                "seomator:",
+                "squirrelscan:",
+                "seosmith:",
+                "rustyseo:",
+                "ansvisor:",
+                "lighthouse:"
+            ]
+            .iter()
+            .any(|p| incumbent.starts_with(p)),
             "{incumbent}"
         );
         // Each (incumbent, code) pair appears once.
