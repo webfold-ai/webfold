@@ -70,6 +70,12 @@ impl Visible {
         !n.is_empty() && (self.text.contains(&n) || self.rendered.contains(&n))
     }
 
+    /// The normalised visible text, for tests.
+    #[cfg(test)]
+    pub fn text_for_test(&self) -> &str {
+        &self.text
+    }
+
     /// Whether a breadcrumb trail is visible, from the layout's element facts. `None` when the
     /// layout cannot say (no facts, or the facts were cut short), so the caller uses markup.
     pub fn breadcrumb(&self) -> Option<bool> {

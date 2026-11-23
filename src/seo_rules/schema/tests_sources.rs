@@ -338,3 +338,14 @@ fn breadcrumb_with_an_empty_box_is_not_visible() {
         "SCHEMA_BREADCRUMB_MISSING"
     ));
 }
+
+#[test]
+fn visible_text_keeps_rated_value_outside_scripts() {
+    let html = "<h1>Widget</h1><div id=\"s\">Rated 4.8</div><script type=\"application/ld+json\">{\"ratingValue\":\"9.9\"}</script>";
+    let vis = super::visible::Visible::new(&page(html), Some(&LayoutFacts {
+        layout_mode: "legacy".into(),
+        ..Default::default()
+    }), None);
+    assert!(vis.shows("4.8"), "text was {:?}", vis.text_for_test());
+    assert!(!vis.shows("9.9"));
+}

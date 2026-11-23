@@ -62,10 +62,19 @@ const CTX: &str = r#""@context":"https://schema.org""#;
 fn coverage_pairs_are_well_formed() {
     let mut seen = BTreeSet::new();
     for (incumbent, code) in COVERAGE {
-        assert!(code.starts_with("SCHEMA_"), "{code}");
-        assert!(incumbent.starts_with("seomator:") || incumbent.starts_with("squirrelscan:"));
-        // Each code belongs to one pair only: the cross-family uniqueness test relies on this.
-        assert!(seen.insert(*code), "duplicate code {code}");
+        // Core codes (emitted by seo.rs) may be claimed too; family codes start with SCHEMA_.
+        assert!(
+            code.starts_with("SCHEMA_") || crate::seo_rules::CORE_CODES.contains(code),
+            "{code}"
+        );
+        assert!(
+            ["seomator:", "squirrelscan:", "seosmith:", "rustyseo:"]
+                .iter()
+                .any(|p| incumbent.starts_with(p)),
+            "{incumbent}"
+        );
+        // Each (incumbent, code) pair appears once.
+        assert!(seen.insert((*incumbent, *code)), "duplicate pair {incumbent} {code}");
     }
 }
 
