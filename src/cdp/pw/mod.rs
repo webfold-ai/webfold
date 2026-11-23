@@ -1415,7 +1415,9 @@ pub(crate) fn fire_queued_timers(
                 .timers
                 .iter()
                 .map(|t| t.due)
-                .fold(None, |least: Option<f64>, d| Some(least.map_or(d, |l| l.min(d))));
+                .fold(None, |least: Option<f64>, d| {
+                    Some(least.map_or(d, |l| l.min(d)))
+                });
             match next {
                 Some(due) if due - now <= max_virtual_ms => {}
                 _ => break,

@@ -7,6 +7,7 @@
 use super::RuleDef;
 
 pub(crate) mod focus;
+pub(crate) mod html_roles;
 pub(crate) mod roles;
 pub(crate) mod support;
 
