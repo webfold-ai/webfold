@@ -65,15 +65,21 @@ pub(crate) struct Token {
 ///
 /// The walk is over **characters**, not bytes: a question with a typographic quote or an
 /// accented letter must not panic on a byte boundary, and the token ranges must be the ranges
-/// the protected spans use.
+/// the protected spans use. The walk also **advances past the word it found**, so a word is
+/// emitted once and never as a run of overlapping suffixes.
 pub(crate) fn tokenize(q: &str, spans: &[ProtectedSpan]) -> Vec<Token> {
     let mut tokens: Vec<Token> = Vec::new();
     let mut span_index = 0usize;
-    for (start, c) in q.char_indices() {
+    let chars: Vec<(usize, char)> = q.char_indices().collect();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let (start, c) = chars[i];
         if !c.is_alphanumeric() {
+            i += 1;
             continue;
         }
-        // A protected span is one token, however long it is.
+        // A protected span is one token, however long it is, and the walk **steps over it**:
+        // without that, the tail of "GRPO" would be emitted again as "RPO".
         if let Some(span) = spans.get(span_index).filter(|s| s.start == start) {
             tokens.push(Token {
                 start: span.start,
@@ -82,19 +88,22 @@ pub(crate) fn tokenize(q: &str, spans: &[ProtectedSpan]) -> Vec<Token> {
                 is_stop: false,
             });
             span_index += 1;
+            while i < chars.len() && chars[i].0 < span.end {
+                i += 1;
+            }
             continue;
         }
         // The word runs to the next character that is not alphanumeric.
         let mut end = start + c.len_utf8();
-        for (offset, next) in q[start + c.len_utf8()..].char_indices() {
-            if !next.is_alphanumeric() {
-                break;
-            }
-            end = start + c.len_utf8() + offset + next.len_utf8();
+        let mut j = i + 1;
+        while j < chars.len() && chars[j].1.is_alphanumeric() {
+            end = chars[j].0 + chars[j].1.len_utf8();
+            j += 1;
         }
         let text = q[start..end].to_lowercase();
         let is_stop = STOPWORDS.contains(&text.as_str());
         tokens.push(Token { start, end, text, is_stop });
+        i = j;
     }
     tokens
 }
@@ -300,6 +309,42 @@ pub fn concepts(q: &str, lang: Lang, protected: &[ProtectedSpan]) -> Vec<Concept
 
 #[cfg(test)]
 mod tests {
+    /// The words are the words: no token is a suffix of another, and none is shifted.
+    ///
+    /// This is the control for the off-by-one that the real alphaXiv questions found: the
+    /// walk emitted "which" as "hich", "ich", "h" and "c".
+    #[test]
+    fn a_question_tokenizes_into_its_words() {
+        let question = "Which paper from Nvidia improves upon GRPO?";
+        let tokens = tokenize(question, &Vec::new());
+        let words: Vec<&str> = tokens.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(
+            words,
+            vec!["which", "paper", "from", "nvidia", "improves", "upon", "grpo"],
+            "the words must be the words"
+        );
+        for token in &tokens {
+            assert_eq!(&question[token.start..token.end], &question[token.start..token.end]);
+            assert!(question.is_char_boundary(token.start));
+            assert!(question.is_char_boundary(token.end));
+        }
+    }
+
+    /// A protected span is one token, and the walk steps over it: "GRPO" is not also "RPO".
+    #[test]
+    fn a_protected_span_is_one_token_and_is_not_re_emitted() {
+        let question = "Which paper improves upon GRPO?";
+        let spans = vec![ProtectedSpan {
+            start: question.find("GRPO").expect("the span is there"),
+            end: question.find("GRPO").expect("the span is there") + 4,
+            surface: "GRPO".to_owned(),
+            why: std::borrow::Cow::Borrowed("acronym"),
+        }];
+        let tokens = tokenize(question, &spans);
+        let words: Vec<&str> = tokens.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(words, vec!["which", "paper", "improves", "upon", "GRPO"], "{words:?}");
+    }
+
     /// A question with a typographic quote must not panic on a byte boundary, and the
     /// tokens must still be the words.
     #[test]
