@@ -1,10 +1,10 @@
 //! `observed`: the timings webfold measured or modelled on this host, on the navigation clock, and
 //! the visual-progress curve modelled from the above-the-fold blocks.
 
-use super::{facts, Gap};
 use super::context::{gap, resolve, url_key, Ctx};
 use super::network::DocTiming;
-use super::{NetworkRequest, ObservedTimings, ResourceType};
+use super::{facts, Gap};
+use super::{Completion, NetworkRequest, ObservedTimings, ResourceType, VisualBlock};
 use std::collections::HashMap;
 
 /// The observed timings of the page. `render_base` is the navigation time the render starts at.
@@ -53,7 +53,7 @@ pub(super) fn observed(
             "the vitals model did not run, so FCP, LCP, CLS and INP are not known",
         );
     }
-    let visual_progress = visual_progress(cx, requests, fcp, doc.end, gaps);
+    let (visual_progress, visual_blocks) = visual_progress(cx, requests, fcp, doc.end, gaps);
     ObservedTimings {
         ttfb_ms,
         fcp_ms: fcp,
@@ -64,25 +64,27 @@ pub(super) fn observed(
         inp_ms: inp,
         inp_phases: None,
         visual_progress,
+        visual_blocks,
     }
 }
 
-/// Share of the above-the-fold area painted over time. A text block paints at first paint, or at
-/// its web font's arrival when it names one; an image paints when its request ends.
+/// Share of the above-the-fold area painted over time, and what each block waits for. A text block
+/// paints at first paint, or at its web font's arrival when it names one; an image paints when its
+/// request ends. The completions are returned too, so the simulation can time them on its clock.
 fn visual_progress(
     cx: &Ctx<'_>,
     requests: &[NetworkRequest],
     fcp: Option<f64>,
     doc_end: f64,
     gaps: &mut Vec<Gap>,
-) -> Vec<(f64, f64)> {
+) -> (Vec<(f64, f64)>, Vec<VisualBlock>) {
     let Some(layout) = cx.layout else {
         gap(
             gaps,
             facts::VISUAL_PROGRESS,
             "visual progress needs the layout collector, which did not run",
         );
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let area = |b: &crate::seo_probe::layoutfacts::AboveFoldBlock| {
         let v = if cx.mobile() {
@@ -92,19 +94,22 @@ fn visual_progress(
         };
         v.max(0) as f64
     };
-    // A font family's arrival: the latest end among the font requests its faces name.
-    let mut family_end: HashMap<&str, f64> = HashMap::new();
+    // A font family's arrival: the request of the font its faces name that ends last.
+    let mut family_request: HashMap<&str, usize> = HashMap::new();
     for face in &layout.css.font_face {
         let Some(src) = face.src.as_deref().and_then(|s| resolve(&cx.base, s)) else {
             continue;
         };
         let key = url_key(&src);
-        if let Some(r) = requests
+        let Some(i) = requests
             .iter()
-            .find(|r| r.resource_type == ResourceType::Font && url_key(&r.url) == key)
-        {
-            let e = family_end.entry(face.family.as_str()).or_insert(0.0);
-            *e = e.max(r.end_ms);
+            .position(|r| r.resource_type == ResourceType::Font && url_key(&r.url) == key)
+        else {
+            continue;
+        };
+        let slot = family_request.entry(face.family.as_str()).or_insert(i);
+        if requests[i].end_ms > requests[*slot].end_ms {
+            *slot = i;
         }
     }
     let first_paint = match fcp {
@@ -119,30 +124,40 @@ fn visual_progress(
         }
     };
     let mut items: Vec<(f64, f64)> = Vec::new();
+    let mut blocks: Vec<VisualBlock> = Vec::new();
     let mut missing_image = false;
     for block in &layout.above_fold_blocks {
         let a = area(block);
         if a <= 0.0 {
             continue;
         }
-        let at = match block.kind {
+        let completion = match block.kind {
             "text" => block
                 .font_family
                 .as_deref()
-                .and_then(|f| family_end.get(f).copied())
-                .unwrap_or(first_paint),
+                .and_then(|f| family_request.get(f).copied())
+                .map_or(Completion::FirstPaint, Completion::Request),
             _ => {
                 let key = block.src.as_deref().map(url_key);
-                match key.and_then(|k| requests.iter().find(|r| url_key(&r.url) == k)) {
-                    Some(r) => r.end_ms,
+                match key.and_then(|k| requests.iter().position(|r| url_key(&r.url) == k)) {
+                    Some(i) => Completion::Request(i),
                     None => {
                         missing_image = true;
-                        doc_end
+                        Completion::DocumentEnd
                     }
                 }
             }
         };
+        let at = match completion {
+            Completion::FirstPaint => first_paint,
+            Completion::Request(i) => requests[i].end_ms,
+            Completion::DocumentEnd => doc_end,
+        };
         items.push((at, a));
+        blocks.push(VisualBlock {
+            area: a,
+            completion,
+        });
     }
     if missing_image {
         gap(
@@ -158,7 +173,7 @@ fn visual_progress(
             facts::VISIBLE_BLOCKS,
             "no visible above-the-fold block, so visual progress is empty",
         );
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     items.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut out: Vec<(f64, f64)> = Vec::new();
@@ -174,7 +189,7 @@ fn visual_progress(
     if let Some(last) = out.last_mut() {
         last.1 = 1.0;
     }
-    out
+    (out, blocks)
 }
 
 /// One frame, the presentation delay before any forced layout is added.

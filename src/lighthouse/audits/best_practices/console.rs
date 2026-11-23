@@ -7,11 +7,11 @@ use std::collections::HashSet;
 use serde_json::{json, Value};
 use url::Url;
 
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::artifacts::{IssueEntry, SourceMap};
 use crate::lighthouse::audits::best_practices::common::{
     base, error, fact_gap, not_applicable, optional_gaps, scored, table,
 };
-use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 /// Errors beyond this count are not listed (`MAX_CONSOLE_ERRORS`).
@@ -116,8 +116,10 @@ pub fn inspector_issues(cx: &AuditCx<'_>) -> AuditResult {
     if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
-    out.warnings
-        .extend(optional_gaps(cx.artifacts, &[facts::HEAVY_AD, facts::CORS_RESPONSES]));
+    out.warnings.extend(optional_gaps(
+        cx.artifacts,
+        &[facts::HEAVY_AD, facts::CORS_RESPONSES],
+    ));
     let issues = &cx.artifacts.inspector_issues;
     let mut rows: Vec<Value> = Vec::new();
     let categories: [(&str, &Vec<IssueEntry>); 4] = [

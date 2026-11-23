@@ -11,12 +11,12 @@ use crate::lighthouse::scoring::log_normal_score;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 use super::minify::{css_token_length, js_token_length};
-use crate::lighthouse::audits::best_practices::common::fact_gap;
-use crate::lighthouse::artifacts::facts;
 use super::shared::{
-    compressed_size, curve, finish_savings, is_http, kib_number, opportunity,
-    redirect_chain, request_index, scaled, simulated_savings, transfer_size, truncate, Kind,
+    compressed_size, curve, finish_savings, is_http, kib_number, opportunity, redirect_chain,
+    request_index, scaled, simulated_savings, transfer_size, truncate, Kind,
 };
+use crate::lighthouse::artifacts::facts;
+use crate::lighthouse::audits::best_practices::common::fact_gap;
 
 /// Lighthouse's thresholds for the byte-efficiency audits.
 const MIN_MINIFY_PERCENT_CSS: f64 = 5.0;

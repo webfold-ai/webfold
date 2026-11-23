@@ -8,9 +8,9 @@ use crate::lighthouse::audits::best_practices::common::{
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use crate::lighthouse::audits::best_practices::common::{fact_gap, optional_gaps};
-use crate::lighthouse::artifacts::facts;
 use super::shared::{finish_savings, first_document, opportunity, redirect_chain};
+use crate::lighthouse::artifacts::facts;
+use crate::lighthouse::audits::best_practices::common::{fact_gap, optional_gaps};
 
 /// The main document's server response, in ms, at or under which the response is fast.
 const FAST_RESPONSE_MS: f64 = 600.0;

@@ -468,7 +468,10 @@ fn the_document_and_its_redirect_come_first() {
     assert_eq!(doc.end_ms, 120.0);
     assert_eq!(a.viewport.inner_width, 412);
     assert!((a.viewport.device_pixel_ratio - 1.75).abs() < 1e-9);
-    assert!(a.gaps.iter().any(|g| g.render().starts_with("NetworkRequests:")));
+    assert!(a
+        .gaps
+        .iter()
+        .any(|g| g.render().starts_with("NetworkRequests:")));
 }
 
 #[test]
@@ -753,7 +756,10 @@ fn the_desktop_form_factor_reads_desktop_boxes_and_records_the_axe_viewport() {
     assert_eq!(a.viewport.inner_width, 1350);
     let hero = a.image_elements.iter().find(|i| i.src == HERO).unwrap();
     assert_eq!(hero.displayed_width, 800);
-    assert!(!a.gaps.iter().any(|g| g.render().starts_with("Accessibility:")));
+    assert!(!a
+        .gaps
+        .iter()
+        .any(|g| g.render().starts_with("Accessibility:")));
 }
 
 #[test]

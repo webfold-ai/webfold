@@ -9,13 +9,12 @@ use crate::lighthouse::artifacts::MainThreadTask;
 use crate::lighthouse::audits::best_practices::common::{
     base, error, not_applicable, scored, table,
 };
-use crate::lighthouse::lantern::throttling_for;
 use crate::lighthouse::scoring::{log_normal_score, quantize_metric_savings};
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use crate::lighthouse::audits::best_practices::common::fact_gap;
-use crate::lighthouse::artifacts::facts;
 use super::shared::{curve, finish_savings, opportunity};
+use crate::lighthouse::artifacts::facts;
+use crate::lighthouse::audits::best_practices::common::fact_gap;
 
 /// Tasks shorter than this do not count as long, and bootup-time drops URLs below it.
 const LONG_TASK_MS: f64 = 50.0;
@@ -62,6 +61,11 @@ fn long_task_timings(cx: &AuditCx<'_>) -> Result<Vec<Timed>, String> {
     let sources = &cx.metrics.simulated_task_source;
     let tasks = &cx.artifacts.main_thread_tasks;
     if simulated.is_empty() {
+        // The simulator models only tasks of 10 ms or more. When every task is shorter, the empty
+        // list is the result; otherwise the simulation did not run and nothing can be decided.
+        if tasks.iter().all(|t| t.duration_ms < 10.0) {
+            return Ok(Vec::new());
+        }
         return Err("the simulated task durations were not computed".to_string());
     }
     // The simulator drops tasks under 10 ms, so the lists differ in length by design. Each

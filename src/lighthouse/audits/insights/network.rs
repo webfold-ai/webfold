@@ -6,7 +6,7 @@ use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
 use super::common::{
-    checklist, lantern_change, lantern_savings, fact_gap, main_document, run_insight, Category,
+    checklist, fact_gap, lantern_change, lantern_savings, main_document, run_insight, Category,
     Insight, Spec, State, Verdict,
 };
 use crate::lighthouse::artifacts::{NetworkRequest, Priority, ResourceType};

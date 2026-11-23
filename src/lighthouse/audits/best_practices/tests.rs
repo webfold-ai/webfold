@@ -1,8 +1,8 @@
 //! Offline tests of the best-practices group: each audit fails, passes, or is not applicable or in
 //! error, the CSP checks, the charset rules, and the registry against `config::categories()`.
 
-use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
+use crate::lighthouse::artifacts::{facts, Gap};
 use crate::lighthouse::artifacts::{
     Artifacts, Doctype, ImageElement, InputElement, IssueEntry, MetaElement, NetworkRequest,
     ScriptArtifact, SourceMap, Stack, ViewportDimensions,
@@ -84,7 +84,10 @@ fn is_on_https_fails_on_an_insecure_request_and_passes_on_secure_ones() {
 #[test]
 fn is_on_https_does_not_need_the_redirect_timing_gap() {
     // is-on-https reads each request's URL, not its timing, so a redirect-timing gap is not an error.
-    let artifacts = page(|a| a.gaps.push(Gap::new(facts::REDIRECT_TIMING, "hops are not timed")));
+    let artifacts = page(|a| {
+        a.gaps
+            .push(Gap::new(facts::REDIRECT_TIMING, "hops are not timed"))
+    });
     assert_ne!(
         run("is-on-https", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -292,7 +295,10 @@ fn errors_in_console_fails_on_an_error_and_passes_with_none() {
 
 #[test]
 fn errors_in_console_is_an_error_when_console_was_not_gathered() {
-    let artifacts = page(|a| a.gaps.push(Gap::new(facts::CONSOLE_COLLECTED, "not gathered")));
+    let artifacts = page(|a| {
+        a.gaps
+            .push(Gap::new(facts::CONSOLE_COLLECTED, "not gathered"))
+    });
     assert_eq!(
         run("errors-in-console", &artifacts).score_display_mode,
         ScoreDisplayMode::Error
@@ -693,10 +699,25 @@ fn every_best_practices_ref_is_registered_exactly_once_across_the_groups() {
 fn an_optional_gap_does_not_error_an_audit_that_does_not_read_it() {
     // Heavy-ad detection is read by inspector-issues only (a warning there); line numbers only label
     // console rows. Neither fact decides deprecations, third-party-cookies or errors-in-console.
-    let heavy = page(|a| a.gaps.push(Gap::new(facts::HEAVY_AD, "heavy ad frames are not detected")));
+    let heavy = page(|a| {
+        a.gaps.push(Gap::new(
+            facts::HEAVY_AD,
+            "heavy ad frames are not detected",
+        ))
+    });
     for id in ["deprecations", "third-party-cookies"] {
-        assert_ne!(run(id, &heavy).score_display_mode, ScoreDisplayMode::Error, "{id}");
+        assert_ne!(
+            run(id, &heavy).score_display_mode,
+            ScoreDisplayMode::Error,
+            "{id}"
+        );
     }
-    let lines = page(|a| a.gaps.push(Gap::new(facts::CONSOLE_LINES, "no line numbers")));
-    assert_ne!(run("errors-in-console", &lines).score_display_mode, ScoreDisplayMode::Error);
+    let lines = page(|a| {
+        a.gaps
+            .push(Gap::new(facts::CONSOLE_LINES, "no line numbers"))
+    });
+    assert_ne!(
+        run("errors-in-console", &lines).score_display_mode,
+        ScoreDisplayMode::Error
+    );
 }

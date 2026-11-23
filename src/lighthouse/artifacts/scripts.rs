@@ -1,8 +1,8 @@
 //! Scripts, stylesheets and fonts of the page, with their sizes and what the engine measured while
 //! running them, plus the source maps and the main-thread work of the render.
 
-use super::{facts, Gap};
 use super::context::{gap, is_first_party, resolve, url_key, walk, Ctx};
+use super::{facts, Gap};
 use super::{
     FontFace, MainThreadTask, NetworkRequest, ResourceType, ScriptArtifact, SourceMap,
     StylesheetArtifact, UserTiming,

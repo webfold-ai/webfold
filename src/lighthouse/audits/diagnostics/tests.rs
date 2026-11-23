@@ -2,8 +2,8 @@
 //! `config::categories()`, the contract that nothing passes on absent data, and the shared helpers.
 //! The audits themselves are tested in `tests_bytes.rs` and `tests_rest.rs`.
 
-use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
+use crate::lighthouse::artifacts::{facts, Gap};
 use crate::lighthouse::artifacts::{Artifacts, NetworkRequest, ResourceType};
 use crate::lighthouse::config;
 use crate::lighthouse::lantern::Metrics;
@@ -28,7 +28,9 @@ pub(super) fn run_with(
         let slowdown = crate::lighthouse::lantern::throttling_for(settings).cpu_slowdown_multiplier;
         for (i, task) in artifacts.main_thread_tasks.iter().enumerate() {
             if task.duration_ms >= 10.0 {
-                metrics.simulated_tasks.push((task.start_ms, task.duration_ms * slowdown));
+                metrics
+                    .simulated_tasks
+                    .push((task.start_ms, task.duration_ms * slowdown));
                 metrics.simulated_task_source.push(i);
             }
         }
@@ -170,7 +172,10 @@ fn a_failed_gather_is_an_error_never_a_pass() {
 
 #[test]
 fn a_missing_required_fact_is_an_error() {
-    let artifacts = page(|a| a.gaps.push(Gap::new(facts::CSS_RULE_USAGE, "the engine reported none")));
+    let artifacts = page(|a| {
+        a.gaps
+            .push(Gap::new(facts::CSS_RULE_USAGE, "the engine reported none"))
+    });
     let result = run("unused-css-rules", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
     assert!(result
@@ -190,7 +195,10 @@ fn an_empty_list_that_no_gap_names_is_real_data() {
 #[test]
 fn fact_gap_names_only_the_facts_asked_for() {
     let artifacts = page(|a| {
-        a.gaps.push(Gap::new(facts::BF_BLOCKERS, "open connections are not observed"));
+        a.gaps.push(Gap::new(
+            facts::BF_BLOCKERS,
+            "open connections are not observed",
+        ));
     });
     assert!(fact_gap(&artifacts, &[facts::BF_BLOCKERS]).is_some());
     assert!(fact_gap(&artifacts, &[facts::BF_UNLOAD]).is_none());
@@ -243,12 +251,20 @@ fn bf_cache_passes_when_no_request_was_in_flight_at_the_end() {
     // requests all finished before the document ended needs no connection fact.
     let mut doc = request("https://example.com/", ResourceType::Document, 100, 100);
     doc.end_ms = 500.0;
-    let mut css = request("https://example.com/a.css", ResourceType::Stylesheet, 10, 10);
+    let mut css = request(
+        "https://example.com/a.css",
+        ResourceType::Stylesheet,
+        10,
+        10,
+    );
     css.end_ms = 400.0;
     let artifacts = page(|a| {
         a.network_requests = vec![doc, css];
         a.observed.load_ms = Some(600.0);
-        a.gaps.push(Gap::new(facts::BF_BLOCKERS, "open connections are not observed"));
+        a.gaps.push(Gap::new(
+            facts::BF_BLOCKERS,
+            "open connections are not observed",
+        ));
     });
     let result = run("bf-cache", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Binary);
@@ -264,9 +280,11 @@ fn bf_cache_errors_when_a_request_was_in_flight_and_its_connection_is_unobserved
     let artifacts = page(|a| {
         a.network_requests = vec![doc, late];
         a.observed.load_ms = Some(600.0);
-        a.gaps.push(Gap::new(facts::BF_BLOCKERS, "open connections are not observed"));
+        a.gaps.push(Gap::new(
+            facts::BF_BLOCKERS,
+            "open connections are not observed",
+        ));
     });
     let result = run("bf-cache", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
 }
-

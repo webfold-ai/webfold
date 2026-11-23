@@ -10,10 +10,9 @@ use crate::lighthouse::audits::best_practices::common::{
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use crate::lighthouse::audits::best_practices::common::fact_gap;
-use crate::lighthouse::artifacts::facts;
 use super::shared::{analysis_missing, elide_data_uri, first_document, is_http};
-
+use crate::lighthouse::artifacts::facts;
+use crate::lighthouse::audits::best_practices::common::fact_gap;
 
 /// `network-requests`: every request of the load, with its timing, size and initiator.
 pub(super) fn network_requests(cx: &AuditCx<'_>) -> AuditResult {
@@ -85,7 +84,10 @@ pub(super) fn network_rtt(cx: &AuditCx<'_>) -> AuditResult {
          the user would help.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = fact_gap(cx.artifacts, &[facts::START_TIMES, facts::SUBRESOURCE_TIMING]) {
+    if let Some(reason) = fact_gap(
+        cx.artifacts,
+        &[facts::START_TIMES, facts::SUBRESOURCE_TIMING],
+    ) {
         return error(out, reason);
     }
     if requests.is_empty() {
@@ -136,7 +138,10 @@ pub(super) fn network_server_latency(cx: &AuditCx<'_>) -> AuditResult {
         "Time each origin took to answer its requests. A high value points at a slow server.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = fact_gap(cx.artifacts, &[facts::START_TIMES, facts::SUBRESOURCE_TIMING]) {
+    if let Some(reason) = fact_gap(
+        cx.artifacts,
+        &[facts::START_TIMES, facts::SUBRESOURCE_TIMING],
+    ) {
         return error(out, reason);
     }
     if requests.is_empty() {

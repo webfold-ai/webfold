@@ -250,7 +250,10 @@ fn long_task_under_4x_slowdown_sets_tbt_and_max_potential_fid() {
         metrics.max_potential_fid
     );
     assert_eq!(metrics.simulated_tasks, vec![(790.0, 2000.0)]);
-    assert_eq!(metrics.simulated_task_source.len(), metrics.simulated_tasks.len());
+    assert_eq!(
+        metrics.simulated_task_source.len(),
+        metrics.simulated_tasks.len()
+    );
 }
 
 /// The same document on desktop: 40 ms RTT and no CPU slowdown. Its first byte takes 5 RTT plus the

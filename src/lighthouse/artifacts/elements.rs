@@ -1,8 +1,8 @@
 //! Elements the audits point at: images (markup, displayed size, natural size and bytes), form
 //! inputs, and the trace elements (the LCP element, layout shifts and non-composited animations).
 
-use super::{facts, Gap};
 use super::context::{gap, opening_tag, resolve, selector, url_key, walk, Ctx};
+use super::{facts, Gap};
 use super::{
     AnimatedElement, ImageElement, InputElement, LayoutShift, LcpElement, NetworkRequest,
     TraceElements,
