@@ -128,7 +128,7 @@ impl FederationGroup {
         self.service(svc::S3, port, &meta)
     }
 
-    /// The message queue service (a `sangdb::mqtt` listener).
+    /// The message queue service (a `iotadb::mqtt` listener).
     pub fn mqtt(self, port: u16) -> Self {
         self.service(svc::MQTT, port, &[])
     }
@@ -142,7 +142,7 @@ impl FederationGroup {
         )
     }
 
-    /// The RESP (Redis-compatible, `sangdb::resp`) database service.
+    /// The RESP (Redis-compatible, `iotadb::resp`) database service.
     pub fn resp(self, port: u16) -> Self {
         self.service(svc::RESP, port, &[])
     }
@@ -152,7 +152,7 @@ impl FederationGroup {
         self.service(svc::CACHE, port, &[])
     }
 
-    /// The vector service (`sangdb::meili` / LSH face).
+    /// The vector service (`iotadb::meili` / LSH face).
     pub fn vector(self, port: u16) -> Self {
         self.service(svc::VECTOR, port, &[])
     }

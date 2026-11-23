@@ -25,7 +25,7 @@ base64 = "0.22"
 url = "2"
 similar = { version = "2", default-features = false, features = ["text"] }
 anyhow = "1"
-glossa = { version = "0.1", git = "https://github.com/Ptyktos/glossa", rev = "b8ba3ea9a1ea05491e13726d89ba9ea0f2df9ce9" }
+glossa = { version = "0.1", git = "https://github.com/webfold-ai/glossa", rev = "5ea0ad1d986be6d6818b70aa63885a444817aded" }
 
 [dev-dependencies]
 tempfile = "3"

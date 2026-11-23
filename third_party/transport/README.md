@@ -17,7 +17,7 @@ adapters sit behind the `native` feature.
 - `edge_dns` — edge-local DNS
 - `edge_proxy` — reverse-proxy edge face
 - `edge_verify` — verify edge identities
-- `gossip` — PUB/SUB gossip broadcast (used by sangdb's sync protocol)
+- `gossip` — PUB/SUB gossip broadcast (used by iotadb's sync protocol)
 
 ## Build
 

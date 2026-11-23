@@ -3,8 +3,9 @@
 ## Status of this page
 
 - GitHub release `v0.1.0` (2026-09-17) exists with two tarballs (`x86_64` gnu and musl) and **no
-  `SHA256SUMS`**. `v0.2.0` is staged as a draft with one tarball (`x86_64` gnu) and a `SHA256SUMS`. No `.deb`,
-  `.rpm`, apt or rpm repository, AUR package or install script has been published.
+  `SHA256SUMS`**. `v0.2.0` is published with `SHA256SUMS`, one tarball (`x86_64` gnu), a `.deb` and a `.rpm`
+  (the last two built on the build box, see the matrix). No aarch64 or musl tarball, apt or rpm repository, AUR
+  package or install script has been published.
 - Release tarballs are named `webfold-<tag>-<target>.tar.gz` (for example
   `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`). The sections below that show `webfold-${TARGET}.tar.gz` under
   `https://webfold.ai/download/latest/` describe a hosting layout that is **not live**.
@@ -34,12 +35,14 @@ completed in 4 m 55 s there); it has not been run in the authoring sandbox.
 
 | Method | Status | Section |
 |---|---|---|
-| `webfold-wizard install` | **verified** on 2026-11-22 against the real `v0.2.0` tarball and `SHA256SUMS` (`webfold-wizard` PR #2 at d472217, `--from-dir`, throwaway `HOME`): installed 4 binaries, `webfold --version` = `v0.2.0`, PATH block written, Claude and Codex registered, a dead entry pruned, a second run changed nothing, and `webfold-mcp` answered an MCP `initialize` as 0.2.0. Not yet run through `gh` against the published release (the release is still a draft). | [Install with webfold-wizard](#install-with-webfold-wizard) |
+| `webfold-wizard install` | **verified** on 2026-11-22 against the real `v0.2.0` tarball and `SHA256SUMS` (`webfold-wizard` PR #2 at d472217, `--from-dir`, throwaway `HOME`): installed 4 binaries, `webfold --version` = `v0.2.0`, PATH block written, Claude and Codex registered, a dead entry pruned, a second run changed nothing, and `webfold-mcp` answered an MCP `initialize` as 0.2.0. Not yet run through `gh` against the published release (the release is now published; that download path has not been re-run). | [Install with webfold-wizard](#install-with-webfold-wizard) |
 | Install script (`curl`) | needs first release (the script is not in this repository) | [Install script](#install-script) |
-| Prebuilt tarball (x86_64, aarch64) | needs first release | [Prebuilt tarball](#prebuilt-tarball) |
-| Debian / Ubuntu `.deb` (prebuilt) | needs first release | [Debian and Ubuntu](#debian-and-ubuntu) |
+| Prebuilt tarball, x86_64 gnu | **verified** on 2026-11-23 for `v0.2.0`: downloaded from the GitHub release, `sha256sum -c` OK, extracted, `webfold --version` = `v0.2.0`, dynamically linked against glibc. Not run on a clean host. | [Prebuilt tarball](#prebuilt-tarball) |
+| Prebuilt tarball, aarch64 gnu | not built (no aarch64 cross linker on the build box) | [Prebuilt tarball](#prebuilt-tarball) |
+| Prebuilt tarball, x86_64 musl | not built: the build box has no musl C compiler (`x86_64-linux-musl-gcc`), and installing one needs root | [Prebuilt tarball](#prebuilt-tarball) |
+| Debian / Ubuntu `.deb` (prebuilt) | **built and inspected, not installed** for `v0.2.0-1` (amd64): downloaded from the GitHub release, `sha256sum -c` OK, `dpkg-deb -I` and `-c` list the four binaries, the man page and the MCP units, `Depends: libc6 (>= 2.39)`; the extracted `usr/bin/webfold --version` = `v0.2.0`. The control file still has a placeholder Maintainer (`TODO(owner)`). | [Debian and Ubuntu](#debian-and-ubuntu) |
 | Debian / Ubuntu `.deb` (build with cargo-deb) | unverified; needs private git deps | [Debian and Ubuntu](#debian-and-ubuntu) |
-| Fedora / RHEL `.rpm` (prebuilt) | needs first release | [Fedora and RHEL](#fedora-and-rhel) |
+| Fedora / RHEL `.rpm` (prebuilt) | **built, not inspected, not installed** for `v0.2.0-1` (x86_64): downloaded from the GitHub release, `sha256sum -c` OK. No `rpm` tooling on the build box or the workstation, so the contents were not listed. | [Fedora and RHEL](#fedora-and-rhel) |
 | Fedora / RHEL `.rpm` (build with rpmbuild or cargo-generate-rpm) | unverified; needs vendored sources | [Fedora and RHEL](#fedora-and-rhel) |
 | Arch Linux (`PKGBUILD-bin`, prebuilt) | needs first release | [Arch Linux](#arch-linux) |
 | Arch Linux (`PKGBUILD`, from source) | unverified; needs tag `v0.1.0` and private git deps | [Arch Linux](#arch-linux) |
@@ -74,7 +77,7 @@ curl -fsSL <install-script-url> | sh
 
 ## Prebuilt tarball
 
-Status: **needs first release**. Targets: `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`.
+Status: **verified** for `x86_64-unknown-linux-gnu` at `v0.2.0` (see the matrix). The GitHub release asset is `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`; the `webfold.ai` URLs below are not live. No aarch64 or musl tarball exists for `v0.2.0`.
 
 ```sh
 ARCH=x86_64   # or aarch64
@@ -111,14 +114,14 @@ sudo rm -f /usr/local/share/man/man1/webfold.1
 
 ### Prebuilt `.deb`
 
-Status: **needs first release**. There is no apt repository. Install the downloaded file directly.
+Status: **built and inspected, not installed** for `v0.2.0-1` (amd64). The GitHub release asset is `webfold_0.2.0-1_amd64.deb`; the `webfold.ai` URL below is not live and its file name is proposed. There is no apt repository. Install the downloaded file directly.
 
 ```sh
 ARCH="$(dpkg --print-architecture)"
-curl -fLO "https://webfold.ai/download/latest/webfold_0.1.0-1_${ARCH}.deb"   # not live until the first release; file name is proposed
-curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                     # not live until the first release
+curl -fLO "https://webfold.ai/download/latest/webfold_0.2.0-1_${ARCH}.deb"   # not live; file name is proposed
+curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                     # not live
 sha256sum -c SHA256SUMS --ignore-missing
-sudo apt install "./webfold_0.1.0-1_${ARCH}.deb"
+sudo apt install "./webfold_0.2.0-1_${ARCH}.deb"
 webfold --version
 ```
 
@@ -163,14 +166,14 @@ sudo apt install ../webfold_0.1.0-1_*.deb
 
 ### Prebuilt `.rpm`
 
-Status: **needs first release**.
+Status: **built, not inspected, not installed** for `v0.2.0-1` (x86_64). The GitHub release asset is `webfold-0.2.0-1.x86_64.rpm`; the `webfold.ai` URL below is not live and its file name is proposed.
 
 ```sh
 ARCH="$(uname -m)"
-curl -fLO "https://webfold.ai/download/latest/webfold-0.1.0-1.${ARCH}.rpm"   # not live until the first release; file name is proposed
-curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                    # not live until the first release
+curl -fLO "https://webfold.ai/download/latest/webfold-0.2.0-1.${ARCH}.rpm"   # not live; file name is proposed
+curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                    # not live
 sha256sum -c SHA256SUMS --ignore-missing
-sudo dnf install "./webfold-0.1.0-1.${ARCH}.rpm"
+sudo dnf install "./webfold-0.2.0-1.${ARCH}.rpm"
 webfold --version
 ```
 
@@ -362,7 +365,8 @@ Status: **unverified** (not started on a systemd host).
 
 ## Known gaps
 
-- One published release (`v0.1.0`, no `SHA256SUMS`, so `webfold-wizard` refuses it) and a draft `v0.2.0` with `SHA256SUMS`; no signing key, no install-script URL.
+- Two published releases: `v0.1.0` (no `SHA256SUMS`, so `webfold-wizard` refuses it) and `v0.2.0` (with `SHA256SUMS`). No signing key, no install-script URL, no aarch64 or musl tarball for `v0.2.0`.
+- The `.deb` control file has a placeholder Maintainer (`TODO(owner)`); it was built as-is.
 - Source builds depend on private git dependencies whose availability is reported as uncertain.
 - No gate in this repository has run the packaging recipes.
 - Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `packaging/licenses/LICENSE`.

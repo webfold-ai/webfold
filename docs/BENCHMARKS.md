@@ -10,7 +10,7 @@ Other bench repositories:
 
 - superdocuments-bench: now in-tree at https://github.com/webfold-ai/superdocuments/tree/main/benches (standalone repo archived)
 - iotadb-bench: https://github.com/webfold-ai/iotadb-bench
-- hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench
+- hashtrinity-bench: now in-tree in apeiron, https://github.com/webfold-ai/apeiron/tree/main/src/map/hashtrinity (standalone repo archived)
 - memorybench: https://github.com/webfold-ai/memorybench
 - spbench: https://github.com/Ptyktos/spbench
 

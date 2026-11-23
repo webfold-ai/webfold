@@ -1,4 +1,4 @@
-//! The search and crawl indexes, stored in iotaDB's durable posting face (`webfold-ai/iotadb`, server binary `sangdb-server`).
+//! The search and crawl indexes, stored in iotaDB's durable posting face (`webfold-ai/iotadb`, server binary `iotadb-server`).
 //!
 //! A document is one posting record: the indexed text plus a JSON payload (url, title, snippet, score). Nothing is
 //! kept in this process: a query reads BM25 hits back from the server, so results survive a restart of the API
