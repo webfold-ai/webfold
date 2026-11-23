@@ -108,6 +108,8 @@ pub(super) struct Interp<'a> {
     pub(super) pending_labels: Vec<Rc<str>>,
     /// A CPU profile is running: the call stack is sampled as steps go by.
     pub profiling: bool,
+    /// Function coverage is on: each call of a page-script function is recorded (see `coverage.rs`).
+    pub(super) coverage_on: bool,
     /// The step count at which the clock is looked at next (`0`: every step, once the run is aborted).
     pub(super) next_check: u64,
     /// The instant this run's budget runs out (`None`: no limit).
@@ -256,6 +258,7 @@ impl<'a> Interp<'a> {
             .unwrap_or_else(super::world::World::new);
         let global = world.global.clone();
         let profiling = world.profile.is_some();
+        let coverage_on = world.coverage.is_some();
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
         super::stack::ensure_guard();
         let budget_ms = engine.js_budget_ms();
@@ -283,6 +286,7 @@ impl<'a> Interp<'a> {
             selection_request: None,
             pending_labels: Vec::new(),
             profiling,
+            coverage_on,
             next_check: super::budget::CHECK_EVERY,
             deadline,
             budget_ms,

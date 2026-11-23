@@ -75,13 +75,14 @@ pub(super) const UA_VARIANTS: [(&str, &str); 9] = [
 ];
 
 /// Well-known and discovery paths probed at the origin root.
-pub(super) const WELL_KNOWN_PATHS: [&str; 20] = [
+pub(super) const WELL_KNOWN_PATHS: [&str; 21] = [
     "/.well-known/security.txt",
     "/security.txt",
     "/.well-known/ai-plugin.json",
     "/.well-known/agent.json",
     "/.well-known/agent-card.json",
     "/.well-known/agents.json",
+    "/.well-known/ard.json",
     "/.well-known/mcp.json",
     "/.well-known/api-catalog",
     "/.well-known/openid-configuration",
@@ -685,6 +686,12 @@ mod tests {
                 "https://site.test/blog/post/index.md"
             ]
         );
+    }
+
+    #[test]
+    fn well_known_sweep_probes_ard_json() {
+        assert!(WELL_KNOWN_PATHS.contains(&"/.well-known/ard.json"));
+        assert_eq!(WELL_KNOWN_PATHS.len(), 21);
     }
 
     #[test]

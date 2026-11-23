@@ -110,8 +110,23 @@ pub fn inspector_issues(cx: &AuditCx<'_>) -> AuditResult {
         "No browser-reported issues",
         "The browser reported no mixed content, cookie, cross-origin, content security or heavy ad issues for the page.",
     );
-    if let Some(reason) = fact_gap(cx.artifacts, "InspectorIssues") {
-        return error(out, reason);
+    // The page was not gathered at all: an error. A missing sub-category (a kind the gather does not run) is a warning
+    // naming it, and the kinds that were gathered are still judged.
+    let gaps: Vec<&String> = cx
+        .artifacts
+        .gaps
+        .iter()
+        .filter(|g| g.to_ascii_lowercase().contains("inspectorissues"))
+        .collect();
+    if let Some(e) = &cx.artifacts.error {
+        return error(out, format!("artifacts were not gathered: {e}"));
+    }
+    if let Some(whole) = gaps.iter().find(|g| g.to_ascii_lowercase().contains("not gathered")) {
+        return error(out, format!("not gathered: {whole}"));
+    }
+    for gap in &gaps {
+        let what = gap.split_once(':').map_or(gap.as_str(), |(_, rest)| rest.trim());
+        out.warnings.push(format!("Not evaluated, not gathered: {what}"));
     }
     let issues = &cx.artifacts.inspector_issues;
     let mut rows: Vec<Value> = Vec::new();

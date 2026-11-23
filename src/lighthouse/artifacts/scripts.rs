@@ -24,6 +24,8 @@ pub(super) struct ScriptInfo {
     pub bytes: u64,
     pub evaluate_ms: Option<f64>,
     pub source_map_url: Option<String>,
+    /// Bytes outside every function that never ran (see the render's function coverage); None when unknown.
+    pub executed_bytes: Option<u64>,
 }
 
 /// Every script of the page, in document order.
@@ -43,6 +45,7 @@ pub(super) fn script_list(cx: &Ctx<'_>) -> Vec<ScriptInfo> {
                 bytes: s.bytes as u64,
                 evaluate_ms: s.evaluate_ms,
                 source_map_url: s.source_map_url.clone(),
+                executed_bytes: s.executed_bytes,
             })
             .collect();
     }
@@ -63,6 +66,7 @@ pub(super) fn script_list(cx: &Ctx<'_>) -> Vec<ScriptInfo> {
                 bytes,
                 evaluate_ms: None,
                 source_map_url: None,
+                executed_bytes: None,
             }
         })
         .collect()
@@ -249,20 +253,13 @@ pub(super) fn scripts(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ScriptArtifac
                 content: s.content,
                 resource_size,
                 transfer_size: transfer,
-                executed_bytes: None,
+                executed_bytes: s.executed_bytes,
                 evaluate_ms: s.evaluate_ms,
                 source_map_url: s.source_map_url,
                 length,
             }
         })
         .collect();
-    if !out.is_empty() {
-        gap(
-            gaps,
-            "JsUsage",
-            "the script runtime keeps no function-level coverage, so executed_bytes is empty",
-        );
-    }
     if cx.render.is_none() && !out.is_empty() {
         gap(
             gaps,
@@ -483,14 +480,6 @@ pub(super) fn user_timings(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<UserTimi
         );
         return Vec::new();
     };
-    if !render.user_timing_hooked {
-        gap(
-            gaps,
-            "UserTimings",
-            "the script runtime refused the wrap of performance.mark and performance.measure, so no mark or measure is recorded",
-        );
-        return Vec::new();
-    }
     render
         .user_timings
         .iter()

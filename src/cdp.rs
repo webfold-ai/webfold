@@ -67,6 +67,8 @@ pub(crate) use pw::{
     run_page_script, same_document_traversal, WorldBox,
 };
 pub(crate) use pw::{fire_queued_timers, listeners_on, ListenTarget};
+pub(crate) use pw::user_timeline;
+pub(crate) use pw::{eval_script, script_coverage, set_coverage, unused_bytes, ScriptCoverage};
 pub(crate) use pw::{
     sw_registration_id, DomEv, IdbData, Js, LiveNote, PauseInfo, PausedDecision, PendingMessage,
     SwReg,

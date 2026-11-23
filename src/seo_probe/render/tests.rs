@@ -288,7 +288,8 @@ fn scripts_list_every_executable_script_in_document_order() {
     assert!(head.content.is_some());
     assert_eq!(head.source_map_url.as_deref(), Some("app.js.map"));
     assert!(head.evaluate_ms.is_some());
-    assert_eq!(head.executed_bytes, None);
+    // no function in it: all of its bytes ran
+    assert_eq!(head.executed_bytes, Some(head.bytes as u64));
     let inline = &f.scripts[1];
     assert!(inline.url.is_empty() && inline.inline && !inline.in_head);
     assert_eq!(inline.content.as_deref(), Some("var b = 2;"));
@@ -441,10 +442,35 @@ fn webmcp_tools_are_empty_without_registration() {
 }
 
 #[test]
-fn user_timings_stay_empty_because_the_runtime_keeps_no_timeline() {
-    let f = one_page(r#"<html><body><script>performance.mark("m1");</script></body></html>"#);
+fn executed_bytes_leave_out_only_the_functions_that_never_ran() {
+    // `unused` is never called and holds a multi-byte string, so the byte count is what is checked
+    let unused = r#"function unused(){return "ü";}"#;
+    let body = format!(r#"function used(){{return 1;}}{unused}used();"#);
+    let html = format!("<html><body><script>{body}</script></body></html>");
+    let f = one_page(&html);
     assert!(f.ran, "error: {:?}", f.error);
-    assert!(f.user_timings.is_empty());
+    let run = &f.scripts[0];
+    assert_eq!(run.bytes, body.len());
+    assert_eq!(run.executed_bytes, Some((body.len() - unused.len()) as u64));
+}
+
+#[test]
+fn user_timings_are_read_from_the_runtime_timeline() {
+    let f = one_page(
+        r#"<html><body><script>performance.mark("m1"); performance.measure("m2", "m1");</script></body></html>"#,
+    );
+    assert!(f.ran, "error: {:?}", f.error);
+    let seen: Vec<(&str, &str)> = f
+        .user_timings
+        .iter()
+        .map(|t| (t.name.as_str(), t.kind))
+        .collect();
+    assert_eq!(seen, vec![("m1", "mark"), ("m2", "measure")]);
+}
+
+#[test]
+fn user_timings_are_empty_when_the_page_sets_none() {
+    assert!(one_page(PLAIN).user_timings.is_empty());
 }
 
 #[test]

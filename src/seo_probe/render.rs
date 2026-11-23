@@ -25,7 +25,10 @@ pub use facts::{
 };
 
 use super::ProbeCx;
-use crate::cdp::{fire_queued_timers, listeners_on, ListenTarget};
+use crate::cdp::{
+    eval_script, fire_queued_timers, listeners_on, script_coverage, set_coverage, unused_bytes,
+    ListenTarget,
+};
 use crate::dom::{ChildRef, Document, Element};
 use crate::engine::Engine;
 use crate::fetch::FetchOptions;
@@ -33,7 +36,7 @@ use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
 use console::{classify, console_entry, exception_entry, Failure};
 use runtime::{
-    dispatch_lifecycle, eval_source, install_prelude, install_timing, read_record, webmcp_tools,
+    dispatch_lifecycle, eval_source, install_prelude, read_record, read_timeline, webmcp_tools,
     Lifecycle,
 };
 use std::collections::{HashMap, HashSet};
@@ -167,11 +170,9 @@ pub struct RenderFacts {
     pub permission_requests: Vec<String>,
     /// Imperative WebMCP tools the page registered during load. Empty when none.
     pub webmcp_tools: Vec<WebMcpToolFact>,
-    /// `performance.mark` and `performance.measure` entries. Always empty: the runtime keeps no performance timeline.
+    /// `performance.mark` and `performance.measure` entries the page recorded during load, from the runtime's
+    /// User Timing timeline, in call order. Empty when none or `ran` is false.
     pub user_timings: Vec<UserTimingFact>,
-    /// True when the script runtime let the render wrap `performance.mark` and `performance.measure`,
-    /// so `user_timings` lists what the page recorded. False when the wrap was refused or not run.
-    pub user_timing_hooked: bool,
     /// Deprecated or discouraged APIs named in the text of the scripts that ran, each once. A text match.
     pub deprecated_apis: Vec<String>,
     /// Listeners declared in markup (`on*` attributes) and the watched events registered with
@@ -407,13 +408,14 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
             .unsupported_features
             .push(format!("record prelude: {e}"));
     }
-    install_timing(&mut engine, pid);
 
+    // Function coverage is on for the scripts; each script's functions are attributed to its index in `runs`.
+    set_coverage(&mut engine, pid, true);
     // Run the scripts in document order, each in its own entry with its own budget.
     let budget = Duration::from_millis(SCRIPT_BUDGET_MS);
     let mut console_entries: Vec<ConsoleEntry> = Vec::new();
     let mut exhausted = false;
-    for (run, text) in runs.iter_mut().zip(texts.iter()) {
+    for (index, (run, text)) in runs.iter_mut().zip(texts.iter()).enumerate() {
         let Some(text) = text else {
             continue;
         };
@@ -428,7 +430,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
             run.url.clone()
         };
         let t = Instant::now();
-        let result = eval_source(&mut engine, pid, text);
+        let result = eval_script(&mut engine, pid, text, index as u32 + 1);
         let end = Instant::now();
         run.evaluate_ms = Some(ms_between(t, end));
         facts.tasks.push(TaskFact {
@@ -482,11 +484,25 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     engine.set_loading(pid, false);
     facts.js_errors.extend(engine.take_script_errors(pid));
 
+    // Each script that ran: its bytes outside every function that never ran. Read after load and the timer pump,
+    // before any synthetic interaction. Coverage is per function, so the unused bytes are a lower bound.
+    let coverage = script_coverage(&mut engine, pid);
+    set_coverage(&mut engine, pid, false);
+    for (index, run) in runs.iter_mut().enumerate() {
+        let Some(text) = texts.get(index).and_then(Option::as_ref) else {
+            continue;
+        };
+        let script = index as u32 + 1;
+        if let Some(c) = coverage.iter().find(|c| c.script == script && c.ran) {
+            let unused = unused_bytes(&c.functions, &c.executed);
+            run.executed_bytes = Some(text.len().saturating_sub(unused) as u64);
+        }
+    }
+
     // What the prelude recorded during load: before any synthetic interaction, so only load-time activity counts.
     let recorded = read_record(&mut engine, pid);
     facts.permission_requests = recorded.permissions;
-    facts.user_timings = recorded.timings;
-    facts.user_timing_hooked = recorded.timing_hooked;
+    facts.user_timings = read_timeline(&mut engine, pid);
     facts.script_requests = recorded
         .fetches
         .iter()

@@ -185,12 +185,7 @@ impl Interp<'_> {
             Host::Location => self.location_method(name, args),
             Host::Storage(local) => self.storage_method(*local, name, args),
             Host::History => self.history_method(name, args),
-            Host::Performance => Ok(match name {
-                "now" => Some(V::Num(self.w().now())),
-                "mark" | "measure" | "clearMarks" | "clearMeasures" => Some(V::Undef),
-                "getEntriesByType" | "getEntriesByName" | "getEntries" => Some(V::array(vec![])),
-                _ => None,
-            }),
+            Host::Performance => self.performance_method(name, args),
             other => self.special_method(other, this, name, args),
         }
     }
