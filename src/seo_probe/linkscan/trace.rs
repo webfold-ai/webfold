@@ -2,6 +2,7 @@
 //! `follow_redirects: false`, so each hop is seen and counted. A hop can continue through a
 //! `Location` header, a `<meta http-equiv="refresh">`, or a one-line inline script redirect.
 
+use super::css;
 use super::html::{tokenize, Token};
 use super::refs::resolve_ref;
 use super::sniff::{self, ImageInfo};
@@ -9,6 +10,7 @@ use super::Hop;
 use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::time::Instant;
 
 /// Redirects and client-side hops followed per trace.
 pub const MAX_HOPS: usize = 10;
@@ -18,8 +20,14 @@ pub const REQUEST_BUDGET: usize = 1500;
 pub const REQUEST_TIMEOUT_MS: u64 = 15_000;
 /// Timeout for one external link request.
 pub const EXTERNAL_TIMEOUT_MS: u64 = 10_000;
-/// HTML bodies up to this size are read for meta and script redirects.
+/// HTML and CSS bodies up to this size are read for redirects, canonicals and style references.
 const HTML_SCAN_CAP: usize = 1024 * 1024;
+/// Response headers kept per response.
+const HEADER_CAP: usize = 40;
+/// `Set-Cookie` values kept per response.
+const SET_COOKIE_CAP: usize = 20;
+/// Characters kept from one header value.
+const HEADER_VALUE_CAP: usize = 300;
 
 /// What one hop response says. Bodies are not kept: anything the collectors need from a body is
 /// read when the response arrives.

@@ -987,4 +987,42 @@ mod tests {
         assert!(f.uses_hashbang_routing);
         assert!(f.document_write_used);
     }
+
+    #[test]
+    fn zz_probe() {
+        let rt = tokio::runtime::Runtime::new().expect("runtime");
+        let snippets = [
+            "try { throw new Error(\"x\"); } catch (e) { document.title = \"caught\"; }",
+            "throw new Error(\"boom\");",
+            "console.log(\"hi\", 1);",
+            "console.error(\"bad\");",
+            "console.warn(\"w\");",
+            "var q = null; q.foo;",
+            "window.addEventListener(\"pagehide\", function(){});",
+            "performance.mark(\"a\");",
+            "navigator.geolocation.getCurrentPosition(function(){});",
+            "document.write(\"<p>x</p>\");",
+            "function f(){ return 1; } document.title = \"fn\" + f();",
+            "var g = 7; document.title = \"g\" + g;",
+            "var x = [1,2].length; document.title = \"len\" + x;",
+            "document.title = \"direct\";",
+        ];
+        for s in snippets {
+            let mut engine = crate::engine::Engine::new();
+            engine.set_js_budget_ms(3000);
+            engine.set_markdown_on_load(false);
+            engine.set_defer_callbacks(true);
+            let pid = engine.new_page(SITE);
+            let html = "<html><head><title>o</title></head><body><p>x</p></body></html>";
+            let r = rt.block_on(engine.commit_document(pid, SITE, html, 200, vec![]));
+            let mut out = format!("[world] {s:?}\n  commit={:?}", r.err());
+            let run = crate::cdp::run_page_script(&mut engine, pid, s);
+            out.push_str(&format!("\n  run={:?}", run));
+            out.push_str(&format!("\n  errs={:?}", engine.take_script_errors(pid)));
+            out.push_str(&format!("\n  console_calls={:?}", engine.take_console_calls(pid).iter().map(|(l,a)| (l.clone(), a.len())).collect::<Vec<_>>()));
+            out.push_str(&format!("\n  script_log={:?}", engine.take_script_log(pid)));
+            out.push_str(&format!("\n  title={:?}", engine.page_document(pid).map(|d| d.title.clone())));
+            println!("{out}");
+        }
+    }
 }
