@@ -182,7 +182,9 @@ fn rrf_fuse_inner(
     // The unread tail of each arm: (positions left, best contribution in them).
     let mut tails: Vec<(usize, i64)> =
         arms.iter().map(|arm| (arm.len(), contribution(k, 0))).collect();
-    let mut threshold: i64 = i64::MIN;
+    // The threshold: the k-th best lower channel. It only exists once there are more
+    // candidates than the top-k, and it is read in the same block that writes it.
+    let mut threshold: i64;
 
     for (arm_idx, arm) in arms.iter().enumerate() {
         for (rank, &doc_id) in arm.iter().enumerate() {

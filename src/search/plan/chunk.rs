@@ -17,7 +17,7 @@
 
 use super::alias::AliasDict;
 use super::protect::ProtectedSpan;
-use super::rake::{tokenize, Token, STOPWORDS};
+use super::rake::{tokenize, Token};
 use super::types::{Concept, Lang, Origin};
 
 /// Words that end a noun phrase: a verb, an adverb of manner, or a
