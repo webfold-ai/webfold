@@ -49,7 +49,7 @@ def main():
     for c in changes:
         print("  " + c)
     print(f"emitted but not in the catalogue ({len(emitted_not_listed)}): {emitted_not_listed}")
-    print(f"in the catalogue but no test emits it ({len(never_emitted)}): {never_emitted}")
+    print(f"in the catalogue but not recorded under test (some findings are not built through seo_rules::finding) ({len(never_emitted)}): {never_emitted}")
     if "--write" in sys.argv:
         open(path, "w").write("\n".join(out))
     elif changes or emitted_not_listed:
