@@ -56,3 +56,7 @@ webfold-dag/tools/target/
 
 # cargo-mutants output (the desktop lane's atspi-controls mutation checks)
 **/mutants.out*/
+
+# P4's fetched build and run logs: evidence lives in the results the run wrote, not in the log.
+.p4-logs/
+.baseline-main/
