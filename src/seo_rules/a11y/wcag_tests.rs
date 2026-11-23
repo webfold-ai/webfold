@@ -2,7 +2,7 @@
 //! fallback (`autocomplete`). They run offline on hand-built layout facts.
 
 use super::rules::Concept;
-use super::wcag::{covers, ENGINE_CODES, PER_RULE_CAP};
+use super::wcag::{engine_rule_for, ENGINE_CODES, PER_RULE_CAP};
 use super::{page_checks, COVERAGE};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
@@ -209,10 +209,7 @@ fn no_engine_codes_without_layout_facts_or_when_the_engine_did_not_run() {
 }
 
 #[test]
-fn engine_supersedes_the_markup_concept_it_also_checks() {
-    // FormLabel is not skipped by the engine check list, so it stays on laid-out pages. ButtonName
-    // is not skipped either: the engine's name-role-value is a general 4.1.2 check with its own
-    // code, so the button row keeps its incumbent claim (A11Y_BUTTON_NAME) on laid-out pages.
+fn markup_rows_fire_with_and_without_layout_facts() {
     let html = r#"<button></button><form><input type="text" name="q"></form>"#;
     let no_layout = run(&site(html, None));
     assert!(count(&no_layout, "A11Y_BUTTON_NAME") == 1);
@@ -225,13 +222,66 @@ fn engine_supersedes_the_markup_concept_it_also_checks() {
 }
 
 #[test]
-fn covered_concepts_are_all_registered() {
-    assert!(!covers(Concept::ButtonName));
-    assert!(!covers(Concept::SkipLink));
-    assert!(!covers(Concept::TabindexPositive));
-    assert!(!covers(Concept::AriaRole));
-    assert!(!covers(Concept::AriaHiddenFocus));
-    assert!(!covers(Concept::FormLabel));
+fn engine_finding_folds_into_the_markup_finding_for_the_same_problem() {
+    let html = r#"<main><p id="a">x</p><p id="a">y</p></main>"#;
+    let engine = with_a11y(vec![
+        fact("duplicate-id", "serious", "deterministic", "p#a", Some(3)),
+        fact("duplicate-id", "serious", "deterministic", "p#a", Some(4)),
+    ]);
+    let found = run(&site(html, Some(engine)));
+    // The incumbent's code fires on a laid-out page, once, and carries the engine's code.
+    assert_eq!(count(&found, "A11Y_DUPLICATE_ID"), 1);
+    assert_eq!(count(&found, "A11Y_WCAG_DUPLICATE_ID"), 0);
+    let kept = found.iter().find(|f| f.code == "A11Y_DUPLICATE_ID").unwrap();
+    assert_eq!(kept.also, vec!["A11Y_WCAG_DUPLICATE_ID"]);
+    assert_eq!(kept.severity, SignalSeverity::Fail);
+    assert!(kept.penalized);
+    assert!(kept.message.contains("Layout engine: WCAG"));
+    assert!(kept.message.contains("and 1 more from the engine"));
+    // Only one markup row takes the engine's findings; the others keep an empty `also`.
+    assert_eq!(found.iter().filter(|f| !f.also.is_empty()).count(), 1);
+}
+
+#[test]
+fn markup_finding_stands_when_the_engine_is_silent_and_the_engine_stands_alone_otherwise() {
+    // No `main`: the engine has no rule for it (bypass-blocks passes a page with headings).
+    let no_main = run(&site("<h1>Title</h1><div>x</div>", Some(layout())));
+    assert_eq!(count(&no_main, "A11Y_MAIN_LANDMARK"), 1);
+
+    // An engine finding with no markup finding for the same problem is reported under its code.
+    let engine = with_a11y(vec![fact(
+        "duplicate-id",
+        "serious",
+        "deterministic",
+        "p#a",
+        Some(3),
+    )]);
+    let alone = run(&site("<main><p>x</p></main>", Some(engine)));
+    assert_eq!(count(&alone, "A11Y_WCAG_DUPLICATE_ID"), 1);
+    assert_eq!(count(&alone, "A11Y_DUPLICATE_ID"), 0);
+}
+
+#[test]
+fn concepts_map_to_the_engine_rule_that_checks_the_same_problem() {
+    for c in [
+        Concept::ButtonName,
+        Concept::SkipLink,
+        Concept::TabindexPositive,
+        Concept::AriaRole,
+        Concept::AriaHiddenFocus,
+        Concept::FormLabel,
+        Concept::MainLandmark,
+    ] {
+        assert_eq!(engine_rule_for(c), None, "{c:?}");
+    }
+    assert_eq!(engine_rule_for(Concept::DuplicateIdAll), Some("duplicate-id"));
+    assert_eq!(engine_rule_for(Concept::ListStructure), Some("info-relationships"));
+    // Every mapped rule is one the engine has.
+    for c in [Concept::AxeImageAlt, Concept::ZoomDisabled, Concept::LinkEmpty, Concept::EmptyHeading,
+              Concept::LabelNameMismatch, Concept::AutocompleteToken, Concept::AriaIdRef] {
+        let rule = engine_rule_for(c).unwrap();
+        assert!(ENGINE_CODES.iter().any(|(r, _)| *r == rule), "{rule}");
+    }
 }
 
 #[test]

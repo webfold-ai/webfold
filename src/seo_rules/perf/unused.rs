@@ -1,9 +1,10 @@
 //! Unused JavaScript during load (`seomator:perf-unused-js`). The incumbent needs per-file code
-//! coverage: how many bytes of each file the runtime executed. webfold's runtime keeps no
-//! function-level coverage, so `ScriptRun::executed_bytes` is `None` today and this rule emits
-//! nothing. When the render collector fills it, the rule runs over it with the incumbent's
-//! thresholds: a file with at least 20 KiB unused is wasteful (warn), and 250 KiB unused in total
-//! fails. Only external files count; inline scripts are not files.
+//! coverage: how many bytes of each file the runtime executed. The render collector fills
+//! `ScriptRun::executed_bytes` from the runtime's function-level coverage (a function that never
+//! ran is unused; code outside any function counts as executed), and the rule is silent for a
+//! script without it. The incumbent's thresholds apply: a file with at least 20 KiB unused is
+//! wasteful (warn), and 250 KiB unused in total fails. Only external files count; inline scripts
+//! are not files.
 
 use super::*;
 

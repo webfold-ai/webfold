@@ -1,9 +1,9 @@
 //! Findings from webfold's own WCAG rule engine (`crate::a11y`), read from `probes.layout[i].a11y`.
 //!
 //! The engine runs on the desktop layout of every page. Each of its 23 rules has one code here,
-//! so the audit reports the whole engine. A markup concept of ours that the engine checks as well
-//! is skipped in `page_checks` when the layout fact is present (see [`covers`]), so one defect is
-//! reported once.
+//! so the audit reports the whole engine. Where a markup concept of ours reports the same problem
+//! on the page (see [`engine_rule_for`]), the engine's findings fold into the markup finding, so
+//! the incumbent's code fires and the defect is reported once.
 
 use super::rules::Concept;
 use crate::seo::SignalSeverity;
@@ -52,39 +52,52 @@ pub(super) fn layout_for<'a>(
     (l.error.is_none() && !l.a11y_rules_run.is_empty()).then_some(l)
 }
 
-/// Whether the engine checks the same problem as one of our markup concepts. Those concepts are
-/// skipped when the engine ran, so the page is not reported twice.
-pub(super) fn covers(c: Concept) -> bool {
+/// The engine rule that checks the same problem as one of our markup concepts, when there is one.
+///
+/// The markup concept is always judged, so the incumbent's code fires with or without layout
+/// facts. When the engine reports the same rule on the page, its findings fold into the markup
+/// finding (see [`absorb`]), so the defect is reported once. `MainLandmark` has no engine rule: the
+/// engine's bypass-blocks passes a page that has headings and no `main`.
+pub(super) fn engine_rule_for(c: Concept) -> Option<&'static str> {
     use Concept::*;
-    matches!(
-        c,
-        AxeImageAlt
-            | InputImageAlt
-            | ObjectAlt
-            | HeadingOrder
-            | TableHeaders
-            | TdHeaders
-            | ThDataCells
-            | DefinitionList
-            | Dlitem
-            | ListStructure
-            | ListitemParent
-            | AutocompleteToken
-            | ZoomDisabled
-            | MainLandmark
-            | LinkEmpty
-            | LinkGeneric
-            | IdenticalLinks
-            | EmptyHeading
-            | LabelNameMismatch
-            | DuplicateIdAll
-            | AriaValidAttr
-            | AriaValidValue
-            | AriaRequiredAttr
-            | AriaRequiredParent
-            | AriaRequiredChildren
-            | AriaIdRef
-    )
+    Some(match c {
+        AxeImageAlt | InputImageAlt | ObjectAlt => "non-text-content",
+        HeadingOrder | TableHeaders | TdHeaders | ThDataCells | DefinitionList | Dlitem
+        | ListStructure | ListitemParent => "info-relationships",
+        AutocompleteToken => "identify-input-purpose",
+        ZoomDisabled => "resize-text",
+        LinkEmpty | LinkGeneric | IdenticalLinks => "link-purpose",
+        EmptyHeading => "headings-labels",
+        LabelNameMismatch => "label-in-name",
+        DuplicateIdAll => "duplicate-id",
+        AriaValidAttr | AriaValidValue | AriaRequiredAttr | AriaRequiredParent
+        | AriaRequiredChildren | AriaIdRef => "name-role-value",
+        _ => return None,
+    })
+}
+
+/// Folds the engine's findings of one rule into the markup finding for the same problem: the
+/// engine's code goes into `also`, the severity is the higher of the two, the finding is scored
+/// when either was, and the message says what the engine saw.
+pub(super) fn absorb(into: &mut Finding, engine: Vec<Finding>) {
+    let Some(first) = engine.first() else {
+        return;
+    };
+    let more = match engine.len() {
+        1 => String::new(),
+        n => format!(" (and {} more from the engine)", n - 1),
+    };
+    into.message
+        .push_str(&format!(" | Layout engine: {}{more}", first.message));
+    for f in engine {
+        if f.severity == SignalSeverity::Fail {
+            into.severity = SignalSeverity::Fail;
+        }
+        into.penalized |= f.penalized;
+        if !into.also.contains(&f.code) {
+            into.also.push(f.code);
+        }
+    }
 }
 
 /// Keeps at most [`PER_RULE_CAP`] findings of one code on a page and says how many were left out
@@ -102,9 +115,12 @@ pub(super) fn capped(mut found: Vec<Finding>) -> Vec<Finding> {
     found
 }
 
-/// Findings of the engine on one page. Confidence sets `penalized`; a deterministic serious or
-/// critical finding is a Fail, everything else a Warn.
-pub(super) fn findings(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+/// Findings of the engine on one page, grouped by engine rule id. Confidence sets `penalized`; a
+/// deterministic serious or critical finding is a Fail, everything else a Warn.
+pub(super) fn findings_by_rule(
+    l: &LayoutFacts,
+    page: &CrawledPage,
+) -> Vec<(&'static str, Vec<Finding>)> {
     let contrast_els: HashSet<usize> = l
         .a11y
         .iter()
@@ -128,7 +144,9 @@ pub(super) fn findings(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
             })
             .map(|f| engine_finding(f, code, page))
             .collect();
-        out.extend(capped(found));
+        if !found.is_empty() {
+            out.push((rule, capped(found)));
+        }
     }
     out
 }
