@@ -11,6 +11,7 @@
 //! - `prose`: per-page checks on visible copy (placeholders, markup leaks, dates, conversion).
 //! - `site`: site-wide checks (duplicates, norms, drift, loops, divergence).
 
+pub mod aliases;
 mod ansvisor;
 mod html;
 mod markup;

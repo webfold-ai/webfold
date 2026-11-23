@@ -468,7 +468,7 @@ fn the_document_and_its_redirect_come_first() {
     assert_eq!(doc.end_ms, 120.0);
     assert_eq!(a.viewport.inner_width, 412);
     assert!((a.viewport.device_pixel_ratio - 1.75).abs() < 1e-9);
-    assert!(a.gaps.iter().any(|g| g.starts_with("NetworkRequests:")));
+    assert!(a.gaps.iter().any(|g| g.render().starts_with("NetworkRequests:")));
 }
 
 #[test]
@@ -720,7 +720,7 @@ fn a_page_that_was_not_rendered_keeps_its_static_facts_and_records_the_gaps() {
         "ImageElements:",
     ] {
         assert!(
-            a.gaps.iter().any(|g| g.starts_with(name)),
+            a.gaps.iter().any(|g| g.render().starts_with(name)),
             "no gap for {name}: {:?}",
             a.gaps
         );
@@ -753,7 +753,7 @@ fn the_desktop_form_factor_reads_desktop_boxes_and_records_the_axe_viewport() {
     assert_eq!(a.viewport.inner_width, 1350);
     let hero = a.image_elements.iter().find(|i| i.src == HERO).unwrap();
     assert_eq!(hero.displayed_width, 800);
-    assert!(!a.gaps.iter().any(|g| g.starts_with("Accessibility:")));
+    assert!(!a.gaps.iter().any(|g| g.render().starts_with("Accessibility:")));
 }
 
 #[test]
@@ -785,4 +785,46 @@ fn end_to_end_run_scores_the_audits_and_names_the_errors() {
         "only {scored} audits scored or not applicable"
     );
     assert!(lhr.runtime_error.is_none(), "{:?}", lhr.runtime_error);
+}
+
+#[test]
+fn end_to_end_run_gives_every_category_a_score() {
+    let lhr = crate::lighthouse::run(&site(true, true), 0, &[], &mobile());
+    assert_eq!(lhr.categories.len(), 5);
+    for category in &lhr.categories {
+        assert!(
+            category.score.is_some(),
+            "category {} has no score; errors: {:?}",
+            category.id,
+            lhr.audits
+                .iter()
+                .filter(|a| a.score_display_mode == crate::lighthouse::ScoreDisplayMode::Error)
+                .map(|a| format!("{}: {:?}", a.id, a.error_message))
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn main_document_server_time_is_the_head_time_for_a_measured_page() {
+    let mut inputs = site(true, true);
+    inputs.pages[0].ttfb_ms = Some(120);
+    let a = gather(&inputs, 0, &mobile());
+    let doc = a
+        .network_requests
+        .iter()
+        .filter(|r| r.resource_type == ResourceType::Document)
+        .last()
+        .unwrap();
+    assert_eq!(doc.server_response_ms, Some(120.0));
+    // Without the page's own head time the start page's network probe time is the measurement.
+    inputs.pages[0].ttfb_ms = None;
+    let unmeasured = gather(&inputs, 0, &mobile());
+    let doc = unmeasured
+        .network_requests
+        .iter()
+        .filter(|r| r.resource_type == ResourceType::Document)
+        .last()
+        .unwrap();
+    assert_eq!(doc.server_response_ms, Some(40.0));
 }

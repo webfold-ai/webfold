@@ -190,7 +190,7 @@ pub fn run(
         settings: settings.clone(),
         audits,
         categories,
-        run_warnings: artifacts.gaps.clone(),
+        run_warnings: artifacts.gaps.iter().map(artifacts::Gap::render).collect(),
         runtime_error: artifacts.error.clone().or_else(|| metrics.error.clone()),
         total_ms: started.elapsed().as_millis() as u64,
     }

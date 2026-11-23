@@ -73,7 +73,9 @@ pub(crate) use pw::{
     sw_registration_id, DomEv, IdbData, Js, LiveNote, PauseInfo, PausedDecision, PendingMessage,
     SwReg,
 };
-pub(crate) use subrequest::{Credentials, Fetched, NetCtx, RedirectMode, SubReq, SubresourceCache};
+pub(crate) use subrequest::{
+    Credentials, Fetched, NetCtx, PageNet, PageNetCall, RedirectMode, SubReq, SubresourceCache,
+};
 mod runtime;
 mod session;
 mod subrequest;

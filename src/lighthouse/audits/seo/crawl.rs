@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 
 use super::robots::{validate, Rules};
 use crate::lighthouse::artifacts::{Artifacts, FetchedText, MetaElement};
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, fact_gap, header_values, list_gap, not_applicable, scored, table,
+    base, error, fact_gap, header_values, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -47,13 +48,13 @@ pub fn is_crawlable(cx: &AuditCx<'_>) -> AuditResult {
         "Page is not blocked from indexing",
         "Search engines can include the page in results: a robots meta tag, an X-Robots-Tag header or robots.txt does not block every known crawler.",
     );
-    if let Some(reason) = fact_gap(cx.artifacts, "robots") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::ROBOTS_REQUEST]) {
         return error(out, reason);
     }
     if robots_not_requested(&cx.artifacts.robots_txt) {
         return error(out, "robots.txt was not requested".to_string());
     }
-    if let Some(reason) = list_gap(cx.artifacts, &cx.artifacts.meta_elements, "MetaElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let Some(page) = page_url(cx.artifacts) else {
@@ -262,7 +263,7 @@ pub fn robots_txt(cx: &AuditCx<'_>) -> AuditResult {
         "robots.txt is valid",
         "The robots.txt file is served and every line follows the rules a crawler reads, so crawlers can tell what the site allows.",
     );
-    if let Some(reason) = fact_gap(cx.artifacts, "robots") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::ROBOTS_REQUEST]) {
         return error(out, reason);
     }
     let robots = &cx.artifacts.robots_txt;

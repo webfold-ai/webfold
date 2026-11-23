@@ -21,10 +21,11 @@ const USAGE: &str = "\
 USAGE:
     {prog} <url> [--max-pages N] [--json] [--no-render]
                       [--no-api-probes] [--offline-extras] [--out FILE] [--fail-under N]
-                      [--threat-list FILE] [--llm-quality]
+                      [--threat-list FILE] [--llm-quality] [--allow-script-post]
 
 OPTIONS:
     --max-pages N       pages to crawl, clamped to 1..=500 (default 50)
+    --max-render-pages N  render (run the scripts of) at most N crawled pages (default: every crawled page)
     --json              print the full JSON report on stdout and nothing else
     --no-render        skip the page-script render and the layout facts
     --no-api-probes     skip the read-only API exposure probes
@@ -38,6 +39,8 @@ OPTIONS:
     --search 'TEXT'     check whether TEXT occurs in each page's visible text (repeatable)
     --threat-list FILE  hosts or URLs, one per line, checked against the page's outbound references
     --llm-quality       ask the configured model to judge up to 10 pages' main text (OPENAI_API_KEY)
+    --allow-script-post let the audited site's own scripts send POST requests while rendering; off, such requests
+                        are not sent. PUT, PATCH and DELETE are never sent.
     -h, --help          this help
 
 EXIT CODES:
@@ -64,6 +67,8 @@ pub struct SeoAuditArgs {
     pub fail_under: Option<u32>,
     pub threat_list: Option<String>,
     pub llm_quality: bool,
+    pub script_post: bool,
+    pub max_render_pages: Option<usize>,
     pub export_dir: Option<String>,
     pub history: Option<String>,
     pub policy: Option<String>,
@@ -91,6 +96,8 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
         fail_under: None,
         threat_list: None,
         llm_quality: false,
+        script_post: false,
+        max_render_pages: None,
         export_dir: None,
         history: None,
         policy: None,
@@ -107,6 +114,11 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             "--no-api-probes" => parsed.api_probes = false,
             "--offline-extras" => parsed.live_network = false,
             "--llm-quality" => parsed.llm_quality = true,
+            "--allow-script-post" => parsed.script_post = true,
+            "--max-render-pages" => {
+                let v = flag_value(args, &mut i, arg)?;
+                parsed.max_render_pages = Some(parse_max_render_pages(&v)?);
+            }
             "--threat-list" => parsed.threat_list = Some(flag_value(args, &mut i, arg)?),
             "--max-pages" => {
                 let v = flag_value(args, &mut i, arg)?;
@@ -144,6 +156,16 @@ fn flag_value(args: &[String], i: &mut usize, flag: &str) -> Result<String, Stri
     args.get(*i)
         .cloned()
         .ok_or_else(|| format!("{flag} needs a value"))
+}
+
+/// `--max-render-pages`: a whole number of at least 1.
+fn parse_max_render_pages(raw: &str) -> Result<usize, String> {
+    match raw.trim().parse::<usize>() {
+        Ok(n) if n >= 1 => Ok(n),
+        _ => Err(format!(
+            "--max-render-pages needs a whole number of at least 1, got {raw:?}"
+        )),
+    }
 }
 
 /// `--max-pages`: a number, clamped to 1..=500.
@@ -228,6 +250,8 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
         api_probes: parsed.api_probes,
         threat_list: parsed.threat_list.clone(),
         llm_quality: parsed.llm_quality,
+        script_post: parsed.script_post,
+        max_render_pages: parsed.max_render_pages.unwrap_or(usize::MAX),
         ..AuditOptions::default()
     };
     eprintln!(
@@ -464,18 +488,34 @@ pub fn format_text(report: &Value) -> String {
             let url = f.get("url").and_then(Value::as_str).unwrap_or("(site)");
             let scored = f.get("penalized").and_then(Value::as_bool).unwrap_or(true);
             let note = if scored { "" } else { " [not scored]" };
+            let also = also_text(f);
             let _ = writeln!(
                 out,
-                "{} {} {} — {}{}",
+                "{} {} {} — {}{}{}",
                 severity_label(str_field(f, "severity")),
                 str_field(f, "code"),
                 url,
                 str_field(f, "message"),
+                also,
                 note
             );
         }
     }
     out.trim_end().to_string()
+}
+
+/// " (also: CODE, CODE)" for a finding that folded other codes into it, otherwise empty.
+fn also_text(f: &Value) -> String {
+    let codes: Vec<&str> = f
+        .get("also")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    if codes.is_empty() {
+        String::new()
+    } else {
+        format!(" (also: {})", codes.join(", "))
+    }
 }
 
 #[cfg(test)]
@@ -505,6 +545,23 @@ mod tests {
         assert_eq!(b.threat_list.as_deref(), Some("hosts.txt"));
         assert!(b.llm_quality);
         assert!(parse_args(&s(&["http://a/", "--threat-list"])).is_err());
+    }
+
+    #[test]
+    fn max_render_pages_defaults_to_every_page_and_parses_a_count() {
+        assert_eq!(run_args(&["http://a/"]).max_render_pages, None);
+        assert_eq!(
+            run_args(&["http://a/", "--max-render-pages", "25"]).max_render_pages,
+            Some(25)
+        );
+        assert!(parse_args(&s(&["http://a/", "--max-render-pages", "0"])).is_err());
+        assert!(parse_args(&s(&["http://a/", "--max-render-pages", "x"])).is_err());
+    }
+
+    #[test]
+    fn allow_script_post_is_parsed_and_off_by_default() {
+        assert!(!run_args(&["http://a/"]).script_post);
+        assert!(run_args(&["http://a/", "--allow-script-post"]).script_post);
     }
 
     #[test]
@@ -691,6 +748,20 @@ mod tests {
         assert!(format_text(&report).contains("WARN X (site) — m [not scored]"));
         let empty = serde_json::json!({"url": "u", "overall_score": 100, "findings": []});
         assert!(format_text(&empty).contains("No findings."));
+    }
+
+    #[test]
+    fn text_report_names_the_folded_codes() {
+        let report = serde_json::json!({
+            "url": "u", "overall_score": 100, "pages_analyzed": 1,
+            "categories": {}, "findings": [
+                {"category": "a11y", "code": "A11Y_BUTTON_NAME", "severity": "Fail", "message": "m",
+                 "url": "https://x/", "penalized": true, "also": ["A11Y_SQ_BUTTON_NAME", "A11Y_AXE_NAMES"]}
+            ]
+        });
+        assert!(format_text(&report).contains(
+            "FAIL A11Y_BUTTON_NAME https://x/ — m (also: A11Y_SQ_BUTTON_NAME, A11Y_AXE_NAMES)"
+        ));
     }
 
     #[test]

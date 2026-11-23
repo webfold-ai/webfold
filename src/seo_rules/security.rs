@@ -16,6 +16,7 @@ use crate::crawl_plan::{host_of, normalize, resolve};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 
+pub mod aliases;
 mod api;
 mod api_probes;
 mod console;

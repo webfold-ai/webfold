@@ -10,9 +10,10 @@ use serde_json::{json, Value};
 
 use crate::lighthouse::artifacts::ImageElement;
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, list_gap, node, scored, table,
+    base, error, fact_gap, node, scored, table,
 };
 use crate::lighthouse::audits::best_practices::security::elide;
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 /// Aspect-ratio tolerance in CSS pixels (`THRESHOLD_PX`).
@@ -37,7 +38,7 @@ pub fn image_aspect_ratio(cx: &AuditCx<'_>) -> AuditResult {
         "Each image is shown at the shape it was made in, so it is not stretched or squashed.",
     );
     let images = &cx.artifacts.image_elements;
-    if let Some(reason) = list_gap(cx.artifacts, images, "ImageElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::IMAGE_LAYOUT, facts::IMAGE_SIZES]) {
         return error(out, reason);
     }
     let mut rows: Vec<Value> = Vec::new();
@@ -144,7 +145,7 @@ pub fn image_size_responsive(cx: &AuditCx<'_>) -> AuditResult {
         "Images on screen are no larger than needed for this screen's pixel density, so they do not waste data.",
     );
     let images = &cx.artifacts.image_elements;
-    if let Some(reason) = list_gap(cx.artifacts, images, "ImageElements") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::IMAGE_LAYOUT, facts::IMAGE_SIZES]) {
         return error(out, reason);
     }
     let viewport = &cx.artifacts.viewport;

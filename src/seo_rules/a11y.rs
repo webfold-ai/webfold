@@ -19,6 +19,7 @@
 //! markup rules, the autocomplete fallback and the static reads in `static_facts` for the two
 //! checks that otherwise need layout: text contrast and a removed focus outline.
 
+pub mod aliases;
 mod alt_ratio;
 mod aria;
 mod autocomplete;

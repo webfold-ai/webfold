@@ -2,6 +2,7 @@
 //! `config::categories()`, the contract that nothing passes on absent data, and the shared helpers.
 //! The audits themselves are tested in `tests_bytes.rs` and `tests_rest.rs`.
 
+use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
 use crate::lighthouse::artifacts::{Artifacts, NetworkRequest, ResourceType};
 use crate::lighthouse::config;
@@ -9,7 +10,8 @@ use crate::lighthouse::lantern::Metrics;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode, Settings};
 use crate::seo_audit::SiteInputs;
 
-use super::shared::{compressed_size, missing, named_gap, redirect_chain, scaled, Kind};
+use super::shared::{compressed_size, redirect_chain, scaled, Kind};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
 
 /// Runs the audit `id` with the given facts.
 pub(super) fn run_with(
@@ -155,17 +157,14 @@ fn a_failed_gather_is_an_error_never_a_pass() {
 }
 
 #[test]
-fn a_named_gap_with_an_empty_list_is_an_error() {
-    let artifacts = page(|a| {
-        a.gaps
-            .push("Stylesheets: the engine reported none".to_string())
-    });
-    let result = run("unminified-css", &artifacts);
+fn a_missing_required_fact_is_an_error() {
+    let artifacts = page(|a| a.gaps.push(Gap::new(facts::CSS_RULE_USAGE, "the engine reported none")));
+    let result = run("unused-css-rules", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
     assert!(result
         .error_message
         .unwrap_or_default()
-        .contains("Stylesheets"));
+        .contains("CSSUsage"));
 }
 
 #[test]
@@ -177,12 +176,13 @@ fn an_empty_list_that_no_gap_names_is_real_data() {
 }
 
 #[test]
-fn missing_matches_names_regardless_of_case_and_separators() {
-    let artifacts = page(|a| a.gaps.push("BFCacheFailures: not collected".to_string()));
-    assert!(missing(&artifacts, true, &["bf_cache"]).is_some());
-    assert!(missing(&artifacts, true, &["bf-cache"]).is_some());
-    assert!(missing(&artifacts, false, &["bf_cache"]).is_none());
-    assert!(named_gap(&artifacts, &["scripts"]).is_none());
+fn fact_gap_names_only_the_facts_asked_for() {
+    let artifacts = page(|a| {
+        a.gaps.push(Gap::new(facts::BF_BLOCKERS, "open connections are not observed"));
+    });
+    assert!(fact_gap(&artifacts, &[facts::BF_BLOCKERS]).is_some());
+    assert!(fact_gap(&artifacts, &[facts::BF_UNLOAD]).is_none());
+    assert!(fact_gap(&artifacts, &[]).is_none());
 }
 
 #[test]
@@ -224,3 +224,37 @@ fn scaled_rounds_half_up_and_never_goes_negative() {
     assert_eq!(scaled(4, 0.5), 2);
     assert_eq!(scaled(10, -0.5), 0);
 }
+
+#[test]
+fn bf_cache_passes_when_no_request_was_in_flight_at_the_end() {
+    // An open-connection blocker only matters while a request is still in flight, so a page whose
+    // requests all finished before the document ended needs no connection fact.
+    let mut doc = request("https://example.com/", ResourceType::Document, 100, 100);
+    doc.end_ms = 500.0;
+    let mut css = request("https://example.com/a.css", ResourceType::Stylesheet, 10, 10);
+    css.end_ms = 400.0;
+    let artifacts = page(|a| {
+        a.network_requests = vec![doc, css];
+        a.observed.load_ms = Some(600.0);
+        a.gaps.push(Gap::new(facts::BF_BLOCKERS, "open connections are not observed"));
+    });
+    let result = run("bf-cache", &artifacts);
+    assert_eq!(result.score_display_mode, ScoreDisplayMode::Binary);
+    assert_eq!(result.score, Some(1.0));
+}
+
+#[test]
+fn bf_cache_errors_when_a_request_was_in_flight_and_its_connection_is_unobserved() {
+    let mut doc = request("https://example.com/", ResourceType::Document, 100, 100);
+    doc.end_ms = 500.0;
+    let mut late = request("https://example.com/x", ResourceType::Fetch, 10, 10);
+    late.end_ms = 900.0;
+    let artifacts = page(|a| {
+        a.network_requests = vec![doc, late];
+        a.observed.load_ms = Some(600.0);
+        a.gaps.push(Gap::new(facts::BF_BLOCKERS, "open connections are not observed"));
+    });
+    let result = run("bf-cache", &artifacts);
+    assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);
+}
+

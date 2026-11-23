@@ -1,6 +1,7 @@
 //! `observed`: the timings webfold measured or modelled on this host, on the navigation clock, and
 //! the visual-progress curve modelled from the above-the-fold blocks.
 
+use super::{facts, Gap};
 use super::context::{gap, resolve, url_key, Ctx};
 use super::network::DocTiming;
 use super::{NetworkRequest, ObservedTimings, ResourceType};
@@ -11,7 +12,7 @@ pub(super) fn observed(
     cx: &Ctx<'_>,
     requests: &[NetworkRequest],
     doc: DocTiming,
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> ObservedTimings {
     let ttfb_ms = cx
         .page
@@ -30,7 +31,7 @@ pub(super) fn observed(
         None => {
             gap(
                 gaps,
-                "ObservedTimings",
+                facts::DOM_LOAD_TIMES,
                 "the page was not rendered, so DOMContentLoaded and load are not timed",
             );
             (None, None)
@@ -48,7 +49,7 @@ pub(super) fn observed(
     if cx.vitals.is_none() {
         gap(
             gaps,
-            "ObservedTimings",
+            facts::VITALS,
             "the vitals model did not run, so FCP, LCP, CLS and INP are not known",
         );
     }
@@ -73,12 +74,12 @@ fn visual_progress(
     requests: &[NetworkRequest],
     fcp: Option<f64>,
     doc_end: f64,
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> Vec<(f64, f64)> {
     let Some(layout) = cx.layout else {
         gap(
             gaps,
-            "ObservedTimings",
+            facts::VISUAL_PROGRESS,
             "visual progress needs the layout collector, which did not run",
         );
         return Vec::new();
@@ -111,7 +112,7 @@ fn visual_progress(
         None => {
             gap(
                 gaps,
-                "ObservedTimings",
+                facts::FIRST_PAINT,
                 "no first paint time exists, so text blocks are counted at the end of the document",
             );
             doc_end
@@ -146,7 +147,7 @@ fn visual_progress(
     if missing_image {
         gap(
             gaps,
-            "ObservedTimings",
+            facts::IMAGE_REQUEST,
             "an above-the-fold image has no request, so it is counted at the end of the document",
         );
     }
@@ -154,7 +155,7 @@ fn visual_progress(
     if total <= 0.0 {
         gap(
             gaps,
-            "ObservedTimings",
+            facts::VISIBLE_BLOCKS,
             "no visible above-the-fold block, so visual progress is empty",
         );
         return Vec::new();

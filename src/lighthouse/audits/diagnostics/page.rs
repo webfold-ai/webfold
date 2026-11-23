@@ -2,19 +2,20 @@
 
 use serde_json::{json, Value};
 
-use crate::lighthouse::artifacts::BfCacheFailure;
+use crate::lighthouse::artifacts::{BfCacheFailure, Fact};
 use crate::lighthouse::audits::best_practices::common::{
     base, error, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use super::shared::{finish_savings, first_document, missing, opportunity, redirect_chain};
+use crate::lighthouse::audits::best_practices::common::{fact_gap, optional_gaps};
+use crate::lighthouse::artifacts::facts;
+use super::shared::{finish_savings, first_document, opportunity, redirect_chain};
 
 /// The main document's server response, in ms, at or under which the response is fast.
 const FAST_RESPONSE_MS: f64 = 600.0;
 /// The response time Lighthouse says a server should reach; the rest of it is the saving.
 const TARGET_RESPONSE_MS: f64 = 100.0;
-const REQUEST_NAMES: &[&str] = &["network_requests", "DevtoolsLog"];
 
 /// `server-response-time`: the main document's server response. Fast at 600 ms or less; the saving
 /// is the time above 100 ms.
@@ -26,7 +27,7 @@ pub(super) fn server_response_time(cx: &AuditCx<'_>) -> AuditResult {
         "The main document should answer quickly, because every other request waits for it.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::TTFB]) {
         return error(out, reason);
     }
     let Some(document) = first_document(requests) else {
@@ -74,7 +75,7 @@ pub(super) fn redirects(cx: &AuditCx<'_>) -> AuditResult {
         "Each redirect in the navigation adds a round trip before the page can load.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(cx.artifacts, requests.is_empty(), REQUEST_NAMES) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::REDIRECT_TIMING]) {
         return error(out, reason);
     }
     let Some(document) = first_document(requests) else {
@@ -130,10 +131,28 @@ pub(super) fn bf_cache(cx: &AuditCx<'_>) -> AuditResult {
         "Pages that block back/forward cache restores make back and forward navigation slower.",
     );
     let failures: &[BfCacheFailure] = &cx.artifacts.bf_cache_failures;
-    if let Some(reason) = missing(cx.artifacts, failures.is_empty(), &["bf_cache", "BFCache"]) {
-        return error(out, reason);
-    }
-    if failures.is_empty() {
+    // Unload handlers always decide the verdict. An open connection blocks restore only while a
+    // request is still in flight at the load event, so the connection fact is needed only then.
+    let requests = &cx.artifacts.network_requests;
+    // The page is settled when every request finished by its load event; without a load time the
+    // connection fact cannot be ruled out.
+    let settled = cx
+        .artifacts
+        .observed
+        .load_ms
+        .is_some_and(|load| requests.iter().all(|r| r.end_ms <= load));
+    let needs: Vec<Fact> = if settled {
+        vec![facts::BF_UNLOAD]
+    } else {
+        vec![facts::BF_UNLOAD, facts::BF_BLOCKERS]
+    };
+    if !failures.is_empty() {
+        // An observed failure decides the verdict on its own; a missing fact only qualifies it.
+        out.warnings.extend(optional_gaps(cx.artifacts, &needs));
+    } else {
+        if let Some(reason) = fact_gap(cx.artifacts, &needs) {
+            return error(out, reason);
+        }
         return scored(out, 1.0);
     }
     let mut ordered: Vec<&BfCacheFailure> = failures.iter().collect();
@@ -175,11 +194,7 @@ pub(super) fn user_timings(cx: &AuditCx<'_>) -> AuditResult {
         "Marks and measures the page recorded with the User Timing API.",
     );
     let timings = &cx.artifacts.user_timings;
-    if let Some(reason) = missing(
-        cx.artifacts,
-        timings.is_empty(),
-        &["user_timings", "UserTiming"],
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::USER_TIMINGS]) {
         return error(out, reason);
     }
     let mut rows: Vec<_> = timings

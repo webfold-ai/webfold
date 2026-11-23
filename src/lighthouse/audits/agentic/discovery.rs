@@ -3,6 +3,7 @@
 //! `llms-txt` reads `Artifacts::llms_txt`, a fetched text file. `ard-schema` reads
 //! `Artifacts::agent_resource_discovery`.
 
+use crate::lighthouse::artifacts::facts;
 use serde_json::Value;
 
 use super::ard_manifest::{validate, Severity};
@@ -21,7 +22,7 @@ pub fn llms_txt(cx: &AuditCx<'_>) -> AuditResult {
         "llms.txt follows recommendations",
         "The llms.txt file is a Markdown document with a top-level heading and at least one link, so language models can find the site's key pages.",
     );
-    if let Some(reason) = fact_gap(cx.artifacts, "llms") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::LLMS_BODY]) {
         return error(out, reason);
     }
     let file = &cx.artifacts.llms_txt;
@@ -148,7 +149,7 @@ pub fn ard_schema(cx: &AuditCx<'_>) -> AuditResult {
             "not gathered: the agent resource discovery document is absent".to_string(),
         );
     };
-    if let Some(reason) = fact_gap(cx.artifacts, "AgentResourceDiscovery") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::AGENT_DISCOVERY]) {
         return error(out, reason);
     }
     if ard.status == 0 && ard.error.is_none() && ard.content.is_none() {

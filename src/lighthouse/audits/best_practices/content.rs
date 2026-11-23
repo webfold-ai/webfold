@@ -3,8 +3,9 @@
 use serde_json::json;
 
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, fact_gap, header, list_gap, node, scored, table,
+    base, error, fact_gap, header, node, scored, table,
 };
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 /// How many leading characters of the HTML are searched for a charset `<meta>` (1024 bytes in the
@@ -19,7 +20,7 @@ pub fn doctype(cx: &AuditCx<'_>) -> AuditResult {
         "The page starts with the HTML5 doctype, so browsers render it in standards mode rather than quirks mode.",
     );
     let Some(doctype) = cx.artifacts.doctype.as_ref() else {
-        if let Some(reason) = fact_gap(cx.artifacts, "Doctype") {
+        if let Some(reason) = fact_gap(cx.artifacts, &[]) {
             return error(out, reason);
         }
         // No doctype was found in the document: the page fails.
@@ -53,7 +54,7 @@ pub fn charset(cx: &AuditCx<'_>) -> AuditResult {
     );
     let content = cx.artifacts.main_document_content.as_str();
     if content.is_empty() {
-        if let Some(reason) = fact_gap(cx.artifacts, "MainDocument") {
+        if let Some(reason) = fact_gap(cx.artifacts, &[]) {
             return error(out, reason);
         }
     }
@@ -140,7 +141,7 @@ pub fn paste_preventing_inputs(cx: &AuditCx<'_>) -> AuditResult {
         "No text field blocks pasting, so users can paste in passwords and codes from a password manager.",
     );
     let inputs = &cx.artifacts.inputs;
-    if let Some(reason) = list_gap(cx.artifacts, inputs, "Inputs") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::INPUT_LAYOUT]) {
         return error(out, reason);
     }
     let blocked: Vec<_> = inputs.iter().filter(|i| i.prevents_paste).collect();

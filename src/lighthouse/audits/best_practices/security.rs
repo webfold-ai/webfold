@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use url::Url;
 
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, header_values, list_gap, not_applicable, scored, table,
+    base, fact_gap, error, header_values, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -41,7 +41,7 @@ pub fn is_on_https(cx: &AuditCx<'_>) -> AuditResult {
         "Every request the page makes goes over a secure connection, so content cannot be read or changed in transit.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = list_gap(cx.artifacts, requests, "network") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     // (url, resolution) per insecure URL, in first-seen order.

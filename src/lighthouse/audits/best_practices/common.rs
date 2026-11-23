@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use crate::lighthouse::artifacts::Artifacts;
+use crate::lighthouse::artifacts::{Artifacts, Fact};
 use crate::lighthouse::scoring::normalize_audit_score;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -56,43 +56,41 @@ pub(in crate::lighthouse::audits) fn scored(mut out: AuditResult, raw: f64) -> A
     }
 }
 
-/// The reason a fact named by `needle` cannot be read: the whole gather failed, or `gaps` names
-/// the fact. `None` when the fact was gathered.
+/// The reason one of the facts an audit requires is missing: the whole gather failed, or a gap
+/// names one of `needs`. `None` when every required fact was gathered. A gap for a fact the audit
+/// does not read is not a reason to error.
 pub(in crate::lighthouse::audits) fn fact_gap(
     artifacts: &Artifacts,
-    needle: &str,
+    needs: &[Fact],
 ) -> Option<String> {
     if let Some(e) = &artifacts.error {
         return Some(format!("artifacts were not gathered: {e}"));
     }
-    let needle = needle.to_ascii_lowercase();
     artifacts
         .gaps
         .iter()
-        .find(|g| g.to_ascii_lowercase().contains(&needle))
-        .map(|g| format!("not gathered: {g}"))
+        .find(|g| needs.iter().any(|n| g.is(*n)))
+        .map(|g| format!("not gathered: {}", g.render()))
 }
 
-/// The reason a list fact cannot be read. A non-empty list was gathered; an empty list is real
-/// data unless `gaps` names it (or the whole gather failed).
-pub(in crate::lighthouse::audits) fn list_gap<T>(
-    artifacts: &Artifacts,
-    list: &[T],
-    needle: &str,
-) -> Option<String> {
-    if !list.is_empty() {
-        return None;
-    }
-    fact_gap(artifacts, needle)
+/// Warnings for the optional facts an audit reads when they are missing. The audit still decides
+/// from the facts it has, and the warning says what it could not check.
+pub(in crate::lighthouse::audits) fn optional_gaps(artifacts: &Artifacts, optional: &[Fact]) -> Vec<String> {
+    artifacts
+        .gaps
+        .iter()
+        .filter(|g| optional.iter().any(|n| g.is(*n)))
+        .map(|g| format!("Not evaluated, not gathered: {}", g.detail))
+        .collect()
 }
 
-/// Returns the error result for `out` when the fact named by `needle` was not gathered.
+/// Returns the error result for `out` when a required fact is missing.
 pub(in crate::lighthouse::audits) fn require(
     cx: &AuditCx<'_>,
     out: &AuditResult,
-    needle: &str,
+    needs: &[Fact],
 ) -> Option<AuditResult> {
-    fact_gap(cx.artifacts, needle).map(|reason| error(out.clone(), reason))
+    fact_gap(cx.artifacts, needs).map(|reason| error(out.clone(), reason))
 }
 
 /// Lighthouse's table: headings are `(key, valueType, label)` triples; each item is an object keyed

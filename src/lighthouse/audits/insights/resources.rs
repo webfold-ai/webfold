@@ -1,10 +1,11 @@
 //! The resource insights: image delivery, web font display, DOM size and the viewport. Models:
 //! `ImageDelivery.js`, `FontDisplay.js`, `DOMSize.js` and `Viewport.js`.
 
+use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
 use super::common::{
-    lantern_savings, list_gap, run_insight, Category, Insight, Spec, State, Verdict,
+    lantern_savings, fact_gap, run_insight, Category, Insight, Spec, State, Verdict,
 };
 use crate::lighthouse::artifacts::{ImageElement, NetworkRequest, ResourceType};
 use crate::lighthouse::audits::best_practices::common::{node, table};
@@ -42,10 +43,10 @@ struct Optimizable {
 
 fn judge_image_delivery(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[facts::RESPONSE_FACTS]) {
         return v;
     }
-    if let Some(v) = list_gap(cx, &cx.artifacts.image_elements, "image") {
+    if let Some(v) = fact_gap(cx, &[facts::IMAGE_LAYOUT, facts::IMAGE_SIZES]) {
         return v;
     }
     let dpr = dpr(cx);
@@ -221,10 +222,10 @@ pub(super) fn font_display_insight(cx: &AuditCx<'_>) -> AuditResult {
 
 fn judge_font_display(cx: &AuditCx<'_>) -> Verdict {
     let requests = &cx.artifacts.network_requests;
-    if let Some(v) = list_gap(cx, requests, "network") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
-    if let Some(v) = list_gap(cx, &cx.artifacts.font_faces, "font") {
+    if let Some(v) = fact_gap(cx, &[facts::FONT_FACE_RULES]) {
         return v;
     }
     let mut fonts: Vec<(String, String, f64)> = Vec::new();
@@ -314,7 +315,7 @@ fn judge_dom_size(cx: &AuditCx<'_>) -> Verdict {
     if stats.total_body_elements == 0 {
         return Verdict::Error("the DOM statistics were not gathered".to_string());
     }
-    if let Some(v) = list_gap(cx, &cx.artifacts.main_thread_tasks, "mainthread") {
+    if let Some(v) = fact_gap(cx, &[facts::MAIN_THREAD]) {
         return v;
     }
     let large_updates = cx
@@ -381,7 +382,7 @@ pub(super) fn viewport_insight(cx: &AuditCx<'_>) -> AuditResult {
 }
 
 fn judge_viewport(cx: &AuditCx<'_>) -> Verdict {
-    if let Some(v) = list_gap(cx, &cx.artifacts.meta_elements, "meta") {
+    if let Some(v) = fact_gap(cx, &[]) {
         return v;
     }
     let viewport = cx.artifacts.meta_elements.iter().find(|m| {

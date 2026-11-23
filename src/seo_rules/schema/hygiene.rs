@@ -6,6 +6,7 @@ use super::graph::{is_iso_date, is_type, objects, text, types, Doc};
 use super::{warn, warn_site};
 use crate::dataset::markup::meta_tags;
 use crate::seo_audit::{CrawledPage, Finding};
+use crate::seo_rules::info;
 
 /// Schema.org types that earn rich results, compared without case.
 const HIGH_VALUE: &[&str] = &[
@@ -38,7 +39,13 @@ pub fn high_value_type(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         "Structured data names only {} and none of the high-value types",
         all.join(", ")
     );
-    out.push(warn("SCHEMA_NO_HIGH_VALUE_TYPE", &page.url, msg, false));
+    // An observation: no rich-result type applies to most pages, so its absence is not scored.
+    out.push(info(
+        super::CATEGORY,
+        "SCHEMA_NO_HIGH_VALUE_TYPE",
+        msg,
+        Some(&page.url),
+    ));
 }
 
 /// Warns when the page has some Open Graph tags but no `og:type`. The absence of all four is

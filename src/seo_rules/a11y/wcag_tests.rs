@@ -6,7 +6,7 @@ use super::wcag::{covers, ENGINE_CODES, PER_RULE_CAP};
 use super::{page_checks, COVERAGE};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
-use crate::seo_probe::layoutfacts::{A11yFact, CssFacts, ElementFact, LayoutFacts};
+use crate::seo_probe::layoutfacts::{A11yFact, CssFacts, ElementFact, LayoutFacts, Rect};
 use crate::seo_rules::Probes;
 
 const URL: &str = "https://example.com/page";
@@ -295,17 +295,63 @@ fn outline_removal_is_reported_only_when_the_engine_is_silent_on_focus() {
     assert_eq!(count(&found, "A11Y_WCAG_FOCUS_VISIBLE"), 1);
 }
 
+fn target_el(selector: &str, mobile: (i64, i64, i64, i64)) -> ElementFact {
+    let (x, y, w, h) = mobile;
+    ElementFact {
+        selector: selector.into(),
+        is_link: true,
+        mobile: Some(Rect { x, y, w, h }),
+        ..Default::default()
+    }
+}
+
 #[test]
-fn mobile_tap_targets_skip_selectors_the_engine_already_reported() {
+fn target_size_is_decided_from_the_mobile_boxes_with_the_spacing_exception() {
+    let crowded = LayoutFacts {
+        elements: vec![
+            target_el("a.one", (0, 0, 20, 20)),
+            // One px from the first box: its 24 px spacing circle meets the first target.
+            target_el("a.two", (21, 0, 20, 20)),
+            // A 48 px target is never a 2.5.8 failure.
+            target_el("a.big", (0, 100, 48, 48)),
+            // Small but isolated: the spacing exception passes it.
+            target_el("a.alone", (0, 300, 20, 20)),
+        ],
+        ..layout()
+    };
+    let found = run(&site("<p>x</p>", Some(crowded)));
+    let sized: Vec<&Finding> = found
+        .iter()
+        .filter(|f| f.code == "A11Y_WCAG_TARGET_SIZE_MINIMUM")
+        .collect();
+    assert_eq!(
+        sized.len(),
+        2,
+        "{:?}",
+        found.iter().map(|f| f.code).collect::<Vec<_>>()
+    );
+    assert!(sized
+        .iter()
+        .all(|f| !f.penalized && f.message.contains("modelled")));
+    assert!(sized.iter().any(|f| f.message.contains("a.one")));
+    assert!(sized.iter().any(|f| f.message.contains("a.two")));
+}
+
+#[test]
+fn target_size_is_not_reported_without_layout_facts() {
+    let found = run(&site("<a href=\"/\">x</a>", None));
+    assert_eq!(count(&found, "A11Y_WCAG_TARGET_SIZE_MINIMUM"), 0);
+}
+
+#[test]
+fn mobile_tap_targets_skip_selectors_already_sized() {
     let l = LayoutFacts {
+        elements: vec![
+            // Crowded at 20x20, so the target-size finding already names it.
+            target_el("a.x", (0, 0, 20, 20)),
+            target_el("a.y", (21, 0, 20, 20)),
+        ],
         tap_targets_small_mobile: vec!["a.x (20x20)".to_string(), "button.y (30x30)".to_string()],
-        a11y: vec![fact(
-            "target-size-minimum",
-            "serious",
-            "deterministic",
-            "a.x",
-            None,
-        )],
         ..layout()
     };
     let found = run(&site("<p>x</p>", Some(l)));

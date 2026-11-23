@@ -2,6 +2,7 @@
 //! elements of the markup (the rendered DOM when the engine ran, otherwise the served HTML), DOM
 //! statistics, and the text files fetched from the origin.
 
+use super::{facts, Gap};
 use super::context::{
     collapse_ws, gap, opening_tag, resolve, selector, truncate, walk, Ctx, Visit,
 };
@@ -42,7 +43,7 @@ pub(super) fn viewport(cx: &Ctx<'_>) -> ViewportDimensions {
 /// The doctype of the served HTML. The layout collector's parse is used when it ran, because it
 /// knows the quirks table; otherwise the name and identifiers are read here and the compat mode
 /// is read only for the standards doctype.
-pub(super) fn doctype(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Option<Doctype> {
+pub(super) fn doctype(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Option<Doctype> {
     if let Some(d) = cx.layout.and_then(|l| l.doctype.as_ref()) {
         return Some(Doctype {
             name: d.name.clone(),
@@ -64,7 +65,7 @@ pub(super) fn doctype(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Option<Doctype> {
     }
     gap(
         gaps,
-        "Doctype",
+        facts::DOCTYPE_COMPAT,
         "the compat mode of a non-standard doctype needs the layout collector's quirks table, which did not run",
     );
     Some(parsed)
@@ -221,7 +222,7 @@ fn parse_link_header(entry: &str, base: &str) -> Option<LinkElement> {
 /// The `a` elements of the document. Listeners are the `on*` attributes, and the watched events
 /// the render collector saw registered with `addEventListener` on the same anchor (matched by the
 /// anchor's position among the `a` elements).
-pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<AnchorElement> {
+pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<AnchorElement> {
     let base = cx.base.clone();
     let mut out = Vec::new();
     let mut ordinal = 0usize;
@@ -272,12 +273,12 @@ pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<Ancho
         match cx.render {
             None => gap(
                 gaps,
-                "AnchorElements",
+                facts::ANCHOR_LISTENERS,
                 "the page was not rendered, so listeners added with addEventListener are not known",
             ),
             Some(render) if render.listeners_truncated => gap(
                 gaps,
-                "AnchorElements",
+                facts::ANCHOR_LISTENERS,
                 "the listener scan stopped at its element cap, so later anchors' addEventListener calls are not known",
             ),
             Some(_) => {}
@@ -360,7 +361,7 @@ fn fetched(probe: &Probe) -> FetchedText {
 }
 
 /// `robots.txt`: the probe when it was made, else the crawl's copy (served with 2xx).
-pub(super) fn robots_txt(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> FetchedText {
+pub(super) fn robots_txt(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> FetchedText {
     if let Some(p) = &cx.inputs.probes.robots {
         return fetched(p);
     }
@@ -373,7 +374,7 @@ pub(super) fn robots_txt(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> FetchedText {
             error: None,
         };
     }
-    gap(gaps, "RobotsTxt", "the robots.txt request was not made");
+    gap(gaps, facts::ROBOTS_REQUEST, "the robots.txt request was not made");
     FetchedText {
         error: Some("robots.txt was not requested".to_string()),
         ..FetchedText::default()
@@ -381,14 +382,14 @@ pub(super) fn robots_txt(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> FetchedText {
 }
 
 /// `llms.txt`: the probe when it was made, else the crawl's existence flag.
-pub(super) fn llms_txt(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> FetchedText {
+pub(super) fn llms_txt(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> FetchedText {
     if let Some(p) = &cx.inputs.probes.llms_txt {
         return fetched(p);
     }
     if cx.inputs.llms_txt {
         gap(
             gaps,
-            "LlmsTxt",
+            facts::LLMS_BODY,
             "the llms.txt body was not kept, only that it exists",
         );
         return FetchedText {
@@ -396,14 +397,14 @@ pub(super) fn llms_txt(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> FetchedText {
             ..FetchedText::default()
         };
     }
-    gap(gaps, "LlmsTxt", "the llms.txt request was not made");
+    gap(gaps, facts::LLMS_REQUEST, "the llms.txt request was not made");
     FetchedText::default()
 }
 
 /// The agent discovery document: `/.well-known/agents.json`, as the network collector probed it.
 pub(super) fn agent_resource_discovery(
     cx: &Ctx<'_>,
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> Option<FetchedText> {
     let probe = cx
         .net
@@ -426,7 +427,7 @@ pub(super) fn agent_resource_discovery(
             if cx.net.elapsed_ms == 0 {
                 gap(
                     gaps,
-                    "AgentResourceDiscovery",
+                    facts::AGENT_DISCOVERY,
                     "the well-known discovery documents were not probed",
                 );
             }

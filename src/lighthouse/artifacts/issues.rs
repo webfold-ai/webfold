@@ -1,6 +1,7 @@
 //! What the page reported about itself: console messages, back/forward-cache blockers, the
 //! inspector issues webfold can infer from its facts, and the WebMCP tools and forms.
 
+use super::{facts, Gap};
 use super::context::{gap, header_values, is_first_party, registrable_domain, url_key, Ctx};
 use super::{
     BfCacheFailure, ConsoleMessage, InspectorIssues, IssueEntry, NetworkRequest, WebMcp,
@@ -8,18 +9,18 @@ use super::{
 };
 
 /// Console calls and uncaught exceptions the engine recorded, then the failed script loads.
-pub(super) fn console_messages(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ConsoleMessage> {
+pub(super) fn console_messages(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<ConsoleMessage> {
     let Some(render) = cx.render else {
         gap(
             gaps,
-            "ConsoleMessages",
+            facts::CONSOLE_COLLECTED,
             "the page was not rendered, so no console call or script error was recorded",
         );
         return Vec::new();
     };
     gap(
         gaps,
-        "ConsoleMessages",
+        facts::CONSOLE_LINES,
         "the runtime reports no line numbers for console calls",
     );
     let mut out: Vec<ConsoleMessage> = render
@@ -47,7 +48,7 @@ pub(super) fn console_messages(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<Cons
 
 /// Back/forward-cache blockers the page's facts show: an unload handler on `body` or `html`, and a
 /// document answered with `Cache-Control: no-store`.
-pub(super) fn bf_cache_failures(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<BfCacheFailure> {
+pub(super) fn bf_cache_failures(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<BfCacheFailure> {
     let mut out = Vec::new();
     match cx.render {
         Some(r) => {
@@ -61,7 +62,7 @@ pub(super) fn bf_cache_failures(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<BfC
         }
         None => gap(
             gaps,
-            "BFCacheFailures",
+            facts::BF_UNLOAD,
             "the page was not rendered, so unload handlers are not known",
         ),
     }
@@ -77,7 +78,7 @@ pub(super) fn bf_cache_failures(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<BfC
     }
     gap(
         gaps,
-        "BFCacheFailures",
+        facts::BF_BLOCKERS,
         "open connections, in-flight requests and other blockers are not observed",
     );
     out
@@ -88,7 +89,7 @@ pub(super) fn bf_cache_failures(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<BfC
 pub(super) fn inspector_issues(
     cx: &Ctx<'_>,
     requests: &[NetworkRequest],
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> InspectorIssues {
     let main = cx.main_url().to_string();
     let mut out = InspectorIssues::default();
@@ -120,12 +121,12 @@ pub(super) fn inspector_issues(
     blocked_and_cors(cx, requests, &main, &mut out);
     gap(
         gaps,
-        "InspectorIssues",
+        facts::HEAVY_AD,
         "heavy ad frames are not detected, so heavy_ad stays empty",
     );
     gap(
         gaps,
-        "InspectorIssues",
+        facts::CORS_RESPONSES,
         "CORS failures of script fetches need their response, which is not held",
     );
     out
@@ -338,7 +339,7 @@ fn blocked_and_cors(
 
 /// The WebMCP tools registered by script, the tools declared on forms, and the schema problems
 /// of the registered input schemas.
-pub(super) fn web_mcp(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> WebMcp {
+pub(super) fn web_mcp(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> WebMcp {
     let mut tools: Vec<WebMcpTool> = Vec::new();
     let mut schema_issues: Vec<IssueEntry> = Vec::new();
     let is_supported = cx.render.is_some();
@@ -385,7 +386,7 @@ pub(super) fn web_mcp(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> WebMcp {
         }
         None => gap(
             gaps,
-            "WebMcpSchemaIssues",
+            facts::WEBMCP_TOOLS,
             "the page was not rendered, so script-registered tools and their schemas are not known",
         ),
     }
@@ -413,7 +414,7 @@ pub(super) fn web_mcp(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> WebMcp {
         }
         None => gap(
             gaps,
-            "WebMCP",
+            facts::WEBMCP_FORMS,
             "the layout collector did not run, so forms and their declared tools are not known",
         ),
     }

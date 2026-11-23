@@ -311,7 +311,7 @@ fn rescoring_with_an_empty_policy_matches_the_audit() {
 #[test]
 fn policy_parses_warns_on_unknown_codes_and_applies_before_scoring() {
     let text = r#"{"disable": ["NOT_A_CODE", "LINK_BROKEN"],
-                   "severity": {"TITLE_TOO_LONG": "info"},
+                   "severity": {"CORE_TITLE_LENGTH": "info"},
                    "unscored": ["MISSING_H1"],
                    "disable_categories": ["legal", "nonsense"]}"#;
     let policy = Policy::from_json(text).expect("policy parses");
@@ -334,7 +334,7 @@ fn policy_parses_warns_on_unknown_codes_and_applies_before_scoring() {
     let long = after
         .findings
         .iter()
-        .filter(|f| f.code == "TITLE_TOO_LONG")
+        .filter(|f| f.code == "CORE_TITLE_LENGTH")
         .collect::<Vec<_>>();
     assert!(!long.is_empty());
     assert!(long

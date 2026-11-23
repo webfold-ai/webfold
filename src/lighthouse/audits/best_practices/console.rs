@@ -9,8 +9,9 @@ use url::Url;
 
 use crate::lighthouse::artifacts::{IssueEntry, SourceMap};
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, list_gap, not_applicable, scored, table,
+    base, error, fact_gap, not_applicable, optional_gaps, scored, table,
 };
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 /// Errors beyond this count are not listed (`MAX_CONSOLE_ERRORS`).
@@ -29,7 +30,7 @@ pub fn errors_in_console(cx: &AuditCx<'_>) -> AuditResult {
         "The page's scripts and resources logged no errors to the console while it loaded.",
     );
     let messages = &cx.artifacts.console_messages;
-    if let Some(reason) = list_gap(cx.artifacts, messages, "console") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::CONSOLE_COLLECTED]) {
         return error(out, reason);
     }
     let mut rows: Vec<(String, Value)> = messages
@@ -71,7 +72,7 @@ pub fn deprecations(cx: &AuditCx<'_>) -> AuditResult {
         "The page does not use web APIs that browsers have deprecated or are removing.",
     );
     let issues = &cx.artifacts.inspector_issues.deprecation;
-    if let Some(reason) = list_gap(cx.artifacts, issues, "InspectorIssues") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let rows: Vec<Value> = issues
@@ -112,28 +113,11 @@ pub fn inspector_issues(cx: &AuditCx<'_>) -> AuditResult {
     );
     // The page was not gathered at all: an error. A missing sub-category (a kind the gather does not run) is a warning
     // naming it, and the kinds that were gathered are still judged.
-    let gaps: Vec<&String> = cx
-        .artifacts
-        .gaps
-        .iter()
-        .filter(|g| g.to_ascii_lowercase().contains("inspectorissues"))
-        .collect();
-    if let Some(e) = &cx.artifacts.error {
-        return error(out, format!("artifacts were not gathered: {e}"));
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
+        return error(out, reason);
     }
-    if let Some(whole) = gaps
-        .iter()
-        .find(|g| g.to_ascii_lowercase().contains("not gathered"))
-    {
-        return error(out, format!("not gathered: {whole}"));
-    }
-    for gap in &gaps {
-        let what = gap
-            .split_once(':')
-            .map_or(gap.as_str(), |(_, rest)| rest.trim());
-        out.warnings
-            .push(format!("Not evaluated, not gathered: {what}"));
-    }
+    out.warnings
+        .extend(optional_gaps(cx.artifacts, &[facts::HEAVY_AD, facts::CORS_RESPONSES]));
     let issues = &cx.artifacts.inspector_issues;
     let mut rows: Vec<Value> = Vec::new();
     let categories: [(&str, &Vec<IssueEntry>); 4] = [
@@ -182,7 +166,7 @@ pub fn third_party_cookies(cx: &AuditCx<'_>) -> AuditResult {
         "No cookie set by a third party is flagged for the third-party cookie phase-out.",
     );
     let cookies = &cx.artifacts.inspector_issues.third_party_cookies;
-    if let Some(reason) = list_gap(cx.artifacts, cookies, "InspectorIssues") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let mut seen: HashSet<(String, String)> = HashSet::new();
@@ -224,11 +208,11 @@ pub fn valid_source_maps(cx: &AuditCx<'_>) -> AuditResult {
         "Large first-party scripts ship a source map, so their errors can be traced back to the original code.",
     );
     let scripts = &cx.artifacts.scripts;
-    if let Some(reason) = list_gap(cx.artifacts, scripts, "Scripts") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let maps = &cx.artifacts.source_maps;
-    if let Some(reason) = list_gap(cx.artifacts, maps, "SourceMaps") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[facts::SOURCE_MAPS]) {
         return error(out, reason);
     }
     struct Row {
@@ -326,7 +310,7 @@ pub fn js_libraries(cx: &AuditCx<'_>) -> AuditResult {
         "Lists the JavaScript libraries and frameworks detected on the page, with their versions.",
     );
     let stacks = &cx.artifacts.stacks;
-    if let Some(reason) = list_gap(cx.artifacts, stacks, "Stacks") {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     // Stacks carry no detector name, so every detected stack is a JavaScript one here.

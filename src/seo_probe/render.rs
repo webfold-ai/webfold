@@ -14,7 +14,9 @@
 //! reading the prelude's record), `static_scan` (facts from the rendered DOM and script text), `sourcemap`.
 
 mod console;
+mod engine_run;
 mod facts;
+mod network;
 mod runtime;
 mod sourcemap;
 mod static_scan;
@@ -35,6 +37,7 @@ use crate::fetch::FetchOptions;
 use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
 use console::{classify, console_entry, exception_entry, Failure};
+use engine_run::drain_navigations;
 use runtime::{
     dispatch_lifecycle, install_prelude, read_record, read_timeline, webmcp_tools, Lifecycle,
 };
@@ -180,14 +183,20 @@ pub struct RenderFacts {
     /// True when the document had more elements than the listener scan reads, so listeners on the
     /// later ones are not known.
     pub listeners_truncated: bool,
-    /// Requests the scripts made during load: `fetch` calls, and script or image elements they inserted.
-    /// Empty when none. `status` is always None: no network context is attached.
+    /// Requests the scripts made during load: `fetch` and XHR calls, `sendBeacon` calls, and script or image elements
+    /// they inserted. Empty when none. `status` is always None; `blocked` says why a request was not sent.
     pub script_requests: Vec<ScriptRequestFact>,
     /// Script features the runtime could not run, one line each (a parse failure, or a host object it lacks).
-    /// These are not page errors and are not in `js_errors`.
+    /// These are not page errors and are not in `js_errors`. WebSocket, EventSource and service worker use land here.
     pub unsupported_features: Vec<String>,
     /// True when the page's scripts ran out of their wall budget and the rest were skipped.
     pub script_budget_exhausted: bool,
+    /// Navigations a script asked for (`location` assignments, `window.open`, form submission), in order, as the URL
+    /// the page named. Nothing is fetched for them. Empty when none.
+    pub script_navigations: Vec<String>,
+    /// True when the page's script-caused requests ran out of their budget (50 requests, 10 s of network time) and the
+    /// rest failed without being sent.
+    pub script_request_budget_exhausted: bool,
 }
 
 /// One entry per crawled page, index-aligned with `pages`. Runs the page's scripts in webfold's engine and records the rendered DOM, console output and script errors.
@@ -258,7 +267,6 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     facts.static_text_len = visible_text_chars(&doc);
     facts.static_node_count = reachable_elements(&doc, None).len();
     let static_hrefs = anchor_hrefs(&doc);
-    let static_set: HashSet<&str> = static_hrefs.iter().map(String::as_str).collect();
     let static_images: HashSet<String> = reachable_elements(&doc, None)
         .into_iter()
         .filter(|i| doc.elements[*i].tag_name.eq_ignore_ascii_case("img"))
@@ -382,228 +390,25 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         .any(|s| s.contains("document.write("));
     let engine_html = splice(&page.html, &replacements);
 
-    // Install the document in a fresh engine. Deferred callbacks keep the engine from running any script itself.
-    let mut engine = crate::engine::Engine::new();
-    engine.set_js_budget_ms(SCRIPT_BUDGET_MS);
-    engine.set_markdown_on_load(false);
-    engine.set_defer_callbacks(true);
-    let pid = engine.new_page(base);
-    let committed_started = Instant::now();
-    let committed = cx.rt.block_on(engine.commit_document(
-        pid,
-        base,
-        &engine_html,
-        page.status,
-        page.headers.clone(),
-    ));
-    if let Err(e) = committed {
-        facts.script_ms = elapsed_ms(committed_started);
-        facts.error = Some(e);
-        return facts;
-    }
-    facts.ran = true;
-    if let Err(e) = install_prelude(&mut engine, pid) {
-        facts
-            .unsupported_features
-            .push(format!("record prelude: {e}"));
-    }
-
-    // Function coverage is on for the scripts; each script's functions are attributed to its index in `runs`.
-    set_coverage(&mut engine, pid, true);
-    // Run the scripts in document order, each in its own entry with its own budget.
-    let budget = Duration::from_millis(SCRIPT_BUDGET_MS);
-    let mut console_entries: Vec<ConsoleEntry> = Vec::new();
-    let mut exhausted = false;
-    for (index, (run, text)) in runs.iter_mut().zip(texts.iter()).enumerate() {
-        let Some(text) = text else {
-            continue;
-        };
-        if exhausted || committed_started.elapsed() > budget {
-            exhausted = true;
-            facts.script_budget_exhausted = true;
-            continue;
-        }
-        let log_url = if run.url.is_empty() {
-            base.to_string()
-        } else {
-            run.url.clone()
-        };
-        let t = Instant::now();
-        let result = eval_script(&mut engine, pid, text, index as u32 + 1);
-        let end = Instant::now();
-        run.evaluate_ms = Some(ms_between(t, end));
-        facts.tasks.push(TaskFact {
-            start_ms: ms_between(started, t),
-            duration_ms: ms_between(t, end),
-            group: "scriptEvaluation",
-            url: (!run.url.is_empty()).then(|| run.url.clone()),
-            forced_reflow: false,
-        });
-        drain_console(&mut engine, pid, &log_url, &mut console_entries);
-        if let Err(message) = result {
-            record_failure(&mut facts, &mut console_entries, &log_url, &message);
-        }
-    }
-
-    // The lifecycle events a browser fires after the scripts ran.
-    for event in [Lifecycle::DomContentLoaded, Lifecycle::Load] {
-        let t = Instant::now();
-        let result = dispatch_lifecycle(&mut engine, pid, event);
-        let end = Instant::now();
-        facts.tasks.push(TaskFact {
-            start_ms: ms_between(started, t),
-            duration_ms: ms_between(t, end),
-            group: "other",
-            url: None,
-            forced_reflow: false,
-        });
-        match event {
-            Lifecycle::DomContentLoaded => {
-                facts.dom_content_loaded_ms = Some(ms_between(started, end))
-            }
-            Lifecycle::Load => facts.load_ms = Some(ms_between(started, end)),
-        }
-        drain_console(&mut engine, pid, base, &mut console_entries);
-        if let Err(message) = result {
-            record_failure(&mut facts, &mut console_entries, base, &message);
-        }
-    }
-    // Timers and promise jobs the scripts queued run before the rendered DOM is read, as the browser would run them.
-    pump_queued_work(
-        &mut engine,
-        pid,
+    // The engine half runs on its own thread and answers its page requests through the audit's backend.
+    let input = engine_run::EngineInput {
+        base: base.to_string(),
+        html: engine_html,
+        status: page.status,
+        headers: page.headers.clone(),
         started,
-        base,
-        &mut facts,
-        &mut console_entries,
-    );
-
-    // The scripts above ran here, not in the engine's own loop: drop what the engine queued for them.
-    let _ = engine.take_pending_scripts(pid);
-    engine.set_loading(pid, false);
-    facts.js_errors.extend(engine.take_script_errors(pid));
-
-    // Each script that ran: its bytes outside every function that never ran. Read after load and the timer pump,
-    // before any synthetic interaction. Coverage is per function, so the unused bytes are a lower bound.
-    let coverage = script_coverage(&mut engine, pid);
-    set_coverage(&mut engine, pid, false);
-    for (index, run) in runs.iter_mut().enumerate() {
-        let Some(text) = texts.get(index).and_then(Option::as_ref) else {
-            continue;
-        };
-        let script = index as u32 + 1;
-        if let Some(c) = coverage.iter().find(|c| c.script == script && c.ran) {
-            let unused = unused_bytes(&c.functions, &c.executed);
-            run.executed_bytes = Some(text.len().saturating_sub(unused) as u64);
-        }
-    }
-
-    // What the prelude recorded during load: before any synthetic interaction, so only load-time activity counts.
-    let recorded = read_record(&mut engine, pid);
-    facts.permission_requests = recorded.permissions;
-    facts.user_timings = read_timeline(&mut engine, pid);
-    facts.script_requests = recorded
-        .fetches
-        .iter()
-        .map(|u| ScriptRequestFact {
-            url: crate::crawl_plan::resolve(base, u).unwrap_or_else(|| u.clone()),
-            kind: "fetch",
-            status: None,
-        })
-        .collect();
-    facts.script_ms = elapsed_ms(committed_started);
-
-    // Read the rendered DOM. The borrow of `engine` ends with this block.
-    let candidates = {
-        if let Some(live) = engine.page_document_mut(pid) {
-            sync_title(live);
-        }
-        let Some(live) = engine.page_document(pid) else {
-            facts.error = Some("engine has no document after commit".to_string());
-            return facts;
-        };
-        facts.rendered_html = live.serialize_html();
-        facts.rendered_text_len = visible_text_chars(live);
-        facts.rendered_node_count = reachable_elements(live, None).len();
-        let rendered_hrefs = anchor_hrefs(live);
-        let mut seen: HashSet<&str> = HashSet::new();
-        for href in &rendered_hrefs {
-            if facts.links_added_by_script.len() >= MAX_ADDED_LINKS {
-                break;
-            }
-            if !static_set.contains(href.as_str()) && seen.insert(href.as_str()) {
-                facts.links_added_by_script.push(href.clone());
-            }
-        }
-        facts.uses_hashbang_routing = rendered_hrefs
-            .iter()
-            .chain(static_hrefs.iter())
-            .any(|h| h.contains("#!"));
-        facts.listeners = static_scan::attribute_listeners(live);
-        let (unload, beforeunload, pagehide) = static_scan::window_attribute_flags(live);
-        facts.unload_listener = unload;
-        facts.beforeunload_listener = beforeunload;
-        facts.pagehide_listener = pagehide;
-        facts.script_requests.extend(static_scan::dynamic_requests(
-            live,
-            &static_script_urls,
-            &static_images,
-            base,
-        ));
-        clickable_candidates(live)
+        static_hrefs,
+        static_images,
+        static_script_urls,
+        runs,
+        texts,
+        facts,
+        rt: cx.rt.clone(),
     };
-    collect_listeners(&mut engine, pid, &mut facts);
-    facts.webmcp_tools = webmcp_tools(&engine, pid);
-    let script_texts: Vec<&str> = texts.iter().flatten().map(String::as_str).collect();
-    facts.deprecated_apis = static_scan::deprecated_apis(&script_texts);
-
-    // The rendered analysis, built as `crate::mcp::site_audit` builds its static one.
-    let blocks = crate::html_extract::to_blocks(&facts.rendered_html, base);
-    let (md, _, _) = crate::html_extract::render(&blocks, None, 1);
-    facts.rendered = Some(crate::seo::analyze(base, base, &md, &facts.rendered_html));
-
-    // Synthetic clicks, dispatched to the page's listeners. Stop when a click moves the page to another document.
-    let start_url = strip_fragment(base).to_string();
-    for candidate in candidates.iter().filter(|c| !c.skip).take(MAX_INTERACTIONS) {
-        let started_click = Instant::now();
-        crate::cdp::dispatch_in_world(&mut engine, pid, candidate.element, "click", true, &[]);
-        let handler_ms = elapsed_ms(started_click);
-        let errors = engine.take_script_errors(pid);
-        drain_console(&mut engine, pid, base, &mut console_entries);
-        let error = errors.first().cloned();
-        for message in &errors {
-            record_failure(&mut facts, &mut console_entries, base, message);
-        }
-        facts.interactions.push(InteractionFact {
-            selector: format!("{}{}[{}]", candidate.tag, candidate.id, candidate.index),
-            kind: candidate.kind.to_string(),
-            handler_ms,
-            error,
-            dispatched_at_ms: Some(ms_between(started, started_click)),
-        });
-        let moved = engine
-            .page_url(pid)
-            .is_some_and(|u| strip_fragment(u) != start_url);
-        if moved {
-            break;
-        }
-    }
-
-    let mut keys: Vec<String> = engine
-        .storage_items(pid, true)
-        .into_iter()
-        .chain(engine.storage_items(pid, false))
-        .map(|(k, _)| k)
-        .collect();
-    keys.sort();
-    keys.dedup();
-    facts.storage_writes = keys;
-    facts.console = console_entries
-        .iter()
-        .filter(|e| e.source != "exception")
-        .map(|e| e.text.clone())
-        .collect();
-    facts.console_entries = console_entries;
+    let (mut facts, runs) = engine_run::run_with_network(cx, input);
+    let Some(runs) = runs else {
+        return facts;
+    };
     facts.source_maps = sourcemap::collect(cx, &runs);
     facts.scripts = runs;
     facts
@@ -633,6 +438,7 @@ fn pump_queued_work(
             forced_reflow: false,
         });
         drain_console(engine, page, base, entries);
+        drain_navigations(engine, page, base, &mut facts.script_navigations);
         for message in engine.take_script_errors(page) {
             record_failure(facts, entries, base, &message);
         }
@@ -1061,8 +867,17 @@ fn sync_title(doc: &mut Document) {
     if doc.title.is_empty() {
         return;
     }
-    let Some(idx) = doc.get_elements_by_tag_name("title").first().copied() else {
-        return;
+    let idx = match doc.get_elements_by_tag_name("title").first().copied() {
+        Some(idx) => idx,
+        None => {
+            // A page with no title element: the script's title still belongs in the head, as a browser puts it there.
+            let Some(head) = doc.get_elements_by_tag_name("head").first().copied() else {
+                return;
+            };
+            let title = doc.create_element("title");
+            doc.append_child(head, title);
+            title
+        }
     };
     if doc.inner_text(idx) != doc.title {
         let title = doc.title.clone();
@@ -1156,3 +971,7 @@ fn elapsed_ms(started: Instant) -> u64 {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod network_tests;
+mod fixture_tests;

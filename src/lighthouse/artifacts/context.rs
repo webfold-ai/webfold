@@ -4,6 +4,7 @@
 
 use crate::dom::{ChildRef, Document};
 use crate::headless::build_dom_tree;
+use crate::lighthouse::artifacts::{Fact, Gap};
 use crate::lighthouse::Settings;
 use crate::seo_audit::{CrawledPage, SiteInputs};
 use crate::seo_probe::layoutfacts::LayoutFacts;
@@ -110,11 +111,14 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// Log a missing fact once: `artifact` in Lighthouse's spelling, then what is missing.
-pub(super) fn gap(gaps: &mut Vec<String>, artifact: &str, what: &str) {
-    let line = format!("{artifact}: {what}");
-    if !gaps.contains(&line) {
-        gaps.push(line);
+/// Log a missing fact once: the typed fact, then the collector's explanation of what is missing.
+pub(super) fn gap(gaps: &mut Vec<Gap>, fact: Fact, detail: &str) {
+    if !gaps.iter().any(|g| g.is(fact) && g.detail == detail) {
+        gaps.push(Gap {
+            artifact: fact.artifact,
+            fact: fact.name,
+            detail: detail.to_string(),
+        });
     }
 }
 

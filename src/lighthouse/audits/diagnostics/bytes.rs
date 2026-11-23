@@ -11,8 +11,10 @@ use crate::lighthouse::scoring::log_normal_score;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 use super::minify::{css_token_length, js_token_length};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
+use crate::lighthouse::artifacts::facts;
 use super::shared::{
-    compressed_size, curve, finish_savings, is_http, kib_number, missing, named_gap, opportunity,
+    compressed_size, curve, finish_savings, is_http, kib_number, opportunity,
     redirect_chain, request_index, scaled, simulated_savings, transfer_size, truncate, Kind,
 };
 
@@ -198,7 +200,7 @@ pub(super) fn unminified_css(cx: &AuditCx<'_>) -> AuditResult {
     );
     let artifacts = cx.artifacts;
     let sheets = &artifacts.stylesheets;
-    if let Some(reason) = missing(artifacts, sheets.is_empty(), &["stylesheets"]) {
+    if let Some(reason) = fact_gap(artifacts, &[]) {
         return error(out, reason);
     }
     if !sheets.is_empty() && sheets.iter().all(|s| s.content.is_none()) {
@@ -253,7 +255,7 @@ pub(super) fn unminified_javascript(cx: &AuditCx<'_>) -> AuditResult {
     );
     let artifacts = cx.artifacts;
     let scripts = &artifacts.scripts;
-    if let Some(reason) = missing(artifacts, scripts.is_empty(), &["scripts"]) {
+    if let Some(reason) = fact_gap(artifacts, &[]) {
         return error(out, reason);
     }
     if !scripts.is_empty() && scripts.iter().all(|s| s.content.is_none()) {
@@ -318,7 +320,7 @@ pub(super) fn unused_css_rules(cx: &AuditCx<'_>) -> AuditResult {
     );
     let artifacts = cx.artifacts;
     let sheets = &artifacts.stylesheets;
-    if let Some(reason) = missing(artifacts, sheets.is_empty(), &["stylesheets"]) {
+    if let Some(reason) = fact_gap(artifacts, &[facts::CSS_RULE_USAGE]) {
         return error(out, reason);
     }
     if !sheets.is_empty() && sheets.iter().all(|s| s.unused_bytes.is_none()) {
@@ -374,10 +376,10 @@ pub(super) fn unused_javascript(cx: &AuditCx<'_>) -> AuditResult {
     );
     let artifacts = cx.artifacts;
     let scripts = &artifacts.scripts;
-    if let Some(reason) = missing(artifacts, scripts.is_empty(), &["scripts"]) {
+    if let Some(reason) = fact_gap(artifacts, &[]) {
         return error(out, reason);
     }
-    if let Some(reason) = named_gap(artifacts, &["JsUsage"]) {
+    if let Some(reason) = fact_gap(artifacts, &[facts::JS_EVALUATION]) {
         return error(out, reason);
     }
     if !scripts.is_empty() && scripts.iter().all(|s| s.executed_bytes.is_none()) {
@@ -456,11 +458,7 @@ pub(super) fn total_byte_weight(cx: &AuditCx<'_>) -> AuditResult {
         "A page that transfers many bytes takes longer to load, especially on slow connections.",
     );
     let requests = &cx.artifacts.network_requests;
-    if let Some(reason) = missing(
-        cx.artifacts,
-        requests.is_empty(),
-        &["network_requests", "DevtoolsLog"],
-    ) {
+    if let Some(reason) = fact_gap(cx.artifacts, &[]) {
         return error(out, reason);
     }
     let (p10, median) = match curve(cx, "total-byte-weight") {

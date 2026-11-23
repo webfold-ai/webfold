@@ -89,6 +89,24 @@ fn finding_map(report: &Value) -> BTreeMap<(String, String), FindingRef> {
             severity: text(f, "severity"),
             message: text(f, "message"),
         };
+        // A folded code (`also`) is still present on this URL, so a diff does not report it as
+        // resolved when the audit starts folding it into another finding.
+        let folded: Vec<String> =
+            f.get("also")
+                .and_then(Value::as_array)
+                .map_or_else(Vec::new, |a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                });
+        for alias in folded {
+            let r_alias = FindingRef {
+                code: alias.clone(),
+                ..r.clone()
+            };
+            out.entry((alias, url.clone())).or_insert(r_alias);
+        }
         out.entry((code, url)).or_insert(r);
     }
     out
@@ -337,6 +355,18 @@ pub fn to_json(d: &Diff) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folded_code_is_still_present_for_the_diff() {
+        // Before: two findings. After folding: one finding that lists the other code in `also`.
+        let folded = json!({"findings": [
+            {"code": "A11Y_BUTTON_NAME", "url": "https://x/", "severity": "Fail", "message": "m",
+             "penalized": true, "also": ["A11Y_SQ_BUTTON_NAME"]}
+        ]});
+        let map = finding_map(&folded);
+        assert!(map.contains_key(&("A11Y_BUTTON_NAME".to_string(), "https://x/".to_string())));
+        assert!(map.contains_key(&("A11Y_SQ_BUTTON_NAME".to_string(), "https://x/".to_string())));
+    }
 
     fn report(score: i64, findings: Value, pages: Value, table: Value) -> Value {
         json!({

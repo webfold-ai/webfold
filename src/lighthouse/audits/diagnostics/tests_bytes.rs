@@ -1,6 +1,7 @@
 //! Offline tests of the byte-efficiency audits: each fails and passes on hand-built artifacts, and
 //! each reports an error when the fact it needs was not gathered.
 
+use crate::lighthouse::artifacts::{facts, Gap};
 use crate::lighthouse::artifacts::{ResourceType, ScriptArtifact, StylesheetArtifact};
 use crate::lighthouse::ScoreDisplayMode;
 
@@ -236,7 +237,7 @@ fn unused_javascript_errors_when_the_coverage_gap_is_named() {
         a.scripts
             .push(js_with_coverage("https://example.com/app.js", 1, 2));
         a.gaps
-            .push("JsUsage: the engine reports no function coverage".to_string());
+            .push(Gap::new(facts::JS_EVALUATION, "the engine reports no function coverage"));
     });
     let result = run("unused-javascript", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);

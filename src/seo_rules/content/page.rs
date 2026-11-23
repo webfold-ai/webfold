@@ -6,7 +6,7 @@ use super::html::{self, Tag, Token};
 use super::{text, warn, Ctx, CORE, HTMLVAL, SOCIAL};
 use crate::crawl_plan;
 use crate::seo_audit::{CrawledPage, Finding};
-use crate::seo_rules::header_of;
+use crate::seo_rules::{header_of, info};
 
 /// Elements allowed directly inside `<head>`.
 const HEAD_OK: &[&str] = &[
@@ -961,24 +961,37 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
             .iter()
             .any(|p| path.contains(p));
     if content_page && !has_share_markup(&page.html) {
-        warn(
-            out,
+        // Share buttons are optional on a static content page: an observation, not scored.
+        out.push(info(
             SOCIAL,
             "SOCIAL_SHARE_BUTTONS",
             "No social share buttons on a content page",
             url,
-            false,
-        );
+        ));
     }
 }
 
 /// Share widgets or platform share links, by the same loose test the squirrelscan rule uses.
+/// Whether a `class` or `id` attribute value on the page contains "share" (lower-case input).
+fn share_attribute(lower: &str) -> bool {
+    ["class=\"", "id=\""].iter().any(|attr| {
+        lower.match_indices(attr).any(|(at, _)| {
+            let rest = &lower[at + attr.len()..];
+            rest.split('"')
+                .next()
+                .is_some_and(|value| value.contains("share"))
+        })
+    })
+}
+
 pub(super) fn has_share_markup(html: &str) -> bool {
     let lower = html.to_ascii_lowercase();
     let widget = ["addthis", "addtoany", "shareaholic", "sumo-share"]
         .iter()
         .any(|w| lower.contains(w));
-    let pattern = lower.contains("share")
+    // A share control names "share" in its class or id, and a network. The word "share" in prose
+    // and a social meta tag (twitter:card) are not a share control.
+    let pattern = share_attribute(&lower)
         && ["facebook", "twitter", "linkedin"]
             .iter()
             .any(|w| lower.contains(w));
@@ -1138,6 +1151,13 @@ mod tests {
         ));
         assert!(has_share_markup("<div class=\"addtoany\"></div>"));
         assert!(!has_share_markup("<p>nothing here</p>"));
+        // The word "share" in prose and a social meta tag are not a share control.
+        assert!(!has_share_markup(
+            "<meta name=\"twitter:card\" content=\"summary\"><p>Neighbors can share tips.</p>"
+        ));
+        assert!(has_share_markup(
+            "<div class=\"post-share\"><a href=\"/x\">Twitter</a></div>"
+        ));
     }
 
     #[test]

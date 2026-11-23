@@ -1,6 +1,7 @@
 //! Scripts, stylesheets and fonts of the page, with their sizes and what the engine measured while
 //! running them, plus the source maps and the main-thread work of the render.
 
+use super::{facts, Gap};
 use super::context::{gap, is_first_party, resolve, url_key, walk, Ctx};
 use super::{
     FontFace, MainThreadTask, NetworkRequest, ResourceType, ScriptArtifact, SourceMap,
@@ -218,7 +219,7 @@ fn parse_attrs(text: &str) -> Vec<(String, Option<String>)> {
 
 /// The script elements of the page, in document order, with the engine's measurements for each
 /// one that ran.
-pub(super) fn scripts(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ScriptArtifact> {
+pub(super) fn scripts(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<ScriptArtifact> {
     let main = cx.main_url().to_string();
     let out: Vec<ScriptArtifact> = script_list(cx)
         .into_iter()
@@ -263,7 +264,7 @@ pub(super) fn scripts(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ScriptArtifac
     if cx.render.is_none() && !out.is_empty() {
         gap(
             gaps,
-            "JsUsage",
+            facts::JS_EVALUATION,
             "the page was not rendered, so no script ran and no evaluation time exists",
         );
     }
@@ -272,12 +273,12 @@ pub(super) fn scripts(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<ScriptArtifac
 
 /// The stylesheets of the page: the layout's list (linked and inline, with usage) when the layout
 /// ran, otherwise the markup's `link` and `style` elements.
-pub(super) fn stylesheets(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<StylesheetArtifact> {
+pub(super) fn stylesheets(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<StylesheetArtifact> {
     let base = cx.base.clone();
     let Some(layout) = cx.layout else {
         gap(
             gaps,
-            "CSSUsage",
+            facts::CSS_RULE_USAGE,
             "the layout collector did not run, so rule usage per stylesheet is not known",
         );
         return markup_stylesheets(cx, &base);
@@ -313,14 +314,14 @@ pub(super) fn stylesheets(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<Styleshee
     if usage_missing {
         gap(
             gaps,
-            "CSSUsage",
+            facts::CSS_RULE_USAGE_PARTIAL,
             "unused rules are not computed for some stylesheets (the check ran out of budget or did not reach them)",
         );
     }
     if layout.css.unused_check_truncated {
         gap(
             gaps,
-            "CSSUsage",
+            facts::CSS_UNUSED_BOUND,
             "the unused-rule check ran out of its match budget, so unused bytes are a lower bound",
         );
     }
@@ -374,12 +375,12 @@ fn markup_stylesheets(cx: &Ctx<'_>, base: &str) -> Vec<StylesheetArtifact> {
 pub(super) fn font_faces(
     cx: &Ctx<'_>,
     requests: &[NetworkRequest],
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> Vec<FontFace> {
     let Some(layout) = cx.layout else {
         gap(
             gaps,
-            "FontFace",
+            facts::FONT_FACE_RULES,
             "the layout collector did not run, so the @font-face rules are not known",
         );
         return Vec::new();
@@ -410,11 +411,11 @@ pub(super) fn font_faces(
 }
 
 /// The source maps the render collector read for first-party scripts.
-pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<SourceMap> {
+pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<SourceMap> {
     let Some(render) = cx.render else {
         gap(
             gaps,
-            "SourceMaps",
+            facts::SOURCE_MAPS,
             "the page was not rendered, so its scripts' source maps were not read",
         );
         return Vec::new();
@@ -440,12 +441,12 @@ pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<SourceMap
 pub(super) fn main_thread_tasks(
     cx: &Ctx<'_>,
     render_base: f64,
-    gaps: &mut Vec<String>,
+    gaps: &mut Vec<Gap>,
 ) -> Vec<MainThreadTask> {
     let Some(render) = cx.render else {
         gap(
             gaps,
-            "MainThreadTasks",
+            facts::MAIN_THREAD,
             "the page was not rendered, so no main-thread work was measured",
         );
         return Vec::new();
@@ -453,7 +454,7 @@ pub(super) fn main_thread_tasks(
     if !render.tasks.is_empty() {
         gap(
             gaps,
-            "MainThreadTasks",
+            facts::FORCED_REFLOW,
             "forced reflows are not observed (the runtime exposes no layout reads), so forced_reflow is false",
         );
     }
@@ -471,11 +472,11 @@ pub(super) fn main_thread_tasks(
 }
 
 /// `performance.mark` and `performance.measure`: the runtime keeps no timeline, so none is listed.
-pub(super) fn user_timings(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Vec<UserTiming> {
+pub(super) fn user_timings(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<UserTiming> {
     let Some(render) = cx.render else {
         gap(
             gaps,
-            "UserTimings",
+            facts::USER_TIMINGS,
             "the page was not rendered, so its marks and measures are not known",
         );
         return Vec::new();

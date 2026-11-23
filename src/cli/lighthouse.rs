@@ -49,6 +49,8 @@ OPTIONS:
     --output-path FILE   write the output to FILE instead of stdout
     --fail-under N       exit 1 when a category score is below N (0 to 100), or unscored
     --budget FILE        JSON budget: {\"categories\", \"metrics\", \"audits\"}; exit 1 when broken
+    --allow-script-post  let the audited site's own scripts send POST requests while rendering; off, such requests
+                         are not sent. PUT, PATCH and DELETE are never sent.
     --quiet              no progress lines on stderr
     --site               crawl and audit many pages from one crawl
     --max-pages N        pages to crawl, 1 to 500 (default 50; site only)
@@ -102,6 +104,8 @@ pub struct Args {
     pub full: bool,
     pub history: Option<String>,
     pub compare: bool,
+    /// `--allow-script-post`: let page scripts send POST requests while rendering.
+    pub script_post: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -128,6 +132,7 @@ fn defaults() -> Args {
         full: false,
         history: None,
         compare: false,
+        script_post: false,
     }
 }
 
@@ -219,6 +224,7 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             "--quiet" => a.quiet = true,
             "--full" => a.full = true,
             "--compare" => a.compare = true,
+            "--allow-script-post" => a.script_post = true,
             "--no-sampling" => a.sample = None,
             "--form-factor" => {
                 let v = flag_value(args, &mut i, arg)?;
@@ -326,6 +332,10 @@ pub fn run(rest: &[String], prog: &str) -> i32 {
             return 2;
         }
     };
+    if args.script_post {
+        // The job's settings do not carry the option yet (src/lighthouse/site.rs builds the audit options).
+        eprintln!("{prog}: --allow-script-post is not passed to the audit yet; page scripts' POST requests stay unsent");
+    }
     let Some(url) = args.url.clone() else {
         return compare_history(&args, prog);
     };
