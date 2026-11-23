@@ -400,4 +400,18 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("rustyseo:page-seo-score-link-score", "LINK_EQUITY_LOW"),
     ("rustyseo:parameterised-urls", "URL_QUERY_STRING"),
     ("rustyseo:deeply-nested-urls-5-depth", "URL_DEPTH_DEEP"),
+    // Added after the second wave's incumbent lists grew
+    ("ansvisor:internal-linking", "LINK_DEAD_END"),
+    ("ansvisor:internal-linking", "LINK_LOW_INTERNAL_COUNT"),
+    ("ansvisor:link-broken", "LINK_BROKEN"),
+    ("ansvisor:link-broken", "LINK_EXTERNAL_BROKEN"),
+    (
+        "lighthouse:image-aspect-ratio",
+        "IMG_RENDERED_ASPECT_MISMATCH",
+    ),
+    ("lighthouse:image-size-responsive", "IMG_OVERSIZED_DELIVERY"),
+    ("lighthouse:link-text", "LINK_ANCHOR_GENERIC"),
+    ("lighthouse:crawlable-anchors", "LINK_INVALID_HREF"),
+    ("lighthouse:crawlable-anchors", "LINK_FILE_PROTOCOL_HREF"),
+    ("lighthouse:crawlable-anchors", "LINK_ONCLICK_NAV"),
 ];

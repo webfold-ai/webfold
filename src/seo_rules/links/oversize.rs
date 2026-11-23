@@ -20,6 +20,7 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, out: &mut Vec<Finding
     let Some(layout) = facts::layout(inputs, p.page) else {
         return;
     };
+    aspect_checks(inputs, layout, url, out);
     let mut seen: HashSet<&str> = HashSet::new();
     let mut hits: Vec<String> = Vec::new();
     for img in &layout.images {
@@ -61,6 +62,65 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, out: &mut Vec<Finding
         out.push(flag(
             "images",
             "IMG_OVERSIZED_DELIVERY",
+            message,
+            Some(url),
+            false,
+        ));
+    }
+}
+
+/// Displayed aspect ratio against the image's natural one, as Lighthouse's image-aspect-ratio audit
+/// judges it: a 2 px tolerance on the height the displayed width implies. SVG and images of 5 px
+/// or less are skipped. `object-fit` is not collected, so an image that is cropped or stretched on
+/// purpose is judged as displayed.
+fn aspect_checks(
+    inputs: &SiteInputs,
+    layout: &crate::seo_probe::layoutfacts::LayoutFacts,
+    url: &str,
+    out: &mut Vec<Finding>,
+) {
+    const TOLERANCE_PX: f64 = 2.0;
+    let mut hits: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for img in &layout.images {
+        let Some(src) = img.src.as_deref() else {
+            continue;
+        };
+        if !seen.insert(src) {
+            continue;
+        }
+        let Some(fact) = inputs.probes.linkscan.images.iter().find(|f| f.url == src) else {
+            continue;
+        };
+        if fact.format == Some("svg") {
+            continue;
+        }
+        let (Some(nw), Some(nh)) = (fact.natural_width, fact.natural_height) else {
+            continue;
+        };
+        if nw <= 5 || nh <= 5 {
+            continue;
+        }
+        for r in [img.desktop, img.mobile].into_iter().flatten() {
+            if r.w <= 0 || r.h <= 0 {
+                continue;
+            }
+            let expected_h = r.w as f64 * f64::from(nh) / f64::from(nw);
+            if (expected_h - r.h as f64).abs() > TOLERANCE_PX {
+                hits.push(format!("{src} is {nw}x{nh} but shown at {}x{}", r.w, r.h));
+                break;
+            }
+        }
+    }
+    if !hits.is_empty() {
+        let message = format!(
+            "{} image(s) lose their aspect ratio in the modelled layout: {}",
+            hits.len(),
+            super::examples(&hits)
+        );
+        out.push(flag(
+            "images",
+            "IMG_RENDERED_ASPECT_MISMATCH",
             message,
             Some(url),
             false,
