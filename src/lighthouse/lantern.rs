@@ -35,7 +35,7 @@ pub struct Throttling {
 }
 
 /// One simulated or observed metric.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct MetricValue {
     /// The value Lighthouse would report: milliseconds, or unitless for CLS.
     pub value: f64,

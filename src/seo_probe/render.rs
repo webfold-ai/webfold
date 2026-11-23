@@ -25,7 +25,9 @@ pub use facts::{
 };
 
 use super::ProbeCx;
+use crate::cdp::{fire_queued_timers, listeners_on, ListenTarget};
 use crate::dom::{ChildRef, Document, Element};
+use crate::engine::Engine;
 use crate::fetch::FetchOptions;
 use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
@@ -47,6 +49,14 @@ const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CONTENT_BYTES_PER_SCRIPT: usize = 512 * 1024;
 /// Script text kept per page in `ScriptRun::content`, in bytes.
 const MAX_CONTENT_BYTES_PER_PAGE: usize = 4 * 1024 * 1024;
+/// Timer callbacks and microtask drains pumped after load, per page.
+const MAX_PUMP_STEPS: usize = 500;
+/// Timers due within this many milliseconds of the world clock are pumped; the clock jumps to them.
+const MAX_TIMER_VIRTUAL_MS: f64 = 5000.0;
+/// Elements whose `addEventListener` registrations are looked up, per page.
+const MAX_LISTENER_ELEMENTS: usize = 2000;
+/// The events whose listeners are reported (`ListenerFact`).
+const WATCHED_EVENTS: [&str; 6] = ["paste", "copy", "touchstart", "touchmove", "wheel", "click"];
 /// Clickable elements dispatched per page.
 const MAX_INTERACTIONS: usize = 10;
 /// Hrefs recorded in `links_added_by_script`.
@@ -446,6 +456,16 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
             record_failure(&mut facts, &mut console_entries, base, &message);
         }
     }
+    // Timers and promise jobs the scripts queued run before the rendered DOM is read, as the browser would run them.
+    pump_queued_work(
+        &mut engine,
+        pid,
+        started,
+        base,
+        &mut facts,
+        &mut console_entries,
+    );
+
     // The scripts above ran here, not in the engine's own loop: drop what the engine queued for them.
     let _ = engine.take_pending_scripts(pid);
     engine.set_loading(pid, false);
@@ -504,6 +524,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
         ));
         clickable_candidates(live)
     };
+    collect_listeners(&mut engine, pid, &mut facts);
     facts.webmcp_tools = webmcp_tools(&engine, pid);
     let script_texts: Vec<&str> = texts.iter().flatten().map(String::as_str).collect();
     facts.deprecated_apis = static_scan::deprecated_apis(&script_texts);
@@ -557,6 +578,91 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
     facts.source_maps = sourcemap::collect(cx, &runs);
     facts.scripts = runs;
     facts
+}
+
+/// Run the queued timers and promise jobs, one step per call, until none is due within the virtual-time window or
+/// the step cap is reached. Each step is one task; its console output and uncaught errors are recorded.
+fn pump_queued_work(
+    engine: &mut Engine,
+    page: u64,
+    started: Instant,
+    base: &str,
+    facts: &mut RenderFacts,
+    entries: &mut Vec<ConsoleEntry>,
+) {
+    for _ in 0..MAX_PUMP_STEPS {
+        let t = Instant::now();
+        if fire_queued_timers(engine, page, 1, MAX_TIMER_VIRTUAL_MS) == 0 {
+            break;
+        }
+        let end = Instant::now();
+        facts.tasks.push(TaskFact {
+            start_ms: ms_between(started, t),
+            duration_ms: ms_between(t, end),
+            group: "other",
+            url: None,
+            forced_reflow: false,
+        });
+        drain_console(engine, page, base, entries);
+        for message in engine.take_script_errors(page) {
+            record_failure(facts, entries, base, &message);
+        }
+    }
+}
+
+/// The listeners registered with `addEventListener` (or an `on*` property) on the window, the document and the
+/// elements, for the watched events. The window's `unload`, `beforeunload` and `pagehide` set the lifecycle flags.
+/// `passive` and `cancels_default` are None: the runtime does not keep the options, and the handler's source is
+/// not reachable from here.
+fn collect_listeners(engine: &mut Engine, page: u64, facts: &mut RenderFacts) {
+    const GROUP: &str = "webfold-render-listeners";
+    let mut targets: Vec<(ListenTarget, String)> = vec![
+        (ListenTarget::Window, "window".to_string()),
+        (ListenTarget::Document, "document".to_string()),
+    ];
+    if let Some(doc) = engine.page_document(page) {
+        for idx in reachable_elements(doc, None)
+            .into_iter()
+            .take(MAX_LISTENER_ELEMENTS)
+        {
+            let el = &doc.elements[idx];
+            let id = el
+                .attr("id")
+                .filter(|v| !v.is_empty())
+                .map(|v| format!("#{v}"))
+                .unwrap_or_default();
+            targets.push((
+                ListenTarget::Element(idx),
+                format!("{}{id}", el.tag_name.to_ascii_lowercase()),
+            ));
+        }
+    }
+    for (target, selector) in targets {
+        let is_window = matches!(target, ListenTarget::Window);
+        for (ty, _capture, _once) in listeners_on(engine, page, target, GROUP) {
+            if is_window {
+                match ty.as_str() {
+                    "unload" => facts.unload_listener = true,
+                    "beforeunload" => facts.beforeunload_listener = true,
+                    "pagehide" => facts.pagehide_listener = true,
+                    _ => {}
+                }
+            }
+            if WATCHED_EVENTS.contains(&ty.as_str())
+                && !facts
+                    .listeners
+                    .iter()
+                    .any(|l| l.selector == selector && l.event == ty)
+            {
+                facts.listeners.push(ListenerFact {
+                    selector: selector.clone(),
+                    event: ty,
+                    passive: None,
+                    cancels_default: None,
+                });
+            }
+        }
+    }
 }
 
 /// Drain the runtime's console calls since the last drain into `entries`, attributed to `url`.

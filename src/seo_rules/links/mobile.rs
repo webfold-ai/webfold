@@ -270,7 +270,11 @@ fn layout_sizes(l: &crate::seo_probe::layoutfacts::LayoutFacts, url: &str, out: 
     let tap: Vec<String> = l
         .tap_targets_small_mobile
         .iter()
-        .filter(|t| !offscreen.iter().any(|sel| t.starts_with(&format!("{sel} ("))))
+        .filter(|t| {
+            !offscreen
+                .iter()
+                .any(|sel| t.starts_with(&format!("{sel} (")))
+        })
         .cloned()
         .collect();
     if !tap.is_empty() {

@@ -12,6 +12,20 @@
 
 use super::Settings;
 
+mod context;
+mod document;
+mod elements;
+mod features;
+mod issues;
+mod network;
+mod scripts;
+mod stacks;
+#[cfg(test)]
+mod tests;
+mod timing;
+
+use context::{gap, Ctx};
+
 /// What webfold gathered for one page.
 #[derive(Debug, Clone, Default)]
 pub struct Artifacts {
@@ -581,9 +595,109 @@ pub fn gather(
     page: usize,
     settings: &Settings,
 ) -> Artifacts {
-    let _ = (inputs, page, settings);
-    Artifacts {
-        error: Some("artifact gathering is not built yet".to_string()),
-        ..Artifacts::default()
+    let cx = match Ctx::new(inputs, page, settings) {
+        Ok(cx) => cx,
+        Err(reason) => {
+            return Artifacts {
+                error: Some(reason),
+                ..Artifacts::default()
+            }
+        }
+    };
+    if cx.page.status == 0 {
+        return Artifacts {
+            error: Some(format!("the page was not fetched: {}", cx.page.url)),
+            url: document::url_artifact(&cx),
+            host_user_agent: document::HOST_USER_AGENT.to_string(),
+            viewport: document::viewport(&cx),
+            ..Artifacts::default()
+        };
     }
+    let mut gaps: Vec<String> = Vec::new();
+    let (requests, doc) = network::network_requests(&cx, &mut gaps);
+    let main_thread_tasks = scripts::main_thread_tasks(&cx, doc.end, &mut gaps);
+    let observed = timing::observed(&cx, &requests, doc, &mut gaps);
+    let trace_elements = elements::trace_elements(&cx, &requests, &mut gaps);
+    let accessibility = accessibility(&cx, &mut gaps);
+    let doctype = document::doctype(&cx, &mut gaps);
+    let anchor_elements = document::anchor_elements(&cx, &mut gaps);
+    let image_elements = elements::image_elements(&cx, &mut gaps);
+    let inputs_v = elements::inputs(&cx, &mut gaps);
+    let scripts_v = scripts::scripts(&cx, &mut gaps);
+    let stylesheets = scripts::stylesheets(&cx, &mut gaps);
+    let font_faces = scripts::font_faces(&cx, &requests, &mut gaps);
+    let source_maps = scripts::source_maps(&cx, &mut gaps);
+    let console_messages = issues::console_messages(&cx, &mut gaps);
+    let bf_cache_failures = issues::bf_cache_failures(&cx, &mut gaps);
+    let inspector_issues = issues::inspector_issues(&cx, &requests, &mut gaps);
+    let web_mcp = issues::web_mcp(&cx, &mut gaps);
+    let robots_txt = document::robots_txt(&cx, &mut gaps);
+    let llms_txt = document::llms_txt(&cx, &mut gaps);
+    let agent_resource_discovery = document::agent_resource_discovery(&cx, &mut gaps);
+    let user_timings = scripts::user_timings(&mut gaps);
+    Artifacts {
+        error: None,
+        url: document::url_artifact(&cx),
+        host_user_agent: document::HOST_USER_AGENT.to_string(),
+        viewport: document::viewport(&cx),
+        main_document_content: cx.page.html.clone(),
+        rendered_html: cx.rendered_html.clone(),
+        main_document_status: cx.page.status,
+        main_document_headers: cx.page.headers.clone(),
+        doctype,
+        meta_elements: document::meta_elements(&cx),
+        link_elements: document::link_elements(&cx),
+        anchor_elements,
+        image_elements,
+        iframe_elements: document::iframe_elements(&cx),
+        inputs: inputs_v,
+        scripts: scripts_v,
+        stylesheets,
+        font_faces,
+        console_messages,
+        robots_txt,
+        llms_txt,
+        network_requests: requests,
+        main_thread_tasks,
+        dom_stats: document::dom_stats(&cx),
+        trace_elements,
+        accessibility,
+        stacks: stacks::stacks(&cx),
+        source_maps,
+        bf_cache_failures,
+        inspector_issues,
+        web_mcp,
+        agent_resource_discovery,
+        user_timings,
+        feature_usage: features::feature_usage(&cx),
+        observed,
+        gaps,
+    }
+}
+
+/// The accessibility result of the layout collector's axe run, which runs at 412 x 823 only.
+fn accessibility(cx: &Ctx<'_>, gaps: &mut Vec<String>) -> Accessibility {
+    let Some(layout) = cx.layout else {
+        gap(
+            gaps,
+            "Accessibility",
+            "the layout collector did not run, so axe did not run",
+        );
+        return Accessibility::default();
+    };
+    if layout.axe.version.is_empty() {
+        gap(
+            gaps,
+            "Accessibility",
+            "the axe run did not complete for this page",
+        );
+    }
+    if cx.settings.form_factor == super::FormFactor::Desktop {
+        gap(
+            gaps,
+            "Accessibility",
+            "axe ran at 412 x 823 only, so the desktop form factor reads the mobile run",
+        );
+    }
+    layout.axe.clone()
 }

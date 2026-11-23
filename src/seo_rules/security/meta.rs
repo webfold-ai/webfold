@@ -9,13 +9,17 @@ use crate::seo_rules::info;
 /// A `<meta name="generator">` whose content carries a dotted version (`WordPress 6.2.1`).
 /// Heuristic: it names the software and its version to every visitor.
 pub(super) fn generator_version_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
-    let value = doc.elems.iter().filter(|e| e.name == "meta").find_map(|e| {
-        let a = attrs(&e.raw);
-        if !attr(&a, "name")?.eq_ignore_ascii_case("generator") {
-            return None;
-        }
-        attr(&a, "content").map(str::to_string)
-    })?;
+    let value = doc
+        .elems
+        .iter()
+        .filter(|e| e.name == "meta")
+        .find_map(|e| {
+            let a = attrs(&e.raw);
+            if !attr(&a, "name")?.eq_ignore_ascii_case("generator") {
+                return None;
+            }
+            attr(&a, "content").map(str::to_string)
+        })?;
     has_dotted_version(&value).then(|| {
         finding(
             "security",

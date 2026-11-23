@@ -19,14 +19,14 @@ use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 mod api;
 mod console;
 mod coverage;
+#[cfg(test)]
+mod defect_tests;
 mod headers;
 mod integrity;
 mod legal;
 mod markup;
 mod meta;
 mod redirects;
-#[cfg(test)]
-mod defect_tests;
 #[cfg(test)]
 mod tests;
 mod tls;
@@ -367,7 +367,10 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         if is_start {
             out.extend(all);
         } else {
-            out.extend(all.into_iter().filter(|f| PER_PAGE_HEADER_CODES.contains(&f.code)));
+            out.extend(
+                all.into_iter()
+                    .filter(|f| PER_PAGE_HEADER_CODES.contains(&f.code)),
+            );
         }
     }
 

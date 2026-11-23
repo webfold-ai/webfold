@@ -130,11 +130,7 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
         }
 
         let width = img.attr("width").and_then(|w| w.trim().parse::<u32>().ok());
-        if !img.has("srcset")
-            && !in_picture
-            && !fluid
-            && width.is_some_and(|w| w >= FIXED_WIDTH)
-        {
+        if !img.has("srcset") && !in_picture && !fluid && width.is_some_and(|w| w >= FIXED_WIDTH) {
             not_responsive.push(label.clone());
         }
         if let Some(stem) = file_stem(src) {
@@ -330,7 +326,12 @@ fn images_are_fluid(inputs: &SiteInputs, p: &Parsed) -> bool {
     let mut sheets: Vec<&str> = vec![p.html()];
     if let Some(i) = page_index(inputs, p.page) {
         if let Some(layout) = inputs.probes.layout.get(i) {
-            sheets.extend(layout.stylesheets.iter().filter_map(|s| s.content.as_deref()));
+            sheets.extend(
+                layout
+                    .stylesheets
+                    .iter()
+                    .filter_map(|s| s.content.as_deref()),
+            );
         }
     }
     sheets.extend(

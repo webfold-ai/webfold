@@ -1160,8 +1160,8 @@ fn words_match(a: &str, b: &str) -> bool {
 }
 
 #[cfg(test)]
+mod defect_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod wave2_tests;
-#[cfg(test)]
-mod defect_tests;

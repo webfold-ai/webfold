@@ -27,10 +27,10 @@ use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, LinkTarget, SiteInputs};
 use crate::seo_rules::{finding, header_of, is_ok};
 
-mod graph;
-mod page;
 #[cfg(test)]
 mod defect_tests;
+mod graph;
+mod page;
 #[cfg(test)]
 mod probe_tests;
 mod reach;

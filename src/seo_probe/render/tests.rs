@@ -531,3 +531,137 @@ fn unsupported_host_write_is_not_a_page_error() {
         f.unsupported_features
     );
 }
+
+/// Page whose content is added by `snippet` (run as page script), checked in `rendered_html` and the rendered analysis.
+fn inserted_content_page(snippet: &str) -> String {
+    format!(
+        r#"<html><head><title>T</title></head><body><main id="root"></main>
+        <script>{snippet}</script></body></html>"#
+    )
+}
+
+fn assert_inserted(f: &RenderFacts, marker: &str) {
+    assert!(f.ran, "error: {:?}", f.error);
+    assert!(
+        f.rendered_html.contains(marker),
+        "rendered_html lacks {marker}: {}",
+        f.rendered_html
+    );
+    let analysis = f.rendered.as_ref().expect("rendered analysis");
+    assert!(
+        analysis.headings.iter().any(|h| h.text == marker),
+        "rendered analysis lacks {marker}: {:?}",
+        analysis.headings
+    );
+}
+
+const INSERT: &str = r#"var h = document.createElement("h2"); h.textContent = "%M%"; document.getElementById("root").appendChild(h);"#;
+
+fn insert_with(marker: &str) -> String {
+    INSERT.replace("%M%", marker)
+}
+
+#[test]
+fn content_inserted_on_dom_content_loaded_reaches_the_rendered_dom() {
+    let snippet = format!(
+        r#"document.addEventListener("DOMContentLoaded", function () {{ {} }});"#,
+        insert_with("dcl-content")
+    );
+    let f = one_page(&inserted_content_page(&snippet));
+    assert_inserted(&f, "dcl-content");
+}
+
+#[test]
+fn content_inserted_by_a_zero_delay_timer_reaches_the_rendered_dom() {
+    let snippet = format!(
+        "setTimeout(function () {{ {} }}, 0);",
+        insert_with("timer0-content")
+    );
+    let f = one_page(&inserted_content_page(&snippet));
+    assert_inserted(&f, "timer0-content");
+    assert!(f
+        .tasks
+        .iter()
+        .any(|t| t.group == "other" && t.url.is_none()));
+}
+
+#[test]
+fn content_inserted_by_a_one_second_timer_reaches_the_rendered_dom() {
+    let snippet = format!(
+        "setTimeout(function () {{ {} }}, 1000);",
+        insert_with("timer1s-content")
+    );
+    let f = one_page(&inserted_content_page(&snippet));
+    assert_inserted(&f, "timer1s-content");
+}
+
+#[test]
+fn timer_beyond_the_virtual_window_is_not_pumped() {
+    let snippet = format!(
+        "setTimeout(function () {{ {} }}, 60000);",
+        insert_with("late-content")
+    );
+    let f = one_page(&inserted_content_page(&snippet));
+    assert!(f.ran, "error: {:?}", f.error);
+    assert!(!f.rendered_html.contains("late-content"));
+}
+
+#[test]
+fn content_inserted_in_a_resolved_promise_reaches_the_rendered_dom() {
+    let snippet = format!(
+        "Promise.resolve().then(function () {{ {} }});",
+        insert_with("promise-content")
+    );
+    let f = one_page(&inserted_content_page(&snippet));
+    assert_inserted(&f, "promise-content");
+}
+
+#[test]
+fn content_inserted_by_a_deferred_external_script_reaches_the_rendered_dom() {
+    let backend = MockBackend::with(&[(
+        "https://site.test/late.js",
+        200,
+        &insert_with("defer-content"),
+    )]);
+    let html = r#"<html><head><title>T</title><script src="/late.js" defer></script></head>
+        <body><main id="root"></main></body></html>"#;
+    let facts = run(&backend, &[page("/", 200, html)]);
+    assert_inserted(&facts[0], "defer-content");
+    assert!(
+        facts[0].scripts[0].parser_blocking == false,
+        "defer script does not block the parser"
+    );
+}
+
+#[test]
+fn window_unload_listener_from_add_event_listener_is_flagged() {
+    let f = one_page(
+        r#"<html><body><script>window.addEventListener("pagehide", function () {});</script></body></html>"#,
+    );
+    assert!(f.ran, "error: {:?}", f.error);
+    assert!(f.pagehide_listener);
+    assert!(!f.unload_listener && !f.beforeunload_listener);
+}
+
+#[test]
+fn element_paste_listener_from_add_event_listener_is_recorded() {
+    let f = one_page(
+        r#"<html><body><input id="q"><script>
+            document.getElementById("q").addEventListener("paste", function () {});
+            </script></body></html>"#,
+    );
+    assert!(f.ran, "error: {:?}", f.error);
+    let fact = f
+        .listeners
+        .iter()
+        .find(|l| l.selector == "input#q" && l.event == "paste")
+        .unwrap_or_else(|| panic!("no paste listener: {:?}", f.listeners));
+    assert_eq!(fact.passive, None);
+    assert_eq!(fact.cancels_default, None);
+}
+
+#[test]
+fn no_add_event_listener_means_no_window_lifecycle_flags() {
+    let f = one_page(PLAIN);
+    assert!(!f.unload_listener && !f.beforeunload_listener && !f.pagehide_listener);
+}
