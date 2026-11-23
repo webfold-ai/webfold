@@ -331,6 +331,28 @@ fn inspector_issues_fail_on_mixed_content_and_pass_when_clean() {
 }
 
 #[test]
+fn inspector_issues_warn_on_a_missing_kind_and_still_judge_the_gathered_ones() {
+    let gap = "InspectorIssues: heavy ad frames are not detected, so heavy_ad stays empty";
+    let clean = page(|a| a.gaps.push(gap.to_string()));
+    let clean_result = run("inspector-issues", &clean);
+    assert_eq!(clean_result.score_display_mode, ScoreDisplayMode::Binary);
+    assert_eq!(clean_result.score, Some(1.0));
+    assert!(clean_result.warnings.iter().any(|w| w.contains("heavy ad frames")));
+    let failing = page(|a| {
+        a.gaps.push(gap.to_string());
+        a.inspector_issues.mixed_content = vec![IssueEntry {
+            kind: "MixedContentBlocked".to_string(),
+            url: Some("http://img.example.net/x.png".to_string()),
+            detail: String::new(),
+            ..Default::default()
+        }];
+    });
+    let failing_result = run("inspector-issues", &failing);
+    assert_eq!(failing_result.score, Some(0.0));
+    assert_ne!(failing_result.score_display_mode, ScoreDisplayMode::Error);
+}
+
+#[test]
 fn inspector_issues_is_an_error_when_not_gathered() {
     let artifacts = page(|a| a.gaps.push("InspectorIssues: not gathered".to_string()));
     assert_eq!(

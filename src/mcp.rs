@@ -1777,6 +1777,7 @@ async fn handle_tool(
                 start,
                 max_pages.clamp(1, 500),
                 &options,
+                &crate::seo_report::ReportOptions::default(),
             )
         }
 
@@ -2350,7 +2351,26 @@ pub fn site_audit_report(
     max_pages: usize,
     options: &crate::seo_probe::AuditOptions,
 ) -> Result<String, String> {
-    let value = site_audit::run_with(backend, rt, url, max_pages, options)?;
+    site_audit_report_with(
+        backend,
+        rt,
+        url,
+        max_pages,
+        options,
+        &crate::seo_report::ReportOptions::default(),
+    )
+}
+
+/// `site_audit_report` with the report options (policy, extractor selectors, search strings) given explicitly.
+pub fn site_audit_report_with(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    url: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+    reporting: &crate::seo_report::ReportOptions,
+) -> Result<String, String> {
+    let value = site_audit::run_with(backend, rt, url, max_pages, options, reporting)?;
     Ok(json_value_to_string(&value))
 }
 

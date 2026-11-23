@@ -26,8 +26,9 @@ pub struct FetchedResponse {
     /// native backend from the response's HTTP version (the transport speaks HTTP/1.x on the wire,
     /// so `h2` and `h3` do not occur there). None on every other backend and on the proxy route.
     pub protocol: Option<String>,
-    /// Milliseconds from the request start to the response head. None on every backend: the
-    /// transport's `send()` reads the whole body before it returns, so no head time is observable.
+    /// Milliseconds from the request start to the response head of the final hop (connection setup
+    /// included when a new connection was opened). Filled by the native backend from the transport's
+    /// response timing; None on every other backend and on the proxy route.
     pub ttfb_ms: Option<u64>,
 }
 
@@ -686,6 +687,12 @@ pub mod native {
 
                 let effective_url = Some(resp.url().to_string());
                 let protocol = protocol_name(resp.version());
+                // Time to the response head of this hop: connection setup when a new connection was
+                // opened, plus the wait from the request being written to the head being read.
+                let timing = resp.timing();
+                let ttfb_ms = timing
+                    .head
+                    .map(|head| (timing.connect.unwrap_or_default() + head).as_millis() as u64);
                 let status = resp.status().as_u16();
                 let resp_headers = collect_headers(resp.headers());
                 let location = redirect_target(&resp_headers, status);
@@ -709,8 +716,7 @@ pub mod native {
                     },
                     effective_url,
                     protocol: Some(protocol),
-                    // `send()` returned only after the body was read, so no head time exists.
-                    ttfb_ms: None,
+                    ttfb_ms,
                 });
             }
             Err(format!(
