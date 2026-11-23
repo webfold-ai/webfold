@@ -94,6 +94,8 @@ pub fn run_job(
     let options = AuditOptions {
         live_network: job.settings.live_network,
         max_render_pages: max_pages,
+        // The Lighthouse audits read the Lighthouse viewports, the desktop axe run and the screenshots.
+        lighthouse: true,
         ..AuditOptions::default()
     };
     let crawl = Crawl::collect(backend, rt, &job.url, max_pages, &options, job.site)?;

@@ -608,6 +608,14 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
+/// The Lighthouse viewports' stylesheets and their cascades, when the options ask for Lighthouse.
+struct LighthouseSheets {
+    flat_lh: String,
+    flat_lhd: String,
+    csheet_lh: Stylesheet,
+    csheet_lhd: Stylesheet,
+}
+
 /// Every fact for one page. Errors here are reported as the page's `error`.
 fn page_facts(
     cx: &ProbeCx<'_>,
@@ -649,12 +657,23 @@ fn page_facts(
     let (ldw, ldh) = LIGHTHOUSE_DESKTOP_VIEWPORT;
     let flat_desk = css_scan::flatten_media(&raw, &css_scan::media_for(dw, dh), 0);
     let flat_mob = css_scan::flatten_media(&raw, &css_scan::media_for(mw, mh), 0);
-    let flat_lh = css_scan::flatten_media(&raw, &css_scan::media_for(lw, lh), 0);
     let csheet_desk = cascade_sheet(&doc, &flat_desk);
     let csheet_mob = cascade_sheet(&doc, &flat_mob);
-    let csheet_lh = cascade_sheet(&doc, &flat_lh);
-    let flat_lhd = css_scan::flatten_media(&raw, &css_scan::media_for(ldw, ldh), 0);
-    let csheet_lhd = cascade_sheet(&doc, &flat_lhd);
+    // Lighthouse's viewports (mobile for axe and the element boxes, desktop for axe and the desktop
+    // boxes) are only needed by the Lighthouse audits: they are laid out only when asked for.
+    let want_lh = cx.options.lighthouse;
+    let lighthouse_sheets = want_lh.then(|| {
+        let flat_lh = css_scan::flatten_media(&raw, &css_scan::media_for(lw, lh), 0);
+        let flat_lhd = css_scan::flatten_media(&raw, &css_scan::media_for(ldw, ldh), 0);
+        let csheet_lh = cascade_sheet(&doc, &flat_lh);
+        let csheet_lhd = cascade_sheet(&doc, &flat_lhd);
+        LighthouseSheets {
+            flat_lh,
+            flat_lhd,
+            csheet_lh,
+            csheet_lhd,
+        }
+    });
 
     // Layout works on a copy whose <style> blocks are emptied: the layout reads its own sheet from
     // the flattened text, and reading the blocks again would apply every rule twice.
@@ -674,8 +693,12 @@ fn page_facts(
     let intrinsic_sizes_applied = intrinsic::apply(&mut ldoc, &order, natural, env.is_none());
     let lay_desk = layout_at(&ldoc, &flat_desk, dw, dh, env.as_ref());
     let lay_mob = layout_at(&ldoc, &flat_mob, mw, mh, env.as_ref());
-    let lay_lh = layout_at(&ldoc, &flat_lh, lw, lh, env.as_ref());
-    let lay_lhd = layout_at(&ldoc, &flat_lhd, ldw, ldh, env.as_ref());
+    let lay_lh = lighthouse_sheets
+        .as_ref()
+        .map(|s| layout_at(&ldoc, &s.flat_lh, lw, lh, env.as_ref()));
+    let lay_lhd = lighthouse_sheets
+        .as_ref()
+        .map(|s| layout_at(&ldoc, &s.flat_lhd, ldw, ldh, env.as_ref()));
 
     let findings = audit_all(&doc, &csheet_desk, ViewportParams::new(dw, dh));
     let a11y = findings
@@ -691,21 +714,26 @@ fn page_facts(
             el_idx: f.el_idx,
         })
         .collect();
-    let axe = axe::run(&AxeCx {
-        doc: &doc,
-        sheet: &csheet_lh,
-        rects: &lay_lh.rects,
-        viewport_width: lw,
-        viewport_height: lh,
-    });
-
-    let axe_desktop = axe::run(&AxeCx {
-        doc: &doc,
-        sheet: &csheet_lhd,
-        rects: &lay_lhd.rects,
-        viewport_width: ldw,
-        viewport_height: ldh,
-    });
+    let axe = match (&lighthouse_sheets, &lay_lh) {
+        (Some(s), Some(lay)) => axe::run(&AxeCx {
+            doc: &doc,
+            sheet: &s.csheet_lh,
+            rects: &lay.rects,
+            viewport_width: lw,
+            viewport_height: lh,
+        }),
+        _ => Accessibility::default(),
+    };
+    let axe_desktop = match (&lighthouse_sheets, &lay_lhd) {
+        (Some(s), Some(lay)) => axe::run(&AxeCx {
+            doc: &doc,
+            sheet: &s.csheet_lhd,
+            rects: &lay.rects,
+            viewport_width: ldw,
+            viewport_height: ldh,
+        }),
+        _ => Accessibility::default(),
+    };
 
     let views = elements::Views::new(
         &doc,
@@ -724,9 +752,12 @@ fn page_facts(
         .map(|&i| views.mob.style(i).font_size_px());
     let (title_px, description_px) = derived::title_and_description(&doc, book);
     let (viewport_meta, user_scalable_no, maximum_scale) = derived::viewport_meta(&doc, &order);
-    let lh_rects = (rect_map(&lay_lh), rect_map(&lay_lhd));
+    let lh_rects = match (&lay_lh, &lay_lhd) {
+        (Some(mobile), Some(desktop)) => (rect_map(mobile), rect_map(desktop)),
+        _ => Default::default(),
+    };
     let (images, above_fold_images) = derived::images(&facts, &views, &parents, dims, &lh_rects);
-    let (final_screenshot_mobile, final_screenshot_desktop) = if capture {
+    let (final_screenshot_mobile, final_screenshot_desktop) = if capture && want_lh {
         let linked_css = &raw[..linked_len];
         (
             capture_final(&doc, linked_css, (lw, lh), MOBILE_DEVICE_SCALE).ok(),
@@ -759,8 +790,12 @@ fn page_facts(
         stylesheets,
         desktop: viewport_facts(dw, dh, &lay_desk),
         mobile: viewport_facts(mw, mh, &lay_mob),
-        lighthouse_mobile: viewport_facts(lw, lh, &lay_lh),
-        lighthouse_desktop: viewport_facts(ldw, ldh, &lay_lhd),
+        lighthouse_mobile: lay_lh
+            .as_ref()
+            .map_or_else(ViewportFacts::default, |l| viewport_facts(lw, lh, l)),
+        lighthouse_desktop: lay_lhd
+            .as_ref()
+            .map_or_else(ViewportFacts::default, |l| viewport_facts(ldw, ldh, l)),
         axe_desktop,
         final_screenshot_mobile,
         final_screenshot_desktop,

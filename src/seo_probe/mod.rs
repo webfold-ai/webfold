@@ -45,6 +45,10 @@ pub struct AuditOptions {
     /// the script gets a network error. On: the request is sent, guarded before the socket and without credentials.
     /// PUT, PATCH and DELETE are never sent.
     pub script_post: bool,
+    /// Run the work only the Lighthouse audits read: the Lighthouse viewports' layouts, the desktop
+    /// accessibility run, the final screenshots, and the per-page Lantern simulation. Off for the
+    /// plain SEO audit, which does not read them.
+    pub lighthouse: bool,
 }
 
 impl Default for AuditOptions {
@@ -60,6 +64,7 @@ impl Default for AuditOptions {
             threat_list: None,
             llm_quality: false,
             script_post: false,
+            lighthouse: false,
         }
     }
 }

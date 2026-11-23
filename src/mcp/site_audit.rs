@@ -191,11 +191,7 @@ fn crawl_inputs(
     }
     let links_checked = link_targets.len();
 
-    let start_analysis = pages
-        .first()
-        .filter(|p| (200..300).contains(&p.status))
-        .map(|p| p.analysis.clone());
-    let (js_status, js_findings) = js_render(rt, start, start_analysis.as_ref());
+    let (js_status, js_findings) = js_render(&pages, &probes.render, options);
 
     let facts = Facts {
         robots_present: robots_txt.is_some(),
@@ -326,40 +322,78 @@ fn trace_redirects(
     }
 }
 
-/// Rendered-DOM comparison through the configured browser endpoint. Without one, the check is
-/// reported as unavailable instead of silently skipped.
+/// What webfold's own renderer saw, compared with the served HTML. For every page whose scripts
+/// ran, the rendered document's title, description, robots directives, canonical and content are
+/// compared with the static ones (`seo_audit::js_render_findings`). The status object says how many
+/// pages were rendered and what limited the others, so "no finding" can be told from "not rendered".
 fn js_render(
-    rt: &tokio::runtime::Handle,
-    url: &str,
-    static_page: Option<&SeoAnalysis>,
+    pages: &[seo_audit::CrawledPage],
+    render: &[crate::seo_probe::render::RenderFacts],
+    options: &crate::seo_probe::AuditOptions,
 ) -> (JsonValue, Vec<Finding>) {
-    let endpoint = std::env::var(crate::acquisition::browser::ENDPOINT_ENV).unwrap_or_default();
-    if endpoint.trim().is_empty() {
+    if !options.render {
         return (
-            status_obj(
-                "unavailable",
-                "no browser endpoint configured (set WEBFOLD_BROWSER_CDP_URL)",
-            ),
+            status_obj("disabled", "rendering is off in the audit options"),
             Vec::new(),
         );
     }
-    let Some(static_page) = static_page else {
-        return (
-            status_obj("skipped", "the start page did not return 2xx"),
-            Vec::new(),
-        );
-    };
-    let opts = crate::acquisition::browser::BrowserOptions::default();
-    match rt.block_on(crate::acquisition::browser::acquire(url, &opts)) {
-        Ok(snapshot) => {
-            let rendered = analyze_html(url, &snapshot.html);
-            (
-                status_obj("ok", ""),
-                seo_audit::js_render_findings(static_page, &rendered),
-            )
+    let mut findings = Vec::new();
+    let (mut rendered_pages, mut not_rendered, mut with_errors) = (0usize, 0usize, 0usize);
+    let (mut script_budget, mut request_budget) = (0usize, 0usize);
+    let (mut blocked, mut navigations) = (0usize, 0usize);
+    let mut unsupported: Vec<String> = Vec::new();
+    for (page, facts) in pages.iter().zip(render) {
+        let rendered = match (&facts.rendered, facts.ran, &facts.error) {
+            (Some(rendered), true, None) => rendered,
+            _ => {
+                not_rendered += 1;
+                continue;
+            }
+        };
+        rendered_pages += 1;
+        findings.extend(seo_audit::js_render_findings(&page.analysis, rendered));
+        with_errors += usize::from(!facts.js_errors.is_empty());
+        script_budget += usize::from(facts.script_budget_exhausted);
+        request_budget += usize::from(facts.script_request_budget_exhausted);
+        blocked += facts
+            .script_requests
+            .iter()
+            .filter(|r| r.blocked.is_some())
+            .count();
+        navigations += facts.script_navigations.len();
+        for feature in &facts.unsupported_features {
+            if unsupported.len() < 20 && !unsupported.contains(feature) {
+                unsupported.push(feature.clone());
+            }
         }
-        Err(reason) => (status_obj("error", &reason), Vec::new()),
     }
+    let number = |n: usize| JsonValue::Number(n as f64);
+    let status = JsonValue::Object(vec![
+        ("status".into(), JsonValue::String("ok".into())),
+        ("reason".into(), JsonValue::String(String::new())),
+        ("rendered_pages".into(), number(rendered_pages)),
+        ("pages_not_rendered".into(), number(not_rendered)),
+        (
+            "render_cap".into(),
+            number(options.max_render_pages.min(pages.len())),
+        ),
+        ("pages_with_script_errors".into(), number(with_errors)),
+        (
+            "pages_script_budget_exhausted".into(),
+            number(script_budget),
+        ),
+        (
+            "pages_request_budget_exhausted".into(),
+            number(request_budget),
+        ),
+        ("script_requests_blocked".into(), number(blocked)),
+        ("script_navigations_recorded".into(), number(navigations)),
+        (
+            "unsupported_features".into(),
+            JsonValue::Array(unsupported.into_iter().map(JsonValue::String).collect()),
+        ),
+    ]);
+    (status, findings)
 }
 
 fn status_obj(status: &str, reason: &str) -> JsonValue {
@@ -863,6 +897,78 @@ mod tests {
                     "two findings on {url} report alias group {g}"
                 );
             }
+        }
+    }
+
+    /// A page whose script adds `noindex`, changes the canonical and the title, and inserts the
+    /// article text: the audit must report each change, because only webfold's own renderer can see
+    /// them. This is the end-to-end guard for the `JS_*` codes.
+    #[test]
+    fn changes_made_by_page_script_are_reported() {
+        let mut routes: HashMap<
+            &'static str,
+            (u16, Vec<(&'static str, &'static str)>, &'static str),
+        > = HashMap::new();
+        routes.insert(
+            "https://ex.test/",
+            (
+                200,
+                vec![("content-type", "text/html; charset=utf-8")],
+                "<!doctype html><html lang=\"en\"><head><title>Static title for the page</title>\
+                 <meta name=\"description\" content=\"A static description of the page.\">\
+                 <link rel=\"canonical\" href=\"https://ex.test/\"></head>\
+                 <body><h1>Guide</h1><article id=\"a\"></article>\
+                 <script>\
+                 document.title = 'Title set by script';\
+                 var m = document.createElement('meta'); m.setAttribute('name', 'robots');\
+                 m.setAttribute('content', 'noindex'); document.head.appendChild(m);\
+                 document.querySelector('link[rel=canonical]').setAttribute('href', 'https://ex.test/other');\
+                 var p = document.createElement('p');\
+                 p.textContent = 'This paragraph exists only after the script has run, and it is long enough to count as the main content of the page for the comparison between the served and the rendered document.';\
+                 document.getElementById('a').appendChild(p);\
+                 </script></body></html>",
+            ),
+        );
+        let mock = MockSite { routes };
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            5,
+            &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
+        )
+        .expect("audit runs");
+        let codes: Vec<String> = match result.get("findings") {
+            Some(JsonValue::Array(items)) => items
+                .iter()
+                .filter_map(|f| match f.get("code") {
+                    Some(JsonValue::String(code)) => Some(code.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        for wanted in [
+            "JS_NOINDEX_ADDED",
+            "JS_CANONICAL_CHANGED",
+            "JS_TITLE_CHANGED",
+        ] {
+            assert!(
+                codes.iter().any(|c| c == wanted),
+                "{wanted} missing from {codes:?}"
+            );
+        }
+        match result.get("js_render") {
+            Some(js) => {
+                assert!(matches!(js.get("status"), Some(JsonValue::String(s)) if s == "ok"));
+                assert!(
+                    matches!(js.get("rendered_pages"), Some(JsonValue::Number(n)) if *n == 1.0)
+                );
+            }
+            None => panic!("the report has no js_render field"),
         }
     }
 

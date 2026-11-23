@@ -686,13 +686,54 @@ fn hidden_content_gives_no_fold_block() {
 
 #[test]
 fn lighthouse_mobile_layout_and_axe_run_are_recorded() {
-    let f = facts_for(
+    let f = facts_with_lighthouse(
         r#"<html><head><title>Axe page title here</title></head><body><p>x</p></body></html>"#,
-        &[],
     );
     assert_eq!(f.lighthouse_mobile.width, 412);
     assert_eq!(f.lighthouse_mobile.height, 823);
     assert_eq!(f.axe.version, "webfold-axe/1");
+    assert_eq!(f.axe_desktop.version, "webfold-axe/1");
+    assert!(f.final_screenshot_mobile.is_some());
+}
+
+#[test]
+fn the_plain_audit_skips_the_lighthouse_viewports_axe_run_and_screenshots() {
+    // Without `options.lighthouse` the Lighthouse-only work is not done: nothing is laid out at
+    // 412x823 or 1350x940, and the desktop axe run and the screenshots are empty.
+    let f = facts_for(
+        r#"<html><head><title>Plain page title</title></head><body><p>x</p></body></html>"#,
+        &[],
+    );
+    assert_eq!(f.lighthouse_mobile.width, 0);
+    assert_eq!(f.lighthouse_desktop.width, 0);
+    assert!(f.axe.version.is_empty());
+    assert!(f.axe_desktop.version.is_empty());
+    assert!(f.final_screenshot_mobile.is_none());
+    assert!(f.final_screenshot_desktop.is_none());
+    // The SEO layout facts are still there.
+    assert_eq!(f.desktop.width, 1280);
+}
+
+/// The layout facts of one page, with the Lighthouse work turned on.
+fn facts_with_lighthouse(html: &str) -> LayoutFacts {
+    let routes: Vec<(&str, u16, &str)> = vec![("https://ex.test/page", 200, html)];
+    let site = MockSite::new(&routes);
+    let rt = runtime();
+    let options = AuditOptions {
+        lighthouse: true,
+        ..AuditOptions::offline()
+    };
+    let cx = ProbeCx {
+        max_pages: 50,
+        rt: rt.handle(),
+        backend: &site,
+        start: "https://ex.test/page",
+        origin: ORIGIN,
+        options: &options,
+    };
+    let pages = vec![page("https://ex.test/page", 200, html)];
+    let mut out = super::collect(&cx, &pages, &[]);
+    out.remove(0)
 }
 
 #[test]
