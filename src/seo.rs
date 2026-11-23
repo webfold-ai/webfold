@@ -451,26 +451,16 @@ fn tag_attr_value(
 }
 
 fn extract_json_ld(html: &str) -> Vec<JsonLdBlock> {
-    let mut out = Vec::new();
-    let mut pos = 0;
-    while let Some(start) = html[pos..].find(r#"<script type="application/ld+json""#) {
-        let s = pos + start;
-        let after_open = s + r#"<script type="application/ld+json""#.len();
-        let rest = &html[after_open..];
-        let content_start = rest.find('>').map(|x| x + 1).unwrap_or(0);
-        let close = rest[content_start..]
-            .find("</script>")
-            .map(|x| x + content_start);
-        if let Some(close) = close {
-            let raw = rest[content_start..close].to_string();
+    // The tokenizer accepts every spelling of the tag (quoting, case, attribute order, spacing);
+    // matching one exact prefix here missed valid blocks and reported NO_JSON_LD falsely.
+    crate::dataset::markup::jsonld_blocks(html)
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|raw| {
             let type_name = json_type(&raw).unwrap_or_else(|| "Unknown".to_string());
-            out.push(JsonLdBlock { type_name, raw });
-            pos = after_open + close + 9; // skip past </script>
-        } else {
-            break;
-        }
-    }
-    out
+            JsonLdBlock { type_name, raw }
+        })
+        .collect()
 }
 
 fn json_type(raw: &str) -> Option<String> {
