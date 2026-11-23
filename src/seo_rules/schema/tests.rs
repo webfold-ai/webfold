@@ -388,6 +388,29 @@ fn article_author_must_be_an_entity() {
 }
 
 #[test]
+fn typed_person_author_is_an_entity_even_without_an_id() {
+    // A typed Person is itself an entity; only an untyped name is not.
+    let typed = format!(
+        r#"{{{CTX},"@type":"Article","headline":"x","author":{{"@type":"Person","name":"Jo"}}}}"#
+    );
+    assert!(!has(&run(POST, "", &[&typed]), "SCHEMA_AUTHOR_NOT_ENTITY"));
+    let untyped = format!(r#"{{{CTX},"@type":"Article","headline":"x","author":{{"name":"Jo"}}}}"#);
+    assert!(has(&run(POST, "", &[&untyped]), "SCHEMA_AUTHOR_NOT_ENTITY"));
+}
+
+#[test]
+fn embedded_publisher_without_an_id_is_not_a_graph_node() {
+    // The publisher is a helper object inside the Article, not an entity the graph must reference.
+    let embedded = format!(
+        r#"{{{CTX},"@type":"Article","headline":"x","publisher":{{"@type":"Organization","name":"Acme"}}}}"#
+    );
+    assert!(!has(
+        &run(POST, "", &[&embedded]),
+        "SCHEMA_ENTITY_ID_MISSING"
+    ));
+}
+
+#[test]
 fn entity_ids_on_the_page() {
     let no_id = format!(r#"{{{CTX},"@type":"Organization","name":"Acme"}}"#);
     assert!(has(&run(HOME, "", &[&no_id]), "SCHEMA_ENTITY_ID_MISSING"));

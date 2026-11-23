@@ -6,7 +6,10 @@ use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 
 const GOOD: [(&str, &str); 6] = [
     ("strict-transport-security", "max-age=31536000"),
-    ("content-security-policy", "default-src 'self'; require-trusted-types-for 'script'"),
+    (
+        "content-security-policy",
+        "default-src 'self'; require-trusted-types-for 'script'",
+    ),
     ("x-content-type-options", "nosniff"),
     ("x-frame-options", "DENY"),
     ("referrer-policy", "strict-origin-when-cross-origin"),
@@ -49,7 +52,12 @@ const HEAD_PLAIN: &str = "<html><head><title>T</title>\n<meta name=\"generator\"
 
 #[test]
 fn generator_meta_with_a_version_is_version_disclosure() {
-    let found = run("/d/generator-version-disclosure.html", HEAD_WITH_GENERATOR, &GOOD, false);
+    let found = run(
+        "/d/generator-version-disclosure.html",
+        HEAD_WITH_GENERATOR,
+        &GOOD,
+        false,
+    );
     assert!(fires(&found, "SECURITY_VERSION_DISCLOSURE"));
     let control = run("/control.html", HEAD_PLAIN, &GOOD, false);
     assert!(!fires(&control, "SECURITY_VERSION_DISCLOSURE"));
@@ -86,7 +94,12 @@ fn plain_eval_without_a_decoder_is_not_obfuscated() {
 fn hsts_and_nosniff_are_judged_on_every_page_not_only_the_start() {
     let plain_body = "<html><head><title>T</title></head><body><h1>H</h1></body></html>";
     // Start page with no HSTS: the start-page path already reports it.
-    let start = run("/", plain_body, &[("content-security-policy", "default-src 'self'")], true);
+    let start = run(
+        "/",
+        plain_body,
+        &[("content-security-policy", "default-src 'self'")],
+        true,
+    );
     assert!(fires(&start, "SECURITY_HSTS"));
     // An inner page with no HSTS and no nosniff: the per-page checks must report both.
     let inner = run(
@@ -111,7 +124,12 @@ fn tag_manager_is_an_unscored_observation() {
     let found = run("/", html, &GOOD, true);
     let obs = found.iter().find(|f| f.code == "ANALYTICS_GTM_PRESENT");
     assert!(obs.is_some_and(|f| !f.penalized));
-    let none = run("/", "<html><head><title>T</title></head><body></body></html>", &GOOD, true);
+    let none = run(
+        "/",
+        "<html><head><title>T</title></head><body></body></html>",
+        &GOOD,
+        true,
+    );
     assert!(!fires(&none, "ANALYTICS_GTM_PRESENT"));
 }
 
@@ -122,10 +140,14 @@ fn supabase_table_answering_an_anonymous_request_with_rows_is_flagged() {
     open.probes.net.supabase = Some(SupabaseFact {
         project_url: "https://abc.supabase.co".to_string(),
         anon_key_found: true,
-        tables_probed: vec![("posts".to_string(), 200, true), ("users".to_string(), 401, false)],
+        tables_probed: vec![
+            ("posts".to_string(), 200, true),
+            ("users".to_string(), 401, false),
+        ],
     });
     let found = supabase_rls_finding(&open);
-    assert!(found.is_some_and(|f| f.code == "SECURITY_SUPABASE_RLS_OPEN" && f.message.contains("posts")));
+    assert!(found
+        .is_some_and(|f| f.code == "SECURITY_SUPABASE_RLS_OPEN" && f.message.contains("posts")));
 
     let mut closed = open.clone();
     closed.probes.net.supabase = Some(SupabaseFact {

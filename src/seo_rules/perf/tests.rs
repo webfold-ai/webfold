@@ -471,9 +471,15 @@ fn coverage_codes_are_listed_and_named() {
     let mut used = BTreeSet::new();
     for (incumbent, code) in COVERAGE {
         assert!(
-            ["seomator:", "squirrelscan:", "rustyseo:", "seosmith:"]
-                .iter()
-                .any(|p| incumbent.starts_with(p)),
+            [
+                "seomator:",
+                "squirrelscan:",
+                "rustyseo:",
+                "seosmith:",
+                "ansvisor:"
+            ]
+            .iter()
+            .any(|p| incumbent.starts_with(p)),
             "{incumbent} has no known source prefix"
         );
         assert!(

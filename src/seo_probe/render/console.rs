@@ -30,8 +30,10 @@ pub(super) enum Failure {
 
 /// Sort a failure text from the runtime into a page exception or a runtime gap.
 pub(super) fn classify(message: &str) -> Failure {
-    match message.split_once(": ") {
-        Some((name, _)) if ERROR_NAMES.contains(&name) => Failure::Exception(message.to_string()),
+    // Timer callbacks and event handlers report a throw as `Uncaught <text>`.
+    let text = message.strip_prefix("Uncaught ").unwrap_or(message);
+    match text.split_once(": ") {
+        Some((name, _)) if ERROR_NAMES.contains(&name) => Failure::Exception(text.to_string()),
         _ => Failure::Unsupported(message.to_string()),
     }
 }
@@ -127,6 +129,10 @@ mod tests {
         assert_eq!(
             classify("TypeError: Cannot read properties of null"),
             Failure::Exception("TypeError: Cannot read properties of null".to_string())
+        );
+        assert_eq!(
+            classify("Uncaught RangeError: too deep"),
+            Failure::Exception("RangeError: too deep".to_string())
         );
         assert_eq!(
             classify("cannot parse function: unexpected token"),

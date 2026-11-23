@@ -57,7 +57,10 @@ fn inputs_with(assets: Vec<AssetFact>) -> SiteInputs {
     let mut i = SiteInputs {
         start_url: format!("{BASE}/"),
         pages: vec![
-            page("/", "<html><head><title>Home</title></head><body><h1>Home</h1></body></html>"),
+            page(
+                "/",
+                "<html><head><title>Home</title></head><body><h1>Home</h1></body></html>",
+            ),
             page("/d/image-broken.html", PAGE),
         ],
         ..Default::default()
@@ -68,19 +71,31 @@ fn inputs_with(assets: Vec<AssetFact>) -> SiteInputs {
 
 #[test]
 fn image_source_that_the_link_scan_saw_404_is_broken_on_an_inner_page() {
-    let i = inputs_with(vec![image_asset("/d/image-broken.html", "/images/missing-hero.png", 404)]);
+    let i = inputs_with(vec![image_asset(
+        "/d/image-broken.html",
+        "/images/missing-hero.png",
+        404,
+    )]);
     let found = run(&i, false);
     assert!(found.iter().any(|f| f.code == "IMG_BROKEN"), "{found:?}");
 }
 
 #[test]
 fn image_that_answered_2xx_or_was_never_probed_is_not_broken() {
-    let ok = inputs_with(vec![image_asset("/d/image-broken.html", "/images/missing-hero.png", 200)]);
+    let ok = inputs_with(vec![image_asset(
+        "/d/image-broken.html",
+        "/images/missing-hero.png",
+        200,
+    )]);
     assert!(!run(&ok, false).iter().any(|f| f.code == "IMG_BROKEN"));
     // No probe at all (budget spent): unknown, not broken.
     let unknown = inputs_with(vec![]);
     assert!(!run(&unknown, false).iter().any(|f| f.code == "IMG_BROKEN"));
-    let mut control = inputs_with(vec![image_asset("/d/image-broken.html", "/images/hero.png", 200)]);
+    let mut control = inputs_with(vec![image_asset(
+        "/d/image-broken.html",
+        "/images/hero.png",
+        200,
+    )]);
     control.pages[1].html = CONTROL.to_string();
     assert!(!run(&control, false).iter().any(|f| f.code == "IMG_BROKEN"));
 }
@@ -148,12 +163,16 @@ fn overflow_caused_only_by_an_image_is_not_reported_as_scrolling() {
         SCROLL_PAGE,
         mobile_layout(824, vec![element("img", "main > img", 24, 800)], vec![]),
     );
-    assert!(!run_page(&img).iter().any(|f| f.code == "MOBILE_HORIZONTAL_SCROLL"));
+    assert!(!run_page(&img)
+        .iter()
+        .any(|f| f.code == "MOBILE_HORIZONTAL_SCROLL"));
     let div = with_layout(
         SCROLL_PAGE,
         mobile_layout(824, vec![element("div", "main > div", 0, 824)], vec![]),
     );
-    assert!(run_page(&div).iter().any(|f| f.code == "MOBILE_HORIZONTAL_SCROLL"));
+    assert!(run_page(&div)
+        .iter()
+        .any(|f| f.code == "MOBILE_HORIZONTAL_SCROLL"));
 }
 
 #[test]
@@ -180,12 +199,16 @@ fn tap_target_parked_off_screen_is_not_a_tap_target() {
 #[test]
 fn css_that_caps_images_makes_the_fixed_width_claim_untrue() {
     let plain = one_page(CONTROL);
-    assert!(run_page(&plain).iter().any(|f| f.code == "IMG_NOT_RESPONSIVE"));
+    assert!(run_page(&plain)
+        .iter()
+        .any(|f| f.code == "IMG_NOT_RESPONSIVE"));
     let styled = one_page(&CONTROL.replace(
         "<body>",
         "<style>img{max-width:100%;height:auto}</style><body>",
     ));
-    assert!(!run_page(&styled).iter().any(|f| f.code == "IMG_NOT_RESPONSIVE"));
+    assert!(!run_page(&styled)
+        .iter()
+        .any(|f| f.code == "IMG_NOT_RESPONSIVE"));
 }
 
 fn run_page(i: &SiteInputs) -> Vec<Finding> {
@@ -206,7 +229,12 @@ fn observations_are_informational_and_never_penalised() {
     let found = run_page(&i);
     for code in ["EXTERNAL_LINK_OBSERVED", "HREFLANG_ALTERNATES_OBSERVED"] {
         let f = found.iter().find(|f| f.code == code);
-        assert!(f.is_some_and(|f| !f.penalized), "{code} missing or penalised");
+        assert!(
+            f.is_some_and(|f| !f.penalized),
+            "{code} missing or penalised"
+        );
     }
-    assert!(!found.iter().any(|f| f.code == "I18N_HREFLANG_MISSING" && f.message.contains("alternate")));
+    assert!(!found
+        .iter()
+        .any(|f| f.code == "I18N_HREFLANG_MISSING" && f.message.contains("alternate")));
 }

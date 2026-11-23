@@ -314,7 +314,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     // with its own code, never claimed against a warning or failure.
     ("seosmith:external_link", "EXTERNAL_LINK_OBSERVED"),
     ("seosmith:external_target", "EXTERNAL_TARGET_OBSERVED"),
-    ("seosmith:alternates_observed", "HREFLANG_ALTERNATES_OBSERVED"),
+    (
+        "seosmith:alternates_observed",
+        "HREFLANG_ALTERNATES_OBSERVED",
+    ),
     ("seosmith:http_links", "LINK_HTTPS_DOWNGRADE"),
     ("seosmith:deep_page", "LINK_DEEP_PAGE"),
     ("ansvisor:viewport", "MOBILE_VIEWPORT_MISSING"),
@@ -373,7 +376,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "MOBILE_PARITY_CANONICAL",
     ),
     ("seomator:mobile-parity-content", "MOBILE_PARITY_CONTENT"),
-    ("seomator:mobile-parity-structured-data", "MOBILE_PARITY_STRUCTURED_DATA"),
+    (
+        "seomator:mobile-parity-structured-data",
+        "MOBILE_PARITY_STRUCTURED_DATA",
+    ),
     ("seomator:mobile-parity-links", "MOBILE_PARITY_LINKS"),
     (
         "squirrelscan:mobile/web-app-manifest",

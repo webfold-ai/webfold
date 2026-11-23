@@ -119,10 +119,7 @@ fn canonical_that_is_not_an_http_url_is_invalid() {
 #[test]
 fn canonical_target_that_errors_or_is_gone_is_reported_by_status() {
     let target = "https://example.com/gone.html";
-    let mut i = inputs(vec![
-        plain("/", HOME),
-        canonical_to("/d/a.html", target),
-    ]);
+    let mut i = inputs(vec![plain("/", HOME), canonical_to("/d/a.html", target)]);
     i.probes.linkscan.chains = vec![RedirectChain {
         start: target.to_string(),
         hops: vec![],
@@ -159,14 +156,21 @@ fn start_page_that_cannot_be_fetched_or_fails_is_unreachable() {
     let mut gone = inputs(vec![plain("/", HOME)]);
     gone.pages[0].status = 404;
     assert!(!site_fires(&gone, "CRAWL_SITE_UNREACHABLE"));
-    assert!(!site_fires(&inputs(vec![plain("/", HOME)]), "CRAWL_SITE_UNREACHABLE"));
+    assert!(!site_fires(
+        &inputs(vec![plain("/", HOME)]),
+        "CRAWL_SITE_UNREACHABLE"
+    ));
 }
 
 #[test]
 fn nosnippet_in_the_robots_meta_or_header_is_reported() {
     let meta = "<meta name=\"robots\" content=\"index, nosnippet\">";
     assert!(page_fires("/n", meta, "CRAWL_NOSNIPPET"));
-    assert!(!page_fires("/n", "<meta name=\"robots\" content=\"index, follow\">", "CRAWL_NOSNIPPET"));
+    assert!(!page_fires(
+        "/n",
+        "<meta name=\"robots\" content=\"index, follow\">",
+        "CRAWL_NOSNIPPET"
+    ));
     let mut header = plain("/h", HOME);
     header.headers = vec![("X-Robots-Tag".to_string(), "nosnippet".to_string())];
     let i = inputs(vec![plain("/", HOME), header.clone()]);
