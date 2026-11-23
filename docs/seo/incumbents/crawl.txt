@@ -129,3 +129,8 @@ rustyseo:page-critical-http-status-issue
 rustyseo:page-seo-score-status-code
 rustyseo:page-seo-score-indexability
 rustyseo:page-indexability
+lighthouse:http-status-code
+lighthouse:is-crawlable
+lighthouse:robots-txt
+lighthouse:hreflang
+lighthouse:canonical

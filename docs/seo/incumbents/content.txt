@@ -206,3 +206,8 @@ rustyseo:page-keyword-density
 rustyseo:page-reading-level
 rustyseo:page-content-structure
 rustyseo:page-media-video
+lighthouse:doctype
+lighthouse:charset
+lighthouse:paste-preventing-inputs
+lighthouse:baseline
+lighthouse:meta-description
