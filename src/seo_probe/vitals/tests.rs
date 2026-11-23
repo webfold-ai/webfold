@@ -96,6 +96,7 @@ fn page(url: &str, html: &str, fetch_ms: u64) -> CrawledPage {
         headers: Vec::new(),
         fetch_ms,
         final_url: None,
+        ..Default::default()
     }
 }
 

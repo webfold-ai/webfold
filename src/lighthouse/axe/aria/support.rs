@@ -15,16 +15,33 @@ pub(crate) const MAX_NODES: usize = 100;
 /// The longest snippet kept.
 const MAX_SNIPPET: usize = 200;
 
-/// Every element of the document, in document order: every top-level element first, then its
-/// descendants. Walking from the document's own children (not only `document_element`) keeps
-/// sibling roots in a fragment.
+/// Every element of the document, in document order: each top-level element (the document's
+/// children, and its `document_element`) followed by its descendants. Sibling roots of a fragment
+/// are included; an element reached twice is listed once.
 pub(crate) fn elements(doc: &Document) -> Vec<usize> {
+    let mut roots: Vec<usize> = doc
+        .node
+        .children
+        .iter()
+        .filter_map(|c| match c {
+            ChildRef::Element(i) => Some(*i),
+            ChildRef::Text(_) => None,
+        })
+        .collect();
+    if let Some(root) = doc.document_element {
+        roots.push(root);
+    }
+    let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for child in &doc.node.children {
-        if let ChildRef::Element(i) = child {
-            out.push(*i);
-            doc.walk_children(*i, &mut |idx, _| out.push(idx));
+    for r in roots {
+        if seen.insert(r) {
+            out.push(r);
         }
+        doc.walk_children(r, &mut |idx, _| {
+            if seen.insert(idx) {
+                out.push(idx);
+            }
+        });
     }
     out
 }
@@ -34,7 +51,13 @@ pub(crate) fn elements(doc: &Document) -> Vec<usize> {
 pub(crate) fn id_map(doc: &Document) -> std::collections::HashMap<String, usize> {
     let mut out = std::collections::HashMap::new();
     for el in elements(doc) {
-        if let Some(id) = doc.elements.get(el).and_then(|e| e.attr("id")).map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(id) = doc
+            .elements
+            .get(el)
+            .and_then(|e| e.attr("id"))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             out.entry(id.to_string()).or_insert(el);
         }
     }
@@ -273,7 +296,12 @@ impl<'a> Names<'a> {
 }
 
 /// Is the value `raw` acceptable for a state or property of the given value type?
-pub(crate) fn value_ok(ids: &std::collections::HashMap<String, usize>, kind: ValueKind, empty_ok: bool, raw: &str) -> bool {
+pub(crate) fn value_ok(
+    ids: &std::collections::HashMap<String, usize>,
+    kind: ValueKind,
+    empty_ok: bool,
+    raw: &str,
+) -> bool {
     let v = raw.trim();
     if v.is_empty() {
         return empty_ok;

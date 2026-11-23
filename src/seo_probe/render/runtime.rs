@@ -18,14 +18,24 @@ var __webfoldRecord = { permissions: [], fetches: [] };
 (function () {
   var rec = __webfoldRecord;
   function note(list, value) { if (list.indexOf(value) < 0) { list.push(value); } }
+  // The runtime has a navigator.geolocation object with no methods. Without a method the page would throw, so the
+  // missing ones answer as a browser does when no position is available: the error callback gets code 2.
   var geo = navigator.geolocation;
-  if (geo && typeof geo.getCurrentPosition === 'function') {
-    var gcp = geo.getCurrentPosition;
-    geo.getCurrentPosition = function () { note(rec.permissions, 'geolocation'); return gcp.apply(this, arguments); };
-  }
-  if (geo && typeof geo.watchPosition === 'function') {
-    var wp = geo.watchPosition;
-    geo.watchPosition = function () { note(rec.permissions, 'geolocation'); return wp.apply(this, arguments); };
+  if (geo) {
+    var gcp = typeof geo.getCurrentPosition === 'function' ? geo.getCurrentPosition : null;
+    var wp = typeof geo.watchPosition === 'function' ? geo.watchPosition : null;
+    geo.getCurrentPosition = function (success, error) {
+      note(rec.permissions, 'geolocation');
+      if (gcp) { return gcp.apply(this, arguments); }
+      if (typeof error === 'function') { error({ code: 2, message: 'position unavailable' }); }
+    };
+    geo.watchPosition = function (success, error) {
+      note(rec.permissions, 'geolocation');
+      if (wp) { return wp.apply(this, arguments); }
+      if (typeof error === 'function') { error({ code: 2, message: 'position unavailable' }); }
+      return 0;
+    };
+    if (typeof geo.clearWatch !== 'function') { geo.clearWatch = function () {}; }
   }
   if (typeof Notification === 'undefined') {
     window.Notification = function Notification(title) { this.title = String(title); };
@@ -70,7 +80,8 @@ pub(super) fn install_prelude(engine: &mut Engine, page: u64) -> Result<(), Stri
 
 /// Read what the prelude recorded. Missing or malformed records read as empty.
 pub(super) fn read_record(engine: &mut Engine, page: u64) -> Recorded {
-    let Ok(Value::String(json)) = eval_source(engine, page, "JSON.stringify(__webfoldRecord)") else {
+    let Ok(Value::String(json)) = eval_source(engine, page, "JSON.stringify(__webfoldRecord)")
+    else {
         return Recorded::default();
     };
     let Ok(Value::Object(record)) = serde_json::from_str::<Value>(&json) else {
@@ -80,7 +91,13 @@ pub(super) fn read_record(engine: &mut Engine, page: u64) -> Recorded {
         record
             .get(key)
             .and_then(Value::as_array)
-            .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default()
     };
     let mut permissions: Vec<String> = Vec::new();
@@ -96,7 +113,11 @@ pub(super) fn read_record(engine: &mut Engine, page: u64) -> Recorded {
 }
 
 /// Dispatch `DOMContentLoaded` on the document, or `load` on the window, as the browser does after scripts ran.
-pub(super) fn dispatch_lifecycle(engine: &mut Engine, page: u64, event: Lifecycle) -> Result<(), String> {
+pub(super) fn dispatch_lifecycle(
+    engine: &mut Engine,
+    page: u64,
+    event: Lifecycle,
+) -> Result<(), String> {
     let source = match event {
         Lifecycle::DomContentLoaded => "document.dispatchEvent(new Event('DOMContentLoaded'));",
         Lifecycle::Load => "window.dispatchEvent(new Event('load'));",

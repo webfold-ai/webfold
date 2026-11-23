@@ -58,6 +58,9 @@ pub struct Artifacts {
     pub web_mcp: WebMcp,
     pub agent_resource_discovery: Option<FetchedText>,
     pub user_timings: Vec<UserTiming>,
+    /// Web platform features the page used, by their web-features id (`container-queries`,
+    /// `has`, ...), found by scanning the page's CSS, markup and script API use.
+    pub feature_usage: Vec<String>,
     /// Timings webfold observed on this host, unthrottled.
     pub observed: ObservedTimings,
 }
@@ -124,6 +127,10 @@ pub struct AnchorElement {
     pub id: Option<String>,
     pub target: Option<String>,
     pub onclick: Option<String>,
+    /// The anchor has an `href` attribute at all (an empty one counts).
+    pub has_href: bool,
+    /// The `lang` in effect for the anchor's text.
+    pub text_lang: Option<String>,
     /// Event types with a listener on the anchor (`click`, ...), where the engine knows them.
     pub listeners: Vec<String>,
     pub selector: String,
@@ -157,6 +164,11 @@ pub struct ImageElement {
     pub transfer_size: Option<u64>,
     pub resource_size: Option<u64>,
     pub animated: Option<bool>,
+    /// Computed `object-fit` and `image-rendering`.
+    pub object_fit: Option<String>,
+    pub image_rendering: Option<String>,
+    /// The `srcset` attribute as written.
+    pub srcset: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -205,6 +217,10 @@ pub struct ScriptArtifact {
     pub evaluate_ms: Option<f64>,
     /// The `sourceMappingURL` the script names.
     pub source_map_url: Option<String>,
+    /// Length of the source in characters.
+    pub length: u64,
+    /// Same site as the main document.
+    pub first_party: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -426,6 +442,8 @@ pub struct AxeRuleResult {
     /// `minor`, `moderate`, `serious` or `critical`.
     pub impact: Option<&'static str>,
     pub tags: Vec<&'static str>,
+    /// One sentence on what the rule checks.
+    pub help: String,
     pub nodes: Vec<AxeNode>,
 }
 
@@ -446,6 +464,8 @@ pub struct Stack {
     pub name: String,
     pub version: Option<String>,
     pub npm: Option<String>,
+    /// `js` for a JavaScript library, `other` for anything else (a CMS, a server).
+    pub detector: &'static str,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -492,6 +512,12 @@ pub struct IssueEntry {
     pub kind: String,
     pub url: Option<String>,
     pub detail: String,
+    /// For a cookie issue: the cookie's name, domain and path. Never its value.
+    pub cookie_name: Option<String>,
+    pub cookie_domain: Option<String>,
+    pub cookie_path: Option<String>,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -499,6 +525,8 @@ pub struct WebMcp {
     /// Tools the page registered from script (`navigator.modelContext.registerTool` and
     /// `provideContext`) or declared on forms (`toolname`).
     pub tools: Vec<WebMcpTool>,
+    /// The engine exposes `navigator.modelContext` to the page.
+    pub is_supported: bool,
     pub schema_issues: Vec<IssueEntry>,
     /// Forms on the page, with whether each declares a tool.
     pub forms: Vec<WebMcpForm>,

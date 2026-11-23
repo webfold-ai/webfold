@@ -309,6 +309,7 @@ fn deprecations_fail_on_a_deprecated_api_and_pass_without_one() {
             kind: "DeprecatedApi".to_string(),
             url: Some("https://example.com/app.js".to_string()),
             detail: "document.write is deprecated".to_string(),
+            ..Default::default()
         }];
     });
     assert_eq!(run("deprecations", &deprecated).score, Some(0.0));
@@ -322,6 +323,7 @@ fn inspector_issues_fail_on_mixed_content_and_pass_when_clean() {
             kind: "MixedContentBlocked".to_string(),
             url: Some("http://img.example.net/x.png".to_string()),
             detail: String::new(),
+            ..Default::default()
         }];
     });
     assert_eq!(run("inspector-issues", &mixed).score, Some(0.0));
@@ -344,6 +346,7 @@ fn third_party_cookies_fail_on_a_flagged_cookie_and_pass_without_one() {
             kind: "WarnThirdPartyPhaseout".to_string(),
             url: Some("https://tracker.example.net/".to_string()),
             detail: "id".to_string(),
+            ..Default::default()
         }];
     });
     assert_eq!(run("third-party-cookies", &flagged).score, Some(0.0));
@@ -405,6 +408,7 @@ fn js_libraries_list_stacks_and_are_not_applicable_without_any() {
             name: "jQuery".to_string(),
             version: Some("3.7.1".to_string()),
             npm: Some("jquery".to_string()),
+            ..Default::default()
         }];
     });
     let result = run("js-libraries", &with);

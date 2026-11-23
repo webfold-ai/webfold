@@ -3,11 +3,11 @@
 //! directories hold only tsconfig files), so every expected number here comes from the arithmetic
 //! of the model, not from a fixture.
 
+use super::metrics::observed_speed_index;
 use crate::lighthouse::artifacts::{
     Artifacts, MainThreadTask, NetworkRequest, ObservedTimings, Priority, ResourceType, UrlArtifact,
 };
 use crate::lighthouse::lantern::{self, Metrics, WhatIf};
-use super::metrics::observed_speed_index;
 use crate::lighthouse::{FormFactor, Settings};
 
 const DOC: &str = "https://example.com/";
@@ -131,15 +131,26 @@ fn single_document_fcp_matches_hand_calculation() {
 
     // TTFB: two round trips, one for TCP and one for TLS, plus the 40 ms server response.
     let ttfb = metrics.time_to_first_byte.expect("TTFB is simulated");
-    assert!(close(ttfb.value, 150.0 * 5.0 + 40.0), "TTFB was {}", ttfb.value);
+    assert!(
+        close(ttfb.value, 150.0 * 5.0 + 40.0),
+        "TTFB was {}",
+        ttfb.value
+    );
 
     // The analyser: headers at 700 ms, four connection round trips (DNS, TCP, TLS, request),
     // 90% of the headers time is server response, so (700 - 630) / 4 = 17.5 ms, scaled by 0.3.
-    assert!(close(metrics.rtt_ms.unwrap_or(0.0), 5.25), "rtt {:?}", metrics.rtt_ms);
+    assert!(
+        close(metrics.rtt_ms.unwrap_or(0.0), 5.25),
+        "rtt {:?}",
+        metrics.rtt_ms
+    );
     let kbps = metrics.throughput_kbps.unwrap_or(0.0);
     // 5000 bytes over 90 ms: 444444 bits per second, which is 434.03 Kbps.
     assert!((kbps - 434.03).abs() < 0.01, "throughput {kbps}");
-    assert_eq!(metrics.additional_rtt_by_origin, vec![("https://example.com".to_string(), 0.0)]);
+    assert_eq!(
+        metrics.additional_rtt_by_origin,
+        vec![("https://example.com".to_string(), 0.0)]
+    );
     assert_eq!(
         metrics.server_response_time_by_origin,
         vec![("https://example.com".to_string(), 40.0)]
@@ -169,12 +180,20 @@ fn page_with_css_and_script(blocking: bool) -> Artifacts {
     let mut css = request(CSS, ResourceType::Stylesheet, 790.0, 980.0, 980.0, 5_000);
     css.initiator = Some(0);
     css.initiator_type = "parser";
-    css.priority = if blocking { Priority::VeryHigh } else { Priority::Low };
+    css.priority = if blocking {
+        Priority::VeryHigh
+    } else {
+        Priority::Low
+    };
     css.render_blocking = blocking;
     let mut js = request(JS, ResourceType::Script, 790.0, 1000.0, 1280.0, 5_000);
     js.initiator = Some(0);
     js.initiator_type = "parser";
-    js.priority = if blocking { Priority::High } else { Priority::Low };
+    js.priority = if blocking {
+        Priority::High
+    } else {
+        Priority::Low
+    };
     js.render_blocking = blocking;
     page(
         vec![document(700.0, 790.0, 5_000), css, js],
@@ -214,9 +233,21 @@ fn long_task_under_4x_slowdown_sets_tbt_and_max_potential_fid() {
     let metrics = lantern::simulate(&artifacts, &mobile());
     assert!(metrics.error.is_none(), "{:?}", metrics.error);
     assert!(close(value_of(&metrics.first_contentful_paint), 790.0));
-    assert!(close(value_of(&metrics.interactive), 2790.0), "TTI {:?}", metrics.interactive);
-    assert!(close(value_of(&metrics.total_blocking_time), 1950.0), "TBT {:?}", metrics.total_blocking_time);
-    assert!(close(value_of(&metrics.max_potential_fid), 2000.0), "FID {:?}", metrics.max_potential_fid);
+    assert!(
+        close(value_of(&metrics.interactive), 2790.0),
+        "TTI {:?}",
+        metrics.interactive
+    );
+    assert!(
+        close(value_of(&metrics.total_blocking_time), 1950.0),
+        "TBT {:?}",
+        metrics.total_blocking_time
+    );
+    assert!(
+        close(value_of(&metrics.max_potential_fid), 2000.0),
+        "FID {:?}",
+        metrics.max_potential_fid
+    );
     assert_eq!(metrics.simulated_tasks, vec![(790.0, 2000.0)]);
 }
 
@@ -224,7 +255,8 @@ fn long_task_under_4x_slowdown_sets_tbt_and_max_potential_fid() {
 /// server response: 5 * 40 + 40 = 240 ms. Mobile is 790 ms.
 #[test]
 fn desktop_is_faster_than_mobile() {
-    let mobile_fcp = value_of(&lantern::simulate(&single_document(), &mobile()).first_contentful_paint);
+    let mobile_fcp =
+        value_of(&lantern::simulate(&single_document(), &mobile()).first_contentful_paint);
     let desktop = lantern::simulate(&single_document(), &settings(FormFactor::Desktop));
     let desktop_fcp = value_of(&desktop.first_contentful_paint);
     assert!(close(desktop_fcp, 240.0), "desktop FCP was {desktop_fcp}");
@@ -287,7 +319,10 @@ fn savings_for_a_halved_stylesheet_are_150_ms() {
     css.initiator_type = "parser";
     css.priority = Priority::VeryHigh;
     css.render_blocking = true;
-    let artifacts = page(vec![document(700.0, 790.0, 5_000), css], observed_fcp(2000.0));
+    let artifacts = page(
+        vec![document(700.0, 790.0, 5_000), css],
+        observed_fcp(2000.0),
+    );
     let change = WhatIf {
         wasted_bytes: vec![(1, 30_000)],
         ..WhatIf::default()
@@ -306,8 +341,14 @@ fn simulation_is_deterministic() {
     let first = format!("{:?}", lantern::simulate(&artifacts, &mobile()));
     let second = format!("{:?}", lantern::simulate(&artifacts, &mobile()));
     assert_eq!(first, second);
-    let s1 = format!("{:?}", lantern::savings(&artifacts, &mobile(), &WhatIf::default()));
-    let s2 = format!("{:?}", lantern::savings(&artifacts, &mobile(), &WhatIf::default()));
+    let s1 = format!(
+        "{:?}",
+        lantern::savings(&artifacts, &mobile(), &WhatIf::default())
+    );
+    let s2 = format!(
+        "{:?}",
+        lantern::savings(&artifacts, &mobile(), &WhatIf::default())
+    );
     assert_eq!(s1, s2);
 }
 
@@ -328,7 +369,10 @@ fn errored_artifacts_give_an_error_and_no_numbers() {
     let mut artifacts = single_document();
     artifacts.error = Some("the browser crashed".to_string());
     let metrics = lantern::simulate(&artifacts, &mobile());
-    assert!(metrics.error.as_deref().is_some_and(|e| e.contains("browser crashed")));
+    assert!(metrics
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("browser crashed")));
     assert_no_numbers(&metrics);
     let saved = lantern::savings(&artifacts, &mobile(), &WhatIf::default());
     assert!(close(saved.fcp_ms, 0.0) && close(saved.lcp_ms, 0.0));
@@ -337,7 +381,10 @@ fn errored_artifacts_give_an_error_and_no_numbers() {
 #[test]
 fn no_requests_gives_an_error_and_no_numbers() {
     let metrics = lantern::simulate(&page(Vec::new(), observed_fcp(800.0)), &mobile());
-    assert!(metrics.error.as_deref().is_some_and(|e| e.contains("no network requests")));
+    assert!(metrics
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("no network requests")));
     assert_no_numbers(&metrics);
 }
 
@@ -348,7 +395,10 @@ fn missing_fcp_leaves_fcp_and_its_dependents_empty_with_a_reason() {
     artifacts.observed.lcp_ms = Some(900.0);
     let metrics = lantern::simulate(&artifacts, &mobile());
     let error = metrics.error.clone().unwrap_or_default();
-    assert!(error.contains("First Contentful Paint"), "error was {error}");
+    assert!(
+        error.contains("First Contentful Paint"),
+        "error was {error}"
+    );
     assert!(metrics.first_contentful_paint.is_none());
     assert!(metrics.largest_contentful_paint.is_none());
     assert!(metrics.speed_index.is_none());
@@ -363,7 +413,10 @@ fn missing_main_document_is_an_error() {
     let mut artifacts = single_document();
     artifacts.url.main_document_url = "https://example.com/other".to_string();
     let metrics = lantern::simulate(&artifacts, &mobile());
-    assert!(metrics.error.as_deref().is_some_and(|e| e.contains("main document")));
+    assert!(metrics
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("main document")));
     // The network analysis uses the requests alone, so its estimates still stand.
     assert!(metrics.rtt_ms.is_some());
     assert!(metrics.first_contentful_paint.is_none());

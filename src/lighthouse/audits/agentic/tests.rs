@@ -54,6 +54,7 @@ fn violation(id: &str, selector: &str) -> AxeRuleResult {
             explanation: "missing name".to_string(),
             related: Vec::new(),
         }],
+        ..Default::default()
     }
 }
 
@@ -222,6 +223,7 @@ fn issue(kind: &str, url: &str) -> IssueEntry {
         kind: kind.to_string(),
         url: Some(url.to_string()),
         detail: String::new(),
+        ..Default::default()
     }
 }
 

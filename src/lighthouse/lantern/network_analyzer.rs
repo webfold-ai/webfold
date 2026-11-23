@@ -464,7 +464,9 @@ pub(super) fn analyze(records: &[Record]) -> Option<Analysis> {
         .values()
         .copied()
         .chain(summary_rtt)
-        .fold(None, |acc: Option<f64>, v| Some(acc.map_or(v, |a| a.min(v))));
+        .fold(None, |acc: Option<f64>, v| {
+            Some(acc.map_or(v, |a| a.min(v)))
+        });
     let rtt_ms = minimum;
     let minimum = minimum.unwrap_or(0.0);
 

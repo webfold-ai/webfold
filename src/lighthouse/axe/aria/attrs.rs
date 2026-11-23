@@ -3,8 +3,8 @@
 
 use super::roles::{self, ValueKind};
 use super::support::{
-    ancestors, aria_attr_names, attr_nonblank, elements, has_aria_attr, id_map, meaningful_role, node,
-    role_of, screen_hidden, tag, value_ok, Names, Tally,
+    ancestors, aria_attr_names, attr_nonblank, elements, has_aria_attr, id_map, meaningful_role,
+    node, role_of, screen_hidden, tag, value_ok, Names, Tally,
 };
 use crate::a11y::is_focusable;
 use crate::lighthouse::axe::{AxeCx, Outcome};

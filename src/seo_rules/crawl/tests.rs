@@ -28,6 +28,7 @@ pub(super) fn page(path: &str, status: u16, html: &str) -> CrawledPage {
         html: html.to_string(),
         headers: headers(&[("content-type", "text/html; charset=utf-8")]),
         fetch_ms: 20,
+        ..Default::default()
     }
 }
 

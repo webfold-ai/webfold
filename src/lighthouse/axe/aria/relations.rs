@@ -3,8 +3,8 @@
 
 use super::roles::{self, native_role, RoleSpec};
 use super::support::{
-    ancestors, element_children, elements, global_aria_attr, id_map, meaningful_role, node, node_related,
-    role_attr, screen_hidden, tag, Names, Tally,
+    ancestors, element_children, elements, global_aria_attr, id_map, meaningful_role, node,
+    node_related, role_attr, screen_hidden, tag, Names, Tally,
 };
 use crate::a11y::is_focusable;
 use crate::dom::Document;
@@ -219,11 +219,19 @@ fn owned_elements(
 }
 
 /// The elements `el` owns through its `aria-owns` ids.
-fn owns_targets(doc: &Document, ids: &std::collections::HashMap<String, usize>, el: usize) -> Vec<usize> {
+fn owns_targets(
+    doc: &Document,
+    ids: &std::collections::HashMap<String, usize>,
+    el: usize,
+) -> Vec<usize> {
     doc.elements
         .get(el)
         .and_then(|e| e.attr("aria-owns"))
-        .map(|v| v.split_whitespace().filter_map(|id| ids.get(id).copied()).collect())
+        .map(|v| {
+            v.split_whitespace()
+                .filter_map(|id| ids.get(id).copied())
+                .collect()
+        })
         .unwrap_or_default()
 }
 

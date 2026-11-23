@@ -56,6 +56,11 @@ pub struct CrawledPage {
     /// The URL the response came from after redirects, when the backend reports it and it
     /// differs from `url`. `None` means no redirect was observed.
     pub final_url: Option<String>,
+    /// The HTTP version the page was served over (`http/1.1`, `h2`, `h3`), when the backend
+    /// reports it.
+    pub protocol: Option<String>,
+    /// Milliseconds from the request to the response headers, when the backend reports it.
+    pub ttfb_ms: Option<u64>,
 }
 
 /// One internal link target, traced through its redirect chain.

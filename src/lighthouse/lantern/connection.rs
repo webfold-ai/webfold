@@ -42,7 +42,13 @@ pub(super) struct Download {
 }
 
 impl Tcp {
-    pub(super) fn new(rtt: f64, throughput: f64, server_latency: f64, ssl: bool, multiplexed: bool) -> Self {
+    pub(super) fn new(
+        rtt: f64,
+        throughput: f64,
+        server_latency: f64,
+        ssl: bool,
+        multiplexed: bool,
+    ) -> Self {
         Self {
             warmed: false,
             ssl,
@@ -101,7 +107,10 @@ impl Tcp {
         let mut download_elapsed = 0.0;
         let mut remaining = bytes - total;
         let mut windows = 0usize;
-        while remaining > 0.0 && download_elapsed <= download_limit && windows < MAX_SLOW_START_WINDOWS {
+        while remaining > 0.0
+            && download_elapsed <= download_limit
+            && windows < MAX_SLOW_START_WINDOWS
+        {
             download_elapsed += two_way;
             window = max_window.min(window * 2.0).max(1.0);
             let in_window = window * TCP_SEGMENT_BYTES;

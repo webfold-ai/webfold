@@ -4,6 +4,8 @@
 
 /// Pairs of (incumbent rule id, our finding code). A code may appear with several incumbents.
 pub const COVERAGE: &[(&str, &str)] = &[
+    // Stricter than the incumbent (warns over 300 KB; the incumbent warns over 500 KB).
+    ("ansvisor:page-weight", "PERF_PAGE_WEIGHT_LARGE"),
     ("seomator:cwv-ttfb", "PERF_TTFB_ESTIMATE"),
     ("seomator:perf-response-time", "PERF_RESPONSE_TIME_SLOW"),
     ("seomator:perf-dom-size", "PERF_DOM_LARGE"),

@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::lighthouse::artifacts::FetchedText;
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, fact_gap, not_applicable, scored, table,
+    base, error, fact_gap, js_len, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -50,7 +50,7 @@ pub fn llms_txt(cx: &AuditCx<'_>) -> AuditResult {
     if !has_link(content) {
         messages.push("File does not appear to contain any links.");
     }
-    if content.encode_utf16().count() < LLMS_MIN_LENGTH {
+    if js_len(content) < LLMS_MIN_LENGTH {
         messages.push("File is suspiciously short.");
     }
     if !messages.is_empty() {
