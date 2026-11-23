@@ -18,3 +18,10 @@ before, 0.65 ms after; 2,000 rows 47.6 ms before, 5.0 ms after.
 
 The same diff belongs upstream in Ptyktos/transport; delete this directory and the `[patch]` entry in `/Cargo.toml` when the pin
 moves to a revision that has it. License as upstream (MIT OR Apache-2.0).
+
+## hickory-proto 0.24 -> 0.26 (2026-11-22, advisory sweep)
+
+`Cargo.toml` declares the optional `hickory-proto` at `0.26` (upstream Ptyktos/transport @ 30fdaf7 still says `0.24`). The dependency is reached only by the
+`bind-edge-dns` feature, which does not build in either version (see change 3 above), so no default build compiles any hickory code; the bump removes
+hickory-proto 0.24.4 (RUSTSEC-2026-0119 and the later hickory-proto advisories, patched in 0.26.2) from `Cargo.lock`. `edge_dns.rs` is written against the newer
+API (`Message::metadata`, `Message::response`), which is the 0.26 shape.
