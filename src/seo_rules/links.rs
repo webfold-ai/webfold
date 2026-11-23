@@ -8,7 +8,7 @@
 
 mod coverage;
 mod external;
-mod facts;
+pub(crate) mod facts;
 mod hreflang_targets;
 mod i18n;
 mod images;
@@ -1109,3 +1109,5 @@ fn words_match(a: &str, b: &str) -> bool {
 mod tests;
 #[cfg(test)]
 mod wave2_tests;
+#[cfg(test)]
+mod defect_tests;

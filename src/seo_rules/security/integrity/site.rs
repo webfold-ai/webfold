@@ -456,6 +456,7 @@ mod tests {
             headers: Vec::new(),
             link_count: 0,
             error: None,
+            ..Default::default()
         }
     }
 

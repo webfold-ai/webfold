@@ -61,17 +61,13 @@ pub fn try_get_log_normal_score(p10: f64, median: f64, value: f64) -> Option<f64
     let standardized_x = x_log_ratio * INVERSE_ERFC_ONE_FIFTH / p10_log_ratio;
     let complementary_percentile = (1.0 - erf(standardized_x)) / 2.0;
     let score = if value <= p10 {
-        complementary_percentile
-            .min(1.0)
-            .max(MIN_PASSING_SCORE)
+        complementary_percentile.min(1.0).max(MIN_PASSING_SCORE)
     } else if value <= median {
         complementary_percentile
             .min(MAX_AVERAGE_SCORE)
             .max(MIN_AVERAGE_SCORE)
     } else {
-        complementary_percentile
-            .min(MAX_FAILING_SCORE)
-            .max(0.0)
+        complementary_percentile.min(MAX_FAILING_SCORE).max(0.0)
     };
     Some(score)
 }
@@ -243,10 +239,22 @@ mod tests {
     #[test]
     fn control_points_map_to_0_9_and_0_5() {
         // At p10 the curve gives 0.9 (the passing band's lower clamp); at the median, 0.5.
-        close(try_get_log_normal_score(1800.0, 3000.0, 1800.0).unwrap_or(f64::NAN), 0.9);
-        close(try_get_log_normal_score(1800.0, 3000.0, 3000.0).unwrap_or(f64::NAN), 0.5);
-        close(try_get_log_normal_score(0.1, 0.25, 0.25).unwrap_or(f64::NAN), 0.5);
-        close(try_get_log_normal_score(0.1, 0.25, 0.1).unwrap_or(f64::NAN), 0.9);
+        close(
+            try_get_log_normal_score(1800.0, 3000.0, 1800.0).unwrap_or(f64::NAN),
+            0.9,
+        );
+        close(
+            try_get_log_normal_score(1800.0, 3000.0, 3000.0).unwrap_or(f64::NAN),
+            0.5,
+        );
+        close(
+            try_get_log_normal_score(0.1, 0.25, 0.25).unwrap_or(f64::NAN),
+            0.5,
+        );
+        close(
+            try_get_log_normal_score(0.1, 0.25, 0.1).unwrap_or(f64::NAN),
+            0.9,
+        );
     }
 
     #[test]
@@ -270,7 +278,10 @@ mod tests {
     #[test]
     fn far_above_median_clamps_to_zero() {
         assert_eq!(log_normal_score(1800.0, 3000.0, 1.0e9), 0.0);
-        assert_eq!(try_get_log_normal_score(1800.0, 3000.0, f64::INFINITY), Some(0.0));
+        assert_eq!(
+            try_get_log_normal_score(1800.0, 3000.0, f64::INFINITY),
+            Some(0.0)
+        );
     }
 
     #[test]
@@ -296,8 +307,8 @@ mod tests {
             ("max-potential-fid", 1062.914, 0.0),
         ];
         for (id, value, expected) in cases {
-            let (p10, median) = score_curve(id, FormFactor::Mobile)
-                .unwrap_or_else(|| panic!("no curve for {id}"));
+            let (p10, median) =
+                score_curve(id, FormFactor::Mobile).unwrap_or_else(|| panic!("no curve for {id}"));
             assert_eq!(log_normal_score(p10, median, value), expected, "{id}");
         }
     }
@@ -312,11 +323,26 @@ mod tests {
 
     #[test]
     fn normalize_follows_the_display_mode() {
-        assert_eq!(normalize_audit_score(0.0, ScoreDisplayMode::Informative), Ok(Some(1.0)));
-        assert_eq!(normalize_audit_score(0.456, ScoreDisplayMode::Numeric), Ok(Some(0.46)));
-        assert_eq!(normalize_audit_score(1.0, ScoreDisplayMode::Binary), Ok(Some(1.0)));
-        assert_eq!(normalize_audit_score(0.3, ScoreDisplayMode::Manual), Ok(None));
-        assert_eq!(normalize_audit_score(0.3, ScoreDisplayMode::Error), Ok(None));
+        assert_eq!(
+            normalize_audit_score(0.0, ScoreDisplayMode::Informative),
+            Ok(Some(1.0))
+        );
+        assert_eq!(
+            normalize_audit_score(0.456, ScoreDisplayMode::Numeric),
+            Ok(Some(0.46))
+        );
+        assert_eq!(
+            normalize_audit_score(1.0, ScoreDisplayMode::Binary),
+            Ok(Some(1.0))
+        );
+        assert_eq!(
+            normalize_audit_score(0.3, ScoreDisplayMode::Manual),
+            Ok(None)
+        );
+        assert_eq!(
+            normalize_audit_score(0.3, ScoreDisplayMode::Error),
+            Ok(None)
+        );
         assert!(normalize_audit_score(1.5, ScoreDisplayMode::Numeric).is_err());
         assert!(normalize_audit_score(-0.1, ScoreDisplayMode::Binary).is_err());
         assert!(normalize_audit_score(f64::NAN, ScoreDisplayMode::Binary).is_err());
@@ -341,7 +367,10 @@ mod tests {
         // Failing with savings that round to zero: 0.5.
         assert_eq!(metric_savings_score(false, &[("FCP", 10.0)]), 0.5);
         // Failing with no savings at all: 0.5.
-        assert_eq!(metric_savings_score(false, &[("FCP", 0.0), ("LCP", 0.0)]), 0.5);
+        assert_eq!(
+            metric_savings_score(false, &[("FCP", 0.0), ("LCP", 0.0)]),
+            0.5
+        );
         assert_eq!(metric_savings_score(false, &[]), 0.5);
     }
 
@@ -350,7 +379,10 @@ mod tests {
         // mainthread-work-breakdown: score 0.73 (below 0.9) with TBT savings 1050 -> 0.
         assert_eq!(metric_savings_score(false, &[("TBT", 1050.0)]), 0.0);
         // unused-javascript: score 0.5 with savings FCP 0 and LCP 0 -> 0.5.
-        assert_eq!(metric_savings_score(false, &[("FCP", 0.0), ("LCP", 0.0)]), 0.5);
+        assert_eq!(
+            metric_savings_score(false, &[("FCP", 0.0), ("LCP", 0.0)]),
+            0.5
+        );
         // bootup-time and total-byte-weight: score at least 0.9 -> 1.
         assert_eq!(metric_savings_score(true, &[("TBT", 1050.0)]), 1.0);
     }
@@ -381,10 +413,26 @@ mod tests {
     #[test]
     fn category_items_ignore_manual_informative_and_not_applicable() {
         let items = [
-            CategoryItem { score: Some(1.0), weight: 1.0, mode: ScoreDisplayMode::Binary },
-            CategoryItem { score: None, weight: 5.0, mode: ScoreDisplayMode::Manual },
-            CategoryItem { score: None, weight: 1.0, mode: ScoreDisplayMode::NotApplicable },
-            CategoryItem { score: Some(1.0), weight: 5.0, mode: ScoreDisplayMode::Informative },
+            CategoryItem {
+                score: Some(1.0),
+                weight: 1.0,
+                mode: ScoreDisplayMode::Binary,
+            },
+            CategoryItem {
+                score: None,
+                weight: 5.0,
+                mode: ScoreDisplayMode::Manual,
+            },
+            CategoryItem {
+                score: None,
+                weight: 1.0,
+                mode: ScoreDisplayMode::NotApplicable,
+            },
+            CategoryItem {
+                score: Some(1.0),
+                weight: 5.0,
+                mode: ScoreDisplayMode::Informative,
+            },
         ];
         assert_eq!(category_score_items(&items), Some(1.0));
         assert_eq!(effective_weight(5.0, ScoreDisplayMode::Manual), 0.0);
@@ -394,14 +442,30 @@ mod tests {
     #[test]
     fn errored_audit_with_weight_nulls_the_category() {
         let items = [
-            CategoryItem { score: Some(1.0), weight: 1.0, mode: ScoreDisplayMode::Binary },
-            CategoryItem { score: None, weight: 1.0, mode: ScoreDisplayMode::Error },
+            CategoryItem {
+                score: Some(1.0),
+                weight: 1.0,
+                mode: ScoreDisplayMode::Binary,
+            },
+            CategoryItem {
+                score: None,
+                weight: 1.0,
+                mode: ScoreDisplayMode::Error,
+            },
         ];
         assert_eq!(category_score_items(&items), None);
         // Weight 0 on the errored audit: it is left out.
         let zero = [
-            CategoryItem { score: Some(1.0), weight: 1.0, mode: ScoreDisplayMode::Binary },
-            CategoryItem { score: None, weight: 0.0, mode: ScoreDisplayMode::Error },
+            CategoryItem {
+                score: Some(1.0),
+                weight: 1.0,
+                mode: ScoreDisplayMode::Binary,
+            },
+            CategoryItem {
+                score: None,
+                weight: 0.0,
+                mode: ScoreDisplayMode::Error,
+            },
         ];
         assert_eq!(category_score_items(&zero), Some(1.0));
     }

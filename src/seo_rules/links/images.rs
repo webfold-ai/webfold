@@ -107,6 +107,11 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
             broken.push(label.clone());
         } else if !src.starts_with("data:") {
             if let Some(abs) = resolve(url, src) {
+                // Any page's image that the link scan answered with an error, by its URL. A failed
+                // or budget-skipped probe (status 0) is unknown, not broken.
+                if let Some(status) = probed_error(inputs, &abs) {
+                    broken.push(format!("{abs} ({status})"));
+                }
                 let host = host_of(&abs);
                 let cdn = CDN_HOSTS
                     .iter()
@@ -134,14 +139,15 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
     }
 
     if is_start {
-        for asset in inputs
+        let fresh: Vec<String> = inputs
             .probes
             .assets
             .iter()
             .filter(|a| a.kind == AssetKind::Image && a.probe.status >= 400)
-        {
-            broken.push(format!("{} ({})", asset.probe.url, asset.probe.status));
-        }
+            .filter(|a| !broken.iter().any(|b| b.starts_with(&a.probe.url)))
+            .map(|a| format!("{} ({})", a.probe.url, a.probe.status))
+            .collect();
+        broken.extend(fresh);
     }
     report(
         out,
@@ -310,6 +316,18 @@ fn file_size_rules(inputs: &SiteInputs, url: &str, out: &mut Vec<Finding>) {
         "image file(s) are over 200 KB",
         &large,
     );
+}
+
+/// The HTTP status of the link scan's probe of an image URL, when it answered with 400 or more.
+/// Probes are keyed by URL, so one probe serves every page that references the image.
+fn probed_error(inputs: &SiteInputs, abs: &str) -> Option<u16> {
+    inputs
+        .probes
+        .linkscan
+        .assets
+        .iter()
+        .find(|a| a.kind == "image" && a.url == abs && a.status >= 400)
+        .map(|a| a.status)
 }
 
 fn positive_int(value: Option<&str>) -> bool {

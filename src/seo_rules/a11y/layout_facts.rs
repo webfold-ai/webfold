@@ -65,11 +65,19 @@ fn tap_targets(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
         .filter(|f| f.rule == "target-size-minimum")
         .map(|f| f.selector.as_str())
         .collect();
+    // A target that sits off the left edge of the mobile viewport (a skip link parked at
+    // left:-999px until it takes focus) is not a tap target while it is hidden.
+    let off_screen: HashSet<&str> = l
+        .elements
+        .iter()
+        .filter(|e| e.mobile.is_some_and(|r| r.x + r.w <= 0))
+        .map(|e| e.selector.as_str())
+        .collect();
     let found = l
         .tap_targets_small_mobile
         .iter()
         .map(|entry| entry.rsplit_once(" (").map_or(entry.as_str(), |(sel, _)| sel))
-        .filter(|sel| !engine.contains(sel))
+        .filter(|sel| !engine.contains(sel) && !off_screen.contains(sel))
         .map(|sel| {
             finding(
                 "accessibility",
@@ -141,6 +149,37 @@ fn surrounding_colour<'a>(
 }
 
 /// `#rrggbb` as written by the layout facts.
+/// A colour written as `#rgb`, `#rrggbb`, `rgb(r, g, b)` or one of a few named colours.
+pub(super) fn parse_colour(s: &str) -> Option<[u8; 3]> {
+    let s = s.trim().to_ascii_lowercase();
+    if let Some(h) = s.strip_prefix('#') {
+        if h.len() == 3 {
+            let d = |i: usize| u8::from_str_radix(h.get(i..i + 1)?, 16).ok().map(|v| v * 17);
+            return Some([d(0)?, d(1)?, d(2)?]);
+        }
+        return parse_hex(&s);
+    }
+    if let Some(args) = s.strip_prefix("rgb(").and_then(|r| r.strip_suffix(')')) {
+        let parts: Vec<u8> = args
+            .split(',')
+            .filter_map(|p| p.trim().parse::<u8>().ok())
+            .collect();
+        return (parts.len() == 3).then(|| [parts[0], parts[1], parts[2]]);
+    }
+    Some(match s.as_str() {
+        "white" => [255, 255, 255],
+        "black" => [0, 0, 0],
+        "red" => [255, 0, 0],
+        "green" => [0, 128, 0],
+        "blue" => [0, 0, 255],
+        "gray" | "grey" => [128, 128, 128],
+        "silver" => [192, 192, 192],
+        "lightgray" | "lightgrey" => [211, 211, 211],
+        "whitesmoke" => [245, 245, 245],
+        _ => return None,
+    })
+}
+
 fn parse_hex(s: &str) -> Option<[u8; 3]> {
     let h = s.strip_prefix('#')?;
     if h.len() != 6 {
@@ -163,7 +202,7 @@ fn luminance(c: [u8; 3]) -> f64 {
 }
 
 /// WCAG contrast ratio of two colours.
-fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+pub(super) fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
     let (la, lb) = (luminance(a), luminance(b));
     let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)

@@ -140,16 +140,18 @@ fn charset(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         }
         None
     });
-    if header.is_none() && meta.is_none() {
-        warn(
-            out,
-            HTMLVAL,
-            "HTMLVAL_CHARSET",
-            "No charset declared in a meta tag or the Content-Type header",
-            url,
-            true,
-        );
-        return;
+    if meta.is_none() {
+        // The incumbents read the charset from the document: a header-only declaration is
+        // reported so the document itself declares its encoding.
+        let message = if header.is_none() {
+            "No charset declared in a meta tag or the Content-Type header"
+        } else {
+            "Charset is only declared in the HTTP Content-Type header; add <meta charset=\"utf-8\"> to the head"
+        };
+        warn(out, HTMLVAL, "HTMLVAL_CHARSET", message, url, true);
+        if header.is_none() {
+            return;
+        }
     }
     if let Some((pos, _)) = &meta {
         if *pos >= 1024 {

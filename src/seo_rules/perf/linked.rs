@@ -129,6 +129,7 @@ mod tests {
             etag: false,
             last_modified: false,
             same_origin: true,
+            ..Default::default()
         }
     }
 

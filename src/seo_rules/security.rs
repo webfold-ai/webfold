@@ -23,7 +23,10 @@ mod headers;
 mod integrity;
 mod legal;
 mod markup;
+mod meta;
 mod redirects;
+#[cfg(test)]
+mod defect_tests;
 #[cfg(test)]
 mod tests;
 mod tls;
@@ -347,7 +350,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         );
     }
     out.extend(token_storage_finding(&scripts, url));
-    out.extend(obfuscated_script_finding(&doc, url));
+    out.extend(obfuscated_script_finding(&scripts, url));
+    out.extend(meta::generator_version_finding(&doc, url));
     out.extend(leaked_secret_findings(page, is_start, inputs, url));
 
     // Consent and analytics heuristics.
@@ -355,9 +359,15 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     out.extend(consent_mode_finding(&doc.lower, url));
     out.extend(duplicate_tag_finding(&doc, url));
 
-    // Start-page headers. Skipped when the start page was not fetched at all.
-    if is_start && page.status != 0 {
-        out.extend(start_header_findings(page, scheme == "https", url));
+    // Headers. Skipped when the page was not fetched at all. The start page gets the full set; every
+    // other page gets the per-page policy checks (HSTS, CSP, nosniff), which are judged per response.
+    if page.status != 0 {
+        let all = start_header_findings(page, scheme == "https", url);
+        if is_start {
+            out.extend(all);
+        } else {
+            out.extend(all.into_iter().filter(|f| PER_PAGE_HEADER_CODES.contains(&f.code)));
+        }
     }
 
     // CSP that governs this page: does it block resources the page loads?
@@ -741,13 +751,11 @@ fn token_storage_finding(scripts: &[(&str, &str)], url: Option<&str>) -> Option<
     ))
 }
 
-/// Inline scripts that call eval, Function or atob on a large, dense payload (heuristic).
-fn obfuscated_script_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
-    let hits = doc
-        .elems
+/// Scripts (inline, and the start page's external ones) that run decoded or packed code (heuristic).
+fn obfuscated_script_finding(scripts: &[(&str, &str)], url: Option<&str>) -> Option<Finding> {
+    let hits = scripts
         .iter()
-        .filter(|e| e.name == "script" && attr(&attrs(&e.raw), "src").is_none())
-        .filter(|e| looks_obfuscated(&e.body))
+        .filter(|(_, body)| looks_obfuscated(body))
         .count();
     (hits > 0).then(|| {
         finding(
@@ -755,7 +763,7 @@ fn obfuscated_script_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
             "INTEGRITY_OBFUSCATED_SCRIPT",
             SignalSeverity::Warn,
             format!(
-                "{hits} inline script(s) call eval, Function or atob on a dense encoded payload (heuristic: escape density or long unbroken lines)"
+                "{hits} script(s) run decoded or packed code: eval, Function or atob on an encoded payload (heuristic)"
             ),
             url,
             false,
@@ -764,6 +772,9 @@ fn obfuscated_script_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
 }
 
 fn looks_obfuscated(body: &str) -> bool {
+    if decodes_and_runs(body) {
+        return true;
+    }
     if body.len() < 1_000 {
         return false;
     }
@@ -777,6 +788,38 @@ fn looks_obfuscated(body: &str) -> bool {
     let longest = body.lines().map(str::len).max().unwrap_or(0);
     let whitespace = body.bytes().filter(u8::is_ascii_whitespace).count();
     escapes >= 20 || (longest >= 500 && whitespace * 50 < body.len())
+}
+
+/// Header findings that are judged on every crawled page, not only the start page.
+const PER_PAGE_HEADER_CODES: [&str; 3] = [
+    "SECURITY_HSTS",
+    "SECURITY_CSP_MISSING",
+    "SECURITY_X_CONTENT_TYPE",
+];
+
+/// Size-independent signatures: a packer header, or an eval/Function sink fed by a decoder and an
+/// encoded literal (base64 or hex with digits, at least 16 characters).
+fn decodes_and_runs(body: &str) -> bool {
+    if body.contains("eval(function(p,a,c,k,e") || body.contains("eval(function(p, a, c, k, e") {
+        return true;
+    }
+    let runs = body.contains("eval(") || body.contains("Function(");
+    let decodes = ["atob(", "unescape(", "fromCharCode(", "decodeURIComponent("]
+        .iter()
+        .any(|p| body.contains(p));
+    runs && decodes && has_encoded_literal(body, 16)
+}
+
+/// A quoted run of at least `min` base64 or hex characters that contains a digit, `+`, `/` or `=`
+/// (so that a plain word in quotes does not count).
+fn has_encoded_literal(body: &str, min: usize) -> bool {
+    body.split(['"', '\'', '`']).any(|s| {
+        s.len() >= min
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+            && s.bytes()
+                .any(|b| b.is_ascii_digit() || matches!(b, b'+' | b'/' | b'='))
+    })
 }
 
 /// Literal secret prefixes in the page HTML, and in the start page's external scripts.

@@ -8,6 +8,7 @@
 //! requests; when the budget is spent the remaining facts are left out and `budget_exhausted` is set.
 //! Nothing here judges a fact. Rules in `crate::seo_rules` read these facts.
 
+mod css;
 mod html;
 mod refs;
 mod scan;
@@ -20,7 +21,7 @@ use super::ProbeCx;
 use crate::crawl_plan::{host_of, normalize};
 use crate::seo_audit::CrawledPage;
 use refs::{percent_decode, resolve_ref, split_fragment, strip_fragment};
-use scan::{PageScan, RawAnchor};
+use scan::{PageScan, RawAnchor, SubMarkup};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::Instant;
@@ -30,6 +31,8 @@ use trace::{Trace, Tracer, EXTERNAL_TIMEOUT_MS, REQUEST_BUDGET, REQUEST_TIMEOUT_
 const INTERNAL_TARGET_CAP: usize = 500;
 /// Distinct anchor texts kept per inbound target.
 const INBOUND_TEXT_CAP: usize = 20;
+/// Mobile alternate links traced across all pages.
+const MOBILE_ALTERNATE_CAP: usize = 100;
 
 /// One request in a redirect chain.
 #[derive(Debug, Clone)]
@@ -140,7 +143,7 @@ pub struct FragmentFact {
 }
 
 /// One subresource reference of a crawled page, probed once per URL.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct AssetFact {
     /// The first crawled page that references the URL.
     pub page: String,
@@ -166,6 +169,111 @@ pub struct AssetFact {
     pub last_modified: bool,
     /// True when the URL is on the start URL's origin host.
     pub same_origin: bool,
+    /// Milliseconds from when the page's asset probing began to the first request of this asset.
+    /// Negative when the answer was cached from an earlier phase of the collector. None when the
+    /// request budget was spent first.
+    pub start_ms: Option<f64>,
+    /// Always None: the fetch backend reports no time to first byte.
+    pub ttfb_ms: Option<f64>,
+    /// From the first request to the end of the last response, redirects included. None when the
+    /// budget was spent first.
+    pub duration_ms: Option<f64>,
+    /// `http/1.1`, `h2` or `h3`. Always None: the fetch backend reports no protocol.
+    pub protocol: Option<String>,
+    /// Response headers of the last response, in response order: at most 40, names lowercased,
+    /// values at most 300 characters. Empty when the request failed.
+    pub headers: Vec<(String, String)>,
+    /// Every `Set-Cookie` value of the last response, at most 20, values at most 300 characters.
+    pub set_cookie: Vec<String>,
+    /// The URL that referenced this asset, when it was not the page: the stylesheet for an
+    /// `@import` or a `@font-face` source. None for page references and inline style.
+    pub initiator: Option<String>,
+    /// The element that first referenced the URL sits inside `<head>`.
+    pub in_head: bool,
+    /// The referencing element's `media` attribute (stylesheets).
+    pub media: Option<String>,
+    /// The referencing element has `async`.
+    pub is_async: bool,
+    /// The referencing element has `defer`.
+    pub is_defer: bool,
+    /// The referencing element has `type="module"`.
+    pub is_module: bool,
+    /// The referencing element's lowercase `rel`, for example `preload` or `stylesheet`.
+    pub rel: Option<String>,
+    /// The referencing element's lowercase `as`, for example `font` or `style`.
+    pub as_attr: Option<String>,
+    /// The referencing element's lowercase `fetchpriority`.
+    pub fetchpriority: Option<String>,
+    /// The referencing element's lowercase `crossorigin`; an empty attribute reads as `anonymous`.
+    pub crossorigin: Option<String>,
+}
+
+/// One `<link rel="preconnect">` or `<link rel="dns-prefetch">`. Never fetched.
+#[derive(Debug, Clone)]
+pub struct HintFact {
+    /// The page whose head declares the hint.
+    pub page: String,
+    /// `preconnect` or `dns-prefetch`.
+    pub rel: &'static str,
+    /// The resolved origin or URL. The href as written when it does not resolve.
+    pub href: String,
+    /// The link has a `crossorigin` attribute.
+    pub crossorigin: bool,
+}
+
+/// One `<link rel="alternate" media="...">` of a crawled page, traced like the other internal targets.
+#[derive(Debug, Clone)]
+pub struct MobileAlternateFact {
+    /// The page that declares the alternate.
+    pub page: String,
+    /// The resolved alternate URL.
+    pub href: String,
+    /// The `media` attribute as written.
+    pub media: String,
+    /// Status of the last response; 0 when the request failed or the budget was spent.
+    pub status: u16,
+    /// Where the redirects of the alternate ended.
+    pub final_url: String,
+    /// The canonical the alternate's last response declares, resolved. None when it declares none,
+    /// when it is not HTML, or when the response is a redirect.
+    pub canonical_back: Option<String>,
+}
+
+/// One `<iframe>` of a crawled page. Never fetched; the iframe source is probed as an asset too.
+#[derive(Debug, Clone)]
+pub struct IframeFact {
+    /// The page that contains the iframe.
+    pub page: String,
+    /// The resolved `src`. The value as written when it does not resolve.
+    pub src: String,
+    /// The `title` attribute, when non-empty.
+    pub title: Option<String>,
+    /// The lowercase `loading` attribute, when non-empty.
+    pub loading: Option<String>,
+}
+
+/// An asset queued for probing: where it was referenced and how.
+struct Pending {
+    page: String,
+    kind: &'static str,
+    url: String,
+    initiator: Option<String>,
+    markup: SubMarkup,
+}
+
+/// The asset queue: first reference wins, and at most `cap` distinct URLs are ever queued.
+struct AssetQueue {
+    queue: VecDeque<Pending>,
+    seen: HashSet<String>,
+    cap: usize,
+}
+
+impl AssetQueue {
+    fn offer(&mut self, pending: Pending) {
+        if self.seen.len() < self.cap && self.seen.insert(pending.url.clone()) {
+            self.queue.push_back(pending);
+        }
+    }
 }
 
 /// The attributes an element declares for one image candidate.
@@ -283,6 +391,12 @@ pub struct LinkScanFacts {
     /// PDF link targets that answered with 2xx, as `(url, bytes)`. The size is `Content-Length` when present,
     /// else the body length. Empty when no PDF link answers with 2xx.
     pub pdfs: Vec<(String, u64)>,
+    /// Every `preconnect` and `dns-prefetch` hint of every crawled page, not fetched. Empty when none.
+    pub hints: Vec<HintFact>,
+    /// Every `<link rel="alternate" media>` of every crawled page, traced. Empty when none.
+    pub mobile_alternates: Vec<MobileAlternateFact>,
+    /// Every `<iframe>` of every crawled page, not fetched. Empty when none.
+    pub iframes: Vec<IframeFact>,
     /// True when at least one internal link target was never crawled. The crawl's page limit is not passed to
     /// collectors, so this does not tell a capped crawl apart from links to non-HTML resources the crawl skipped.
     pub crawl_capped: bool,
@@ -401,6 +515,42 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
         .collect();
     facts.click_depth = click_depth(&idx.edges, cx.start);
 
+    // Preconnect hints and iframes: read from the markup, nothing requested.
+    for doc in &docs {
+        for hint in &doc.scan.hints {
+            facts.hints.push(HintFact {
+                page: doc.url.clone(),
+                rel: hint.rel,
+                href: resolve_ref(&doc.base, &hint.raw).unwrap_or_else(|| hint.raw.clone()),
+                crossorigin: hint.crossorigin,
+            });
+        }
+        for iframe in &doc.scan.iframes {
+            facts.iframes.push(IframeFact {
+                page: doc.url.clone(),
+                src: resolve_ref(&doc.base, &iframe.src).unwrap_or_else(|| iframe.src.clone()),
+                title: iframe.title.clone(),
+                loading: iframe.loading.clone(),
+            });
+        }
+    }
+
+    // Mobile alternates: traced with the chains, at most `MOBILE_ALTERNATE_CAP` links.
+    let mut alternates: Vec<(String, String, String)> = Vec::new();
+    for doc in &docs {
+        for alt in &doc.scan.alternates {
+            if alternates.len() >= MOBILE_ALTERNATE_CAP {
+                break;
+            }
+            let Some(url) = resolve_ref(&doc.base, &alt.href) else {
+                continue;
+            };
+            if url.starts_with("http://") || url.starts_with("https://") {
+                alternates.push((doc.url.clone(), url, alt.media.clone()));
+            }
+        }
+    }
+
     // Redirect chains of the start, its roots, the crawled pages and the link targets.
     let mut chained: HashSet<String> = HashSet::new();
     let mut chain_urls: Vec<String> = vec![cx.start.to_string(), format!("http://{host}/")];
@@ -413,6 +563,7 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
     }
     chain_urls.extend(docs.iter().map(|d| d.url.clone()));
     chain_urls.extend(idx.internal_order.iter().take(INTERNAL_TARGET_CAP).cloned());
+    chain_urls.extend(alternates.iter().map(|(_, url, _)| url.clone()));
     chain_urls.extend(docs.iter().flat_map(|d| d.extra.iter().cloned()));
     for url in dedupe(chain_urls) {
         if tr.exhausted() {
@@ -421,6 +572,18 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
         let t = tr.trace(&url, REQUEST_TIMEOUT_MS);
         chained.insert(url.clone());
         facts.chains.push(chain_of(&url, &t));
+    }
+    for (page, href, media) in alternates {
+        // Cached when the chain phase reached it; otherwise traced now, or failed as budget-spent.
+        let t = tr.trace(&href, REQUEST_TIMEOUT_MS);
+        facts.mobile_alternates.push(MobileAlternateFact {
+            page,
+            href,
+            media,
+            status: t.final_status,
+            final_url: t.final_url.clone(),
+            canonical_back: t.entry.canonical.clone(),
+        });
     }
 
     // Subresources of every crawled page, and the images among them.
@@ -444,33 +607,73 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
             }
         }
     }
-    let mut todo: Vec<(String, &'static str, String)> = Vec::new();
-    let mut asset_seen: HashSet<String> = HashSet::new();
-    'assets: for doc in &docs {
+    // Queue: page subresources first, then the inline `<style>` references of each page. A probed
+    // stylesheet adds its own `@import` and `@font-face` references when it is reached.
+    let mut assets = AssetQueue {
+        queue: VecDeque::new(),
+        seen: HashSet::new(),
+        cap: cx.options.max_assets,
+    };
+    for doc in &docs {
         for sub in &doc.scan.subs {
-            if todo.len() >= cx.options.max_assets {
-                break 'assets;
-            }
             if let Some(abs) = resolve_ref(&doc.base, &sub.raw) {
-                if asset_seen.insert(abs.clone()) {
-                    todo.push((doc.url.clone(), sub.kind, abs));
+                assets.offer(Pending {
+                    page: doc.url.clone(),
+                    kind: sub.kind,
+                    url: abs,
+                    initiator: None,
+                    markup: sub.markup.clone(),
+                });
+            }
+        }
+        for css_text in &doc.scan.inline_css {
+            for (kind, raw) in css::refs(css_text) {
+                if let Some(abs) = resolve_ref(&doc.base, &raw) {
+                    assets.offer(Pending {
+                        page: doc.url.clone(),
+                        kind,
+                        url: abs,
+                        initiator: None,
+                        markup: SubMarkup::default(),
+                    });
                 }
             }
         }
     }
-    for (page, kind, url) in todo {
+    // Asset probing starts per page: the first asset of a page sets its clock.
+    let mut epochs: HashMap<String, Instant> = HashMap::new();
+    while let Some(p) = assets.queue.pop_front() {
         if tr.exhausted() {
             break;
         }
-        let t = tr.trace(&url, REQUEST_TIMEOUT_MS);
-        if chained.insert(url.clone()) {
-            facts.chains.push(chain_of(&url, &t));
+        let epoch = *epochs.entry(p.page.clone()).or_insert_with(Instant::now);
+        let t = tr.trace(&p.url, REQUEST_TIMEOUT_MS);
+        if chained.insert(p.url.clone()) {
+            facts.chains.push(chain_of(&p.url, &t));
         }
         let e = Rc::clone(&t.entry);
+        if p.kind == "stylesheet" {
+            for (kind, abs) in &e.css_refs {
+                assets.offer(Pending {
+                    page: p.page.clone(),
+                    kind: *kind,
+                    url: abs.clone(),
+                    initiator: Some(p.url.clone()),
+                    markup: SubMarkup::default(),
+                });
+            }
+        }
+        let (start_ms, duration_ms) = match t.timing {
+            Some((start, end)) => (
+                Some(signed_ms_between(epoch, start)),
+                Some(end.duration_since(start).as_secs_f64() * 1000.0),
+            ),
+            None => (None, None),
+        };
         facts.assets.push(AssetFact {
-            page,
-            kind,
-            url: url.clone(),
+            page: p.page.clone(),
+            kind: p.kind,
+            url: p.url.clone(),
             status: t.final_status,
             final_url: t.final_url.clone(),
             hops: t.hops.len(),
@@ -481,18 +684,34 @@ fn collect_with_budget(cx: &ProbeCx<'_>, pages: &[CrawledPage], budget: usize) -
             cache_control: e.cache_control.clone(),
             etag: e.etag,
             last_modified: e.last_modified,
-            same_origin: host_of(&url) == host,
+            same_origin: host_of(&p.url) == host,
+            start_ms,
+            ttfb_ms: None,
+            duration_ms,
+            protocol: None,
+            headers: e.headers.clone(),
+            set_cookie: e.set_cookie.clone(),
+            initiator: p.initiator.clone(),
+            in_head: p.markup.in_head,
+            media: p.markup.media.clone(),
+            is_async: p.markup.is_async,
+            is_defer: p.markup.is_defer,
+            is_module: p.markup.is_module,
+            rel: p.markup.rel.clone(),
+            as_attr: p.markup.as_attr.clone(),
+            fetchpriority: p.markup.fetchpriority.clone(),
+            crossorigin: p.markup.crossorigin.clone(),
         });
-        if kind == "image" || kind == "icon" {
+        if p.kind == "image" || p.kind == "icon" {
             facts.images.push(ImageFact {
-                url: url.clone(),
+                url: p.url.clone(),
                 status: t.final_status,
                 bytes: e.body_bytes,
                 format: e.image.map(|i| i.format),
                 natural_width: e.image.and_then(|i| i.width),
                 natural_height: e.image.and_then(|i| i.height),
                 animated: e.image.and_then(|i| i.animated),
-                declared: uses_by_url.get(&url).cloned().unwrap_or_default(),
+                declared: uses_by_url.get(&p.url).cloned().unwrap_or_default(),
             });
         }
     }
@@ -763,6 +982,15 @@ fn chain_of(start: &str, t: &Trace) -> RedirectChain {
         final_status: t.final_status,
         loop_detected: t.loop_detected,
         error: t.error.clone(),
+    }
+}
+
+/// Milliseconds from `from` to `to`, negative when `to` is earlier.
+fn signed_ms_between(from: Instant, to: Instant) -> f64 {
+    if to >= from {
+        to.duration_since(from).as_secs_f64() * 1000.0
+    } else {
+        -(from.duration_since(to).as_secs_f64() * 1000.0)
     }
 }
 

@@ -15,8 +15,9 @@
 //! mobile tap targets, link colour in text) and `autocomplete` (markup fallback). When the engine
 //! ran on a page, a markup concept it also checks is skipped, so each defect is reported once.
 //!
-//! Not implemented: nothing in this family. The `layout_facts` rules need the layout facts of
-//! `probes.layout[i]`; a page without them gets only the markup rules.
+//! Pages without layout facts (the layout pass covers only the first pages of a site) get the
+//! markup rules, the autocomplete fallback and the static reads in `static_facts` for the two
+//! checks that otherwise need layout: text contrast and a removed focus outline.
 
 mod aria;
 mod autocomplete;
@@ -24,6 +25,9 @@ mod html;
 mod layout_facts;
 mod names;
 mod rules;
+mod static_facts;
+#[cfg(test)]
+mod defect_tests;
 #[cfg(test)]
 mod tests;
 mod wcag;
@@ -243,7 +247,11 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
             out.extend(wcag::findings(l, page));
             out.extend(layout_facts::findings(l, page));
         }
-        None => out.extend(autocomplete::fallback(page)),
+        None => {
+            out.extend(autocomplete::fallback(page));
+            out.extend(static_facts::contrast_findings(&doc, page));
+            out.extend(static_facts::focus_outline_findings(page));
+        }
     }
     out
 }

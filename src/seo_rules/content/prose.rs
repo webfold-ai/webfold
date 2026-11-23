@@ -644,7 +644,8 @@ fn stale_footer(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let Some((idx, _)) = ctx.doc.opens_all().into_iter().find(|(_, t)| is_footer(t)) else {
         return;
     };
-    let footer = ctx.doc.text_inside(idx);
+    // `&copy;` is the usual spelling of the symbol in markup, so the text is decoded first.
+    let footer = html::decode_entities(&ctx.doc.text_inside(idx));
     let lower = footer.to_ascii_lowercase();
     let Some(pos) = lower.find('©').or_else(|| lower.find("copyright")) else {
         return;

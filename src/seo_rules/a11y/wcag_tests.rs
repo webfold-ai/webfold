@@ -210,21 +210,27 @@ fn no_engine_codes_without_layout_facts_or_when_the_engine_did_not_run() {
 
 #[test]
 fn engine_supersedes_the_markup_concept_it_also_checks() {
-    // ButtonName is checked by name-role-value; FormLabel is not, so it stays.
+    // FormLabel is not skipped by the engine check list, so it stays on laid-out pages. ButtonName
+    // is not skipped either: the engine's name-role-value is a general 4.1.2 check with its own
+    // code, so the button row keeps its incumbent claim (A11Y_BUTTON_NAME) on laid-out pages.
     let html = r#"<button></button><form><input type="text" name="q"></form>"#;
     let no_layout = run(&site(html, None));
     assert!(count(&no_layout, "A11Y_BUTTON_NAME") == 1);
     assert!(count(&no_layout, "A11Y_FORM_LABELS") == 1);
 
     let with_layout = run(&site(html, Some(layout())));
-    assert_eq!(count(&with_layout, "A11Y_BUTTON_NAME"), 0);
-    assert_eq!(count(&with_layout, "A11Y_ARIA_LABELS_BUTTONS"), 0);
+    assert_eq!(count(&with_layout, "A11Y_BUTTON_NAME"), 1);
+    assert_eq!(count(&with_layout, "A11Y_ARIA_LABELS_BUTTONS"), 1);
     assert_eq!(count(&with_layout, "A11Y_FORM_LABELS"), 1);
 }
 
 #[test]
 fn covered_concepts_are_all_registered() {
-    assert!(covers(Concept::ButtonName));
+    assert!(!covers(Concept::ButtonName));
+    assert!(!covers(Concept::SkipLink));
+    assert!(!covers(Concept::TabindexPositive));
+    assert!(!covers(Concept::AriaRole));
+    assert!(!covers(Concept::AriaHiddenFocus));
     assert!(!covers(Concept::FormLabel));
 }
 

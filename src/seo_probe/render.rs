@@ -987,42 +987,51 @@ mod tests {
         assert!(f.uses_hashbang_routing);
         assert!(f.document_write_used);
     }
+}
 
-    #[test]
-    fn zz_probe() {
-        let rt = tokio::runtime::Runtime::new().expect("runtime");
-        let snippets = [
-            "try { throw new Error(\"x\"); } catch (e) { document.title = \"caught\"; }",
-            "throw new Error(\"boom\");",
-            "console.log(\"hi\", 1);",
-            "console.error(\"bad\");",
-            "console.warn(\"w\");",
-            "var q = null; q.foo;",
-            "window.addEventListener(\"pagehide\", function(){});",
-            "performance.mark(\"a\");",
-            "navigator.geolocation.getCurrentPosition(function(){});",
-            "document.write(\"<p>x</p>\");",
-            "function f(){ return 1; } document.title = \"fn\" + f();",
-            "var g = 7; document.title = \"g\" + g;",
-            "var x = [1,2].length; document.title = \"len\" + x;",
-            "document.title = \"direct\";",
-        ];
-        for s in snippets {
-            let mut engine = crate::engine::Engine::new();
-            engine.set_js_budget_ms(3000);
-            engine.set_markdown_on_load(false);
-            engine.set_defer_callbacks(true);
-            let pid = engine.new_page(SITE);
-            let html = "<html><head><title>o</title></head><body><p>x</p></body></html>";
-            let r = rt.block_on(engine.commit_document(pid, SITE, html, 200, vec![]));
-            let mut out = format!("[world] {s:?}\n  commit={:?}", r.err());
-            let run = crate::cdp::run_page_script(&mut engine, pid, s);
-            out.push_str(&format!("\n  run={:?}", run));
-            out.push_str(&format!("\n  errs={:?}", engine.take_script_errors(pid)));
-            out.push_str(&format!("\n  console_calls={:?}", engine.take_console_calls(pid).iter().map(|(l,a)| (l.clone(), a.len())).collect::<Vec<_>>()));
-            out.push_str(&format!("\n  script_log={:?}", engine.take_script_log(pid)));
-            out.push_str(&format!("\n  title={:?}", engine.page_document(pid).map(|d| d.title.clone())));
-            println!("{out}");
-        }
+/// TEMPORARY PROBE (remove before finishing).
+/// ```
+/// std::fs::write("/tmp/claude-0/-home-user/0512be1d-602f-547c-8bf3-6b63d2d16cbb/scratchpad/probe.out", webfold::seo_probe::render::zz_probe()).unwrap();
+/// ```
+pub fn zz_probe() -> String {
+    use crate::cdp::call_page_function;
+    const SITE: &str = "https://site.test";
+    let mut out = String::new();
+    let page = |html: &str| -> (crate::engine::Engine, u64) {
+        let mut e = crate::engine::Engine::new();
+        e.set_js_budget_ms(3000);
+        e.set_markdown_on_load(false);
+        e.set_defer_callbacks(true);
+        let pid = e.new_page(SITE);
+        let rt = tokio::runtime::Runtime::new().expect("rt");
+        let _ = rt.block_on(e.commit_document(pid, SITE, html, 200, vec![]));
+        (e, pid)
+    };
+    let run = |e: &mut crate::engine::Engine, pid: u64, src: &str| {
+        call_page_function(e, pid, "(s) => (0, eval)(s)", &[serde_json::Value::String(src.into())])
+    };
+    let base = "<html><head><title>o</title></head><body><button id=b>b</button><p>x</p></body></html>";
+    let title = |e: &crate::engine::Engine, pid: u64| e.page_document(pid).map(|d| d.title.clone());
+    let cases: [(&str, &str); 9] = [
+        ("fetch-override", "window.fetch = function (u) { document.title = 'f:' + u; return 1; }; fetch('/a');"),
+        ("docwrite-override", "document.write = function (s) { document.title = 'w:' + s; }; document.write('<p>q</p>');"),
+        ("geo-override", "navigator.geolocation.getCurrentPosition = function () { document.title = 'geo'; }; navigator.geolocation.getCurrentPosition(function () {});"),
+        ("perfmark-override", "performance.mark = function (n) { document.title = 'pm:' + n; }; performance.mark('q');"),
+        ("eventtarget-proto", "var o = EventTarget.prototype.addEventListener; var log = []; EventTarget.prototype.addEventListener = function (t, f, x) { log.push(t); return o.call(this, t, f, x); }; document.addEventListener('zz', function () {}); document.title = 'et:' + log.join(',');"),
+        ("dispatch-doc-dcl", "document.addEventListener('DOMContentLoaded', function () { document.title = 'dcl'; }); document.dispatchEvent(new Event('DOMContentLoaded'));"),
+        ("dispatch-win-load", "window.addEventListener('load', function () { document.title = 'wload'; }); window.dispatchEvent(new Event('load'));"),
+        ("xhr-ctor-override", "var R = window.XMLHttpRequest; window.XMLHttpRequest = function () { document.title = 'xhrctor'; }; new XMLHttpRequest();"),
+        ("image-ctor-and-script-create", "var img = new Image(); img.src = '/i.png'; var s = document.createElement('script'); s.src = '/x.js'; document.head.appendChild(s); document.title = 'img:' + typeof Image + ' src:' + s.src;"),
+    ];
+    for (name, src) in cases {
+        let (mut e, pid) = page(base);
+        let r = run(&mut e, pid, src);
+        out += &format!("{name}: {r:?} title={:?}\n", title(&e, pid));
     }
+    {
+        let (mut e, pid) = page("<html><head><title>o</title><script>var hoisted = 3; document.title = 'h' + hoisted;</script></head><body></body></html>");
+        out += &format!("inline-run-by-engine(no defer): title={:?}\n", title(&e, pid));
+        let _ = &mut e;
+    }
+    out
 }

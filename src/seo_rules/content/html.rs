@@ -317,6 +317,17 @@ fn entity_at(s: &str) -> Option<(char, usize)> {
         "quot" => '"',
         "apos" => '\'',
         "nbsp" => '\u{a0}',
+        "copy" => '\u{a9}',
+        "reg" => '\u{ae}',
+        "trade" => '\u{2122}',
+        "middot" => '\u{b7}',
+        "ndash" => '\u{2013}',
+        "mdash" => '\u{2014}',
+        "hellip" => '\u{2026}',
+        "lsquo" => '\u{2018}',
+        "rsquo" => '\u{2019}',
+        "ldquo" => '\u{201c}',
+        "rdquo" => '\u{201d}',
         _ => {
             let code = if let Some(hex) = body.strip_prefix("#x").or(body.strip_prefix("#X")) {
                 u32::from_str_radix(hex, 16).ok()?
@@ -505,6 +516,37 @@ impl<'a> Doc<'a> {
                 text: self.text_inside(idx),
                 hidden,
             });
+        }
+        out
+    }
+
+    /// Formatting elements closed out of order (`<b><i></b></i>`): one entry per close tag that
+    /// names an open formatting element which is not the innermost open one.
+    pub fn misnested_formatting(&self) -> Vec<String> {
+        const FORMATTING: &[&str] = &[
+            "a", "b", "i", "em", "strong", "u", "s", "small", "span", "sub", "sup", "code", "mark",
+        ];
+        let mut stack: Vec<&str> = Vec::new();
+        let mut out = Vec::new();
+        for t in &self.tokens {
+            match t {
+                Token::Open(tag) if !tag.self_closing && FORMATTING.contains(&tag.name.as_str()) => {
+                    stack.push(tag.name.as_str());
+                }
+                Token::Close(tag) if FORMATTING.contains(&tag.name.as_str()) => {
+                    if let Some(pos) = stack.iter().rposition(|n| *n == tag.name) {
+                        if pos + 1 < stack.len() {
+                            out.push(format!(
+                                "</{}> closes while <{}> is still open",
+                                tag.name,
+                                stack[pos + 1]
+                            ));
+                        }
+                        stack.truncate(pos);
+                    }
+                }
+                _ => {}
+            }
         }
         out
     }

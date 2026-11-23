@@ -1,0 +1,159 @@
+//! Tests of the name rules: each rule fails on markup with a missing or wrong name, passes on
+//! markup with a name, and is not applicable where the page has nothing for it to select.
+
+use super::RULES;
+use crate::lighthouse::axe::aria::support::test_util::{assert_violation, find, run};
+use crate::lighthouse::axe::Outcome;
+
+/// One test per rule: the failing HTML (with its node count), the passing HTML, and the HTML with
+/// nothing to select.
+macro_rules! rule_cases {
+    ($($test:ident: $id:literal, fail = $fail:literal, nodes = $n:literal, pass = $pass:literal, na = $na:literal;)*) => {
+        $(
+            #[test]
+            fn $test() {
+                let rule = find(RULES, $id);
+                assert_violation(&run(rule, $fail), $n);
+                assert!(matches!(run(rule, $pass), Outcome::Pass), "{} should pass", $id);
+                assert!(matches!(run(rule, $na), Outcome::NotApplicable), "{} should be not applicable", $id);
+            }
+        )*
+    };
+}
+
+rule_cases! {
+    button: "button-name",
+        fail = "<button></button>", nodes = 1,
+        pass = "<button>Go</button>",
+        na = "<p>x</p>";
+    form_multiple_labels: "form-field-multiple-labels",
+        fail = r#"<label for="a">One</label><label for="a">Two</label><input id="a">"#, nodes = 1,
+        pass = r#"<label for="a">One</label><input id="a">"#,
+        na = "<p>x</p>";
+    frame_title: "frame-title",
+        fail = r#"<iframe src="x"></iframe>"#, nodes = 1,
+        pass = r#"<iframe src="x" title="Map"></iframe>"#,
+        na = "<p>x</p>";
+    image_alt: "image-alt",
+        fail = r#"<img src="a.png">"#, nodes = 1,
+        pass = r#"<img src="a.png" alt="A cat"><img src="b.png" alt="">"#,
+        na = "<p>x</p>";
+    input_button: "input-button-name",
+        fail = r#"<input type="button">"#, nodes = 1,
+        pass = r#"<input type="button" value="Save">"#,
+        na = "<p>x</p>";
+    input_image: "input-image-alt",
+        fail = r#"<input type="image" src="go.png">"#, nodes = 1,
+        pass = r#"<input type="image" src="go.png" alt="Go">"#,
+        na = "<p>x</p>";
+    label: "label",
+        fail = r#"<input type="text">"#, nodes = 1,
+        pass = r#"<label>Name <input type="text"></label>"#,
+        na = "<p>x</p>";
+    link: "link-name",
+        fail = r#"<a href="/x"></a>"#, nodes = 1,
+        pass = r#"<a href="/x">Read more</a>"#,
+        na = "<p>x</p>";
+    object: "object-alt",
+        fail = r#"<object data="x.swf"></object>"#, nodes = 1,
+        pass = r#"<object data="x.swf" aria-label="Demo"></object>"#,
+        na = "<p>x</p>";
+    select: "select-name",
+        fail = "<select><option>a</option></select>", nodes = 1,
+        pass = "<label>Pick <select><option>a</option></select></label>",
+        na = "<p>x</p>";
+    svg: "svg-img-alt",
+        fail = r#"<svg role="img"><circle r="2"/></svg>"#, nodes = 1,
+        pass = r#"<svg role="img"><title>Chart</title><circle r="2"/></svg>"#,
+        na = "<svg><circle r=\"2\"/></svg>";
+    command: "aria-command-name",
+        fail = r#"<div role="button"></div>"#, nodes = 1,
+        pass = r#"<div role="button">Save</div>"#,
+        na = "<p>x</p>";
+    dialog: "aria-dialog-name",
+        fail = r#"<div role="dialog">x</div>"#, nodes = 1,
+        pass = r#"<div role="dialog" aria-label="Login">x</div>"#,
+        na = "<p>x</p>";
+    input_field: "aria-input-field-name",
+        fail = r#"<div role="textbox"></div>"#, nodes = 1,
+        pass = r#"<div role="textbox" aria-label="Email"></div>"#,
+        na = "<p>x</p>";
+    meter: "aria-meter-name",
+        fail = r#"<div role="meter" aria-valuenow="3"></div>"#, nodes = 1,
+        pass = r#"<div role="meter" aria-valuenow="3" aria-label="Disk"></div>"#,
+        na = "<p>x</p>";
+    progressbar: "aria-progressbar-name",
+        fail = r#"<div role="progressbar"></div>"#, nodes = 1,
+        pass = r#"<div role="progressbar" title="Loading"></div>"#,
+        na = "<p>x</p>";
+    toggle_field: "aria-toggle-field-name",
+        fail = r#"<div role="checkbox" aria-checked="true"></div>"#, nodes = 1,
+        pass = r#"<div role="checkbox" aria-checked="true">Agree</div>"#,
+        na = "<p>x</p>";
+    tooltip: "aria-tooltip-name",
+        fail = r#"<div role="tooltip"></div>"#, nodes = 1,
+        pass = r#"<div role="tooltip">Saved</div>"#,
+        na = "<p>x</p>";
+    treeitem: "aria-treeitem-name",
+        fail = r#"<div role="treeitem"></div>"#, nodes = 1,
+        pass = r#"<div role="treeitem">Docs</div>"#,
+        na = "<p>x</p>";
+}
+
+#[test]
+fn document_title_fails_without_a_title_and_passes_with_one() {
+    let rule = find(RULES, "document-title");
+    assert_violation(&run(rule, "<html><head></head><body><p>x</p></body></html>"), 1);
+    assert!(matches!(
+        run(rule, "<html><head><title>Home</title></head><body></body></html>"),
+        Outcome::Pass
+    ));
+}
+
+#[test]
+fn image_redundant_alt_flags_alt_that_repeats_the_link_text() {
+    let rule = find(RULES, "image-redundant-alt");
+    assert_violation(&run(rule, r#"<a href="/"><img src="l.png" alt="Home"> Home</a>"#), 1);
+    assert!(matches!(
+        run(rule, r#"<a href="/"><img src="l.png" alt="Webfold logo"> Home</a>"#),
+        Outcome::Pass
+    ));
+    assert!(matches!(run(rule, r#"<img src="a.png" alt="x">"#), Outcome::NotApplicable));
+}
+
+#[test]
+fn label_content_name_mismatch_needs_the_visible_text_in_the_name() {
+    let rule = find(RULES, "label-content-name-mismatch");
+    assert_violation(&run(rule, r#"<button aria-label="Submit form">Send now</button>"#), 1);
+    assert!(matches!(
+        run(rule, r#"<button aria-label="Send now form">Send now</button>"#),
+        Outcome::Pass
+    ));
+    assert!(matches!(run(rule, "<button>Send</button>"), Outcome::NotApplicable));
+}
+
+#[test]
+fn identical_links_with_different_targets_are_a_review() {
+    let rule = find(RULES, "identical-links-same-purpose");
+    assert!(matches!(
+        run(rule, r#"<a href="/a">More</a><a href="/b">More</a>"#),
+        Outcome::Incomplete(n) if n.len() == 2
+    ));
+    assert!(matches!(
+        run(rule, r#"<a href="/a">More</a><a href="/a">More</a>"#),
+        Outcome::Pass
+    ));
+    assert!(matches!(run(rule, "<p>x</p>"), Outcome::NotApplicable));
+}
+
+#[test]
+fn dialog_name_does_not_come_from_its_content() {
+    let rule = find(RULES, "aria-dialog-name");
+    assert_violation(&run(rule, r#"<div role="dialog"><h2>Confirm</h2></div>"#), 1);
+}
+
+#[test]
+fn label_with_a_hidden_label_has_no_name() {
+    let rule = find(RULES, "label");
+    assert_violation(&run(rule, r#"<label for="e" hidden>Email</label><input id="e">"#), 1);
+}

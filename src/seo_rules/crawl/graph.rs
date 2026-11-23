@@ -116,12 +116,7 @@ fn canonical_map(ok: &[&CrawledPage]) -> HashMap<String, String> {
 
 fn canonicals(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
     let canon = canonical_map(ok);
-    let redirected: HashSet<String> = index
-        .link_targets
-        .iter()
-        .filter(|t| t.hops > 0)
-        .filter_map(|t| normalize(&t.url))
-        .collect();
+    let redirected = &index.redirects;
     let step = |key: &str| canon.get(key).cloned();
     let limit = index.pages.len() + 1;
     for page in ok {

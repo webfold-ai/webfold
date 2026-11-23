@@ -75,12 +75,13 @@ pub(super) const UA_VARIANTS: [(&str, &str); 9] = [
 ];
 
 /// Well-known and discovery paths probed at the origin root.
-pub(super) const WELL_KNOWN_PATHS: [&str; 19] = [
+pub(super) const WELL_KNOWN_PATHS: [&str; 20] = [
     "/.well-known/security.txt",
     "/security.txt",
     "/.well-known/ai-plugin.json",
     "/.well-known/agent.json",
     "/.well-known/agent-card.json",
+    "/.well-known/agents.json",
     "/.well-known/mcp.json",
     "/.well-known/api-catalog",
     "/.well-known/openid-configuration",
@@ -97,14 +98,14 @@ pub(super) const WELL_KNOWN_PATHS: [&str; 19] = [
     "/site.webmanifest",
 ];
 
-/// Read-only API exposure paths (GET only, no credentials). The introspection query is the
-/// percent-encoded `{__schema{queryType{name}}}`.
-const INTROSPECTION_QUERY: &str = "%7B__schema%7BqueryType%7Bname%7D%7D%7D";
-const API_PATHS: [&str; 15] = [
-    "/graphql?query=%7B__typename%7D",
-    "/graphql?query=INTROSPECTION",
-    "/api/graphql?query=%7B__typename%7D",
-    "/api/graphql?query=INTROSPECTION",
+/// Read-only API exposure paths (GET only, no credentials). The GraphQL paths get three GET
+/// queries each, all percent-encoded: `{__typename}`, the introspection `{__schema{types{name}}}`,
+/// and `mutation{__typename}`, which asks only for `__typename` and changes nothing.
+const GRAPHQL_PATHS: [&str; 2] = ["/graphql", "/api/graphql"];
+const TYPENAME_QUERY: &str = "%7B__typename%7D";
+const INTROSPECTION_QUERY: &str = "%7B__schema%7Btypes%7Bname%7D%7D%7D";
+const MUTATION_QUERY: &str = "mutation%7B__typename%7D";
+const API_PATHS: [&str; 11] = [
     "/actuator",
     "/actuator/health",
     "/actuator/env",
@@ -234,6 +235,7 @@ pub(super) fn ua_variants(cx: &ProbeCx<'_>, budget: &mut Budget) -> Vec<UaVarian
                     word_count: body.word_count,
                     headers: keep_headers(&resp.headers, UA_HEADERS),
                     link_count: body.link_count,
+                    jsonld_types: body.jsonld_types,
                     error: None,
                 }
             }
@@ -248,6 +250,7 @@ pub(super) fn ua_variants(cx: &ProbeCx<'_>, budget: &mut Budget) -> Vec<UaVarian
                 word_count: 0,
                 headers: Vec::new(),
                 link_count: 0,
+                jsonld_types: Vec::new(),
                 error: Some(e),
             },
         };
@@ -419,6 +422,23 @@ fn manifest_fact(probed: &Probed) -> ManifestFact {
             .and_then(|v| v.as_str())
             .map(str::to_string)
     };
+    // Each icon's `sizes` and `purpose`, when it is a string. Icons without one are skipped.
+    let icon_field = |field: &str| -> Vec<String> {
+        probed
+            .json
+            .as_ref()
+            .and_then(|j| j.get("icons"))
+            .and_then(|v| v.as_array())
+            .map(|icons| {
+                icons
+                    .iter()
+                    .filter_map(|icon| icon.get(field).and_then(|v| v.as_str()))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let answered = (200..300).contains(&probed.fact.status);
     ManifestFact {
         url: probed.fact.url.clone(),
         status: probed.fact.status,
@@ -432,6 +452,17 @@ fn manifest_fact(probed: &Probed) -> ManifestFact {
             .map_or(0, Vec::len),
         start_url: text("start_url"),
         display: text("display"),
+        content_type: probed.fact.content_type.clone(),
+        icon_sizes: icon_field("sizes"),
+        icon_purposes: icon_field("purpose"),
+        theme_color: text("theme_color"),
+        background_color: text("background_color"),
+        parse_error: (answered && probed.json.is_none()).then(|| {
+            format!(
+                "body is not valid JSON, or is over 1 MiB ({} bytes)",
+                probed.fact.bytes
+            )
+        }),
     }
 }
 
@@ -530,35 +561,59 @@ fn amp_twin(cx: &ProbeCx<'_>, budget: &mut Budget, url: &str) -> UrlShapeFact {
     }
 }
 
-/// The read-only API exposure paths under the origin. GET only, redirects not followed.
-pub(super) fn api_probes(cx: &ProbeCx<'_>, budget: &mut Budget) -> Vec<ApiProbeFact> {
-    let origin = cx.origin.trim_end_matches('/');
-    let mut out = Vec::new();
-    for path in API_PATHS {
-        let path = path.replace("INTROSPECTION", INTROSPECTION_QUERY);
-        let url = format!("{origin}{path}");
-        let fact = match get(cx, budget, &url, &options(false, TIMEOUT_MS)) {
-            Ok(resp) => ApiProbeFact {
+/// One read-only GET with no credentials and redirects not followed. The body prefix is the first
+/// `prefix_bytes` bytes, cut back to a character boundary.
+pub(super) fn probe_get(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    probe: &'static str,
+    url: String,
+    prefix_bytes: usize,
+) -> ApiProbeFact {
+    match get(cx, budget, &url, &options(false, TIMEOUT_MS)) {
+        Ok(resp) => {
+            let shown = &resp.body[..resp.body.len().min(prefix_bytes.max(1) * 4)];
+            ApiProbeFact {
+                probe,
                 url,
                 status: resp.status,
                 content_type: header(&resp.headers, "content-type"),
-                body_prefix: prefix(
-                    &String::from_utf8_lossy(&resp.body[..resp.body.len().min(API_PREFIX)]),
-                    API_PREFIX,
-                ),
+                body_prefix: prefix(&String::from_utf8_lossy(shown), prefix_bytes),
                 looks_like_json: parses_as_json(&resp.body),
                 error: None,
-            },
-            Err(e) => ApiProbeFact {
-                url,
-                status: 0,
-                content_type: None,
-                body_prefix: String::new(),
-                looks_like_json: false,
-                error: Some(e),
-            },
-        };
-        out.push(fact);
+            }
+        }
+        Err(e) => ApiProbeFact {
+            probe,
+            url,
+            status: 0,
+            content_type: None,
+            body_prefix: String::new(),
+            looks_like_json: false,
+            error: Some(e),
+        },
+    }
+}
+
+/// The read-only API exposure probes under the origin. GET only, redirects not followed, no
+/// credentials. Each GraphQL path gets the typename, introspection and GET-mutation queries.
+pub(super) fn api_probes(cx: &ProbeCx<'_>, budget: &mut Budget) -> Vec<ApiProbeFact> {
+    let origin = cx.origin.trim_end_matches('/');
+    let mut out = Vec::new();
+    for path in GRAPHQL_PATHS {
+        let queries: [(&'static str, &str); 3] = [
+            ("graphql-typename", TYPENAME_QUERY),
+            ("graphql-introspection", INTROSPECTION_QUERY),
+            ("graphql-get-mutation", MUTATION_QUERY),
+        ];
+        for (probe, query) in queries {
+            let url = format!("{origin}{path}?query={query}");
+            out.push(probe_get(cx, budget, probe, url, API_PREFIX));
+        }
+    }
+    for path in API_PATHS {
+        let url = format!("{origin}{path}");
+        out.push(probe_get(cx, budget, "path", url, API_PREFIX));
     }
     out
 }

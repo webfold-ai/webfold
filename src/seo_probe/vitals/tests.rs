@@ -389,6 +389,7 @@ fn failed_blocking_request_is_modelled_from_its_bytes_and_noted() {
                 etag: false,
                 last_modified: false,
                 same_origin: true,
+                ..Default::default()
             }],
             ..Default::default()
         },
