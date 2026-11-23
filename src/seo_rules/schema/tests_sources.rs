@@ -358,3 +358,62 @@ fn visible_text_keeps_rated_value_outside_scripts() {
     assert!(vis.shows("4.8"), "text was {:?}", vis.text_for_test());
     assert!(!vis.shows("9.9"));
 }
+
+#[test]
+fn high_value_type_warns_only_when_types_exist_and_none_is_high_value() {
+    let org = format!("{{{CTX},\"@type\":\"Organization\",\"name\":\"Acme\",\"url\":\"https://e.test\"}}");
+    let found = findings(&jsonld(&org), None, None);
+    assert!(has(&found, "SCHEMA_NO_HIGH_VALUE_TYPE"));
+    let product = format!("{{{CTX},\"@type\":\"Product\",\"name\":\"W\"}}");
+    assert!(!has(&findings(&jsonld(&product), None, None), "SCHEMA_NO_HIGH_VALUE_TYPE"));
+    assert!(!has(&findings("<p>x</p>", None, None), "SCHEMA_NO_HIGH_VALUE_TYPE"));
+}
+
+#[test]
+fn open_graph_type_missing_only_when_other_og_tags_exist() {
+    let partial = r#"<meta property="og:title" content="T"><p>x</p>"#;
+    assert!(has(&findings(partial, None, None), "SCHEMA_OG_TYPE_MISSING"));
+    let full = r#"<meta property="og:title" content="T"><meta property="og:type" content="website">"#;
+    assert!(!has(&findings(full, None, None), "SCHEMA_OG_TYPE_MISSING"));
+    assert!(!has(&findings("<p>x</p>", None, None), "SCHEMA_OG_TYPE_MISSING"));
+}
+
+#[test]
+fn twitter_image_missing_only_when_card_is_set() {
+    let card_only = r#"<meta name="twitter:card" content="summary">"#;
+    assert!(has(&findings(card_only, None, None), "SCHEMA_TWITTER_IMAGE_MISSING"));
+    let both = r#"<meta name="twitter:card" content="summary"><meta name="twitter:image" content="i.png">"#;
+    assert!(!has(&findings(both, None, None), "SCHEMA_TWITTER_IMAGE_MISSING"));
+    assert!(!has(&findings("<p>x</p>", None, None), "SCHEMA_TWITTER_IMAGE_MISSING"));
+}
+
+#[test]
+fn date_markup_from_json_ld_time_element_or_meta() {
+    let bare = "<p>x</p>";
+    assert!(has(&findings(bare, None, None), "SCHEMA_DATE_MARKUP_MISSING"));
+    let meta = r#"<meta property="article:published_time" content="2026-05-01">"#;
+    assert!(!has(&findings(meta, None, None), "SCHEMA_DATE_MARKUP_MISSING"));
+    let time = r#"<time datetime="2026-05-01">May 1</time>"#;
+    assert!(!has(&findings(time, None, None), "SCHEMA_DATE_MARKUP_MISSING"));
+    let article = format!("{{{CTX},\"@type\":\"Article\",\"headline\":\"h\",\"author\":\"a\",\"datePublished\":\"2026-05-01\"}}");
+    assert!(!has(&findings(&jsonld(&article), None, None), "SCHEMA_DATE_MARKUP_MISSING"));
+}
+
+#[test]
+fn faq_markup_is_a_site_check_for_two_questions() {
+    use crate::seo_rules::schema::site_checks;
+    let faq = |n: usize| {
+        let qs: Vec<String> = (0..n)
+            .map(|i| format!("{{\"@type\":\"Question\",\"name\":\"Q{i}\",\"acceptedAnswer\":{{\"@type\":\"Answer\",\"text\":\"A{i}\"}}}}"))
+            .collect();
+        format!("{{{CTX},\"@type\":\"FAQPage\",\"mainEntity\":[{}]}}", qs.join(","))
+    };
+    let run_site = |body: &str| {
+        let mut inputs = SiteInputs::default();
+        inputs.start_url = URL.to_string();
+        inputs.pages.push(page(&format!("<html>{}</html>", jsonld(body))));
+        site_checks(&inputs)
+    };
+    assert!(has(&run_site(&faq(1)), "SCHEMA_FAQ_MARKUP_ABSENT"));
+    assert!(!has(&run_site(&faq(2)), "SCHEMA_FAQ_MARKUP_ABSENT"));
+}

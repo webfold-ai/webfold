@@ -7,6 +7,7 @@
 mod entity;
 mod graph;
 mod html;
+mod hygiene;
 mod jsonld;
 mod micro;
 mod rdfa;
@@ -191,6 +192,18 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seosmith:invalid_json_ld", "SCHEMA_JSON_LD_STRUCTURE"),
     ("rustyseo:crawl-missing-schema", "NO_JSON_LD"),
     ("rustyseo:page-structured-data", "NO_JSON_LD"),
+    ("ansvisor:json-ld-presence", "NO_JSON_LD"),
+    ("ansvisor:json-ld-validity", "SCHEMA_JSON_INVALID"),
+    ("ansvisor:json-ld-validity", "SCHEMA_JSON_LD_STRUCTURE"),
+    ("ansvisor:json-ld-relevance", "SCHEMA_NO_HIGH_VALUE_TYPE"),
+    ("ansvisor:faq-schema", "SCHEMA_FAQ_MARKUP_ABSENT"),
+    ("ansvisor:open-graph", "OG_TITLE_MISSING"),
+    ("ansvisor:open-graph", "OG_DESCRIPTION_MISSING"),
+    ("ansvisor:open-graph", "OG_IMAGE_MISSING"),
+    ("ansvisor:open-graph", "SCHEMA_OG_TYPE_MISSING"),
+    ("ansvisor:date-markup", "SCHEMA_DATE_MARKUP_MISSING"),
+    ("ansvisor:twitter-card", "TWITTER_CARD_MISSING"),
+    ("ansvisor:twitter-card", "SCHEMA_TWITTER_IMAGE_MISSING"),
 ];
 
 /// The layout facts and rendered DOM of one page, when they were collected and usable.
@@ -224,6 +237,10 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
     let doc = Doc::parse(page, rendered);
     let vis = Visible::new(page, layout, rendered);
     source::sources(&doc, page, &mut out);
+    hygiene::high_value_type(&doc, page, &mut out);
+    hygiene::og_type(page, &mut out);
+    hygiene::twitter_image(page, &mut out);
+    hygiene::date_markup(&doc, page, &mut out);
     source::visible_content(&doc, page, &vis, &mut out);
     types::structure(&doc, page, &mut out);
     types::article(&doc, page, &mut out);
@@ -255,6 +272,7 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     let mut out = Vec::new();
     if !docs.is_empty() {
         entity::site(&inputs.start_url, &docs, &mut out);
+        hygiene::faq_markup(&docs, &mut out);
     }
     out
 }
