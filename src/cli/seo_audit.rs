@@ -241,9 +241,9 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
     let max_pages = parsed.max_pages;
     let outcome = runtime.block_on(async move {
         tokio::task::spawn_blocking(move || {
-            webfold::seo_report::with_options(ropts, || {
-                webfold::mcp::site_audit_report(&fetcher, &handle, &url, max_pages, &options)
-            })
+            webfold::mcp::site_audit_report_with(
+                &fetcher, &handle, &url, max_pages, &options, &ropts,
+            )
         })
         .await
     });

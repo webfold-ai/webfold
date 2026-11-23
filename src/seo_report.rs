@@ -3,8 +3,8 @@
 //!
 //! The audit itself is unchanged: `crate::mcp::site_audit` judges the crawl, then calls
 //! `policy::apply` and appends `report_fields` to the JSON report. The options that reach it
-//! (policy, extractor selectors, search strings) are set for one run with `with_options`, which
-//! is scoped to the calling thread, so parallel audits never see each other's options.
+//! (policy, extractor selectors, search strings) are a `ReportOptions` passed down the call path
+//! explicitly, so parallel audits never share options.
 //!
 //! Module map:
 //! - `catalogue`: every finding code, its category, severity and scoring (`webfold seo-rules`).
@@ -31,8 +31,6 @@ pub mod history;
 #[cfg(test)]
 mod tests;
 
-use std::cell::RefCell;
-
 use crate::mcp::JsonValue;
 use crate::seo_audit::{SiteInputs, SiteReport};
 
@@ -42,30 +40,6 @@ pub struct ReportOptions {
     pub policy: policy::Policy,
     pub extract: Vec<extract::Selector>,
     pub search: Vec<String>,
-}
-
-thread_local! {
-    static CURRENT: RefCell<Option<ReportOptions>> = const { RefCell::new(None) };
-}
-
-/// Run `f` with `opts` as the current options of this thread. The previous options come back
-/// when `f` returns or unwinds.
-pub fn with_options<T>(opts: ReportOptions, f: impl FnOnce() -> T) -> T {
-    struct Restore(Option<ReportOptions>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            let previous = self.0.take();
-            CURRENT.with(|c| *c.borrow_mut() = previous);
-        }
-    }
-    let previous = CURRENT.with(|c| c.replace(Some(opts)));
-    let _restore = Restore(previous);
-    f()
-}
-
-/// The options set for this thread, or the defaults (no policy, no extractor).
-pub fn current_options() -> ReportOptions {
-    CURRENT.with(|c| c.borrow().clone().unwrap_or_default())
 }
 
 /// The fields `crate::mcp::site_audit` appends to the JSON report: the per-page table and its

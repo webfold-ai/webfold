@@ -16,23 +16,23 @@ const TRACE_MAX_HOPS: usize = 5;
 /// Sitemap documents fetched per audit, including sitemap indexes and their children.
 const MAX_SITEMAPS: usize = 20;
 
-/// The audit with explicit options. Tests pass `AuditOptions::offline()`.
+/// The audit with explicit options. Tests pass `AuditOptions::offline()` and default report options.
 pub(crate) fn run_with(
     backend: &dyn FetchBackend,
     rt: &tokio::runtime::Handle,
     start: &str,
     max_pages: usize,
     options: &crate::seo_probe::AuditOptions,
+    reporting: &crate::seo_report::ReportOptions,
 ) -> Result<JsonValue, String> {
     let audit_started = std::time::Instant::now();
     let (inputs, facts, js_status) = crawl_inputs(backend, rt, start, max_pages, options, false)?;
-    let ropts = crate::seo_report::current_options();
     let report =
-        crate::seo_report::policy::apply(&inputs, seo_audit::audit(&inputs), &ropts.policy);
+        crate::seo_report::policy::apply(&inputs, seo_audit::audit(&inputs), &reporting.policy);
     let audit_ms = audit_started.elapsed().as_millis() as u64;
     let mut json = report_json(start, &report, &facts, js_status, audit_ms, options);
     if let JsonValue::Object(fields) = &mut json {
-        fields.extend(crate::seo_report::report_fields(&inputs, &report, &ropts));
+        fields.extend(crate::seo_report::report_fields(&inputs, &report, reporting));
     }
     Ok(json)
 }
@@ -808,6 +808,7 @@ mod tests {
             "https://ex.test/",
             50,
             &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
         )
         .expect("audit runs");
         let mut cats: Vec<(String, f64)> = match result.get("category_scores") {
@@ -843,6 +844,7 @@ mod tests {
             "https://ex.test/",
             50,
             &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
         )
         .expect("audit runs");
 
@@ -900,6 +902,7 @@ mod tests {
             "https://ex.test/",
             50,
             &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
         )
         .expect("audit runs");
         let codes = finding_codes(&result);

@@ -642,13 +642,26 @@ fn report_fields_carry_table_policy_and_extractions() {
 }
 
 #[test]
-fn options_are_scoped_to_the_call() {
-    assert_eq!(super::current_options(), ReportOptions::default());
+fn report_fields_use_the_options_they_are_given() {
+    let inp = inputs(vec![page("https://ex.test/", 200, HOME)]);
+    let report = seo_audit::audit(&inp);
     let opts = ReportOptions {
-        search: vec!["x".into()],
+        policy: super::policy::Policy {
+            warnings: vec!["no-such-rule".into()],
+            ..Default::default()
+        },
         ..ReportOptions::default()
     };
-    let inside = super::with_options(opts.clone(), super::current_options);
-    assert_eq!(inside, opts);
-    assert_eq!(super::current_options(), ReportOptions::default());
+    let fields = super::report_fields(&inp, &report, &opts);
+    let warnings = fields
+        .iter()
+        .find(|(k, _)| k == "policy_warnings")
+        .map(|(_, v)| v.clone());
+    let listed = match warnings {
+        Some(JsonValue::Array(items)) => items
+            .iter()
+            .any(|v| matches!(v, JsonValue::String(s) if s == "no-such-rule")),
+        _ => false,
+    };
+    assert!(listed, "the policy given is the one reported");
 }
