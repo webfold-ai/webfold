@@ -27,8 +27,14 @@ pub struct SerpResponse {
     pub results: Vec<SerpRow>,
 }
 
-#[derive(Clone, Copy)]
-enum Kind {
+/// The shape of an engine's result page: which selectors its result cards
+/// use.
+///
+/// This is the parser identity of an HTML engine. The registry binds it to the
+/// engine's entry, so the parser an engine is called with is a property of
+/// the engine and not of the name a caller happens to type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SerpKind {
     Baidu,
     Bing,
     DuckDuckGo,
@@ -49,42 +55,91 @@ enum Kind {
     Generic,
 }
 
-fn kind(engine: &str) -> Result<Kind, String> {
+impl SerpKind {
+    /// The kind's name, as the registry and the reports write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            SerpKind::Baidu => "baidu",
+            SerpKind::Bing => "bing",
+            SerpKind::DuckDuckGo => "duckduckgo",
+            SerpKind::Ecosia => "ecosia",
+            SerpKind::Google => "google",
+            SerpKind::Yandex => "yandex",
+            SerpKind::Brave => "brave",
+            SerpKind::Qwant => "qwant",
+            SerpKind::Naver => "naver",
+            SerpKind::Yahoo => "yahoo",
+            SerpKind::Seznam => "seznam",
+            SerpKind::Mojeek => "mojeek",
+            SerpKind::Startpage => "startpage",
+            SerpKind::Marginalia => "marginalia",
+            SerpKind::Generic => "generic",
+        }
+    }
+}
+
+/// The parser an engine's answers go through, resolved from its name.
+///
+/// The verticals of a known engine are the same engine with another path, so
+/// they parse with the same parser. Every other name with a dash is the
+/// generic shape; a name with neither a dash nor an entry is not an engine
+/// this layer can parse.
+pub fn serp_kind(engine: &str) -> Option<SerpKind> {
     match engine.to_ascii_lowercase().as_str() {
-        "baidu" => Ok(Kind::Baidu),
-        "bing" => Ok(Kind::Bing),
-        "duckduckgo" | "ddg" => Ok(Kind::DuckDuckGo),
-        "ecosia" => Ok(Kind::Ecosia),
-        "google" => Ok(Kind::Google),
-        "yandex" => Ok(Kind::Yandex),
-        "brave" => Ok(Kind::Brave),
-        "qwant" => Ok(Kind::Qwant),
-        "naver" => Ok(Kind::Naver),
-        "yahoo" => Ok(Kind::Yahoo),
-        "seznam" => Ok(Kind::Seznam),
-        "mojeek" => Ok(Kind::Mojeek),
-        "startpage" => Ok(Kind::Startpage),
-        "marginalia" => Ok(Kind::Marginalia),
+        "baidu" => Some(SerpKind::Baidu),
+        "bing" => Some(SerpKind::Bing),
+        "duckduckgo" | "ddg" => Some(SerpKind::DuckDuckGo),
+        "ecosia" => Some(SerpKind::Ecosia),
+        "google" => Some(SerpKind::Google),
+        "yandex" => Some(SerpKind::Yandex),
+        "brave" => Some(SerpKind::Brave),
+        "qwant" => Some(SerpKind::Qwant),
+        "naver" => Some(SerpKind::Naver),
+        "yahoo" => Some(SerpKind::Yahoo),
+        "seznam" => Some(SerpKind::Seznam),
+        "mojeek" => Some(SerpKind::Mojeek),
+        "startpage" => Some(SerpKind::Startpage),
+        "marginalia" => Some(SerpKind::Marginalia),
         // The verticals of a known engine are the same engine with another
         // path, so they parse with the same parser.
-        "bing-news" | "bing-images" | "bing-videos" => Ok(Kind::Bing),
+        "bing-news" | "bing-images" | "bing-videos" => Some(SerpKind::Bing),
         "duckduckgo-news" | "duckduckgo-images" | "duckduckgo-videos" | "ddg-news"
-        | "ddg-images" | "ddg-videos" => Ok(Kind::DuckDuckGo),
-        "google-news" | "google-images" | "google-videos" => Ok(Kind::Google),
-        "qwant-news" | "qwant-images" | "qwant-videos" => Ok(Kind::Qwant),
-        "brave-news" | "brave-images" | "brave-videos" => Ok(Kind::Brave),
-        "yandex-images" | "yandex-videos" | "yandex-music" => Ok(Kind::Yandex),
-        "ecosia-images" => Ok(Kind::Ecosia),
-        "baidu-images" => Ok(Kind::Baidu),
+        | "ddg-images" | "ddg-videos" => Some(SerpKind::DuckDuckGo),
+        "google-news" | "google-images" | "google-videos" => Some(SerpKind::Google),
+        "qwant-news" | "qwant-images" | "qwant-videos" => Some(SerpKind::Qwant),
+        "brave-news" | "brave-images" | "brave-videos" => Some(SerpKind::Brave),
+        "yandex-images" | "yandex-videos" | "yandex-music" => Some(SerpKind::Yandex),
+        "ecosia-images" => Some(SerpKind::Ecosia),
+        "baidu-images" => Some(SerpKind::Baidu),
         // Every other configured service is the generic shape.
-        other if other.contains('-') => Ok(Kind::Generic),
-        other => Err(format!("unsupported SERP engine: {other}")),
+        other if other.contains('-') => Some(SerpKind::Generic),
+        _ => None,
+    }
+}
+
+fn kind(engine: &str) -> Result<SerpKind, String> {
+    match serp_kind(engine) {
+        Some(k) => Ok(k),
+        None => Err(format!("unsupported SERP engine: {}", engine.to_ascii_lowercase())),
     }
 }
 
 /// Parse one saved or fetched SERP HTML page into the normalized contract.
 pub fn normalize(engine: &str, html: &str, base_url: &str) -> Result<SerpResponse, String> {
-    let k = kind(engine)?;
+    normalize_kind(kind(engine)?, engine, html, base_url)
+}
+
+/// Parse a SERP page with a known parser.
+///
+/// The registry binds the parser to the engine's entry, so the caller does not
+/// look the kind up by name: the engine's own entry says which page shape it
+/// has.
+pub fn normalize_kind(
+    k: SerpKind,
+    engine: &str,
+    html: &str,
+    base_url: &str,
+) -> Result<SerpResponse, String> {
     let lower = html.to_ascii_lowercase();
     let doc = build_dom_tree(html, base_url);
     let roots = result_roots(k, &doc);
@@ -156,7 +211,7 @@ pub fn normalize(engine: &str, html: &str, base_url: &str) -> Result<SerpRespons
     })
 }
 
-fn captcha_marker(k: Kind, html: &str) -> bool {
+fn captcha_marker(k: SerpKind, html: &str) -> bool {
     let common = [
         "captcha",
         "g-recaptcha",
@@ -169,7 +224,7 @@ fn captcha_marker(k: Kind, html: &str) -> bool {
         return true;
     }
     match k {
-        Kind::Google => [
+        SerpKind::Google => [
             "detected unusual traffic",
             "unusual traffic from your computer network",
             "before you continue",
@@ -178,7 +233,7 @@ fn captcha_marker(k: Kind, html: &str) -> bool {
         ]
         .iter()
         .any(|m| html.contains(m)),
-        Kind::DuckDuckGo => [
+        SerpKind::DuckDuckGo => [
             "bots user",
             "bots use duckduckgo too",
             "anomaly",
@@ -186,7 +241,7 @@ fn captcha_marker(k: Kind, html: &str) -> bool {
         ]
         .iter()
         .any(|m| html.contains(m)),
-        Kind::Bing => [
+        SerpKind::Bing => [
             "verify that you are not a robot",
             "enter the characters you see",
         ]
@@ -196,37 +251,37 @@ fn captcha_marker(k: Kind, html: &str) -> bool {
     }
 }
 
-fn blocked_marker(k: Kind, html: &str) -> bool {
+fn blocked_marker(k: SerpKind, html: &str) -> bool {
     // Google's soft-block fixture is a JS retry iframe with no result cards.  Treat this as a
     // distinct blocked state so a rate limit cannot be reported as a legitimate empty SERP.
-    matches!(k, Kind::Google)
+    matches!(k, SerpKind::Google)
         && (html.contains("/httpservice/retry/enablejs")
             || (html.contains("<noscript") && !html.contains("tf2cxc")))
 }
 
-fn result_roots(k: Kind, doc: &crate::dom::Document) -> Vec<usize> {
+fn result_roots(k: SerpKind, doc: &crate::dom::Document) -> Vec<usize> {
     all_elements(doc)
         .into_iter()
         .filter(|idx| {
             let element = &doc.elements[*idx];
             match k {
-                Kind::Baidu => element.tag_name == "div" && element.has_class("c-container"),
-                Kind::Bing => {
+                SerpKind::Baidu => element.tag_name == "div" && element.has_class("c-container"),
+                SerpKind::Bing => {
                     element.tag_name == "li"
                         && (element.has_class("b_algo") || element.has_class("b_ad"))
                 }
-                Kind::DuckDuckGo => {
+                SerpKind::DuckDuckGo => {
                     (element.tag_name == "article"
                         && matches!(element.attr("data-testid"), Some("result" | "ad")))
                         || element.has_class("result")
                 }
-                Kind::Ecosia => {
+                SerpKind::Ecosia => {
                     element.tag_name == "article"
                         && (element.attr("data-test-id") == Some("organic-result")
                             || element.has_class("result"))
                 }
-                Kind::Google => element.has_class("tF2Cxc"),
-                Kind::Yandex => {
+                SerpKind::Google => element.has_class("tF2Cxc"),
+                SerpKind::Yandex => {
                     element.tag_name == "li"
                         && element.has_class("serp-item")
                         && subtree(doc, *idx).iter().any(|child| {
@@ -235,25 +290,25 @@ fn result_roots(k: Kind, doc: &crate::dom::Document) -> Vec<usize> {
                                 || child.has_class("OrganicTitle-LinkText")
                         })
                 }
-                Kind::Brave => {
+                SerpKind::Brave => {
                     element.has_class("snippet")
                         && element.attr("data-type").is_some()
                 }
-                Kind::Qwant => {
+                SerpKind::Qwant => {
                     element.tag_name == "article" || element.tag_name == "li"
                 }
-                Kind::Naver => element.tag_name == "li" && element.has_class("bx"),
-                Kind::Yahoo => element.has_class("algo"),
-                Kind::Seznam => element.has_class("Serp-item") || element.has_class("result"),
-                Kind::Mojeek => {
+                SerpKind::Naver => element.tag_name == "li" && element.has_class("bx"),
+                SerpKind::Yahoo => element.has_class("algo"),
+                SerpKind::Seznam => element.has_class("Serp-item") || element.has_class("result"),
+                SerpKind::Mojeek => {
                     element.tag_name == "li"
                         && subtree(doc, *idx).iter().any(|child| {
                             doc.elements[*child].has_class("title")
                         })
                 }
-                Kind::Startpage => element.has_class("w-gl__result"),
-                Kind::Marginalia => element.has_class("search-result"),
-                Kind::Generic => {
+                SerpKind::Startpage => element.has_class("w-gl__result"),
+                SerpKind::Marginalia => element.has_class("search-result"),
+                SerpKind::Generic => {
                     matches!(element.tag_name.as_str(), "div" | "li" | "article" | "section")
                         && subtree(doc, *idx).iter().any(|child_idx| {
                             let child = &doc.elements[*child_idx];
@@ -273,7 +328,7 @@ fn result_roots(k: Kind, doc: &crate::dom::Document) -> Vec<usize> {
 }
 
 fn row_fields(
-    k: Kind,
+    k: SerpKind,
     doc: &crate::dom::Document,
     root: usize,
 ) -> Option<(String, String, String)> {
@@ -300,11 +355,11 @@ fn row_fields(
             })
         })?;
     let title_classes: &[&str] = match k {
-        Kind::Google => &[],
-        Kind::Ecosia => &["result-title__heading"],
-        Kind::Yandex => &["OrganicTitle-LinkText"],
-        Kind::Mojeek => &["title"],
-        Kind::Brave => &["title"],
+        SerpKind::Google => &[],
+        SerpKind::Ecosia => &["result-title__heading"],
+        SerpKind::Yandex => &["OrganicTitle-LinkText"],
+        SerpKind::Mojeek => &["title"],
+        SerpKind::Brave => &["title"],
         _ => &[],
     };
     let title_match = |idx: usize, tag: &str| {
@@ -312,7 +367,7 @@ fn row_fields(
         e.tag_name == tag
             && (title_classes.is_empty() || title_classes.iter().any(|c| e.has_class(c)))
     };
-    let title_idx = if matches!(k, Kind::Google) {
+    let title_idx = if matches!(k, SerpKind::Google) {
         nodes
             .iter()
             .copied()
@@ -346,21 +401,21 @@ fn row_fields(
     }
     let title = doc.inner_text(title_idx);
     let snippet_classes: &[&str] = match k {
-        Kind::Baidu => &["c-abstract", "text_2NOr6"],
-        Kind::Bing => &["b_caption"],
-        Kind::DuckDuckGo => &["result__snippet", "result__body"],
-        Kind::Ecosia => &["result__description", "web-result__description"],
-        Kind::Google => &["VwiC3b"],
-        Kind::Yandex => &["OrganicTextContentSpan", "OrganicText"],
-        Kind::Brave => &["snippet-description", "snippet-content"],
-        Kind::Qwant => &["content--text"],
-        Kind::Naver => &["total_dsc", "dsc_wrap"],
-        Kind::Yahoo => &["compText", "fc-falcon"],
-        Kind::Seznam => &["SResult-desc"],
-        Kind::Mojeek => &["s"],
-        Kind::Startpage => &["w-gl__description"],
-        Kind::Marginalia => &["description"],
-        Kind::Generic => &[],
+        SerpKind::Baidu => &["c-abstract", "text_2NOr6"],
+        SerpKind::Bing => &["b_caption"],
+        SerpKind::DuckDuckGo => &["result__snippet", "result__body"],
+        SerpKind::Ecosia => &["result__description", "web-result__description"],
+        SerpKind::Google => &["VwiC3b"],
+        SerpKind::Yandex => &["OrganicTextContentSpan", "OrganicText"],
+        SerpKind::Brave => &["snippet-description", "snippet-content"],
+        SerpKind::Qwant => &["content--text"],
+        SerpKind::Naver => &["total_dsc", "dsc_wrap"],
+        SerpKind::Yahoo => &["compText", "fc-falcon"],
+        SerpKind::Seznam => &["SResult-desc"],
+        SerpKind::Mojeek => &["s"],
+        SerpKind::Startpage => &["w-gl__description"],
+        SerpKind::Marginalia => &["description"],
+        SerpKind::Generic => &[],
     };
     let snippet_idx = nodes.iter().copied().find(|idx| {
         let e = &doc.elements[*idx];
@@ -375,19 +430,19 @@ fn row_fields(
     Some((url, title, snippet))
 }
 
-fn is_ad(k: Kind, doc: &crate::dom::Document, root: usize) -> bool {
+fn is_ad(k: SerpKind, doc: &crate::dom::Document, root: usize) -> bool {
     let nodes = subtree(doc, root);
     nodes.iter().any(|idx| {
         let e = &doc.elements[*idx];
         match k {
-            Kind::Bing => e.has_class("b_ad"),
-            Kind::DuckDuckGo => e.has_class("ad") || e.attr("data-testid") == Some("ad"),
-            Kind::Ecosia => e.has_class("mainline__result-ad"),
-            Kind::Yandex => {
+            SerpKind::Bing => e.has_class("b_ad"),
+            SerpKind::DuckDuckGo => e.has_class("ad") || e.attr("data-testid") == Some("ad"),
+            SerpKind::Ecosia => e.has_class("mainline__result-ad"),
+            SerpKind::Yandex => {
                 e.has_class("serp-adv-item") || e.attr("data-fast-name") == Some("serp-adv")
             }
-            Kind::Google => e.has_class("data-text-ad"),
-            Kind::Baidu => e.has_class("ec-tuiguang") || e.attr("data-tuiguang").is_some(),
+            SerpKind::Google => e.has_class("data-text-ad"),
+            SerpKind::Baidu => e.has_class("ec-tuiguang") || e.attr("data-tuiguang").is_some(),
             _ => false,
         }
     })
@@ -518,6 +573,46 @@ fn percent_decode(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_engine_name_resolves_to_the_page_shape_it_has() {
+        assert_eq!(serp_kind("google"), Some(SerpKind::Google));
+        assert_eq!(serp_kind("GOOGLE"), Some(SerpKind::Google));
+        // A vertical of an engine is that engine with another path.
+        assert_eq!(serp_kind("google-images"), Some(SerpKind::Google));
+        assert_eq!(serp_kind("bing-videos"), Some(SerpKind::Bing));
+        assert_eq!(serp_kind("ddg"), Some(SerpKind::DuckDuckGo));
+        // Every other configured service is the generic shape.
+        assert_eq!(serp_kind("fastbot"), None);
+        assert_eq!(serp_kind("some-other-service"), Some(SerpKind::Generic));
+        assert_eq!(SerpKind::Marginalia.name(), "marginalia");
+    }
+
+    #[test]
+    fn the_parser_reads_the_page_shape_it_is_given() {
+        // One body, two shapes: the parser that is handed the page decides
+        // what is a result. This is what the registry's binding does.
+        let html = r#"<html><body>
+            <div class="tF2Cxc"><h3><a href="https://google.test/a">Google</a></h3>
+            <div class="VwiC3b">A snippet.</div></div>
+            <li class="b_algo"><h2><a href="https://bing.test/a">Bing</a></h2>
+            <div class="b_caption">A snippet.</div></li>
+        </body></html>"#;
+        let google = normalize_kind(SerpKind::Google, "google", html, "https://google.test").unwrap();
+        assert_eq!(google.results.len(), 1);
+        assert_eq!(google.results[0].url, "https://google.test/a");
+        let bing = normalize_kind(SerpKind::Bing, "bing", html, "https://bing.test").unwrap();
+        assert_eq!(bing.results.len(), 1);
+        assert_eq!(bing.results[0].url, "https://bing.test/a");
+        // The generic shape knows no class names: it reads every card whose
+        // heading owns the link. That is why an engine's own shape is bound
+        // to it and the generic one is not.
+        let generic =
+            normalize_kind(SerpKind::Generic, "other", html, "https://other.test").unwrap();
+        assert_eq!(generic.results.len(), 2);
+        assert_eq!(generic.results[0].url, "https://google.test/a");
+        assert_eq!(generic.results[1].url, "https://bing.test/a");
+    }
 
     #[test]
     fn decodes_live_duckduckgo_redirect() {

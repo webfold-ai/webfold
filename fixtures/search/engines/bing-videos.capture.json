@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:26+00:00",
+  "engine": "bing-videos",
+  "error": null,
+  "fixture": "bing-videos.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.bing.com/videos/search?q=rust+programming+language&count=35"
+}

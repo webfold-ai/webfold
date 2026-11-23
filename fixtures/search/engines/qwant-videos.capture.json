@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:41+00:00",
+  "engine": "qwant-videos",
+  "error": null,
+  "fixture": "qwant-videos.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.qwant.com/?q=rust+programming+language&t=videos"
+}

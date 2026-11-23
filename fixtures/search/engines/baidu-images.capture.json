@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:20+00:00",
+  "engine": "baidu-images",
+  "error": null,
+  "fixture": "baidu-images.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://image.baidu.com/search/index?tn=baiduimage&word=rust+programming+language"
+}

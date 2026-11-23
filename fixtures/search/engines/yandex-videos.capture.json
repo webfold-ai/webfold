@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:46+00:00",
+  "engine": "yandex-videos",
+  "error": "challenge: enablejs",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://yandex.com/video/search?text=rust+programming+language"
+}

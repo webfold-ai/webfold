@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:11:17+00:00",
+  "engine": "baidu",
+  "error": null,
+  "fixture": "baidu.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.baidu.com/s?wd=rust+programming+language&rn=20"
+}

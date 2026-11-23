@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:13:07+00:00",
+  "engine": "openalex",
+  "error": null,
+  "fixture": "openalex.json",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://api.openalex.org/works?search=rust+programming+language&per-page=20"
+}

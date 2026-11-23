@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:21+00:00",
+  "engine": "duckduckgo",
+  "error": "challenge: bots use duckduckgo too",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 202,
+  "url": "https://html.duckduckgo.com/html/?q=rust+programming+language&kl=wt-wt"
+}

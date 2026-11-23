@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:52+00:00",
+  "engine": "yandex-music",
+  "error": null,
+  "fixture": "yandex-music.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://music.yandex.ru/search?text=rust+programming+language"
+}

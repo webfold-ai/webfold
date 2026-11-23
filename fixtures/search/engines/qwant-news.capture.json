@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:11:42+00:00",
+  "engine": "qwant-news",
+  "error": null,
+  "fixture": "qwant-news.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.qwant.com/?q=rust+programming+language&t=news"
+}

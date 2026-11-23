@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:18+00:00",
+  "engine": "bing",
+  "error": "challenge: cf-turnstile",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.bing.com/search?q=rust+programming+language&count=20"
+}

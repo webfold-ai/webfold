@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:11:02+00:00",
+  "engine": "mojeek",
+  "error": "challenge: captcha",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.mojeek.com/search?q=rust+programming+language"
+}

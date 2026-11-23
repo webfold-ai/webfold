@@ -1,0 +1,8 @@
+{
+  "engine": "yandex-music",
+  "query": "rust programming language",
+  "url": "https://music.yandex.ru/search?text=rust+programming+language",
+  "status": 200,
+  "classification": "empty",
+  "rows": []
+}
