@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:05+00:00",
+  "engine": "qwant-images",
+  "error": null,
+  "fixture": "qwant-images.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.qwant.com/?q=rust+programming+language&t=images"
+}

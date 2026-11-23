@@ -1,0 +1,8 @@
+{
+  "engine": "bing-images",
+  "query": "rust programming language",
+  "url": "https://www.bing.com/images/search?q=rust+programming+language&count=35",
+  "status": 200,
+  "classification": "empty",
+  "rows": []
+}

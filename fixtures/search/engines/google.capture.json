@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:25+00:00",
+  "engine": "google",
+  "error": "challenge: enablejs",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.google.com/search?q=rust+programming+language&num=20"
+}

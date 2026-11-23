@@ -1,0 +1,8 @@
+{
+  "engine": "qwant-images",
+  "query": "rust programming language",
+  "url": "https://www.qwant.com/?q=rust+programming+language&t=images",
+  "status": 200,
+  "classification": "empty",
+  "rows": []
+}

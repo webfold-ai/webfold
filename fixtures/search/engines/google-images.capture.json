@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:11:58+00:00",
+  "engine": "google-images",
+  "error": "challenge: enablejs",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://www.google.com/search?q=rust+programming+language&tbm=isch&num=20"
+}

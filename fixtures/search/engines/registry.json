@@ -1,0 +1,552 @@
+{
+  "engines": [
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "bing",
+      "parser": "bing",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.bing.com/search?q=",
+      "url_suffix": "&count=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "duckduckgo",
+      "parser": "duckduckgo",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://html.duckduckgo.com/html/?q=",
+      "url_suffix": "&kl=wt-wt",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "google",
+      "parser": "google",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.google.com/search?q=",
+      "url_suffix": "&num=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "brave"
+      ],
+      "name": "brave",
+      "parser": "brave",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.brave.com/search?q=",
+      "url_suffix": "&offset=0",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "qwant",
+      "parser": "qwant",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.qwant.com/?q=",
+      "url_suffix": "&t=web",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "yahoo",
+      "parser": "yahoo",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.yahoo.com/search?p=",
+      "url_suffix": "&n=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "yandex"
+      ],
+      "name": "yandex",
+      "parser": "yandex",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://yandex.com/search/?text=",
+      "url_suffix": "&lr=87",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "ecosia",
+      "parser": "ecosia",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.ecosia.org/search?q=",
+      "url_suffix": "&addon=opensearch",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "seznam"
+      ],
+      "name": "seznam",
+      "parser": "seznam",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.seznam.cz/?q=",
+      "url_suffix": "&count=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "naver"
+      ],
+      "name": "naver",
+      "parser": "naver",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.naver.com/search.naver?query=",
+      "url_suffix": "&where=web",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "mojeek"
+      ],
+      "name": "mojeek",
+      "parser": "mojeek",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.mojeek.com/search?q=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "startpage",
+      "parser": "startpage",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.startpage.com/sp/search?query=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "marginalia"
+      ],
+      "name": "marginalia",
+      "parser": "marginalia",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.marginalia.nu/search?query=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "baidu"
+      ],
+      "name": "baidu",
+      "parser": "baidu",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.baidu.com/s?wd=",
+      "url_suffix": "&rn=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "wikipedia"
+      ],
+      "name": "wikipedia",
+      "parser": "api",
+      "results_per_page": 20,
+      "shape": "json",
+      "tab": "general",
+      "timeout_ms": 15000,
+      "url_prefix": "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=",
+      "url_suffix": "&format=json&srlimit=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "bing-news",
+      "parser": "bing",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "news",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.bing.com/news/search?q=",
+      "url_suffix": "&FORM=HDRSC6",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "duckduckgo-news",
+      "parser": "duckduckgo",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "news",
+      "timeout_ms": 15000,
+      "url_prefix": "https://html.duckduckgo.com/html/?q=",
+      "url_suffix": "&iar=news",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "google-news",
+      "parser": "google",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "news",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.google.com/search?q=",
+      "url_suffix": "&tbm=nws&num=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "brave"
+      ],
+      "name": "brave-news",
+      "parser": "brave",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "news",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.brave.com/search?q=",
+      "url_suffix": "&source=news",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "qwant-news",
+      "parser": "qwant",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "news",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.qwant.com/?q=",
+      "url_suffix": "&t=news",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "hn"
+      ],
+      "name": "hn",
+      "parser": "api",
+      "results_per_page": 20,
+      "shape": "json",
+      "tab": "code",
+      "timeout_ms": 15000,
+      "url_prefix": "https://hn.algolia.com/api/v1/search?query=",
+      "url_suffix": "&hitsPerPage=20&tags=story",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "bing-images",
+      "parser": "bing",
+      "results_per_page": 35,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.bing.com/images/search?q=",
+      "url_suffix": "&count=35",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "duckduckgo-images",
+      "parser": "duckduckgo",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://html.duckduckgo.com/html/?q=",
+      "url_suffix": "&iax=images&ia=images",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "google-images",
+      "parser": "google",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.google.com/search?q=",
+      "url_suffix": "&tbm=isch&num=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "brave"
+      ],
+      "name": "brave-images",
+      "parser": "brave",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.brave.com/images?q=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "qwant-images",
+      "parser": "qwant",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.qwant.com/?q=",
+      "url_suffix": "&t=images",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "yandex"
+      ],
+      "name": "yandex-images",
+      "parser": "yandex",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://yandex.com/images/search?text=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "ecosia-images",
+      "parser": "ecosia",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.ecosia.org/images?q=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "baidu"
+      ],
+      "name": "baidu-images",
+      "parser": "baidu",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "images",
+      "timeout_ms": 15000,
+      "url_prefix": "https://image.baidu.com/search/index?tn=baiduimage&word=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "bing-videos",
+      "parser": "bing",
+      "results_per_page": 35,
+      "shape": "serp",
+      "tab": "videos",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.bing.com/videos/search?q=",
+      "url_suffix": "&count=35",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "bing"
+      ],
+      "name": "duckduckgo-videos",
+      "parser": "duckduckgo",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "videos",
+      "timeout_ms": 15000,
+      "url_prefix": "https://html.duckduckgo.com/html/?q=",
+      "url_suffix": "&iax=videos&ia=videos",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "google-videos",
+      "parser": "google",
+      "results_per_page": 20,
+      "shape": "serp",
+      "tab": "videos",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.google.com/search?q=",
+      "url_suffix": "&tbm=vid&num=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "brave"
+      ],
+      "name": "brave-videos",
+      "parser": "brave",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "videos",
+      "timeout_ms": 15000,
+      "url_prefix": "https://search.brave.com/videos?q=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "google"
+      ],
+      "name": "qwant-videos",
+      "parser": "qwant",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "videos",
+      "timeout_ms": 15000,
+      "url_prefix": "https://www.qwant.com/?q=",
+      "url_suffix": "&t=videos",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "yandex"
+      ],
+      "name": "yandex-videos",
+      "parser": "yandex",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "videos",
+      "timeout_ms": 15000,
+      "url_prefix": "https://yandex.com/video/search?text=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "yandex"
+      ],
+      "name": "yandex-music",
+      "parser": "yandex",
+      "results_per_page": 10,
+      "shape": "serp",
+      "tab": "music",
+      "timeout_ms": 15000,
+      "url_prefix": "https://music.yandex.ru/search?text=",
+      "url_suffix": "",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "arxiv"
+      ],
+      "name": "arxiv",
+      "parser": "api",
+      "results_per_page": 20,
+      "shape": "json",
+      "tab": "science",
+      "timeout_ms": 15000,
+      "url_prefix": "https://export.arxiv.org/api/query?search_query=all:",
+      "url_suffix": "&max_results=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "crossref"
+      ],
+      "name": "crossref",
+      "parser": "api",
+      "results_per_page": 20,
+      "shape": "json",
+      "tab": "science",
+      "timeout_ms": 15000,
+      "url_prefix": "https://api.crossref.org/works?query=",
+      "url_suffix": "&rows=20",
+      "weight": 1.0
+    },
+    {
+      "families": [
+        "openalex"
+      ],
+      "name": "openalex",
+      "parser": "api",
+      "results_per_page": 20,
+      "shape": "json",
+      "tab": "science",
+      "timeout_ms": 15000,
+      "url_prefix": "https://api.openalex.org/works?search=",
+      "url_suffix": "&per-page=20",
+      "weight": 1.0
+    }
+  ],
+  "generated_by": "cargo test --lib --no-default-features --features native,osint,secrets -- --ignored write_the_registry_table",
+  "query": "rust programming language"
+}

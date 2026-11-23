@@ -1,0 +1,169 @@
+{
+  "engine": "wikipedia",
+  "query": "rust programming language",
+  "url": "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=rust+programming+language&format=json&srlimit=20",
+  "status": 200,
+  "classification": "results",
+  "rows": [
+    {
+      "rank": 1,
+      "absolute_rank": 1,
+      "url": "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+      "title": "Rust (programming language)",
+      "snippet": "Rust is a general-purpose programming language that emphasizes performance, type safety, concurrency, and memory safety. Rust supports multiple programming",
+      "ad": false
+    },
+    {
+      "rank": 2,
+      "absolute_rank": 2,
+      "url": "https://en.wikipedia.org/wiki/Outline_of_the_Rust_programming_language",
+      "title": "Outline of the Rust programming language",
+      "snippet": "topical guide to Rust: Rust is a multi-paradigm programming language emphasizing performance, memory safety, and concurrency. Rust was initially developed",
+      "ad": false
+    },
+    {
+      "rank": 3,
+      "absolute_rank": 3,
+      "url": "https://en.wikipedia.org/wiki/Rust_syntax",
+      "title": "Rust syntax",
+      "snippet": "functional programming languages such as OCaml. Although Rust syntax is heavily influenced by the syntaxes of C and C++, the syntax of Rust is far more",
+      "ad": false
+    },
+    {
+      "rank": 4,
+      "absolute_rank": 4,
+      "url": "https://en.wikipedia.org/wiki/List_of_programming_languages_by_type",
+      "title": "List of programming languages by type",
+      "snippet": "Raku Red Ruby Rust Scheme SequenceL Smalltalk Source TREE-META Wolfram Mathematica (Wolfram language) Zig Modular programming is a programming paradigm of",
+      "ad": false
+    },
+    {
+      "rank": 5,
+      "absolute_rank": 5,
+      "url": "https://en.wikipedia.org/wiki/Comparison_of_programming_languages",
+      "title": "Comparison of programming languages",
+      "snippet": "Programming languages are used for controlling the behavior of a machine (often a computer). Like natural languages, programming languages follow rules",
+      "ad": false
+    },
+    {
+      "rank": 6,
+      "absolute_rank": 6,
+      "url": "https://en.wikipedia.org/wiki/Comparison_of_functional_programming_languages",
+      "title": "Comparison of functional programming languages",
+      "snippet": "\"The Rust Programming Language, Data Types\". \"The Rust Programming Language, Traits\". \"The Rust Programming Language, Enums\". \"The Rust Programming Language",
+      "ad": false
+    },
+    {
+      "rank": 7,
+      "absolute_rank": 7,
+      "url": "https://en.wikipedia.org/wiki/Functional_programming",
+      "title": "Functional programming",
+      "snippet": "functional programming is a programming paradigm where programs are constructed by applying and composing functions. It is a declarative programming paradigm",
+      "ad": false
+    },
+    {
+      "rank": 8,
+      "absolute_rank": 8,
+      "url": "https://en.wikipedia.org/wiki/Gleam_(programming_language)",
+      "title": "Gleam (programming language)",
+      "snippet": "Computer programming portal Free and open-source software portal Gleam is a general-purpose, concurrent, functional, high-level programming language that",
+      "ad": false
+    },
+    {
+      "rank": 9,
+      "absolute_rank": 9,
+      "url": "https://en.wikipedia.org/wiki/V_(programming_language)",
+      "title": "V (programming language)",
+      "snippet": "programming portal Comparison of programming languages History of programming languages List of programming languages List of programming languages by",
+      "ad": false
+    },
+    {
+      "rank": 10,
+      "absolute_rank": 10,
+      "url": "https://en.wikipedia.org/wiki/List_of_concurrent_and_parallel_programming_languages",
+      "title": "List of concurrent and parallel programming languages",
+      "snippet": "- The Rust Programming Language\". doc.rust-lang.org. Retrieved 2022-10-11. Alan Kay The Early History Of Smalltalk \"Crystal Programming Language – Concurrency\"",
+      "ad": false
+    },
+    {
+      "rank": 11,
+      "absolute_rank": 11,
+      "url": "https://en.wikipedia.org/wiki/High-level_programming_language",
+      "title": "High-level programming language",
+      "snippet": "high-level programming language is a programming language with strong abstraction from the details of the computer. In contrast to low-level programming languages",
+      "ad": false
+    },
+    {
+      "rank": 12,
+      "absolute_rank": 12,
+      "url": "https://en.wikipedia.org/wiki/Rust_for_Linux",
+      "title": "Rust for Linux",
+      "snippet": "Rust for Linux is an ongoing project started in 2020 to add Rust as a programming language that can be used within the Linux kernel software, which has",
+      "ad": false
+    },
+    {
+      "rank": 13,
+      "absolute_rank": 13,
+      "url": "https://en.wikipedia.org/wiki/List_of_Rust_software_and_tools",
+      "title": "List of Rust software and tools",
+      "snippet": "This is a list of software and programming tools for the Rust programming language, including IDEs, compilers, libraries, verification and debugging tools",
+      "ad": false
+    },
+    {
+      "rank": 14,
+      "absolute_rank": 14,
+      "url": "https://en.wikipedia.org/wiki/Mojo_(programming_language)",
+      "title": "Mojo (programming language)",
+      "snippet": "Mojo is a programming language for Linux and macOS. It is a system programming language with semantics inspired by Rust such as static typing and a borrow",
+      "ad": false
+    },
+    {
+      "rank": 15,
+      "absolute_rank": 15,
+      "url": "https://en.wikipedia.org/wiki/Zig_(programming_language)",
+      "title": "Zig (programming language)",
+      "snippet": "Zig is a general-purpose system programming language that emphasizes performance, simplicity and metaprogramming. The compiler is free and open-source",
+      "ad": false
+    },
+    {
+      "rank": 16,
+      "absolute_rank": 16,
+      "url": "https://en.wikipedia.org/wiki/Tokio_(software)",
+      "title": "Tokio (software)",
+      "snippet": "Computer programming portal Free and open-source software portal Tokio is a software library for the Rust programming language. It provides a runtime",
+      "ad": false
+    },
+    {
+      "rank": 17,
+      "absolute_rank": 17,
+      "url": "https://en.wikipedia.org/wiki/Rust_(disambiguation)",
+      "title": "Rust (disambiguation)",
+      "snippet": "region Rust Township, Michigan Rust (color), a red-brown color resembling iron oxide Rust (programming language), a general purpose programming language focused",
+      "ad": false
+    },
+    {
+      "rank": 18,
+      "absolute_rank": 18,
+      "url": "https://en.wikipedia.org/wiki/Expression-oriented_programming_language",
+      "title": "Expression-oriented programming language",
+      "snippet": "Kotlin OCaml Command–query separation Functional programming \"Glossary - The Rust Programming Language\". web.mit.edu. Retrieved 2022-07-06. Syme, Don (2020-06-14)",
+      "ad": false
+    },
+    {
+      "rank": 19,
+      "absolute_rank": 19,
+      "url": "https://en.wikipedia.org/wiki/Limbo_(programming_language)",
+      "title": "Limbo (programming language)",
+      "snippet": "Limbo is a programming language for writing distributed systems and is the language used to write applications for the Inferno operating system. It was",
+      "ad": false
+    },
+    {
+      "rank": 20,
+      "absolute_rank": 20,
+      "url": "https://en.wikipedia.org/wiki/Blacksky",
+      "title": "Blacksky",
+      "snippet": "implementation of Bluesky&#039;s AT Protocol using a self-built stack in the Rust programming language named \"rsky\", and is optionally independent from (but interoperates",
+      "ad": false
+    }
+  ]
+}

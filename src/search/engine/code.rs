@@ -88,7 +88,7 @@ pub fn docs_and_communities() -> Vec<EngineSpec> {
         EngineSpec::json("nvd", EngineTab::Code, &["nvd"], UrlTemplate::with("https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=", "&resultsPerPage=20"), super::JsonShape::Items, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
         EngineSpec::serp("anaconda", EngineTab::Code, &["anaconda"], UrlTemplate::with("https://www.anaconda.com/search?q=", ""), Capabilities::default()),
         EngineSpec::serp("habr", EngineTab::Code, &["habr"], UrlTemplate::with("https://habr.com/ru/search/?q=", ""), Capabilities { locale: true, ..Default::default() }),
-        EngineSpec::json("hackernews", EngineTab::Code, &["hn"], UrlTemplate::with("https://hn.algolia.com/api/v1/search?query=", "&hitsPerPage=20&tags=story"), super::JsonShape::Hits, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
+        EngineSpec::json("hn", EngineTab::Code, &["hn"], UrlTemplate::with("https://hn.algolia.com/api/v1/search?query=", "&hitsPerPage=20&tags=story"), super::JsonShape::Hits, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }).with_parser(super::EngineParser::Api),
         EngineSpec::serp("lobsters", EngineTab::Code, &["lobsters"], UrlTemplate::with("https://lobste.rs/search?q=", "&what[]=stories&order[]=score"), Capabilities { pagination: true, ..Default::default() }),
         EngineSpec::serp("baidu-kaifa", EngineTab::Code, &["baidu"], UrlTemplate::with("https://aiqicha.baidu.com/s?q=", ""), Capabilities { locale: true, ..Default::default() }),
     ]

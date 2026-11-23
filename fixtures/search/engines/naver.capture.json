@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:56+00:00",
+  "engine": "naver",
+  "error": null,
+  "fixture": "naver.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://search.naver.com/search.naver?query=rust+programming+language&where=web"
+}

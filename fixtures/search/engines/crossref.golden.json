@@ -1,0 +1,169 @@
+{
+  "engine": "crossref",
+  "query": "rust programming language",
+  "url": "https://api.crossref.org/works?query=rust+programming+language&rows=20",
+  "status": 200,
+  "classification": "results",
+  "rows": [
+    {
+      "rank": 1,
+      "absolute_rank": 1,
+      "url": "https://doi.org/10.51257/a-v2-h3098",
+      "title": "Rust (langage de programmation)",
+      "snippet": "Technologies logicielles Architectures des systèmes",
+      "ad": false
+    },
+    {
+      "rank": 2,
+      "absolute_rank": 2,
+      "url": "https://doi.org/10.2139/ssrn.5485126",
+      "title": "Financial, Statistical Analysis and Investment using Rust Language Programming",
+      "snippet": "",
+      "ad": false
+    },
+    {
+      "rank": 3,
+      "absolute_rank": 3,
+      "url": "https://doi.org/10.1201/9781003222354-15",
+      "title": "Rust",
+      "snippet": "Programming Language Explorations",
+      "ad": false
+    },
+    {
+      "rank": 4,
+      "absolute_rank": 4,
+      "url": "https://doi.org/10.12948/ei2019.01.05",
+      "title": "Rust – The Programming Language for Every Industry",
+      "snippet": "ECONOMY INFORMATICS JOURNAL",
+      "ad": false
+    },
+    {
+      "rank": 5,
+      "absolute_rank": 5,
+      "url": "https://doi.org/10.1109/scc61854.2024.00011",
+      "title": "Leveraging the Rust Programming Language for Space Applications",
+      "snippet": "2024 IEEE Space Computing Conference (SCC)",
+      "ad": false
+    },
+    {
+      "rank": 6,
+      "absolute_rank": 6,
+      "url": "https://doi.org/10.21125/iceri.2024.1083",
+      "title": "AMEISE CORE REENGINEERED USING THE RUST PROGRAMMING LANGUAGE",
+      "snippet": "ICERI Proceedings",
+      "ad": false
+    },
+    {
+      "rank": 7,
+      "absolute_rank": 7,
+      "url": "https://doi.org/10.2139/ssrn.5487388",
+      "title": "<p><span>Financial, Statistical Analysis and Investment Using Rust Language Programming</span></p>",
+      "snippet": "",
+      "ad": false
+    },
+    {
+      "rank": 8,
+      "absolute_rank": 8,
+      "url": "https://doi.org/10.51202/9783181024232-533",
+      "title": "Rust for Automotive – A Modern, Memory-Safe and Secure Programming Language",
+      "snippet": "ELIV 2023",
+      "ad": false
+    },
+    {
+      "rank": 9,
+      "absolute_rank": 9,
+      "url": "https://doi.org/10.1145/3673648",
+      "title": "Improving Memory Management, Performance with Rust",
+      "snippet": "Communications of the ACM",
+      "ad": false
+    },
+    {
+      "rank": 10,
+      "absolute_rank": 10,
+      "url": "https://doi.org/10.1016/j.scico.2025.103281",
+      "title": "SBD: Securing safe rust automatically from unsafe rust",
+      "snippet": "Science of Computer Programming",
+      "ad": false
+    },
+    {
+      "rank": 11,
+      "absolute_rank": 11,
+      "url": "https://doi.org/10.1109/cicn.2017.8319363",
+      "title": "On utilizing rust programming language for Internet of Things",
+      "snippet": "2017 9th International Conference on Computational Intelligence and Communication Networks (CICN)",
+      "ad": false
+    },
+    {
+      "rank": 12,
+      "absolute_rank": 12,
+      "url": "https://doi.org/10.1109/icit58056.2023.10226157",
+      "title": "The Current State of Research on Malware Written in the Rust Programming Language",
+      "snippet": "2023 International Conference on Information Technology (ICIT)",
+      "ad": false
+    },
+    {
+      "rank": 13,
+      "absolute_rank": 13,
+      "url": "https://doi.org/10.1201/9781003311966-12",
+      "title": "Object-oriented Programming in Rust",
+      "snippet": "Mastering Rust",
+      "ad": false
+    },
+    {
+      "rank": 14,
+      "absolute_rank": 14,
+      "url": "https://doi.org/10.1109/qrs62785.2024.00037",
+      "title": "An Empirical Study on Bugs in Rust Programming Language",
+      "snippet": "2024 IEEE 24th International Conference on Software Quality, Reliability and Security (QRS)",
+      "ad": false
+    },
+    {
+      "rank": 15,
+      "absolute_rank": 15,
+      "url": "https://doi.org/10.1007/978-1-4842-7208-4_20",
+      "title": "Object-Oriented Programming",
+      "snippet": "Beginning Rust",
+      "ad": false
+    },
+    {
+      "rank": 16,
+      "absolute_rank": 16,
+      "url": "https://doi.org/10.7256/2454-0714.2026.3.80756",
+      "title": "Increasing the performance of a high-load text vectorization service using the Rust programming language",
+      "snippet": "In modern natural language processing systems (semantic search, clustering, recommendation systems, RAG systems), the key operation is obtaining dense vector representations of texts—embeddings. The quality of Russian embeddings is primarily determined by the encoder model used; however, with a large number of requests, the embedding generation stage becomes an architectural \"bottleneck\" that limits the throughput of the entire system. This article explores the possibility of removing this limitation by designing and implementing an embedding generation service in the system programming language Rust, using the dynamic batching algorithm and the ONNX Runtime engine for running machine learning models, as well as comparing its performance metrics with a classical solution in Python. For experimental comparison, two versions of the service were designed and implemented: in Python (using the FastAPI, PyTorch, and Transformers frameworks) and in Rust (using the Axum and ort frameworks). Load testing was conducted to simulate a short-term stress load on the RAG system, analyzing the main performance metrics of the systems using the Locust tool. The results of the load testing show that the Rust service demonstrates multiple advantages over the Python version in all scenarios across all assessed metrics (throughput, latency at the 50th and 99th percentiles, and average RAM consumption). The article analyzes the reasons for the superiority of the developed service in Rust: conversion of the model to the ONNX format, absence of global interpreter lock, true multithreading, application of the dynamic batching algorithm, and efficient memory management without a garbage collector. The results of the study prove the suitability of the system programming language Rust for building high-performance embedding generation services and confirm its significant advantages over the classical Python solution under limited computational resources.",
+      "ad": false
+    },
+    {
+      "rank": 17,
+      "absolute_rank": 17,
+      "url": "https://doi.org/10.21105/joss.06099",
+      "title": "faer: A linear algebra library for the Rust programming language",
+      "snippet": "Journal of Open Source Software",
+      "ad": false
+    },
+    {
+      "rank": 18,
+      "absolute_rank": 18,
+      "url": "https://doi.org/10.12968/s0047-9624(22)61402-0",
+      "title": "Rust Programming Language Application For Iot Device",
+      "snippet": "ENGINEERING CONSULTANCY ANNOUNCES WORLD FIRST FOR RUST PROGRAMMING LANGUAGE APPLICATION.",
+      "ad": false
+    },
+    {
+      "rank": 19,
+      "absolute_rank": 19,
+      "url": "https://doi.org/10.3386/w2470",
+      "title": "A Dynamic Programming Model of Retirement Behavior",
+      "snippet": "",
+      "ad": false
+    },
+    {
+      "rank": 20,
+      "absolute_rank": 20,
+      "url": "https://doi.org/10.1145/3158154",
+      "title": "RustBelt: securing the foundations of the Rust programming language",
+      "snippet": "Rust is a new systems programming language that promises to overcome the seemingly fundamental tradeoff between high-level safety guarantees and low-level control over resource management. Unfortunately, none of Rust's safety claims have been formally proven, and there is good reason to question whether they actually hold. Specifically, Rust employs a strong, ownership-based type system, but then extends the expressive power of this core type system through libraries that internally use unsafe features. In this paper, we give the first formal (and machine-checked) safety proof for a language representing a realistic subset of Rust. Our proof is extensible in the sense that, for each new Rust library that uses unsafe features, we can say what verification condition it must satisfy in order for it to be deemed a safe extension to the language. We have carried out this verification for some of the most important libraries that are used throughout the Rust ecosystem.",
+      "ad": false
+    }
+  ]
+}

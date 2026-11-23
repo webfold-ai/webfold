@@ -27,13 +27,14 @@
 pub mod code;
 pub mod general;
 pub mod images;
+pub mod migrated;
 pub mod news;
 pub mod registry;
 pub mod tier2;
 
 use std::collections::BTreeMap;
 
-use crate::serp::SerpRow;
+use crate::serp::{SerpKind, SerpRow};
 
 /// The tab an engine belongs to. The tab is what a query plan selects: a code
 /// question wants the code tab, an image query the image tab, and a general
@@ -142,6 +143,11 @@ pub enum EngineShape {
 }
 
 /// Where an engine's results come from in its own document.
+///
+/// The shape describes the document. For an engine whose parser is bound (see
+/// [`EngineParser`]), the bound parser is the authority and the shape is the
+/// document's shape; for an engine that is not bound yet, the shape is what
+/// the generic JSON reader is pointed at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonShape {
     /// `items[].{url,title,snippet}`.
@@ -152,10 +158,38 @@ pub enum JsonShape {
     Hits,
     /// A Wikipedia-style `query.pages` map.
     WikiPages,
+    /// A MediaWiki `query.search[]` array: `title` and `snippet` per hit.
+    SearchResults,
+    /// A Crossref-style `message.items[]` array.
+    MessageItems,
     /// An Atom feed: one `entry` per result, `link` and `title` and `summary`.
     Atom,
     /// `response.docs[].{url,title,snippet}`.
     Docs,
+}
+
+/// The parser an engine's answers go through.
+///
+/// An engine that has one is a migrated engine: the parser is part of the
+/// engine's entry, so the caller asks the registry for the engine and gets
+/// the parser with it. An engine that has none is a scope entry: it has a
+/// request and a capability declaration, but no parser of its own yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngineParser {
+    /// An HTML results page, read with this page shape.
+    Serp(SerpKind),
+    /// A JSON or Atom document, read by the API layer's engine parser.
+    Api,
+}
+
+impl EngineParser {
+    /// The parser's name, as the registry and the reports write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            EngineParser::Serp(k) => k.name(),
+            EngineParser::Api => "api",
+        }
+    }
 }
 
 /// One engine in the registry.
@@ -180,6 +214,8 @@ pub struct EngineSpec {
     pub tier: u8,
     /// Where the request goes.
     pub url: UrlTemplate,
+    /// The parser this engine's answers go through, when it has one.
+    pub parser: Option<EngineParser>,
 }
 
 impl EngineSpec {
@@ -201,6 +237,7 @@ impl EngineSpec {
             enabled_by_default: true,
             tier: 1,
             url,
+            parser: None,
         }
     }
 
@@ -223,12 +260,45 @@ impl EngineSpec {
             enabled_by_default: true,
             tier: 1,
             url,
+            parser: None,
         }
+    }
+
+    /// Bind a parser to this engine: the engine's answers are read this way.
+    pub fn with_parser(mut self, parser: EngineParser) -> Self {
+        self.parser = Some(parser);
+        self
     }
 
     /// The engine's index family, the one the consensus counts it under.
     pub fn family(&self) -> &'static str {
         self.families.first().copied().unwrap_or("web")
+    }
+
+    /// The request URL for a query: the engine's own template.
+    pub fn request_url(&self, query: &str) -> String {
+        self.url.build(query)
+    }
+
+    /// Read one answer with this engine's parser.
+    ///
+    /// `base_url` is the URL the answer came from; the SERP layer resolves
+    /// relative links against it. A JSON or Atom engine does not need it.
+    pub fn parse(
+        &self,
+        status: u16,
+        body: &str,
+        base_url: &str,
+    ) -> Result<crate::serp::SerpResponse, String> {
+        match self.parser {
+            Some(EngineParser::Serp(kind)) => {
+                crate::serp::normalize_kind(kind, self.name, body, base_url)
+            }
+            Some(EngineParser::Api) => {
+                Ok(crate::search::api::normalize_api(self.name, status, body))
+            }
+            None => Err(format!("engine {} has no parser", self.name)),
+        }
     }
 }
 
@@ -315,6 +385,26 @@ impl EngineRegistry {
     /// One engine by name.
     pub fn get(&self, name: &str) -> Option<&EngineSpec> {
         self.engines.iter().find(|e| e.name.eq_ignore_ascii_case(name))
+    }
+
+    /// One engine by name, resolving the aliases webfold accepts.
+    ///
+    /// The registry holds one name per engine. The aliases the CLI has always
+    /// accepted resolve to it here, so an alias does not become a second
+    /// engine with a second parser.
+    pub fn resolve(&self, name: &str) -> Option<&EngineSpec> {
+        if let Some(spec) = self.get(name) {
+            return Some(spec);
+        }
+        match name.to_ascii_lowercase().as_str() {
+            "ddg" => self.get("duckduckgo"),
+            _ => None,
+        }
+    }
+
+    /// The engines that have a parser of their own, in table order.
+    pub fn migrated(&self) -> Vec<&EngineSpec> {
+        self.engines.iter().filter(|e| e.parser.is_some()).collect()
     }
 
     /// Apply the operator's overrides.
@@ -496,6 +586,32 @@ pub fn json_strings(value: &serde_json::Value, path: &str) -> Vec<String> {
         .collect()
 }
 
+/// Strip the markup out of a text field and collapse its whitespace.
+///
+/// This is the normalisation the API layer applies to the snippets it reads,
+/// kept here so the generic JSON reader and the bound API parser agree on
+/// what a snippet is.
+pub fn strip_markup(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut in_tag = false;
+    for c in value.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&quot;", "\"")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&#39;", "'")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The rows of a JSON engine's document, in the engine's own shape.
 pub fn parse_json(shape: JsonShape, document: &serde_json::Value) -> Vec<SerpRow> {
     let mut rows = Vec::new();
@@ -541,6 +657,35 @@ pub fn parse_json(shape: JsonShape, document: &serde_json::Value) -> Vec<SerpRow
                 push(url, title, snippet);
             }
         }
+        JsonShape::SearchResults => {
+            for hit in json_path(document, "query.search").into_iter() {
+                let title = json_string(hit, "title").unwrap_or_default();
+                if title.is_empty() {
+                    continue;
+                }
+                let url = format!("https://en.wikipedia.org/wiki/{}", title.replace(' ', "_"));
+                let snippet = json_string(hit, "snippet").unwrap_or_default();
+                push(url, title, strip_markup(&snippet));
+            }
+        }
+        JsonShape::MessageItems => {
+            for item in json_path(document, "message.items").into_iter() {
+                let title = json_string(item, "title[0]").unwrap_or_default();
+                if title.is_empty() {
+                    continue;
+                }
+                let url = json_string(item, "URL")
+                    .or_else(|| json_string(item, "url"))
+                    .unwrap_or_default();
+                let abstract_text = json_string(item, "abstract").unwrap_or_default();
+                let snippet = if abstract_text.is_empty() {
+                    json_string(item, "container-title[0]").unwrap_or_default()
+                } else {
+                    abstract_text
+                };
+                push(url, strip_markup(&title), strip_markup(&snippet));
+            }
+        }
         JsonShape::Atom => {
             for entry in json_path(document, "feed.entry").into_iter() {
                 let url = json_string(entry, "link").unwrap_or_default();
@@ -568,6 +713,7 @@ mod tests {
             enabled_by_default: true,
             tier: 1,
             url: UrlTemplate::new("https://example.test/?q="),
+            parser: None,
         }
     }
 
@@ -643,5 +789,64 @@ mod tests {
         assert_eq!(rows[1].url, "https://b.test");
         assert_eq!(rows[1].title, "B");
         assert_eq!(rows[1].snippet, "two");
+    }
+
+    #[test]
+    fn a_mediawiki_search_document_becomes_rows() {
+        let document = serde_json::json!({
+            "query": {"search": [
+                {"title": "Rust (programming language)",
+                 "snippet": "self-hosting <span class=\"searchmatch\">compiler</span> &quot;x&quot;"},
+                {"title": "Rust", "snippet": "iron oxide"}]}
+        });
+        let rows = parse_json(JsonShape::SearchResults, &document);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].url, "https://en.wikipedia.org/wiki/Rust_(programming_language)");
+        assert_eq!(rows[0].snippet, "self-hosting compiler \"x\"");
+        assert_eq!(rows[1].url, "https://en.wikipedia.org/wiki/Rust");
+    }
+
+    #[test]
+    fn a_crossref_document_becomes_rows() {
+        let document = serde_json::json!({
+            "message": {"items": [
+                {"title": ["Ownership"], "URL": "https://doi.org/10.1/x",
+                 "container-title": ["Journal"], "abstract": "<jats:p>Text</jats:p>"},
+                {"title": ["Borrowing"], "URL": "https://doi.org/10.1/y",
+                 "container-title": ["Other Journal"]}]}
+        });
+        let rows = parse_json(JsonShape::MessageItems, &document);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].url, "https://doi.org/10.1/x");
+        assert_eq!(rows[0].snippet, "Text");
+        assert_eq!(rows[1].snippet, "Other Journal");
+    }
+
+    #[test]
+    fn an_engine_request_url_is_its_template_with_the_query_in_it() {
+        let spec = EngineSpec::serp(
+            "bing",
+            EngineTab::General,
+            &["bing"],
+            UrlTemplate::with("https://www.bing.com/search?q=", "&count=20"),
+            Capabilities::default(),
+        );
+        assert_eq!(
+            spec.request_url("webfold h2h"),
+            "https://www.bing.com/search?q=webfold+h2h&count=20"
+        );
+    }
+
+    #[test]
+    fn an_engine_without_a_parser_says_so() {
+        let spec = EngineSpec::serp(
+            "scope-only",
+            EngineTab::General,
+            &["scope"],
+            UrlTemplate::new("https://example.test/?q="),
+            Capabilities::default(),
+        );
+        assert!(spec.parser.is_none());
+        assert!(spec.parse(200, "<html></html>", "https://example.test").is_err());
     }
 }

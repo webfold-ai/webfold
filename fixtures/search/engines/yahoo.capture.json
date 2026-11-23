@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:37+00:00",
+  "engine": "yahoo",
+  "error": "HTTP 500",
+  "fixture": null,
+  "outcome": "error",
+  "query": "rust programming language",
+  "status": 500,
+  "url": "https://search.yahoo.com/search?p=rust+programming+language&n=20"
+}

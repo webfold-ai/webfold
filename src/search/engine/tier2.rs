@@ -19,12 +19,12 @@ use super::{Capabilities, EngineSpec, EngineTab, UrlTemplate};
 /// The Videos tab.
 pub fn videos() -> Vec<EngineSpec> {
     vec![
-        EngineSpec::serp("bing-videos", EngineTab::Videos, &["bing"], UrlTemplate::with("https://www.bing.com/videos/search?q=", "&count=35"), Capabilities { pagination: true, locale: true, safe_search: true, results_per_page: 35, ..Default::default() }),
-        EngineSpec::serp("duckduckgo-videos", EngineTab::Videos, &["bing"], UrlTemplate::with("https://html.duckduckgo.com/html/?q=", "&iax=videos&ia=videos"), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }),
-        EngineSpec::serp("google-videos", EngineTab::Videos, &["google"], UrlTemplate::with("https://www.google.com/search?q=", "&tbm=vid&num=20"), Capabilities { pagination: true, locale: true, safe_search: true, time_range: true, results_per_page: 20, ..Default::default() }),
-        EngineSpec::serp("brave-videos", EngineTab::Videos, &["brave"], UrlTemplate::with("https://search.brave.com/videos?q=", ""), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }),
-        EngineSpec::serp("qwant-videos", EngineTab::Videos, &["google"], UrlTemplate::with("https://www.qwant.com/?q=", "&t=videos"), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }),
-        EngineSpec::serp("yandex-videos", EngineTab::Videos, &["yandex"], UrlTemplate::with("https://yandex.com/video/search?text=", ""), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }),
+        EngineSpec::serp("bing-videos", EngineTab::Videos, &["bing"], UrlTemplate::with("https://www.bing.com/videos/search?q=", "&count=35"), Capabilities { pagination: true, locale: true, safe_search: true, results_per_page: 35, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Bing)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Bing)),
+        EngineSpec::serp("duckduckgo-videos", EngineTab::Videos, &["bing"], UrlTemplate::with("https://html.duckduckgo.com/html/?q=", "&iax=videos&ia=videos"), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::DuckDuckGo)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::DuckDuckGo)),
+        EngineSpec::serp("google-videos", EngineTab::Videos, &["google"], UrlTemplate::with("https://www.google.com/search?q=", "&tbm=vid&num=20"), Capabilities { pagination: true, locale: true, safe_search: true, time_range: true, results_per_page: 20, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Google)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Google)),
+        EngineSpec::serp("brave-videos", EngineTab::Videos, &["brave"], UrlTemplate::with("https://search.brave.com/videos?q=", ""), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Brave)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Brave)),
+        EngineSpec::serp("qwant-videos", EngineTab::Videos, &["google"], UrlTemplate::with("https://www.qwant.com/?q=", "&t=videos"), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Qwant)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Qwant)),
+        EngineSpec::serp("yandex-videos", EngineTab::Videos, &["yandex"], UrlTemplate::with("https://yandex.com/video/search?text=", ""), Capabilities { pagination: true, locale: true, safe_search: true, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Yandex)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Yandex)),
         EngineSpec::serp("360search-videos", EngineTab::Videos, &["360"], UrlTemplate::with("https://www.so.com/s?q=", "&src=video"), Capabilities { locale: true, ..Default::default() }),
         EngineSpec::serp("fireball-videos", EngineTab::Videos, &["fireball"], UrlTemplate::with("https://fireball.com/?q=", ""), Capabilities::default()),
         EngineSpec::serp("privacyswall-videos", EngineTab::Videos, &["privacyswall"], UrlTemplate::with("https://search.privacyswall.org/search/secure/videos/?q=", ""), Capabilities::default()),
@@ -74,7 +74,7 @@ pub fn music() -> Vec<EngineSpec> {
         EngineSpec::serp("mixcloud", EngineTab::Music, &["mixcloud"], UrlTemplate::with("https://www.mixcloud.com/discover/", ""), Capabilities::default()),
         EngineSpec::serp("soundcloud", EngineTab::Music, &["soundcloud"], UrlTemplate::with("https://soundcloud.com/search?q=", ""), Capabilities { pagination: true, ..Default::default() }),
         EngineSpec::serp("wikimedia-commons-audio", EngineTab::Music, &["wikimedia"], UrlTemplate::with("https://commons.wikimedia.org/w/index.php?search=", "&ns=6"), Capabilities::default()),
-        EngineSpec::serp("yandex-music", EngineTab::Music, &["yandex"], UrlTemplate::with("https://music.yandex.ru/search?text=", ""), Capabilities { locale: true, ..Default::default() }),
+        EngineSpec::serp("yandex-music", EngineTab::Music, &["yandex"], UrlTemplate::with("https://music.yandex.ru/search?text=", ""), Capabilities { locale: true, ..Default::default() }).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Yandex)).with_parser(super::EngineParser::Serp(crate::serp::SerpKind::Yandex)),
         EngineSpec::serp("youtube-music", EngineTab::Music, &["youtube"], UrlTemplate::with("https://music.youtube.com/search?q=", ""), Capabilities { pagination: true, ..Default::default() }),
     ]
 }
@@ -82,9 +82,9 @@ pub fn music() -> Vec<EngineSpec> {
 /// The Science and research tab.
 pub fn science() -> Vec<EngineSpec> {
     vec![
-        EngineSpec::json("arxiv", EngineTab::Science, &["arxiv"], UrlTemplate::with("https://export.arxiv.org/api/query?search_query=all:", "&max_results=20"), super::JsonShape::Atom, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
-        EngineSpec::json("crossref", EngineTab::Science, &["crossref"], UrlTemplate::with("https://api.crossref.org/works?query=", "&rows=20"), super::JsonShape::Items, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
-        EngineSpec::json("openalex", EngineTab::Science, &["openalex"], UrlTemplate::with("https://api.openalex.org/works?search=", "&per-page=20"), super::JsonShape::Results, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
+        EngineSpec::json("arxiv", EngineTab::Science, &["arxiv"], UrlTemplate::with("https://export.arxiv.org/api/query?search_query=all:", "&max_results=20"), super::JsonShape::Atom, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }).with_parser(super::EngineParser::Api).with_parser(super::EngineParser::Api),
+        EngineSpec::json("crossref", EngineTab::Science, &["crossref"], UrlTemplate::with("https://api.crossref.org/works?query=", "&rows=20"), super::JsonShape::MessageItems, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }).with_parser(super::EngineParser::Api).with_parser(super::EngineParser::Api),
+        EngineSpec::json("openalex", EngineTab::Science, &["openalex"], UrlTemplate::with("https://api.openalex.org/works?search=", "&per-page=20"), super::JsonShape::Results, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }).with_parser(super::EngineParser::Api).with_parser(super::EngineParser::Api),
         EngineSpec::json("pubmed", EngineTab::Science, &["pubmed"], UrlTemplate::with("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=", "&retmax=20&retmode=json"), super::JsonShape::Results, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
         EngineSpec::json("europe-pmc", EngineTab::Science, &["europepmc"], UrlTemplate::with("https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=", "&pageSize=20&format=json"), super::JsonShape::Results, Capabilities { pagination: true, results_per_page: 20, ..Default::default() }),
         EngineSpec::serp("google-scholar", EngineTab::Science, &["google"], UrlTemplate::with("https://scholar.google.com/scholar?q=", ""), Capabilities { pagination: true, safe_search: true, ..Default::default() }),
@@ -92,7 +92,7 @@ pub fn science() -> Vec<EngineSpec> {
         EngineSpec::json("openaire-datasets", EngineTab::Science, &["openaire"], UrlTemplate::with("https://api.openaire.eu/search/publications?title=", "&size=20"), super::JsonShape::Results, Capabilities::default()),
         EngineSpec::json("openaire-publications", EngineTab::Science, &["openaire"], UrlTemplate::with("https://api.openaire.eu/search/publications?title=", "&size=20"), super::JsonShape::Results, Capabilities::default()),
         EngineSpec::json("pdbe", EngineTab::Science, &["pdbe"], UrlTemplate::with("https://www.ebi.ac.uk/pdbe/api/pdb/entry/search?q=", "&rows=20"), super::JsonShape::Items, Capabilities::default()),
-        EngineSpec::json("wikispecies", EngineTab::Science, &["wikimedia"], UrlTemplate::with("https://species.wikimedia.org/w/api.php?action=query&list=search&srsearch=", "&format=json&srlimit=20"), super::JsonShape::WikiPages, Capabilities::default()),
+        EngineSpec::json("wikispecies", EngineTab::Science, &["wikimedia"], UrlTemplate::with("https://species.wikimedia.org/w/api.php?action=query&list=search&srsearch=", "&format=json&srlimit=20"), super::JsonShape::SearchResults, Capabilities::default()),
     ]
 }
 

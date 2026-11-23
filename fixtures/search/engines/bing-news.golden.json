@@ -1,0 +1,8 @@
+{
+  "engine": "bing-news",
+  "query": "rust programming language",
+  "url": "https://www.bing.com/news/search?q=rust+programming+language&FORM=HDRSC6",
+  "status": 200,
+  "classification": "empty",
+  "rows": []
+}

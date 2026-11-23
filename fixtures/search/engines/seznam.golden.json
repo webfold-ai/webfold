@@ -1,0 +1,8 @@
+{
+  "engine": "seznam",
+  "query": "rust programming language",
+  "url": "https://search.seznam.cz/?q=rust+programming+language&count=20",
+  "status": 200,
+  "classification": "captcha",
+  "rows": []
+}

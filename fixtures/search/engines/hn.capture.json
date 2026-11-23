@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:11:47+00:00",
+  "engine": "hn",
+  "error": null,
+  "fixture": "hn.json",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://hn.algolia.com/api/v1/search?query=rust+programming+language&hitsPerPage=20&tags=story"
+}

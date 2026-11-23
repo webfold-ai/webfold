@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:11:23+00:00",
+  "engine": "wikipedia",
+  "error": null,
+  "fixture": "wikipedia.json",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=rust+programming+language&format=json&srlimit=20"
+}
