@@ -62,36 +62,39 @@ pub(crate) struct Token {
 }
 
 /// Splits `q` into words, never splitting inside a protected span.
+///
+/// The walk is over **characters**, not bytes: a question with a typographic quote or an
+/// accented letter must not panic on a byte boundary, and the token ranges must be the ranges
+/// the protected spans use.
 pub(crate) fn tokenize(q: &str, spans: &[ProtectedSpan]) -> Vec<Token> {
     let mut tokens: Vec<Token> = Vec::new();
-    let bytes = q.as_bytes();
-    let mut i = 0usize;
     let mut span_index = 0usize;
-    while i < bytes.len() {
-        let c = bytes[i] as char;
+    for (start, c) in q.char_indices() {
         if !c.is_alphanumeric() {
-            i += c.len_utf8();
             continue;
         }
         // A protected span is one token, however long it is.
-        if let Some(span) = spans.get(span_index).filter(|s| s.start == i) {
+        if let Some(span) = spans.get(span_index).filter(|s| s.start == start) {
             tokens.push(Token {
                 start: span.start,
                 end: span.end,
                 text: span.surface.clone(),
                 is_stop: false,
             });
-            i = span.end;
             span_index += 1;
             continue;
         }
-        let start = i;
-        while i < bytes.len() && (bytes[i] as char).is_alphanumeric() {
-            i += (bytes[i] as char).len_utf8();
+        // The word runs to the next character that is not alphanumeric.
+        let mut end = start + c.len_utf8();
+        for (offset, next) in q[start + c.len_utf8()..].char_indices() {
+            if !next.is_alphanumeric() {
+                break;
+            }
+            end = start + c.len_utf8() + offset + next.len_utf8();
         }
-        let text = q[start..i].to_lowercase();
+        let text = q[start..end].to_lowercase();
         let is_stop = STOPWORDS.contains(&text.as_str());
-        tokens.push(Token { start, end: i, text, is_stop });
+        tokens.push(Token { start, end, text, is_stop });
     }
     tokens
 }
@@ -297,6 +300,25 @@ pub fn concepts(q: &str, lang: Lang, protected: &[ProtectedSpan]) -> Vec<Concept
 
 #[cfg(test)]
 mod tests {
+    /// A question with a typographic quote must not panic on a byte boundary, and the
+    /// tokens must still be the words.
+    #[test]
+    fn a_question_with_typographic_punctuation_tokenizes() {
+        let question = "What is \u{201c}group relative policy optimization\u{201d}?";
+        let spans = Vec::new();
+        let tokens = tokenize(question, &spans);
+        let words: Vec<&str> = tokens.iter().map(|t| t.text.as_str()).collect();
+        assert!(words.contains(&"what"), "{words:?}");
+        assert!(words.contains(&"group"), "{words:?}");
+        assert!(words.contains(&"policy"), "{words:?}");
+        // The ranges are character boundaries.
+        for token in &tokens {
+            assert!(question.is_char_boundary(token.start), "{token:?}");
+            assert!(question.is_char_boundary(token.end), "{token:?}");
+        }
+    }
+
+
     use super::*;
     use crate::search::plan::protect::protected_spans;
 
