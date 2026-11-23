@@ -198,3 +198,7 @@ rustyseo:page-url-length
 rustyseo:page-hreflangs
 rustyseo:page-images-alt-text
 rustyseo:page-404-links
+lighthouse:image-aspect-ratio
+lighthouse:image-size-responsive
+lighthouse:link-text
+lighthouse:crawlable-anchors

@@ -65,3 +65,9 @@ squirrelscan:agent-experience/pay-per-crawl
 squirrelscan:agent-experience/commerce-readiness
 squirrelscan:ai/llm-parsability
 squirrelscan:ai/page-type-match
+lighthouse:agent-accessibility-tree
+lighthouse:webmcp-registered-tools
+lighthouse:webmcp-form-coverage
+lighthouse:webmcp-schema-validity
+lighthouse:llms-txt
+lighthouse:ard-schema
