@@ -202,3 +202,5 @@ lighthouse:image-aspect-ratio
 lighthouse:image-size-responsive
 lighthouse:link-text
 lighthouse:crawlable-anchors
+ansvisor:internal-linking
+ansvisor:link-broken

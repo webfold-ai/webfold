@@ -183,3 +183,4 @@ lighthouse:visual-order-follows-dom
 lighthouse:autocomplete-valid
 lighthouse:presentation-role-conflict
 lighthouse:svg-img-alt
+ansvisor:alt-text

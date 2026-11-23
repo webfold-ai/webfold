@@ -100,3 +100,4 @@ lighthouse:geolocation-on-start
 lighthouse:inspector-issues
 lighthouse:js-libraries
 lighthouse:notification-on-start
+ansvisor:https

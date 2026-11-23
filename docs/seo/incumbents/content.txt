@@ -211,3 +211,13 @@ lighthouse:charset
 lighthouse:paste-preventing-inputs
 lighthouse:baseline
 lighthouse:meta-description
+ansvisor:structural-depth
+ansvisor:h1-quality
+ansvisor:h2-coverage
+ansvisor:lists
+ansvisor:tables
+ansvisor:readability
+ansvisor:length
+ansvisor:youtube-embed
+ansvisor:product-description-opening
+ansvisor:meta-description
