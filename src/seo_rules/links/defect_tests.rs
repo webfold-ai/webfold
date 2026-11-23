@@ -101,3 +101,104 @@ fn a_linked_page_that_was_never_fetched_caps_the_crawl() {
     i.probes.linkscan.anchors = vec![anchor("/", "/missing.html", "/missing.html", true)];
     assert!(crawl_capped(&i));
 }
+
+use crate::seo_probe::layoutfacts::{ElementFact, LayoutFacts, Rect, ViewportFacts};
+
+fn one_page(html: &str) -> SiteInputs {
+    SiteInputs {
+        start_url: format!("{BASE}/"),
+        pages: vec![page("/", html)],
+        ..Default::default()
+    }
+}
+
+fn mobile_layout(content: i64, elements: Vec<ElementFact>, tap: Vec<String>) -> LayoutFacts {
+    LayoutFacts {
+        mobile: ViewportFacts {
+            width: 390,
+            content_width: content,
+            ..Default::default()
+        },
+        elements,
+        tap_targets_small_mobile: tap,
+        ..Default::default()
+    }
+}
+
+fn element(tag: &str, selector: &str, x: i64, w: i64) -> ElementFact {
+    ElementFact {
+        tag: tag.to_string(),
+        selector: selector.to_string(),
+        mobile: Some(Rect { x, y: 0, w, h: 29 }),
+        ..Default::default()
+    }
+}
+
+fn with_layout(html: &str, layout: LayoutFacts) -> SiteInputs {
+    let mut i = one_page(html);
+    i.probes.layout = vec![layout];
+    i
+}
+
+const SCROLL_PAGE: &str = "<html><head><title>Scroll page for the site</title></head><body><main><img src=\"/hero.png\" width=\"800\" height=\"450\" alt=\"Hero\"></main></body></html>";
+
+#[test]
+fn overflow_caused_only_by_an_image_is_not_reported_as_scrolling() {
+    let img = with_layout(
+        SCROLL_PAGE,
+        mobile_layout(824, vec![element("img", "main > img", 24, 800)], vec![]),
+    );
+    assert!(!run_page(&img).iter().any(|f| f.code == "MOBILE_HORIZONTAL_SCROLL"));
+    let div = with_layout(
+        SCROLL_PAGE,
+        mobile_layout(824, vec![element("div", "main > div", 0, 824)], vec![]),
+    );
+    assert!(run_page(&div).iter().any(|f| f.code == "MOBILE_HORIZONTAL_SCROLL"));
+}
+
+#[test]
+fn tap_target_parked_off_screen_is_not_a_tap_target() {
+    let i = with_layout(
+        SCROLL_PAGE,
+        mobile_layout(
+            390,
+            vec![element("a", "html > body > a", -1000, 151)],
+            vec![
+                "html > body > a (151x29)".to_string(),
+                "main > a (44x29)".to_string(),
+            ],
+        ),
+    );
+    let tap = run_page(&i)
+        .into_iter()
+        .find(|f| f.code == "MOBILE_TAP_TARGET_SMALL")
+        .expect("the on-screen link is still a tap target");
+    assert!(tap.message.contains("1 link"), "{}", tap.message);
+    assert!(!tap.message.contains("html > body > a"), "{}", tap.message);
+}
+
+#[test]
+fn css_that_caps_images_makes_the_fixed_width_claim_untrue() {
+    let plain = one_page(CONTROL);
+    assert!(run_page(&plain).iter().any(|f| f.code == "IMG_NOT_RESPONSIVE"));
+    let styled = one_page(&CONTROL.replace(
+        "<body>",
+        "<style>img{max-width:100%;height:auto}</style><body>",
+    ));
+    assert!(!run_page(&styled).iter().any(|f| f.code == "IMG_NOT_RESPONSIVE"));
+}
+
+fn run_page(i: &SiteInputs) -> Vec<Finding> {
+    page_checks(i, &i.pages[0], true)
+}
+
+#[test]
+fn observations_are_informational_and_never_penalised() {
+    let html = "<html><head><title>Observed page for the site</title><link rel=\"alternate\" hreflang=\"en\" href=\"/\"></head><body><h1>x</h1><a href=\"https://other.example/x\">out</a></body></html>";
+    let found = run_page(&one_page(html));
+    for code in ["EXTERNAL_LINK_OBSERVED", "HREFLANG_ALTERNATES_OBSERVED"] {
+        let f = found.iter().find(|f| f.code == code);
+        assert!(f.is_some_and(|f| !f.penalized), "{code} missing or penalised");
+    }
+    assert!(!found.iter().any(|f| f.code == "I18N_HREFLANG_MISSING" && f.message.contains("alternate")));
+}

@@ -7,8 +7,8 @@ use std::collections::HashSet;
 
 use super::page_checks;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
-use crate::seo_rules::Probes;
 use crate::seo_probe::layoutfacts::LayoutFacts;
+use crate::seo_rules::Probes;
 
 const CONTROL_SKIP: &str = "<a class=\"skip-link\" href=\"#main\">Skip to main content</a>\n";
 const CONTROL_BODY: &str = "<header><nav aria-label=\"Primary\"><ul><li><a href=\"/index.html\">Home</a></li><li><a href=\"/about.html\">About</a></li></ul></nav></header><main id=\"main\"><article><h1>Frost protection notes</h1><p>Plain text for the reader to follow.</p><form action=\"/index.html\" method=\"get\"><label for=\"q\">Search the guides</label><input id=\"q\" name=\"q\" type=\"search\"><button type=\"submit\">Search</button></form></article></main><footer><p>&copy; 2026 Harbor Garden Guides. <a href=\"/privacy.html\">Privacy</a> <a href=\"/terms.html\">Terms</a></p></footer>";
@@ -98,7 +98,10 @@ fn low_contrast_text_is_judged_from_inline_styles_without_layout() {
 
 #[test]
 fn removed_focus_outline_is_read_from_the_page_stylesheet() {
-    let html = planted("</head>", "<style>a:focus,button:focus{outline:none}</style>\n</head>");
+    let html = planted(
+        "</head>",
+        "<style>a:focus,button:focus{outline:none}</style>\n</head>",
+    );
     assert!(unrendered(&html).contains("A11Y_FOCUS_OUTLINE_REMOVED"));
     // A replacement focus style on the same selectors clears the removal.
     let replaced = planted(
@@ -166,7 +169,10 @@ fn invalid_html_lang_is_the_html_lang_check_not_the_element_check() {
 
 #[test]
 fn positive_tabindex_fires_on_the_planted_skip_link() {
-    let html = planted("<a class=\"skip-link\"", "<a tabindex=\"5\" class=\"skip-link\"");
+    let html = planted(
+        "<a class=\"skip-link\"",
+        "<a tabindex=\"5\" class=\"skip-link\"",
+    );
     assert!(unrendered(&html).contains("A11Y_TABINDEX_POSITIVE"));
     assert!(unrendered(&html).contains("A11Y_SQ_TABINDEX"));
     assert!(laid_out(&html).contains("A11Y_TABINDEX_POSITIVE"));

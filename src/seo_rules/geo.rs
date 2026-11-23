@@ -359,7 +359,9 @@ mod tests {
                     || CORE_CODES.contains(code),
                 "{id} maps to {code}"
             );
-            assert!(["seomator:", "squirrelscan:", "ansvisor:", "seosmith:"].iter().any(|p| id.starts_with(p)));
+            assert!(["seomator:", "squirrelscan:", "ansvisor:", "seosmith:"]
+                .iter()
+                .any(|p| id.starts_with(p)));
         }
     }
 

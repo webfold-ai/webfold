@@ -93,6 +93,8 @@ impl FetchBackend for RecordingBackend {
                     PAGE_REQUEST_URL => PAGE_FINAL_URL.to_string(),
                     other => other.to_string(),
                 }),
+                protocol: None,
+                ttfb_ms: None,
             })
         })
     }

@@ -373,6 +373,7 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "MOBILE_PARITY_CANONICAL",
     ),
     ("seomator:mobile-parity-content", "MOBILE_PARITY_CONTENT"),
+    ("seomator:mobile-parity-structured-data", "MOBILE_PARITY_STRUCTURED_DATA"),
     ("seomator:mobile-parity-links", "MOBILE_PARITY_LINKS"),
     (
         "squirrelscan:mobile/web-app-manifest",

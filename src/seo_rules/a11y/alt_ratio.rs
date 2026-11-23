@@ -65,19 +65,26 @@ mod tests {
             html: html.into(),
             ..Default::default()
         };
-        findings(&parse(html), &page).iter().map(|f| f.code).collect()
+        findings(&parse(html), &page)
+            .iter()
+            .map(|f| f.code)
+            .collect()
     }
 
     #[test]
     fn no_image_needing_a_description_is_not_judged() {
-        assert!(run("<p>text</p><img src=a.png alt=\"\"><img src=b.png aria-hidden=\"true\">").is_empty());
+        assert!(
+            run("<p>text</p><img src=a.png alt=\"\"><img src=b.png aria-hidden=\"true\">")
+                .is_empty()
+        );
     }
 
     #[test]
     fn coverage_bands_are_pass_warn_and_fail() {
         let all = "<img src=a alt=\"x\"><img src=b alt=\"y\"><img src=c alt=\"z\"><img src=d alt=\"w\"><img src=e alt=\"v\">";
         assert!(run(all).is_empty());
-        let three_of_four = "<img src=a alt=\"x\"><img src=b alt=\"y\"><img src=c alt=\"z\"><img src=d>";
+        let three_of_four =
+            "<img src=a alt=\"x\"><img src=b alt=\"y\"><img src=c alt=\"z\"><img src=d>";
         assert_eq!(run(three_of_four), vec!["A11Y_ALT_TEXT_RATIO"]);
         let one_of_four = "<img src=a alt=\"x\"><img src=b><img src=c><img src=d>";
         assert_eq!(run(one_of_four), vec!["A11Y_ALT_TEXT_RATIO"]);

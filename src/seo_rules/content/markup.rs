@@ -229,7 +229,12 @@ fn broken_html(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         issues.push(format!(
             "{} mis-nested inline element(s): {}",
             misnested.len(),
-            misnested.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+            misnested
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("; ")
         ));
     }
     if !issues.is_empty() {

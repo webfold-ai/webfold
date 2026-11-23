@@ -80,7 +80,8 @@ fn heading_depth(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let mut distinct: Vec<u8> = levels.clone();
     distinct.sort_unstable();
     distinct.dedup();
-    let message = format!(
+    let message =
+        format!(
         "Heading levels used: {}{}; h1, h2 and h3 all present with no skipped level is expected",
         distinct.iter().map(|l| format!("h{l}")).collect::<Vec<_>>().join(", "),
         if skipped { " (a level is skipped)" } else { "" }
@@ -135,13 +136,23 @@ fn lists(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     if sizes.is_empty() {
-        fail(out, CONTENT, "CONTENT_LIST_COVERAGE", "No ul or ol list on the page", url, false);
+        fail(
+            out,
+            CONTENT,
+            "CONTENT_LIST_COVERAGE",
+            "No ul or ol list on the page",
+            url,
+            false,
+        );
     } else {
         warn(
             out,
             CONTENT,
             "CONTENT_LIST_COVERAGE",
-            format!("Lists have at most {} direct items; three or more expected", sizes.iter().max().copied().unwrap_or(0)),
+            format!(
+                "Lists have at most {} direct items; three or more expected",
+                sizes.iter().max().copied().unwrap_or(0)
+            ),
             url,
             false,
         );
@@ -152,7 +163,14 @@ fn lists(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
 fn tables(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let opens = ctx.doc.opens("table");
     if opens.is_empty() {
-        fail(out, CONTENT, "CONTENT_TABLE_STRUCTURE", "No table on the page", url, false);
+        fail(
+            out,
+            CONTENT,
+            "CONTENT_TABLE_STRUCTURE",
+            "No table on the page",
+            url,
+            false,
+        );
         return;
     }
     let complete = opens.iter().any(|(idx, _)| {
@@ -181,7 +199,9 @@ fn youtube_embed(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let found = ctx.doc.opens("iframe").into_iter().any(|(_, tag)| {
         tag.attr("src").is_some_and(|s| {
             let s = s.to_ascii_lowercase();
-            s.contains("youtube.com") || s.contains("youtube-nocookie.com") || s.contains("youtu.be")
+            s.contains("youtube.com")
+                || s.contains("youtube-nocookie.com")
+                || s.contains("youtu.be")
         })
     });
     if !found {
@@ -216,16 +236,30 @@ fn readability_band(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
         return;
     }
     if (30.0..50.0).contains(&score) || score > 70.0 {
-        warn(out, CONTENT, "CONTENT_READABILITY_BAND", message, url, false);
+        warn(
+            out,
+            CONTENT,
+            "CONTENT_READABILITY_BAND",
+            message,
+            url,
+            false,
+        );
     } else {
-        fail(out, CONTENT, "CONTENT_READABILITY_BAND", message, url, false);
+        fail(
+            out,
+            CONTENT,
+            "CONTENT_READABILITY_BAND",
+            message,
+            url,
+            false,
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{codes, inputs, test_page};
     use super::super::page_checks;
+    use super::super::tests::{codes, inputs, test_page};
 
     fn judged(html: &str) -> std::collections::BTreeSet<&'static str> {
         let page = test_page("https://example.com/guide", html);
@@ -239,33 +273,57 @@ mod tests {
 
     #[test]
     fn h1_band_passes_one_heading_of_twenty_to_seventy_characters() {
-        let good = format!("<h1>Frost protection for small gardens</h1><h2>a</h2><h2>b</h2><h2>c</h2><p>{}</p>", words(900));
+        let good = format!(
+            "<h1>Frost protection for small gardens</h1><h2>a</h2><h2>b</h2><h2>c</h2><p>{}</p>",
+            words(900)
+        );
         assert!(!judged(&good).contains("CONTENT_H1_QUALITY"));
-        let short = format!("<h1>Frost</h1><h2>a</h2><h2>b</h2><h2>c</h2><p>{}</p>", words(900));
+        let short = format!(
+            "<h1>Frost</h1><h2>a</h2><h2>b</h2><h2>c</h2><p>{}</p>",
+            words(900)
+        );
         assert!(judged(&short).contains("CONTENT_H1_QUALITY"));
     }
 
     #[test]
     fn h2_coverage_needs_three_h2_headings() {
-        let two = format!("<h1>Frost protection for small gardens</h1><h2>a</h2><h2>b</h2><p>{}</p>", words(900));
+        let two = format!(
+            "<h1>Frost protection for small gardens</h1><h2>a</h2><h2>b</h2><p>{}</p>",
+            words(900)
+        );
         assert!(judged(&two).contains("CONTENT_H2_COVERAGE"));
-        let three = format!("<h1>Frost protection for small gardens</h1><h2>a</h2><h2>b</h2><h2>c</h2><p>{}</p>", words(900));
+        let three = format!(
+            "<h1>Frost protection for small gardens</h1><h2>a</h2><h2>b</h2><h2>c</h2><p>{}</p>",
+            words(900)
+        );
         assert!(!judged(&three).contains("CONTENT_H2_COVERAGE"));
     }
 
     #[test]
     fn heading_depth_flags_a_skipped_level() {
-        let skipped = format!("<h1>Frost protection for small gardens</h1><h3>x</h3><p>{}</p>", words(900));
+        let skipped = format!(
+            "<h1>Frost protection for small gardens</h1><h3>x</h3><p>{}</p>",
+            words(900)
+        );
         assert!(judged(&skipped).contains("CONTENT_HEADING_DEPTH"));
-        let clean = format!("<h1>Frost protection for small gardens</h1><h2>a</h2><h3>x</h3><p>{}</p>", words(900));
+        let clean = format!(
+            "<h1>Frost protection for small gardens</h1><h2>a</h2><h3>x</h3><p>{}</p>",
+            words(900)
+        );
         assert!(!judged(&clean).contains("CONTENT_HEADING_DEPTH"));
     }
 
     #[test]
     fn length_band_warns_below_eight_hundred_words() {
-        let short = format!("<h1>Frost protection for small gardens</h1><p>{}</p>", words(500));
+        let short = format!(
+            "<h1>Frost protection for small gardens</h1><p>{}</p>",
+            words(500)
+        );
         assert!(judged(&short).contains("CONTENT_LENGTH_BAND"));
-        let target = format!("<h1>Frost protection for small gardens</h1><p>{}</p>", words(900));
+        let target = format!(
+            "<h1>Frost protection for small gardens</h1><p>{}</p>",
+            words(900)
+        );
         assert!(!judged(&target).contains("CONTENT_LENGTH_BAND"));
     }
 
@@ -276,7 +334,8 @@ mod tests {
         // Items of a nested list count for the nested list only: the outer list has two.
         let nested = "<h1>Frost protection for small gardens</h1><ul><li>a<ul><li>x</li><li>y</li></ul></li><li>b</li></ul>";
         assert!(judged(nested).contains("CONTENT_LIST_COVERAGE"));
-        let three = "<h1>Frost protection for small gardens</h1><ul><li>a</li><li>b</li><li>c</li></ul>";
+        let three =
+            "<h1>Frost protection for small gardens</h1><ul><li>a</li><li>b</li><li>c</li></ul>";
         assert!(!judged(three).contains("CONTENT_LIST_COVERAGE"));
     }
 
@@ -298,7 +357,9 @@ mod tests {
 
     #[test]
     fn readability_band_is_judged_on_english_copy_only() {
-        let long_words = "Horticultural considerations necessitate comprehensive environmental documentation. ".repeat(60);
+        let long_words =
+            "Horticultural considerations necessitate comprehensive environmental documentation. "
+                .repeat(60);
         let hard = format!("<html lang=\"en\"><body><h1>Frost protection for small gardens</h1><p>{long_words}</p></body></html>");
         assert!(judged(&hard).contains("CONTENT_READABILITY_BAND"));
         let other = format!("<html lang=\"de\"><body><h1>Frost protection for small gardens</h1><p>{long_words}</p></body></html>");

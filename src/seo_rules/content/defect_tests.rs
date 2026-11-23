@@ -78,7 +78,10 @@ fn charset_only_in_the_header_is_reported_as_well() {
     // The benchmark's server sends `charset=utf-8` in the header. The incumbent warns that the
     // document itself does not declare its encoding, so the page is still reported.
     let html = planted("<meta charset=\"utf-8\">", "");
-    let headers = vec![("Content-Type".to_string(), "text/html; charset=utf-8".to_string())];
+    let headers = vec![(
+        "Content-Type".to_string(),
+        "text/html; charset=utf-8".to_string(),
+    )];
     let page = test_page_with("https://example.com/d/charset.html", 200, &html, headers);
     let inputs = inputs("https://example.com/", vec![page.clone()]);
     assert!(codes(&page_checks(&inputs, &page, false)).contains("HTMLVAL_CHARSET"));
@@ -86,10 +89,7 @@ fn charset_only_in_the_header_is_reported_as_well() {
 
 #[test]
 fn mis_nested_inline_tags_are_broken_html() {
-    let html = planted(
-        "<footer>",
-        "<p><b>Mismatched <i>tags</b></i></p>\n<footer>",
-    );
+    let html = planted("<footer>", "<p><b>Mismatched <i>tags</b></i></p>\n<footer>");
     assert!(judged(&html).contains("CONTENT_BROKEN_HTML"));
 }
 

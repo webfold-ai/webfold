@@ -87,22 +87,26 @@ fn has_direct_text(doc: &Doc, i: usize) -> bool {
 
 /// The nearest inline background colour, from the element itself up through its ancestors.
 fn background_of(doc: &Doc, i: usize) -> Option<[u8; 3]> {
-    std::iter::once(i)
-        .chain(doc.ancestors(i))
-        .find_map(|a| {
-            let style = doc.attr(a, "style")?.to_ascii_lowercase();
-            let value = declared(&style, "background-color")
-                .or_else(|| declared(&style, "background"))?;
-            colour_in(&value)
-        })
+    std::iter::once(i).chain(doc.ancestors(i)).find_map(|a| {
+        let style = doc.attr(a, "style")?.to_ascii_lowercase();
+        let value =
+            declared(&style, "background-color").or_else(|| declared(&style, "background"))?;
+        colour_in(&value)
+    })
 }
 
 /// WCAG large text: 24px or more, or 18.66px or more when bold.
 fn is_large_text(style: &str) -> bool {
-    let px = declared(style, "font-size")
-        .and_then(|v| v.strip_suffix("px").and_then(|n| n.trim().parse::<f64>().ok()));
-    let bold = declared(style, "font-weight")
-        .is_some_and(|w| matches!(w.as_str(), "bold" | "bolder" | "600" | "700" | "800" | "900"));
+    let px = declared(style, "font-size").and_then(|v| {
+        v.strip_suffix("px")
+            .and_then(|n| n.trim().parse::<f64>().ok())
+    });
+    let bold = declared(style, "font-weight").is_some_and(|w| {
+        matches!(
+            w.as_str(),
+            "bold" | "bolder" | "600" | "700" | "800" | "900"
+        )
+    });
     match px {
         Some(p) => p >= 24.0 || (bold && p >= 18.66),
         None => false,
@@ -206,7 +210,10 @@ pub(super) fn focus_outline_findings(page: &CrawledPage) -> Vec<Finding> {
     for block in style_blocks(&page.html) {
         rules(block, &mut all);
     }
-    let focus: Vec<&Rule> = all.iter().filter(|r| r.selectors.contains(":focus")).collect();
+    let focus: Vec<&Rule> = all
+        .iter()
+        .filter(|r| r.selectors.contains(":focus"))
+        .collect();
     let replaced = focus.iter().any(|r| {
         ["box-shadow", "border", "background", "outline"]
             .iter()
