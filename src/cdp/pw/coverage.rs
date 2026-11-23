@@ -134,6 +134,14 @@ pub(crate) fn eval_script(
     out
 }
 
+/// Milliseconds the runtime's parser takes on `source`, running nothing and touching no page. `None` when the text
+/// does not parse as a script.
+pub(crate) fn parse_ms(source: &str) -> Option<f64> {
+    let t = std::time::Instant::now();
+    super::parse::parse_program(source).ok()?;
+    Some(t.elapsed().as_secs_f64() * 1000.0)
+}
+
 fn set_pending_script(engine: &mut Engine, page: u64, script: u32) {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);

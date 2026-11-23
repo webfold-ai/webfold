@@ -183,8 +183,11 @@ fn is_uncrawlable(anchor: &AnchorElement, page: Option<&Url>) -> bool {
     }
     // Without an href (and without the attributes that only make sense with one), the element is
     // a placeholder: it fails only when a script listens to it.
-    let has_href_attribute = !anchor.raw_href.is_empty();
-    let has_href_only_attributes = anchor.target.is_some() || !anchor.rel.is_empty();
+    let has_href_attribute = anchor.attribute_names.iter().any(|n| n == "href");
+    let has_href_only_attributes = anchor
+        .attribute_names
+        .iter()
+        .any(|n| HREF_ASSOCIATED_ATTRIBUTES.contains(&n.as_str()));
     if !has_href_attribute && !has_href_only_attributes {
         return !anchor.listeners.is_empty();
     }
@@ -196,6 +199,18 @@ fn is_uncrawlable(anchor: &AnchorElement, page: Option<&Url>) -> bool {
     }
     parse_against(&raw, page).is_none()
 }
+
+/// Attributes that make an anchor without `href` a link rather than a placeholder (Lighthouse's
+/// `hrefAssociatedAttributes`, from the HTML spec's `a` element section).
+const HREF_ASSOCIATED_ATTRIBUTES: &[&str] = &[
+    "target",
+    "download",
+    "ping",
+    "rel",
+    "hreflang",
+    "type",
+    "referrerpolicy",
+];
 
 /// `javascript:void(0)` and its variants: the text `javascript:void`, then an optional `(`, then `0`.
 fn is_javascript_void(raw: &str) -> bool {

@@ -37,6 +37,8 @@ pub(super) struct EngineInput {
     pub rt: tokio::runtime::Handle,
     /// Measure the host benchmark index in this page's runtime, after its scripts ran (the first rendered page only).
     pub benchmark: bool,
+    /// Gather what the Lighthouse cost model needs and a plain audit does not: the parse share of each script.
+    pub cost_model: bool,
 }
 
 /// Nanoseconds the engine thread spent waiting for the audit's answers to page requests.
@@ -133,6 +135,7 @@ fn run_engine(
         mut facts,
         rt,
         benchmark,
+        cost_model,
     } = input;
     let base = base.as_str();
     let static_set: HashSet<&str> = static_hrefs.iter().map(String::as_str).collect();
@@ -191,12 +194,14 @@ fn run_engine(
         run.evaluate_ms = Some(ms_between(t, end));
         // The parse share of this script's time, from a pass that parses the text and runs nothing. Its time is
         // kept out of the timeline of later tasks.
-        let parse_ms = if result.is_ok() {
-            parse_probe(&mut engine, pid, text)
+        let parse_ms = if cost_model && result.is_ok() {
+            let probe_started = Instant::now();
+            let parse_ms = parse_probe(text);
+            probe_total_ms += ms_between(probe_started, Instant::now());
+            parse_ms
         } else {
             0.0
         };
-        probe_total_ms += parse_ms;
         facts.tasks.push(TaskFact {
             start_ms: (ms_between(started, t) - probe_before_ms).max(0.0),
             duration_ms: ms_between(t, end),
@@ -216,16 +221,18 @@ fn run_engine(
     // The lifecycle events a browser fires after the scripts ran. The document is no longer loading from here on.
     engine.set_loading(pid, false);
     for event in [Lifecycle::DomContentLoaded, Lifecycle::Load] {
+        let clock_before = read_clock(&mut engine, pid);
         let t = Instant::now();
         let result = dispatch_lifecycle(&mut engine, pid, event);
         let end = Instant::now();
+        let clock_reads = read_clock(&mut engine, pid).saturating_sub(clock_before) as u32;
         facts.tasks.push(TaskFact {
             start_ms: ms_between(started, t),
             duration_ms: ms_between(t, end),
             group: "other",
             url: None,
             forced_reflow: false,
-            clock_reads: 0,
+            clock_reads,
             parse_ms: 0.0,
         });
         match event {
@@ -388,18 +395,13 @@ fn run_engine(
     (facts, Some(runs))
 }
 
-/// Record the navigation a script asked for, if it asked for one since the last call. Nothing is fetched for it.
-/// Milliseconds to parse and compile `text` without running it: the text is evaluated inside a block that is never
-/// entered. Zero when the text does not parse this way (the probe then makes no claim about parse time).
-fn parse_probe(engine: &mut Engine, page: u64, text: &str) -> f64 {
-    let source = format!("if (false) {{\n{text}\n}}");
-    let t = Instant::now();
-    match super::runtime::eval_source(engine, page, &source) {
-        Ok(_) => ms_between(t, Instant::now()),
-        Err(_) => 0.0,
-    }
+/// Milliseconds the runtime's parser takes on `text`, measured apart from the run: nothing is executed and the page is
+/// not touched. Zero when the text does not parse (the probe then makes no claim about parse time).
+fn parse_probe(text: &str) -> f64 {
+    crate::cdp::parse_ms(text).unwrap_or(0.0)
 }
 
+/// Record the navigation a script asked for, if it asked for one since the last call. Nothing is fetched for it.
 pub(super) fn drain_navigations(engine: &mut Engine, page: u64, base: &str, out: &mut Vec<String>) {
     let Some(request) = engine.take_nav_request(page) else {
         return;

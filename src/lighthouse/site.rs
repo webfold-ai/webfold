@@ -37,6 +37,8 @@ pub struct Job {
     pub site: bool,
     /// Crawl budget in pages (site runs only).
     pub max_pages: usize,
+    /// Pages rendered and audited at most; `None` renders every crawled page.
+    pub max_render_pages: Option<usize>,
     /// Pages kept per dynamic-route group; `None` turns sampling off.
     pub sample: Option<usize>,
     pub include: Vec<String>,
@@ -93,7 +95,7 @@ pub fn run_job(
     let max_pages = if job.site { job.max_pages.max(1) } else { 1 };
     let options = AuditOptions {
         live_network: job.settings.live_network,
-        max_render_pages: max_pages,
+        max_render_pages: job.max_render_pages.unwrap_or(max_pages),
         // The Lighthouse audits read the Lighthouse viewports, the desktop axe run and the screenshots.
         lighthouse: true,
         ..AuditOptions::default()
@@ -262,6 +264,7 @@ mod tests {
             settings: settings(),
             site,
             max_pages: 50,
+            max_render_pages: None,
             sample: None,
             include: Vec::new(),
             exclude: Vec::new(),

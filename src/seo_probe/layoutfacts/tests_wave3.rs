@@ -744,3 +744,69 @@ fn unrendered_page_has_no_axe_or_lighthouse_facts() {
     assert_eq!(f.lighthouse_mobile.width, 0);
     assert!(f.error.is_some());
 }
+
+/// A page served as `served`, whose script made it `rendered`: the layout facts after the script ran are compared
+/// with the served layout.
+fn collect_after_script(served: &str, rendered: &str) -> LayoutFacts {
+    use crate::seo_probe::render::RenderFacts;
+    let site = MockSite::new(&[(PAGE_URL, 200, served)]);
+    let rt = runtime();
+    let options = AuditOptions::offline();
+    let cx = ProbeCx {
+        max_pages: 50,
+        rt: rt.handle(),
+        backend: &site,
+        start: PAGE_URL,
+        origin: ORIGIN,
+        options: &options,
+    };
+    let pages = vec![page(PAGE_URL, 200, served)];
+    let render = RenderFacts {
+        ran: true,
+        rendered_html: rendered.to_string(),
+        static_node_count: 6,
+        rendered_node_count: 8,
+        ..RenderFacts::default()
+    };
+    let mut out = collect(&cx, &pages, &[render]);
+    out.remove(0)
+}
+
+#[test]
+fn a_banner_the_script_inserts_above_text_moves_the_text() {
+    let served =
+        r#"<html><body><p id="text">Hello there, this is the page text.</p></body></html>"#;
+    let rendered = r#"<html><body><div id="banner" style="height:100px">Sale</div><p id="text">Hello there, this is the page text.</p></body></html>"#;
+    let facts = collect_after_script(served, rendered);
+    assert!(facts.error.is_none(), "{:?}", facts.error);
+    assert!(
+        facts
+            .injected_shifts
+            .iter()
+            .any(|s| s.inserted.contains("banner")),
+        "{:?} note={:?}",
+        facts.injected_shifts,
+        facts.injected_note
+    );
+}
+
+#[test]
+fn no_inserted_nodes_means_no_injected_layout() {
+    let html = r#"<html><body><p id="text">Hello there.</p></body></html>"#;
+    let site = MockSite::new(&[(PAGE_URL, 200, html)]);
+    let rt = runtime();
+    let options = AuditOptions::offline();
+    let cx = ProbeCx {
+        max_pages: 50,
+        rt: rt.handle(),
+        backend: &site,
+        start: PAGE_URL,
+        origin: ORIGIN,
+        options: &options,
+    };
+    let pages = vec![page(PAGE_URL, 200, html)];
+    let mut out = collect(&cx, &pages, &[]);
+    let facts = out.remove(0);
+    assert!(facts.injected_shifts.is_empty());
+    assert!(facts.injected_note.is_none());
+}

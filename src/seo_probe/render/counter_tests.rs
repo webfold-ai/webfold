@@ -1,4 +1,4 @@
-//! Offline tests for the render's cost counters: clock reads, forced layouts, the parse share of each script, and the
+//! Offline tests for the render's cost counters: clock reads, the parse share of each script, and the
 //! host benchmark index (measured on the first rendered page only).
 
 use super::*;
@@ -43,8 +43,15 @@ fn page(path: &str, html: &str) -> CrawledPage {
 }
 
 fn run(pages: &[CrawledPage]) -> Vec<RenderFacts> {
+    run_with(pages, true)
+}
+
+fn run_with(pages: &[CrawledPage], lighthouse: bool) -> Vec<RenderFacts> {
     let rt = tokio::runtime::Runtime::new().expect("runtime");
-    let options = AuditOptions::offline();
+    let options = AuditOptions {
+        lighthouse,
+        ..AuditOptions::offline()
+    };
     let cx = ProbeCx {
         max_pages: 50,
         rt: rt.handle(),
@@ -84,14 +91,43 @@ fn deadline_loop_reads_the_clock_and_a_plain_script_does_not() {
 }
 
 #[test]
-fn date_now_reads_are_counted_per_script() {
+fn every_way_of_reading_the_clock_is_counted_per_script() {
+    // The runtime counts the reads itself, so a direct call, a call through a value and a constructed date all count.
     let html = r#"<html><head><title>x</title></head><body>
-        <script>var a = Date.now(); var b = Date.now(); var c = Date.now();</script>
+        <script>var a = Date.now(); var now = Date.now; var b = now(); var c = new Date(); var d = +new Date();</script>
+        <script>var end = Date.now() + 30; while (Date.now() < end) {}</script>
+        <script>var stop = +new Date() + 30; while (new Date().getTime() < stop) {}</script>
         </body></html>"#;
     let facts = run(&[page("/", html)]);
     let tasks = script_tasks(&facts[0]);
-    assert_eq!(tasks.len(), 1);
-    assert_eq!(tasks[0].clock_reads, 3);
+    assert_eq!(tasks.len(), 3);
+    assert_eq!(tasks[0].clock_reads, 4);
+    assert!(tasks[1].clock_reads >= 16, "{} reads", tasks[1].clock_reads);
+    assert!(tasks[2].clock_reads >= 16, "{} reads", tasks[2].clock_reads);
+}
+
+#[test]
+fn a_plain_audit_does_not_pay_for_the_cost_model() {
+    let html = r#"<html><head><title>x</title></head><body>
+        <script>var acc = 0; for (var i = 0; i < 2000; i++) { acc += i; }</script>
+        </body></html>"#;
+    let facts = run_with(&[page("/", html)], false);
+    assert!(facts[0].benchmark_index.is_none());
+    assert_eq!(script_tasks(&facts[0])[0].parse_ms, 0.0);
+}
+
+#[test]
+fn the_parse_probe_leaves_the_page_as_the_script_left_it() {
+    // The probe parses the text again and runs nothing, so a function the script defined is still there afterwards.
+    let html = r#"<html><head><title>x</title></head><body>
+        <script>function label() { return 'kept'; } var n = 1;</script>
+        <script>n = n + 1; document.title = label() + ':' + n;</script>
+        </body></html>"#;
+    let facts = run(&[page("/", html)]);
+    assert_eq!(
+        facts[0].rendered.as_ref().map(|a| a.title.as_str()),
+        Some("kept:2")
+    );
 }
 
 #[test]
@@ -114,20 +150,22 @@ fn the_parse_share_is_measured_apart_from_execution() {
 fn the_benchmark_index_is_measured_on_the_first_rendered_page_only() {
     let html = "<html><head><title>x</title></head><body><p>hi</p></body></html>";
     let facts = run(&[page("/", html), page("/second", html)]);
-    let first = facts[0].benchmark_index.expect("the first page has an index");
+    let first = facts[0]
+        .benchmark_index
+        .expect("the first page has an index");
     assert!(first.is_finite() && first > 0.0, "index {first}");
     assert!(facts[1].benchmark_index.is_none());
 }
 
 #[test]
-fn a_replaced_performance_now_is_read_back_by_the_page() {
-    // The prelude replaces `performance.now` to count its calls. The replacement must be what the page reads.
+fn a_page_may_replace_performance_now() {
+    // `performance.now` is an ordinary writable property in a browser; a page's replacement is what it then calls.
     let html = r#"<html><head><title>x</title></head><body>
-        <script>var seen = typeof performance.now; document.title = 'ok:' + seen;</script>
+        <script>performance.now = function () { return 42; }; document.title = 'v:' + performance.now();</script>
         </body></html>"#;
     let facts = run(&[page("/", html)]);
     assert_eq!(
         facts[0].rendered.as_ref().map(|a| a.title.as_str()),
-        Some("ok:function")
+        Some("v:42")
     );
 }

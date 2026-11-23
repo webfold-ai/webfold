@@ -80,8 +80,36 @@ fn anchor(raw: &str, resolved: &str, text: &str) -> AnchorElement {
         text: text.to_string(),
         selector: "a".to_string(),
         snippet: format!("<a href=\"{raw}\">"),
+        attribute_names: vec!["href".to_string()],
         ..AnchorElement::default()
     }
+}
+
+/// An anchor with no `href`, carrying the named attributes (lowercase) and an optional listener.
+fn placeholder_anchor(attributes: &[&str], listeners: &[&str]) -> AnchorElement {
+    AnchorElement {
+        text: "Menu".to_string(),
+        selector: "a".to_string(),
+        snippet: "<a>".to_string(),
+        attribute_names: attributes.iter().map(|a| a.to_string()).collect(),
+        listeners: listeners.iter().map(|l| l.to_string()).collect(),
+        ..AnchorElement::default()
+    }
+}
+
+#[test]
+fn an_anchor_without_href_passes_only_with_an_href_associated_attribute() {
+    // Lighthouse's rule: no href and none of target, download, ping, rel, hreflang, type or referrerpolicy is a
+    // placeholder, which passes unless a listener makes it a control. With one of those attributes the anchor is
+    // judged as a link, and an anchor with no href fails.
+    let plain = page(|a| a.anchor_elements = vec![placeholder_anchor(&["class"], &[])]);
+    assert_eq!(run("crawlable-anchors", &plain).score, Some(1.0));
+    let listened = page(|a| a.anchor_elements = vec![placeholder_anchor(&["class"], &["click"])]);
+    assert_eq!(run("crawlable-anchors", &listened).score, Some(0.0));
+    let download = page(|a| a.anchor_elements = vec![placeholder_anchor(&["download"], &[])]);
+    assert_eq!(run("crawlable-anchors", &download).score, Some(0.0));
+    let type_attr = page(|a| a.anchor_elements = vec![placeholder_anchor(&["type"], &[])]);
+    assert_eq!(run("crawlable-anchors", &type_attr).score, Some(0.0));
 }
 
 // ── robots matcher and validator ─────────────────────────────────────────────────────────

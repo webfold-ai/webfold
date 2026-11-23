@@ -275,6 +275,8 @@ pub struct AnchorElement {
     pub onclick: Option<String>,
     /// The anchor has an `href` attribute at all (an empty one counts).
     pub has_href: bool,
+    /// Names of every attribute the anchor has, lowercased, in document order.
+    pub attribute_names: Vec<String>,
     /// The `lang` in effect for the anchor's text.
     pub text_lang: Option<String>,
     /// Event types with a listener on the anchor (`click`, ...), where the engine knows them.
@@ -802,7 +804,8 @@ pub fn gather(
     }
     let mut gaps: Vec<Gap> = Vec::new();
     let (requests, doc) = network::network_requests(&cx, &mut gaps);
-    let (main_thread_tasks, script_calibration) = scripts::main_thread_tasks(&cx, doc.end, &mut gaps);
+    let (main_thread_tasks, script_calibration) =
+        scripts::main_thread_tasks(&cx, doc.end, &mut gaps);
     let mut observed = timing::observed(&cx, &requests, doc, &mut gaps);
     observed.inp_phases = timing::inp_phases(&cx, &main_thread_tasks, doc.end);
     let trace_elements = elements::trace_elements(&cx, &requests, &mut gaps);

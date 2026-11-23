@@ -437,8 +437,6 @@ pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<SourceMap> {
         .collect()
 }
 
-/// The main-thread work of the render, moved onto the navigation clock: the render starts when the
-/// document's body ends (`render_base`).
 /// The benchmark index of Lighthouse's default reference host: the High-End Desktop class, whose BenchmarkIndex range
 /// is 1500 to 2000 (`lighthouse/docs/throttling.md`, "Benchmarking CPU Power"). The default simulated throttling assumes
 /// this host: its constant 4x `cpuSlowdownMultiplier` (`lantern/simulation/Constants.js`, `mobileSlow4G`) moves a
@@ -446,16 +444,23 @@ pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<SourceMap> {
 /// range's midpoint, 1750, is used; the docs give a range and no single value.
 pub(crate) const REFERENCE_INDEX: f64 = 1750.0;
 
-/// Clock reads (`Date.now`, `performance.now`) a script makes before it counts as waiting on the page's clock. A loop
-/// that waits for a deadline reads the clock on every pass, so a count this large is a loop, not a call for a timestamp.
+/// Clock reads (`Date.now()`, `new Date()`, `performance.now()`, counted by the runtime however they are called) a
+/// script makes before it counts as waiting on the page's clock. A loop that waits for a deadline reads the clock on
+/// every pass, so a count this large is a loop, not a call for a timestamp.
 pub(crate) const CLOCK_BOUND_READS: u32 = 16;
 
-/// Main-thread work at the reference host's speed, and what the render measured.
+/// The main-thread work of the render, moved onto the navigation clock (the render starts when the document's body
+/// ends, `render_base`) and put at the reference host's speed.
 ///
 /// Each script's time is split at the parse boundary the render measured. The parse and compile share is webfold's
 /// own parser, which is native code, so the JavaScript benchmark index does not measure it and it is kept as measured
 /// (`scriptParseCompile`). The execution share (`scriptEvaluation`) runs on webfold's interpreter, which the index does
 /// measure: it is scaled by `interpreter index / REFERENCE_INDEX`, except for a script the page's clock bounds.
+///
+/// What the scaling assumes: that webfold's interpreter is slower than the reference host's engine by the same ratio on
+/// a page's scripts as on the benchmark routine. The routine is two tight loops, which an optimising engine speeds up
+/// more than it speeds up code that runs once during load, so the scaled execution time is a lower bound on what the
+/// reference host would spend, and the metrics that use it are marked as modelled.
 pub(super) fn main_thread_tasks(
     cx: &Ctx<'_>,
     render_base: f64,
@@ -478,14 +483,15 @@ pub(super) fn main_thread_tasks(
              global name, and the offset, client and scroll properties cannot be counted), so forced_reflow is false",
         );
     }
-    let (out, calibration) = split_tasks(render, render_base);
+    let (out, calibration) = split_tasks(render, render_base, &cx.page.url);
     match &calibration {
         Some(c) => gap_partial(
             gaps,
             format!(
                 "script execution is calibrated to the reference host: webfold's interpreter benchmark index is {:.2}, \
                  Lighthouse's reference index is {:.0} (factor {:.5}); {} script(s) are scaled, {} waiting on the page's \
-                 clock are left as measured, and parse and compile are not scaled",
+                 clock are left as measured, and parse and compile are not scaled; the scaled time is a lower bound, because \
+                 the benchmark routine is tight loops that an optimising engine speeds up more than load-time code",
                 c.interpreter_index, c.reference_index, c.factor, c.scaled_tasks, c.clock_bound_tasks
             ),
         ),
@@ -503,6 +509,7 @@ pub(super) fn main_thread_tasks(
 pub(super) fn split_tasks(
     render: &RenderFacts,
     render_base: f64,
+    document_url: &str,
 ) -> (Vec<MainThreadTask>, Option<ScriptCalibration>) {
     let calibration = render
         .benchmark_index
@@ -517,7 +524,10 @@ pub(super) fn split_tasks(
     let mut calibration = calibration;
     let mut out = Vec::with_capacity(render.tasks.len());
     for t in &render.tasks {
-        if t.group != "scriptEvaluation" {
+        // Lifecycle dispatch and timer callbacks run page JavaScript (a `load` handler is script work), so they are
+        // scripting too, attributed to the document when no script is named.
+        let is_script = t.group == "scriptEvaluation" || t.group == "other";
+        if !is_script {
             out.push(MainThreadTask {
                 start_ms: render_base + t.start_ms,
                 duration_ms: t.duration_ms,
@@ -527,6 +537,10 @@ pub(super) fn split_tasks(
             });
             continue;
         }
+        let url = t
+            .url
+            .clone()
+            .or_else(|| (t.group == "other").then(|| document_url.to_string()));
         let parse_ms = t.parse_ms.clamp(0.0, t.duration_ms);
         let exec_ms = t.duration_ms - parse_ms;
         let clock_bound = t.clock_reads >= CLOCK_BOUND_READS;
@@ -545,7 +559,7 @@ pub(super) fn split_tasks(
                 start_ms: start,
                 duration_ms: parse_ms,
                 group: "scriptParseCompile",
-                url: t.url.clone(),
+                url: url.clone(),
                 forced_reflow: false,
             });
         }
@@ -553,7 +567,7 @@ pub(super) fn split_tasks(
             start_ms: start + parse_ms,
             duration_ms: exec_ms * factor,
             group: "scriptEvaluation",
-            url: t.url.clone(),
+            url,
             forced_reflow: t.forced_reflow,
         });
     }

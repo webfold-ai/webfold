@@ -316,6 +316,15 @@ fn layout_shifts(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<LayoutShift> {
                     cause: "unsized-image",
                     cause_url: Some(src),
                 }
+            } else if let Some(rest) = line.strip_prefix("injected content ") {
+                let inserted = rest.split(" moves ").next().unwrap_or("").to_string();
+                LayoutShift {
+                    selector: inserted,
+                    snippet: String::new(),
+                    score: trailing_number(line, "= ").unwrap_or(0.0),
+                    cause: "injected-content",
+                    cause_url: None,
+                }
             } else if line.starts_with("web font ") {
                 LayoutShift {
                     selector: String::new(),

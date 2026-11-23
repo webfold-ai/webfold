@@ -76,17 +76,6 @@ var __webfoldRecord = { permissions: [], beacons: [], unsupported: [] };
   window.WebSocket = refused('WebSocket');
   window.EventSource = refused('EventSource');
 })();
-// Clock counter for the cost model, read around each script: `clock` counts the page's clock reads that reach the
-// wrappers below. A direct `performance.now()` call reaches the replacement (the runtime dispatches it through the
-// replacement); a direct `Date.now()` call does not, so only Date.now reads made through a value are counted.
-(function () {
-  var rec = __webfoldRecord;
-  rec.clock = 0;
-  var dateNow = Date.now;
-  Date.now = function () { rec.clock++; return dateNow(); };
-  var perfNow = performance.now;
-  performance.now = function () { rec.clock++; return perfNow.call(performance); };
-})();
 "#;
 
 /// What the prelude recorded during load.
@@ -110,12 +99,10 @@ pub(super) fn install_prelude(engine: &mut Engine, page: u64) -> Result<(), Stri
     eval_source(engine, page, PRELUDE).map(|_| ())
 }
 
-/// The page's clock reads counted so far. Zero when the prelude did not run.
+/// The page's clock reads counted so far, from the runtime's own counter: `Date.now()`, `new Date()`, `Date()` and
+/// `performance.now()`, however the page calls them.
 pub(super) fn read_clock(engine: &mut Engine, page: u64) -> u64 {
-    match eval_source(engine, page, "__webfoldRecord.clock") {
-        Ok(Value::Number(n)) => n.as_u64().unwrap_or(0),
-        _ => 0,
-    }
+    crate::cdp::clock_reads(engine, page)
 }
 
 /// Read what the prelude recorded. Missing or malformed records read as empty.
