@@ -133,7 +133,10 @@ impl Interp<'_> {
 
     pub(super) fn construct_date(&mut self, args: &[V]) -> R {
         let ms = match args {
-            [] => self.wall_ms().floor(),
+            [] => {
+                self.w().clock_reads += 1;
+                self.wall_ms().floor()
+            }
             [one] => match one {
                 V::Str(s) => parse_date(s),
                 v if v.own("%date").is_some() => Self::date_ms(v),
@@ -157,6 +160,7 @@ impl Interp<'_> {
 
     /// `Date(...)` called without `new`: the current time as a string.
     pub(super) fn date_string_now(&mut self) -> V {
+        self.w().clock_reads += 1;
         let ms = self.wall_ms().floor();
         V::str(&Self::date_to_string(ms))
     }

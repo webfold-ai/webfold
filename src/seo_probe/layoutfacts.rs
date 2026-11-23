@@ -25,6 +25,7 @@ mod derived;
 mod doctype;
 mod elements;
 mod fold;
+mod injected;
 mod intrinsic;
 mod sheets;
 #[cfg(test)]
@@ -61,6 +62,27 @@ pub const LIGHTHOUSE_DESKTOP_VIEWPORT: (i64, i64) = (1350, 940);
 const MOBILE_DEVICE_SCALE: f32 = 1.75;
 /// Elements that get an `ElementFact` per page; later elements in document order are dropped.
 pub const MAX_ELEMENT_FACTS: usize = 3000;
+
+/// Pages with more elements than this are not laid out a second time for injected content.
+pub const MAX_INJECTED_ELEMENTS: usize = 5000;
+
+/// The layout shift one inserted element caused: the elements it moved, attributed to it. The shift is scored once,
+/// as the layout-shift metric scores a frame (see `injected`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct InjectedShift {
+    /// Selector of the element the script inserted (the cause).
+    pub inserted: String,
+    /// Selectors of the elements that moved, in document order.
+    pub moved: Vec<String>,
+    /// The largest move of any moved element, in CSS px.
+    pub max_move_px: f64,
+    /// Share of the mobile viewport covered by the moved boxes, before and after.
+    pub impact: f64,
+    /// `max_move_px` over the viewport height, capped at 1.
+    pub distance: f64,
+    /// `impact * distance`.
+    pub score: f64,
+}
 
 /// An axis-aligned box in CSS px, from webfold's layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -119,6 +141,12 @@ pub struct LayoutFacts {
     /// True when the page has more elements than `elements` holds. The derived lists below read
     /// `elements`, except `hidden_text` which walks the whole tree.
     pub elements_truncated: bool,
+    /// Layout shifts from content that script inserted after the page was served: an element that was in the
+    /// served document and is laid out somewhere else after the script ran. Empty when the script inserted
+    /// nothing, when the page had more than `MAX_INJECTED_ELEMENTS` elements, or when the served layout did not run.
+    pub injected_shifts: Vec<InjectedShift>,
+    /// Why `injected_shifts` was not computed when the script inserted elements, or the served layout could not be made.
+    pub injected_note: Option<String>,
     /// Links and controls whose mobile box is under 48x48 CSS px, as `"selector (WxH)"`.
     pub tap_targets_small_mobile: Vec<String>,
     /// Pairs of links or controls at mobile whose boxes are less than 8 px apart (Euclidean gap
@@ -578,7 +606,7 @@ pub fn collect_with_images(
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             page_facts(cx, page, html, &mut cache, book, &natural, i == 0)
         }));
-        out.push(match run {
+        let mut facts = match run {
             Ok(Ok(facts)) => facts,
             Ok(Err(e)) => LayoutFacts {
                 error: Some(e),
@@ -588,9 +616,52 @@ pub fn collect_with_images(
                 error: Some(format!("panic: {}", panic_text(payload.as_ref()))),
                 ..LayoutFacts::default()
             },
-        });
+        };
+        // Script-inserted content: lay the served document out too, and compare the two layouts.
+        if let Some(r) = rendered.get(i) {
+            if r.ran && r.rendered_node_count > r.static_node_count && facts.error.is_none() {
+                injected_layout(cx, page, &mut facts, r, &mut cache, book, &natural);
+            }
+        }
+        out.push(facts);
     }
     out
+}
+
+/// The shifts of content the page's script inserted: the served document is laid out at the mobile viewport and
+/// matched with `facts`, which is the layout after the script ran. Pages over `MAX_INJECTED_ELEMENTS` are not compared.
+fn injected_layout(
+    cx: &ProbeCx<'_>,
+    page: &CrawledPage,
+    facts: &mut LayoutFacts,
+    render: &super::render::RenderFacts,
+    cache: &mut sheets::SheetCache,
+    book: Option<&'static FontBook>,
+    natural: &NaturalSizes,
+) {
+    if render.rendered_node_count > MAX_INJECTED_ELEMENTS {
+        facts.injected_note = Some(format!(
+            "the page has {} nodes, more than {MAX_INJECTED_ELEMENTS}: script-inserted content is not compared",
+            render.rendered_node_count
+        ));
+        return;
+    }
+    let served = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        page_facts(cx, page, &page.html, cache, book, natural, false)
+    }));
+    match served {
+        Ok(Ok(served)) => {
+            facts.injected_shifts = injected::injected_shifts(
+                &served.elements,
+                &facts.elements,
+                MOBILE_VIEWPORT.1 as f64,
+            );
+        }
+        Ok(Err(e)) => {
+            facts.injected_note = Some(format!("the served layout could not be made: {e}"))
+        }
+        Err(_) => facts.injected_note = Some("the served layout panicked".to_string()),
+    }
 }
 
 fn skipped(why: &str) -> LayoutFacts {
@@ -803,6 +874,8 @@ fn page_facts(
         a11y_rules_run: rule_catalog().iter().map(|r| r.id.to_string()).collect(),
         axe,
         elements_truncated: capped,
+        injected_shifts: Vec::new(),
+        injected_note: None,
         tap_targets_small_mobile: tap_small,
         tap_targets_close_mobile: tap_close,
         small_text_mobile: derived::small_text(&facts),

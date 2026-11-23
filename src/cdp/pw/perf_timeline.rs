@@ -41,11 +41,19 @@ impl Interp<'_> {
         Ok(Some(match name {
             // A page's own call to `performance.now()` reaches a replacement assigned to it (see `host_set`).
             "now" => match self.get_expando(&super::world::Tgt::Window, "%perf_now") {
-                Some(replacement) => return self.call(&replacement, V::Undef, args.to_vec()).map(Some),
-                None => V::Num(self.w().now()),
+                Some(replacement) => {
+                    return self.call(&replacement, V::Undef, args.to_vec()).map(Some)
+                }
+                None => {
+                    self.w().clock_reads += 1;
+                    V::Num(self.w().now())
+                }
             },
             // The original clock, as bound by a read of `performance.now` (see `host_get`).
-            "%now" => V::Num(self.w().now()),
+            "%now" => {
+                self.w().clock_reads += 1;
+                V::Num(self.w().now())
+            }
             "mark" => self.perf_mark(args)?,
             "measure" => self.perf_measure(args)?,
             "clearMarks" => {
@@ -240,6 +248,14 @@ pub(crate) fn user_timeline(
         .iter()
         .map(|e| (e.name.clone(), e.kind, e.start, e.duration))
         .collect()
+}
+
+/// How many times the page's code has read a clock so far: `Date.now()`, `new Date()`, `Date()` and
+/// `performance.now()`, however they were called. A loop that waits for a deadline reads the clock on every pass.
+pub(crate) fn clock_reads(engine: &mut Engine, page: u64) -> u64 {
+    let env = super::page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    it.w().clock_reads
 }
 
 #[cfg(test)]

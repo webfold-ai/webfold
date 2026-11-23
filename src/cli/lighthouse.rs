@@ -17,8 +17,9 @@ const MAX_SAMPLE: usize = 10_000;
 /// Largest budget file read.
 const MAX_BUDGET_BYTES: u64 = 1 << 20;
 /// Options that only a site run uses.
-const SITE_ONLY: [&str; 6] = [
+const SITE_ONLY: [&str; 7] = [
     "--max-pages",
+    "--max-render-pages",
     "--sample",
     "--no-sampling",
     "--include",
@@ -54,6 +55,7 @@ OPTIONS:
     --quiet              no progress lines on stderr
     --site               crawl and audit many pages from one crawl
     --max-pages N        pages to crawl, 1 to 500 (default 50; site only)
+    --max-render-pages N render (run the scripts of) at most N crawled pages (default: every crawled page)
     --sample N           keep N pages per dynamic-route group (default 5; site only)
     --no-sampling        audit every page of every route group (site only)
     --include GLOB       audit only paths matching GLOB, e.g. /product/* (site only, repeatable)
@@ -97,6 +99,8 @@ pub struct Args {
     pub quiet: bool,
     pub site: bool,
     pub max_pages: usize,
+    /// `--max-render-pages`: render (run the scripts of) at most this many crawled pages. None renders every page.
+    pub max_render_pages: Option<usize>,
     /// Pages kept per dynamic-route group; `None` for `--no-sampling`.
     pub sample: Option<usize>,
     pub include: Vec<String>,
@@ -126,6 +130,7 @@ fn defaults() -> Args {
         quiet: false,
         site: false,
         max_pages: DEFAULT_MAX_PAGES,
+        max_render_pages: None,
         sample: Some(DEFAULT_SAMPLE),
         include: Vec::new(),
         exclude: Vec::new(),
@@ -262,6 +267,10 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
                 let v = flag_value(args, &mut i, arg)?;
                 a.max_pages = parse_bounded(&v, arg, 1, MAX_PAGES_LIMIT)?;
             }
+            "--max-render-pages" => {
+                let v = flag_value(args, &mut i, arg)?;
+                a.max_render_pages = Some(parse_bounded(&v, arg, 1, MAX_PAGES_LIMIT)?);
+            }
             "--sample" => {
                 let v = flag_value(args, &mut i, arg)?;
                 a.sample = Some(parse_bounded(&v, arg, 1, MAX_SAMPLE)?);
@@ -375,6 +384,7 @@ pub fn run(rest: &[String], prog: &str) -> i32 {
         },
         site: args.site,
         max_pages: args.max_pages,
+        max_render_pages: args.max_render_pages,
         sample: args.sample,
         include: args.include.clone(),
         exclude: args.exclude.clone(),
@@ -622,6 +632,18 @@ mod tests {
         assert_eq!(a.include, vec!["/product/*", "/blog/**"]);
         assert_eq!(a.exclude, vec!["/product/1*"]);
         assert_eq!(a.history.as_deref(), Some("/tmp/h"));
+    }
+
+    #[test]
+    fn max_render_pages_is_parsed_and_bounded() {
+        assert_eq!(
+            run_args(&["https://x.test/", "--site", "--max-render-pages", "4"]).max_render_pages,
+            Some(4)
+        );
+        assert_eq!(run_args(&["https://x.test/"]).max_render_pages, None);
+        assert!(
+            err(&["https://x.test/", "--site", "--max-render-pages", "0"]).contains("from 1 to")
+        );
     }
 
     #[test]

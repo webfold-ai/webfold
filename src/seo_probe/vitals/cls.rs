@@ -75,6 +75,22 @@ pub(super) fn model(layout: &LayoutFacts, images: &[ImageFact]) -> Cls {
             r.y
         ));
     }
+    // Content a script inserted after the served layout: one shift per inserted element, scored once.
+    for shift in &layout.injected_shifts {
+        out.score += shift.score;
+        out.sources.push(format!(
+            "injected content {} moves {} element(s) by up to {:.0} px (impact {:.3} x distance {:.3} = {:.4})",
+            shift.inserted,
+            shift.moved.len(),
+            shift.max_move_px,
+            shift.impact,
+            shift.distance,
+            shift.score
+        ));
+    }
+    if let Some(note) = &layout.injected_note {
+        out.notes.push(format!("script-inserted content: {note}"));
+    }
     let mut families: Vec<&str> = Vec::new();
     for face in &layout.css.font_face {
         if face.src.is_none() {

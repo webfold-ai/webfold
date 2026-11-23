@@ -263,6 +263,11 @@ pub(super) fn anchor_elements(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<AnchorEl
             target: attr_opt(el, "target"),
             onclick: attr_opt(el, "onclick"),
             has_href: el.attr("href").is_some(),
+            attribute_names: el
+                .attr_order
+                .iter()
+                .map(|n| n.to_ascii_lowercase())
+                .collect(),
             text_lang: visit.lang.clone(),
             listeners,
             selector: selector(&cx.dom, visit.idx),

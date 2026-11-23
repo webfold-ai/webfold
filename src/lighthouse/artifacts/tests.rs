@@ -864,3 +864,98 @@ fn audit_outcomes_do_not_depend_on_observed_wall_clock_timings() {
         }
     }
 }
+
+mod script_calibration {
+    use crate::lighthouse::artifacts::scripts::{split_tasks, CLOCK_BOUND_READS, REFERENCE_INDEX};
+    use crate::seo_probe::render::{RenderFacts, TaskFact};
+
+    fn script(duration_ms: f64, parse_ms: f64, clock_reads: u32) -> TaskFact {
+        TaskFact {
+            start_ms: 10.0,
+            duration_ms,
+            group: "scriptEvaluation",
+            url: Some("https://site.test/app.js".to_string()),
+            forced_reflow: false,
+            clock_reads,
+            parse_ms,
+        }
+    }
+
+    fn render(index: Option<f64>, tasks: Vec<TaskFact>) -> RenderFacts {
+        RenderFacts {
+            benchmark_index: index,
+            tasks,
+            ..RenderFacts::default()
+        }
+    }
+
+    #[test]
+    fn execution_is_scaled_by_the_index_ratio_and_parse_is_not() {
+        // 1.75 is a tenth of the reference: execution shrinks tenfold, the parse share is kept as measured.
+        let r = render(Some(REFERENCE_INDEX / 10.0), vec![script(1000.0, 800.0, 0)]);
+        let (tasks, cal) = split_tasks(&r, 0.0, "https://site.test/");
+        let cal = cal.expect("calibrated");
+        assert!((cal.factor - 0.1).abs() < 1e-9);
+        assert_eq!(cal.scaled_tasks, 1);
+        let parse = tasks
+            .iter()
+            .find(|t| t.group == "scriptParseCompile")
+            .expect("parse task");
+        let exec = tasks
+            .iter()
+            .find(|t| t.group == "scriptEvaluation")
+            .expect("exec task");
+        assert!((parse.duration_ms - 800.0).abs() < 1e-9);
+        assert!(
+            (exec.duration_ms - 20.0).abs() < 1e-9,
+            "200 ms of execution times 0.1"
+        );
+        assert!((exec.start_ms - (10.0 + 800.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_script_waiting_on_the_clock_is_left_as_measured() {
+        let r = render(
+            Some(REFERENCE_INDEX / 10.0),
+            vec![script(300.0, 0.0, CLOCK_BOUND_READS)],
+        );
+        let (tasks, cal) = split_tasks(&r, 0.0, "https://site.test/");
+        let cal = cal.expect("calibrated");
+        assert_eq!(cal.clock_bound_tasks, 1);
+        assert_eq!(cal.scaled_tasks, 0);
+        let exec = tasks
+            .iter()
+            .find(|t| t.group == "scriptEvaluation")
+            .expect("exec task");
+        assert!((exec.duration_ms - 300.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn no_benchmark_index_means_no_calibration_and_measured_durations() {
+        let r = render(None, vec![script(500.0, 100.0, 0)]);
+        let (tasks, cal) = split_tasks(&r, 0.0, "https://site.test/");
+        assert!(cal.is_none());
+        let exec = tasks
+            .iter()
+            .find(|t| t.group == "scriptEvaluation")
+            .expect("exec task");
+        assert!((exec.duration_ms - 400.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_load_handler_is_scripting_of_the_document() {
+        // The busy loop in a `load` handler is a lifecycle task: it counts as scripting, not as "other".
+        let mut task = script(1200.0, 0.0, CLOCK_BOUND_READS);
+        task.group = "other";
+        task.url = None;
+        let r = render(Some(REFERENCE_INDEX / 10.0), vec![task]);
+        let (tasks, _) = split_tasks(&r, 0.0, "https://site.test/");
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].group, "scriptEvaluation");
+        assert_eq!(tasks[0].url.as_deref(), Some("https://site.test/"));
+        assert!(
+            (tasks[0].duration_ms - 1200.0).abs() < 1e-9,
+            "clock-bound: left as measured"
+        );
+    }
+}

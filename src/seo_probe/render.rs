@@ -13,9 +13,9 @@
 //! Submodules: `facts` (the fact types), `console` (console calls and failure classes), `runtime` (running code and
 //! reading the prelude's record), `static_scan` (facts from the rendered DOM and script text), `sourcemap`.
 
+mod benchmark;
 mod console;
 mod engine_run;
-mod benchmark;
 mod facts;
 mod network;
 mod runtime;
@@ -224,8 +224,9 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> Vec<RenderFacts> {
             continue;
         }
         rendered += 1;
-        // The host benchmark runs once per audit run: on the first page this collector renders.
-        let benchmark = rendered == 1;
+        // The host benchmark runs once per Lighthouse run, on the first page this collector renders. A plain audit
+        // does not use it and does not pay for it.
+        let benchmark = rendered == 1 && cx.options.lighthouse;
         let facts = match catch_unwind(AssertUnwindSafe(|| render_page(cx, page, benchmark))) {
             Ok(facts) => facts,
             Err(_) => RenderFacts {
@@ -413,6 +414,7 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, benchmark: bool) -> RenderF
         facts,
         rt: cx.rt.clone(),
         benchmark,
+        cost_model: cx.options.lighthouse,
     };
     let (mut facts, runs) = engine_run::run_with_network(cx, input);
     let Some(runs) = runs else {
@@ -434,18 +436,20 @@ fn pump_queued_work(
     entries: &mut Vec<ConsoleEntry>,
 ) {
     for _ in 0..MAX_PUMP_STEPS {
+        let clock_before = runtime::read_clock(engine, page);
         let t = Instant::now();
         if fire_queued_timers(engine, page, 1, MAX_TIMER_VIRTUAL_MS) == 0 {
             break;
         }
         let end = Instant::now();
+        let clock_reads = runtime::read_clock(engine, page).saturating_sub(clock_before) as u32;
         facts.tasks.push(TaskFact {
             start_ms: ms_between(started, t),
             duration_ms: ms_between(t, end),
             group: "other",
             url: None,
             forced_reflow: false,
-            clock_reads: 0,
+            clock_reads,
             parse_ms: 0.0,
         });
         drain_console(engine, page, base, entries);

@@ -3,10 +3,35 @@
 //! navigation start: the document starts at 0, its response headers come at `headers`, its body
 //! ends at `end`, and every subresource starts after the headers (the asset probe's own clock).
 
-use super::context::{gap, host_of, is_first_party, partial_gap, resolve, same_resource, url_key, walk, Ctx};
+use super::context::{
+    gap, host_of, is_first_party, partial_gap, resolve, same_resource, url_key, walk, Ctx,
+};
 use super::{facts, Gap};
 use super::{NetworkRequest, Priority, ResourceType};
 use std::collections::{HashMap, HashSet};
+
+/// The gap for subresources that have no response facts, as `(blocking, detail)`. Computed over the rest: the gap is
+/// blocking only when the main document has no facts or more than a quarter of the subresources are missing.
+pub(super) fn response_gap(
+    unmatched: usize,
+    total: usize,
+    main_missing: bool,
+    budget_exhausted: bool,
+) -> Option<(bool, String)> {
+    if unmatched == 0 {
+        return None;
+    }
+    let reason = if budget_exhausted {
+        "the asset probe budget ran out before they were probed"
+    } else {
+        "the asset probe did not return facts for their URLs"
+    };
+    let detail = format!(
+        "{unmatched} of {total} subresource(s) of this page are left out, because {reason}; \
+         the other requests are computed as measured"
+    );
+    Some((main_missing || unmatched * 4 > total, detail))
+}
 
 /// Where the document sits on the navigation clock.
 #[derive(Debug, Clone, Copy, Default)]
@@ -265,21 +290,13 @@ pub(super) fn network_requests(
         out.push(req);
     }
 
-    if unmatched > 0 {
-        // Computed over the subresources that have facts. The gap is blocking only when the main
-        // document has no facts or more than a quarter of the subresources are missing.
-        let total = candidates.len();
-        let main_missing = cx.page.html.is_empty();
-        let reason = if cx.linkscan.budget_exhausted {
-            "the asset probe budget ran out before they were probed"
-        } else {
-            "the asset probe did not return facts for their URLs"
-        };
-        let detail = format!(
-            "{unmatched} of {total} subresource(s) of this page are left out, because {reason}; \
-             the other requests are computed as measured"
-        );
-        if main_missing || unmatched * 4 > total {
+    if let Some((blocking, detail)) = response_gap(
+        unmatched,
+        candidates.len(),
+        cx.page.html.is_empty(),
+        cx.linkscan.budget_exhausted,
+    ) {
+        if blocking {
             gap(gaps, facts::RESPONSE_FACTS, &detail);
         } else {
             partial_gap(gaps, facts::RESPONSE_FACTS, &detail);
@@ -649,4 +666,44 @@ fn candidates(cx: &Ctx<'_>) -> Vec<Cand> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod response_gap_tests {
+    use super::response_gap;
+
+    #[test]
+    fn one_missing_subresource_out_of_many_is_only_a_warning() {
+        let (blocking, detail) = response_gap(1, 12, false, false).expect("a gap");
+        assert!(!blocking);
+        assert!(detail.starts_with("1 of 12 subresource(s)"), "{detail}");
+    }
+
+    #[test]
+    fn more_than_a_quarter_missing_blocks() {
+        let (blocking, _) = response_gap(3, 12, false, false).expect("a gap");
+        assert!(
+            !blocking,
+            "3 of 12 is exactly a quarter, which is not more than a quarter"
+        );
+        let (blocking, _) = response_gap(4, 12, false, false).expect("a gap");
+        assert!(blocking);
+    }
+
+    #[test]
+    fn a_main_document_without_facts_blocks() {
+        let (blocking, _) = response_gap(1, 100, true, false).expect("a gap");
+        assert!(blocking);
+    }
+
+    #[test]
+    fn no_missing_subresource_is_no_gap() {
+        assert!(response_gap(0, 3, false, false).is_none());
+    }
+
+    #[test]
+    fn budget_is_named_only_when_it_ran_out() {
+        let (_, detail) = response_gap(1, 3, false, true).expect("a gap");
+        assert!(detail.contains("budget ran out"));
+    }
 }

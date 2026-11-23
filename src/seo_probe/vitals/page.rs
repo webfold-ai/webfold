@@ -87,7 +87,7 @@ pub(super) fn model(inp: &Inputs<'_>, timer: &mut Timer<'_, '_>) -> VitalsFacts 
             let added = r.rendered_node_count.saturating_sub(r.static_node_count);
             if added > 0 {
                 s.notes.push(format!(
-                    "{added} nodes inserted by script: their heights are not modelled, so they add nothing to cls"
+                    "{added} nodes inserted by script: their own heights are not modelled; the elements they move are (see cls_sources)"
                 ));
             }
         }
