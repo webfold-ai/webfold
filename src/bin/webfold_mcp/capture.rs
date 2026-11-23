@@ -109,12 +109,25 @@ fn archive_file_path(
     };
     let digest = webfold::warc::payload_digest(url.as_bytes());
     let slug = digest.trim_start_matches("sha256:");
-    let name = format!(
-        "{}-{}.warc.gz",
-        fetched_at.format("%Y%m%dT%H%M%SZ"),
-        &slug[..16.min(slug.len())]
-    );
-    Ok(dir.join(name))
+    let stamp = fetched_at.format("%Y%m%dT%H%M%SZ");
+    let slug = &slug[..16.min(slug.len())];
+    // The name is unique per URL and second. A second capture of the same URL inside that second
+    // must not reuse it: the writer truncates the file, and every offset recorded for the first
+    // capture would then point into different bytes. Later captures get a numbered suffix.
+    let first = dir.join(format!("{stamp}-{slug}.warc.gz"));
+    if !first.exists() {
+        return Ok(first);
+    }
+    for n in 2..=999u32 {
+        let candidate = dir.join(format!("{stamp}-{slug}-{n}.warc.gz"));
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!(
+        "more than 999 captures of {url} in one second under {}",
+        dir.display()
+    ))
 }
 
 /// Caller-controlled capture settings. `collection` names the archive

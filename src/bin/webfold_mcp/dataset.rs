@@ -531,7 +531,14 @@ mod tests {
         let seeds: Vec<String> = seeds.iter().map(ToString::to_string).collect();
         let guard = |u: &str| {
             if u.contains("127.0.0.1") {
-                webfold::fetch::hop_guard::check_url(u).map(|_| ())
+                // The default policy, stated explicitly: another test in this binary allows
+                // loopback for the whole process (the policy is process-wide), which made the
+                // refusal below depend on which test ran first.
+                webfold::fetch::hop_guard::check_url_permitted(
+                    u,
+                    webfold::fetch::hop_guard::DestinationPolicy::default(),
+                )
+                .map(|_| ())
             } else {
                 Ok(())
             }
