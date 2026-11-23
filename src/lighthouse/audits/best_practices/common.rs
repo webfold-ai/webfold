@@ -75,7 +75,10 @@ pub(in crate::lighthouse::audits) fn fact_gap(
 
 /// Warnings for the optional facts an audit reads when they are missing. The audit still decides
 /// from the facts it has, and the warning says what it could not check.
-pub(in crate::lighthouse::audits) fn optional_gaps(artifacts: &Artifacts, optional: &[Fact]) -> Vec<String> {
+pub(in crate::lighthouse::audits) fn optional_gaps(
+    artifacts: &Artifacts,
+    optional: &[Fact],
+) -> Vec<String> {
     artifacts
         .gaps
         .iter()

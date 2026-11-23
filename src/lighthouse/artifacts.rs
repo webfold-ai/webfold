@@ -118,7 +118,11 @@ pub mod facts {
     fact!(MAIN_THREAD, "MainThreadTasks", "measured");
     fact!(FORCED_REFLOW, "MainThreadTasks", "forced_reflow");
     fact!(USER_TIMINGS, "UserTimings", "marks");
-    fact!(DOM_LOAD_TIMES, "ObservedTimings", "dom_content_loaded_and_load");
+    fact!(
+        DOM_LOAD_TIMES,
+        "ObservedTimings",
+        "dom_content_loaded_and_load"
+    );
     fact!(VITALS, "ObservedTimings", "vitals");
     fact!(VISUAL_PROGRESS, "ObservedTimings", "visual_progress");
     fact!(FIRST_PAINT, "ObservedTimings", "first_paint");
@@ -692,6 +696,26 @@ pub struct UserTiming {
     pub duration_ms: f64,
 }
 
+/// What one above-the-fold block waits for before it counts as painted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Completion {
+    /// A text block with no web font: it paints at first paint.
+    FirstPaint,
+    /// An image, or a text block whose font arrives: it paints when this request (an index into
+    /// `Artifacts::network_requests`) ends.
+    Request(usize),
+    /// An image with no request: it counts at the end of the document.
+    DocumentEnd,
+}
+
+/// One above-the-fold block: its area and its completion. The simulation times the completion on
+/// its own clock; the observed progress times it on the host's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VisualBlock {
+    pub area: f64,
+    pub completion: Completion,
+}
+
 /// What webfold observed on this host, unthrottled. `None` when not observed.
 #[derive(Debug, Clone, Default)]
 pub struct ObservedTimings {
@@ -707,6 +731,8 @@ pub struct ObservedTimings {
     pub inp_phases: Option<InpPhases>,
     /// Share of the final above-the-fold content painted at each time, ascending, ending at 1.0.
     pub visual_progress: Vec<(f64, f64)>,
+    /// The above-the-fold blocks and their completions, for the simulated progress.
+    pub visual_blocks: Vec<VisualBlock>,
 }
 
 /// The three phases of an interaction's latency. Input delay is the main thread's remaining busy time

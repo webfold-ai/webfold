@@ -3,8 +3,8 @@
 //! navigation start: the document starts at 0, its response headers come at `headers`, its body
 //! ends at `end`, and every subresource starts after the headers (the asset probe's own clock).
 
-use super::{facts, Gap};
 use super::context::{gap, host_of, is_first_party, resolve, same_resource, url_key, walk, Ctx};
+use super::{facts, Gap};
 use super::{NetworkRequest, Priority, ResourceType};
 use std::collections::{HashMap, HashSet};
 

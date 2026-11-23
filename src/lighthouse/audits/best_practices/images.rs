@@ -8,12 +8,12 @@
 
 use serde_json::{json, Value};
 
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::artifacts::ImageElement;
 use crate::lighthouse::audits::best_practices::common::{
     base, error, fact_gap, node, scored, table,
 };
 use crate::lighthouse::audits::best_practices::security::elide;
-use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 /// Aspect-ratio tolerance in CSS pixels (`THRESHOLD_PX`).

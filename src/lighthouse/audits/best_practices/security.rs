@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use url::Url;
 
 use crate::lighthouse::audits::best_practices::common::{
-    base, fact_gap, error, header_values, not_applicable, scored, table,
+    base, error, fact_gap, header_values, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 

@@ -10,9 +10,9 @@ use crate::lighthouse::audits::best_practices::common::{
 use crate::lighthouse::scoring::quantize_metric_savings;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use crate::lighthouse::audits::best_practices::common::fact_gap;
-use crate::lighthouse::artifacts::facts;
 use super::shared::{curve, elide_data_uri, finish_savings};
+use crate::lighthouse::artifacts::facts;
+use crate::lighthouse::audits::best_practices::common::fact_gap;
 
 /// Layout shifts listed at most, the largest first.
 const MAX_LAYOUT_SHIFTS: usize = 15;

@@ -5,7 +5,7 @@ use crate::lighthouse::artifacts::facts;
 use serde_json::{json, Value};
 
 use super::common::{
-    lantern_savings, fact_gap, run_insight, Category, Insight, Spec, State, Verdict,
+    fact_gap, lantern_savings, run_insight, Category, Insight, Spec, State, Verdict,
 };
 use crate::lighthouse::artifacts::{ImageElement, NetworkRequest, ResourceType};
 use crate::lighthouse::audits::best_practices::common::{node, table};

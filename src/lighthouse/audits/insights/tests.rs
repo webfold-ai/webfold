@@ -2,8 +2,8 @@
 //! not-applicable cases. Savings amounts are not asserted here (they come from Lantern); the
 //! assertions are on the state, the score mode, the score direction and the details.
 
-use crate::lighthouse::artifacts::{facts, Gap};
 use super::AUDITS;
+use crate::lighthouse::artifacts::{facts, Gap};
 use crate::lighthouse::artifacts::{
     Artifacts, DomStats, FontFace, ImageElement, LayoutShift, LcpElement, MainThreadTask,
     MetaElement, NetworkRequest, ObservedTimings, Priority, ResourceType, ScriptArtifact,
@@ -1061,7 +1061,10 @@ fn every_insight_is_registered_with_its_id() {
 fn cors_gap_does_not_error_the_script_insights() {
     // Script CORS responses are not read by the duplicated or legacy script insights.
     let mut art = page();
-    art.gaps = vec![Gap::new(facts::CORS_RESPONSES, "need their response, which is not held")];
+    art.gaps = vec![Gap::new(
+        facts::CORS_RESPONSES,
+        "need their response, which is not held",
+    )];
     for id in ["duplicated-javascript-insight", "legacy-javascript-insight"] {
         let result = run(id, &Fixture::new(art.clone()));
         assert_ne!(result.score_display_mode, ScoreDisplayMode::Error, "{id}");

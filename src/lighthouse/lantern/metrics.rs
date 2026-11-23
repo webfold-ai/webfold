@@ -2,7 +2,7 @@
 //! blend of an optimistic and a pessimistic estimate, with the coefficients Lantern uses; the
 //! Speed Index coefficients scale with the RTT.
 
-use crate::lighthouse::artifacts::Artifacts;
+use crate::lighthouse::artifacts::{Artifacts, Completion, VisualBlock};
 
 use super::graph::{self, Graph, Kind, LcpFacts};
 use super::network_analyzer::{Analysis, Record, Resource};
@@ -256,6 +256,47 @@ fn layout_speed_index(graph: &Graph, run: &Run, fcp_ms: f64) -> f64 {
     }
 }
 
+/// The visual progress on the simulated clock: a block paints at the simulated end of the request
+/// it waits for, a text block at the simulated first paint, and a block with no request at the
+/// simulated end of the document. Each entry is (time, share of the above-the-fold area).
+fn simulated_progress(
+    blocks: &[VisualBlock],
+    first_paint: f64,
+    request_ends: &[f64],
+) -> Vec<(f64, f64)> {
+    let total: f64 = blocks.iter().map(|b| b.area).sum();
+    if total <= 0.0 {
+        return Vec::new();
+    }
+    let doc_end = request_ends.first().copied().unwrap_or(first_paint);
+    let mut times: Vec<(f64, f64)> = blocks
+        .iter()
+        .map(|b| {
+            let at = match b.completion {
+                Completion::FirstPaint => first_paint,
+                Completion::Request(i) => request_ends.get(i).copied().unwrap_or(doc_end),
+                Completion::DocumentEnd => doc_end,
+            };
+            (at, b.area)
+        })
+        .collect();
+    times.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    let mut cum = 0.0;
+    for (at, area) in times {
+        cum += area;
+        let share = (cum / total).min(1.0);
+        match out.last_mut() {
+            Some(last) if last.0 == at => last.1 = share,
+            _ => out.push((at, share)),
+        }
+    }
+    if let Some(last) = out.last_mut() {
+        last.1 = 1.0;
+    }
+    out
+}
+
 fn speed_index_estimate(
     graph: &Graph,
     full: &Run,
@@ -441,8 +482,12 @@ pub(super) fn compute(
     };
     metrics.largest_contentful_paint = lcp.map(|e| e.value());
 
-    let speed_index =
-        fcp.map(|fcp| speed_index_estimate(&graph, &full, fcp, &obs.visual_progress, opts.rtt));
+    // The progress curve is timed on the simulated clock, so Speed Index does not move with the
+    // host's wall-clock timings.
+    let speed_index = fcp.map(|fcp| {
+        let progress = simulated_progress(&obs.visual_blocks, fcp.timing, &metrics.request_end_ms);
+        speed_index_estimate(&graph, &full, fcp, &progress, opts.rtt)
+    });
     metrics.speed_index = speed_index.map(|e| e.value());
 
     let tti = match (lcp, fcp) {

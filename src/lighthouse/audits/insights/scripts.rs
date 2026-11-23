@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 use super::common::{
-    lantern_savings, fact_gap, request_index, run_insight, Category, Insight, Spec, State, Verdict,
+    fact_gap, lantern_savings, request_index, run_insight, Category, Insight, Spec, State, Verdict,
 };
 use super::legacy_patterns::{detect, Detection};
 use super::network::is_compressed;

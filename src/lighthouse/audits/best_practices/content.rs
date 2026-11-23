@@ -2,10 +2,10 @@
 
 use serde_json::json;
 
+use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::audits::best_practices::common::{
     base, error, fact_gap, header, node, scored, table,
 };
-use crate::lighthouse::artifacts::facts;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
 /// How many leading characters of the HTML are searched for a charset `<meta>` (1024 bytes in the

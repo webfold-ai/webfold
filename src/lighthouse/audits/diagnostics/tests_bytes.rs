@@ -236,8 +236,10 @@ fn unused_javascript_errors_when_the_coverage_gap_is_named() {
     let artifacts = page(|a| {
         a.scripts
             .push(js_with_coverage("https://example.com/app.js", 1, 2));
-        a.gaps
-            .push(Gap::new(facts::JS_EVALUATION, "the engine reports no function coverage"));
+        a.gaps.push(Gap::new(
+            facts::JS_EVALUATION,
+            "the engine reports no function coverage",
+        ));
     });
     let result = run("unused-javascript", &artifacts);
     assert_eq!(result.score_display_mode, ScoreDisplayMode::Error);

@@ -2,10 +2,10 @@
 //! elements of the markup (the rendered DOM when the engine ran, otherwise the served HTML), DOM
 //! statistics, and the text files fetched from the origin.
 
-use super::{facts, Gap};
 use super::context::{
     collapse_ws, gap, opening_tag, resolve, selector, truncate, walk, Ctx, Visit,
 };
+use super::{facts, Gap};
 use super::{
     AnchorElement, Doctype, DomStats, FetchedText, IframeElement, LinkElement, MetaElement,
     UrlArtifact, ViewportDimensions,
@@ -374,7 +374,11 @@ pub(super) fn robots_txt(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> FetchedText {
             error: None,
         };
     }
-    gap(gaps, facts::ROBOTS_REQUEST, "the robots.txt request was not made");
+    gap(
+        gaps,
+        facts::ROBOTS_REQUEST,
+        "the robots.txt request was not made",
+    );
     FetchedText {
         error: Some("robots.txt was not requested".to_string()),
         ..FetchedText::default()
@@ -397,15 +401,16 @@ pub(super) fn llms_txt(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> FetchedText {
             ..FetchedText::default()
         };
     }
-    gap(gaps, facts::LLMS_REQUEST, "the llms.txt request was not made");
+    gap(
+        gaps,
+        facts::LLMS_REQUEST,
+        "the llms.txt request was not made",
+    );
     FetchedText::default()
 }
 
 /// The agent discovery document: `/.well-known/agents.json`, as the network collector probed it.
-pub(super) fn agent_resource_discovery(
-    cx: &Ctx<'_>,
-    gaps: &mut Vec<Gap>,
-) -> Option<FetchedText> {
+pub(super) fn agent_resource_discovery(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Option<FetchedText> {
     let probe = cx
         .net
         .well_known

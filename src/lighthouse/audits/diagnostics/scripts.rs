@@ -10,8 +10,8 @@ use crate::lighthouse::artifacts::ScriptArtifact;
 use crate::lighthouse::audits::best_practices::common::{base, error, scored};
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
-use crate::lighthouse::audits::best_practices::common::fact_gap;
 use super::shared::{request_index, truncate};
+use crate::lighthouse::audits::best_practices::common::fact_gap;
 
 /// One script as a treemap node: its name, its decoded and encoded sizes, and the unused bytes
 /// when the engine reported coverage.

@@ -7,8 +7,8 @@
 use serde_json::{json, Value};
 
 use super::robots::{validate, Rules};
-use crate::lighthouse::artifacts::{Artifacts, FetchedText, MetaElement};
 use crate::lighthouse::artifacts::facts;
+use crate::lighthouse::artifacts::{Artifacts, FetchedText, MetaElement};
 use crate::lighthouse::audits::best_practices::common::{
     base, error, fact_gap, header_values, not_applicable, scored, table,
 };

@@ -1,8 +1,8 @@
 //! What the page reported about itself: console messages, back/forward-cache blockers, the
 //! inspector issues webfold can infer from its facts, and the WebMCP tools and forms.
 
-use super::{facts, Gap};
 use super::context::{gap, header_values, is_first_party, registrable_domain, url_key, Ctx};
+use super::{facts, Gap};
 use super::{
     BfCacheFailure, ConsoleMessage, InspectorIssues, IssueEntry, NetworkRequest, WebMcp,
     WebMcpForm, WebMcpTool,
