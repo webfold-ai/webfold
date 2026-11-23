@@ -7,6 +7,12 @@
 use std::collections::BTreeMap;
 
 /// Elements whose content is never visible text.
+/// Inline elements: their tags separate no words, so `<i>two</i>.` reads as `two.`.
+const INLINE: [&str; 30] = [
+    "a", "abbr", "b", "bdi", "bdo", "cite", "data", "dfn", "em", "font", "i", "kbd", "mark", "q",
+    "s", "samp", "small", "span", "strong", "sub", "sup", "time", "tt", "u", "var", "wbr", "del",
+    "ins", "label", "big",
+];
 const RAW_TEXT: [&str; 6] = ["script", "style", "noscript", "code", "pre", "template"];
 
 /// Every start tag named `name`, as its attributes (names lowercased, values entity-decoded).
@@ -143,8 +149,15 @@ pub fn visible_text(html: &str) -> String {
             raw.push(' ');
             continue;
         }
+        let name: String = lower[i + 1..]
+            .trim_start_matches('/')
+            .chars()
+            .take_while(char::is_ascii_alphanumeric)
+            .collect();
         i = html[i..].find('>').map_or(html.len(), |k| i + k + 1);
-        raw.push(' ');
+        if !INLINE.contains(&name.as_str()) {
+            raw.push(' ');
+        }
     }
     collapse(&crate::dom::decode_html_entities(&raw))
 }

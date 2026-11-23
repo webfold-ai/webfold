@@ -76,7 +76,10 @@ pub fn baseline(cx: &AuditCx<'_>) -> AuditResult {
         .map(|id| json!({"feature": id, "description": status_of(id)}))
         .collect();
     out.details = Some(table(
-        &[("feature", "text", "Feature"), ("description", "text", "Baseline status")],
+        &[
+            ("feature", "text", "Feature"),
+            ("description", "text", "Baseline status"),
+        ],
         rows,
     ));
     scored(out, 1.0)

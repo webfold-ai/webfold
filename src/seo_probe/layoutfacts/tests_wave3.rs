@@ -76,6 +76,7 @@ fn collect_legacy(html: &str, images: &[ImageFact]) -> LayoutFacts {
         &mut cache,
         None,
         &natural,
+        false,
     );
     result.expect("legacy page facts")
 }

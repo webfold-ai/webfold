@@ -101,8 +101,8 @@ pub fn select(pages: &[CrawledPage], filter: &Filter) -> Vec<usize> {
     let kept: Vec<usize> = (0..pages.len())
         .filter(|&i| {
             let path = url_path(&pages[i].url);
-            let included = filter.include.is_empty()
-                || filter.include.iter().any(|g| glob_match(g, &path));
+            let included =
+                filter.include.is_empty() || filter.include.iter().any(|g| glob_match(g, &path));
             let excluded = filter.exclude.iter().any(|g| glob_match(g, &path));
             included && !excluded
         })

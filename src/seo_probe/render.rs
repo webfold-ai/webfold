@@ -669,9 +669,10 @@ fn collect_listeners(engine: &mut Engine, page: u64, facts: &mut RenderFacts) {
                 }
             }
             if WATCHED_EVENTS.contains(&ty.as_str())
-                && !facts.listeners.iter().any(|l| {
-                    l.selector == selector && l.event == ty && l.tag_ordinal == ordinal
-                })
+                && !facts
+                    .listeners
+                    .iter()
+                    .any(|l| l.selector == selector && l.event == ty && l.tag_ordinal == ordinal)
             {
                 facts.listeners.push(ListenerFact {
                     selector: selector.clone(),

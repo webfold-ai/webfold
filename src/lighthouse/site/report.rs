@@ -89,7 +89,12 @@ pub fn page_terminal(report: &Report) -> String {
     out.push_str("\nFailing audits:\n");
     let mut any_failing = false;
     for id in CATEGORY_IDS {
-        let rows: Vec<&(&str, &str)> = page.summary.failing.iter().filter(|(c, _)| *c == id).collect();
+        let rows: Vec<&(&str, &str)> = page
+            .summary
+            .failing
+            .iter()
+            .filter(|(c, _)| *c == id)
+            .collect();
         if rows.is_empty() {
             continue;
         }
@@ -161,7 +166,11 @@ pub fn page_markdown(report: &Report) -> String {
     let mut out = String::from("# Lighthouse report (webfold)\n\n");
     let _ = writeln!(out, "- Requested URL: {}", report.url);
     let _ = writeln!(out, "- Final URL: {}", page.lhr.final_url);
-    let _ = writeln!(out, "- Form factor: {}", form_factor_name(report.settings.form_factor));
+    let _ = writeln!(
+        out,
+        "- Form factor: {}",
+        form_factor_name(report.settings.form_factor)
+    );
     let _ = writeln!(out, "- Fetched: {}", report.fetch_time);
     let _ = writeln!(out, "- Total time: {} ms\n", page.lhr.total_ms);
     out.push_str("## Scores\n\n| Category | Score |\n|---|---|\n");
@@ -173,7 +182,12 @@ pub fn page_markdown(report: &Report) -> String {
         out.push_str("No failing audits.\n\n");
     }
     for id in CATEGORY_IDS {
-        let rows: Vec<&(&str, &str)> = page.summary.failing.iter().filter(|(c, _)| *c == id).collect();
+        let rows: Vec<&(&str, &str)> = page
+            .summary
+            .failing
+            .iter()
+            .filter(|(c, _)| *c == id)
+            .collect();
         if rows.is_empty() {
             continue;
         }
@@ -343,7 +357,11 @@ pub fn site_terminal(report: &Report) -> String {
         }
     }
     if !report.threshold_failures.is_empty() {
-        let _ = writeln!(out, "\nThresholds: {} failure(s)", report.threshold_failures.len());
+        let _ = writeln!(
+            out,
+            "\nThresholds: {} failure(s)",
+            report.threshold_failures.len()
+        );
         for l in &report.threshold_failures {
             let _ = writeln!(out, "  - {l}");
         }
@@ -355,7 +373,11 @@ pub fn site_terminal(report: &Report) -> String {
 pub fn site_markdown(report: &Report) -> String {
     let mut out = String::from("# Lighthouse site audit (webfold)\n\n");
     let _ = writeln!(out, "- Start URL: {}", report.url);
-    let _ = writeln!(out, "- Form factor: {}", form_factor_name(report.settings.form_factor));
+    let _ = writeln!(
+        out,
+        "- Form factor: {}",
+        form_factor_name(report.settings.form_factor)
+    );
     let _ = writeln!(out, "- Fetched: {}", report.fetch_time);
     let _ = writeln!(
         out,
@@ -370,9 +392,17 @@ pub fn site_markdown(report: &Report) -> String {
     out.push_str("\n## Audits failing on the most pages\n\n");
     for f in &report.summary.audit_failures {
         let tag = if f.modelled { " (modelled)" } else { "" };
-        let _ = writeln!(out, "- `{}`: {} of {} pages{tag}", f.id, f.pages, report.pages.len());
+        let _ = writeln!(
+            out,
+            "- `{}`: {} of {} pages{tag}",
+            f.id,
+            f.pages,
+            report.pages.len()
+        );
     }
-    out.push_str("\n## Pages\n\n| Page | Perf | A11y | Best practices | SEO | Agentic | LCP | TBT | CLS |\n");
+    out.push_str(
+        "\n## Pages\n\n| Page | Perf | A11y | Best practices | SEO | Agentic | LCP | TBT | CLS |\n",
+    );
     out.push_str("|---|---|---|---|---|---|---|---|---|\n");
     for p in &report.pages {
         let s = &p.summary;
@@ -417,7 +447,11 @@ pub fn site_csv(report: &Report) -> String {
         let s = &p.summary;
         let mut row = vec![csv(&s.url)];
         for id in CATEGORY_IDS {
-            row.push(s.category(id).map(|v| format!("{:.0}", v * 100.0)).unwrap_or_default());
+            row.push(
+                s.category(id)
+                    .map(|v| format!("{:.0}", v * 100.0))
+                    .unwrap_or_default(),
+            );
         }
         for id in METRIC_IDS {
             match s.audit(id) {
@@ -463,7 +497,12 @@ pub fn site_json(report: &Report, full: bool) -> Value {
         .summary
         .audit_failures
         .iter()
-        .map(|f| (f.id.to_string(), json!({"pages": f.pages, "modelled": f.modelled})))
+        .map(|f| {
+            (
+                f.id.to_string(),
+                json!({"pages": f.pages, "modelled": f.modelled}),
+            )
+        })
         .collect();
     let pages: Vec<Value> = report.pages.iter().map(|p| page_json(p, full)).collect();
     let violations: Vec<Value> = report

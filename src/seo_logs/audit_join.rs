@@ -99,8 +99,8 @@ pub fn parse_audit(doc: &Value) -> Result<AuditSnapshot, String> {
 
 /// Read the text of an audit report (`webfold seo-audit --json`).
 pub fn read_audit_text(text: &str) -> Result<AuditSnapshot, String> {
-    let doc: Value = serde_json::from_str(text)
-        .map_err(|e| format!("the audit report is not JSON: {e}"))?;
+    let doc: Value =
+        serde_json::from_str(text).map_err(|e| format!("the audit report is not JSON: {e}"))?;
     parse_audit(&doc)
 }
 
@@ -176,7 +176,9 @@ pub fn join(snapshot: &AuditSnapshot, crawled: &[PathHits], top: usize) -> Audit
     // practice.
     let mut audit_status: BTreeMap<&str, u16> = BTreeMap::new();
     for page in &snapshot.pages {
-        audit_status.entry(page.path.as_str()).or_insert(page.status);
+        audit_status
+            .entry(page.path.as_str())
+            .or_insert(page.status);
     }
     let crawl: HashMap<&str, &PathHits> = crawled.iter().map(|p| (p.path.as_str(), p)).collect();
 
@@ -319,7 +321,11 @@ mod tests {
         ];
         let join = join(&snap, &crawled, 20);
         assert_eq!(join.crawled_not_audited_total, 2);
-        let paths: Vec<&str> = join.crawled_not_audited.iter().map(|r| r.path.as_str()).collect();
+        let paths: Vec<&str> = join
+            .crawled_not_audited
+            .iter()
+            .map(|r| r.path.as_str())
+            .collect();
         assert_eq!(paths, vec!["/new-page", "/tmp"]);
         assert_eq!(join.crawled_not_audited[0].audit_status, None);
         assert_eq!(join.sitemap_note, SITEMAP_NOTE);
@@ -345,10 +351,17 @@ mod tests {
         ];
         let join = join(&snap, &crawled, 20);
         let rows = &join.audited_with_findings_crawled;
-        assert_eq!(rows.len(), 1, "/ has no findings, /blog/b has only an Info one");
+        assert_eq!(
+            rows.len(),
+            1,
+            "/ has no findings, /blog/b has only an Info one"
+        );
         assert_eq!(rows[0].path, "/blog/a");
         assert_eq!(rows[0].findings, 2);
-        assert_eq!(rows[0].codes, vec!["CORE_TITLE_LENGTH", "CORE_DESCRIPTION_PRESENT"]);
+        assert_eq!(
+            rows[0].codes,
+            vec!["CORE_TITLE_LENGTH", "CORE_DESCRIPTION_PRESENT"]
+        );
         assert_eq!(rows[0].audit_status, Some(200));
     }
 
@@ -361,7 +374,11 @@ mod tests {
             hits("/", &[(200, 9)], &["Googlebot"]),
         ];
         let join = join(&snap, &crawled, 20);
-        let paths: Vec<&str> = join.non_200_crawled.iter().map(|r| r.path.as_str()).collect();
+        let paths: Vec<&str> = join
+            .non_200_crawled
+            .iter()
+            .map(|r| r.path.as_str())
+            .collect();
         assert_eq!(paths, vec!["/old"], "one 404 is not repeated; / is 200");
         assert_eq!(join.non_200_crawled[0].audit_status, Some(404));
         assert_eq!(join.non_200_crawled[0].statuses, vec![(404, 3)]);
@@ -379,7 +396,9 @@ mod tests {
     #[test]
     fn list_limits_apply_but_totals_do_not() {
         let snap = parse_audit(&audit_doc()).unwrap();
-        let crawled: Vec<PathHits> = (0..5).map(|i| hits(&format!("/x{i}"), &[(200, 1)], &["GPTBot"])).collect();
+        let crawled: Vec<PathHits> = (0..5)
+            .map(|i| hits(&format!("/x{i}"), &[(200, 1)], &["GPTBot"]))
+            .collect();
         let join = join(&snap, &crawled, 2);
         assert_eq!(join.crawled_not_audited.len(), 2);
         assert_eq!(join.crawled_not_audited_total, 5);

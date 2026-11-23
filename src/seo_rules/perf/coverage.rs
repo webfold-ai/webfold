@@ -102,7 +102,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("rustyseo:page-largest-contentful-paint", "PERF_CWV_LCP"),
     ("rustyseo:page-speed-index", "PERF_SPEED_INDEX_MODELLED"),
     ("seomator:perf-unused-js", "PERF_UNUSED_JS"),
-    ("rustyseo:page-time-to-interactive", "PERF_INTERACTIVE_MODELLED"),
+    (
+        "rustyseo:page-time-to-interactive",
+        "PERF_INTERACTIVE_MODELLED",
+    ),
     ("seomator:cwv-cls", "PERF_CWV_CLS"),
     ("rustyseo:page-cumulative-layout-shift", "PERF_CWV_CLS"),
     ("seomator:cwv-inp", "PERF_CWV_INP"),

@@ -107,7 +107,9 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             }
             positional => {
                 if input.is_some() {
-                    return Err(format!("only one input may be given, found a second: {positional}"));
+                    return Err(format!(
+                        "only one input may be given, found a second: {positional}"
+                    ));
                 }
                 input = Some(positional.to_string());
             }
@@ -221,7 +223,17 @@ mod tests {
 
     #[test]
     fn dash_means_standard_input_and_flags_apply() {
-        let a = run_args(&["-", "--format", "json", "--out", "r.json", "--max", "50", "--concurrency", "4"]);
+        let a = run_args(&[
+            "-",
+            "--format",
+            "json",
+            "--out",
+            "r.json",
+            "--max",
+            "50",
+            "--concurrency",
+            "4",
+        ]);
         assert_eq!(a.input, "-");
         assert_eq!(a.format, OutputFormat::Json);
         assert_eq!(a.out.as_deref(), Some("r.json"));
@@ -230,22 +242,41 @@ mod tests {
 
     #[test]
     fn concurrency_is_capped_not_refused() {
-        assert_eq!(run_args(&["-", "--concurrency", "500"]).concurrency, MAX_CONCURRENCY);
+        assert_eq!(
+            run_args(&["-", "--concurrency", "500"]).concurrency,
+            MAX_CONCURRENCY
+        );
     }
 
     #[test]
     fn argument_errors_are_specific() {
-        assert!(parse_args(&s(&[])).unwrap_err().contains("missing <file-or->"));
-        assert!(parse_args(&s(&["a", "b"])).unwrap_err().contains("only one input"));
-        assert!(parse_args(&s(&["a", "--format", "yaml"])).unwrap_err().contains("text, json or csv"));
-        assert!(parse_args(&s(&["a", "--max"])).unwrap_err().contains("needs a value"));
-        assert!(parse_args(&s(&["a", "--max", "x"])).unwrap_err().contains("whole number"));
-        assert_eq!(parse_args(&s(&["a", "--max", "0"])).unwrap_err(), "--max must be at least 1");
+        assert!(parse_args(&s(&[]))
+            .unwrap_err()
+            .contains("missing <file-or->"));
+        assert!(parse_args(&s(&["a", "b"]))
+            .unwrap_err()
+            .contains("only one input"));
+        assert!(parse_args(&s(&["a", "--format", "yaml"]))
+            .unwrap_err()
+            .contains("text, json or csv"));
+        assert!(parse_args(&s(&["a", "--max"]))
+            .unwrap_err()
+            .contains("needs a value"));
+        assert!(parse_args(&s(&["a", "--max", "x"]))
+            .unwrap_err()
+            .contains("whole number"));
+        assert_eq!(
+            parse_args(&s(&["a", "--max", "0"])).unwrap_err(),
+            "--max must be at least 1"
+        );
         assert_eq!(
             parse_args(&s(&["a", "--concurrency", "0"])).unwrap_err(),
             "--concurrency must be at least 1"
         );
-        assert_eq!(parse_args(&s(&["a", "--nope"])).unwrap_err(), "unknown option: --nope");
+        assert_eq!(
+            parse_args(&s(&["a", "--nope"])).unwrap_err(),
+            "unknown option: --nope"
+        );
     }
 
     #[test]
@@ -255,9 +286,13 @@ mod tests {
 
     #[test]
     fn unreadable_input_and_empty_input_exit_2() {
-        assert_eq!(run_with(&s(&["/nonexistent/webfold-test/urls.txt"]), "t"), 2);
+        assert_eq!(
+            run_with(&s(&["/nonexistent/webfold-test/urls.txt"]), "t"),
+            2
+        );
         assert_eq!(run_with(&s(&["--max", "x", "a"]), "t"), 2);
-        let path = std::env::temp_dir().join(format!("webfold-seo-urls-cli-{}.txt", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("webfold-seo-urls-cli-{}.txt", std::process::id()));
         std::fs::write(&path, "# only a comment\n\n").expect("write fixture");
         let code = run_with(&[path.to_string_lossy().into_owned()], "t");
         let _ = std::fs::remove_file(&path);

@@ -30,8 +30,8 @@ mod meta;
 mod redirects;
 #[cfg(test)]
 mod tests;
-mod tls;
 pub mod threat_list;
+mod tls;
 
 use api::api_findings;
 use api_probes::{admin_path_findings, graphql_mutation_findings};

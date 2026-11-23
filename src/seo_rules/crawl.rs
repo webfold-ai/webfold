@@ -30,17 +30,17 @@ use crate::seo_rules::{finding, header_of, is_ok};
 #[cfg(test)]
 mod defect_tests;
 mod graph;
+mod no_js;
 mod page;
 #[cfg(test)]
 mod probe_tests;
 mod reach;
 mod redirects;
+mod refused;
 mod resources;
 mod shapes;
 mod site;
 mod sitemap_docs;
-mod no_js;
-mod refused;
 mod snippets;
 #[cfg(test)]
 mod tests;
@@ -59,7 +59,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("ansvisor:ai-bot-access", "AI_CRAWLER_BLOCKED"),
     ("canonry:site.reachability.down", "CRAWL_SITE_UNREACHABLE"),
     ("ansvisor:no-js-content", "CRAWL_NO_JS_CONTENT"),
-    ("canonry:site.reachability.refused-address", "CRAWL_SITE_REFUSED_ADDRESS"),
+    (
+        "canonry:site.reachability.refused-address",
+        "CRAWL_SITE_REFUSED_ADDRESS",
+    ),
     ("seosmith:nosnippet", "CRAWL_NOSNIPPET"),
     ("squirrelscan:crawl/indexability", "CRAWL_HEADER_NOINDEX"),
     ("squirrelscan:crawl/html-size", "CRAWL_HTML_SIZE"),

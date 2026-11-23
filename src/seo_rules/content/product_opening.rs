@@ -19,37 +19,166 @@ const OPENING_CHARS: usize = 250;
 const MIN_ATTRIBUTES: usize = 2;
 
 const MATERIALS: &[&str] = &[
-    "cotton", "wool", "merino", "cashmere", "leather", "suede", "silk", "linen", "nylon",
-    "polyester", "denim", "canvas", "fleece", "velvet", "acrylic", "steel", "stainless",
-    "aluminium", "aluminum", "titanium", "carbon", "plastic", "glass", "ceramic", "porcelain",
-    "wood", "oak", "walnut", "bamboo", "cork", "rubber", "silicone", "foam", "resin", "marble",
-    "granite", "copper", "brass", "paper", "cardboard", "mesh", "elastane", "gore-tex",
+    "cotton",
+    "wool",
+    "merino",
+    "cashmere",
+    "leather",
+    "suede",
+    "silk",
+    "linen",
+    "nylon",
+    "polyester",
+    "denim",
+    "canvas",
+    "fleece",
+    "velvet",
+    "acrylic",
+    "steel",
+    "stainless",
+    "aluminium",
+    "aluminum",
+    "titanium",
+    "carbon",
+    "plastic",
+    "glass",
+    "ceramic",
+    "porcelain",
+    "wood",
+    "oak",
+    "walnut",
+    "bamboo",
+    "cork",
+    "rubber",
+    "silicone",
+    "foam",
+    "resin",
+    "marble",
+    "granite",
+    "copper",
+    "brass",
+    "paper",
+    "cardboard",
+    "mesh",
+    "elastane",
+    "gore-tex",
 ];
 const COLOURS: &[&str] = &[
-    "black", "white", "red", "blue", "green", "yellow", "orange", "pink", "purple", "violet",
-    "brown", "grey", "gray", "beige", "navy", "silver", "gold", "olive", "khaki", "cream",
-    "ivory", "teal", "maroon", "burgundy", "turquoise", "coral", "tan", "charcoal", "rose",
+    "black",
+    "white",
+    "red",
+    "blue",
+    "green",
+    "yellow",
+    "orange",
+    "pink",
+    "purple",
+    "violet",
+    "brown",
+    "grey",
+    "gray",
+    "beige",
+    "navy",
+    "silver",
+    "gold",
+    "olive",
+    "khaki",
+    "cream",
+    "ivory",
+    "teal",
+    "maroon",
+    "burgundy",
+    "turquoise",
+    "coral",
+    "tan",
+    "charcoal",
+    "rose",
 ];
 const SIZES: &[&str] = &[
-    "small", "medium", "large", "xs", "xl", "xxl", "xxs", "extra-large", "one-size", "petite",
-    "tall", "mini", "compact", "king", "queen", "twin", "full-size", "standard", "slim",
-    "regular", "wide", "narrow",
+    "small",
+    "medium",
+    "large",
+    "xs",
+    "xl",
+    "xxl",
+    "xxs",
+    "extra-large",
+    "one-size",
+    "petite",
+    "tall",
+    "mini",
+    "compact",
+    "king",
+    "queen",
+    "twin",
+    "full-size",
+    "standard",
+    "slim",
+    "regular",
+    "wide",
+    "narrow",
 ];
 const FITS_AND_USES: &[&str] = &[
-    "slim-fit", "regular-fit", "relaxed-fit", "loose-fit", "oversized", "tapered", "fitted",
-    "waterproof", "water-resistant", "windproof", "breathable", "lightweight", "cushioned",
-    "insulated", "wireless", "rechargeable", "portable", "running", "training", "hiking",
-    "walking", "cycling", "swimming", "camping", "travel", "gaming", "outdoor", "everyday",
-    "office", "kitchen", "garden", "winter", "summer", "yoga", "gym", "dishwasher-safe",
+    "slim-fit",
+    "regular-fit",
+    "relaxed-fit",
+    "loose-fit",
+    "oversized",
+    "tapered",
+    "fitted",
+    "waterproof",
+    "water-resistant",
+    "windproof",
+    "breathable",
+    "lightweight",
+    "cushioned",
+    "insulated",
+    "wireless",
+    "rechargeable",
+    "portable",
+    "running",
+    "training",
+    "hiking",
+    "walking",
+    "cycling",
+    "swimming",
+    "camping",
+    "travel",
+    "gaming",
+    "outdoor",
+    "everyday",
+    "office",
+    "kitchen",
+    "garden",
+    "winter",
+    "summer",
+    "yoga",
+    "gym",
+    "dishwasher-safe",
     "machine-washable",
 ];
 const COMPATIBILITY: &[&str] = &[
-    "compatible", "universal", "fits", "adapter", "replacement", "works-with", "bluetooth",
-    "usb", "usb-c", "hdmi", "wifi", "wi-fi", "ios", "android", "iphone", "ipad", "macbook",
+    "compatible",
+    "universal",
+    "fits",
+    "adapter",
+    "replacement",
+    "works-with",
+    "bluetooth",
+    "usb",
+    "usb-c",
+    "hdmi",
+    "wifi",
+    "wi-fi",
+    "ios",
+    "android",
+    "iphone",
+    "ipad",
+    "macbook",
 ];
 const CAPACITY_WORDS: &[&str] = &[
-    "capacity", "litre", "liter", "litres", "liters", "gallon", "quart", "pack", "set",
-    "pieces", "piece", "count", "dozen",
+    "capacity", "litre", "liter", "litres", "liters", "gallon", "quart", "pack", "set", "pieces",
+    "piece", "count", "dozen",
 ];
 /// Units that make a number a measure: `268 g`, `6 mm`, `30 L`, `5000 mAh`.
 const UNITS: &[&str] = &[
@@ -61,7 +190,9 @@ const NOISE: &[&str] = &[
     "the", "a", "an", "and", "for", "with", "of", "by", "in", "new", "pack", "set", "size",
 ];
 /// English stop words, to tell English text apart when the page declares no language.
-const ENGLISH_STOPS: &[&str] = &["the", "and", "with", "for", "of", "to", "in", "is", "your", "our"];
+const ENGLISH_STOPS: &[&str] = &[
+    "the", "and", "with", "for", "of", "to", "in", "is", "your", "our",
+];
 
 /// The product JSON-LD node on the page, if any.
 fn product_node(page: &CrawledPage) -> Option<serde_json::Value> {
@@ -70,9 +201,10 @@ fn product_node(page: &CrawledPage) -> Option<serde_json::Value> {
             serde_json::Value::Object(map) => {
                 let types = match map.get("@type") {
                     Some(serde_json::Value::String(t)) => vec![t.clone()],
-                    Some(serde_json::Value::Array(a)) => {
-                        a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()
-                    }
+                    Some(serde_json::Value::Array(a)) => a
+                        .iter()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect(),
                     _ => Vec::new(),
                 };
                 if types.iter().any(|t| t == "Product" || t == "ProductGroup") {
@@ -100,11 +232,7 @@ fn type_words(node: &serde_json::Value) -> Vec<String> {
         _ => None,
     };
     if let Some(cat) = category {
-        let last = cat
-            .rsplit(['>', '/', '»', '|'])
-            .next()
-            .unwrap_or("")
-            .trim();
+        let last = cat.rsplit(['>', '/', '»', '|']).next().unwrap_or("").trim();
         let words: Vec<String> = last
             .split_whitespace()
             .map(stem)
@@ -124,8 +252,13 @@ fn type_words(node: &serde_json::Value) -> Vec<String> {
         .unwrap_or("");
     first
         .split_whitespace()
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_ascii_lowercase())
-        .filter(|w| !w.is_empty() && w.chars().all(char::is_alphabetic) && !NOISE.contains(&w.as_str()))
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_ascii_lowercase()
+        })
+        .filter(|w| {
+            !w.is_empty() && w.chars().all(char::is_alphabetic) && !NOISE.contains(&w.as_str())
+        })
         .last()
         .map(|w| vec![stem(&w)])
         .unwrap_or_default()
@@ -148,7 +281,11 @@ fn opening(text: &str) -> String {
         if i >= OPENING_WORDS {
             break;
         }
-        let next = if out.is_empty() { word.len() } else { out.len() + 1 + word.len() };
+        let next = if out.is_empty() {
+            word.len()
+        } else {
+            out.len() + 1 + word.len()
+        };
         if next > OPENING_CHARS {
             break;
         }
@@ -165,11 +302,21 @@ fn attributes(opening: &str) -> BTreeSet<String> {
     let tokens: Vec<String> = opening
         .to_ascii_lowercase()
         .split_whitespace()
-        .map(|t| t.trim_matches(|c: char| !(c.is_alphanumeric() || c == '-' || c == '%' || c == '.')).to_string())
+        .map(|t| {
+            t.trim_matches(|c: char| !(c.is_alphanumeric() || c == '-' || c == '%' || c == '.'))
+                .to_string()
+        })
         .filter(|t| !t.is_empty())
         .collect();
     let mut found = BTreeSet::new();
-    let lexicon = [MATERIALS, COLOURS, SIZES, FITS_AND_USES, COMPATIBILITY, CAPACITY_WORDS];
+    let lexicon = [
+        MATERIALS,
+        COLOURS,
+        SIZES,
+        FITS_AND_USES,
+        COMPATIBILITY,
+        CAPACITY_WORDS,
+    ];
     for token in &tokens {
         for list in lexicon {
             if list.contains(&token.as_str()) {
@@ -222,7 +369,12 @@ fn is_english(lang: Option<&str>, opening: &str) -> bool {
         None => {
             let stops = opening
                 .split_whitespace()
-                .filter(|w| ENGLISH_STOPS.contains(&w.to_ascii_lowercase().trim_matches(|c: char| !c.is_alphabetic())))
+                .filter(|w| {
+                    ENGLISH_STOPS.contains(
+                        &w.to_ascii_lowercase()
+                            .trim_matches(|c: char| !c.is_alphabetic()),
+                    )
+                })
                 .count();
             stops >= 3
         }
@@ -249,9 +401,18 @@ pub(super) fn page_findings(_inputs: &SiteInputs, page: &CrawledPage) -> Vec<Fin
     let attrs_ok = attrs.len() >= MIN_ATTRIBUTES;
     let (severity, verdict) = match (type_ok, attrs_ok) {
         (true, true) => return Vec::new(),
-        (false, false) => (SignalSeverity::Fail, "names neither the product type nor two key attributes"),
-        (true, false) => (SignalSeverity::Warn, "names the product type but fewer than two key attributes"),
-        (false, true) => (SignalSeverity::Warn, "names two key attributes but not the product type"),
+        (false, false) => (
+            SignalSeverity::Fail,
+            "names neither the product type nor two key attributes",
+        ),
+        (true, false) => (
+            SignalSeverity::Warn,
+            "names the product type but fewer than two key attributes",
+        ),
+        (false, true) => (
+            SignalSeverity::Warn,
+            "names two key attributes but not the product type",
+        ),
     };
     vec![finding(
         "content",
@@ -359,12 +520,19 @@ mod tests {
     fn category_is_preferred_over_name() {
         let node: serde_json::Value = serde_json::from_str(SHOE).unwrap_or_default();
         // The category's last segment ("Running Shoes") wins over the name's "Shoe".
-        assert_eq!(type_words(&node), vec!["running".to_string(), "shoe".to_string()]);
+        assert_eq!(
+            type_words(&node),
+            vec!["running".to_string(), "shoe".to_string()]
+        );
     }
 
     #[test]
     fn no_product_json_ld_is_not_applicable() {
-        let mut p = page(Some("en"), r#"{"@type":"Article","name":"x"}"#, "Blue trail shoe, 268 g.");
+        let mut p = page(
+            Some("en"),
+            r#"{"@type":"Article","name":"x"}"#,
+            "Blue trail shoe, 268 g.",
+        );
         p.analysis.json_ld[0].type_name = "Article".into();
         assert!(run(&p).is_empty());
     }

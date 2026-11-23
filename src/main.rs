@@ -29,6 +29,10 @@ mod cli_replay;
 mod cli_report;
 #[path = "cli/seo_audit.rs"]
 mod cli_seo_audit;
+#[path = "cli/seo_rules.rs"]
+mod cli_seo_rules;
+#[path = "cli/seo_diff.rs"]
+mod cli_seo_diff;
 #[path = "cli/seo_logs.rs"]
 mod cli_seo_logs;
 #[path = "cli/seo_urls.rs"]
@@ -175,6 +179,9 @@ Reachability:
 
 SEO (site audit companions):
   seo-audit <url> [--json] [--out FILE] [--max-pages N] [--fail-under N]
+                  [--export-dir DIR] [--history DIR] [--policy FILE] [--extract 'N=CSS'] [--search TEXT]
+  seo-diff <old.json> <new.json> | --history DIR --host H [--format text|json|md] [--fail-on-new]
+  seo-rules [--format text|json|md] [--category C] [--code CODE]
   seo-logs <logfile>... [--audit report.json] [--format text|json|csv] [--out FILE] [--verify-bots] [--top N]
   seo-urls <file-or-> [--format text|json|csv] [--out FILE] [--max N] [--concurrency N]
   seo-gsc <export.csv> --audit report.json [--queries FILE] [--format text|json|csv] [--out FILE]
@@ -928,6 +935,8 @@ fn main() {
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
         "seo-audit" => std::process::exit(cli_seo_audit::run_seo_audit(&args)),
+        "seo-rules" => std::process::exit(cli_seo_rules::run_seo_rules(&args)),
+        "seo-diff" => std::process::exit(cli_seo_diff::run_seo_diff(&args)),
         "seo-logs" => std::process::exit(cli_seo_logs::run(&args)),
         "seo-urls" => std::process::exit(cli_seo_urls::run(&args)),
         "seo-gsc" => std::process::exit(cli_seo_gsc::run(&args)),

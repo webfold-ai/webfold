@@ -14,8 +14,8 @@
 
 use crate::lighthouse::AuditDef;
 
-pub(in crate::lighthouse::audits) mod common;
 mod baseline;
+pub(in crate::lighthouse::audits) mod common;
 mod console;
 mod content;
 mod csp;

@@ -1,7 +1,7 @@
 //! Server access-log analysis for SEO (`webfold seo-logs`).
 //!
 //! Apache and Nginx combined or common log lines are parsed ([`parse`]), each request's user
-//! agent is classified ([`bots`]), optionally verified against embedded operator ranges
+//! agent is classified ([`bots`]), optionally verified against published IP ranges the user supplies
 //! ([`verify`]), aggregated ([`report`]), and optionally joined with an audit report
 //! ([`audit_join`]). [`render`] prints the result. Nothing here touches the network.
 
@@ -87,10 +87,19 @@ mod tests {
 
     #[test]
     fn plain_log_runs_end_to_end_with_the_join() {
-        let opts = ReportOptions { top: 10, verify: true };
+        let mut ranges = verify::RangeSet::default();
+        ranges.insert(
+            "googlebot",
+            verify::parse_range_file(r#"{"prefixes":[{"ipv4Prefix":"66.249.64.0/19"}]}"#).unwrap(),
+        );
+        let opts = ReportOptions {
+            top: 10,
+            verify: true,
+            ranges,
+        };
         let log = sample_log().into_bytes();
-        let analysis = analyse_inputs(vec![log.as_slice()], opts, Some(&audit_snapshot()))
-            .expect("runs");
+        let analysis =
+            analyse_inputs(vec![log.as_slice()], opts, Some(&audit_snapshot())).expect("runs");
         assert_eq!(analysis.tally.parsed, 5);
         assert_eq!(analysis.tally.malformed, 1);
         let googlebot = analysis
@@ -102,10 +111,17 @@ mod tests {
         assert_eq!(googlebot.requests, 4);
         assert_eq!(googlebot.verdicts, vec![("verified", 4)]);
         let join = analysis.report.audit.expect("join present");
-        assert_eq!(join.crawled_not_audited_total, 1, "/old-page is not audited");
+        assert_eq!(
+            join.crawled_not_audited_total, 1,
+            "/old-page is not audited"
+        );
         assert_eq!(join.crawled_not_audited[0].path, "/old-page");
         assert_eq!(join.audited_not_crawled, vec!["/contact"]);
-        assert_eq!(join.audited_with_findings_crawled.len(), 1, "/about has a warning and a crawler hit");
+        assert_eq!(
+            join.audited_with_findings_crawled.len(),
+            1,
+            "/about has a warning and a crawler hit"
+        );
         assert_eq!(join.non_200_crawled[0].path, "/old-page");
     }
 
@@ -115,8 +131,9 @@ mod tests {
         encoder.write_all(sample_log().as_bytes()).unwrap();
         let gz = encoder.finish().unwrap();
         let plain = sample_log().into_bytes();
-        let inputs: Vec<Box<dyn Read + '_>> = vec![Box::new(gz.as_slice()), Box::new(plain.as_slice())];
-        let analysis = analyse_inputs(inputs, ReportOptions::default(), None).unwrap();
+        let inputs: Vec<Box<dyn Read + '_>> =
+            vec![Box::new(gz.as_slice()), Box::new(plain.as_slice())];
+        let analysis = analyse_inputs(inputs, ReportOptions::new(), None).unwrap();
         assert_eq!(analysis.tally.parsed, 10);
         assert!(analysis.report.audit.is_none());
         assert_eq!(analysis.report.totals.requests, 10);
@@ -125,14 +142,17 @@ mod tests {
     #[test]
     fn a_corrupt_input_fails_the_run() {
         let bad: Vec<&[u8]> = vec![&[0x1f_u8, 0x8b, 0x08, 0x00, 0xff, 0xff, 0xff][..]];
-        assert!(analyse_inputs(bad, ReportOptions::default(), None).is_err());
+        assert!(analyse_inputs(bad, ReportOptions::new(), None).is_err());
     }
 
     #[test]
     fn the_rendered_text_has_every_section() {
         let analysis = analyse_inputs(
             vec![sample_log().into_bytes().as_slice()],
-            ReportOptions { top: 10, verify: false },
+            ReportOptions {
+                top: 10,
+                ..ReportOptions::new()
+            },
             Some(&audit_snapshot()),
         )
         .unwrap();
@@ -150,7 +170,8 @@ mod tests {
         ] {
             assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
         }
-        let json: serde_json::Value = serde_json::from_str(&render::json(&analysis.report)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&render::json(&analysis.report)).unwrap();
         assert_eq!(json["totals"]["parsed"], 5);
         assert!(json["audit"]["non_200_crawled"].is_array());
         let csv = render::csv(&analysis.report);
@@ -161,7 +182,7 @@ mod tests {
     #[test]
     fn empty_input_produces_an_empty_report() {
         let empty: Vec<&[u8]> = vec![&b""[..]];
-        let analysis = analyse_inputs(empty, ReportOptions::default(), None).unwrap();
+        let analysis = analyse_inputs(empty, ReportOptions::new(), None).unwrap();
         assert_eq!(analysis.tally.lines, 0);
         assert!(analysis.report.bots.is_empty());
         assert!(render::text(&analysis.report).contains("no dated requests"));

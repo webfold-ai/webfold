@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::lighthouse::artifacts::{IssueEntry, SourceMap};
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, fact_gap, list_gap, not_applicable, page_index, scored, table,
+    base, error, fact_gap, list_gap, not_applicable, scored, table,
 };
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
 
@@ -344,12 +344,6 @@ pub(super) fn on_load_requests<'a>(requests: &'a [String], needle: &str) -> Vec<
 /// loaded, passes when the page was rendered and did not, and is an error only when the page was
 /// not rendered (no script ran, so no request could be seen).
 fn permission_on_start(cx: &AuditCx<'_>, out: AuditResult, needle: &str) -> AuditResult {
-    if page_index(cx).is_none() {
-        return error(
-            out,
-            "the requested page is not among the audit inputs".to_string(),
-        );
-    }
     if !cx.artifacts.rendered {
         return error(
             out,

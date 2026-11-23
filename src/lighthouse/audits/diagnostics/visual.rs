@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 use crate::lighthouse::artifacts::{ImageElement, LayoutShift};
 use crate::lighthouse::audits::best_practices::common::{
-    base, error, node, not_applicable, page_index, scored, table,
+    base, error, node, not_applicable, scored, table,
 };
 use crate::lighthouse::scoring::quantize_metric_savings;
 use crate::lighthouse::{AuditCx, AuditResult, ScoreDisplayMode};
@@ -282,13 +282,13 @@ fn shot_timing(cx: &AuditCx<'_>) -> Option<f64> {
 /// The screenshot for the start page, or the reason there is none: not the start page (not
 /// applicable), or the renderer produced no PNG for it (an error).
 fn start_page_screenshot<'a>(cx: &'a AuditCx<'_>) -> Result<&'a [u8], Option<String>> {
-    match page_index(cx) {
-        Some(0) => {}
-        Some(_) => return Err(None),
-        None => {
-            return Err(Some(
-                "the requested page is not among the audit inputs".to_string(),
-            ))
+    if let Some(err) = &cx.artifacts.error {
+        return Err(Some(format!("artifacts were not gathered: {err}")));
+    }
+    // Only the start page is rendered, so any other page has no screenshot by design.
+    if let Some(first) = cx.inputs.pages.first() {
+        if first.url != cx.artifacts.url.requested_url {
+            return Err(None);
         }
     }
     cx.artifacts.final_screenshot.as_deref().ok_or_else(|| {

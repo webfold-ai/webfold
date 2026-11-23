@@ -29,7 +29,10 @@ fn main() {
     set_destination_policy(DestinationPolicy { loopback: true });
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("lighthouse") {
-        std::process::exit(lighthouse_cli::run(&args[1..], "webfold-seo-bench lighthouse"));
+        std::process::exit(lighthouse_cli::run(
+            &args[1..],
+            "webfold-seo-bench lighthouse",
+        ));
     }
     std::process::exit(seo_audit::run_audit(&args, "webfold-seo-bench"));
 }

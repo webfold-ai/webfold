@@ -30,7 +30,11 @@ pub struct QualityScore {
 
 impl QualityScore {
     pub fn mean(&self) -> f64 {
-        (f64::from(self.helpfulness) + f64::from(self.originality) + f64::from(self.depth) + f64::from(self.clarity)) / 4.0
+        (f64::from(self.helpfulness)
+            + f64::from(self.originality)
+            + f64::from(self.depth)
+            + f64::from(self.clarity))
+            / 4.0
     }
 }
 
@@ -68,8 +72,8 @@ pub fn main_text(page: &CrawledPage) -> String {
 pub fn parse_reply(reply: &str) -> Result<QualityScore, String> {
     let start = reply.find('{').ok_or("reply holds no JSON object")?;
     let end = reply.rfind('}').ok_or("reply holds no JSON object")?;
-    let v: serde_json::Value = serde_json::from_str(&reply[start..=end])
-        .map_err(|e| format!("reply is not JSON: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&reply[start..=end]).map_err(|e| format!("reply is not JSON: {e}"))?;
     let key = |name: &str| -> Result<u8, String> {
         let n = v
             .get(name)
@@ -229,7 +233,10 @@ mod tests {
     #[test]
     fn low_mean_warns_unpenalised_with_model_label() {
         let pages = vec![page("/a", "Some substantive text about widgets.")];
-        let judge = fake(true, r#"{"helpfulness":2,"originality":2,"depth":3,"clarity":2}"#);
+        let judge = fake(
+            true,
+            r#"{"helpfulness":2,"originality":2,"depth":3,"clarity":2}"#,
+        );
         let facts = collect(&judge, &pages, true);
         let i = SiteInputs {
             pages: pages.clone(),
@@ -249,7 +256,10 @@ mod tests {
     #[test]
     fn good_scores_are_silent() {
         let pages = vec![page("/a", "Text.")];
-        let judge = fake(true, r#"{"helpfulness":4,"originality":3,"depth":4,"clarity":5}"#);
+        let judge = fake(
+            true,
+            r#"{"helpfulness":4,"originality":3,"depth":4,"clarity":5}"#,
+        );
         let facts = collect(&judge, &pages, true);
         assert_eq!(facts.scores[0].map(|s| s.mean()), Some(4.0));
     }
@@ -257,7 +267,10 @@ mod tests {
     #[test]
     fn prompt_carries_text_but_not_the_url() {
         let pages = vec![page("/secret-path-xyz", "Plain words here.")];
-        let judge = fake(true, r#"{"helpfulness":4,"originality":4,"depth":4,"clarity":4}"#);
+        let judge = fake(
+            true,
+            r#"{"helpfulness":4,"originality":4,"depth":4,"clarity":4}"#,
+        );
         collect(&judge, &pages, true);
         let prompts = judge.prompts.borrow();
         assert_eq!(prompts.len(), 1);
@@ -269,10 +282,16 @@ mod tests {
     #[test]
     fn at_most_ten_pages_are_judged() {
         let pages: Vec<CrawledPage> = (0..15).map(|i| page(&format!("/p{i}"), "Words.")).collect();
-        let judge = fake(true, r#"{"helpfulness":4,"originality":4,"depth":4,"clarity":4}"#);
+        let judge = fake(
+            true,
+            r#"{"helpfulness":4,"originality":4,"depth":4,"clarity":4}"#,
+        );
         let facts = collect(&judge, &pages, true);
         assert_eq!(judge.prompts.borrow().len(), MAX_JUDGED_PAGES);
-        assert_eq!(facts.scores.iter().filter(|s| s.is_some()).count(), MAX_JUDGED_PAGES);
+        assert_eq!(
+            facts.scores.iter().filter(|s| s.is_some()).count(),
+            MAX_JUDGED_PAGES
+        );
     }
 
     #[test]

@@ -95,7 +95,9 @@ mod tests {
     }
 
     fn many(n: usize) -> Vec<ImageBoxFact> {
-        (0..n).map(|i| bg(&format!("https://ex.test/h{i}.jpg"))).collect()
+        (0..n)
+            .map(|i| bg(&format!("https://ex.test/h{i}.jpg")))
+            .collect()
     }
 
     #[test]
@@ -120,7 +122,8 @@ mod tests {
 
     #[test]
     fn data_urls_and_plain_images_do_not_count() {
-        let mut images: Vec<ImageBoxFact> = (0..4).map(|_| bg("data:image/png;base64,AAAA")).collect();
+        let mut images: Vec<ImageBoxFact> =
+            (0..4).map(|_| bg("data:image/png;base64,AAAA")).collect();
         images.push(ImageBoxFact {
             src: Some("https://ex.test/x.jpg".into()),
             is_css_background: false,

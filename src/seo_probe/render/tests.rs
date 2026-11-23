@@ -472,6 +472,7 @@ fn paste_attribute_listener_is_recorded_with_cancel() {
             event: "paste".to_string(),
             passive: Some(false),
             cancels_default: Some(true),
+            tag_ordinal: Some(0),
         }]
     );
 }
