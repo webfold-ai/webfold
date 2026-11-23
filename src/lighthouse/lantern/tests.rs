@@ -129,10 +129,11 @@ fn single_document_fcp_matches_hand_calculation() {
     assert!(close(fcp.optimistic.unwrap_or(0.0), 790.0));
     assert!(close(fcp.pessimistic.unwrap_or(0.0), 790.0));
 
-    // TTFB: two round trips, one for TCP and one for TLS, plus the 40 ms server response.
+    // TTFB: two round trips, one more for TCP and one more for TLS, plus the 40 ms server
+    // response: 4 * 150 + 40 = 640 ms.
     let ttfb = metrics.time_to_first_byte.expect("TTFB is simulated");
     assert!(
-        close(ttfb.value, 150.0 * 5.0 + 40.0),
+        close(ttfb.value, 150.0 * 4.0 + 40.0),
         "TTFB was {}",
         ttfb.value
     );

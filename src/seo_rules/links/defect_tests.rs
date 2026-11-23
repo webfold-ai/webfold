@@ -195,7 +195,15 @@ fn run_page(i: &SiteInputs) -> Vec<Finding> {
 #[test]
 fn observations_are_informational_and_never_penalised() {
     let html = "<html><head><title>Observed page for the site</title><link rel=\"alternate\" hreflang=\"en\" href=\"/\"></head><body><h1>x</h1><a href=\"https://other.example/x\">out</a></body></html>";
-    let found = run_page(&one_page(html));
+    let mut i = one_page(html);
+    let url = format!("{BASE}/");
+    i.pages[0].analysis = crate::seo::analyze(
+        &url,
+        &url,
+        "# Observed page\n\n[out](https://other.example/x)",
+        html,
+    );
+    let found = run_page(&i);
     for code in ["EXTERNAL_LINK_OBSERVED", "HREFLANG_ALTERNATES_OBSERVED"] {
         let f = found.iter().find(|f| f.code == code);
         assert!(f.is_some_and(|f| !f.penalized), "{code} missing or penalised");
