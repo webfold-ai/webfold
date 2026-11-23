@@ -18,15 +18,24 @@ pub(in crate::cdp) async fn dispatch(
     }
     // a command that names a frame's context or object runs in the frame's page
     let routed = match method {
-        "Runtime.evaluate" | "Runtime.callFunctionOn" | "Runtime.getProperties" | "Runtime.releaseObject" | "Runtime.awaitPromise" | "DOM.resolveNode" => {
-            match frames::page_for_params(session, &params).await {
-                Some(p) if Some(p.to_string()) != session.target_id => session.target_id.replace(p.to_string()).map(Some),
-                _ => None,
+        "Runtime.evaluate"
+        | "Runtime.callFunctionOn"
+        | "Runtime.getProperties"
+        | "Runtime.releaseObject"
+        | "Runtime.awaitPromise"
+        | "DOM.resolveNode" => match frames::page_for_params(session, &params).await {
+            Some(p) if Some(p.to_string()) != session.target_id => {
+                session.target_id.replace(p.to_string()).map(Some)
             }
-        }
+            _ => None,
+        },
         _ => None,
     };
-    let page = if routed.is_some() { target_id(session).ok() } else { page };
+    let page = if routed.is_some() {
+        target_id(session).ok()
+    } else {
+        page
+    };
     let mut out = dispatch_inner(session, method, params).await;
     if let Some(saved) = routed {
         session.target_id = saved;
@@ -56,7 +65,10 @@ async fn dispatch_inner(
     params: Value,
 ) -> Result<Value, (i64, String)> {
     // Timers and microtasks that came due while the client was away run before its next call looks at the page.
-    if !method.starts_with("Target.") && !method.starts_with("Browser.") && method != "Page.navigate" {
+    if !method.starts_with("Target.")
+        && !method.starts_with("Browser.")
+        && method != "Page.navigate"
+    {
         if let Ok(id) = target_id(session) {
             pw::glue::run_deferred(session, id).await;
         }
@@ -161,12 +173,18 @@ async fn dispatch_inner(
         "Performance.getMetrics" => domains::performance_get_metrics(session).await,
         "ServiceWorker.enable" => extras::sw_enable(session).await,
         "ServiceWorker.deliverPushMessage" => extras::sw_deliver_push(session, &params).await,
-        "ServiceWorker.dispatchSyncEvent" => extras::sw_dispatch_sync(session, &params, false).await,
-        "ServiceWorker.dispatchPeriodicSyncEvent" => extras::sw_dispatch_sync(session, &params, true).await,
+        "ServiceWorker.dispatchSyncEvent" => {
+            extras::sw_dispatch_sync(session, &params, false).await
+        }
+        "ServiceWorker.dispatchPeriodicSyncEvent" => {
+            extras::sw_dispatch_sync(session, &params, true).await
+        }
         "ServiceWorker.unregister" => extras::sw_unregister(session, &params).await,
         "ServiceWorker.stopWorker" => extras::sw_stop(session, &params, false).await,
         "ServiceWorker.stopAllWorkers" => extras::sw_stop(session, &params, true).await,
-        "Network.setBypassServiceWorker" => extras::network_set_bypass_service_worker(session, &params).await,
+        "Network.setBypassServiceWorker" => {
+            extras::network_set_bypass_service_worker(session, &params).await
+        }
         "Page.setBypassCSP" => extras::page_set_bypass_csp(session, &params).await,
         "Audits.enable" => domains::audits_domain(session, true),
         "Audits.disable" => domains::audits_domain(session, false),
@@ -252,17 +270,28 @@ async fn dispatch_inner(
         "Network.emulateNetworkConditions" => network_emulate_conditions(session, &params),
         "Network.getResponseBody" => network_get_response_body(session, &params),
         "Network.getRequestPostData" => network_get_request_post_data(session, &params),
-        "Network.loadNetworkResource" => extras::network_load_network_resource(session, &params).await,
+        "Network.loadNetworkResource" => {
+            extras::network_load_network_resource(session, &params).await
+        }
         "IO.read" => extras::io_read(session, &params),
         "IO.close" => extras::io_close(session, &params),
         "IO.resolveBlob" => extras::io_resolve_blob(session, &params).await,
-        "Autofill.trigger" | "Autofill.setAddresses" | "Autofill.enable" | "Autofill.disable" => Ok(empty()),
+        "Autofill.trigger" | "Autofill.setAddresses" | "Autofill.enable" | "Autofill.disable" => {
+            Ok(empty())
+        }
         "Network.getCookies" => network_get_cookies(session, &params).await,
         "Network.getAllCookies" | "Storage.getCookies" => network_get_all_cookies(session, &params),
-        "Network.setCookie" | "Network.setCookies" | "Storage.setCookies" | "Network.deleteCookies" | "Network.clearBrowserCookies" | "Storage.clearCookies" => {
+        "Network.setCookie"
+        | "Network.setCookies"
+        | "Storage.setCookies"
+        | "Network.deleteCookies"
+        | "Network.clearBrowserCookies"
+        | "Storage.clearCookies" => {
             let r = match method {
                 "Network.setCookie" => network_set_cookie(session, &params),
-                "Network.setCookies" | "Storage.setCookies" => network_set_cookies(session, &params),
+                "Network.setCookies" | "Storage.setCookies" => {
+                    network_set_cookies(session, &params)
+                }
                 "Network.deleteCookies" => network_delete_cookies(session, &params),
                 _ => network_clear_cookies(session, &params),
             };
@@ -280,7 +309,9 @@ async fn dispatch_inner(
         "Fetch.continueResponse" => fetch_continue_response(session, &params).await,
         "Fetch.continueWithAuth" => fetch_continue_with_auth(session, &params).await,
         "Fetch.getResponseBody" => fetch_get_response_body(session, &params).await,
-        "Fetch.takeResponseBodyAsStream" => fetch_take_response_body_as_stream(session, &params).await,
+        "Fetch.takeResponseBodyAsStream" => {
+            fetch_take_response_body_as_stream(session, &params).await
+        }
         "Fetch.failRequest" => fetch_fail_request(session, &params).await,
 
         // `Input.dispatchMouseEvent` — translates Playwright's mouse-event stream into webfold's
@@ -303,7 +334,9 @@ async fn dispatch_inner(
         "Runtime.awaitPromise" => extras::runtime_await_promise(session, &params).await,
         "Runtime.compileScript" => extras::runtime_compile_script(session, &params).await,
         "Runtime.runScript" => extras::runtime_run_script(session, &params).await,
-        "Runtime.globalLexicalScopeNames" => extras::runtime_global_lexical_scope_names(session).await,
+        "Runtime.globalLexicalScopeNames" => {
+            extras::runtime_global_lexical_scope_names(session).await
+        }
         "Runtime.queryObjects" => extras::runtime_query_objects(session, &params).await,
         "Runtime.disable" => {
             domains::set_page_domain(session, "Runtime", false);
@@ -317,10 +350,14 @@ async fn dispatch_inner(
         "Browser.setPermission" => extras::browser_set_permission(session, &params).await,
         "Schema.getDomains" => extras::schema_get_domains(),
         "Target.attachToBrowserTarget" => extras::target_attach_to_browser_target(session),
-        "Input.synthesizeScrollGesture" => extras::input_synthesize_scroll_gesture(session, &params).await,
+        "Input.synthesizeScrollGesture" => {
+            extras::input_synthesize_scroll_gesture(session, &params).await
+        }
         "DOMStorage.getDOMStorageItems" => extras::dom_storage_get_items(session, &params).await,
         "DOMStorage.setDOMStorageItem" => extras::dom_storage_set_item(session, &params).await,
-        "DOMStorage.removeDOMStorageItem" => extras::dom_storage_remove_item(session, &params).await,
+        "DOMStorage.removeDOMStorageItem" => {
+            extras::dom_storage_remove_item(session, &params).await
+        }
         "DOMStorage.clear" => extras::dom_storage_clear(session, &params).await,
         "Profiler.startPreciseCoverage" => extras::profiler_start_precise_coverage(),
         "Profiler.takePreciseCoverage" => extras::profiler_take_precise_coverage(),
@@ -332,7 +369,11 @@ async fn dispatch_inner(
         "Debugger.enable" => debugger::enable(session).await,
         "Debugger.disable" => debugger::disable(session).await,
         "Debugger.pause" => debugger::pause(session).await,
-        "Debugger.resume" | "Debugger.stepOver" | "Debugger.stepInto" | "Debugger.stepOut" | "Debugger.continueToLocation" => debugger::not_paused(),
+        "Debugger.resume"
+        | "Debugger.stepOver"
+        | "Debugger.stepInto"
+        | "Debugger.stepOut"
+        | "Debugger.continueToLocation" => debugger::not_paused(),
         "Debugger.getScriptSource" => debugger::get_script_source(session, &params),
         "Debugger.searchInContent" => debugger::search_in_content(session, &params),
         "Debugger.getPossibleBreakpoints" => debugger::get_possible_breakpoints(session, &params),
@@ -342,8 +383,12 @@ async fn dispatch_inner(
         "Debugger.setSkipAllPauses" => debugger::set_skip_all_pauses(session, &params).await,
         "Debugger.setPauseOnExceptions" => debugger::set_pause_on_exceptions(session, &params),
         "Debugger.setBreakpointByUrl" => debugger::set_breakpoint_by_url(session, &params).await,
-        "Debugger.setInstrumentationBreakpoint" => extras::debugger_set_instrumentation_breakpoint(&params),
-        "DOMDebugger.getEventListeners" => extras::dom_debugger_get_event_listeners(session, &params).await,
+        "Debugger.setInstrumentationBreakpoint" => {
+            extras::debugger_set_instrumentation_breakpoint(&params)
+        }
+        "DOMDebugger.getEventListeners" => {
+            extras::dom_debugger_get_event_listeners(session, &params).await
+        }
 
         // Named, acknowledged no-ops (see `caps::NOOP`): the request is accepted and nothing
         // happens. Anything not listed anywhere answers -32601 instead of silently succeeding.

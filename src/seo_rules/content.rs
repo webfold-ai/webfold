@@ -535,6 +535,7 @@ mod tests {
         let body = html::Doc::parse(html).visible();
         let analysis = crate::seo::analyze(url, url, &body, html);
         CrawledPage {
+            final_url: None,
             url: url.to_string(),
             status,
             analysis,

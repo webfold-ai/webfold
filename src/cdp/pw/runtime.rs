@@ -15,7 +15,9 @@ const MAX_TIMER_FIRINGS: usize = 5_000;
 
 impl Interp<'_> {
     pub(super) fn w(&mut self) -> &mut World {
-        self.world.as_mut().expect("the world is held for the whole run")
+        self.world
+            .as_mut()
+            .expect("the world is held for the whole run")
     }
 
     /// `Date.now()`: the wall clock plus any virtual time the world has skipped.
@@ -66,8 +68,14 @@ impl Interp<'_> {
         if let V::Obj(o) = p {
             *o.kind.borrow_mut() = Kind::Promise(v.clone());
         }
-        p.set_own("%state", V::str(if rejected { "rejected" } else { "resolved" }));
-        let reactions = p.own("%reactions").and_then(|r| r.array_items()).unwrap_or_default();
+        p.set_own(
+            "%state",
+            V::str(if rejected { "rejected" } else { "resolved" }),
+        );
+        let reactions = p
+            .own("%reactions")
+            .and_then(|r| r.array_items())
+            .unwrap_or_default();
         p.set_own("%reactions", V::Undef);
         for r in reactions {
             self.queue_reaction(&r, v.clone(), rejected);
@@ -86,7 +94,10 @@ impl Interp<'_> {
         }
         if Self::promise_state(&v).is_some() {
             // a promise is adopted in a job of its own, so `resolve(p)` settles two ticks after `p` does
-            self.w().jobs.push_back(Job::Adopt { p: p.clone(), src: v });
+            self.w().jobs.push_back(Job::Adopt {
+                p: p.clone(),
+                src: v,
+            });
             return;
         }
         if let V::Obj(_) = &v {
@@ -96,7 +107,11 @@ impl Interp<'_> {
                     let holder = V::object(vec![("%pres", p.clone()), ("%mode", V::str(mode))]);
                     V::Obj(Obj::new(Kind::Bound(holder, std::rc::Rc::from("settle"))))
                 };
-                self.w().jobs.push_back(Job::Call { f: then, this: v.clone(), args: vec![mk("resolve"), mk("reject")] });
+                self.w().jobs.push_back(Job::Call {
+                    f: then,
+                    this: v.clone(),
+                    args: vec![mk("resolve"), mk("reject")],
+                });
                 return;
             }
         }
@@ -105,7 +120,10 @@ impl Interp<'_> {
 
     fn queue_reaction(&mut self, reaction: &V, arg: V, rejected: bool) {
         let items = reaction.array_items().unwrap_or_default();
-        let handler = items.get(if rejected { 1 } else { 0 }).cloned().unwrap_or(V::Undef);
+        let handler = items
+            .get(if rejected { 1 } else { 0 })
+            .cloned()
+            .unwrap_or(V::Undef);
         let child = items.get(2).cloned().unwrap_or(V::Undef);
         let finally = items.get(3).is_some_and(V::truthy);
         let handler = if finally {
@@ -115,9 +133,19 @@ impl Interp<'_> {
             handler
         };
         let job = if finally {
-            Job::Finally { f: handler, arg, child, rejected }
+            Job::Finally {
+                f: handler,
+                arg,
+                child,
+                rejected,
+            }
         } else {
-            Job::React { handler, arg, child, rejected }
+            Job::React {
+                handler,
+                arg,
+                child,
+                rejected,
+            }
         };
         self.w().jobs.push_back(job);
     }
@@ -128,7 +156,10 @@ impl Interp<'_> {
         let reaction = V::array(vec![on_ok, on_err, child.clone(), V::Bool(finally)]);
         match Self::promise_state(p) {
             Some("pending") => {
-                let mut list = p.own("%reactions").and_then(|r| r.array_items()).unwrap_or_default();
+                let mut list = p
+                    .own("%reactions")
+                    .and_then(|r| r.array_items())
+                    .unwrap_or_default();
                 list.push(reaction);
                 p.set_own("%reactions", V::array(list));
             }
@@ -213,8 +244,14 @@ impl Interp<'_> {
         }
         for (i, item) in list.into_iter().enumerate() {
             let p = self.promise_resolved(item);
-            let ok = V::Obj(Obj::new(Kind::Bound(state.clone(), Rc::from(format!("%comb_ok:{i}")))));
-            let err = V::Obj(Obj::new(Kind::Bound(state.clone(), Rc::from(format!("%comb_err:{i}")))));
+            let ok = V::Obj(Obj::new(Kind::Bound(
+                state.clone(),
+                Rc::from(format!("%comb_ok:{i}")),
+            )));
+            let err = V::Obj(Obj::new(Kind::Bound(
+                state.clone(),
+                Rc::from(format!("%comb_err:{i}")),
+            )));
             self.promise_then(&p, ok, err, false);
         }
         Ok(out)
@@ -318,7 +355,12 @@ impl Interp<'_> {
                     self.report_uncaught(&e);
                 }
             }
-            Job::React { handler, arg, child, rejected } => {
+            Job::React {
+                handler,
+                arg,
+                child,
+                rejected,
+            } => {
                 if !handler.is_function() {
                     if rejected {
                         self.settle_promise(&child, arg, true);
@@ -337,11 +379,18 @@ impl Interp<'_> {
                 let reaction = V::array(vec![V::Undef, V::Undef, p, V::Bool(false)]);
                 match Self::promise_state(&src) {
                     Some("pending") => {
-                        let mut list = src.own("%reactions").and_then(|r| r.array_items()).unwrap_or_default();
+                        let mut list = src
+                            .own("%reactions")
+                            .and_then(|r| r.array_items())
+                            .unwrap_or_default();
                         list.push(reaction);
                         src.set_own("%reactions", V::array(list));
                     }
-                    Some(state) => self.queue_reaction(&reaction, Self::promise_value(&src), state == "rejected"),
+                    Some(state) => self.queue_reaction(
+                        &reaction,
+                        Self::promise_value(&src),
+                        state == "rejected",
+                    ),
                     None => {}
                 }
             }
@@ -350,14 +399,26 @@ impl Interp<'_> {
                 self.scan_mutations()?;
             }
             Job::Settle { p, v, rejected } => self.settle_promise(&p, v, rejected),
-            Job::Finally { f, arg, child, rejected } => {
+            Job::Finally {
+                f,
+                arg,
+                child,
+                rejected,
+            } => {
                 if f.is_function() {
                     match self.call(&f, V::Undef, vec![]) {
                         // `PromiseResolve(result).then(thunk)` is what the child follows: the thunk runs a tick later, and the
                         // child adopts that promise a tick after that
-                        Ok(r) if Self::promise_state(&r).is_none() || Self::promise_state(&r) == Some("resolved") => {
+                        Ok(r)
+                            if Self::promise_state(&r).is_none()
+                                || Self::promise_state(&r) == Some("resolved") =>
+                        {
                             let q = self.new_promise();
-                            self.w().jobs.push_back(Job::Settle { p: q.clone(), v: arg, rejected });
+                            self.w().jobs.push_back(Job::Settle {
+                                p: q.clone(),
+                                v: arg,
+                                rejected,
+                            });
                             self.w().jobs.push_back(Job::Adopt { p: child, src: q });
                             return Ok(());
                         }
@@ -383,13 +444,18 @@ impl Interp<'_> {
     pub(super) fn report_uncaught(&mut self, e: &V) {
         let text = self.to_str(e).unwrap_or_else(|_| "error".into());
         let page = self.env.page;
-        self.engine.report_script_error(page, format!("Uncaught {text}"));
+        self.engine
+            .report_script_error(page, format!("Uncaught {text}"));
     }
 
     // ───────────────────────────── timers ─────────────────────────────
 
     pub(super) fn add_timer(&mut self, f: V, delay: f64, args: Vec<V>, repeat: bool) -> f64 {
-        let delay = if delay.is_finite() && delay > 0.0 { delay } else { 0.0 };
+        let delay = if delay.is_finite() && delay > 0.0 {
+            delay
+        } else {
+            0.0
+        };
         let now = self.w().now();
         let id = self.w().id();
         let seq = id;
@@ -474,7 +540,9 @@ impl Interp<'_> {
             return Ok(None);
         }
         for _ in 0..MAX_TIMER_FIRINGS {
-            let Some(i) = self.next_timer() else { return Ok(None) };
+            let Some(i) = self.next_timer() else {
+                return Ok(None);
+            };
             let due = self.w().timers[i].due;
             if due > self.w().now() {
                 return Ok(Some(due));
@@ -524,7 +592,9 @@ impl Interp<'_> {
     fn await_checkpoint(&mut self) -> R<()> {
         self.scan_mutations()?;
         for _ in 0..self.w().jobs.len() {
-            let Some(job) = self.w().jobs.pop_front() else { break };
+            let Some(job) = self.w().jobs.pop_front() else {
+                break;
+            };
             self.run_job(job)?;
         }
         Ok(())
@@ -533,7 +603,9 @@ impl Interp<'_> {
     pub(super) fn await_value(&mut self, v: V) -> R {
         self.await_checkpoint()?;
         // a thenable is adopted through its `then`, as a promise would be
-        let v = if Self::promise_state(&v).is_none() && self.find_data(&v, "then").is_some_and(|t| t.is_function()) {
+        let v = if Self::promise_state(&v).is_none()
+            && self.find_data(&v, "then").is_some_and(|t| t.is_function())
+        {
             let p = self.new_promise();
             self.resolve_promise(&p, v);
             p
@@ -561,7 +633,11 @@ impl Interp<'_> {
 
     pub(super) fn set_expando(&mut self, tgt: Tgt, name: &str, v: V) {
         let w = self.w();
-        if let Some(slot) = w.expandos.iter_mut().find(|(t, n, _)| *t == tgt && &**n == name) {
+        if let Some(slot) = w
+            .expandos
+            .iter_mut()
+            .find(|(t, n, _)| *t == tgt && &**n == name)
+        {
             slot.2 = v;
         } else {
             w.expandos.push((tgt, Rc::from(name), v));
@@ -614,7 +690,8 @@ impl Interp<'_> {
             });
         }
         let page = self.env.page;
-        self.engine.push_dialog_request(page, kind, &message, &default_prompt);
+        self.engine
+            .push_dialog_request(page, kind, &message, &default_prompt);
         match kind {
             "alert" => {
                 self.w().dialog_log.push(DialogAnswer::Ack);
@@ -627,7 +704,6 @@ impl Interp<'_> {
     }
 
     // ───────────────────────────── listeners and events ─────────────────────────────
-
 
     fn target_value(t: &Tgt) -> V {
         match t {
@@ -656,12 +732,23 @@ impl Interp<'_> {
             return;
         }
         let id = w.id();
-        w.listeners.push(Listener { id, tgt, ty: Rc::from(ty), f, capture, once, prop: false });
+        w.listeners.push(Listener {
+            id,
+            tgt,
+            ty: Rc::from(ty),
+            f,
+            capture,
+            once,
+            prop: false,
+        });
         if let Some(sig) = opts.own("signal").filter(|s| s.own("%signal").is_some()) {
             if matches!(sig.own("aborted"), Some(V::Bool(true))) {
                 self.w().listeners.retain(|l| l.id != id);
             } else {
-                let mut hooks = sig.own("%hooks").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut hooks = sig
+                    .own("%hooks")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 hooks.push(V::Num(id as f64));
                 sig.set_own("%hooks", V::array(hooks));
             }
@@ -675,13 +762,19 @@ impl Interp<'_> {
             _ => false,
         };
         self.w().listeners.retain(|l| {
-            !(l.tgt == *tgt && &*l.ty == ty && l.capture == capture && !l.prop && strict_eq(&l.f, f))
+            !(l.tgt == *tgt
+                && &*l.ty == ty
+                && l.capture == capture
+                && !l.prop
+                && strict_eq(&l.f, f))
         });
     }
 
     /// `el.onclick = f`: one handler per target and type, replaced by the next assignment.
     pub(super) fn set_handler_property(&mut self, tgt: Tgt, ty: &str, f: V) {
-        self.w().listeners.retain(|l| !(l.prop && l.tgt == tgt && &*l.ty == ty));
+        self.w()
+            .listeners
+            .retain(|l| !(l.prop && l.tgt == tgt && &*l.ty == ty));
         if f.is_function() {
             let id = self.w().id();
             self.w().listeners.push(Listener {
@@ -705,7 +798,13 @@ impl Interp<'_> {
     }
 
     /// An event object: the fields the page reads, plus the bookkeeping `preventDefault` and friends use.
-    pub(super) fn make_event(&mut self, ty: &str, bubbles: bool, cancelable: bool, extra: Vec<(String, V)>) -> V {
+    pub(super) fn make_event(
+        &mut self,
+        ty: &str,
+        bubbles: bool,
+        cancelable: bool,
+        extra: Vec<(String, V)>,
+    ) -> V {
         let ev = V::object(vec![
             ("type", V::str(ty)),
             ("bubbles", V::Bool(bubbles)),
@@ -729,7 +828,10 @@ impl Interp<'_> {
     pub(super) fn event_method(&mut self, this: &V, name: &str, args: &[V]) -> Option<V> {
         match name {
             "waitUntil" => {
-                let mut wait = this.own("%wait").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut wait = this
+                    .own("%wait")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 wait.push(args.first().cloned().unwrap_or(V::Undef));
                 this.set_own("%wait", V::array(wait));
                 Some(V::Undef)
@@ -754,7 +856,8 @@ impl Interp<'_> {
                 Some(V::Undef)
             }
             "composedPath" => Some(V::array(vec![])),
-            "initEvent" | "initUIEvent" | "initMouseEvent" | "initKeyboardEvent" | "initCustomEvent" | "initMessageEvent" => None,
+            "initEvent" | "initUIEvent" | "initMouseEvent" | "initKeyboardEvent"
+            | "initCustomEvent" | "initMessageEvent" => None,
             _ => None,
         }
     }
@@ -776,7 +879,11 @@ impl Interp<'_> {
 
     fn invoke_listeners(&mut self, tgt: &Tgt, ev: &V, ty: &str, phase: u8) -> R<()> {
         // with script execution disabled the page's own handlers never run (DevTools evaluation still does)
-        if self.engine.page_env(self.env.page).is_some_and(|e| e.scripts_disabled) {
+        if self
+            .engine
+            .page_env(self.env.page)
+            .is_some_and(|e| e.scripts_disabled)
+        {
             return Ok(());
         }
         let node = Self::target_value(tgt);

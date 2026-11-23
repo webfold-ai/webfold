@@ -372,9 +372,7 @@ async fn a_text_message_code_is_a_challenge_for_a_person_and_a_supplied_code_res
         .join("\n")
         .contains("POST /login/otp"));
     // A person reads the code and supplies it: the call resumes on the page that is showing the box.
-    let code = crate::totp::Secret::parse(SEED)
-        .unwrap()
-        .code(now());
+    let code = crate::totp::Secret::parse(SEED).unwrap().code(now());
     let opts = LoginOpts {
         code: Some(code),
         resume: true,

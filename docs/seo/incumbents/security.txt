@@ -82,3 +82,6 @@ seosmith:missing_csp
 seosmith:missing_nosniff
 seosmith:http_scheme
 seosmith:http_links
+rustyseo:non-https-pages
+rustyseo:mixed-content-http-resources-on-https-page
+rustyseo:non-https

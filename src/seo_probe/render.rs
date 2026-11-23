@@ -786,6 +786,7 @@ mod tests {
     fn page(path: &str, status: u16, html: &str) -> CrawledPage {
         let url = format!("{SITE}{path}");
         CrawledPage {
+            final_url: None,
             analysis: crate::seo::analyze(&url, &url, "", html),
             url,
             status,
@@ -799,6 +800,7 @@ mod tests {
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         let options = AuditOptions::offline();
         let cx = ProbeCx {
+            max_pages: 50,
             rt: rt.handle(),
             backend,
             start: SITE,
@@ -938,6 +940,7 @@ mod tests {
             ..AuditOptions::offline()
         };
         let cx = ProbeCx {
+            max_pages: 50,
             rt: rt.handle(),
             backend: &backend,
             start: SITE,

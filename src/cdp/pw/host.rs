@@ -108,7 +108,22 @@ pub(super) const DOCUMENT_METHODS: &[&str] = &[
     "importNode",
     "adoptNode",
 ];
-const TEXT_METHODS: &[&str] = &["contains", "substringData", "appendData", "insertData", "deleteData", "replaceData", "splitText", "remove", "cloneNode", "normalize", "isEqualNode", "isSameNode", "addEventListener", "removeEventListener"];
+const TEXT_METHODS: &[&str] = &[
+    "contains",
+    "substringData",
+    "appendData",
+    "insertData",
+    "deleteData",
+    "replaceData",
+    "splitText",
+    "remove",
+    "cloneNode",
+    "normalize",
+    "isEqualNode",
+    "isSameNode",
+    "addEventListener",
+    "removeEventListener",
+];
 
 /// A property read that is not a data property: the bound method if `key` names one, otherwise
 /// `undefined` (as in JavaScript), never a function that was not asked for.
@@ -350,7 +365,12 @@ impl Interp<'_> {
                 .elements
                 .get(idx)
                 .and_then(|e| e.attr("value").map(ToString::to_string))
-                .unwrap_or_else(|| text_content(d, idx).split_whitespace().collect::<Vec<_>>().join(" ")),
+                .unwrap_or_else(|| {
+                    text_content(d, idx)
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                }),
             _ => d
                 .elements
                 .get(idx)
@@ -385,7 +405,10 @@ impl Interp<'_> {
             o.flags.set(o.flags.get() | COLLECTION);
         }
         for &i in &items {
-            for key in [self.attr(i, "id"), self.attr(i, "name")].into_iter().flatten() {
+            for key in [self.attr(i, "id"), self.attr(i, "name")]
+                .into_iter()
+                .flatten()
+            {
                 let numeric = key.bytes().all(|b| b.is_ascii_digit());
                 if !key.is_empty() && !numeric && key != "length" && coll.own(&key).is_none() {
                     coll.set_own(&key, self.elem(i));
@@ -400,7 +423,9 @@ impl Interp<'_> {
         self.with_doc(|d| {
             super::super::input::form_controls(d, form)
                 .into_iter()
-                .find(|&c| d.elements[c].attr("id") == Some(key) || d.elements[c].attr("name") == Some(key))
+                .find(|&c| {
+                    d.elements[c].attr("id") == Some(key) || d.elements[c].attr("name") == Some(key)
+                })
         })
         .flatten()
     }
@@ -596,16 +621,18 @@ impl Interp<'_> {
                         V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
                     });
                 }
-                Ok(crate::css::initial::value_of(&cs, &camel_to_kebab(key)).map_or_else(
-                    || {
-                        if key.chars().next().is_some_and(char::is_lowercase) {
-                            V::str("")
-                        } else {
-                            V::Undef
-                        }
-                    },
-                    |v| V::str(&v),
-                ))
+                Ok(
+                    crate::css::initial::value_of(&cs, &camel_to_kebab(key)).map_or_else(
+                        || {
+                            if key.chars().next().is_some_and(char::is_lowercase) {
+                                V::str("")
+                            } else {
+                                V::Undef
+                            }
+                        },
+                        |v| V::str(&v),
+                    ),
+                )
             }
             Host::Style(i) => {
                 // `el.style` is the element's inline declarations
@@ -622,7 +649,11 @@ impl Interp<'_> {
                 if let Some((_, v)) = self.inline_decls(*i).into_iter().find(|(k, _)| *k == prop) {
                     return Ok(V::str(&v));
                 }
-                Ok(if key.chars().next().is_some_and(char::is_lowercase) { V::str("") } else { V::Undef })
+                Ok(if key.chars().next().is_some_and(char::is_lowercase) {
+                    V::str("")
+                } else {
+                    V::Undef
+                })
             }
             Host::ClassList(i) => {
                 if key == "length" {
@@ -661,15 +692,19 @@ impl Interp<'_> {
                     "protocol" => V::str(&format!("{scheme}:")),
                     "host" => V::str(authority),
                     "hostname" => V::str(hostname),
-                    "port" => V::str(match authority.rsplit('@').next().unwrap_or("").split_once(':') {
-                        Some((_, p)) => p,
-                        None => "",
-                    }),
+                    "port" => V::str(
+                        match authority.rsplit('@').next().unwrap_or("").split_once(':') {
+                            Some((_, p)) => p,
+                            None => "",
+                        },
+                    ),
                     "username" | "password" => V::str(""),
                     "pathname" => V::str(if path.is_empty() { "/" } else { path }),
                     "search" => V::str(&search),
                     "hash" => V::str(&hash),
-                    "assign" | "replace" | "reload" | "toString" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+                    "assign" | "replace" | "reload" | "toString" => {
+                        V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
+                    }
                     _ => V::Undef,
                 })
             }
@@ -679,13 +714,34 @@ impl Interp<'_> {
                 "isCollapsed" => V::Bool(true),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
             }),
-            Host::Global(g) if matches!(*g, "Math" | "JSON") && key == super::objects::SYM_TO_STRING_TAG => Ok(V::str(g)),
+            Host::Global(g)
+                if matches!(*g, "Math" | "JSON") && key == super::objects::SYM_TO_STRING_TAG =>
+            {
+                Ok(V::str(g))
+            }
             // a property the page assigned to a namespace or constructor (`Math.mine = ...`)
             Host::Global(_) if this.own(key).is_some() => Ok(this.own(key).unwrap_or(V::Undef)),
-            Host::Global(g) if key.starts_with("@@") && (*g == "TypedArray" || super::webobjs::TYPED.contains(g)) && self.symbol_static("species", &[])?.and_then(|s| self.to_prop_key(&s).ok()).as_deref() == Some(key) => Ok(this.clone()),
+            Host::Global(g)
+                if key.starts_with("@@")
+                    && (*g == "TypedArray" || super::webobjs::TYPED.contains(g))
+                    && self
+                        .symbol_static("species", &[])?
+                        .and_then(|s| self.to_prop_key(&s).ok())
+                        .as_deref()
+                        == Some(key) =>
+            {
+                Ok(this.clone())
+            }
             Host::Global(g) => Ok(match (*g, key) {
-                ("Math", k) if Self::math_constant(k).is_some() => V::Num(Self::math_constant(k).unwrap_or(0.0)),
-                (n, "name" | "length") if super::webobjs::TYPED.contains(&n) || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") => super::array_buffer::global_ctor_prop(n, key),
+                ("Math", k) if Self::math_constant(k).is_some() => {
+                    V::Num(Self::math_constant(k).unwrap_or(0.0))
+                }
+                (n, "name" | "length")
+                    if super::webobjs::TYPED.contains(&n)
+                        || matches!(n, "ArrayBuffer" | "DataView" | "TypedArray") =>
+                {
+                    super::array_buffer::global_ctor_prop(n, key)
+                }
                 ("Intl", "NumberFormat") => V::host(Host::Global("Intl.NumberFormat")),
                 ("Intl", "DateTimeFormat") => V::host(Host::Global("Intl.DateTimeFormat")),
                 ("Intl", "Collator") => V::host(Host::Global("Intl.Collator")),
@@ -707,9 +763,14 @@ impl Interp<'_> {
                 ("crypto", "subtle") => self.make_subtle(),
                 // `from` and `of` are the one native of `%TypedArray%`: the typed array constructor it is called on picks the result
                 (t, "from" | "of") if super::webobjs::TYPED.contains(&t) || t == "TypedArray" => {
-                    V::Obj(Obj::new(Kind::Bound(V::host(Host::Global("TypedArray")), Rc::from(key))))
+                    V::Obj(Obj::new(Kind::Bound(
+                        V::host(Host::Global("TypedArray")),
+                        Rc::from(key),
+                    )))
                 }
-                (t, "fromBase64" | "fromHex") if t == "Uint8Array" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
+                (t, "fromBase64" | "fromHex") if t == "Uint8Array" => {
+                    V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key))))
+                }
                 (t, "BYTES_PER_ELEMENT") if super::webobjs::TYPED.contains(&t) => {
                     V::Num(super::bytes::Elem::from_name(t).map_or(0.0, |e| e.size() as f64))
                 }
@@ -729,7 +790,23 @@ impl Interp<'_> {
                 (g, "length") if super::protos::ctor_length(g).is_some() => {
                     V::Num(super::protos::ctor_length(g).unwrap_or(0.0))
                 }
-                ("Symbol", k) if matches!(k, "iterator" | "asyncIterator" | "toPrimitive" | "toStringTag" | "hasInstance" | "species" | "isConcatSpreadable" | "unscopables" | "match" | "replace" | "search" | "split") => {
+                ("Symbol", k)
+                    if matches!(
+                        k,
+                        "iterator"
+                            | "asyncIterator"
+                            | "toPrimitive"
+                            | "toStringTag"
+                            | "hasInstance"
+                            | "species"
+                            | "isConcatSpreadable"
+                            | "unscopables"
+                            | "match"
+                            | "replace"
+                            | "search"
+                            | "split"
+                    ) =>
+                {
                     self.symbol_static(k, &[])?.unwrap_or(V::Undef)
                 }
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
@@ -740,16 +817,24 @@ impl Interp<'_> {
                 }
                 let g = *g;
                 if g == "Function" && matches!(key, "name" | "length") {
-                    return Ok(if key == "name" { V::str("") } else { V::Num(0.0) });
+                    return Ok(if key == "name" {
+                        V::str("")
+                    } else {
+                        V::Num(0.0)
+                    });
                 }
                 Ok(match key {
                     "constructor" => self.intrinsic_ctor(g),
-                    k if super::builtins::METHODS.contains(&k) => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k)))),
+                    k if super::builtins::METHODS.contains(&k) => {
+                        V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k))))
+                    }
                     _ => V::Undef,
                 })
             }
             Host::Storage(local) => self.storage_get(*local, this, key),
-            Host::Dataset(i) => Ok(self.attr(*i, &dataset_attr(key)).map_or(V::Undef, |v| V::str(&v))),
+            Host::Dataset(i) => Ok(self
+                .attr(*i, &dataset_attr(key))
+                .map_or(V::Undef, |v| V::str(&v))),
             Host::History => self.history_get(this, key),
             Host::Performance => Ok(match key {
                 "now" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
@@ -767,11 +852,18 @@ impl Interp<'_> {
     }
 
     pub(super) fn text_sibling(&self, t: usize, delta: i64) -> V {
-        let Some(p) = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() else { return V::Null };
+        let Some(p) = self
+            .with_doc(|d| d.nodes.get(t).and_then(|n| n.parent))
+            .flatten()
+        else {
+            return V::Null;
+        };
         self.with_doc(|d| {
             let kids = &d.elements.get(p)?.node.children;
             let pos = kids.iter().position(|c| *c == ChildRef::Text(t))? as i64;
-            kids.get((pos + delta).max(-1) as usize).filter(|_| pos + delta >= 0).map(Self::node_ref)
+            kids.get((pos + delta).max(-1) as usize)
+                .filter(|_| pos + delta >= 0)
+                .map(Self::node_ref)
         })
         .flatten()
         .unwrap_or(V::Null)
@@ -789,7 +881,9 @@ impl Interp<'_> {
             "parentElement" | "parentNode" => parent.map_or(V::Null, |p| self.elem(p)),
             "isConnected" => V::Bool(parent.is_some_and(|p| self.is_connected(p))),
             "ownerDocument" => V::host(Host::Document),
-            "nextSibling" | "previousSibling" => self.text_sibling(t, if key == "nextSibling" { 1 } else { -1 }),
+            "nextSibling" | "previousSibling" => {
+                self.text_sibling(t, if key == "nextSibling" { 1 } else { -1 })
+            }
             "firstChild" | "lastChild" => V::Null,
             "childNodes" => V::array(vec![]),
             "length" => V::Num(value.encode_utf16().count() as f64),
@@ -810,13 +904,36 @@ impl Interp<'_> {
         Ok(match key {
             "nodeType" => V::Num(1.0),
             "tagName" | "nodeName" => V::str(&self.qualified_name(i)),
-            "localName" => V::str(&self.with_doc(|d| d.elements.get(i).map(|e| e.local_name().to_string())).flatten().unwrap_or(tag.clone())),
-            "ownerSVGElement" if !self.with_doc(|d| d.elements.get(i).is_some_and(|e| e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS))).unwrap_or(false) => V::Undef,
+            "localName" => V::str(
+                &self
+                    .with_doc(|d| d.elements.get(i).map(|e| e.local_name().to_string()))
+                    .flatten()
+                    .unwrap_or(tag.clone()),
+            ),
+            "ownerSVGElement"
+                if !self
+                    .with_doc(|d| {
+                        d.elements
+                            .get(i)
+                            .is_some_and(|e| e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS))
+                    })
+                    .unwrap_or(false) =>
+            {
+                V::Undef
+            }
             "ownerSVGElement" => {
                 let mut cur = self.parent_of(i);
                 let mut found = V::Null;
                 while let Some(p) = cur {
-                    if self.with_doc(|d| d.elements.get(p).is_some_and(|e| e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS) && e.tag_name == "svg")).unwrap_or(false) {
+                    if self
+                        .with_doc(|d| {
+                            d.elements.get(p).is_some_and(|e| {
+                                e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS)
+                                    && e.tag_name == "svg"
+                            })
+                        })
+                        .unwrap_or(false)
+                    {
                         found = self.elem(p);
                         break;
                     }
@@ -824,7 +941,14 @@ impl Interp<'_> {
                 }
                 found
             }
-            "prefix" => self.with_doc(|d| d.elements.get(i).and_then(|e| e.prefix().map(str::to_string))).flatten().map_or(V::Null, |p| V::str(&p)),
+            "prefix" => self
+                .with_doc(|d| {
+                    d.elements
+                        .get(i)
+                        .and_then(|e| e.prefix().map(str::to_string))
+                })
+                .flatten()
+                .map_or(V::Null, |p| V::str(&p)),
             "id" => attr_str(self, "id"),
             "className" => attr_str(self, "class"),
             "name" => attr_str(self, "name"),
@@ -855,7 +979,9 @@ impl Interp<'_> {
                 })
             }
             "textContent" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
-            "text" if matches!(tag.as_str(), "script" | "title" | "a") => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
+            "text" if matches!(tag.as_str(), "script" | "title" | "a") => {
+                V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default())
+            }
             "innerText" | "outerText" => {
                 let t = self
                     .with_doc(|d| {
@@ -880,7 +1006,9 @@ impl Interp<'_> {
             "open" => attr_bool(self, "open"),
             "defaultChecked" => attr_bool(self, "checked"),
             // the `value` attribute (a textarea's default is its text)
-            "defaultValue" if tag == "textarea" => V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default()),
+            "defaultValue" if tag == "textarea" => {
+                V::str(&self.with_doc(|d| text_content(d, i)).unwrap_or_default())
+            }
             "defaultValue" => V::str(&self.attr(i, "value").unwrap_or_default()),
             "label" if tag == "option" => V::str(&self.attr(i, "label").unwrap_or_else(|| {
                 self.with_doc(|d| text_content(d, i))
@@ -894,7 +1022,10 @@ impl Interp<'_> {
             }
             "isConnected" => V::Bool(self.is_connected(i)),
             "namespaceURI" => {
-                let (ns, xml) = self.with_doc(|d| d.elements.get(i).map(|e| (e.namespace_uri.clone(), e.xml))).flatten().unwrap_or((None, false));
+                let (ns, xml) = self
+                    .with_doc(|d| d.elements.get(i).map(|e| (e.namespace_uri.clone(), e.xml)))
+                    .flatten()
+                    .unwrap_or((None, false));
                 match (ns, xml) {
                     (Some(ns), _) if ns.is_empty() => V::Null,
                     (Some(ns), _) => V::str(&ns),
@@ -927,24 +1058,46 @@ impl Interp<'_> {
             "parentElement" => self.parent_of(i).map_or(V::Null, |p| self.elem(p)),
             "parentNode" => match self.parent_of(i) {
                 Some(p) => self.elem(p),
-                None if self.with_doc(|d| d.document_element == Some(i)).unwrap_or(false) => V::host(Host::Document),
+                None if self
+                    .with_doc(|d| d.document_element == Some(i))
+                    .unwrap_or(false) =>
+                {
+                    V::host(Host::Document)
+                }
                 None => V::Null,
             },
-            "elements" if tag == "form" => {
-                self.collection(self.with_doc(|d| super::super::input::form_controls(d, i)).unwrap_or_default())
-            }
-            "length" if tag == "form" => {
-                V::Num(self.with_doc(|d| super::super::input::form_controls(d, i).len()).unwrap_or(0) as f64)
-            }
+            "elements" if tag == "form" => self.collection(
+                self.with_doc(|d| super::super::input::form_controls(d, i))
+                    .unwrap_or_default(),
+            ),
+            "length" if tag == "form" => V::Num(
+                self.with_doc(|d| super::super::input::form_controls(d, i).len())
+                    .unwrap_or(0) as f64,
+            ),
             "method" if tag == "form" => {
-                let m = self.attr(i, "method").unwrap_or_default().to_ascii_lowercase();
-                V::str(if matches!(m.as_str(), "post" | "dialog") { &m } else { "get" })
+                let m = self
+                    .attr(i, "method")
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                V::str(if matches!(m.as_str(), "post" | "dialog") {
+                    &m
+                } else {
+                    "get"
+                })
             }
-            "action" if tag == "form" => {
-                V::str(&crate::cdp::input::resolve_url(&self.env.url, &self.attr(i, "action").unwrap_or_default()))
-            }
-            "form" if matches!(tag.as_str(), "input" | "select" | "textarea" | "button" | "fieldset" | "output" | "object") => {
-                let owner = self.with_doc(|d| super::super::input::owner_form(d, i)).flatten();
+            "action" if tag == "form" => V::str(&crate::cdp::input::resolve_url(
+                &self.env.url,
+                &self.attr(i, "action").unwrap_or_default(),
+            )),
+            "form"
+                if matches!(
+                    tag.as_str(),
+                    "input" | "select" | "textarea" | "button" | "fieldset" | "output" | "object"
+                ) =>
+            {
+                let owner = self
+                    .with_doc(|d| super::super::input::owner_form(d, i))
+                    .flatten();
                 owner.map_or(V::Null, |f| self.elem(f))
             }
             "inert" => attr_bool(self, "inert"),
@@ -965,9 +1118,10 @@ impl Interp<'_> {
             "contentWindow" if tag == "iframe" || tag == "frame" => self.iframe_content(i, false),
             "contentDocument" if tag == "iframe" || tag == "frame" => self.iframe_content(i, true),
             "shadowRoot" => self.shadow_root_of(i).unwrap_or(V::Null),
-            "adoptedStyleSheets" => self.get_expando(&super::world::Tgt::Element(i), key).unwrap_or_else(|| V::array(vec![])),
-            "assignedSlot" | "offsetParent" | "form" | "control" | "files"
-            | "labels" => {
+            "adoptedStyleSheets" => self
+                .get_expando(&super::world::Tgt::Element(i), key)
+                .unwrap_or_else(|| V::array(vec![])),
+            "assignedSlot" | "offsetParent" | "form" | "control" | "files" | "labels" => {
                 if key == "control" {
                     return Ok(self.label_control(i).map_or(V::Null, |c| self.elem(c)));
                 }
@@ -980,7 +1134,9 @@ impl Interp<'_> {
                     ));
                 }
                 if key == "files" {
-                    return Ok(self.get_expando(&super::world::Tgt::Element(i), "%files").unwrap_or_else(|| V::array(vec![])));
+                    return Ok(self
+                        .get_expando(&super::world::Tgt::Element(i), "%files")
+                        .unwrap_or_else(|| V::array(vec![])));
                 }
                 V::Null
             }
@@ -994,9 +1150,19 @@ impl Interp<'_> {
                 .unwrap_or_default(),
             ),
             "selectedOptions" if tag == "select" => {
-                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
+                let opts = self
+                    .with_doc(|d| crate::engine::select_options(d, i))
+                    .unwrap_or_default();
                 let v = self.element_value(i);
-                V::array(opts.into_iter().filter(|&o| self.attr(o, "selected").is_some() || self.element_value(o) == v).take(1).map(|o| V::host(Host::Element(o))).collect())
+                V::array(
+                    opts.into_iter()
+                        .filter(|&o| {
+                            self.attr(o, "selected").is_some() || self.element_value(o) == v
+                        })
+                        .take(1)
+                        .map(|o| V::host(Host::Element(o)))
+                        .collect(),
+                )
             }
             "selectedIndex" if tag == "select" => {
                 let v = self.element_value(i);
@@ -1031,12 +1197,19 @@ impl Interp<'_> {
                 let items = self
                     .with_doc(|d| {
                         d.elements.get(i).map(|e| {
-                            e.attrs().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>()
+                            e.attrs()
+                                .map(|(k, v)| (k.clone(), v.clone()))
+                                .collect::<Vec<_>>()
                         })
                     })
                     .flatten()
                     .unwrap_or_default();
-                V::array(items.iter().map(|(k, v)| self.attr_object(i, k, v)).collect())
+                V::array(
+                    items
+                        .iter()
+                        .map(|(k, v)| self.attr_object(i, k, v))
+                        .collect(),
+                )
             }
             "dataset" => V::host(Host::Dataset(i)),
             "offsetWidth" | "clientWidth" | "scrollWidth" | "offsetHeight" | "clientHeight"
@@ -1053,7 +1226,11 @@ impl Interp<'_> {
                         });
                         for k in kids.unwrap_or_default() {
                             if let Some(c) = self.rect_of(k) {
-                                let extent = if key.ends_with("Width") { c.x + c.w - me.x } else { c.y + c.h - me.y };
+                                let extent = if key.ends_with("Width") {
+                                    c.x + c.w - me.x
+                                } else {
+                                    c.y + c.h - me.y
+                                };
                                 v = v.max(extent);
                             }
                         }
@@ -1168,7 +1345,9 @@ impl Interp<'_> {
         if key == "adoptedStyleSheets" {
             match h {
                 Host::Document => return self.set_adopted_sheets(&super::world::Tgt::Document, v),
-                Host::Element(i) => return self.set_adopted_sheets(&super::world::Tgt::Element(*i), v),
+                Host::Element(i) => {
+                    return self.set_adopted_sheets(&super::world::Tgt::Element(*i), v)
+                }
                 _ => {}
             }
         }
@@ -1197,7 +1376,11 @@ impl Interp<'_> {
             }
             Host::Style(i) => self.style_set(*i, key, v),
             Host::TextNode(t) if matches!(key, "data" | "nodeValue" | "textContent") => {
-                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                let s = if v.is_nullish() {
+                    String::new()
+                } else {
+                    self.to_str(&v)?
+                };
                 self.set_text_data(*t, s);
                 Ok(())
             }
@@ -1242,14 +1425,36 @@ impl Interp<'_> {
     }
 
     pub(super) fn set_attr(&mut self, i: usize, name: &str, value: Option<String>) {
-        let ce_old = if self.get_expando(&super::world::Tgt::Element(i), "%ce_class").is_some() {
-            Some(self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten())
+        let ce_old = if self
+            .get_expando(&super::world::Tgt::Element(i), "%ce_class")
+            .is_some()
+        {
+            Some(
+                self.with_doc(|d| {
+                    d.elements.get(i).and_then(|e| {
+                        e.attributes
+                            .iter()
+                            .find(|(k, _)| k.as_ref() as &str == name)
+                            .map(|(_, v)| v.to_string())
+                    })
+                })
+                .flatten(),
+            )
         } else {
             None
         };
         self.dom_note(super::world::DomEv::Attr(i, name.to_string()));
         if !self.w().observers.is_empty() {
-            let old = self.with_doc(|d| d.elements.get(i).and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == name).map(|(_, v)| v.to_string()))).flatten();
+            let old = self
+                .with_doc(|d| {
+                    d.elements.get(i).and_then(|e| {
+                        e.attributes
+                            .iter()
+                            .find(|(k, _)| k.as_ref() as &str == name)
+                            .map(|(_, v)| v.to_string())
+                    })
+                })
+                .flatten();
             if old != value {
                 self.log_mut(super::world::Logged::Attr(i, name.to_string(), old));
             }
@@ -1300,7 +1505,11 @@ impl Interp<'_> {
                 Ok(())
             }
             "defaultValue" if tag == "input" => {
-                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                let s = if v.is_nullish() {
+                    String::new()
+                } else {
+                    self.to_str(&v)?
+                };
                 self.set_attr(i, "value", Some(s));
                 Ok(())
             }
@@ -1312,9 +1521,19 @@ impl Interp<'_> {
             }
             "selectedIndex" if tag == "select" => {
                 let n = self.to_num(&v)?;
-                let opts = self.with_doc(|d| crate::engine::select_options(d, i)).unwrap_or_default();
+                let opts = self
+                    .with_doc(|d| crate::engine::select_options(d, i))
+                    .unwrap_or_default();
                 for (k, o) in opts.into_iter().enumerate() {
-                    self.set_attr(o, "selected", if n >= 0.0 && k == n as usize { Some(String::new()) } else { None });
+                    self.set_attr(
+                        o,
+                        "selected",
+                        if n >= 0.0 && k == n as usize {
+                            Some(String::new())
+                        } else {
+                            None
+                        },
+                    );
                 }
                 Ok(())
             }
@@ -1324,9 +1543,16 @@ impl Interp<'_> {
                     .with_doc(|d| {
                         let mut cur = d.elements.get(i).and_then(|e| e.node.parent);
                         while let Some(p) = cur {
-                            if d.elements.get(p).is_some_and(|e| e.tag_name.eq_ignore_ascii_case("select")) {
+                            if d.elements
+                                .get(p)
+                                .is_some_and(|e| e.tag_name.eq_ignore_ascii_case("select"))
+                            {
                                 let multiple = d.elements[p].attr("multiple").is_some();
-                                return if multiple { Vec::new() } else { crate::engine::select_options(d, p) };
+                                return if multiple {
+                                    Vec::new()
+                                } else {
+                                    crate::engine::select_options(d, p)
+                                };
                             }
                             cur = d.elements.get(p).and_then(|e| e.node.parent);
                         }
@@ -1374,7 +1600,11 @@ impl Interp<'_> {
                 Ok(())
             }
             "innerHTML" => {
-                let s = if v.is_nullish() { String::new() } else { self.to_str(&v)? };
+                let s = if v.is_nullish() {
+                    String::new()
+                } else {
+                    self.to_str(&v)?
+                };
                 self.set_inner_html_v(i, &s);
                 Ok(())
             }
@@ -1383,9 +1613,10 @@ impl Interp<'_> {
                 self.set_outer_html_v(i, &s);
                 Ok(())
             }
-            "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min" | "max" | "step"
-            | "pattern" | "autocomplete" | "role" | "accept" | "enctype" | "wrap" | "dir" | "slot" | "alt"
-            | "srcset" | "media" | "content" | "charset" | "colspan" | "rowspan" | "accesskey" | "srcdoc" | "sandbox" | "allow" => {
+            "href" | "src" | "action" | "method" | "target" | "rel" | "for" | "htmlFor" | "min"
+            | "max" | "step" | "pattern" | "autocomplete" | "role" | "accept" | "enctype"
+            | "wrap" | "dir" | "slot" | "alt" | "srcset" | "media" | "content" | "charset"
+            | "colspan" | "rowspan" | "accesskey" | "srcdoc" | "sandbox" | "allow" => {
                 let s = self.to_str(&v)?;
                 let attr = if key == "htmlFor" { "for" } else { key };
                 self.set_attr(i, attr, Some(s));

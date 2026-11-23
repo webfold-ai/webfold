@@ -21,6 +21,7 @@ fn headers(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 fn page(path: &str, status: u16, html: &str) -> CrawledPage {
     let url = format!("{BASE}{path}");
     CrawledPage {
+        final_url: None,
         analysis: analyze(&url, &url, "", html),
         url,
         status,

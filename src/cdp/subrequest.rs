@@ -145,7 +145,11 @@ pub(crate) struct Fetched {
 fn origin_of(url: &str) -> String {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    format!("{}://{}", scheme.to_ascii_lowercase(), rest[..end].to_ascii_lowercase())
+    format!(
+        "{}://{}",
+        scheme.to_ascii_lowercase(),
+        rest[..end].to_ascii_lowercase()
+    )
 }
 
 fn glob(pattern: &str, text: &str) -> bool {
@@ -215,7 +219,10 @@ impl NetCtx {
                 failed: Some(e.to_string()),
                 resource_type: req.resource_type,
                 body: Vec::new(),
-                post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                post: req
+                    .body
+                    .as_ref()
+                    .map(|b| String::from_utf8_lossy(b).into_owned()),
                 from_cache: false,
             });
             return Err(e.into());
@@ -227,10 +234,12 @@ impl NetCtx {
             Credentials::SameOrigin => origin_of(&req.url) == origin_of(&req.referrer),
             Credentials::Include => true,
         } && self.jar.header_for(&req.url).is_some();
-        let cache = self
-            .cache
-            .clone()
-            .filter(|_| !self.cache_disabled && !sends_cookie && req.method.eq_ignore_ascii_case("GET") && req.body.is_none());
+        let cache = self.cache.clone().filter(|_| {
+            !self.cache_disabled
+                && !sends_cookie
+                && req.method.eq_ignore_ascii_case("GET")
+                && req.body.is_none()
+        });
         if let Some(hit) = cache.as_ref().and_then(|c| c.lock().ok()?.fresh(&req.url)) {
             self.log.push(Logged {
                 url: hit.url.clone(),
@@ -260,10 +269,15 @@ impl NetCtx {
         });
         match outcome {
             Ok((fetched, jar, request_headers)) => {
-                if let (Some(cache), Some(lifetime)) = (&cache, fresh_lifetime(fetched.status, &fetched.headers)) {
+                if let (Some(cache), Some(lifetime)) =
+                    (&cache, fresh_lifetime(fetched.status, &fetched.headers))
+                {
                     if !fetched.redirected && fetched.body.len() <= CACHE_MAX_BODY {
                         if let Ok(mut c) = cache.lock() {
-                            c.entries.insert(req.url.clone(), (fetched.clone(), Instant::now() + lifetime));
+                            c.entries.insert(
+                                req.url.clone(),
+                                (fetched.clone(), Instant::now() + lifetime),
+                            );
                         }
                     }
                 }
@@ -281,7 +295,10 @@ impl NetCtx {
                     failed: None,
                     resource_type: req.resource_type,
                     body: fetched.body.iter().take(8 << 20).copied().collect(),
-                    post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                    post: req
+                        .body
+                        .as_ref()
+                        .map(|b| String::from_utf8_lossy(b).into_owned()),
                     from_cache: false,
                 });
                 Ok(fetched)
@@ -297,7 +314,10 @@ impl NetCtx {
                     failed: Some(e.clone()),
                     resource_type: req.resource_type,
                     body: Vec::new(),
-                    post: req.body.as_ref().map(|b| String::from_utf8_lossy(b).into_owned()),
+                    post: req
+                        .body
+                        .as_ref()
+                        .map(|b| String::from_utf8_lossy(b).into_owned()),
                     from_cache: false,
                 });
                 Err(e)
@@ -334,7 +354,11 @@ async fn run(
         put(&mut hm, "Accept-Encoding", "identity");
         put(&mut hm, "Accept-Language", lang.unwrap_or("en-US,en;q=0.9"));
         if !req.referrer.is_empty() {
-            put(&mut hm, "Referer", req.referrer.split('#').next().unwrap_or(""));
+            put(
+                &mut hm,
+                "Referer",
+                req.referrer.split('#').next().unwrap_or(""),
+            );
         }
         // a kept-alive connection left over from the document fetch is not reused by the transport reliably: the
         // response never arrives on it (an HTTP/1.1 server that keeps connections open stalls every same-origin request)
@@ -345,7 +369,10 @@ async fn run(
         }
         for (k, v) in extra.iter().chain(req.headers.iter()) {
             let lower = k.to_ascii_lowercase();
-            if matches!(lower.as_str(), "host" | "content-length" | "cookie" | "user-agent") {
+            if matches!(
+                lower.as_str(),
+                "host" | "content-length" | "cookie" | "user-agent"
+            ) {
                 continue;
             }
             put(&mut hm, k, v);
@@ -361,7 +388,9 @@ async fn run(
             }
         }
         let _ = ua; // the transport writes its own User-Agent
-        let client = transport::http_client::Client::builder().redirect(false).build();
+        let client = transport::http_client::Client::builder()
+            .redirect(false)
+            .build();
         let m: Method = method.parse().map_err(|_| format!("bad method {method}"))?;
         let mut builder = client.request(m, &url).headers(&hm);
         if let Some(b) = &body {
@@ -380,7 +409,9 @@ async fn run(
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
             .collect();
-        if req.credentials != Credentials::Omit && (!cross || req.credentials == Credentials::Include) {
+        if req.credentials != Credentials::Omit
+            && (!cross || req.credentials == Credentials::Include)
+        {
             for (k, v) in &headers {
                 if k.eq_ignore_ascii_case("set-cookie") {
                     if let Some(c) = parse_set_cookie(v, &url) {
@@ -409,7 +440,13 @@ async fn run(
         }
         let bytes = resp.bytes().await;
         return Ok((
-            Fetched { url, status, headers, body: bytes.to_vec(), redirected },
+            Fetched {
+                url,
+                status,
+                headers,
+                body: bytes.to_vec(),
+                redirected,
+            },
             jar,
             sent,
         ));

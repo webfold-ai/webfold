@@ -63,6 +63,7 @@ impl FetchBackend for MockSite {
 
 fn page(url: &str, status: u16, html: &str) -> CrawledPage {
     CrawledPage {
+        final_url: None,
         url: url.to_string(),
         status,
         analysis: SeoAnalysis::default(),
@@ -87,6 +88,7 @@ fn facts_for(html: &str, sheets: &[(&str, &str)]) -> LayoutFacts {
     let rt = runtime();
     let options = AuditOptions::offline();
     let cx = ProbeCx {
+        max_pages: 50,
         rt: rt.handle(),
         backend: &site,
         start: "https://ex.test/page",
@@ -245,6 +247,7 @@ fn shared_sheet_is_fetched_once_across_pages() {
     let rt = runtime();
     let options = AuditOptions::offline();
     let cx = ProbeCx {
+        max_pages: 50,
         rt: rt.handle(),
         backend: &site,
         start: "https://ex.test/one",
@@ -462,6 +465,7 @@ fn skipped_pages_get_an_error_and_keep_their_slot() {
     let rt = runtime();
     let options = AuditOptions::offline();
     let cx = ProbeCx {
+        max_pages: 50,
         rt: rt.handle(),
         backend: &site,
         start: "https://ex.test/",
@@ -484,6 +488,7 @@ fn page_budget_limits_laid_out_pages() {
         ..AuditOptions::offline()
     };
     let cx = ProbeCx {
+        max_pages: 50,
         rt: rt.handle(),
         backend: &site,
         start: "https://ex.test/a",
@@ -511,6 +516,7 @@ fn rendered_html_is_used_when_the_page_ran() {
     let rt = runtime();
     let options = AuditOptions::offline();
     let cx = ProbeCx {
+        max_pages: 50,
         rt: rt.handle(),
         backend: &site,
         start: "https://ex.test/a",
@@ -553,6 +559,7 @@ fn renderless_collection_reports_why() {
         ..AuditOptions::offline()
     };
     let cx = ProbeCx {
+        max_pages: 50,
         rt: rt.handle(),
         backend: &site,
         start: "https://ex.test/a",

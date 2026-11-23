@@ -13,12 +13,28 @@ pub(super) fn origin_of(url: &str) -> String {
         return "null".into();
     }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    format!("{}://{}", scheme.to_ascii_lowercase(), rest[..end].to_ascii_lowercase())
+    format!(
+        "{}://{}",
+        scheme.to_ascii_lowercase(),
+        rest[..end].to_ascii_lowercase()
+    )
 }
 
 /// Window properties a cross-origin frame still answers.
 const CROSS_ORIGIN_WINDOW: &[&str] = &[
-    "postMessage", "frames", "length", "parent", "top", "self", "window", "closed", "opener", "close", "focus", "blur", "location",
+    "postMessage",
+    "frames",
+    "length",
+    "parent",
+    "top",
+    "self",
+    "window",
+    "closed",
+    "opener",
+    "close",
+    "focus",
+    "blur",
+    "location",
 ];
 
 impl Interp<'_> {
@@ -38,7 +54,13 @@ impl Interp<'_> {
 
     fn security_error<T>(&self) -> R<T> {
         let origin = origin_of(&self.env.url);
-        throw(self, "SecurityError", &format!("Blocked a frame with origin \"{origin}\" from accessing a cross-origin frame."))
+        throw(
+            self,
+            "SecurityError",
+            &format!(
+                "Blocked a frame with origin \"{origin}\" from accessing a cross-origin frame."
+            ),
+        )
     }
 
     /// The environment page `page` runs with: this page's, with the document that is its own.
@@ -48,7 +70,11 @@ impl Interp<'_> {
             viewport: self.env.viewport,
             scroll: (0, 0),
             media: self.env.media.clone(),
-            url: self.engine.page_url(page).unwrap_or("about:blank").to_string(),
+            url: self
+                .engine
+                .page_url(page)
+                .unwrap_or("about:blank")
+                .to_string(),
             device_scale_factor: self.env.device_scale_factor,
             user_agent: self.env.user_agent.clone(),
             has_focus: false,
@@ -56,7 +82,11 @@ impl Interp<'_> {
     }
 
     /// Run `f` in an interpreter for `page`. `None` when the page is gone.
-    pub(super) fn with_page<T>(&mut self, page: u64, f: impl FnOnce(&mut Interp<'_>) -> T) -> Option<T> {
+    pub(super) fn with_page<T>(
+        &mut self,
+        page: u64,
+        f: impl FnOnce(&mut Interp<'_>) -> T,
+    ) -> Option<T> {
         self.engine.page_document(page)?;
         let env = self.page_env_for(page);
         let mut it = Interp::new(&mut *self.engine, env);
@@ -99,7 +129,10 @@ impl Interp<'_> {
         }
         if v.is_array() {
             let items = v.array_items().unwrap_or_default();
-            let wrapped: Vec<V> = items.into_iter().map(|x| self.remote_wrap(page, x)).collect();
+            let wrapped: Vec<V> = items
+                .into_iter()
+                .map(|x| self.remote_wrap(page, x))
+                .collect();
             return V::array(wrapped);
         }
         v
@@ -118,7 +151,8 @@ impl Interp<'_> {
         if page == self.env.page || self.same_origin_as(page) {
             return Ok(());
         }
-        let ok = matches!(inner, Host::Window) && (CROSS_ORIGIN_WINDOW.contains(&key) || key.parse::<usize>().is_ok())
+        let ok = matches!(inner, Host::Window)
+            && (CROSS_ORIGIN_WINDOW.contains(&key) || key.parse::<usize>().is_ok())
             || matches!(inner, Host::Location) && matches!(key, "href" | "replace" | "assign");
         if ok {
             Ok(())
@@ -153,7 +187,13 @@ impl Interp<'_> {
         }
     }
 
-    pub(super) fn remote_call(&mut self, page: u64, inner: &Host, name: &str, args: &[V]) -> R<Option<V>> {
+    pub(super) fn remote_call(
+        &mut self,
+        page: u64,
+        inner: &Host,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
         self.remote_guard(page, inner, name)?;
         if matches!(inner, Host::Window) && name == "postMessage" {
             self.post_message_to(page, args)?;
@@ -171,13 +211,17 @@ impl Interp<'_> {
 
     pub(super) fn remote_to_string(&mut self, page: u64, inner: &Host) -> String {
         let h = inner.clone();
-        self.with_page(page, move |it| it.host_to_string(&h)).unwrap_or_default()
+        self.with_page(page, move |it| it.host_to_string(&h))
+            .unwrap_or_default()
     }
 
     pub(super) fn remote_iterate(&mut self, page: u64, inner: &Host) -> R<Vec<V>> {
         let h = inner.clone();
         match self.with_page(page, move |it| it.host_iterate(&h)) {
-            Some(Ok(items)) => Ok(items.into_iter().map(|x| self.remote_wrap(page, x)).collect()),
+            Some(Ok(items)) => Ok(items
+                .into_iter()
+                .map(|x| self.remote_wrap(page, x))
+                .collect()),
             Some(Err(e)) => Err(e),
             None => Ok(Vec::new()),
         }
@@ -200,7 +244,11 @@ impl Interp<'_> {
             },
             "top" => {
                 let root = self.engine.frame_root(page);
-                if root == page { V::host(Host::Window) } else { Self::remote(root, Host::Window) }
+                if root == page {
+                    V::host(Host::Window)
+                } else {
+                    Self::remote(root, Host::Window)
+                }
             }
             "frameElement" => match self.engine.frame_parent(page) {
                 Some((p, el)) if self.same_origin_as(p) => Self::remote(p, Host::Element(el)),
@@ -213,7 +261,14 @@ impl Interp<'_> {
     /// `iframe.contentWindow` / `iframe.contentDocument` of iframe element `el` of this page.
     pub(super) fn iframe_content(&mut self, el: usize, document: bool) -> V {
         let page = self.env.page;
-        let Some((_, child)) = self.engine.sync_frames(page).into_iter().find(|(e, _)| *e == el) else { return V::Null };
+        let Some((_, child)) = self
+            .engine
+            .sync_frames(page)
+            .into_iter()
+            .find(|(e, _)| *e == el)
+        else {
+            return V::Null;
+        };
         if document {
             if self.same_origin_as(child) {
                 Self::remote(child, Host::Document)
@@ -238,13 +293,24 @@ impl Interp<'_> {
         };
         let origin = origin_of(&self.env.url);
         let source = self.env.page;
-        self.engine.queue_message(target, super::world::PendingMessage { data, origin, source });
+        self.engine.queue_message(
+            target,
+            super::world::PendingMessage {
+                data,
+                origin,
+                source,
+            },
+        );
         Ok(())
     }
 
     /// Deliver the `message` events queued for `target`'s window.
     pub(super) fn deliver_message(&mut self, msg: super::world::PendingMessage) -> R<()> {
-        let source = if msg.source == self.env.page { V::host(Host::Window) } else { Self::remote(msg.source, Host::Window) };
+        let source = if msg.source == self.env.page {
+            V::host(Host::Window)
+        } else {
+            Self::remote(msg.source, Host::Window)
+        };
         let ev = self.make_event(
             "message",
             false,
@@ -264,12 +330,17 @@ impl Interp<'_> {
 }
 
 /// Deliver queued `postMessage` calls to their windows. `env_for` builds the environment of a target page.
-pub(in crate::cdp) fn deliver_messages(engine: &mut crate::engine::Engine, env_for: &dyn Fn(&crate::engine::Engine, u64) -> Option<Env>) -> bool {
+pub(in crate::cdp) fn deliver_messages(
+    engine: &mut crate::engine::Engine,
+    env_for: &dyn Fn(&crate::engine::Engine, u64) -> Option<Env>,
+) -> bool {
     super::stack::on_big_stack(|| {
         let queued = engine.take_messages();
         let any = !queued.is_empty();
         for (target, msg) in queued {
-            let Some(env) = env_for(engine, target) else { continue };
+            let Some(env) = env_for(engine, target) else {
+                continue;
+            };
             let mut it = Interp::new(engine, env);
             if let Err(Ctl::Throw(e)) = it.deliver_message(msg) {
                 it.report_uncaught(&e);

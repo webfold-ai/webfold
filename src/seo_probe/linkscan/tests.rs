@@ -71,6 +71,7 @@ impl FetchBackend for MockSite {
 
 fn page(url: &str, html: &str) -> CrawledPage {
     CrawledPage {
+        final_url: None,
         url: url.to_string(),
         status: 200,
         analysis: SeoAnalysis::default(),
@@ -89,6 +90,7 @@ fn run(
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let handle = runtime.handle().clone();
     let cx = ProbeCx {
+        max_pages: 50,
         rt: &handle,
         backend: site,
         start,
@@ -103,6 +105,7 @@ fn run_budget(site: &MockSite, pages: &[CrawledPage], budget: usize) -> LinkScan
     let handle = runtime.handle().clone();
     let options = AuditOptions::offline();
     let cx = ProbeCx {
+        max_pages: 50,
         rt: &handle,
         backend: site,
         start: "https://ex.test/",

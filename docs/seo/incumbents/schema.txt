@@ -47,3 +47,5 @@ squirrelscan:video/video-schema
 squirrelscan:video/video-thumbnail
 squirrelscan:video/video-accessible
 seosmith:invalid_json_ld
+rustyseo:crawl-missing-schema
+rustyseo:page-structured-data

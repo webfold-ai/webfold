@@ -783,6 +783,7 @@ mod tests {
     ) -> SitemapFacts {
         let rt = tokio::runtime::Runtime::new().expect("runtime");
         let cx = ProbeCx {
+            max_pages: 50,
             rt: rt.handle(),
             backend: mock,
             start: "https://ex.test/",

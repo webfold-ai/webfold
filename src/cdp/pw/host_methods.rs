@@ -52,7 +52,11 @@ impl Interp<'_> {
             Host::Style(i) if name == "setProperty" => {
                 let n = self.to_str(&arg(args, 0))?;
                 let v = self.to_str(&arg(args, 1))?;
-                self.style_update(*i, &n.to_ascii_lowercase(), if v.is_empty() { None } else { Some(v) });
+                self.style_update(
+                    *i,
+                    &n.to_ascii_lowercase(),
+                    if v.is_empty() { None } else { Some(v) },
+                );
                 Ok(Some(V::Undef))
             }
             Host::Style(i) if name == "removeProperty" => {
@@ -63,11 +67,19 @@ impl Interp<'_> {
             Host::Style(i) if name == "getPropertyValue" && this.own("%computed").is_some() => {
                 let n = self.to_str(&arg(args, 0))?;
                 let cs = self.computed(*i);
-                Ok(Some(V::str(&crate::css::initial::value_of(&cs, &n).unwrap_or_default())))
+                Ok(Some(V::str(
+                    &crate::css::initial::value_of(&cs, &n).unwrap_or_default(),
+                )))
             }
             Host::Style(i) if name == "getPropertyValue" => {
                 let n = self.to_str(&arg(args, 0))?.to_ascii_lowercase();
-                Ok(Some(V::str(&self.inline_decls(*i).into_iter().find(|(k, _)| *k == n).map_or(String::new(), |(_, v)| v))))
+                Ok(Some(V::str(
+                    &self
+                        .inline_decls(*i)
+                        .into_iter()
+                        .find(|(k, _)| *k == n)
+                        .map_or(String::new(), |(_, v)| v),
+                )))
             }
             Host::Console => {
                 self.console_call(name, args)?;
@@ -81,11 +93,17 @@ impl Interp<'_> {
             Host::TextNode(t) => {
                 let t = *t;
                 let a0 = arg(args, 0);
-                let value = self.with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone())).flatten().unwrap_or_default();
+                let value = self
+                    .with_doc(|d| d.nodes.get(t).map(|n| n.node_value.clone()))
+                    .flatten()
+                    .unwrap_or_default();
                 let chars: Vec<char> = value.chars().collect();
-                let int = |me: &mut Self, v: &V| -> R<usize> { Ok(me.to_num(v)?.max(0.0) as usize) };
+                let int =
+                    |me: &mut Self, v: &V| -> R<usize> { Ok(me.to_num(v)?.max(0.0) as usize) };
                 Ok(match name {
-                    "contains" => Some(V::Bool(matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t))),
+                    "contains" => Some(V::Bool(
+                        matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t),
+                    )),
                     "substringData" => {
                         let (off, n) = (int(self, &a0)?, int(self, &arg(args, 1))?);
                         Some(V::str(&chars.iter().skip(off).take(n).collect::<String>()))
@@ -96,30 +114,59 @@ impl Interp<'_> {
                         Some(V::Undef)
                     }
                     "insertData" => {
-                        let (off, s) = (int(self, &a0)?.min(chars.len()), self.to_str(&arg(args, 1))?);
-                        let new: String = chars[..off].iter().collect::<String>() + &s + &chars[off..].iter().collect::<String>();
+                        let (off, s) = (
+                            int(self, &a0)?.min(chars.len()),
+                            self.to_str(&arg(args, 1))?,
+                        );
+                        let new: String = chars[..off].iter().collect::<String>()
+                            + &s
+                            + &chars[off..].iter().collect::<String>();
                         self.set_text_data(t, new);
                         Some(V::Undef)
                     }
                     "deleteData" | "replaceData" => {
-                        let (off, n) = (int(self, &a0)?.min(chars.len()), int(self, &arg(args, 1))?);
+                        let (off, n) =
+                            (int(self, &a0)?.min(chars.len()), int(self, &arg(args, 1))?);
                         let end = (off + n).min(chars.len());
-                        let ins = if name == "replaceData" { self.to_str(&arg(args, 2))? } else { String::new() };
-                        let new: String = chars[..off].iter().collect::<String>() + &ins + &chars[end..].iter().collect::<String>();
+                        let ins = if name == "replaceData" {
+                            self.to_str(&arg(args, 2))?
+                        } else {
+                            String::new()
+                        };
+                        let new: String = chars[..off].iter().collect::<String>()
+                            + &ins
+                            + &chars[end..].iter().collect::<String>();
                         self.set_text_data(t, new);
                         Some(V::Undef)
                     }
                     "splitText" => {
                         let off = int(self, &a0)?;
                         if off > chars.len() {
-                            return throw(self, "IndexSizeError", "The offset is larger than the Text node's length.").map(Some);
+                            return throw(
+                                self,
+                                "IndexSizeError",
+                                "The offset is larger than the Text node's length.",
+                            )
+                            .map(Some);
                         }
-                        let (head, tail): (String, String) = (chars[..off].iter().collect(), chars[off..].iter().collect());
+                        let (head, tail): (String, String) =
+                            (chars[..off].iter().collect(), chars[off..].iter().collect());
                         let node = self.create_text_node_v(&tail);
                         self.set_text_data(t, head);
-                        if let Some(p) = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten() {
+                        if let Some(p) = self
+                            .with_doc(|d| d.nodes.get(t).and_then(|n| n.parent))
+                            .flatten()
+                        {
                             let next = self.text_sibling(t, 1);
-                            self.dom_insert(p, &node, if matches!(next, V::Null) { None } else { Some(&next) })?;
+                            self.dom_insert(
+                                p,
+                                &node,
+                                if matches!(next, V::Null) {
+                                    None
+                                } else {
+                                    Some(&next)
+                                },
+                            )?;
                         }
                         Some(node)
                     }
@@ -128,7 +175,9 @@ impl Interp<'_> {
                         Some(V::Undef)
                     }
                     "cloneNode" => Some(self.create_text_node_v(&value)),
-                    "normalize" | "isEqualNode" | "isSameNode" => Some(V::Bool(matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t))),
+                    "normalize" | "isEqualNode" | "isSameNode" => Some(V::Bool(
+                        matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t),
+                    )),
                     "addEventListener" | "removeEventListener" => Some(V::Undef),
                     _ => None,
                 })
@@ -176,7 +225,10 @@ impl Interp<'_> {
             }
             "toggle" => {
                 let had = classes.contains(&tok);
-                let want = args.get(1).filter(|v| !matches!(v, V::Undef)).map_or(!had, V::truthy);
+                let want = args
+                    .get(1)
+                    .filter(|v| !matches!(v, V::Undef))
+                    .map_or(!had, V::truthy);
                 if want && !had {
                     classes.push(tok);
                 } else if !want {
@@ -194,7 +246,10 @@ impl Interp<'_> {
                 if classes.contains(&new) {
                     classes.retain(|c| *c != tok);
                 } else {
-                    classes = classes.into_iter().map(|c| if c == tok { new.clone() } else { c }).collect();
+                    classes = classes
+                        .into_iter()
+                        .map(|c| if c == tok { new.clone() } else { c })
+                        .collect();
                 }
                 self.set_attr(i, "class", Some(classes.join(" ")));
                 V::Bool(true)
@@ -305,8 +360,18 @@ impl Interp<'_> {
             _ if v.is_function() => JsVal::Function,
             _ if depth > 16 => JsVal::Null,
             _ => match v.array_items() {
-                Some(items) => JsVal::Array(items.iter().map(|i| self.to_binding_value(i, depth + 1)).collect()),
-                None => JsVal::Object(self.own_entries(v).into_iter().map(|(k, x)| (k, self.to_binding_value(&x, depth + 1))).collect()),
+                Some(items) => JsVal::Array(
+                    items
+                        .iter()
+                        .map(|i| self.to_binding_value(i, depth + 1))
+                        .collect(),
+                ),
+                None => JsVal::Object(
+                    self.own_entries(v)
+                        .into_iter()
+                        .map(|(k, x)| (k, self.to_binding_value(&x, depth + 1)))
+                        .collect(),
+                ),
             },
         }
     }
@@ -345,9 +410,14 @@ impl Interp<'_> {
                     Some(v) if !matches!(v, V::Undef) => self.to_str(v)?,
                     _ => "_blank".to_string(),
                 };
-                let url = if target == "about:blank" { target } else { crate::cdp::input::resolve_url(&self.env.url, &target) };
+                let url = if target == "about:blank" {
+                    target
+                } else {
+                    crate::cdp::input::resolve_url(&self.env.url, &target)
+                };
                 let page = self.env.page;
-                self.engine.note(page, crate::engine::PageNote::WindowOpen(url, name));
+                self.engine
+                    .note(page, crate::engine::PageNote::WindowOpen(url, name));
                 V::Null
             }
             "eval" => self.indirect_eval(&arg(args, 0))?,
@@ -371,7 +441,9 @@ impl Interp<'_> {
                 let (cx, cy) = self.env.scroll;
                 let relative = name == "scrollBy";
                 let want = |cur: i64, d: Option<f64>| -> Option<i64> {
-                    d.filter(|v| v.is_finite()).map(|v| if relative { cur + v as i64 } else { v as i64 }).or(Some(cur))
+                    d.filter(|v| v.is_finite())
+                        .map(|v| if relative { cur + v as i64 } else { v as i64 })
+                        .or(Some(cur))
                 };
                 let (vw, vh) = self.env.viewport;
                 let (content_w, content_h) = self.layout().1;
@@ -386,15 +458,26 @@ impl Interp<'_> {
             "setTimeout" | "setInterval" => {
                 let f = arg(args, 0);
                 if !f.is_function() {
-                    return Err(Ctl::Unsupported(format!("window.{name} with a string callback")));
+                    return Err(Ctl::Unsupported(format!(
+                        "window.{name} with a string callback"
+                    )));
                 }
                 let delay = self.to_num(&arg(args, 1))?;
                 let rest = args.iter().skip(2).cloned().collect();
-                V::Num(self.add_timer(f, if delay.is_nan() { 0.0 } else { delay }, rest, name == "setInterval"))
+                V::Num(self.add_timer(
+                    f,
+                    if delay.is_nan() { 0.0 } else { delay },
+                    rest,
+                    name == "setInterval",
+                ))
             }
             "requestAnimationFrame" | "requestIdleCallback" => {
                 let f = arg(args, 0);
-                let delay = if name == "requestAnimationFrame" { 16.0 } else { 1.0 };
+                let delay = if name == "requestAnimationFrame" {
+                    16.0
+                } else {
+                    1.0
+                };
                 V::Num(self.add_timer(f, delay, vec![V::Num(0.0)], false))
             }
             "clearTimeout" | "clearInterval" | "cancelAnimationFrame" => {
@@ -405,7 +488,11 @@ impl Interp<'_> {
             }
             "queueMicrotask" => {
                 let f = arg(args, 0);
-                self.w().jobs.push_back(super::world::Job::Call { f, this: V::Undef, args: vec![] });
+                self.w().jobs.push_back(super::world::Job::Call {
+                    f,
+                    this: V::Undef,
+                    args: vec![],
+                });
                 V::Undef
             }
             "addEventListener" => {
@@ -415,10 +502,17 @@ impl Interp<'_> {
             }
             "removeEventListener" => {
                 let ty = self.to_str(&arg(args, 0))?;
-                self.remove_listener(&super::world::Tgt::Window, &ty, &arg(args, 1), &arg(args, 2));
+                self.remove_listener(
+                    &super::world::Tgt::Window,
+                    &ty,
+                    &arg(args, 1),
+                    &arg(args, 2),
+                );
                 V::Undef
             }
-            "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Window, &arg(args, 0))?),
+            "dispatchEvent" => {
+                V::Bool(self.dispatch_event_world(super::world::Tgt::Window, &arg(args, 0))?)
+            }
             // A binding of the page (`Runtime.addBinding`, Playwright's `exposeFunction`): the call is
             // routed by the page's binding model, with the arguments as the page computed them.
             n if self.engine.page_has_binding(self.env.page, n) => {
@@ -426,7 +520,10 @@ impl Interp<'_> {
                 let page = self.env.page;
                 match self.engine.call_page_binding(page, n, values) {
                     Some(Ok(())) | None => V::Undef,
-                    Some(Err(e)) => return throw(self, "Error", e.strip_prefix("TypeError: ").unwrap_or(&e)).map(Some),
+                    Some(Err(e)) => {
+                        return throw(self, "Error", e.strip_prefix("TypeError: ").unwrap_or(&e))
+                            .map(Some)
+                    }
                 }
             }
             _ => return Ok(None),
@@ -451,7 +548,10 @@ impl Interp<'_> {
                 if name == "writeln" {
                     text.push('\n');
                 }
-                self.w().doc_buf.get_or_insert_with(String::new).push_str(&text);
+                self.w()
+                    .doc_buf
+                    .get_or_insert_with(String::new)
+                    .push_str(&text);
                 V::Undef
             }
             "close" => {
@@ -532,15 +632,27 @@ impl Interp<'_> {
             "getRootNode" => V::host(Host::Document),
             "addEventListener" => {
                 let ty = self.to_str(&a0)?;
-                self.add_listener(super::world::Tgt::Document, &ty, arg(args, 1), &arg(args, 2));
+                self.add_listener(
+                    super::world::Tgt::Document,
+                    &ty,
+                    arg(args, 1),
+                    &arg(args, 2),
+                );
                 V::Undef
             }
             "removeEventListener" => {
                 let ty = self.to_str(&a0)?;
-                self.remove_listener(&super::world::Tgt::Document, &ty, &arg(args, 1), &arg(args, 2));
+                self.remove_listener(
+                    &super::world::Tgt::Document,
+                    &ty,
+                    &arg(args, 1),
+                    &arg(args, 2),
+                );
                 V::Undef
             }
-            "dispatchEvent" => V::Bool(self.dispatch_event_world(super::world::Tgt::Document, &a0)?),
+            "dispatchEvent" => {
+                V::Bool(self.dispatch_event_world(super::world::Tgt::Document, &a0)?)
+            }
             _ => return Ok(None),
         }))
     }
@@ -627,9 +739,9 @@ impl Interp<'_> {
             }
             "getAttributeNames" => V::array(
                 self.with_doc(|d| {
-                    d.elements.get(i).map(|e| {
-                        e.attrs().map(|(k, _)| V::str(k)).collect::<Vec<_>>()
-                    })
+                    d.elements
+                        .get(i)
+                        .map(|e| e.attrs().map(|(k, _)| V::str(k)).collect::<Vec<_>>())
                 })
                 .flatten()
                 .unwrap_or_default(),
@@ -767,21 +879,34 @@ impl Interp<'_> {
             }
             "addEventListener" => {
                 let ty = self.to_str(&a0)?;
-                self.add_listener(super::world::Tgt::Element(i), &ty, arg(args, 1), &arg(args, 2));
+                self.add_listener(
+                    super::world::Tgt::Element(i),
+                    &ty,
+                    arg(args, 1),
+                    &arg(args, 2),
+                );
                 V::Undef
             }
             "removeEventListener" => {
                 let ty = self.to_str(&a0)?;
-                self.remove_listener(&super::world::Tgt::Element(i), &ty, &arg(args, 1), &arg(args, 2));
+                self.remove_listener(
+                    &super::world::Tgt::Element(i),
+                    &ty,
+                    &arg(args, 1),
+                    &arg(args, 2),
+                );
                 V::Undef
             }
             "toString" => V::str(&self.host_to_string(&Host::Element(i))),
-            "submit" | "requestSubmit" | "reset" if self.tag(i) == "form" => self.form_method(i, name, args)?,
+            "submit" | "requestSubmit" | "reset" if self.tag(i) == "form" => {
+                self.form_method(i, name, args)?
+            }
             "click" => {
                 // a checkbox or radio changes state before its listeners run, and goes back if one of them cancels the click
                 let undo = self.toggle_before_click(i);
                 let ev = self.make_event("click", true, true, vec![("detail".into(), V::Num(1.0))]);
-                let not_prevented = self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
+                let not_prevented =
+                    self.dispatch_event_world(super::world::Tgt::Element(i), &ev)?;
                 if not_prevented {
                     self.click_default_action(i, undo.is_some())?;
                 } else if let Some(u) = undo {
@@ -823,7 +948,15 @@ impl Interp<'_> {
     fn link_ancestor_download(&self, i: usize) -> Option<String> {
         let mut cur = Some(i);
         while let Some(e) = cur {
-            let el = self.with_doc(|d| d.elements.get(e).map(|x| (x.tag_name.to_ascii_lowercase(), x.attr("download").map(str::to_string), x.node.parent)))??;
+            let el = self.with_doc(|d| {
+                d.elements.get(e).map(|x| {
+                    (
+                        x.tag_name.to_ascii_lowercase(),
+                        x.attr("download").map(str::to_string),
+                        x.node.parent,
+                    )
+                })
+            })??;
             if el.0 == "a" || el.0 == "area" {
                 return el.1;
             }
@@ -841,7 +974,9 @@ impl Interp<'_> {
         match name {
             "submit" => self.engine.request_form_submit(page, form, None),
             "requestSubmit" => {
-                let submitter = arg(args, 0).element().filter(|&s| self.with_doc(|d| is_submit_control(d, s)).unwrap_or(false));
+                let submitter = arg(args, 0)
+                    .element()
+                    .filter(|&s| self.with_doc(|d| is_submit_control(d, s)).unwrap_or(false));
                 let ev = self.make_event("submit", true, true, Vec::new());
                 if self.dispatch_event_world(super::world::Tgt::Element(form), &ev)? {
                     self.engine.request_form_submit(page, form, submitter);
@@ -877,7 +1012,12 @@ impl Interp<'_> {
                         }
                     }
                     if tag == "input" && el.attr("disabled").is_none() {
-                        match el.attr("type").unwrap_or("text").to_ascii_lowercase().as_str() {
+                        match el
+                            .attr("type")
+                            .unwrap_or("text")
+                            .to_ascii_lowercase()
+                            .as_str()
+                        {
                             "checkbox" => return Plan::Toggle(e, false),
                             "radio" => return Plan::Toggle(e, true),
                             "file" => return Plan::FileInput(e),
@@ -898,7 +1038,9 @@ impl Interp<'_> {
         match plan {
             Plan::Link(h) => {
                 let url = crate::cdp::input::resolve_url(&self.env.url, &h);
-                let download = self.attr(i, "download").or_else(|| self.link_ancestor_download(i));
+                let download = self
+                    .attr(i, "download")
+                    .or_else(|| self.link_ancestor_download(i));
                 match download {
                     Some(name) => {
                         let page = self.env.page;
@@ -910,7 +1052,8 @@ impl Interp<'_> {
             Plan::FileInput(e) => {
                 let multiple = self.attr(e, "multiple").is_some();
                 let page = self.env.page;
-                self.engine.note(page, crate::engine::PageNote::FileChooser(e, multiple));
+                self.engine
+                    .note(page, crate::engine::PageNote::FileChooser(e, multiple));
             }
             Plan::Toggle(e, _) => {
                 // the state changed before the click (see `toggle_before_click`); the events follow it

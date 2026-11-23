@@ -150,7 +150,10 @@ fn ax_json(session: &mut Session, page: u64, n: &AxNode) -> Value {
     if let Some(el) = n.el_idx {
         let backend = session.nodes.id_for(page, NodeRef::Element(el));
         o.insert("backendDOMNodeId".into(), json!(backend));
-    } else if let Some(t) = n.id.strip_prefix("ax:t").and_then(|t| t.parse::<usize>().ok()) {
+    } else if let Some(t) =
+        n.id.strip_prefix("ax:t")
+            .and_then(|t| t.parse::<usize>().ok())
+    {
         let backend = session.nodes.id_for(page, NodeRef::Text(t));
         o.insert("backendDOMNodeId".into(), json!(backend));
     } else if n.id == ROOT_ID {
@@ -186,8 +189,17 @@ pub(super) fn accessibility_enable(session: &mut Session, enable: bool) -> R {
 pub(super) async fn ax_get_full_tree(session: &mut Session, params: &Value) -> R {
     let mut page = target_id(session)?;
     // a child frame is a page of its own
-    if let Some(frame) = params["frameId"].as_str().and_then(|f| f.parse::<u64>().ok()) {
-        if session.engine.lock().await.frame_subtree(page).contains(&frame) {
+    if let Some(frame) = params["frameId"]
+        .as_str()
+        .and_then(|f| f.parse::<u64>().ok())
+    {
+        if session
+            .engine
+            .lock()
+            .await
+            .frame_subtree(page)
+            .contains(&frame)
+        {
             page = frame;
         } else {
             return Err(bad("Frame with the given id was not found."));
@@ -208,7 +220,8 @@ pub(super) async fn ax_get_full_tree(session: &mut Session, params: &Value) -> R
         let mut dropped: std::collections::HashSet<String> = std::collections::HashSet::new();
         tree.into_iter()
             .filter(|n| {
-                let gone = n.parent_id.as_ref().is_some_and(|p| dropped.contains(p)) || n.ignored_reasons.contains(&"notRendered");
+                let gone = n.parent_id.as_ref().is_some_and(|p| dropped.contains(p))
+                    || n.ignored_reasons.contains(&"notRendered");
                 if gone {
                     dropped.insert(n.id.clone());
                 }
@@ -817,7 +830,12 @@ pub(super) async fn dom_snapshot_capture(session: &mut Session, params: &Value) 
                         let full = crate::css::initial::complete(&styles.style(*i));
                         let vals: Vec<usize> = wanted
                             .iter()
-                            .map(|p| strings.at(full.iter().find(|(k, _)| k.as_str() == p.as_str()).map_or("", |(_, v)| v.as_str())))
+                            .map(|p| {
+                                strings.at(full
+                                    .iter()
+                                    .find(|(k, _)| k.as_str() == p.as_str())
+                                    .map_or("", |(_, v)| v.as_str()))
+                            })
                             .collect();
                         l_node.push(n);
                         l_styles.push(json!(vals));

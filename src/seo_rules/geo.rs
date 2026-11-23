@@ -233,6 +233,7 @@ pub(crate) mod testutil {
     /// A 200 page whose analysis is read from `html`.
     pub fn page(url: &str, html: &str) -> CrawledPage {
         CrawledPage {
+            final_url: None,
             url: url.to_string(),
             status: 200,
             analysis: crate::seo::analyze(url, url, "", html),

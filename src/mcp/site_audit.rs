@@ -55,14 +55,16 @@ pub(crate) fn run_with(
             continue;
         }
         let started = std::time::Instant::now();
-        let (status, body, headers) = match rt.block_on(backend.fetch(&url, &plain)) {
-            Ok(resp) => (
-                resp.status,
-                String::from_utf8_lossy(&resp.body).into_owned(),
-                resp.headers,
-            ),
-            Err(_) => (0, String::new(), Vec::new()),
-        };
+        let (status, body, headers, final_url) =
+            match rt.block_on(backend.fetch_with_metadata(&url, &plain)) {
+                Ok(fetched) => (
+                    fetched.response.status,
+                    String::from_utf8_lossy(&fetched.response.body).into_owned(),
+                    fetched.response.headers,
+                    fetched.effective_url.filter(|u| *u != url),
+                ),
+                Err(_) => (0, String::new(), Vec::new(), None),
+            };
         let fetch_ms = started.elapsed().as_millis() as u64;
         let analysis = if (200..300).contains(&status) {
             analyze_html(&url, &body)
@@ -86,6 +88,7 @@ pub(crate) fn run_with(
             html: body,
             headers,
             fetch_ms,
+            final_url,
         });
     }
 
@@ -104,6 +107,7 @@ pub(crate) fn run_with(
             start,
             origin: &origin,
             options,
+            max_pages,
         };
         probes.net = sp::net::collect(&cx, &pages);
         probes.sitemaps = sp::sitemap::collect(&cx, robots_txt.as_deref(), &pages);
@@ -111,7 +115,8 @@ pub(crate) fn run_with(
         if options.render {
             probes.render = sp::render::collect(&cx, &pages);
             probes.layout = sp::layoutfacts::collect(&cx, &pages, &probes.render);
-            probes.vitals = sp::vitals::collect(&cx, &pages, &probes.render, &probes.layout);
+            let vitals = sp::vitals::collect(&cx, &pages, &probes);
+            probes.vitals = vitals;
         }
     }
 

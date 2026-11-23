@@ -458,6 +458,7 @@ mod tests {
             .build()
             .expect("runtime");
         let cx = ProbeCx {
+            max_pages: 50,
             rt: rt.handle(),
             backend: site,
             start,
@@ -471,6 +472,7 @@ mod tests {
             .unwrap_or_default();
         site.requests.store(0, Ordering::SeqCst);
         let page = crate::seo_audit::CrawledPage {
+            final_url: None,
             url: start.to_string(),
             status: 200,
             analysis: Default::default(),

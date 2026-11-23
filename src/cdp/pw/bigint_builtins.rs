@@ -32,9 +32,15 @@ impl Interp<'_> {
             V::Bool(t) => Ok(BigInt::from_i64(i64::from(*t))),
             V::Str(s) => match BigInt::parse_js_literal(s) {
                 Ok(b) => Ok(b),
-                Err(_) => throw(self, "SyntaxError", &format!("Cannot convert {s} to a BigInt")),
+                Err(_) => throw(
+                    self,
+                    "SyntaxError",
+                    &format!("Cannot convert {s} to a BigInt"),
+                ),
             },
-            V::Num(n) => self.type_error(&format!("Cannot convert {} to a BigInt", num_to_string(*n))),
+            V::Num(n) => {
+                self.type_error(&format!("Cannot convert {} to a BigInt", num_to_string(*n)))
+            }
             V::Undef => self.type_error("Cannot convert undefined to a BigInt"),
             V::Null => self.type_error("Cannot convert null to a BigInt"),
             V::Obj(_) => self.type_error("Cannot convert value to a BigInt"),
@@ -46,7 +52,11 @@ impl Interp<'_> {
         let n = self.to_num(v)?;
         let i = if n.is_nan() { 0.0 } else { n.trunc() };
         if !(0.0..=9_007_199_254_740_991.0).contains(&i) {
-            return throw(self, "RangeError", "Invalid value: not (convertible to) a safe integer");
+            return throw(
+                self,
+                "RangeError",
+                "Invalid value: not (convertible to) a safe integer",
+            );
         }
         Ok(i as u64)
     }
@@ -58,7 +68,11 @@ impl Interp<'_> {
         }
         let bits = self.to_index(&arg(args, 0))?;
         let x = self.to_bigint(&arg(args, 1))?;
-        let r = if name == "asIntN" { BigInt::as_int_n(bits, &x) } else { BigInt::as_uint_n(bits, &x) };
+        let r = if name == "asIntN" {
+            BigInt::as_int_n(bits, &x)
+        } else {
+            BigInt::as_uint_n(bits, &x)
+        };
         match r {
             Ok(v) => Ok(Some(V::BigInt(Rc::new(v)))),
             Err(e) => throw(self, "RangeError", &e.to_string()),
@@ -75,7 +89,11 @@ impl Interp<'_> {
                 };
                 let radix = if radix.is_nan() { 0.0 } else { radix.trunc() };
                 // a radix outside 2..=36 is reported by `to_string_radix` as InvalidRadix (0 is never valid)
-                let radix = if (2.0..=36.0).contains(&radix) { radix as u32 } else { 0 };
+                let radix = if (2.0..=36.0).contains(&radix) {
+                    radix as u32
+                } else {
+                    0
+                };
                 match b.to_string_radix(radix) {
                     Ok(s) => V::str(&s),
                     Err(e) => return throw(self, "RangeError", &e.to_string()),
@@ -104,7 +122,9 @@ impl Interp<'_> {
     pub(super) fn object_call(&mut self, args: &[V]) -> R {
         match args.first() {
             None | Some(V::Undef | V::Null) => Ok(V::object(vec![])),
-            Some(V::Obj(o)) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => Ok(super::intrinsics::symbol_wrapper(&args[0])),
+            Some(V::Obj(o)) if matches!(&*o.kind.borrow(), Kind::Symbol(..)) => {
+                Ok(super::intrinsics::symbol_wrapper(&args[0]))
+            }
             Some(V::Obj(_)) => Ok(args[0].clone()),
             Some(V::BigInt(b)) => Ok(bigint_wrapper(b)),
             Some(V::Num(_)) => self.construct_wrapper("Number", args),

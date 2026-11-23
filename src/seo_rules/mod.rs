@@ -117,6 +117,64 @@ pub fn run(inputs: &SiteInputs) -> Vec<Finding> {
     out
 }
 
+/// Finding codes emitted outside the rule families, by `crate::seo` (per-page signals) and
+/// `crate::seo_audit` (site-level checks and the rendered comparison). A family may list one of
+/// these in its `COVERAGE` table to record that an incumbent rule is covered by it, and two
+/// families may both do so. A family must not emit a finding with one of these codes.
+pub const CORE_CODES: &[&str] = &[
+    "AI_CRAWLER_BLOCKED",
+    "AI_LLMS_TXT_MISSING",
+    "CANONICAL_CROSS_HOST",
+    "CANONICAL_TO_NOINDEX",
+    "CANONICAL_TO_OTHER_URL",
+    "DESC_TOO_LONG",
+    "DESC_TOO_SHORT",
+    "DUPLICATE_DESCRIPTION",
+    "DUPLICATE_TITLE",
+    "FAVICON_MISSING",
+    "HREFLANG_DUPLICATE",
+    "HREFLANG_INVALID_CODE",
+    "HREFLANG_RELATIVE_URL",
+    "HREFLANG_SELF_MISSING",
+    "HREFLANG_X_DEFAULT_MISSING",
+    "JS_CANONICAL_ADDED",
+    "JS_CANONICAL_CHANGED",
+    "JS_CANONICAL_REMOVED",
+    "JS_CONTENT_ONLY_RENDERED",
+    "JS_DESCRIPTION_CHANGED",
+    "JS_H1_CHANGED",
+    "JS_NOINDEX_ADDED",
+    "JS_TITLE_CHANGED",
+    "LANG_MISSING",
+    "LINK_BROKEN",
+    "LINK_REDIRECTED",
+    "LINK_REDIRECT_CHAIN",
+    "MISSING_DESC",
+    "MISSING_H1",
+    "MISSING_TITLE",
+    "MULTIPLE_H1",
+    "NOFOLLOW",
+    "NOINDEX",
+    "NO_CANONICAL",
+    "NO_EXTERNAL_LINKS",
+    "NO_JSON_LD",
+    "NO_LINKS",
+    "OG_DESCRIPTION_MISSING",
+    "OG_IMAGE_MISSING",
+    "OG_TITLE_MISSING",
+    "PAGE_HTTP_ERROR",
+    "ROBOTS_BLOCKS_SITE",
+    "ROBOTS_MISSING",
+    "ROBOTS_NO_SITEMAP",
+    "SITEMAP_EMPTY",
+    "SITEMAP_MISSING",
+    "SITEMAP_ORPHANS",
+    "THIN_CONTENT",
+    "TITLE_TOO_LONG",
+    "TITLE_TOO_SHORT",
+    "TWITTER_CARD_MISSING",
+];
+
 /// Every (incumbent id, our code) pair across all families.
 pub fn coverage() -> Vec<(&'static str, &'static str)> {
     [
@@ -193,7 +251,7 @@ mod tests {
             for (_, code) in rows {
                 let prev = owner.insert(*code, family);
                 assert!(
-                    prev.is_none() || prev == Some(family),
+                    prev.is_none() || prev == Some(family) || CORE_CODES.contains(code),
                     "code {code} claimed by {prev:?} and {family}"
                 );
             }

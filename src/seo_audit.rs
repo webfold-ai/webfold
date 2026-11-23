@@ -51,6 +51,9 @@ pub struct CrawledPage {
     pub headers: Vec<(String, String)>,
     /// Wall-clock time of the request in milliseconds, redirects included.
     pub fetch_ms: u64,
+    /// The URL the response came from after redirects, when the backend reports it and it
+    /// differs from `url`. `None` means no redirect was observed.
+    pub final_url: Option<String>,
 }
 
 /// One internal link target, traced through its redirect chain.

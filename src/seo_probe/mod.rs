@@ -71,4 +71,6 @@ pub struct ProbeCx<'a> {
     /// `scheme://host[:port]` of the start URL.
     pub origin: &'a str,
     pub options: &'a AuditOptions,
+    /// The crawl's page limit. A crawl that reached it did not see the whole site.
+    pub max_pages: usize,
 }
