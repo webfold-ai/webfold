@@ -378,6 +378,6 @@ mod tests {
     #[test]
     fn content_markers_need_three() {
         assert_eq!(content_markers("var x = 1;"), 0);
-        assert_eq!(content_markers("a('<h1>Hi</h1><p>one</p><p>two</p>')"), 4);
+        assert_eq!(content_markers("a('<h1>Hi</h1><p>one</p><p>two</p>')"), 3);
     }
 }

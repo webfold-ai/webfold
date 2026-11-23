@@ -180,6 +180,9 @@ rules! {
     "squirrelscan:accessibility/reduced-motion" => "A11Y_REDUCED_MOTION", false, [];
     "squirrelscan:accessibility/link-in-text-block" => "A11Y_LINK_IN_TEXT_BLOCK", false, [];
     "squirrelscan:accessibility/autocomplete-tokens" => "A11Y_WCAG_IDENTIFY_INPUT_PURPOSE", true, [];
+    // Same check as seomator:a11y-duplicate-id (two elements share an id). The code is emitted by
+    // that row only; this row is an echo for coverage.
+    "seosmith:duplicate_ids" => "A11Y_DUPLICATE_ID", false, [];
 }
 
 /// Findings per page: a few examples and a count, so one page cannot flood the report.

@@ -148,10 +148,16 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:legal/terms-of-service",
         "LEGAL_TERMS_OF_SERVICE",
     ),
-    ("rustyseo:mixed-content-http-resources-on-https-page", "SECURITY_MIXED_CONTENT"),
+    (
+        "rustyseo:mixed-content-http-resources-on-https-page",
+        "SECURITY_MIXED_CONTENT",
+    ),
     ("rustyseo:non-https", "SECURITY_HTTPS"),
     ("rustyseo:non-https-pages", "SECURITY_HTTPS"),
-    ("seomator:security-brand-impersonation", "SECURITY_BRAND_IMPERSONATION"),
+    (
+        "seomator:security-brand-impersonation",
+        "SECURITY_BRAND_IMPERSONATION",
+    ),
     ("seomator:security-ssl-expiry", "SECURITY_TLS_CERTIFICATE"),
     ("seomator:security-ssl-protocol", "SECURITY_TLS_PROTOCOL"),
     ("seosmith:form_on_http", "SECURITY_FORM_HTTP"),
@@ -161,20 +167,65 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seosmith:missing_csp", "SECURITY_CSP_MISSING"),
     ("seosmith:missing_hsts", "SECURITY_HSTS"),
     ("seosmith:missing_nosniff", "SECURITY_X_CONTENT_TYPE"),
-    ("squirrelscan:legal/subprocessor-disclosure", "LEGAL_SUBPROCESSOR_DISCLOSURE"),
-    ("squirrelscan:security/auth-endpoint-disclosure", "SECURITY_AUTH_ENDPOINT_DISCLOSURE"),
-    ("squirrelscan:security/exposed-actuator", "SECURITY_EXPOSED_ACTUATOR"),
-    ("squirrelscan:security/graphql-introspection", "SECURITY_GRAPHQL_INTROSPECTION"),
-    ("squirrelscan:security/json-sensitive-fields", "SECURITY_JSON_SENSITIVE_FIELDS"),
-    ("squirrelscan:security/open-redirect", "SECURITY_OPEN_REDIRECT"),
-    ("squirrelscan:security/tls-certificate", "SECURITY_TLS_CERTIFICATE"),
-    ("squirrelscan:security/unauthenticated-api", "SECURITY_UNAUTHENTICATED_API"),
-    ("squirrelscan:site-integrity/brand-impersonation", "SECURITY_BRAND_IMPERSONATION"),
-    ("squirrelscan:site-integrity/chrome-outlier", "INTEGRITY_CHROME_OUTLIER"),
+    (
+        "squirrelscan:legal/subprocessor-disclosure",
+        "LEGAL_SUBPROCESSOR_DISCLOSURE",
+    ),
+    (
+        "squirrelscan:security/auth-endpoint-disclosure",
+        "SECURITY_AUTH_ENDPOINT_DISCLOSURE",
+    ),
+    (
+        "squirrelscan:security/exposed-actuator",
+        "SECURITY_EXPOSED_ACTUATOR",
+    ),
+    (
+        "squirrelscan:security/graphql-introspection",
+        "SECURITY_GRAPHQL_INTROSPECTION",
+    ),
+    (
+        "squirrelscan:security/json-sensitive-fields",
+        "SECURITY_JSON_SENSITIVE_FIELDS",
+    ),
+    (
+        "squirrelscan:security/open-redirect",
+        "SECURITY_OPEN_REDIRECT",
+    ),
+    (
+        "squirrelscan:security/tls-certificate",
+        "SECURITY_TLS_CERTIFICATE",
+    ),
+    (
+        "squirrelscan:security/unauthenticated-api",
+        "SECURITY_UNAUTHENTICATED_API",
+    ),
+    (
+        "squirrelscan:site-integrity/brand-impersonation",
+        "SECURITY_BRAND_IMPERSONATION",
+    ),
+    (
+        "squirrelscan:site-integrity/chrome-outlier",
+        "INTEGRITY_CHROME_OUTLIER",
+    ),
     ("squirrelscan:site-integrity/cloaking", "INTEGRITY_CLOAKING"),
-    ("squirrelscan:site-integrity/fake-auth-overlay", "INTEGRITY_FAKE_AUTH_OVERLAY"),
-    ("squirrelscan:site-integrity/kit-signature", "INTEGRITY_KIT_SIGNATURE"),
-    ("squirrelscan:site-integrity/obfuscated-script", "INTEGRITY_OBFUSCATED_SCRIPT"),
-    ("squirrelscan:site-integrity/seo-doorway", "INTEGRITY_SEO_DOORWAY"),
-    ("squirrelscan:site-integrity/template-discontinuity", "INTEGRITY_TEMPLATE_DISCONTINUITY"),
+    (
+        "squirrelscan:site-integrity/fake-auth-overlay",
+        "INTEGRITY_FAKE_AUTH_OVERLAY",
+    ),
+    (
+        "squirrelscan:site-integrity/kit-signature",
+        "INTEGRITY_KIT_SIGNATURE",
+    ),
+    (
+        "squirrelscan:site-integrity/obfuscated-script",
+        "INTEGRITY_OBFUSCATED_SCRIPT",
+    ),
+    (
+        "squirrelscan:site-integrity/seo-doorway",
+        "INTEGRITY_SEO_DOORWAY",
+    ),
+    (
+        "squirrelscan:site-integrity/template-discontinuity",
+        "INTEGRITY_TEMPLATE_DISCONTINUITY",
+    ),
 ];

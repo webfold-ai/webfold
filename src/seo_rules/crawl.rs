@@ -367,6 +367,8 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "CRAWL_PAGINATION_ORPHANED",
     ),
     ("seomator:crawl-isolated-url", "CRAWL_ISOLATED_URL"),
+    ("seosmith:canonical_chain", "CRAWL_CANONICAL_CHAIN"),
+    ("seosmith:canonical_to_redirect", "CRAWL_CANONICAL_REDIRECT"),
 ];
 
 pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {

@@ -20,7 +20,7 @@ pub(super) struct Cls {
 /// Score the images and web fonts of one page. `images` are the linkscan image facts of the crawl,
 /// used for natural sizes.
 pub(super) fn model(layout: &LayoutFacts, images: &[ImageFact]) -> Cls {
-    let (_, vh) = MOBILE_VIEWPORT;
+    let (vw, vh) = MOBILE_VIEWPORT;
     let vh_f = vh as f64;
     let mut out = Cls::default();
     for img in &layout.images {
@@ -54,15 +54,25 @@ pub(super) fn model(layout: &LayoutFacts, images: &[ImageFact]) -> Cls {
             ));
             continue;
         };
-        let shift = f64::from(nat_h) * r.w as f64 / f64::from(nat_w);
+        // The layout facts carry no container width, and an unsized image lays out 0 px wide (images
+        // are not decoded there), so the rendered width is the mobile viewport width.
+        let width = if r.w > 0 {
+            r.w
+        } else {
+            out.notes.push(format!(
+                "{src}: laid-out width is 0 px, so its natural size is scaled to the mobile viewport width of {vw} px"
+            ));
+            vw
+        };
+        let shift = f64::from(nat_h) * width as f64 / f64::from(nat_w);
         let top = r.y.max(0) as f64;
         let impact = ((vh_f - top) / vh_f).clamp(0.0, 1.0);
         let distance = (shift / vh_f).min(1.0);
         let score = impact * distance;
         out.score += score;
         out.sources.push(format!(
-            "image {src} at y={} px, {} px wide, no reserved space: content below moves {shift:.0} px (impact {impact:.3} x distance {distance:.3} = {score:.4})",
-            r.y, r.w
+            "image {src} at y={} px, {width} px wide, no reserved space: content below moves {shift:.0} px (impact {impact:.3} x distance {distance:.3} = {score:.4})",
+            r.y
         ));
     }
     let mut families: Vec<&str> = Vec::new();
