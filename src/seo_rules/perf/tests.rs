@@ -82,6 +82,7 @@ fn html_rules_fire_and_stay_quiet() {
             ("PERF_DOM_DEEP", format!("<body>{}x", "<div>".repeat(40)), "<body><div><div><p>x</p></div></div></body>".to_string()),
             ("PERF_DOM_WIDE", format!("<body><ul>{}</ul></body>", "<li>a</li>".repeat(61)), format!("<body><ul>{}</ul></body>", "<li>a</li>".repeat(60))),
             ("PERF_PAGE_WEIGHT_LARGE", big_body(310 * KB, "x"), big_body(3, "x")),
+            ("PERF_HTML_OVER_100KB", big_body(101 * KB, "x"), big_body(99 * KB, "x")),
             ("PERF_RENDER_BLOCKING_HEAD", stylesheets(4), stylesheets(2)),
             ("PERF_BLOCKING_SCRIPT_HEAD", "<head><script src=\"/a.js\"></script></head>".to_string(), "<head><script src=\"/a.js\" async></script></head>".to_string()),
             ("PERF_CSS_IMPORT_CHAIN", "<style>@import url(a.css);</style>".to_string(), "<style>/* @import url(a.css); */ a{}</style>".to_string()),

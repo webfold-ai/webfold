@@ -12,6 +12,9 @@ PATTERNS = [
     r'"((?:seomator|squirrelscan|rustyseo|seosmith|lighthouse|ansvisor|oneglanse|canonry):[^"]+)"\s*=>\s*"([A-Z0-9_]+)"',
 ]
 
+# A constant list of bare string literals: `const CODES: &[&str] = &[ "A", "B", ];`.
+CODE_LIST = r'(?:const|static)\s+\w+\s*:\s*&\[&(?:\'static\s+)?str\]\s*=\s*&\[[^\]]*\]\s*;'
+
 def main():
     inc = {}
     for path in sorted(glob.glob(f"{INCUMBENTS}/*.txt")):
@@ -32,7 +35,12 @@ def main():
                 pairs[m.group(1)].add(m.group(2))
         # A code counts as emitted when it is written somewhere other than a plain
         # ("incumbent", "CODE") coverage tuple: in a rule body, or in a rule-defining `=>` row.
-        emitted |= set(re.findall(r'"([A-Z][A-Z0-9_]{3,})"', re.sub(PATTERNS[0], "", text)))
+        # A list of the family's codes (`const CODES: &[&str]`) and the file's test module name
+        # codes without emitting them, so neither counts.
+        body = re.sub(PATTERNS[0], "", text)
+        body = re.sub(CODE_LIST, "", body)
+        body = re.split(r'#\[cfg\(test\)\]\s*mod\s+\w+\s*\{', body)[0]
+        emitted |= set(re.findall(r'"([A-Z][A-Z0-9_]{3,})"', body))
     # A claim on a code no rule emits is not coverage.
     hollow = sorted((k, c) for k, cs in pairs.items() for c in cs if c not in emitted)
     for k, c in hollow:

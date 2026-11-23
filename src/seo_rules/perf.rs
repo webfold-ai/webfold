@@ -29,6 +29,8 @@ pub use coverage::COVERAGE;
 
 const CATEGORY: &str = "performance";
 const KB: usize = 1024;
+/// RustySEO's large-page line: a body over 102400 bytes.
+const HTML_ADVISORY_BYTES: usize = 102_400;
 
 /// Third-party script hosts counted for INP. A partial list of common analytics, ads, chat and
 /// monitoring hosts; the squirrelscan list is about twenty-five domains and was not published.
@@ -211,6 +213,18 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
 
     timing(page, url, vitals::has_modelled_ttfb(inputs, page), &mut out);
     dom_size(&doc, url, &mut out);
+    if page.html.len() > HTML_ADVISORY_BYTES {
+        warn(
+            &mut out,
+            "PERF_HTML_OVER_100KB",
+            url,
+            false,
+            format!(
+                "HTML document is {} KB (over 100 KB; advisory, the scored limit is 300 KB)",
+                page.html.len() / KB
+            ),
+        );
+    }
     if page.html.len() > 300 * KB {
         let kb = page.html.len() / KB;
         warn(

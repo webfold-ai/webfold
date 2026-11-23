@@ -12,12 +12,14 @@
 //!
 //! Engine-backed rows have no markup concepts (`[]`): their findings come from `wcag` (the
 //! WCAG rule engine, one code per engine rule), `layout_facts` (focus outline, reduced motion,
-//! mobile tap targets, link colour in text) and `autocomplete` (markup fallback). When the engine
-//! ran on a page, a markup concept it also checks is skipped, so each defect is reported once.
+//! mobile tap targets, link colour in text) and `autocomplete` (markup fallback). The markup
+//! concepts are judged on every page, so each incumbent's code fires with or without layout facts.
+//! When the engine reports the same problem on the page, its findings fold into the markup finding
+//! (`wcag::absorb`: the engine's code goes into `also`), so each defect is reported once.
 //!
-//! Pages without layout facts (the layout pass covers only the first pages of a site) get the
-//! markup rules, the autocomplete fallback and the static reads in `static_facts` for the two
-//! checks that otherwise need layout: text contrast and a removed focus outline.
+//! Pages without layout facts (the audit ran without the layout pass, or it failed on the page)
+//! get the markup rules, the autocomplete fallback and the static reads in `static_facts` for the
+//! two checks that otherwise need layout: text contrast and a removed focus outline.
 
 pub mod aliases;
 mod alt_ratio;
@@ -222,13 +224,11 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
     let doc = html::parse(&page.html);
     let mut cache: HashMap<Concept, Vec<String>> = HashMap::new();
     let mut out = alt_ratio::findings(&doc, page);
+    // Markup findings, each with the concepts that produced it.
+    let mut rows: Vec<(Finding, Vec<Concept>)> = Vec::new();
     for rule in RULES {
         let mut parts: Vec<(Concept, Vec<String>)> = Vec::new();
         for &c in rule.concepts {
-            // The engine checks this problem on the laid-out page, and its findings replace ours.
-            if layout.is_some() && wcag::covers(c) {
-                continue;
-            }
             let hits = cache.entry(c).or_insert_with(|| c.hits(&doc));
             if !hits.is_empty() {
                 parts.push((c, hits.clone()));
@@ -237,21 +237,51 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
         if parts.is_empty() {
             continue;
         }
-        out.push(finding(
-            "accessibility",
-            rule.code,
-            SignalSeverity::Warn,
-            message(&parts),
-            Some(&page.url),
-            rule.penalized,
+        let concepts = parts.iter().map(|(c, _)| *c).collect();
+        rows.push((
+            finding(
+                "accessibility",
+                rule.code,
+                SignalSeverity::Warn,
+                message(&parts),
+                Some(&page.url),
+                rule.penalized,
+            ),
+            concepts,
         ));
     }
     match layout {
         Some(l) => {
-            out.extend(wcag::findings(l, page));
+            // The engine's findings of a rule fold into the markup finding for the same problem:
+            // the scored row first, then a row that is not a broad wrapper, then table order.
+            let mut engine_only = Vec::new();
+            for (engine_rule, found) in wcag::findings_by_rule(l, page) {
+                let owner = rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, cs))| {
+                        cs.iter()
+                            .any(|c| wcag::engine_rule_for(*c) == Some(engine_rule))
+                    })
+                    .min_by_key(|(i, (f, _))| {
+                        (
+                            !f.penalized,
+                            crate::seo_rules::fold::UMBRELLA_CODES.contains(&f.code),
+                            *i,
+                        )
+                    })
+                    .map(|(i, _)| i);
+                match owner {
+                    Some(i) => wcag::absorb(&mut rows[i].0, found),
+                    None => engine_only.extend(found),
+                }
+            }
+            out.extend(rows.into_iter().map(|(f, _)| f));
+            out.extend(engine_only);
             out.extend(layout_facts::findings(l, page));
         }
         None => {
+            out.extend(rows.into_iter().map(|(f, _)| f));
             out.extend(autocomplete::fallback(page));
             out.extend(static_facts::contrast_findings(&doc, page));
             out.extend(static_facts::focus_outline_findings(page));
