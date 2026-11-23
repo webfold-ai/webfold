@@ -1,8 +1,8 @@
 //! What the client does when the store restarts, stalls, or drops a connection.
 //!
-//! The fake servers below script exactly one misbehaviour each, so the rules in `sangdb_client::Retry` are checked
+//! The fake servers below script exactly one misbehaviour each, so the rules in `iotadb_client::Retry` are checked
 //! against a server that can say how many times it received a command: the guarantee that matters is that an
-//! `INCR` is never applied twice. The live test restarts a REAL `sangdb-server` (`SANGDB_SERVER_BIN`, `--ignored`).
+//! `INCR` is never applied twice. The live test restarts a REAL `iotadb-server` (`IOTADB_SERVER_BIN`, `--ignored`).
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,7 +12,7 @@ use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
 use crate::iotadb::test_server::{live_dir, Server};
-use crate::iotadb::{read_reply, IotadbClient as SangdbClient, Reply};
+use crate::iotadb::{read_reply, IotadbClient, Reply};
 
 /// The fake-server tests free a port and rebind it to simulate a restart; run alone, another test's listener cannot
 /// take the port in the gap.
@@ -123,7 +123,7 @@ async fn a_safe_command_is_sent_again_once_when_the_connection_dies_after_it_was
         }
     })
     .await;
-    let c = SangdbClient::new(f.addr.clone());
+    let c = IotadbClient::new(f.addr.clone());
     c.hset("k", &[("f", b"v".as_slice())])
         .await
         .expect("the retry on a fresh connection succeeds");
@@ -145,7 +145,7 @@ async fn incr_is_never_sent_twice_even_when_its_answer_was_lost() {
         }
     })
     .await;
-    let c = SangdbClient::new(f.addr.clone());
+    let c = IotadbClient::new(f.addr.clone());
     let err = c
         .incr("seq")
         .await
@@ -172,7 +172,7 @@ async fn hdel_is_not_resent_either() {
         }
     })
     .await;
-    let c = SangdbClient::new(f.addr.clone());
+    let c = IotadbClient::new(f.addr.clone());
     assert!(c.hdel("h", &["a"]).await.is_err());
     assert_eq!(
         count(&f, "HDEL"),
@@ -188,7 +188,7 @@ async fn a_refused_connection_is_waited_out_for_every_command_including_incr_and
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let mut first = fake_on(listener, |_| Act::ApplyAndReply).await;
-    let c = SangdbClient::new(addr.clone());
+    let c = IotadbClient::new(addr.clone());
     assert_eq!(
         c.incr("seq").await.unwrap(),
         1,
@@ -228,7 +228,7 @@ async fn a_store_known_to_be_down_waits_the_window_once_then_fails_fast() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let mut f = fake_on(listener, |_| Act::ApplyAndReply).await;
-    let c = SangdbClient::new(addr).with_timeouts(
+    let c = IotadbClient::new(addr).with_timeouts(
         Duration::from_secs(8),
         Duration::from_millis(1500),
         Duration::from_millis(600),
@@ -256,7 +256,7 @@ async fn the_deadline_is_long_enough_for_a_slow_first_write() {
     let _serial = SERIAL.lock().await;
     // 2.2 s: past the old fixed 1.5 s, the kind of stall a compaction on the first write after a restart causes.
     let f = fake(|_| Act::ApplyStallReply(Duration::from_millis(2200))).await;
-    let c = SangdbClient::new(f.addr.clone());
+    let c = IotadbClient::new(f.addr.clone());
     let t = Instant::now();
     c.hset("k", &[("f", b"v".as_slice())])
         .await
@@ -272,7 +272,7 @@ async fn a_client_that_never_reached_the_store_fails_at_once() {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         l.local_addr().unwrap().to_string()
     };
-    let c = SangdbClient::new(closed);
+    let c = IotadbClient::new(closed);
     let t = Instant::now();
     assert!(c.incr("seq").await.is_err());
     assert!(
@@ -283,13 +283,13 @@ async fn a_client_that_never_reached_the_store_fails_at_once() {
 }
 
 #[tokio::test]
-#[ignore = "needs SANGDB_SERVER_BIN"]
-async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_the_caller_and_incr_applies_once(
+#[ignore = "needs IOTADB_SERVER_BIN"]
+async fn live_writes_straight_after_a_iotadb_restart_succeed_without_a_retry_by_the_caller_and_incr_applies_once(
 ) {
     let dir = live_dir("reconnect");
     let s1 = Server::start(Some(&dir)).await;
     let ports = s1.ports;
-    let c = Arc::new(SangdbClient::new(s1.addr.clone()));
+    let c = Arc::new(IotadbClient::new(s1.addr.clone()));
     for want in 1..=3 {
         assert_eq!(c.incr("wf:test:seq").await.unwrap(), want);
     }
@@ -334,12 +334,12 @@ async fn live_writes_straight_after_a_sangdb_restart_succeed_without_a_retry_by_
 #[tokio::test]
 async fn another_callers_failure_during_the_restart_does_not_stop_the_wait() {
     let _serial = SERIAL.lock().await;
-    // The live bug: the API's own background writes fail while sangdb is down and clear the up flag, so the request
+    // The live bug: the API's own background writes fail while iotadb is down and clear the up flag, so the request
     // that arrived just after saw a store "known down" and got a 503 in 1 ms instead of waiting for the restart.
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let mut first = fake_on(listener, |_| Act::ApplyAndReply).await;
-    let c = SangdbClient::new(addr.clone());
+    let c = IotadbClient::new(addr.clone());
     c.hset("k", &[("f", b"v".as_slice())]).await.unwrap();
     first.stop().await;
     c.clear_up_flag();

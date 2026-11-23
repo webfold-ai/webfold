@@ -25,21 +25,21 @@ Build the authoritative store separately:
 ```sh
 git clone https://github.com/webfold-ai/iotadb.git
 cd iotadb
-git checkout 7313947d79ebc6538202be5028a30caad57f8e2a
-cargo build --release -p sangdb-server
+git checkout d3b8214895e55d2e802be27a9a1aabf293271fb7
+cargo build --release -p iotadb-server
 ```
 
-That includes iotaDB PR #24 (durable HTTP posting/BM25) and #25 (event log), and is the
-source used for the final verification. The repository is iotaDB;
-its current binary and durability variables retain the internal `sangdb` names. Do not
-substitute an older RESP-only server: search and crawl require the posting face too.
+That includes the durable HTTP posting/BM25 face and the event log. The binary is
+`iotadb-server`; its environment variables are `IOTADB_DATA_DIR`, `IOTADB_EPHEMERAL` and
+`IOTADB_BIND`. Do not substitute an older RESP-only server: search and crawl require the
+posting face too.
 
 ## Start on one host
 
 ```sh
 mkdir -p "$HOME/.local/share/iotadb-webfold"
-SANGDB_DATA_DIR="$HOME/.local/share/iotadb-webfold" \
-  /path/to/iotadb/target/release/sangdb-server 8081 6379 5433
+IOTADB_DATA_DIR="$HOME/.local/share/iotadb-webfold" \
+  /path/to/iotadb/target/release/iotadb-server 8081 6379 5433
 ```
 
 In another terminal, using the binary built from this repository:
@@ -125,11 +125,11 @@ writeback results. Reusable mechanisms stay core; SaaS policy stays hosted.
 
 Back up iotaDB's data directory with its supported backup procedure. Preserve that directory
 or the existing named volume during upgrades: renaming a service or a volume does **not**
-migrate data. Never enable `SANGDB_EPHEMERAL=1` for durable service. Cache TTLs do not delete
+migrate data. Never enable `IOTADB_EPHEMERAL=1` for durable service. Cache TTLs do not delete
 the crawled corpus. Keep both binaries pinned and test restoration before upgrading.
 
 ```sh
-IOTADB_SERVER_BIN=/path/to/sangdb-server \
+IOTADB_SERVER_BIN=/path/to/iotadb-server \
   cargo test --locked --lib search::service -- --include-ignored
 ```
 

@@ -60,7 +60,8 @@ use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 // undocumented, and this comment claimed `scrape`/`crawl`/`md` were the whole surface).
 
 const USAGE: &str = "\
-webfold — high-performance web extraction (content/chrome separation).
+webfold — search for everything (web, sites, folders, documents, papers, social, public records, archives),\n\
+built on high-performance content extraction (content/chrome separation).
 
 Core extraction:
   scrape <url|file> [base] [--chunk n] [--json] [--action-budget n] [--timeout n] [--include-form-text]
@@ -81,6 +82,12 @@ The default refuses loopback destinations (the SSRF guard).
          list declarative WebMCP form tools, or validate a call into a fill plan
 
 Search & indexing:
+  ask    <query> [--profile web|tech|academic|all | --engines a,b] [--pages n] [--passages n] [--llm [--model m]]
+         search several engines, read the top pages, rank passages, answer with citations
+  folder-search <dir> <query> [-n N] [--regex] [--semantic] [--no-cache] [--stats]
+  folder-search serve <dir> [--socket PATH] [--refresh-ms N]
+         BM25 passages over a folder on disk; --regex exact matching, --semantic fuses embedding similarity
+  search-eval --queries <labelled.json> [--profile p | --engines a,b] [--limit n] [--delay-ms ms] [--kind k]
   arxiv search <query...> [--n n] [--from d] [--to d] [--cat c]... [--sort relevance|date]
   arxiv get <id> [--chunk-chars n] [--overlap n] [--no-prune]
   search <query> [--count n] [--backend ddg|bing|ecosia|auto]
@@ -103,6 +110,13 @@ Browser & network:
   headless|browser serve [port] [--stealth]
   headless|browser capabilities     (JSON: CDP methods implemented / no-op / unsupported)
   proxy [port]
+
+People & public records:
+  osint ip <address> | phone <number> | username <name> | sites   [--json]
+  username <name> --db <data.json>[,<more.json>] [--tags a,b] [--limit n] [--found-only] [--extract]
+
+Rendered pages:
+  view   <url> [--kind title|paragraph|list|table|figure|caption|header_footer|formula|form|unknown]
 
 Social:
   social platforms

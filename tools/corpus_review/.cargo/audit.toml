@@ -1,0 +1,4 @@
+# Standalone tool policy, added 2026-11-22. See ../deny.toml for the accepted
+# maintenance risk and removal condition; root workspace policy is unchanged.
+[advisories]
+ignore = ["RUSTSEC-2026-0543", "RUSTSEC-2024-0436"]

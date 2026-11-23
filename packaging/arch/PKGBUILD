@@ -1,5 +1,5 @@
 # Maintainer: TODO(owner)
-# NOT PUBLISHED: there is no AUR package. The tag v$pkgver does not exist yet, and the repository is
+# NOT PUBLISHED: there is no AUR package. Tag v0.1.0 exists but pkgver is behind the v0.2.0 release, and the repository is
 # private, so makepkg needs credentials for the source download (see docs/INSTALL.md).
 # UNVERIFIED: not run through makepkg. sha256sums is SKIP until the tag exists.
 pkgname=webfold
