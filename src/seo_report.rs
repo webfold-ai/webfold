@@ -83,7 +83,12 @@ pub fn report_fields(
         ("pages_table".into(), body),
         (
             "extractions".into(),
-            JsonValue::Array(extractions.iter().map(extract::Extraction::to_json).collect()),
+            JsonValue::Array(
+                extractions
+                    .iter()
+                    .map(extract::Extraction::to_json)
+                    .collect(),
+            ),
         ),
         ("policy".into(), opts.policy.to_json()),
         (

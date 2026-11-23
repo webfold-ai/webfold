@@ -37,7 +37,9 @@ fn run(rest: &[String], prog: &str) -> i32 {
         let arg = rest[i].as_str();
         let value = |i: &mut usize| -> Result<String, String> {
             *i += 1;
-            rest.get(*i).cloned().ok_or_else(|| format!("{arg} needs a value"))
+            rest.get(*i)
+                .cloned()
+                .ok_or_else(|| format!("{arg} needs a value"))
         };
         let outcome = match arg {
             "-h" | "--help" => {
@@ -61,7 +63,10 @@ fn run(rest: &[String], prog: &str) -> i32 {
     }
     if let Some(c) = &category {
         if !CATEGORY_IDS.contains(&c.as_str()) {
-            eprintln!("{prog}: unknown category {c:?}; the categories are {}", CATEGORY_IDS.join(", "));
+            eprintln!(
+                "{prog}: unknown category {c:?}; the categories are {}",
+                CATEGORY_IDS.join(", ")
+            );
             return 2;
         }
     }
@@ -105,7 +110,13 @@ mod tests {
 
     #[test]
     fn valid_arguments_exit_0() {
-        assert_eq!(run(&s(&["--format", "md", "--code", "LINK_BROKEN"]), "p"), 0);
-        assert_eq!(run(&s(&["--format", "json", "--category", "links"]), "p"), 0);
+        assert_eq!(
+            run(&s(&["--format", "md", "--code", "LINK_BROKEN"]), "p"),
+            0
+        );
+        assert_eq!(
+            run(&s(&["--format", "json", "--category", "links"]), "p"),
+            0
+        );
     }
 }

@@ -581,7 +581,10 @@ mod tests {
 
     #[test]
     fn queries_warn_when_missing_or_out_of_range_and_fail_when_not_strings() {
-        let none = GOOD.replace("\"representativeQueries\": [\"order status\", \"refund\"],", "");
+        let none = GOOD.replace(
+            "\"representativeQueries\": [\"order status\", \"refund\"],",
+            "",
+        );
         let issues = validate(&none);
         assert_eq!(errors(&issues), 0);
         assert!(issues.iter().any(|i| i.severity == Severity::Warning));

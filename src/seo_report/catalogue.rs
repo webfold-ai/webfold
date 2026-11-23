@@ -832,7 +832,10 @@ pub fn to_markdown(entries: &[Entry]) -> String {
 
 /// The catalogue as readable text, one code per line.
 pub fn to_text(entries: &[Entry]) -> String {
-    let mut out = format!("Catalogue version {CATALOGUE_VERSION}: {} codes\n", entries.len());
+    let mut out = format!(
+        "Catalogue version {CATALOGUE_VERSION}: {} codes\n",
+        entries.len()
+    );
     for e in entries {
         out.push_str(&format!(
             "{}  {}  {}  {}  {}\n",

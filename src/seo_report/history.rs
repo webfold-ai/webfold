@@ -66,7 +66,8 @@ pub fn now_unix() -> u64 {
 /// Store one report for `host` under `dir`, then prune that host to `KEEP` reports. Returns the
 /// path written.
 pub fn store(dir: &Path, host: &str, json: &str, unix_secs: u64) -> Result<PathBuf, String> {
-    let name = host_dir_name(host).ok_or_else(|| format!("cannot store history for host {host:?}"))?;
+    let name =
+        host_dir_name(host).ok_or_else(|| format!("cannot store history for host {host:?}"))?;
     let host_dir = dir.join(name);
     std::fs::create_dir_all(&host_dir)
         .map_err(|e| format!("cannot create {}: {e}", host_dir.display()))?;

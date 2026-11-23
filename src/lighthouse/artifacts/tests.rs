@@ -668,7 +668,13 @@ fn text_files_and_accessibility_are_read_from_probes_and_layout() {
         Some("User-agent: *\nAllow: /\n")
     );
     assert_eq!(a.accessibility.version, "webfold-axe/test");
-    assert!(a.agent_resource_discovery.is_none());
+    // The agents.json probe answered 404: the document is recorded with its status and no content.
+    let ard = a
+        .agent_resource_discovery
+        .as_ref()
+        .expect("the probe is recorded");
+    assert_eq!(ard.status, 404);
+    assert!(ard.content.is_none());
     assert!(a.web_mcp.tools.is_empty());
     assert_eq!(a.web_mcp.forms.len(), 1);
     assert_eq!(a.stacks.iter().filter(|s| s.id == "jquery").count(), 1);
@@ -773,8 +779,9 @@ fn end_to_end_run_scores_the_audits_and_names_the_errors() {
     for e in &errors {
         println!("  {e}");
     }
+    // 146 reached when this was raised; the floor is that count minus 3.
     assert!(
-        scored >= 80,
+        scored >= 143,
         "only {scored} audits scored or not applicable"
     );
     assert!(lhr.runtime_error.is_none(), "{:?}", lhr.runtime_error);

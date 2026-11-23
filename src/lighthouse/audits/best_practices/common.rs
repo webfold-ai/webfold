@@ -152,10 +152,3 @@ pub(in crate::lighthouse::audits) fn header_values<'a>(
 pub(in crate::lighthouse::audits) fn js_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
-
-/// The index of the page whose requested URL is `cx.artifacts.url.requested_url`, in
-/// `cx.inputs.pages`. `None` when the page is not in the audit inputs.
-pub(in crate::lighthouse::audits) fn page_index(cx: &AuditCx<'_>) -> Option<usize> {
-    let requested = cx.artifacts.url.requested_url.as_str();
-    cx.inputs.pages.iter().position(|p| p.url == requested)
-}

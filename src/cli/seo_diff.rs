@@ -46,7 +46,9 @@ fn run(rest: &[String], prog: &str) -> i32 {
         let arg = rest[i].as_str();
         let mut value = |i: &mut usize| -> Result<String, String> {
             *i += 1;
-            rest.get(*i).cloned().ok_or_else(|| format!("{arg} needs a value"))
+            rest.get(*i)
+                .cloned()
+                .ok_or_else(|| format!("{arg} needs a value"))
         };
         let outcome = match arg {
             "-h" | "--help" => {
@@ -86,7 +88,10 @@ fn run(rest: &[String], prog: &str) -> i32 {
         },
         (None, None, [old, new]) => (old.into(), new.into()),
         _ => {
-            eprintln!("{prog}: give two report files, or --history DIR with --host HOST\n\n{}", usage());
+            eprintln!(
+                "{prog}: give two report files, or --history DIR with --host HOST\n\n{}",
+                usage()
+            );
             return 2;
         }
     };

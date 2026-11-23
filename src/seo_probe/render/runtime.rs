@@ -56,6 +56,14 @@ var __webfoldRecord = { permissions: [], fetches: [], timings: [], timingHooked:
       return f0.apply(this, arguments);
     };
   }
+})();
+"#;
+
+/// Wraps `performance.mark` and `performance.measure` in place. Installed on its own: a runtime that refuses
+/// the assignment throws here, and the page-level recording prelude must still install.
+const TIMING_PRELUDE: &str = r#"
+(function () {
+  var rec = __webfoldRecord;
   // User timing: wrap performance.mark and performance.measure in place, keeping the originals and
   // calling them, and time each call from performance.now() of the same object.
   if (typeof performance === 'object' && performance !== null) {
@@ -70,7 +78,7 @@ var __webfoldRecord = { permissions: [], fetches: [], timings: [], timingHooked:
       return fallback;
     };
     if (typeof pm === 'function' && typeof pms === 'function') {
-      try { performance.mark = function (name) {
+      performance.mark = function (name) {
         var r = pm.apply(this, arguments);
         var t = clock();
         var n = String(name);
@@ -93,7 +101,6 @@ var __webfoldRecord = { permissions: [], fetches: [], timings: [], timingHooked:
         rec.timings.push({ name: String(name), kind: 'measure', start: start, duration: end - start });
         return r;
       };
-      } catch (e) { /* the runtime refused the assignment: no timing is recorded */ }
       rec.timingHooked = performance.mark !== pm && performance.measure !== pms;
     }
   }
@@ -121,6 +128,12 @@ pub(super) fn eval_source(engine: &mut Engine, page: u64, source: &str) -> Resul
 /// Install the recording prelude. An error leaves the page without records but does not stop the render.
 pub(super) fn install_prelude(engine: &mut Engine, page: u64) -> Result<(), String> {
     eval_source(engine, page, PRELUDE).map(|_| ())
+}
+
+/// Install the timing wrappers. A refusal by the runtime is not an error of the page: the record says
+/// whether the wrappers are in place (`timingHooked`), and a missing record reads as not hooked.
+pub(super) fn install_timing(engine: &mut Engine, page: u64) {
+    let _ = eval_source(engine, page, TIMING_PRELUDE);
 }
 
 /// Read what the prelude recorded. Missing or malformed records read as empty.
