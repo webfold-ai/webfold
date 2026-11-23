@@ -114,11 +114,14 @@ impl<'a> Ctx<'a> {
 /// Log a missing fact once: the typed fact, then the collector's explanation of what is missing.
 pub(super) fn gap(gaps: &mut Vec<Gap>, fact: Fact, detail: &str) {
     if !gaps.iter().any(|g| g.is(fact) && g.detail == detail) {
-        gaps.push(Gap {
-            artifact: fact.artifact,
-            fact: fact.name,
-            detail: detail.to_string(),
-        });
+        gaps.push(Gap::new(fact, detail));
+    }
+}
+
+/// Log a partial gap: some items of `fact` are missing and the rest stay usable.
+pub(super) fn partial_gap(gaps: &mut Vec<Gap>, fact: Fact, detail: &str) {
+    if !gaps.iter().any(|g| g.is(fact) && g.detail == detail) {
+        gaps.push(Gap::partial(fact, detail));
     }
 }
 

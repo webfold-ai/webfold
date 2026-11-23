@@ -66,10 +66,12 @@ pub(in crate::lighthouse::audits) fn fact_gap(
     if let Some(e) = &artifacts.error {
         return Some(format!("artifacts were not gathered: {e}"));
     }
+    // A partial gap leaves the fact usable: the audit computes over the items it has and the gap
+    // stays in the run warnings.
     artifacts
         .gaps
         .iter()
-        .find(|g| needs.iter().any(|n| g.is(*n)))
+        .find(|g| !g.partial && needs.iter().any(|n| g.is(*n)))
         .map(|g| format!("not gathered: {}", g.render()))
 }
 

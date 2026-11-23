@@ -2,11 +2,12 @@
 //! running them, plus the source maps and the main-thread work of the render.
 
 use super::context::{gap, is_first_party, resolve, url_key, walk, Ctx};
-use super::{facts, Gap};
+use super::{facts, Gap, ScriptCalibration};
 use super::{
     FontFace, MainThreadTask, NetworkRequest, ResourceType, ScriptArtifact, SourceMap,
     StylesheetArtifact, UserTiming,
 };
+use crate::seo_probe::render::RenderFacts;
 use std::collections::HashSet;
 
 /// One executable script of the page, from the engine when it ran and from the served markup
@@ -438,37 +439,129 @@ pub(super) fn source_maps(cx: &Ctx<'_>, gaps: &mut Vec<Gap>) -> Vec<SourceMap> {
 
 /// The main-thread work of the render, moved onto the navigation clock: the render starts when the
 /// document's body ends (`render_base`).
+/// The benchmark index of Lighthouse's default reference host: the High-End Desktop class, whose BenchmarkIndex range
+/// is 1500 to 2000 (`lighthouse/docs/throttling.md`, "Benchmarking CPU Power"). The default simulated throttling assumes
+/// this host: its constant 4x `cpuSlowdownMultiplier` (`lantern/simulation/Constants.js`, `mobileSlow4G`) moves a
+/// high-end desktop run into the mid-tier mobile bracket (`docs/throttling.md`, "Calibrating the CPU slowdown"). The
+/// range's midpoint, 1750, is used; the docs give a range and no single value.
+pub(crate) const REFERENCE_INDEX: f64 = 1750.0;
+
+/// Clock reads (`Date.now`, `performance.now`) a script makes before it counts as waiting on the page's clock. A loop
+/// that waits for a deadline reads the clock on every pass, so a count this large is a loop, not a call for a timestamp.
+pub(crate) const CLOCK_BOUND_READS: u32 = 16;
+
+/// Main-thread work at the reference host's speed, and what the render measured.
+///
+/// Each script's time is split at the parse boundary the render measured. The parse and compile share is webfold's
+/// own parser, which is native code, so the JavaScript benchmark index does not measure it and it is kept as measured
+/// (`scriptParseCompile`). The execution share (`scriptEvaluation`) runs on webfold's interpreter, which the index does
+/// measure: it is scaled by `interpreter index / REFERENCE_INDEX`, except for a script the page's clock bounds.
 pub(super) fn main_thread_tasks(
     cx: &Ctx<'_>,
     render_base: f64,
     gaps: &mut Vec<Gap>,
-) -> Vec<MainThreadTask> {
+) -> (Vec<MainThreadTask>, Option<ScriptCalibration>) {
     let Some(render) = cx.render else {
         gap(
             gaps,
             facts::MAIN_THREAD,
             "the page was not rendered, so no main-thread work was measured",
         );
-        return Vec::new();
+        return (Vec::new(), None);
     };
     if !render.tasks.is_empty() {
         gap(
             gaps,
             facts::FORCED_REFLOW,
-            "forced reflows are not observed (the runtime exposes no layout reads), so forced_reflow is false",
+            "forced reflows are counted for getBoundingClientRect and getComputedStyle only: the offset, client and scroll \
+             properties are own data properties of each element and cannot be wrapped, so they are not counted",
         );
     }
-    render
-        .tasks
-        .iter()
-        .map(|t| MainThreadTask {
-            start_ms: render_base + t.start_ms,
-            duration_ms: t.duration_ms,
-            group: t.group,
+    let (out, calibration) = split_tasks(render, render_base);
+    match &calibration {
+        Some(c) => gap_partial(
+            gaps,
+            format!(
+                "script execution is calibrated to the reference host: webfold's interpreter benchmark index is {:.2}, \
+                 Lighthouse's reference index is {:.0} (factor {:.5}); {} script(s) are scaled, {} waiting on the page's \
+                 clock are left as measured, and parse and compile are not scaled",
+                c.interpreter_index, c.reference_index, c.factor, c.scaled_tasks, c.clock_bound_tasks
+            ),
+        ),
+        None => gap_partial(
+            gaps,
+            "script cost is measured on webfold's interpreter, and no benchmark index was measured, so it is not \
+             calibrated to the reference host"
+                .to_string(),
+        ),
+    }
+    (out, calibration)
+}
+
+/// The render's tasks as Lighthouse's groups, scaled as `main_thread_tasks` describes. Pure: the tests call it directly.
+pub(super) fn split_tasks(
+    render: &RenderFacts,
+    render_base: f64,
+) -> (Vec<MainThreadTask>, Option<ScriptCalibration>) {
+    let calibration = render
+        .benchmark_index
+        .filter(|i| i.is_finite() && *i > 0.0)
+        .map(|interpreter_index| ScriptCalibration {
+            interpreter_index,
+            reference_index: REFERENCE_INDEX,
+            factor: interpreter_index / REFERENCE_INDEX,
+            scaled_tasks: 0,
+            clock_bound_tasks: 0,
+        });
+    let mut calibration = calibration;
+    let mut out = Vec::with_capacity(render.tasks.len());
+    for t in &render.tasks {
+        if t.group != "scriptEvaluation" {
+            out.push(MainThreadTask {
+                start_ms: render_base + t.start_ms,
+                duration_ms: t.duration_ms,
+                group: t.group,
+                url: t.url.clone(),
+                forced_reflow: t.forced_reflow,
+            });
+            continue;
+        }
+        let parse_ms = t.parse_ms.clamp(0.0, t.duration_ms);
+        let exec_ms = t.duration_ms - parse_ms;
+        let clock_bound = t.clock_reads >= CLOCK_BOUND_READS;
+        let mut factor = 1.0;
+        if let Some(c) = calibration.as_mut() {
+            if clock_bound {
+                c.clock_bound_tasks += 1;
+            } else {
+                c.scaled_tasks += 1;
+                factor = c.factor;
+            }
+        }
+        let start = render_base + t.start_ms;
+        if parse_ms > 0.0 {
+            out.push(MainThreadTask {
+                start_ms: start,
+                duration_ms: parse_ms,
+                group: "scriptParseCompile",
+                url: t.url.clone(),
+                forced_reflow: false,
+            });
+        }
+        out.push(MainThreadTask {
+            start_ms: start + parse_ms,
+            duration_ms: exec_ms * factor,
+            group: "scriptEvaluation",
             url: t.url.clone(),
             forced_reflow: t.forced_reflow,
-        })
-        .collect()
+        });
+    }
+    (out, calibration)
+}
+
+/// A non-blocking gap for the main-thread fact: the durations are usable and the warning says how they were made.
+fn gap_partial(gaps: &mut Vec<Gap>, detail: String) {
+    super::context::partial_gap(gaps, facts::MAIN_THREAD, &detail);
 }
 
 /// `performance.mark` and `performance.measure`: the runtime keeps no timeline, so none is listed.

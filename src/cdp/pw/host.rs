@@ -837,7 +837,11 @@ impl Interp<'_> {
                 .map_or(V::Undef, |v| V::str(&v))),
             Host::History => self.history_get(this, key),
             Host::Performance => Ok(match key {
-                "now" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
+                // A replacement the page assigned (see `host_set`) is what it reads back.
+                "now" => match self.get_expando(&super::world::Tgt::Window, "%perf_now") {
+                    Some(f) => f,
+                    None => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
+                },
                 "timeOrigin" => V::Num(self.wall_ms() - self.w().now()),
                 "timing" | "navigation" => V::object(vec![]),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
@@ -1375,6 +1379,12 @@ impl Interp<'_> {
                 Ok(())
             }
             Host::Style(i) => self.style_set(*i, key, v),
+            // `performance.now` is an ordinary writable property in a browser, so a page (or a collector's prelude)
+            // may replace it. The replacement is kept as an internal expando; reads return it.
+            Host::Performance if key == "now" => {
+                self.set_expando(super::world::Tgt::Window, "%perf_now", v);
+                Ok(())
+            }
             Host::TextNode(t) if matches!(key, "data" | "nodeValue" | "textContent") => {
                 let s = if v.is_nullish() {
                     String::new()

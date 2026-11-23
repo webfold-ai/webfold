@@ -72,8 +72,17 @@ pub struct TaskFact {
     pub group: &'static str,
     /// The script the work belongs to. None for the document parse and lifecycle dispatch.
     pub url: Option<String>,
-    /// Always false: the runtime does not expose layout reads, so a forced reflow cannot be observed.
+    /// True when the script read layout after writing the DOM (`forced_reflows > 0`). Counted by the prelude's
+    /// wrapped `getBoundingClientRect` and `getComputedStyle`; the offset, client and scroll reads are not counted.
     pub forced_reflow: bool,
+    /// Layout reads that followed a DOM write in this script, as counted by the prelude.
+    pub forced_reflows: u32,
+    /// Clock reads (`Date.now`, `performance.now`) made while this script ran. A script that waits for a deadline
+    /// reads the clock on every pass of its loop, so its duration is set by the page and not by the interpreter's speed.
+    pub clock_reads: u32,
+    /// Time to parse and compile the script text, measured by a parse-only pass after the script ran (the text is
+    /// wrapped so that nothing executes). Zero for tasks that are not scripts, and when the probe failed.
+    pub parse_ms: f64,
 }
 
 /// One event listener the page declared in markup. Listeners added with `addEventListener` are not listed:

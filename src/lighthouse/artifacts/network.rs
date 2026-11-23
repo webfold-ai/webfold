@@ -3,7 +3,7 @@
 //! navigation start: the document starts at 0, its response headers come at `headers`, its body
 //! ends at `end`, and every subresource starts after the headers (the asset probe's own clock).
 
-use super::context::{gap, host_of, is_first_party, resolve, same_resource, url_key, walk, Ctx};
+use super::context::{gap, host_of, is_first_party, partial_gap, resolve, same_resource, url_key, walk, Ctx};
 use super::{facts, Gap};
 use super::{NetworkRequest, Priority, ResourceType};
 use std::collections::{HashMap, HashSet};
@@ -266,13 +266,24 @@ pub(super) fn network_requests(
     }
 
     if unmatched > 0 {
-        gap(
-            gaps,
-            facts::RESPONSE_FACTS,
-            &format!(
-                "{unmatched} subresource(s) of this page have no response facts (the asset probe budget ran out or they were not probed)"
-            ),
+        // Computed over the subresources that have facts. The gap is blocking only when the main
+        // document has no facts or more than a quarter of the subresources are missing.
+        let total = candidates.len();
+        let main_missing = cx.page.html.is_empty();
+        let reason = if cx.linkscan.budget_exhausted {
+            "the asset probe budget ran out before they were probed"
+        } else {
+            "the asset probe did not return facts for their URLs"
+        };
+        let detail = format!(
+            "{unmatched} of {total} subresource(s) of this page are left out, because {reason}; \
+             the other requests are computed as measured"
         );
+        if main_missing || unmatched * 4 > total {
+            gap(gaps, facts::RESPONSE_FACTS, &detail);
+        } else {
+            partial_gap(gaps, facts::RESPONSE_FACTS, &detail);
+        }
     }
     if no_timing > 0 {
         gap(
@@ -505,7 +516,10 @@ fn candidates(cx: &Ctx<'_>) -> Vec<Cand> {
     let base = cx.base.clone();
     let mut add = |out: &mut Vec<Cand>, c: Cand| {
         let key = url_key(&c.url);
-        if !c.url.is_empty() && seen.insert(key) {
+        // Only http(s) URLs cross the network. A `data:` icon or `blob:` source is never probed,
+        // so listing it would count as a subresource with no facts.
+        let fetchable = c.url.starts_with("http://") || c.url.starts_with("https://");
+        if fetchable && seen.insert(key) {
             out.push(c);
         }
     };

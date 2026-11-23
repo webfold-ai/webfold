@@ -4,6 +4,7 @@
 //! a time, pumps the queued work, reads the rendered DOM and dispatches the synthetic clicks.
 
 use super::network::{self, Served};
+use super::runtime::{begin_task, read_counters};
 use super::*;
 use crate::cdp::{PageNet, PageNetCall};
 use crate::engine::NavRequest;
@@ -34,6 +35,8 @@ pub(super) struct EngineInput {
     pub facts: RenderFacts,
     /// Runs the engine's `commit_document`. A handle, so the engine thread needs no runtime of its own.
     pub rt: tokio::runtime::Handle,
+    /// Measure the host benchmark index in this page's runtime, after its scripts ran (the first rendered page only).
+    pub benchmark: bool,
 }
 
 /// Nanoseconds the engine thread spent waiting for the audit's answers to page requests.
@@ -129,6 +132,7 @@ fn run_engine(
         texts,
         mut facts,
         rt,
+        benchmark,
     } = input;
     let base = base.as_str();
     let static_set: HashSet<&str> = static_hrefs.iter().map(String::as_str).collect();
@@ -161,6 +165,8 @@ fn run_engine(
     let budget = Duration::from_millis(SCRIPT_BUDGET_MS);
     let mut console_entries: Vec<ConsoleEntry> = Vec::new();
     let mut exhausted = false;
+    // Time the parse probes took so far: later tasks are placed as if the probes had not run.
+    let mut probe_total_ms = 0.0_f64;
     let engine_time = |since: Instant| engine_elapsed(since, &waited);
     for (index, (run, text)) in runs.iter_mut().zip(texts.iter()).enumerate() {
         let Some(text) = text else {
@@ -176,16 +182,32 @@ fn run_engine(
         } else {
             run.url.clone()
         };
+        begin_task(&mut engine, pid);
+        let (clock_before, forced_before) = read_counters(&mut engine, pid);
+        let probe_before_ms = probe_total_ms;
         let t = Instant::now();
         let result = eval_script(&mut engine, pid, text, index as u32 + 1);
         let end = Instant::now();
+        let (clock_after, forced_after) = read_counters(&mut engine, pid);
         run.evaluate_ms = Some(ms_between(t, end));
+        // The parse share of this script's time, from a pass that parses the text and runs nothing. Its time is
+        // kept out of the timeline of later tasks.
+        let parse_ms = if result.is_ok() {
+            parse_probe(&mut engine, pid, text)
+        } else {
+            0.0
+        };
+        probe_total_ms += parse_ms;
+        let forced_reflows = forced_after.saturating_sub(forced_before) as u32;
         facts.tasks.push(TaskFact {
-            start_ms: ms_between(started, t),
+            start_ms: (ms_between(started, t) - probe_before_ms).max(0.0),
             duration_ms: ms_between(t, end),
             group: "scriptEvaluation",
             url: (!run.url.is_empty()).then(|| run.url.clone()),
-            forced_reflow: false,
+            forced_reflow: forced_reflows > 0,
+            forced_reflows,
+            clock_reads: clock_after.saturating_sub(clock_before) as u32,
+            parse_ms,
         });
         drain_console(&mut engine, pid, &log_url, &mut console_entries);
         drain_navigations(&mut engine, pid, base, &mut facts.script_navigations);
@@ -206,6 +228,9 @@ fn run_engine(
             group: "other",
             url: None,
             forced_reflow: false,
+            forced_reflows: 0,
+            clock_reads: 0,
+            parse_ms: 0.0,
         });
         match event {
             Lifecycle::DomContentLoaded => {
@@ -228,6 +253,11 @@ fn run_engine(
         &mut facts,
         &mut console_entries,
     );
+
+    // The host benchmark index, once per audit run: after the scripts, so the page's own task times are not shifted.
+    if benchmark {
+        facts.benchmark_index = benchmark::run(&mut engine, pid);
+    }
 
     // The scripts above ran here, not in the engine's own loop: drop what the engine queued for them.
     let _ = engine.take_pending_scripts(pid);
@@ -363,6 +393,17 @@ fn run_engine(
 }
 
 /// Record the navigation a script asked for, if it asked for one since the last call. Nothing is fetched for it.
+/// Milliseconds to parse and compile `text` without running it: the text is evaluated inside a block that is never
+/// entered. Zero when the text does not parse this way (the probe then makes no claim about parse time).
+fn parse_probe(engine: &mut Engine, page: u64, text: &str) -> f64 {
+    let source = format!("if (false) {{\n{text}\n}}");
+    let t = Instant::now();
+    match super::runtime::eval_source(engine, page, &source) {
+        Ok(_) => ms_between(t, Instant::now()),
+        Err(_) => 0.0,
+    }
+}
+
 pub(super) fn drain_navigations(engine: &mut Engine, page: u64, base: &str, out: &mut Vec<String>) {
     let Some(request) = engine.take_nav_request(page) else {
         return;
