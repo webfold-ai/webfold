@@ -128,6 +128,26 @@ fn parity(inputs: &SiteInputs, out: &mut Vec<Finding>) {
             true,
         ));
     }
+    // The same set of JSON-LD types on both renders (order is not a difference).
+    let sorted = |types: &[String]| {
+        let mut v = types.to_vec();
+        v.sort();
+        v
+    };
+    if sorted(&desktop.jsonld_types) != sorted(&mobile.jsonld_types) {
+        let message = format!(
+            "Mobile structured data types [{}] differ from desktop [{}]",
+            mobile.jsonld_types.join(", "),
+            desktop.jsonld_types.join(", ")
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_PARITY_STRUCTURED_DATA",
+            message,
+            Some(url),
+            true,
+        ));
+    }
     if desktop.word_count >= PARITY_MIN_WORDS
         && (mobile.word_count as f64) < PARITY_WORD_SHARE * desktop.word_count as f64
     {

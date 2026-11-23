@@ -54,7 +54,12 @@ fn crawl(author: bool, date: bool, privacy: bool) -> SiteInputs {
         page("https://x.test/privacy.html", "<html><head><title>Privacy</title></head><body><main><h1>Privacy policy</h1><p>How we handle data.</p></main></body></html>"),
     ];
     for i in 0..9 {
-        pages.push(guide(&format!("https://x.test/guides/clean-{i}.html"), true, true, true));
+        pages.push(guide(
+            &format!("https://x.test/guides/clean-{i}.html"),
+            true,
+            true,
+            true,
+        ));
     }
     pages.push(guide(DEFECT_URL, author, date, privacy));
     site(pages)
@@ -90,7 +95,12 @@ fn clean_guides_fire_none_of_the_defect_codes() {
                 .collect::<Vec<_>>()
         })
         .collect();
-    for code in ["EEAT_AUTHOR_MISSING", "EEAT_DATE_MISSING", "EEAT_PRIVACY_UNLINKED", "LOCAL_GEO_META_INVALID"] {
+    for code in [
+        "EEAT_AUTHOR_MISSING",
+        "EEAT_DATE_MISSING",
+        "EEAT_PRIVACY_UNLINKED",
+        "LOCAL_GEO_META_INVALID",
+    ] {
         assert!(!clean_fires.contains(&code), "clean guide fires {code}");
     }
 }
@@ -125,8 +135,13 @@ fn out_of_range_geo_position_is_invalid_meta() {
         );
         site(vec![page("https://x.test/shop.html", &html)])
     };
-    let bad = inputs("<meta name=\"geo.position\" content=\"999;999\"><meta name=\"ICBM\" content=\"999, 999\">");
-    let codes: Vec<&str> = page_checks(&bad, &bad.pages[0], false).iter().map(|f| f.code).collect();
+    let bad = inputs(
+        "<meta name=\"geo.position\" content=\"999;999\"><meta name=\"ICBM\" content=\"999, 999\">",
+    );
+    let codes: Vec<&str> = page_checks(&bad, &bad.pages[0], false)
+        .iter()
+        .map(|f| f.code)
+        .collect();
     assert!(codes.contains(&"LOCAL_GEO_META_INVALID"), "{codes:?}");
     let good = inputs("<meta name=\"geo.position\" content=\"51.5;-0.12\">");
     assert!(!page_checks(&good, &good.pages[0], false)

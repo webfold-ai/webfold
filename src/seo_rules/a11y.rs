@@ -22,13 +22,13 @@
 mod alt_ratio;
 mod aria;
 mod autocomplete;
+#[cfg(test)]
+mod defect_tests;
 mod html;
 mod layout_facts;
 mod names;
 mod rules;
 mod static_facts;
-#[cfg(test)]
-mod defect_tests;
 #[cfg(test)]
 mod tests;
 mod wcag;

@@ -39,7 +39,11 @@ pub(super) fn site(inputs: &SiteInputs, out: &mut Vec<Finding>) {
 
 /// A finding at the given severity, with the category of the warn helper.
 fn at(sev: SignalSeverity, code: &'static str, message: String, url: Option<&str>) -> Finding {
-    let category = if code.starts_with("EEAT_") { "eeat" } else { "ai_readiness" };
+    let category = if code.starts_with("EEAT_") {
+        "eeat"
+    } else {
+        "ai_readiness"
+    };
     finding(category, code, sev, message, url, false)
 }
 
@@ -63,7 +67,9 @@ fn byline(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     .iter()
     .any(|p| lower.contains(p));
     let schema = f.page.analysis.author.is_some()
-        || f.json.iter().any(|raw| !json_strings(raw, "name").is_empty() && raw.contains("\"author\""));
+        || f.json
+            .iter()
+            .any(|raw| !json_strings(raw, "name").is_empty() && raw.contains("\"author\""));
     let pattern = by_line_pattern(&head(&f.text, 2000));
     if markup || schema || pattern {
         return;
@@ -95,7 +101,9 @@ fn citation_density(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if f.words == 0 {
         return;
     }
-    let own = url::Url::parse(&f.page.url).ok().and_then(|u| u.host_str().map(str::to_string));
+    let own = url::Url::parse(&f.page.url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string));
     let external = f
         .anchors
         .iter()
@@ -104,14 +112,22 @@ fn citation_density(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
         .filter(|u| u.scheme().starts_with("http") && u.host_str() != own.as_deref())
         .count();
     let density = external as f64 * 1000.0 / f.words as f64;
-    let message = format!("{external} external link(s) in {} words: {density:.1} per 1,000 words (2.0 expected)", f.words);
+    let message = format!(
+        "{external} external link(s) in {} words: {density:.1} per 1,000 words (2.0 expected)",
+        f.words
+    );
     if density >= 2.0 {
         return;
     }
     if density >= 1.0 {
         out.push(warn("GEO_CITATION_DENSITY", message, url, false));
     } else {
-        out.push(at(SignalSeverity::Fail, "GEO_CITATION_DENSITY", message, url));
+        out.push(at(
+            SignalSeverity::Fail,
+            "GEO_CITATION_DENSITY",
+            message,
+            url,
+        ));
     }
 }
 
@@ -122,11 +138,14 @@ fn contact_info(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     let link = lower.contains("href=\"mailto:") || lower.contains("href=\"tel:");
     let named = f.anchors.iter().any(|a| {
         let t = format!("{} {}", a.href, a.text).to_lowercase();
-        ["contact", "kontakt", "iletişim", "iletisim"].iter().any(|w| t.contains(w))
+        ["contact", "kontakt", "iletişim", "iletisim"]
+            .iter()
+            .any(|w| t.contains(w))
     });
     let email = f.text.split_whitespace().any(|w| {
-        w.split_once('@')
-            .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.') && !domain.ends_with('.'))
+        w.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && domain.contains('.') && !domain.ends_with('.')
+        })
     });
     if link || named || email {
         return;
@@ -142,17 +161,26 @@ fn contact_info(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
 /// English pages: sentences with a first-person pronoun. Pass at 2 or more, warn at 1, fail at 0.
 /// Pages with fewer than 50 words, and pages in another language, are not judged.
 fn first_person(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
-    let english = f.page.analysis.lang.as_deref().map_or(true, |l| l.to_ascii_lowercase().starts_with("en"));
+    let english = f
+        .page
+        .analysis
+        .lang
+        .as_deref()
+        .map_or(true, |l| l.to_ascii_lowercase().starts_with("en"));
     if !english || f.words < 50 {
         return;
     }
-    const PRONOUNS: &[&str] = &["i", "i'm", "i've", "i'd", "my", "me", "we", "we're", "our", "us"];
+    const PRONOUNS: &[&str] = &[
+        "i", "i'm", "i've", "i'd", "my", "me", "we", "we're", "our", "us",
+    ];
     let n = f
         .text
         .split(|c: char| c == '.' || c == '!' || c == '?')
         .filter(|s| {
             s.split_whitespace().any(|w| {
-                let w = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'').to_ascii_lowercase();
+                let w = w
+                    .trim_matches(|c: char| !c.is_alphanumeric() && c != '\'')
+                    .to_ascii_lowercase();
                 PRONOUNS.contains(&w.as_str())
             })
         })
@@ -164,7 +192,12 @@ fn first_person(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if n == 1 {
         out.push(warn("GEO_FIRST_PERSON_LOW", message, url, false));
     } else {
-        out.push(at(SignalSeverity::Fail, "GEO_FIRST_PERSON_LOW", message, url));
+        out.push(at(
+            SignalSeverity::Fail,
+            "GEO_FIRST_PERSON_LOW",
+            message,
+            url,
+        ));
     }
 }
 
@@ -187,7 +220,11 @@ fn newest_date_days(f: &PageFacts) -> Option<i64> {
     }
     let lower = f.page.html.to_ascii_lowercase();
     for part in lower.split("<time").skip(1) {
-        if let Some(v) = part.split("datetime=\"").nth(1).and_then(|r| r.split('"').next()) {
+        if let Some(v) = part
+            .split("datetime=\"")
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+        {
             dates.push(v.to_string());
         }
     }
@@ -264,8 +301,18 @@ fn privacy_terms(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
             "Neither a privacy nor a terms link on the page".to_string(),
             url,
         )),
-        (true, false) => out.push(warn("GEO_PRIVACY_TERMS_LINKS", "No terms link on the page", url, false)),
-        (false, true) => out.push(warn("GEO_PRIVACY_TERMS_LINKS", "No privacy link on the page", url, false)),
+        (true, false) => out.push(warn(
+            "GEO_PRIVACY_TERMS_LINKS",
+            "No terms link on the page",
+            url,
+            false,
+        )),
+        (false, true) => out.push(warn(
+            "GEO_PRIVACY_TERMS_LINKS",
+            "No privacy link on the page",
+            url,
+            false,
+        )),
     }
 }
 
@@ -292,25 +339,43 @@ fn statistic_density(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     let numeric = visible_text(&f.page.html)
         .split_whitespace()
         .filter(|w| {
-            let core = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '%' && c != '$' && c != '€' && c != '£' && c != '.' && c != ',');
+            let core = w.trim_matches(|c: char| {
+                !c.is_alphanumeric()
+                    && c != '%'
+                    && c != '$'
+                    && c != '€'
+                    && c != '£'
+                    && c != '.'
+                    && c != ','
+            });
             core.chars().any(|c| c.is_ascii_digit())
         })
         .count();
     let density = numeric as f64 * 1000.0 / f.words as f64;
-    let message = format!("{numeric} numeric token(s) in {} words: {density:.1} per 1,000 words (3 expected)", f.words);
+    let message = format!(
+        "{numeric} numeric token(s) in {} words: {density:.1} per 1,000 words (3 expected)",
+        f.words
+    );
     if density >= 3.0 {
         return;
     }
     if density >= 1.5 {
         out.push(warn("GEO_STATISTIC_DENSITY", message, url, false));
     } else {
-        out.push(at(SignalSeverity::Fail, "GEO_STATISTIC_DENSITY", message, url));
+        out.push(at(
+            SignalSeverity::Fail,
+            "GEO_STATISTIC_DENSITY",
+            message,
+            url,
+        ));
     }
 }
 
 /// Distinct external hosts classed as authority: 2 or more passes, 1 warns, 0 fails.
 fn authority_links(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
-    let own = url::Url::parse(&f.page.url).ok().and_then(|u| u.host_str().map(str::to_string));
+    let own = url::Url::parse(&f.page.url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string));
     let mut hosts: Vec<String> = f
         .anchors
         .iter()
@@ -330,7 +395,12 @@ fn authority_links(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if n == 1 {
         out.push(warn("GEO_AUTHORITY_LINKS", message, url, false));
     } else {
-        out.push(at(SignalSeverity::Fail, "GEO_AUTHORITY_LINKS", message, url));
+        out.push(at(
+            SignalSeverity::Fail,
+            "GEO_AUTHORITY_LINKS",
+            message,
+            url,
+        ));
     }
 }
 
@@ -349,6 +419,9 @@ mod tests {
     fn days_from_civil_counts_from_the_epoch() {
         assert_eq!(super::days_from_civil(1970, 1, 1), 0);
         assert_eq!(super::days_from_civil(1970, 1, 2), 1);
-        assert_eq!(super::days_from_civil(2000, 3, 1) - super::days_from_civil(2000, 2, 28), 2);
+        assert_eq!(
+            super::days_from_civil(2000, 3, 1) - super::days_from_civil(2000, 2, 28),
+            2
+        );
     }
 }

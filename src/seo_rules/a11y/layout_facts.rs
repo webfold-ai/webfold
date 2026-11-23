@@ -154,7 +154,11 @@ pub(super) fn parse_colour(s: &str) -> Option<[u8; 3]> {
     let s = s.trim().to_ascii_lowercase();
     if let Some(h) = s.strip_prefix('#') {
         if h.len() == 3 {
-            let d = |i: usize| u8::from_str_radix(h.get(i..i + 1)?, 16).ok().map(|v| v * 17);
+            let d = |i: usize| {
+                u8::from_str_radix(h.get(i..i + 1)?, 16)
+                    .ok()
+                    .map(|v| v * 17)
+            };
             return Some([d(0)?, d(1)?, d(2)?]);
         }
         return parse_hex(&s);

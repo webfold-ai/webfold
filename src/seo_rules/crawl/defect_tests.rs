@@ -100,3 +100,77 @@ fn sitemap_entry_that_is_indexable_is_silent() {
     let none = sitemap_with_hidden(None);
     assert!(!site_fires(&none, "CRAWL_NOINDEX_IN_SITEMAP"));
 }
+
+fn page_fires(path: &str, html_head: &str, code: &str) -> bool {
+    let p = super::tests::with_head(path, html_head, "");
+    super::page_checks(&inputs(vec![p.clone()]), &p, true)
+        .iter()
+        .any(|f| f.code == code)
+}
+
+#[test]
+fn canonical_that_is_not_an_http_url_is_invalid() {
+    let bad = "<link rel=\"canonical\" href=\"javascript:void(0)\">";
+    assert!(page_fires("/x", bad, "CRAWL_CANONICAL_INVALID"));
+    let relative = "<link rel=\"canonical\" href=\"/x\">";
+    assert!(!page_fires("/x", relative, "CRAWL_CANONICAL_INVALID"));
+}
+
+#[test]
+fn canonical_target_that_errors_or_is_gone_is_reported_by_status() {
+    let target = "https://example.com/gone.html";
+    let mut i = inputs(vec![
+        plain("/", HOME),
+        canonical_to("/d/a.html", target),
+    ]);
+    i.probes.linkscan.chains = vec![RedirectChain {
+        start: target.to_string(),
+        hops: vec![],
+        final_url: target.to_string(),
+        final_status: 404,
+        loop_detected: false,
+        error: None,
+    }];
+    assert!(site_fires(&i, "CRAWL_CANONICAL_NOT_FOUND"));
+    assert!(site_fires(&i, "CRAWL_CANONICAL_ERROR"));
+
+    let mut ok = inputs(vec![plain("/", HOME), canonical_to("/d/a.html", target)]);
+    ok.probes.linkscan.chains = vec![RedirectChain {
+        start: target.to_string(),
+        hops: vec![],
+        final_url: target.to_string(),
+        final_status: 200,
+        loop_detected: false,
+        error: None,
+    }];
+    assert!(!site_fires(&ok, "CRAWL_CANONICAL_ERROR"));
+    assert!(!site_fires(&ok, "CRAWL_CANONICAL_NOT_FOUND"));
+}
+
+#[test]
+fn start_page_that_cannot_be_fetched_or_fails_is_unreachable() {
+    let mut down = inputs(vec![plain("/", HOME)]);
+    down.pages[0].status = 0;
+    assert!(site_fires(&down, "CRAWL_SITE_UNREACHABLE"));
+    let mut server_error = inputs(vec![plain("/", HOME)]);
+    server_error.pages[0].status = 503;
+    assert!(site_fires(&server_error, "CRAWL_SITE_UNREACHABLE"));
+    // Any 4xx answers, so the site is up.
+    let mut gone = inputs(vec![plain("/", HOME)]);
+    gone.pages[0].status = 404;
+    assert!(!site_fires(&gone, "CRAWL_SITE_UNREACHABLE"));
+    assert!(!site_fires(&inputs(vec![plain("/", HOME)]), "CRAWL_SITE_UNREACHABLE"));
+}
+
+#[test]
+fn nosnippet_in_the_robots_meta_or_header_is_reported() {
+    let meta = "<meta name=\"robots\" content=\"index, nosnippet\">";
+    assert!(page_fires("/n", meta, "CRAWL_NOSNIPPET"));
+    assert!(!page_fires("/n", "<meta name=\"robots\" content=\"index, follow\">", "CRAWL_NOSNIPPET"));
+    let mut header = plain("/h", HOME);
+    header.headers = vec![("X-Robots-Tag".to_string(), "nosnippet".to_string())];
+    let i = inputs(vec![plain("/", HOME), header.clone()]);
+    assert!(super::page_checks(&i, &header, false)
+        .iter()
+        .any(|f| f.code == "CRAWL_NOSNIPPET"));
+}

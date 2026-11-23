@@ -221,7 +221,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
         } else {
             // Most pages link the policy, so a page without the link breaks the site's convention
             // and is reported on its own URL (the incumbents judge each page's footer).
-            for f in facts.iter().filter(|f| !links_to(f, &host, |p| slug_match(p, PRIVACY))) {
+            for f in facts
+                .iter()
+                .filter(|f| !links_to(f, &host, |p| slug_match(p, PRIVACY)))
+            {
                 out.push(warn(
                     "EEAT_PRIVACY_UNLINKED",
                     format!("This page does not link the privacy policy; {pct}% of {} crawled page(s) do", facts.len()),
@@ -380,11 +383,20 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
             false,
         ));
         for b in &breaks {
-            let code = if b.kind == "author" { "EEAT_AUTHOR_MISSING" } else { "EEAT_DATE_MISSING" };
+            let code = if b.kind == "author" {
+                "EEAT_AUTHOR_MISSING"
+            } else {
+                "EEAT_DATE_MISSING"
+            };
             for url in &b.urls {
                 out.push(warn(
                     code,
-                    format!("This page has no visible {} although {}% of its {} carry one", b.kind, b.carried * 100 / b.size, b.group),
+                    format!(
+                        "This page has no visible {} although {}% of its {} carry one",
+                        b.kind,
+                        b.carried * 100 / b.size,
+                        b.group
+                    ),
                     Some(url.as_str()),
                     true,
                 ));
@@ -419,7 +431,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
             for f in content.iter().filter(|f| !has_author(f)) {
                 out.push(warn(
                     "EEAT_AUTHOR_MISSING",
-                    format!("This page names no author; {}% of {n} content page(s) do", with_author * 100 / n),
+                    format!(
+                        "This page names no author; {}% of {n} content page(s) do",
+                        with_author * 100 / n
+                    ),
                     Some(f.page.url.as_str()),
                     true,
                 ));
@@ -440,7 +455,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
             for f in content.iter().filter(|f| !has_date(f)) {
                 out.push(warn(
                     "EEAT_DATE_MISSING",
-                    format!("This page carries no published date; {}% of {n} content page(s) do", dated * 100 / n),
+                    format!(
+                        "This page carries no published date; {}% of {n} content page(s) do",
+                        dated * 100 / n
+                    ),
                     Some(f.page.url.as_str()),
                     true,
                 ));
@@ -479,7 +497,10 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
 #[allow(clippy::too_many_arguments)]
 /// Whether a lowercase path names one of the site-wide page slugs, with or without `.html`.
 fn slug_match(path: &str, slugs: &[&str]) -> bool {
-    let bare = path.strip_suffix(".html").or_else(|| path.strip_suffix(".htm")).unwrap_or(path);
+    let bare = path
+        .strip_suffix(".html")
+        .or_else(|| path.strip_suffix(".htm"))
+        .unwrap_or(path);
     slugs.contains(&bare)
 }
 

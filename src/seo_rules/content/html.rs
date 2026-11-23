@@ -530,7 +530,9 @@ impl<'a> Doc<'a> {
         let mut out = Vec::new();
         for t in &self.tokens {
             match t {
-                Token::Open(tag) if !tag.self_closing && FORMATTING.contains(&tag.name.as_str()) => {
+                Token::Open(tag)
+                    if !tag.self_closing && FORMATTING.contains(&tag.name.as_str()) =>
+                {
                     stack.push(tag.name.as_str());
                 }
                 Token::Close(tag) if FORMATTING.contains(&tag.name.as_str()) => {
