@@ -44,10 +44,10 @@ mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source,
     markdown_source_with_options, note_cmd,
-    pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed,
+    pdf_to_markdown_opts, print_chunks, read_source, read_source_bytes_typed,
     read_source_with_timeout,
 };
-use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
+use cli_search::search_eval_cmd;
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
 
 // The single source of truth for the subcommand list — printed by `--help`/`-h`/`help`, on a
@@ -284,8 +284,11 @@ fn main() {
             }
         },
         "search" => {
-            let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--profile web|tech|academic|all | --engines a,b,c]] [--corpus <dir>] [--planner none|stopword|rake|linguistic|llm] [--budget n] [--lang xx] [--plan-only] [--trace] [--tab general|news|code|images|videos|maps|music|science|files|social]");
+            // One job, flags not subcommands: the planner, the tab of engines, the budget, the
+            // reranker and the answer are flags of `webfold search`, and the flags are read by
+            // `cli_search`, which owns the whole job (see src/cli/search.rs).
+            let query = cli_search::query_from_args(&args).unwrap_or_else(|| {
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--profile web|tech|academic|all | --engines a,b,c]] [--corpus <dir>] [--planner none|stopword|rake|linguistic|llm] [--budget n] [--lang xx] [--plan-only] [--trace] [--tab general|news|code|images|videos|maps|music|science|files|social] [--rerank|--no-rerank] [--rerank-query plan|question] [--answer [--pages n] [--passages n] [--llm [--model m]]]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -328,10 +331,10 @@ fn main() {
                     );
                     std::process::exit(1);
                 }
-                let results = index.search(query, count);
+                let results = index.search(&query, count);
                 println!(
                     "{{\"query\":\"{}\",\"corpus\":\"{}\",\"pages\":{},\"results\":[",
-                    json_escape(query),
+                    json_escape(&query),
                     json_escape(&dir),
                     pages
                 );
@@ -350,115 +353,11 @@ fn main() {
                 println!("]}}");
                 return;
             }
-            // The planned path: the question is classified, planned and
-            // compiled before anything is fetched. `--plan-only` stops after
-            // the compile, which is what a harness asks for when it wants the
-            // plan without the requests.
-            if cli_search::wants_plan(&args) {
-                let budget = cli_search::budget_from_args(&args);
-                let planner = cli_search::planner_from_args(&args)
-                    .unwrap_or(webfold::search::plan::PlannerId::Rake);
-                let language = cli_search::lang_from_args(&args);
-                match cli_search::plan_json(query, planner, budget, language) {
-                    Ok(plan) => {
-                        let plan = if arg_present(&args, "--trace") {
-                            plan
-                        } else {
-                            let mut plan = plan;
-                            if let Some(object) = plan.as_object_mut() {
-                                object.remove("trace");
-                            }
-                            plan
-                        };
-                        println!(
-                            "{}",
-                            serde_json::to_string_pretty(&plan).unwrap_or_else(|_| "{}".to_owned())
-                        );
-                    }
-                    Err(error) => {
-                        eprintln!("planning failed: {error}");
-                        std::process::exit(1);
-                    }
-                }
-                return;
-            }
-            // Live SERP search. The default chain is DDG → Bing → Ecosia, with
-            // a captcha/blocked result on one engine falling through to the next.
-            // Captcha is the dogfooded failure (Gap #3 in
-            // `bench/dogfood/2026-10-07-voip-regulatory/dogfood-webfold.md`):
-            // DDG blocks webfold's IP/user-agent after the first query per minute,
-            // which was the documented reason the 2026-10-07 voip-regulatory
-            // session could not iterate with `webfold search`. The chain is the
-            // fix; --backend pins one engine and skips the rest.
-            let backend = arg_val(&args, "--backend").unwrap_or_else(|| "auto".into());
-            let quiet = arg_present(&args, "--quiet");
-            if arg_present(&args, "--consensus") {
-                // Ask every engine at once and rank by how many independent index families
-                // return a page (see webfold::search::consensus). Each engine also reports a
-                // verdict for this attempt, so a blocked or broken parser is visible.
-                let engines = engines_from_args(&args);
-                let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
-                let (attempts, hits) = run_consensus(query, &engines, count);
-                println!(
-                    "{}",
-                    serde_json::json!({ "query": query, "engines": engine_report(query, &attempts), "hits": hits })
-                );
-                return;
-            }
-            let backends: Vec<&str> = match backend.as_str() {
-                "auto" => vec!["duckduckgo", "bing", "ecosia"],
-                "ddg" | "duckduckgo" => vec!["duckduckgo"],
-                "bing" => vec!["bing"],
-                "ecosia" => vec!["ecosia"],
-                other => {
-                    eprintln!(
-                        "unknown --backend {other:?}; expected one of auto, ddg, bing, ecosia"
-                    );
-                    std::process::exit(2);
-                }
-            };
-            let count = arg_usize(&args, "--count").unwrap_or(10).min(50);
-            let q = query_component(query);
-            let mut result: Option<webfold::serp::SerpResponse> = None;
-            let mut last_response: Option<webfold::serp::SerpResponse> = None;
-            for engine in &backends {
-                let url = search_url(engine, &q);
-                let (html, _) = match read_source(&url) {
-                    Ok(pair) => pair,
-                    Err(e) => {
-                        if !quiet {
-                            eprintln!("search fetch error from {engine}: {e}");
-                        }
-                        continue;
-                    }
-                };
-                let normalized =
-                    webfold::serp::normalize(engine, &html, &url).unwrap_or_else(|e| {
-                        eprintln!("search normalize error from {engine}: {e}");
-                        std::process::exit(1)
-                    });
-                if normalized.classification == "results" {
-                    result = Some(normalized);
-                    break;
-                }
-                // captcha | blocked | empty — try the next engine. The last
-                // response is reported if no engine returned results.
-                last_response = Some(normalized);
-            }
-            let mut result = match result {
-                Some(r) => r,
-                None => last_response.unwrap_or_else(|| webfold::serp::SerpResponse {
-                    engine: backend.clone(),
-                    classification: "empty".into(),
-                    error: Some("no search engine returned a response".into()),
-                    results: Vec::new(),
-                }),
-            };
-            result.results.truncate(count);
-            println!(
-                "{}",
-                serde_json::to_string(&result).expect("serialize search results")
-            );
+            // Everything else is one job with flags: the planned path (`--planner`, `--budget`,
+            // `--tab`, `--trace`, `--answer`), the legacy path (`--backend`, `--consensus`) and
+            // the plan-only path (no request at all). `cli_search` owns all three, so the flags
+            // and the run cannot disagree.
+            cli_search::search_cmd(&args);
         }
         "fetch" => {
             // Obscura-compatible fetch subcommand for perf-bench
