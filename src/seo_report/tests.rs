@@ -60,11 +60,15 @@ fn field(row: &pages::PageRow, name: &str) -> JsonValue {
         .unwrap_or_else(|| panic!("missing column {name}"))
 }
 
-fn string(v: &JsonValue) -> &str {
+fn named_string<'a>(v: &'a JsonValue, name: &str) -> &'a str {
     match v {
         JsonValue::String(s) => s,
-        other => panic!("expected a string, got {other:?}"),
+        other => panic!("column {name} should be a string, got {other:?}"),
     }
+}
+
+fn string(v: &JsonValue) -> &str {
+    named_string(v, "value")
 }
 
 fn number(v: &JsonValue) -> f64 {
@@ -95,36 +99,36 @@ fn page_table_reports_the_per_page_fields() {
     assert_eq!(unique.len(), names.len());
     assert!(names.len() >= 25, "only {} columns", names.len());
 
-    assert_eq!(string(&field(home, "url")), "https://ex.test/");
+    assert_eq!(named_string(&field(home, "url"), "url"), "https://ex.test/");
     assert_eq!(number(&field(home, "status")), 200.0);
     assert!(boolean(&field(home, "indexable")));
     assert!(matches!(field(home, "content_type"), JsonValue::Null));
-    assert_eq!(string(&field(home, "protocol")), "h2");
+    assert_eq!(named_string(&field(home, "protocol"), "protocol"), "h2");
     assert_eq!(number(&field(home, "ttfb_ms")), 40.0);
     assert_eq!(number(&field(home, "response_ms")), 12.0);
     assert_eq!(number(&field(home, "html_bytes")), HOME.len() as f64);
-    assert_eq!(string(&field(home, "title")), "Home");
+    assert_eq!(named_string(&field(home, "title"), "title"), "Home");
     assert_eq!(number(&field(home, "title_len")), 4.0);
-    assert_eq!(string(&field(home, "h1")), "Welcome");
+    assert_eq!(named_string(&field(home, "h1"), "h1"), "Welcome");
     assert_eq!(number(&field(home, "h1_count")), 1.0);
     assert_eq!(number(&field(home, "h2_count")), 1.0);
-    assert_eq!(string(&field(home, "canonical")), "https://ex.test/");
+    assert_eq!(named_string(&field(home, "canonical"), "canonical"), "https://ex.test/");
     assert!(boolean(&field(home, "canonical_self")));
-    assert_eq!(string(&field(home, "lang")), "en");
+    assert_eq!(named_string(&field(home, "lang"), "lang"), "en");
     assert_eq!(number(&field(home, "images")), 2.0);
     assert_eq!(number(&field(home, "images_without_alt")), 1.0);
     assert_eq!(number(&field(home, "scripts")), 1.0);
     assert_eq!(number(&field(home, "stylesheets")), 1.0);
     assert_eq!(number(&field(home, "internal_links_out")), 1.0);
     assert_eq!(number(&field(home, "external_links_out")), 1.0);
-    assert_eq!(string(&field(home, "json_ld_types")), "WebSite");
+    assert_eq!(named_string(&field(home, "json_ld_types"), "json_ld_types"), "WebSite");
     assert!(boolean(&field(home, "open_graph")));
     assert!(!boolean(&field(home, "twitter_card")));
     assert!(boolean(&field(home, "in_sitemap")));
     assert_eq!(number(&field(home, "click_depth")), 0.0);
     assert!(number(&field(home, "text_html_ratio")) > 0.0);
-    assert!(string(&field(home, "top_keywords")).contains("easy"));
-    assert_eq!(string(&field(home, "viewport_meta")), "width=device-width");
+    assert!(named_string(&field(home, "top_keywords"), "top_keywords").contains("easy"));
+    assert_eq!(named_string(&field(home, "viewport_meta"), "viewport_meta"), "width=device-width");
     assert_eq!(number(&field(home, "url_depth")), 0.0);
     assert!(boolean(&field(home, "https")));
     assert!(number(&field(home, "score")) <= 100.0);
@@ -132,7 +136,7 @@ fn page_table_reports_the_per_page_fields() {
 
     let second = &rows[1];
     assert!(!boolean(&field(second, "indexable")));
-    assert_eq!(string(&field(second, "indexable_reason")), "noindex (meta robots)");
+    assert_eq!(named_string(&field(second, "indexable_reason"), "indexable_reason"), "noindex (meta robots)");
     assert_eq!(number(&field(second, "click_depth")), 1.0);
     assert_eq!(number(&field(second, "inbound_internal_links")), 1.0);
     assert!(boolean(&field(second, "in_sitemap")));
@@ -147,10 +151,10 @@ fn page_table_marks_redirects_and_non_2xx_pages() {
     let inp = inputs(vec![start, gone]);
     let report = seo_audit::audit(&inp);
     let rows = pages::table(&inp, &report.findings);
-    assert_eq!(string(&field(&rows[0], "final_url")), "https://ex.test/index");
+    assert_eq!(named_string(&field(&rows[0], "final_url"), "final_url"), "https://ex.test/index");
     assert_eq!(number(&field(&rows[1], "status")), 404.0);
     assert!(!boolean(&field(&rows[1], "indexable")));
-    assert_eq!(string(&field(&rows[1], "indexable_reason")), "HTTP 404");
+    assert_eq!(named_string(&field(&rows[1], "indexable_reason"), "indexable_reason"), "HTTP 404");
     assert_eq!(number(&field(&rows[1], "score")), 0.0);
 }
 
@@ -401,8 +405,12 @@ fn extract_option_parsing_reports_errors() {
 
 #[test]
 fn internal_link_score_matches_the_rule_message() {
-    let mut pages_vec = vec![page("https://ex.test/", 200, &hub_html(&["a", "b", "c", "d"]))];
-    for name in ["a", "b", "c", "d"] {
+    let mut pages_vec = vec![page(
+        "https://ex.test/",
+        200,
+        &hub_html(&["a", "b", "c", "d", "e", "f", "g"]),
+    )];
+    for name in ["a", "b", "c", "d", "e", "f", "g"] {
         let links: Vec<String> = if name == "a" || name == "b" {
             vec!["/".into(), "/x".into()]
         } else {
