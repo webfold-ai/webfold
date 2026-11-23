@@ -54,7 +54,11 @@ fn codes_of(inputs: &SiteInputs) -> Vec<(&'static str, bool)> {
     page_checks(inputs, page, true)
         .iter()
         .map(|f| {
-            assert_eq!(f.severity, SignalSeverity::Warn, "{} is not a Warn", f.code);
+            assert!(
+                matches!(f.severity, SignalSeverity::Warn | SignalSeverity::Fail),
+                "{} is neither Warn nor Fail",
+                f.code
+            );
             (f.code, f.penalized)
         })
         .collect()
@@ -461,17 +465,35 @@ fn font_blocks_read_family_and_display() {
 
 #[test]
 fn coverage_codes_are_listed_and_named() {
-    let mut seen = BTreeSet::new();
+    // A code may serve several incumbents, so rows are checked as pairs. Core codes are emitted
+    // outside this family and are not in CODES.
+    let mut pairs = BTreeSet::new();
+    let mut used = BTreeSet::new();
     for (incumbent, code) in COVERAGE {
-        assert!(incumbent.starts_with("seomator:") || incumbent.starts_with("squirrelscan:"));
-        assert!(seen.insert(*code), "{code} appears twice in COVERAGE");
-        assert!(CODES.contains(code), "{code} is not in CODES");
+        assert!(
+            ["seomator:", "squirrelscan:", "rustyseo:", "seosmith:"]
+                .iter()
+                .any(|p| incumbent.starts_with(p)),
+            "{incumbent} has no known source prefix"
+        );
+        assert!(
+            pairs.insert((*incumbent, *code)),
+            "{incumbent} {code} appears twice"
+        );
+        used.insert(*code);
+        assert!(
+            CODES.contains(code) || crate::seo_rules::CORE_CODES.contains(code),
+            "{code} is neither in CODES nor a core code"
+        );
     }
     for code in CODES {
         assert!(
-            code.starts_with("PERF_") || code.starts_with("JS_STATIC_"),
+            code.starts_with("PERF_") || code.starts_with("JS_"),
             "{code} has the wrong prefix"
         );
+        assert!(
+            used.contains(code),
+            "{code} is in CODES but no incumbent maps to it"
+        );
     }
-    assert_eq!(seen.len(), CODES.len());
 }

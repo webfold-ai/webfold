@@ -1,0 +1,170 @@
+//! Findings from layout facts the engine does not judge: the focus outline a stylesheet removes,
+//! reduced motion, small mobile tap targets, and link colour inside running text.
+
+use super::wcag::capped;
+use crate::seo::SignalSeverity;
+use crate::seo_audit::{CrawledPage, Finding};
+use crate::seo_probe::layoutfacts::{ElementFact, LayoutFacts};
+use crate::seo_rules::finding;
+use std::collections::{HashMap, HashSet};
+
+pub(super) fn findings(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+    let mut out = Vec::new();
+    out.extend(focus_outline(l, page));
+    out.extend(reduced_motion(l, page));
+    out.extend(tap_targets(l, page));
+    out.extend(link_in_text(l, page));
+    out
+}
+
+/// The stylesheet removes the focus outline and adds no replacement, and the engine's
+/// focus-visible rule raised nothing on the page. Advisory: a script may restore a focus style.
+fn focus_outline(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+    if l.a11y.iter().any(|f| f.rule == "focus-visible") {
+        return Vec::new();
+    }
+    let found = l
+        .css
+        .focus_outline_removed
+        .iter()
+        .map(|sel| {
+            finding(
+                "accessibility",
+                "A11Y_FOCUS_OUTLINE_REMOVED",
+                SignalSeverity::Warn,
+                format!("Stylesheet removes the focus outline on `{sel}` with no replacement focus style (WCAG 2.4.7). Advisory: a script may add one."),
+                Some(&page.url),
+                false,
+            )
+        })
+        .collect();
+    capped(found)
+}
+
+/// Animations or transitions with no `prefers-reduced-motion` query anywhere in the stylesheets.
+fn reduced_motion(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+    if !l.css.has_animation_or_transition || l.css.has_reduced_motion_query {
+        return Vec::new();
+    }
+    vec![finding(
+        "accessibility",
+        "A11Y_REDUCED_MOTION",
+        SignalSeverity::Warn,
+        "Stylesheets declare animations or transitions but no prefers-reduced-motion query (WCAG 2.3.3, advisory: the facts cannot show which motion is essential).",
+        Some(&page.url),
+        false,
+    )]
+}
+
+/// Links and controls under 48x48 CSS px in the mobile layout (a modelled layout). The engine's
+/// target-size rule runs on desktop, so a selector it already reported is not repeated here.
+fn tap_targets(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+    let engine: HashSet<&str> = l
+        .a11y
+        .iter()
+        .filter(|f| f.rule == "target-size-minimum")
+        .map(|f| f.selector.as_str())
+        .collect();
+    let found = l
+        .tap_targets_small_mobile
+        .iter()
+        .map(|entry| entry.rsplit_once(" (").map_or(entry.as_str(), |(sel, _)| sel))
+        .filter(|sel| !engine.contains(sel))
+        .map(|sel| {
+            finding(
+                "accessibility",
+                "A11Y_TAP_TARGETS_SMALL",
+                SignalSeverity::Warn,
+                format!("Target `{sel}` is under 48x48 CSS px at the 390px mobile layout (modelled; advisory, WCAG 2.5.8 asks for 24x24)."),
+                Some(&page.url),
+                false,
+            )
+        })
+        .collect();
+    capped(found)
+}
+
+/// A link whose text colour is under 3:1 against the nearest text around it, on a page where a
+/// stylesheet removes link underlines. Underline removal is recorded per page, not per link.
+fn link_in_text(l: &LayoutFacts, page: &CrawledPage) -> Vec<Finding> {
+    if !l.css.link_decoration_removed {
+        return Vec::new();
+    }
+    let text: HashMap<&str, &ElementFact> = l
+        .elements
+        .iter()
+        .filter(|e| !e.is_link && e.color.is_some())
+        .map(|e| (e.selector.as_str(), e))
+        .collect();
+    let mut found = Vec::new();
+    for link in l.elements.iter().filter(|e| e.is_link) {
+        let Some(link_hex) = link.color.as_deref() else {
+            continue;
+        };
+        let Some(around_hex) = surrounding_colour(&link.selector, &text) else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (parse_hex(link_hex), parse_hex(around_hex)) else {
+            continue;
+        };
+        let ratio = contrast(a, b);
+        if ratio < 3.0 {
+            found.push(finding(
+                "accessibility",
+                "A11Y_LINK_IN_TEXT_BLOCK",
+                SignalSeverity::Warn,
+                format!(
+                    "Link `{}` is {ratio:.2}:1 against the surrounding text colour {around_hex} (below 3:1) while a stylesheet removes link underlines, so the link is not distinguishable without colour (WCAG 1.4.1, advisory).",
+                    link.selector
+                ),
+                Some(&page.url),
+                false,
+            ));
+        }
+    }
+    capped(found)
+}
+
+/// Colour of the nearest ancestor (by selector path) that has its own non-link text.
+fn surrounding_colour<'a>(
+    selector: &str,
+    text: &HashMap<&str, &'a ElementFact>,
+) -> Option<&'a str> {
+    let mut sel = selector;
+    while let Some((parent, _)) = sel.rsplit_once(" > ") {
+        if let Some(f) = text.get(parent) {
+            return f.color.as_deref();
+        }
+        sel = parent;
+    }
+    None
+}
+
+/// `#rrggbb` as written by the layout facts.
+fn parse_hex(s: &str) -> Option<[u8; 3]> {
+    let h = s.strip_prefix('#')?;
+    if h.len() != 6 {
+        return None;
+    }
+    let part = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
+    Some([part(0)?, part(2)?, part(4)?])
+}
+
+fn luminance(c: [u8; 3]) -> f64 {
+    let ch = |v: u8| {
+        let x = f64::from(v) / 255.0;
+        if x <= 0.03928 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2])
+}
+
+/// WCAG contrast ratio of two colours.
+fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}

@@ -1,10 +1,12 @@
 //! Mobile rules: viewport metadata, zoom, tap and text sizes, horizontal overflow, image maps and
-//! popups. Judged from markup and inline styles only. Nothing is laid out or rendered, so the
-//! rules that need a rendered page are not here.
+//! popups. Where webfold's layout ran for the page (`probes.layout[i]`, the 390x844 viewport), the
+//! rules read those facts; a page without them falls back to inline-style and markup heuristics.
+//! The layout is webfold's own modelled layout, not a screenshot. Sizes are in CSS pixels.
 
+use super::facts;
 use super::{finding, flag, Parsed};
 use crate::seo::SignalSeverity;
-use crate::seo_audit::Finding;
+use crate::seo_audit::{Finding, SiteInputs};
 
 /// Inline font sizes under this many pixels are too small to read on a phone.
 const SMALL_FONT: f64 = 12.0;
@@ -14,12 +16,17 @@ const INPUT_FONT: f64 = 16.0;
 const TAP_TARGET: u32 = 44;
 /// Inline widths over this many pixels overflow a phone screen.
 const WIDE: u32 = 500;
+/// Body text under this many CSS pixels on a phone fails the 16px minimum.
+const SMALL_BODY: f64 = 16.0;
+/// A fixed element covering this share of the mobile viewport is an intrusive interstitial.
+const OVERLAY_COVERAGE: f64 = 0.5;
 const POPUP_MARKERS: [&str; 4] = ["popup", "modal", "overlay", "interstitial"];
 const POPUP_SCRIPTS: [&str; 5] = ["popup.js", "modal.js", "mailchimp", "sumo", "optinmonster"];
 
-pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
+pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, out: &mut Vec<Finding>) {
     let url = p.page.url.as_str();
-    viewport(p, url, out);
+    let layout = facts::layout(inputs, p.page);
+    viewport(p, url, layout, out);
     let maps = p.named("map").len();
     if maps > 0 {
         let message =
@@ -32,12 +39,17 @@ pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
             false,
         ));
     }
-    inline_sizes(p, url, out);
-    horizontal_scroll(p, url, out);
-    popups(p, url, out);
+    inline_sizes(p, url, layout, out);
+    horizontal_scroll(p, url, layout, out);
+    popups(p, url, layout, out);
 }
 
-fn viewport(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+fn viewport(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
     let contents: Vec<String> = p
         .named("meta")
         .iter()
@@ -108,8 +120,13 @@ fn viewport(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
             false,
         ));
     }
-    let no_zoom = matches!(directive(&directives, "user-scalable"), Some("no" | "0"))
-        || matches!(directive(&directives, "maximum-scale"), Some("1" | "1.0"));
+    let no_zoom = match layout {
+        Some(l) => l.user_scalable_no || l.maximum_scale.is_some_and(|m| m <= 1.0),
+        None => {
+            matches!(directive(&directives, "user-scalable"), Some("no" | "0"))
+                || matches!(directive(&directives, "maximum-scale"), Some("1" | "1.0"))
+        }
+    };
     if no_zoom {
         let message = "Viewport disables user zoom, an accessibility problem".to_string();
         out.push(flag(
@@ -137,8 +154,18 @@ fn directive<'a>(list: &'a [(String, String)], key: &str) -> Option<&'a str> {
     list.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-/// Inline style rules: small text, small form controls and small touch targets.
-fn inline_sizes(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+/// Text, form-control and touch-target sizes at the mobile viewport. The layout facts decide when
+/// they were collected; otherwise inline styles are read.
+fn inline_sizes(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
+    if let Some(l) = layout {
+        layout_sizes(l, url, out);
+        return;
+    }
     let (mut small_text, mut small_input, mut small_targets) = (0usize, 0usize, 0usize);
     for e in &p.els {
         let Some(style) = e.attr("style") else {
@@ -196,7 +223,96 @@ fn inline_sizes(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
     }
 }
 
-fn horizontal_scroll(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+/// Mobile text, control and tap-target sizes from the laid-out page.
+fn layout_sizes(l: &crate::seo_probe::layoutfacts::LayoutFacts, url: &str, out: &mut Vec<Finding>) {
+    let base = l.base_font_px_mobile.filter(|px| *px < SMALL_BODY);
+    if base.is_some() || !l.small_text_mobile.is_empty() {
+        let body = base.map_or_else(
+            || "body text".to_string(),
+            |px| format!("body text is {px:.0}px"),
+        );
+        let message = format!(
+            "Modelled mobile layout: {body}, {} element(s) under 12px (minimum 16px for body text)",
+            l.small_text_mobile.len()
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_FONT_SIZE_SMALL",
+            message,
+            Some(url),
+            true,
+        ));
+    }
+    let inputs_small = l
+        .elements
+        .iter()
+        .filter(|e| {
+            e.is_control
+                && matches!(e.tag.as_str(), "input" | "select" | "textarea")
+                && e.font_px_mobile.is_some_and(|px| px < INPUT_FONT)
+        })
+        .count();
+    if inputs_small > 0 {
+        let message = format!(
+            "Modelled mobile layout: {inputs_small} form control(s) under 16px, so iOS zooms when they are focused"
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_INPUT_ZOOM",
+            message,
+            Some(url),
+            false,
+        ));
+    }
+    if !l.tap_targets_small_mobile.is_empty() {
+        let message = format!(
+            "Modelled mobile layout: {} link(s) or control(s) under 48x48px: {}",
+            l.tap_targets_small_mobile.len(),
+            examples_of(&l.tap_targets_small_mobile)
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_TAP_TARGET_SMALL",
+            message,
+            Some(url),
+            false,
+        ));
+    }
+}
+
+/// The first few entries of a list, for a message.
+fn examples_of(items: &[String]) -> String {
+    let shown: Vec<&str> = items.iter().take(3).map(String::as_str).collect();
+    let more = items.len().saturating_sub(shown.len());
+    if more == 0 {
+        shown.join(", ")
+    } else {
+        format!("{} and {more} more", shown.join(", "))
+    }
+}
+
+fn horizontal_scroll(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
+    if let Some(l) = layout {
+        let (width, content) = (l.mobile.width, l.mobile.content_width);
+        if content > width {
+            let message = format!(
+                "Modelled mobile layout: content is {content}px wide on a {width}px viewport, so the page scrolls sideways"
+            );
+            out.push(flag(
+                "mobile",
+                "MOBILE_HORIZONTAL_SCROLL",
+                message,
+                Some(url),
+                false,
+            ));
+        }
+        return;
+    }
     let wide = p
         .els
         .iter()
@@ -222,7 +338,35 @@ fn horizontal_scroll(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
     }
 }
 
-fn popups(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+fn popups(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
+    if let Some(l) = layout {
+        let covering: Vec<&str> = l
+            .fixed_overlays
+            .iter()
+            .filter(|o| o.viewport_coverage >= OVERLAY_COVERAGE)
+            .map(|o| o.selector.as_str())
+            .collect();
+        if !covering.is_empty() {
+            let message = format!(
+                "Modelled mobile layout: {} fixed or sticky element(s) cover at least half the viewport on load: {}",
+                covering.len(),
+                examples_of(&covering.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+            );
+            out.push(flag(
+                "mobile",
+                "MOBILE_INTERSTITIAL",
+                message,
+                Some(url),
+                false,
+            ));
+        }
+        return;
+    }
     let lower = p.html().to_ascii_lowercase();
     let markers = p
         .named("div")

@@ -360,6 +360,7 @@ fn report_json(
                 ("score".into(), num(p.score as usize)),
                 ("fails".into(), num(p.fails)),
                 ("warns".into(), num(p.warns)),
+                ("category_scores".into(), score_map(&p.category_scores)),
             ])
         })
         .collect();
@@ -392,6 +393,7 @@ fn report_json(
         ("pages".into(), JsonValue::Array(pages)),
         ("findings".into(), JsonValue::Array(findings)),
         ("categories".into(), categories),
+        ("category_scores".into(), score_map(&report.category_scores)),
         ("robots_txt".into(), JsonValue::Bool(facts.robots_present)),
         (
             "sitemap_urls".into(),
@@ -405,6 +407,16 @@ fn report_json(
         ("rules".into(), num(rules)),
         ("options".into(), options_json),
     ])
+}
+
+/// A category-score map as a JSON object: canonical id to 0..=100.
+fn score_map(scores: &crate::seo_score::Scores) -> JsonValue {
+    JsonValue::Object(
+        scores
+            .iter()
+            .map(|(id, s)| (id.to_string(), JsonValue::Number(f64::from(*s))))
+            .collect(),
+    )
 }
 
 fn finding_json(f: &Finding) -> JsonValue {
@@ -713,6 +725,42 @@ mod tests {
                 .collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// Prints the three-page mock site's scores. Run with `--nocapture` to read them.
+    #[test]
+    fn three_page_fixture_scores_are_printed() {
+        let mock = site();
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+        )
+        .expect("audit runs");
+        let mut cats: Vec<(String, f64)> = match result.get("category_scores") {
+            Some(JsonValue::Object(items)) => items
+                .iter()
+                .filter_map(|(k, v)| match v {
+                    JsonValue::Number(n) => Some((k.clone(), *n)),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        cats.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        let overall = match result.get("overall_score") {
+            Some(JsonValue::Number(n)) => *n,
+            _ => f64::NAN,
+        };
+        println!("FIXTURE overall_score={overall}");
+        for (name, score) in cats.iter().take(3) {
+            println!("FIXTURE lowest {name}={score}");
+        }
+        assert!(overall.is_finite() && overall > 0.0);
     }
 
     #[test]

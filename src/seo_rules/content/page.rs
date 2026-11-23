@@ -778,7 +778,8 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         }
     }
 
-    // Declared image geometry and type (the real file is not probed).
+    // Image geometry: the real file's natural size when the link scan fetched it, else the
+    // declared og:image:width and og:image:height.
     let declared = |key: &str| {
         metas(ctx)
             .into_iter()
@@ -789,22 +790,33 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
             .and_then(|t| t.attr("content"))
             .map(|v| v.trim().to_string())
     };
-    let width = declared("og:image:width").and_then(|v| v.parse::<u32>().ok());
-    let height = declared("og:image:height").and_then(|v| v.parse::<u32>().ok());
+    let declared_w = declared("og:image:width").and_then(|v| v.parse::<u32>().ok());
+    let declared_h = declared("og:image:height").and_then(|v| v.parse::<u32>().ok());
+    let real =
+        super::visual::og_image_fact(ctx).and_then(|f| f.natural_width.zip(f.natural_height));
+    let (width, height) = match real {
+        Some((w, h)) => (Some(w), Some(h)),
+        None => (declared_w, declared_h),
+    };
+    let mismatch = real.is_some_and(|(w, h)| {
+        declared_w.is_some_and(|d| d != w) || declared_h.is_some_and(|d| d != h)
+    });
     let small = width.is_some_and(|w| w < 1200) || height.is_some_and(|h| h < 630);
-    if small {
-        warn(
-            out,
-            SOCIAL,
-            "SOCIAL_OG_IMAGE_SIZE",
-            format!(
-                "Declared og:image is {}x{} (1200x630 recommended)",
-                width.unwrap_or(0),
-                height.unwrap_or(0)
-            ),
-            url,
-            true,
-        );
+    if small || mismatch {
+        let shown = format!("{}x{}", width.unwrap_or(0), height.unwrap_or(0));
+        let mut message = if small {
+            format!("og:image is {shown} (1200x630 recommended)")
+        } else {
+            format!("og:image is {shown}")
+        };
+        if mismatch {
+            message.push_str(&format!(
+                "; declared {}x{} does not match the real image",
+                declared_w.unwrap_or(0),
+                declared_h.unwrap_or(0)
+            ));
+        }
+        warn(out, SOCIAL, "SOCIAL_OG_IMAGE_SIZE", message, url, true);
     }
     if let Some(kind) = declared("og:image:type") {
         let sub = kind

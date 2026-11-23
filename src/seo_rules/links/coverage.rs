@@ -1,0 +1,402 @@
+//! Incumbent rule ids this family covers, each paired with the finding code that checks the same
+//! thing. Read by `seo_rules::coverage` and `scripts/seo_coverage.py`.
+
+/// Pairs of (incumbent rule id, our finding code) this family covers.
+pub const COVERAGE: &[(&str, &str)] = &[
+    // SEOmator links-*
+    ("seomator:links-internal-present", "LINK_DEAD_END"),
+    (
+        "seomator:links-nofollow-appropriate",
+        "LINK_NOFOLLOW_INTERNAL",
+    ),
+    ("seomator:links-anchor-text", "LINK_ANCHOR_EMPTY"),
+    ("seomator:links-anchor-text", "LINK_ANCHOR_GENERIC"),
+    ("seomator:links-depth", "LINK_CLICK_DEPTH"),
+    ("seomator:links-dead-end-pages", "LINK_DEAD_END"),
+    ("seomator:links-https-downgrade", "LINK_HTTPS_DOWNGRADE"),
+    ("seomator:links-external-count", "LINK_EXTERNAL_COUNT"),
+    ("seomator:links-invalid", "LINK_INVALID_HREF"),
+    ("seomator:links-tel-mailto", "LINK_TEL_MAILTO_FORMAT"),
+    ("seomator:links-orphan-pages", "LINK_ORPHAN_PAGE"),
+    ("seomator:links-localhost", "LINK_LOCALHOST_HREF"),
+    ("seomator:links-local-file", "LINK_FILE_PROTOCOL_HREF"),
+    ("seomator:links-broken-fragment", "LINK_BROKEN_FRAGMENT"),
+    ("seomator:links-excessive", "LINK_EXCESSIVE_LINKS"),
+    ("seomator:links-onclick", "LINK_ONCLICK_NAV"),
+    ("seomator:links-whitespace-href", "LINK_WHITESPACE_HREF"),
+    ("seomator:links-non-http-protocol", "LINK_NON_HTTP_PROTOCOL"),
+    (
+        "seomator:links-inbound-all-nofollow",
+        "LINK_INBOUND_ALL_NOFOLLOW",
+    ),
+    (
+        "seomator:links-inbound-mixed-follow",
+        "LINK_INBOUND_MIXED_FOLLOW",
+    ),
+    (
+        "seomator:links-inbound-low-quality",
+        "LINK_INBOUND_ALL_NOFOLLOW",
+    ),
+    (
+        "seomator:links-inbound-anchor-text",
+        "LINK_INBOUND_GENERIC_ANCHORS",
+    ),
+    ("seomator:links-nofollow-internal", "LINK_NOFOLLOW_INTERNAL"),
+    ("seomator:links-weak-inbound", "LINK_WEAK_INBOUND"),
+    ("seomator:links-chrome-inbound", "LINK_CHROME_ONLY_INBOUND"),
+    // SEOmator images-*
+    ("seomator:images-alt-present", "IMG_ALT_MISSING"),
+    ("seomator:images-alt-quality", "IMG_ALT_QUALITY"),
+    ("seomator:images-dimensions", "IMG_DIMENSIONS_MISSING"),
+    ("seomator:images-lazy-loading", "IMG_LAZY_MISSING"),
+    ("seomator:images-modern-format", "IMG_LEGACY_FORMAT"),
+    ("seomator:images-size", "IMG_FILE_SIZE_LARGE"),
+    ("seomator:images-responsive", "IMG_NOT_RESPONSIVE"),
+    ("seomator:images-broken", "IMG_BROKEN"),
+    ("seomator:images-figure-captions", "IMG_FIGURE_NO_CAPTION"),
+    ("seomator:images-filename-quality", "IMG_FILENAME_QUALITY"),
+    ("seomator:images-inline-svg-size", "IMG_INLINE_SVG_LARGE"),
+    ("seomator:images-picture-element", "IMG_PICTURE_NO_FALLBACK"),
+    ("seomator:images-alt-length", "IMG_ALT_TOO_LONG"),
+    // SEOmator mobile-*
+    (
+        "seomator:mobile-viewport-width",
+        "MOBILE_VIEWPORT_FIXED_WIDTH",
+    ),
+    (
+        "seomator:mobile-multiple-viewports",
+        "MOBILE_VIEWPORT_MULTIPLE",
+    ),
+    ("seomator:mobile-image-maps", "MOBILE_IMAGE_MAP"),
+    (
+        "seomator:mobile-viewport-content",
+        "MOBILE_VIEWPORT_CONTENT",
+    ),
+    // SEOmator url-*
+    ("seomator:url-slug-keywords", "URL_SLUG_NUMERIC_ID"),
+    ("seomator:url-stop-words", "URL_STOP_WORDS"),
+    ("seomator:url-uppercase", "URL_UPPERCASE"),
+    ("seomator:url-underscores", "URL_UNDERSCORES"),
+    ("seomator:url-double-slash", "URL_DOUBLE_SLASH"),
+    ("seomator:url-spaces", "URL_SPACES"),
+    ("seomator:url-non-ascii", "URL_NON_ASCII"),
+    ("seomator:url-length", "URL_LENGTH"),
+    ("seomator:url-repetitive-path", "URL_REPETITIVE_PATH"),
+    ("seomator:url-parameters", "URL_PARAMETERS_EXCESSIVE"),
+    ("seomator:url-session-ids", "URL_SESSION_ID"),
+    ("seomator:url-tracking-params", "URL_TRACKING_PARAM"),
+    ("seomator:url-internal-search", "URL_INTERNAL_SEARCH"),
+    ("seomator:url-http-https-duplicate", "URL_HTTP_DUPLICATE"),
+    // SEOmator i18n-*
+    ("seomator:i18n-lang-attribute", "I18N_LANG_FORMAT"),
+    ("seomator:i18n-hreflang", "I18N_HREFLANG_MISSING"),
+    (
+        "seomator:i18n-hreflang-return-links",
+        "I18N_HREFLANG_NO_RETURN",
+    ),
+    (
+        "seomator:i18n-hreflang-to-noindex",
+        "I18N_HREFLANG_TO_NOINDEX",
+    ),
+    (
+        "seomator:i18n-hreflang-to-non-canonical",
+        "I18N_HREFLANG_TO_NON_CANONICAL",
+    ),
+    (
+        "seomator:i18n-hreflang-to-broken",
+        "I18N_HREFLANG_TO_BROKEN",
+    ),
+    (
+        "seomator:i18n-hreflang-lang-mismatch",
+        "I18N_HREFLANG_LANG_MISMATCH",
+    ),
+    (
+        "seomator:i18n-hreflang-multiple-methods",
+        "I18N_HREFLANG_MULTIPLE_METHODS",
+    ),
+    (
+        "seomator:i18n-hreflang-incoming-invalid",
+        "I18N_HREFLANG_INCOMING_INVALID",
+    ),
+    // squirrelscan links/*
+    ("squirrelscan:links/internal-links", "LINK_DEAD_END"),
+    ("squirrelscan:links/internal-links", "LINK_EXCESSIVE_LINKS"),
+    ("squirrelscan:links/invalid-links", "LINK_INVALID_HREF"),
+    (
+        "squirrelscan:links/nofollow-internal",
+        "LINK_NOFOLLOW_INTERNAL",
+    ),
+    ("squirrelscan:links/orphan-pages", "LINK_ORPHAN_PAGE"),
+    ("squirrelscan:links/orphan-pages", "LINK_WEAK_INBOUND"),
+    (
+        "squirrelscan:links/weak-internal-links",
+        "LINK_WEAK_INBOUND",
+    ),
+    ("squirrelscan:links/click-depth", "LINK_CLICK_DEPTH"),
+    (
+        "squirrelscan:links/no-contextual-inbound",
+        "LINK_CHROME_ONLY_INBOUND",
+    ),
+    ("squirrelscan:links/dead-end-pages", "LINK_DEAD_END"),
+    ("squirrelscan:links/anchor-text", "LINK_ANCHOR_EMPTY"),
+    ("squirrelscan:links/anchor-text", "LINK_ANCHOR_GENERIC"),
+    ("squirrelscan:links/anchor-mismatch", "LINK_ANCHOR_MISMATCH"),
+    (
+        "squirrelscan:links/anchor-target-conflict",
+        "LINK_ANCHOR_TARGET_CONFLICT",
+    ),
+    (
+        "squirrelscan:links/generic-anchor-density",
+        "LINK_GENERIC_ANCHOR_DENSITY",
+    ),
+    ("squirrelscan:links/https-downgrade", "LINK_HTTPS_DOWNGRADE"),
+    (
+        "squirrelscan:links/nav-set-divergence",
+        "LINK_NAV_DIVERGENT",
+    ),
+    ("squirrelscan:links/tel-mailto", "LINK_TEL_MAILTO_FORMAT"),
+    // squirrelscan images/*
+    ("squirrelscan:images/alt-text", "IMG_ALT_MISSING"),
+    ("squirrelscan:images/dimensions", "IMG_DIMENSIONS_MISSING"),
+    ("squirrelscan:images/aspect-mismatch", "IMG_ASPECT_MISMATCH"),
+    ("squirrelscan:images/modern-format", "IMG_LEGACY_FORMAT"),
+    ("squirrelscan:images/srcset", "IMG_NOT_RESPONSIVE"),
+    ("squirrelscan:images/lazy-loading", "IMG_LAZY_MISSING"),
+    (
+        "squirrelscan:images/filename-quality",
+        "IMG_FILENAME_QUALITY",
+    ),
+    ("squirrelscan:images/svg-inline", "IMG_INLINE_SVG_LARGE"),
+    ("squirrelscan:images/broken-images", "IMG_BROKEN"),
+    (
+        "squirrelscan:images/figure-figcaption",
+        "IMG_FIGURE_NO_CAPTION",
+    ),
+    (
+        "squirrelscan:images/picture-element",
+        "IMG_PICTURE_NO_FALLBACK",
+    ),
+    ("squirrelscan:images/image-file-size", "IMG_FILE_SIZE_LARGE"),
+    ("squirrelscan:images/offscreen-lazy", "IMG_LAZY_MISSING"),
+    ("squirrelscan:images/optimized", "IMG_LEGACY_FORMAT"),
+    ("squirrelscan:images/hotlinked", "IMG_HOTLINKED"),
+    // squirrelscan mobile/*
+    ("squirrelscan:mobile/viewport", "MOBILE_VIEWPORT_MISSING"),
+    (
+        "squirrelscan:mobile/viewport",
+        "MOBILE_VIEWPORT_FIXED_WIDTH",
+    ),
+    ("squirrelscan:mobile/viewport", "MOBILE_VIEWPORT_CONTENT"),
+    (
+        "squirrelscan:mobile/viewport-zoom",
+        "MOBILE_VIEWPORT_ZOOM_DISABLED",
+    ),
+    ("squirrelscan:mobile/tap-targets", "MOBILE_TAP_TARGET_SMALL"),
+    ("squirrelscan:mobile/font-size", "MOBILE_FONT_SIZE_SMALL"),
+    ("squirrelscan:mobile/input-zoom", "MOBILE_INPUT_ZOOM"),
+    (
+        "squirrelscan:mobile/horizontal-scroll",
+        "MOBILE_HORIZONTAL_SCROLL",
+    ),
+    ("squirrelscan:mobile/interstitials", "MOBILE_INTERSTITIAL"),
+    // squirrelscan url/*
+    ("squirrelscan:url/length", "URL_LENGTH_LONG"),
+    ("squirrelscan:url/slug-keywords", "URL_SLUG_NUMERIC_ID"),
+    ("squirrelscan:url/hyphens", "URL_UNDERSCORES"),
+    ("squirrelscan:url/lowercase", "URL_UPPERCASE"),
+    ("squirrelscan:url/trailing-slash", "URL_TRAILING_SLASH"),
+    (
+        "squirrelscan:url/trailing-slash",
+        "URL_TRAILING_SLASH_DUPLICATE",
+    ),
+    ("squirrelscan:url/parameters", "URL_PARAMETERS_EXCESSIVE"),
+    ("squirrelscan:url/session-ids", "URL_SESSION_ID"),
+    ("squirrelscan:url/special-chars", "URL_SPECIAL_CHARS"),
+    ("squirrelscan:url/stop-words", "URL_STOP_WORDS"),
+    ("squirrelscan:url/slug-convention", "URL_SLUG_CONVENTION"),
+    // squirrelscan i18n/*
+    ("squirrelscan:i18n/lang-attribute", "I18N_LANG_FORMAT"),
+    (
+        "squirrelscan:i18n/hreflang-targets",
+        "I18N_HREFLANG_NO_RETURN",
+    ),
+    (
+        "squirrelscan:i18n/hreflang-targets",
+        "I18N_HREFLANG_TO_NOINDEX",
+    ),
+    (
+        "squirrelscan:i18n/hreflang-targets",
+        "I18N_HREFLANG_TO_BROKEN",
+    ),
+    ("squirrelscan:i18n/locale-mixing", "I18N_LOCALE_MIXING"),
+    // squirrelscan reliability/*
+    (
+        "squirrelscan:reliability/broken-resources",
+        "LINK_BROKEN_RESOURCE",
+    ),
+    ("squirrelscan:reliability/broken-resources", "IMG_BROKEN"),
+    // ── Added in the second wave: claims of existing codes ──
+    // SEOmator links, images, mobile, i18n
+    ("seomator:links-broken-internal", "LINK_BROKEN"),
+    ("seomator:links-redirect-chains", "LINK_REDIRECT_CHAIN"),
+    ("seomator:links-redirect-chains", "LINK_REDIRECTED"),
+    ("seomator:i18n-hreflang-conflicting", "HREFLANG_DUPLICATE"),
+    (
+        "seomator:i18n-hreflang-relative-url",
+        "HREFLANG_RELATIVE_URL",
+    ),
+    ("seomator:mobile-font-size", "MOBILE_FONT_SIZE_SMALL"),
+    (
+        "seomator:mobile-horizontal-scroll",
+        "MOBILE_HORIZONTAL_SCROLL",
+    ),
+    ("seomator:mobile-interstitials", "MOBILE_INTERSTITIAL"),
+    // SEOmator i18n-*, images-*, links-external-* are in the build rows below
+    // squirrelscan
+    ("squirrelscan:links/dead-links", "LINK_EXTERNAL_BROKEN"),
+    ("squirrelscan:links/external-links", "LINK_EXTERNAL_COUNT"),
+    ("squirrelscan:links/redirect-chains", "LINK_REDIRECT_CHAIN"),
+    ("squirrelscan:links/redirect-chains", "LINK_REDIRECTED"),
+    ("squirrelscan:i18n/hreflang", "HREFLANG_X_DEFAULT_MISSING"),
+    ("squirrelscan:i18n/hreflang", "HREFLANG_SELF_MISSING"),
+    (
+        "squirrelscan:reliability/broken-anchors",
+        "LINK_BROKEN_FRAGMENT",
+    ),
+    ("squirrelscan:reliability/broken-links", "LINK_BROKEN"),
+    (
+        "squirrelscan:reliability/broken-external-links",
+        "LINK_EXTERNAL_BROKEN",
+    ),
+    // seosmith
+    ("seosmith:broken_internal_link", "LINK_BROKEN"),
+    ("seosmith:broken_resource", "LINK_BROKEN_RESOURCE"),
+    ("seosmith:deadend", "NO_LINKS"),
+    ("seosmith:external_link_broken", "LINK_EXTERNAL_BROKEN"),
+    (
+        "seosmith:hreflang_language_mismatch",
+        "I18N_HREFLANG_LANG_MISMATCH",
+    ),
+    (
+        "seosmith:hreflang_noncanonical",
+        "I18N_HREFLANG_TO_NON_CANONICAL",
+    ),
+    (
+        "seosmith:hreflang_return_missing",
+        "I18N_HREFLANG_NO_RETURN",
+    ),
+    ("seosmith:hreflang_to_error", "I18N_HREFLANG_TO_BROKEN"),
+    ("seosmith:hreflang_to_noindex", "I18N_HREFLANG_TO_NOINDEX"),
+    ("seosmith:image_without_size", "IMG_DIMENSIONS_MISSING"),
+    ("seosmith:internal_nofollow", "LINK_NOFOLLOW_INTERNAL"),
+    ("seosmith:nofollow_indexable", "LINK_NOFOLLOW_INTERNAL"),
+    ("seosmith:invalid_hreflang", "HREFLANG_INVALID_CODE"),
+    ("seosmith:large_image", "IMG_FILE_SIZE_LARGE"),
+    ("seosmith:localhost_links", "LINK_LOCALHOST_HREF"),
+    ("seosmith:long_image_alt", "IMG_ALT_TOO_LONG"),
+    ("seosmith:missing_hreflang_self", "HREFLANG_SELF_MISSING"),
+    (
+        "seosmith:missing_hreflang_xdefault",
+        "HREFLANG_X_DEFAULT_MISSING",
+    ),
+    ("seosmith:missing_image_alt", "IMG_ALT_MISSING"),
+    ("seosmith:missing_viewport", "MOBILE_VIEWPORT_MISSING"),
+    ("seosmith:mixed_incoming_rel", "LINK_INBOUND_MIXED_FOLLOW"),
+    ("seosmith:multiple_slashes", "URL_DOUBLE_SLASH"),
+    ("seosmith:orphan_page", "SITEMAP_ORPHANS"),
+    ("seosmith:picture_without_img", "IMG_PICTURE_NO_FALLBACK"),
+    ("seosmith:relative_hreflang", "HREFLANG_RELATIVE_URL"),
+    ("seosmith:space_url", "URL_SPACES"),
+    ("seosmith:too_many_links", "LINK_EXCESSIVE_LINKS"),
+    ("seosmith:underscore_url", "URL_UNDERSCORES"),
+    // seosmith observation records (advisory-policy candidate): no finding of their own. Each is
+    // claimed against the code that judges the same status or presence.
+    ("seosmith:external_link", "LINK_EXTERNAL_BROKEN"),
+    ("seosmith:external_target", "LINK_EXTERNAL_BROKEN"),
+    ("seosmith:alternates_observed", "I18N_HREFLANG_MISSING"),
+    // rustyseo
+    ("rustyseo:broken-images", "IMG_BROKEN"),
+    ("rustyseo:broken-internal-links", "LINK_BROKEN"),
+    ("rustyseo:crawl-images-missing-alt-text", "IMG_ALT_MISSING"),
+    ("rustyseo:crawl-missing-alt-text", "IMG_ALT_MISSING"),
+    ("rustyseo:generic-or-empty-anchors", "LINK_ANCHOR_EMPTY"),
+    ("rustyseo:generic-or-empty-anchors", "LINK_ANCHOR_GENERIC"),
+    ("rustyseo:internal-nofollow-links", "LINK_NOFOLLOW_INTERNAL"),
+    ("rustyseo:large-images-100kb", "IMG_FILE_SIZE_LARGE"),
+    (
+        "rustyseo:missing-viewport-not-mobile-friendly",
+        "MOBILE_VIEWPORT_MISSING",
+    ),
+    ("rustyseo:non-ascii-characters-in-url", "URL_NON_ASCII"),
+    ("rustyseo:non-webp-avif-images", "IMG_LEGACY_FORMAT"),
+    ("rustyseo:orphan-pages", "LINK_ORPHAN_PAGE"),
+    ("rustyseo:page-404-links", "LINK_BROKEN"),
+    ("rustyseo:page-404-links", "LINK_EXTERNAL_BROKEN"),
+    ("rustyseo:page-hreflangs", "I18N_HREFLANG_MISSING"),
+    ("rustyseo:page-images-alt-text", "IMG_ALT_MISSING"),
+    ("rustyseo:page-url-length", "URL_LENGTH_LONG"),
+    ("rustyseo:underscores-in-url", "URL_UNDERSCORES"),
+    ("rustyseo:uppercase-characters-in-url", "URL_UPPERCASE"),
+    ("rustyseo:url-too-long-115-chars", "URL_LENGTH_LONG"),
+    // ── Added in the second wave: new codes, built in this family ──
+    ("seomator:links-external-valid", "LINK_EXTERNAL_BROKEN"),
+    (
+        "seomator:i18n-hreflang-to-redirect",
+        "I18N_HREFLANG_TO_REDIRECT",
+    ),
+    ("seosmith:hreflang_to_redirect", "I18N_HREFLANG_TO_REDIRECT"),
+    (
+        "seomator:i18n-hreflang-x-default",
+        "I18N_HREFLANG_XDEFAULT_SHARED",
+    ),
+    (
+        "seosmith:hreflang_multiple_languages",
+        "I18N_HREFLANG_URL_MULTI_LANG",
+    ),
+    ("seosmith:external_link_redirect", "LINK_EXTERNAL_REDIRECT"),
+    (
+        "seomator:images-oversized-delivery",
+        "IMG_OVERSIZED_DELIVERY",
+    ),
+    (
+        "squirrelscan:images/responsive-size",
+        "IMG_OVERSIZED_DELIVERY",
+    ),
+    ("seomator:mobile-separate-urls", "MOBILE_SEPARATE_URL"),
+    ("seomator:mobile-parity-title", "MOBILE_PARITY_TITLE"),
+    (
+        "seomator:mobile-parity-canonical",
+        "MOBILE_PARITY_CANONICAL",
+    ),
+    ("seomator:mobile-parity-content", "MOBILE_PARITY_CONTENT"),
+    ("seomator:mobile-parity-links", "MOBILE_PARITY_LINKS"),
+    (
+        "squirrelscan:mobile/web-app-manifest",
+        "MOBILE_MANIFEST_BROKEN",
+    ),
+    (
+        "squirrelscan:mobile/web-app-manifest",
+        "MOBILE_MANIFEST_INCOMPLETE",
+    ),
+    ("squirrelscan:reliability/js-errors", "LINK_JS_ERROR"),
+    ("squirrelscan:reliability/js-errors", "LINK_SCRIPT_FAILED"),
+    (
+        "squirrelscan:reliability/broken-forms",
+        "LINK_FORM_ACTION_DEAD",
+    ),
+    (
+        "squirrelscan:reliability/broken-forms",
+        "LINK_FORM_UNNAMED_FIELD",
+    ),
+    (
+        "squirrelscan:reliability/broken-forms",
+        "LINK_FORM_ACTION_NON_PRODUCTION",
+    ),
+    (
+        "rustyseo:low-internal-link-count",
+        "LINK_LOW_INTERNAL_COUNT",
+    ),
+    ("rustyseo:page-seo-score-link-score", "LINK_EQUITY_LOW"),
+    ("rustyseo:parameterised-urls", "URL_QUERY_STRING"),
+    ("rustyseo:deeply-nested-urls-5-depth", "URL_DEPTH_DEEP"),
+];

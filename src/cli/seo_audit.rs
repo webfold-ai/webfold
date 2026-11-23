@@ -318,6 +318,20 @@ pub fn format_text(report: &Value) -> String {
         u64_field(report, "total_warns")
     );
 
+    if let Some(scores) = report.get("category_scores").and_then(Value::as_object) {
+        let mut rows: Vec<(&str, u64)> = scores
+            .iter()
+            .filter_map(|(name, s)| s.as_u64().map(|s| (name.as_str(), s)))
+            .collect();
+        rows.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(b.0)));
+        if !rows.is_empty() {
+            out.push_str("\nCategory scores (lowest first):\n");
+            for (name, score) in rows {
+                let _ = writeln!(out, "  {name}: {score}/100");
+            }
+        }
+    }
+
     let mut counts: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
     if let Some(cats) = report.get("categories").and_then(Value::as_object) {
         for (name, c) in cats {
@@ -492,6 +506,26 @@ mod tests {
                  "message": "Fine", "url": "https://example.com/c", "penalized": true}
             ]
         })
+    }
+
+    #[test]
+    fn text_report_lists_category_scores_lowest_first() {
+        let mut report = hand_built_report();
+        report["category_scores"] = serde_json::json!({
+            "content": 90, "core": 70, "links": 70, "legal": 100
+        });
+        let text = format_text(&report);
+        let lines: Vec<&str> = text.lines().collect();
+        let at = |line: &str| {
+            lines
+                .iter()
+                .position(|l| *l == line)
+                .unwrap_or_else(|| panic!("missing line {line:?} in {text}"))
+        };
+        assert!(at("  core: 70/100") < at("  links: 70/100"));
+        assert!(at("  links: 70/100") < at("  content: 90/100"));
+        assert!(at("  content: 90/100") < at("  legal: 100/100"));
+        assert!(at("Category scores (lowest first):") > at("Overall score: 71/100"));
     }
 
     #[test]

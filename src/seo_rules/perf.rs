@@ -1,118 +1,29 @@
 //! perf rules: static checks on the crawled HTML, the page's response headers and the start page's
 //! probed subresources. Owned by one author at a time; see `seo_rules/mod.rs` for the contract.
 //!
-//! Not judged here: anything that needs a rendered page or a measured browser timing (LCP, CLS,
-//! INP, FCP, unused code, console errors). Sizes come from `content-length` only, because requests
-//! ask for identity encoding and probe bodies are capped at 64 KiB.
+//! Static checks read the crawled HTML and the start page's probed subresources. Modelled Core Web
+//! Vitals (`vitals`), rendered-page checks (`js`), transfer and compression facts (`transfer`),
+//! redirect facts (`linked`), CSS usage (`layout`) and library versions (`libs`) come from webfold's
+//! collectors. Every modelled figure is labelled as webfold's own model in its message.
 
 mod assets;
 mod dom;
+mod js;
+mod layout;
+mod libs;
+mod linked;
+mod transfer;
+mod vitals;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{finding, header_of, is_ok, AssetKind, AssetProbe, Probe};
+use super::{finding, header_of, is_ok, page_index, AssetKind, AssetProbe, Probe};
 use crate::crawl_plan::{resolve, Robots};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 use dom::{Doc, El};
-
-/// Pairs of (incumbent rule id, our finding code) this family covers. Each code appears once,
-/// because the coverage test requires unique codes. Incumbents that describe a check another
-/// code already reports are listed in the family report, not here.
-pub const COVERAGE: &[(&str, &str)] = &[
-    ("seomator:cwv-ttfb", "PERF_TTFB_ESTIMATE"),
-    ("seomator:perf-response-time", "PERF_RESPONSE_TIME_SLOW"),
-    ("seomator:perf-dom-size", "PERF_DOM_LARGE"),
-    ("squirrelscan:performance/dom-size", "PERF_DOM_DEEP"),
-    ("squirrelscan:performance/dom-size", "PERF_DOM_WIDE"),
-    ("seomator:perf-page-weight", "PERF_PAGE_WEIGHT_LARGE"),
-    (
-        "squirrelscan:performance/total-byte-weight",
-        "PERF_ASSET_TOTAL_WEIGHT",
-    ),
-    (
-        "squirrelscan:performance/render-blocking",
-        "PERF_RENDER_BLOCKING_HEAD",
-    ),
-    ("seomator:perf-render-blocking", "PERF_BLOCKING_SCRIPT_HEAD"),
-    (
-        "squirrelscan:performance/critical-request-chains",
-        "PERF_CSS_IMPORT_CHAIN",
-    ),
-    ("seomator:perf-font-loading", "PERF_FONT_DISPLAY_MISSING"),
-    (
-        "squirrelscan:performance/font-loading",
-        "PERF_GOOGLE_FONTS_NO_PRECONNECT",
-    ),
-    (
-        "squirrelscan:performance/font-delivery",
-        "PERF_FONT_RENDER_BLOCKING",
-    ),
-    (
-        "squirrelscan:performance/preconnect",
-        "PERF_PRECONNECT_MISSING",
-    ),
-    ("seomator:perf-lazy-above-fold", "PERF_LAZY_ABOVE_FOLD"),
-    (
-        "squirrelscan:performance/carousel-hidden-eager",
-        "PERF_CAROUSEL_HIDDEN_EAGER",
-    ),
-    ("seomator:perf-lcp-hints", "PERF_LCP_NOT_PRELOADED"),
-    (
-        "squirrelscan:performance/lcp-fetchpriority",
-        "PERF_LCP_NOT_PRIORITIZED",
-    ),
-    ("seomator:perf-legacy-javascript", "PERF_LEGACY_POLYFILL"),
-    ("squirrelscan:performance/legacy-js", "PERF_LEGACY_ES5_CODE"),
-    ("seomator:perf-duplicate-js", "PERF_DUPLICATE_JS"),
-    ("seomator:perf-video-for-animations", "PERF_GIF_ANIMATION"),
-    ("seomator:perf-js-file-size", "PERF_INLINE_JS_LARGE"),
-    (
-        "squirrelscan:performance/js-file-size",
-        "PERF_JS_FILE_LARGE",
-    ),
-    (
-        "squirrelscan:performance/inp-hints",
-        "PERF_INP_BLOCKING_SCRIPTS",
-    ),
-    (
-        "squirrelscan:performance/inp-hints",
-        "PERF_INP_THIRD_PARTY_SCRIPTS",
-    ),
-    (
-        "squirrelscan:performance/cls-hints",
-        "PERF_IFRAME_NO_DIMENSIONS",
-    ),
-    (
-        "squirrelscan:performance/cls-hints",
-        "PERF_IMAGE_NO_DIMENSIONS",
-    ),
-    ("seomator:perf-cache-policy", "PERF_CACHE_HEADERS_MISSING"),
-    ("seomator:perf-asset-cache-policy", "PERF_ASSET_CACHE_SHORT"),
-    ("seomator:perf-image-encoding", "PERF_IMAGE_ENCODING"),
-    (
-        "squirrelscan:performance/css-file-size",
-        "PERF_CSS_FILE_LARGE",
-    ),
-    ("seomator:perf-minify-css", "PERF_UNMINIFIED_CSS"),
-    ("seomator:perf-minify-js", "PERF_UNMINIFIED_JS"),
-    ("seomator:perf-source-maps", "PERF_SOURCE_MAP_EXPOSED"),
-    ("seomator:js-ssr-check", "JS_STATIC_CLIENT_RENDERED_SHELL"),
-    ("seomator:js-document-write", "JS_STATIC_DOCUMENT_WRITE"),
-    ("seomator:js-ajax-crawling-scheme", "JS_STATIC_HASHBANG_URL"),
-    (
-        "seomator:js-blocked-resources",
-        "JS_STATIC_BLOCKED_RESOURCE",
-    ),
-    (
-        "seomator:js-failed-requests",
-        "JS_STATIC_FAILED_SUBRESOURCE",
-    ),
-    (
-        "squirrelscan:performance/framework-data-payload",
-        "PERF_FRAMEWORK_PAYLOAD",
-    ),
-];
+mod coverage;
+pub use coverage::COVERAGE;
 
 const CATEGORY: &str = "performance";
 const KB: usize = 1024;
@@ -261,6 +172,27 @@ const CODES: &[&str] = &[
     "JS_STATIC_HASHBANG_URL",
     "JS_STATIC_BLOCKED_RESOURCE",
     "JS_STATIC_FAILED_SUBRESOURCE",
+    "PERF_CWV_LCP",
+    "PERF_CWV_CLS",
+    "PERF_CWV_INP",
+    "PERF_CWV_FCP",
+    "PERF_CWV_TTFB",
+    "PERF_TBT_HIGH",
+    "PERF_LONG_TASKS",
+    "PERF_SCORE_LOW",
+    "PERF_REQUEST_COUNT_HIGH",
+    "PERF_PAGE_REDIRECTS",
+    "PERF_HTML_OVER_100KB",
+    "PERF_TEXT_UNCOMPRESSED",
+    "PERF_BROTLI_NOT_USED",
+    "PERF_HTTP2_MISSING",
+    "PERF_UNUSED_CSS",
+    "PERF_CONTENT_IN_JS",
+    "PERF_JS_LIBRARY_VULNERABLE",
+    "PERF_JS_LIBRARY_OUTDATED",
+    "PERF_SCRIPT_REDIRECTED",
+    "JS_CONSOLE_ERRORS",
+    "JS_RENDERED_LINKS_ONLY",
 ];
 
 /// Judge one crawled page. Start-page checks (probed subresources) run only when `is_start`.
@@ -272,7 +204,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     let url = Some(page.url.as_str());
     let mut out = Vec::new();
 
-    timing(page, url, &mut out);
+    timing(page, url, vitals::has_modelled_ttfb(inputs, page), &mut out);
     dom_size(&doc, url, &mut out);
     if page.html.len() > 300 * KB {
         let kb = page.html.len() / KB;
@@ -299,6 +231,13 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         .map(|e| e.raw.as_str())
         .collect();
     css_checks(&inline_css, url, &mut out);
+    vitals::checks(inputs, page, url, &mut out);
+    js::checks(inputs, page, url, &mut out);
+    layout::checks(inputs, page, url, &mut out);
+    linked::page_redirects(inputs, page, url, &mut out);
+    transfer::request_count(&doc, url, &mut out);
+    libs::checks(inputs, &doc, url, is_start, &mut out);
+    libs::content_in_js(inputs, &doc, url, is_start, &mut out);
     if !has_cache_policy(&page.headers) {
         warn(
             &mut out,
@@ -310,6 +249,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     }
     if is_start {
         assets::start_assets(inputs, page, &mut out);
+        transfer::start_checks(inputs, url, &mut out);
+        linked::script_redirects(inputs, url, &mut out);
     }
     out
 }
@@ -681,12 +622,13 @@ fn image_keys(e: &El, attr: &str, srcset: &str, base: &str) -> Vec<String> {
 
 /// Full fetch time, which includes redirects and the body. It is not TTFB, so the TTFB finding is
 /// an estimate and never changes a score.
-fn timing(page: &CrawledPage, url: Option<&str>, out: &mut Vec<Finding>) {
+fn timing(page: &CrawledPage, url: Option<&str>, modelled_ttfb: bool, out: &mut Vec<Finding>) {
     let ms = page.fetch_ms;
     if ms > 1000 {
         warn(out, "PERF_RESPONSE_TIME_SLOW", url, true, format!("Response took {ms} ms (over 1000 ms) for the full fetch, including redirects and body"));
     }
-    if ms > 800 {
+    // The modelled TTFB (`PERF_CWV_TTFB`) replaces this fallback when webfold has one.
+    if ms > 800 && !modelled_ttfb {
         warn(out, "PERF_TTFB_ESTIMATE", url, false, format!("Estimated TTFB {ms} ms (over 800 ms): this is the full fetch time, not a measured first byte"));
     }
 }
@@ -1366,5 +1308,7 @@ fn css_checks(texts: &[&str], url: Option<&str>, out: &mut Vec<Finding>) {
     }
 }
 
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod tests;

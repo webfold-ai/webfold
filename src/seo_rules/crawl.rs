@@ -7,9 +7,18 @@
 //! - `graph`: links between crawled pages (canonical, hreflang, pagination).
 //! - `site`: robots.txt, the sitemap, index signals and the probes.
 //!
-//! Only data the crawl already collects is used. Checks that need another request, or data the
-//! crawl does not keep (sitemap lastmod, per-file sizes, per-hop redirect codes, XML bodies),
-//! are not implemented here; the coverage report lists them.
+//! The crawl's own pages and headers are judged directly. The probes add more: `probes.sitemaps`
+//! (documents, lastmod, the status of listed URLs), `probes.linkscan` (redirect chains per hop,
+//! subresources, inbound links and click depth) and `probes.net.url_shapes` (the upper-cased path
+//! and the AMP twin). Each file below reads one of those sources and skips a fact that was not
+//! collected.
+//!
+//! - `page`, `snippets`: one page, from its own HTML, headers and robots directives.
+//! - `graph`: links between crawled pages (canonical, hreflang, pagination).
+//! - `site`: robots.txt, the sitemap, index signals and the root probes.
+//! - `sitemap_docs`: sitemap documents and listed URL statuses.
+//! - `redirects`, `resources`, `shapes`: redirects of pages, subresources and URL shapes.
+//! - `reach`: inbound links, pagination links, and robots-blocked link targets.
 
 use std::collections::HashMap;
 
@@ -20,7 +29,15 @@ use crate::seo_rules::{finding, header_of, is_ok};
 
 mod graph;
 mod page;
+#[cfg(test)]
+mod probe_tests;
+mod reach;
+mod redirects;
+mod resources;
+mod shapes;
 mod site;
+mod sitemap_docs;
+mod snippets;
 #[cfg(test)]
 mod tests;
 
@@ -163,16 +180,210 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:redirect-http-refresh", "REDIRECT_HTTP_REFRESH"),
     ("seomator:redirect-javascript", "REDIRECT_JAVASCRIPT"),
     ("seomator:redirect-type", "REDIRECT_TYPE"),
+    // Claimed existing codes (core and this family).
+    ("rustyseo:5xx-errors", "PAGE_HTTP_ERROR"),
+    ("rustyseo:5xx-response", "PAGE_HTTP_ERROR"),
+    ("rustyseo:crawl-404-errors", "PAGE_HTTP_ERROR"),
+    ("rustyseo:crawl-404-response", "PAGE_HTTP_ERROR"),
+    (
+        "rustyseo:page-critical-http-status-issue",
+        "PAGE_HTTP_ERROR",
+    ),
+    ("rustyseo:page-seo-score-status-code", "PAGE_HTTP_ERROR"),
+    ("rustyseo:redirects-to-error-page", "PAGE_HTTP_ERROR"),
+    ("seomator:technical-server-error", "PAGE_HTTP_ERROR"),
+    ("seomator:technical-4xx-non-404", "PAGE_HTTP_ERROR"),
+    ("seomator:technical-timeout", "PAGE_HTTP_ERROR"),
+    ("seosmith:http_client_error", "PAGE_HTTP_ERROR"),
+    ("seosmith:http_server_error", "PAGE_HTTP_ERROR"),
+    ("seosmith:fetch_error", "PAGE_HTTP_ERROR"),
+    ("squirrelscan:crawl/server-errors", "PAGE_HTTP_ERROR"),
+    (
+        "squirrelscan:crawl/home-page-unreachable",
+        "PAGE_HTTP_ERROR",
+    ),
+    ("rustyseo:crawl-noindex-meta-robots", "NOINDEX"),
+    ("rustyseo:crawl-noindex-pages", "NOINDEX"),
+    ("rustyseo:page-indexability", "NOINDEX"),
+    ("rustyseo:page-seo-score-indexability", "NOINDEX"),
+    ("seosmith:noindex", "NOINDEX"),
+    ("rustyseo:nofollow-pages", "NOFOLLOW"),
+    (
+        "rustyseo:noindex-x-robots-tag-header",
+        "CRAWL_HEADER_NOINDEX",
+    ),
+    ("rustyseo:long-redirect-chains", "LINK_REDIRECT_CHAIN"),
+    ("seosmith:redirect_chain", "LINK_REDIRECT_CHAIN"),
+    ("seosmith:redirect_loop", "LINK_REDIRECT_CHAIN"),
+    ("seomator:redirect-loop", "LINK_REDIRECT_CHAIN"),
+    ("squirrelscan:crawl/redirect-chain", "LINK_REDIRECT_CHAIN"),
+    ("seomator:redirect-broken", "LINK_BROKEN"),
+    ("seomator:technical-404-page", "CRAWL_CUSTOM_404"),
+    ("squirrelscan:crawl/soft-404", "TECH_SOFT_404"),
+    ("seomator:technical-robots-txt-exists", "ROBOTS_MISSING"),
+    ("squirrelscan:crawl/robots-txt", "ROBOTS_MISSING"),
+    ("seomator:technical-sitemap-exists", "SITEMAP_MISSING"),
+    ("squirrelscan:crawl/sitemap-exists", "SITEMAP_MISSING"),
+    ("seomator:crawl-sitemap-in-robotstxt", "ROBOTS_NO_SITEMAP"),
+    ("seomator:crawl-sitemap-orphan-urls", "SITEMAP_ORPHANS"),
+    (
+        "seomator:crawl-canonical-to-noindex",
+        "CANONICAL_TO_NOINDEX",
+    ),
+    (
+        "squirrelscan:crawl/rendered-signal-mismatch",
+        "JS_CANONICAL_ADDED",
+    ),
+    (
+        "squirrelscan:crawl/rendered-signal-mismatch",
+        "JS_CANONICAL_CHANGED",
+    ),
+    (
+        "squirrelscan:crawl/rendered-signal-mismatch",
+        "JS_CANONICAL_REMOVED",
+    ),
+    (
+        "squirrelscan:crawl/rendered-signal-mismatch",
+        "JS_NOINDEX_ADDED",
+    ),
+    (
+        "squirrelscan:crawl/rendered-signal-mismatch",
+        "JS_TITLE_CHANGED",
+    ),
+    (
+        "squirrelscan:crawl/rendered-signal-mismatch",
+        "JS_H1_CHANGED",
+    ),
+    ("seosmith:sitemap_noindex", "CRAWL_NOINDEX_IN_SITEMAP"),
+    (
+        "squirrelscan:crawl/noindex-in-sitemap",
+        "CRAWL_NOINDEX_IN_SITEMAP",
+    ),
+    ("seosmith:sitemap_blocked", "CRAWL_SITEMAP_DISALLOWED"),
+    (
+        "seosmith:sitemap_noncanonical",
+        "CRAWL_SITEMAP_NON_CANONICAL",
+    ),
+    ("squirrelscan:crawl/sitemap-domain", "CRAWL_SITEMAP_DOMAIN"),
+    (
+        "squirrelscan:crawl/sitemap-coverage",
+        "CRAWL_INDEXABLE_NOT_IN_SITEMAP",
+    ),
+    (
+        "squirrelscan:crawl/pagination",
+        "CRAWL_PAGINATION_CANONICAL",
+    ),
+    (
+        "squirrelscan:crawl/robots-meta-conflict",
+        "CRAWL_ROBOTS_NOINDEX_CONFLICT",
+    ),
+    (
+        "squirrelscan:crawl/schema-noindex-conflict",
+        "CRAWL_SCHEMA_NOINDEX_CONFLICT",
+    ),
+    ("squirrelscan:crawl/pdf-size", "CRAWL_PDF_SIZE"),
+    (
+        "rustyseo:blocked-by-robots-txt",
+        "CRAWL_ROBOTS_BLOCKED_INDEXABLE",
+    ),
+    (
+        "rustyseo:blocked-by-robots-txt",
+        "CRAWL_ROBOTS_BLOCKED_LINK",
+    ),
+    (
+        "rustyseo:robots-disallow-links",
+        "CRAWL_ROBOTS_BLOCKED_LINK",
+    ),
+    ("seosmith:robots_blocked", "CRAWL_ROBOTS_BLOCKED_LINK"),
+    ("seosmith:meta_refresh", "REDIRECT_META_REFRESH"),
+    // Built here.
+    ("rustyseo:3xx-errors", "CRAWL_PAGE_REDIRECTED"),
+    ("rustyseo:redirect-chains-1-hop", "CRAWL_PAGE_REDIRECTED"),
+    ("seosmith:http_redirect", "CRAWL_PAGE_REDIRECTED"),
+    ("seosmith:http_redirect", "REDIRECT_RESOURCE"),
+    ("seomator:redirect-resource", "REDIRECT_RESOURCE"),
+    (
+        "seomator:redirect-resource-chain",
+        "REDIRECT_RESOURCE_CHAIN",
+    ),
+    (
+        "seomator:redirect-resource-broken",
+        "REDIRECT_RESOURCE_BROKEN",
+    ),
+    ("seomator:redirect-resource-loop", "REDIRECT_RESOURCE_LOOP"),
+    ("seosmith:http_client_error", "CRAWL_RESOURCE_HTTP_ERROR"),
+    ("seosmith:http_server_error", "CRAWL_RESOURCE_HTTP_ERROR"),
+    ("seosmith:fetch_error", "CRAWL_RESOURCE_HTTP_ERROR"),
+    ("seosmith:incorrect_media_type", "TECH_RESOURCE_MEDIA_TYPE"),
+    (
+        "seomator:redirect-case-normalization",
+        "REDIRECT_CASE_NORMALIZATION",
+    ),
+    ("seomator:technical-amp-pairing", "TECH_AMP_PAIRING"),
+    (
+        "seomator:crawl-sitemap-url-limit",
+        "CRAWL_SITEMAP_URL_LIMIT",
+    ),
+    (
+        "seomator:crawl-sitemap-size-limit",
+        "CRAWL_SITEMAP_SIZE_LIMIT",
+    ),
+    ("squirrelscan:crawl/sitemap-valid", "CRAWL_SITEMAP_INVALID"),
+    ("seomator:technical-sitemap-valid", "CRAWL_SITEMAP_INVALID"),
+    ("seomator:crawl-sitemap-lastmod", "CRAWL_SITEMAP_LASTMOD"),
+    (
+        "squirrelscan:crawl/sitemap-lastmod-churn",
+        "CRAWL_SITEMAP_LASTMOD",
+    ),
+    (
+        "seomator:crawl-sitemap-date-drift",
+        "CRAWL_SITEMAP_LASTMOD_DRIFT",
+    ),
+    (
+        "squirrelscan:crawl/sitemap-lastmod-drift",
+        "CRAWL_SITEMAP_LASTMOD_DRIFT",
+    ),
+    (
+        "seomator:crawl-sitemap-cross-duplicates",
+        "CRAWL_SITEMAP_CROSS_DUPLICATES",
+    ),
+    ("seomator:crawl-sitemap-non-200", "CRAWL_SITEMAP_NON_200"),
+    ("squirrelscan:crawl/sitemap-4xx", "CRAWL_SITEMAP_NON_200"),
+    (
+        "seomator:crawl-sitemap-non-200",
+        "CRAWL_SITEMAP_REDIRECTING",
+    ),
+    ("seosmith:noimageindex", "CRAWL_NOIMAGEINDEX"),
+    (
+        "seosmith:pagination_not_linked",
+        "CRAWL_PAGINATION_NOT_LINKED",
+    ),
+    (
+        "seomator:crawl-pagination-isolated",
+        "CRAWL_PAGINATION_ISOLATED",
+    ),
+    (
+        "seomator:crawl-pagination-orphaned",
+        "CRAWL_PAGINATION_ORPHANED",
+    ),
+    ("seomator:crawl-isolated-url", "CRAWL_ISOLATED_URL"),
 ];
 
 pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
-    page::page_checks(page)
+    let mut out = page::page_checks(page);
+    snippets::page_checks(page, &mut out);
+    out
 }
 
 pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     let index = Index::new(inputs);
     let mut out = site::site_checks(inputs, &index);
     out.extend(graph::site_checks(&index));
+    out.extend(sitemap_docs::site_checks(inputs, &index));
+    out.extend(reach::site_checks(inputs, &index));
+    out.extend(redirects::site_checks(inputs));
+    out.extend(resources::site_checks(inputs));
+    out.extend(shapes::site_checks(inputs));
     out
 }
 
