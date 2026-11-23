@@ -27,6 +27,8 @@ mod cli_gain;
 mod cli_replay;
 #[path = "cli/report.rs"]
 mod cli_report;
+#[path = "cli/seo_audit.rs"]
+mod cli_seo_audit;
 #[path = "dns/cli.rs"]
 mod cli_dns;
 #[path = "cli/route.rs"]
@@ -909,6 +911,7 @@ fn main() {
         "replay" => cli_replay::run_replay(&args),
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
+        "seo-audit" => std::process::exit(cli_seo_audit::run_seo_audit(&args)),
         "dns" => std::process::exit(cli_dns::run_dns(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {

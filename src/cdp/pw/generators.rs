@@ -48,7 +48,12 @@ pub(super) enum Iter {
     /// A generator object, driven directly.
     Gen(V),
     /// Any other iterator: the object and its `next` method; `from_sync` wraps a sync iterator for `for await`.
-    Proto { it: V, next: V, is_async: bool, from_sync: bool },
+    Proto {
+        it: V,
+        next: V,
+        is_async: bool,
+        from_sync: bool,
+    },
 }
 
 impl Interp<'_> {
@@ -66,7 +71,11 @@ impl Interp<'_> {
 
     /// The call of a generator function, its parameters bound: a generator object that has not started.
     pub(super) fn make_generator(&mut self, def: &Rc<FuncDef>, scope: ScopeRef, callee: &V) -> R {
-        let kind = if def.is_async { CoKind::AsyncGenerator } else { CoKind::Generator };
+        let kind = if def.is_async {
+            CoKind::AsyncGenerator
+        } else {
+            CoKind::Generator
+        };
         let d = def.clone();
         let cell = self.co_new(kind, def.strict, move |it, _first| {
             let r = it.run_body(&d, &scope);
@@ -80,9 +89,18 @@ impl Interp<'_> {
         *g.proto.borrow_mut() = self.generator_prototype(callee);
         let g = V::Obj(g);
         g.set_own("%coro", V::Obj(Obj::new(Kind::Coro(cell))));
-        g.set_own("%tag", V::str(if def.is_async { "AsyncGenerator" } else { "Generator" }));
+        g.set_own(
+            "%tag",
+            V::str(if def.is_async {
+                "AsyncGenerator"
+            } else {
+                "Generator"
+            }),
+        );
         if let V::Obj(o) = &g {
-            o.nonenum.borrow_mut().extend([Rc::from("%coro"), Rc::from("%tag")]);
+            o.nonenum
+                .borrow_mut()
+                .extend([Rc::from("%coro"), Rc::from("%tag")]);
         }
         Ok(g)
     }
@@ -133,7 +151,9 @@ impl Interp<'_> {
             }
             (_, w) => match self.co_resume(&cell, w)? {
                 Resumed::Parked(Park::Yield(v)) => Ok(iter_result(v, false)),
-                Resumed::Parked(Park::Await) => self.type_error("await in a generator that is not async"),
+                Resumed::Parked(Park::Await) => {
+                    self.type_error("await in a generator that is not async")
+                }
                 Resumed::Done(Ok(v)) => Ok(iter_result(v, true)),
                 Resumed::Done(Err(e)) => Err(e),
             },
@@ -142,7 +162,9 @@ impl Interp<'_> {
 
     /// Run `next`, `return`, `throw` of a generator object (sync or async) as the page calls them.
     pub(super) fn coro_obj_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(cell) = coro_of(this) else { return Ok(None) };
+        let Some(cell) = coro_of(this) else {
+            return Ok(None);
+        };
         let a0 = args.first().cloned().unwrap_or(V::Undef);
         let wake = match name {
             "next" => Wake::Next(a0),
@@ -150,7 +172,9 @@ impl Interp<'_> {
             "throw" => Wake::Throw(a0),
             "%self" => return Ok(Some(this.clone())),
             // `it[Symbol.iterator]()` of a sync generator, `it[Symbol.asyncIterator]()` of an async one: the generator itself
-            n if (n == SYM_ITERATOR && cell.kind != CoKind::AsyncGenerator) || (n == SYM_ASYNC_ITERATOR && cell.kind == CoKind::AsyncGenerator) => {
+            n if (n == SYM_ITERATOR && cell.kind != CoKind::AsyncGenerator)
+                || (n == SYM_ASYNC_ITERATOR && cell.kind == CoKind::AsyncGenerator) =>
+            {
                 return Ok(Some(this.clone()))
             }
             _ => return Ok(None),
@@ -162,7 +186,12 @@ impl Interp<'_> {
     }
 
     /// `yield` and `yield*` in a generator body.
-    pub(super) fn eval_yield(&mut self, arg: &Option<Box<Expr>>, delegate: bool, scope: &ScopeRef) -> R {
+    pub(super) fn eval_yield(
+        &mut self,
+        arg: &Option<Box<Expr>>,
+        delegate: bool,
+        scope: &ScopeRef,
+    ) -> R {
         let v = match arg {
             Some(a) => self.eval(a, scope)?,
             None => V::Undef,
@@ -259,26 +288,49 @@ impl Interp<'_> {
                 (CoKind::Generator, _) => Ok(Iter::Gen(v.clone())),
                 (CoKind::AsyncGenerator, true) => {
                     let next = self.get_member(v, "next")?;
-                    Ok(Iter::Proto { it: v.clone(), next, is_async: true, from_sync: false })
+                    Ok(Iter::Proto {
+                        it: v.clone(),
+                        next,
+                        is_async: true,
+                        from_sync: false,
+                    })
                 }
                 _ => self.type_error("value is not iterable"),
             };
         }
-        let V::Obj(o) = v else { return Ok(Iter::Items { items: self.iterate(v)?, pos: 0 }) };
+        let V::Obj(o) = v else {
+            return Ok(Iter::Items {
+                items: self.iterate(v)?,
+                pos: 0,
+            });
+        };
         if is_async {
             if let Some(f) = self.protocol_fn(v, SYM_ASYNC_ITERATOR)? {
                 let it = self.call(&f, v.clone(), vec![])?;
                 let next = self.get_member(&it, "next")?;
-                return Ok(Iter::Proto { it, next, is_async: true, from_sync: false });
+                return Ok(Iter::Proto {
+                    it,
+                    next,
+                    is_async: true,
+                    from_sync: false,
+                });
             }
         }
         let builtin = matches!(
             &*o.kind.borrow(),
-            Kind::Array(_) | Kind::Set(_) | Kind::Map(_) | Kind::Typed(_) | Kind::Host(_) | Kind::Proxy(..)
+            Kind::Array(_)
+                | Kind::Set(_)
+                | Kind::Map(_)
+                | Kind::Typed(_)
+                | Kind::Host(_)
+                | Kind::Proxy(..)
         ) || v.own("%fd").is_some()
             || v.own("%gen_items").is_some();
         if builtin {
-            return Ok(Iter::Items { items: self.iterate(v)?, pos: 0 });
+            return Ok(Iter::Items {
+                items: self.iterate(v)?,
+                pos: 0,
+            });
         }
         let Some(f) = self.protocol_fn(v, SYM_ITERATOR)? else {
             return self.type_error("value is not iterable");
@@ -288,7 +340,12 @@ impl Interp<'_> {
             return Ok(Iter::Gen(it));
         }
         let next = self.get_member(&it, "next")?;
-        Ok(Iter::Proto { it, next, is_async, from_sync: is_async })
+        Ok(Iter::Proto {
+            it,
+            next,
+            is_async,
+            from_sync: is_async,
+        })
     }
 
     /// `v[key]` when it is a function (a getter is called).
@@ -318,8 +375,14 @@ impl Interp<'_> {
                 }
                 Ok(Some(r.own("value").unwrap_or(V::Undef)))
             }
-            Iter::Proto { it, next, is_async, from_sync } => {
-                let (it, next, is_async, from_sync) = (it.clone(), next.clone(), *is_async, *from_sync);
+            Iter::Proto {
+                it,
+                next,
+                is_async,
+                from_sync,
+            } => {
+                let (it, next, is_async, from_sync) =
+                    (it.clone(), next.clone(), *is_async, *from_sync);
                 let mut r = self.call(&next, it, vec![])?;
                 if is_async && !from_sync {
                     r = self.co_await(r)?;
@@ -341,7 +404,12 @@ impl Interp<'_> {
         match it {
             Iter::Items { .. } => Ok(()),
             Iter::Gen(g) => self.gen_resume(g, Wake::Return(V::Undef)).map(|_| ()),
-            Iter::Proto { it, is_async, from_sync, .. } => self.iter_close_value(it, *is_async && !*from_sync),
+            Iter::Proto {
+                it,
+                is_async,
+                from_sync,
+                ..
+            } => self.iter_close_value(it, *is_async && !*from_sync),
         }
     }
 
@@ -368,13 +436,27 @@ impl Interp<'_> {
     }
 
     /// `for (pat of iter) body`, `for await (pat of iter) body`.
-    pub(super) fn exec_for_of(&mut self, is_await: bool, pat: &Pat, iter: &Expr, body: &Stmt, scope: &ScopeRef, labels: &[Rc<str>]) -> R<()> {
+    pub(super) fn exec_for_of(
+        &mut self,
+        is_await: bool,
+        pat: &Pat,
+        iter: &Expr,
+        body: &Stmt,
+        scope: &ScopeRef,
+        labels: &[Rc<str>],
+    ) -> R<()> {
         let src = self.eval(iter, scope)?;
         let mut it = self.iter_open(&src, is_await)?;
         loop {
-            let Some(item) = self.iter_step(&mut it)? else { return Ok(()) };
+            let Some(item) = self.iter_step(&mut it)? else {
+                return Ok(());
+            };
             // an async iteration over an array or a sync iterator awaits each value
-            let item = if is_await && matches!(it, Iter::Items { .. }) { self.co_await(item)? } else { item };
+            let item = if is_await && matches!(it, Iter::Items { .. }) {
+                self.co_await(item)?
+            } else {
+                item
+            };
             let inner = Scope::new(Some(scope.clone()));
             if let Err(e) = self.bind_pat(pat, item, &inner, true) {
                 let _ = self.iter_close(&it);
@@ -397,7 +479,14 @@ impl Interp<'_> {
     }
 
     /// Bind `[a, b = 1, ...rest]` to the values of `v`, reading only as many as the pattern names (or all, for a rest).
-    pub(super) fn bind_array_pat(&mut self, elems: &[Option<(Pat, Option<Expr>)>], rest: &Option<Box<Pat>>, v: &V, scope: &ScopeRef, declare: bool) -> R<()> {
+    pub(super) fn bind_array_pat(
+        &mut self,
+        elems: &[Option<(Pat, Option<Expr>)>],
+        rest: &Option<Box<Pat>>,
+        v: &V,
+        scope: &ScopeRef,
+        declare: bool,
+    ) -> R<()> {
         let mut it = self.iter_open(v, false)?;
         let mut done = false;
         for el in elems {

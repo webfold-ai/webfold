@@ -89,7 +89,15 @@ impl Parser {
     fn new(src: &str) -> P<Self> {
         let chars: Vec<char> = src.chars().collect();
         let line_starts = if TAG.with(|t| t.get()) != 0 {
-            std::iter::once(0).chain(chars.iter().enumerate().filter(|(_, c)| **c == '\n').map(|(i, _)| i + 1)).collect()
+            std::iter::once(0)
+                .chain(
+                    chars
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, c)| **c == '\n')
+                        .map(|(i, _)| i + 1),
+                )
+                .collect()
         } else {
             Vec::new()
         };
@@ -171,14 +179,22 @@ impl Parser {
         let to = (at + 40).min(self.src.len());
         let before: String = self.src[from..at].iter().collect();
         let after: String = self.src[at..to].iter().collect();
-        format!(" near `{}⟨here⟩{}`", before.replace('\n', " "), after.replace('\n', " "))
+        format!(
+            " near `{}⟨here⟩{}`",
+            before.replace('\n', " "),
+            after.replace('\n', " ")
+        )
     }
 
     fn expect(&mut self, p: &str) -> P<()> {
         if self.eat(p) {
             Ok(())
         } else {
-            Err(format!("expected `{p}`, found {:?}{}", self.peek(), self.ctx()))
+            Err(format!(
+                "expected `{p}`, found {:?}{}",
+                self.peek(),
+                self.ctx()
+            ))
         }
     }
 
@@ -192,7 +208,9 @@ impl Parser {
     fn enter(&mut self) -> P<()> {
         self.depth += 1;
         if self.depth > MAX_DEPTH || super::stack::low() {
-            return Err(format!("{SYNTAX_ERROR}Maximum nesting depth of the code exceeded"));
+            return Err(format!(
+                "{SYNTAX_ERROR}Maximum nesting depth of the code exceeded"
+            ));
         }
         Ok(())
     }
@@ -213,7 +231,11 @@ impl Parser {
         if self.eat(";") || self.is("}") || self.at_eof() || self.nl_before() {
             Ok(())
         } else {
-            Err(format!("expected `;`, found {:?}{}", self.peek(), self.ctx()))
+            Err(format!(
+                "expected `;`, found {:?}{}",
+                self.peek(),
+                self.ctx()
+            ))
         }
     }
 
@@ -256,7 +278,10 @@ impl Parser {
         let tag = TAG.with(|t| t.get());
         match r {
             Ok(s) if tag != 0 && !matches!(s, Stmt::Block(_) | Stmt::Empty) => {
-                let line = self.line_starts.partition_point(|&l| l <= start).saturating_sub(1) as u32;
+                let line = self
+                    .line_starts
+                    .partition_point(|&l| l <= start)
+                    .saturating_sub(1) as u32;
                 Ok(Stmt::At(tag, line, Box::new(s)))
             }
             r => r,
@@ -275,7 +300,10 @@ impl Parser {
         };
         // `label: statement`
         if matches!(self.peek_at(1), Tok::Punct(":"))
-            && !matches!(kw.as_str(), "default" | "case" | "true" | "false" | "null" | "this" | "undefined")
+            && !matches!(
+                kw.as_str(),
+                "default" | "case" | "true" | "false" | "null" | "this" | "undefined"
+            )
         {
             self.pos += 2;
             let inner = self.statement()?;
@@ -356,14 +384,20 @@ impl Parser {
             "break" | "continue" => {
                 self.pos += 1;
                 let label = match self.peek().clone() {
-                    Tok::Ident(l) if !self.nl_before() && !matches!(l.as_str(), "case" | "default") => {
+                    Tok::Ident(l)
+                        if !self.nl_before() && !matches!(l.as_str(), "case" | "default") =>
+                    {
                         self.pos += 1;
                         Some(Rc::from(l.as_str()))
                     }
                     _ => None,
                 };
                 self.semicolon()?;
-                Ok(if kw == "break" { Stmt::Break(label) } else { Stmt::Continue(label) })
+                Ok(if kw == "break" {
+                    Stmt::Break(label)
+                } else {
+                    Stmt::Continue(label)
+                })
             }
             "throw" => {
                 self.pos += 1;
@@ -433,7 +467,13 @@ impl Parser {
                         self.expect(")")?;
                         let body = Box::new(self.statement()?);
                         let pat = expr_to_pat(lhs)?;
-                        return Ok(Stmt::ForOf { is_await, pat, iter, body, is_in });
+                        return Ok(Stmt::ForOf {
+                            is_await,
+                            pat,
+                            iter,
+                            body,
+                            is_in,
+                        });
                     }
                 }
                 self.pos = save;
@@ -636,7 +676,8 @@ impl Parser {
     /// strict code. Returns the statements and whether the body is strict.
     fn strict_block(&mut self) -> P<(Vec<Stmt>, bool)> {
         let saved = self.strict;
-        if matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Str(s)) if s.as_str() == "use strict") {
+        if matches!(self.toks.get(self.pos + 1).map(|t| &t.tok), Some(Tok::Str(s)) if s.as_str() == "use strict")
+        {
             self.strict = true;
         }
         let parsed = self.block();
@@ -1093,7 +1134,9 @@ impl Parser {
     fn primary(&mut self) -> P<Expr> {
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
-            Tok::BigInt(s) => Ok(Expr::BigInt(Rc::new(super::bigint::BigInt::parse(&s, 10).unwrap_or_default()))),
+            Tok::BigInt(s) => Ok(Expr::BigInt(Rc::new(
+                super::bigint::BigInt::parse(&s, 10).unwrap_or_default(),
+            ))),
             Tok::Str(s) => Ok(Expr::Str(s.into())),
             Tok::Template(s, e, _) => self.template(s, e),
             Tok::Regex(b, f) => Ok(Expr::Regex(b.into(), f.into())),
@@ -1144,11 +1187,17 @@ impl Parser {
                         Ok(Expr::SuperCall(args))
                     } else if self.eat(".") {
                         let n = self.ident()?;
-                        Ok(Expr::SuperMember { prop: Box::new(Expr::Str(n)), computed: false })
+                        Ok(Expr::SuperMember {
+                            prop: Box::new(Expr::Str(n)),
+                            computed: false,
+                        })
                     } else if self.eat("[") {
                         let p = self.expression()?;
                         self.expect("]")?;
-                        Ok(Expr::SuperMember { prop: Box::new(p), computed: true })
+                        Ok(Expr::SuperMember {
+                            prop: Box::new(p),
+                            computed: true,
+                        })
                     } else {
                         Err("`super` keyword unexpected here".into())
                     }
@@ -1161,7 +1210,13 @@ impl Parser {
 
     /// A method's parameter list and body, as a function definition. `first` is the token the method's source starts at
     /// (its name or modifier); the source kept is `function <params and body>` so the method can be re-parsed alone.
-    fn method_def(&mut self, first: usize, is_async: bool, generator: bool, no_ctor: bool) -> P<Rc<FuncDef>> {
+    fn method_def(
+        &mut self,
+        first: usize,
+        is_async: bool,
+        generator: bool,
+        no_ctor: bool,
+    ) -> P<Rc<FuncDef>> {
         let (params, rest) = self.params()?;
         let was_gen = std::mem::replace(&mut self.in_gen, generator);
         let block = self.strict_block();
@@ -1197,7 +1252,11 @@ impl Parser {
     /// Is the identifier at the cursor a modifier (`get`, `set`, `static`, `async`) rather than a member's name? It is a
     /// name when what follows ends the member or starts its parameters or value.
     fn is_modifier(&self, kw: &str) -> bool {
-        self.is_kw(kw) && !matches!(self.peek_at(1), Tok::Punct("," | ":" | "}" | "(" | "=" | ";"))
+        self.is_kw(kw)
+            && !matches!(
+                self.peek_at(1),
+                Tok::Punct("," | ":" | "}" | "(" | "=" | ";")
+            )
     }
 
     fn object_literal(&mut self) -> P<Expr> {
@@ -1227,7 +1286,11 @@ impl Parser {
                 let key = self.prop_key()?;
                 if let Some(kind) = accessor {
                     let def = self.method_def(first, false, false, true)?;
-                    let (get, set) = if kind == "get" { (Some(def), None) } else { (None, Some(def)) };
+                    let (get, set) = if kind == "get" {
+                        (Some(def), None)
+                    } else {
+                        (None, Some(def))
+                    };
                     props.push(PropDef::Accessor { key, get, set });
                 } else if self.eat(":") {
                     props.push(PropDef::KeyValue(key, self.assignment()?));
@@ -1269,7 +1332,11 @@ impl Parser {
             }
             _ => None,
         };
-        let parent = if self.eat_kw("extends") { Some(self.call_member()?) } else { None };
+        let parent = if self.eat_kw("extends") {
+            Some(self.call_member()?)
+        } else {
+            None
+        };
         self.expect("{")?;
         let mut ctor = None;
         let mut members = Vec::new();
@@ -1309,7 +1376,8 @@ impl Parser {
             let key = self.prop_key()?;
             let _ = first;
             if self.is("(") {
-                let is_ctor = !is_static && matches!(&key, PropKey::Name(n) if &**n == "constructor");
+                let is_ctor =
+                    !is_static && matches!(&key, PropKey::Name(n) if &**n == "constructor");
                 let def = self.method_def(member_first, is_async, generator, !is_ctor)?;
                 if is_ctor {
                     ctor = Some(def);
@@ -1326,14 +1394,28 @@ impl Parser {
                 });
             } else {
                 // a field: `name = value;`
-                let init = if self.eat("=") { Some(self.assignment()?) } else { None };
+                let init = if self.eat("=") {
+                    Some(self.assignment()?)
+                } else {
+                    None
+                };
                 self.semicolon()?;
-                members.push(ClassMember { key, is_static, kind: MemberKind::Field(init) });
+                members.push(ClassMember {
+                    key,
+                    is_static,
+                    kind: MemberKind::Field(init),
+                });
             }
         }
         self.expect("}")?;
         let source = self.source_from(first);
-        Ok(Rc::new(ClassDef { source, name, parent, ctor, members }))
+        Ok(Rc::new(ClassDef {
+            source,
+            name,
+            parent,
+            ctor,
+            members,
+        }))
     }
 }
 
@@ -1376,7 +1458,11 @@ fn expr_to_pat(e: Expr) -> P<Pat> {
 /// An element of a destructuring assignment: a target, or a target with a default (`x = 1`).
 fn expr_to_elem(e: Expr) -> P<(Pat, Option<Expr>)> {
     match e {
-        Expr::Assign { op: "=", target, value } => Ok((*target, Some(*value))),
+        Expr::Assign {
+            op: "=",
+            target,
+            value,
+        } => Ok((*target, Some(*value))),
         other => Ok((expr_to_pat(other)?, None)),
     }
 }

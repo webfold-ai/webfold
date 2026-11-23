@@ -57,7 +57,12 @@ impl Interp<'_> {
     fn headers_store(h: &V, pairs: &[(String, String)]) {
         h.set_own(
             "%hdrs",
-            V::array(pairs.iter().map(|(k, v)| V::array(vec![V::str(k), V::str(v)])).collect()),
+            V::array(
+                pairs
+                    .iter()
+                    .map(|(k, v)| V::array(vec![V::str(k), V::str(v)]))
+                    .collect(),
+            ),
         );
     }
 
@@ -75,7 +80,10 @@ impl Interp<'_> {
             V::Obj(_) if init.is_array() => {
                 for p in self.iterate(init)? {
                     let kv = self.iterate(&p)?;
-                    out.push((self.to_str(&arg(&kv, 0))?.to_ascii_lowercase(), self.to_str(&arg(&kv, 1))?));
+                    out.push((
+                        self.to_str(&arg(&kv, 0))?.to_ascii_lowercase(),
+                        self.to_str(&arg(&kv, 1))?,
+                    ));
                 }
             }
             V::Obj(_) => {
@@ -90,11 +98,23 @@ impl Interp<'_> {
 
     pub(super) fn headers_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
         let mut pairs = Self::headers_pairs(this);
-        let key = if args.is_empty() { String::new() } else { self.to_str(&args[0])?.to_ascii_lowercase() };
+        let key = if args.is_empty() {
+            String::new()
+        } else {
+            self.to_str(&args[0])?.to_ascii_lowercase()
+        };
         Ok(Some(match name {
             "get" => {
-                let all: Vec<&str> = pairs.iter().filter(|(k, _)| *k == key).map(|(_, v)| v.as_str()).collect();
-                if all.is_empty() { V::Null } else { V::str(&all.join(", ")) }
+                let all: Vec<&str> = pairs
+                    .iter()
+                    .filter(|(k, _)| *k == key)
+                    .map(|(_, v)| v.as_str())
+                    .collect();
+                if all.is_empty() {
+                    V::Null
+                } else {
+                    V::str(&all.join(", "))
+                }
             }
             "has" => V::Bool(pairs.iter().any(|(k, _)| *k == key)),
             "set" => {
@@ -115,16 +135,31 @@ impl Interp<'_> {
                 Self::headers_store(this, &pairs);
                 V::Undef
             }
-            "getSetCookie" => V::array(pairs.iter().filter(|(k, _)| k == "set-cookie").map(|(_, v)| V::str(v)).collect()),
+            "getSetCookie" => V::array(
+                pairs
+                    .iter()
+                    .filter(|(k, _)| k == "set-cookie")
+                    .map(|(_, v)| V::str(v))
+                    .collect(),
+            ),
             "forEach" => {
                 for (k, v) in pairs {
-                    self.call(&arg(args, 0), V::Undef, vec![V::str(&v), V::str(&k), this.clone()])?;
+                    self.call(
+                        &arg(args, 0),
+                        V::Undef,
+                        vec![V::str(&v), V::str(&k), this.clone()],
+                    )?;
                 }
                 V::Undef
             }
             "keys" => V::array(pairs.iter().map(|(k, _)| V::str(k)).collect()),
             "values" => V::array(pairs.iter().map(|(_, v)| V::str(v)).collect()),
-            "entries" => V::array(pairs.iter().map(|(k, v)| V::array(vec![V::str(k), V::str(v)])).collect()),
+            "entries" => V::array(
+                pairs
+                    .iter()
+                    .map(|(k, v)| V::array(vec![V::str(k), V::str(v)]))
+                    .collect(),
+            ),
             _ => return Ok(None),
         }))
     }
@@ -138,18 +173,27 @@ impl Interp<'_> {
             let controls = self.query(Some(i), "input, select, textarea", true)?;
             let mut items = Vec::new();
             for c in controls {
-                let Some(name) = self.attr(c, "name").filter(|n| !n.is_empty()) else { continue };
+                let Some(name) = self.attr(c, "name").filter(|n| !n.is_empty()) else {
+                    continue;
+                };
                 if self.attr(c, "disabled").is_some() {
                     continue;
                 }
                 let ty = self.input_type(c);
-                if matches!(ty.as_str(), "checkbox" | "radio") && self.attr(c, "checked").is_none() {
+                if matches!(ty.as_str(), "checkbox" | "radio") && self.attr(c, "checked").is_none()
+                {
                     continue;
                 }
-                if matches!(ty.as_str(), "submit" | "button" | "reset" | "image" | "file") {
+                if matches!(
+                    ty.as_str(),
+                    "submit" | "button" | "reset" | "image" | "file"
+                ) {
                     continue;
                 }
-                items.push(V::array(vec![V::str(&name), V::str(&self.element_value(c))]));
+                items.push(V::array(vec![
+                    V::str(&name),
+                    V::str(&self.element_value(c)),
+                ]));
             }
             fd.set_own("%fd", V::array(items));
         }
@@ -174,9 +218,20 @@ impl Interp<'_> {
 
     pub(super) fn formdata_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
         let mut pairs = Self::fd_pairs(this);
-        let key = if args.is_empty() { String::new() } else { self.to_str(&args[0])? };
+        let key = if args.is_empty() {
+            String::new()
+        } else {
+            self.to_str(&args[0])?
+        };
         let store = |p: &[(String, String)]| {
-            this.set_own("%fd", V::array(p.iter().map(|(k, v)| V::array(vec![V::str(k), V::str(v)])).collect()));
+            this.set_own(
+                "%fd",
+                V::array(
+                    p.iter()
+                        .map(|(k, v)| V::array(vec![V::str(k), V::str(v)]))
+                        .collect(),
+                ),
+            );
         };
         Ok(Some(match name {
             "append" => {
@@ -191,15 +246,29 @@ impl Interp<'_> {
                 store(&pairs);
                 V::Undef
             }
-            "get" => pairs.iter().find(|(k, _)| *k == key).map_or(V::Null, |(_, v)| V::str(v)),
-            "getAll" => V::array(pairs.iter().filter(|(k, _)| *k == key).map(|(_, v)| V::str(v)).collect()),
+            "get" => pairs
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map_or(V::Null, |(_, v)| V::str(v)),
+            "getAll" => V::array(
+                pairs
+                    .iter()
+                    .filter(|(k, _)| *k == key)
+                    .map(|(_, v)| V::str(v))
+                    .collect(),
+            ),
             "has" => V::Bool(pairs.iter().any(|(k, _)| *k == key)),
             "delete" => {
                 pairs.retain(|(k, _)| *k != key);
                 store(&pairs);
                 V::Undef
             }
-            "entries" => V::array(pairs.iter().map(|(k, v)| V::array(vec![V::str(k), V::str(v)])).collect()),
+            "entries" => V::array(
+                pairs
+                    .iter()
+                    .map(|(k, v)| V::array(vec![V::str(k), V::str(v)]))
+                    .collect(),
+            ),
             "keys" => V::array(pairs.iter().map(|(k, _)| V::str(k)).collect()),
             "values" => V::array(pairs.iter().map(|(_, v)| V::str(v)).collect()),
             _ => return Ok(None),
@@ -212,11 +281,17 @@ impl Interp<'_> {
     fn encode_body(&mut self, body: &V) -> R<Option<(Vec<u8>, Option<String>)>> {
         Ok(match body {
             V::Undef | V::Null => None,
-            V::Str(s) => Some((s.as_bytes().to_vec(), Some("text/plain;charset=UTF-8".into()))),
+            V::Str(s) => Some((
+                s.as_bytes().to_vec(),
+                Some("text/plain;charset=UTF-8".into()),
+            )),
             V::Obj(_) if body.own("%usp").is_some() => {
                 let ser = self.usp_method(body, "toString", &[])?.unwrap_or(V::Undef);
                 let s = self.to_str(&ser)?;
-                Some((s.into_bytes(), Some("application/x-www-form-urlencoded;charset=UTF-8".into())))
+                Some((
+                    s.into_bytes(),
+                    Some("application/x-www-form-urlencoded;charset=UTF-8".into()),
+                ))
             }
             V::Obj(_) if body.own("%fd").is_some() => {
                 let boundary = "----WebfoldFormBoundary7MA4YWxkTrZu0gW";
@@ -227,17 +302,27 @@ impl Interp<'_> {
                     ));
                 }
                 out.push_str(&format!("--{boundary}--\r\n"));
-                Some((out.into_bytes(), Some(format!("multipart/form-data; boundary={boundary}"))))
+                Some((
+                    out.into_bytes(),
+                    Some(format!("multipart/form-data; boundary={boundary}")),
+                ))
             }
-            other => Some((self.to_str(other)?.into_bytes(), Some("text/plain;charset=UTF-8".into()))),
+            other => Some((
+                self.to_str(other)?.into_bytes(),
+                Some("text/plain;charset=UTF-8".into()),
+            )),
         })
     }
 
     fn resolve_request_url(&mut self, input: &V) -> R<String> {
         let raw = match input {
-            V::Obj(_) if input.own("%url").is_some() || input.own("%req").is_some() => {
-                self.to_str(&input.own("url").or_else(|| input.own("href")).unwrap_or(V::Undef))?
-            }
+            V::Obj(_) if input.own("%url").is_some() || input.own("%req").is_some() => self
+                .to_str(
+                    &input
+                        .own("url")
+                        .or_else(|| input.own("href"))
+                        .unwrap_or(V::Undef),
+                )?,
             other => self.to_str(other)?,
         };
         Ok(crate::cdp::input::resolve_url(&self.env.url, &raw))
@@ -285,9 +370,16 @@ impl Interp<'_> {
         let mut bytes = None;
         if let Some((b, ct)) = body {
             if matches!(method.as_str(), "GET" | "HEAD") {
-                return throw(self, "TypeError", "Request with GET/HEAD method cannot have body.");
+                return throw(
+                    self,
+                    "TypeError",
+                    "Request with GET/HEAD method cannot have body.",
+                );
             }
-            if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type")) {
+            if !headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+            {
                 if let Some(ct) = ct {
                     headers.push(("content-type".into(), ct));
                 }
@@ -307,7 +399,11 @@ impl Interp<'_> {
     }
 
     pub(super) fn make_response(&mut self, f: &crate::cdp::Fetched) -> V {
-        let hdrs: Vec<(String, String)> = f.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
+        let hdrs: Vec<(String, String)> = f
+            .headers
+            .iter()
+            .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+            .collect();
         let headers = self.make_headers(&hdrs);
         let body = String::from_utf8_lossy(&f.body).into_owned();
         V::object(vec![
@@ -353,7 +449,13 @@ impl Interp<'_> {
 
     /// Perform `req` for `subject`, holding it for the client where its `Fetch` patterns ask: before it goes out, once its
     /// response is in, or at an authentication challenge. `None` when it is held; the client's answer settles `subject`.
-    pub(super) fn net_run(&mut self, req: crate::cdp::SubReq, subject: &V, is_xhr: bool, skip_request_stage: bool) -> Option<Result<crate::cdp::Fetched, String>> {
+    pub(super) fn net_run(
+        &mut self,
+        req: crate::cdp::SubReq,
+        subject: &V,
+        is_xhr: bool,
+        skip_request_stage: bool,
+    ) -> Option<Result<crate::cdp::Fetched, String>> {
         // a controlling service worker may answer the request itself
         if !skip_request_stage {
             if let Some(f) = self.sw_intercept(&req) {
@@ -362,15 +464,37 @@ impl Interp<'_> {
         }
         if !skip_request_stage && self.engine.net_intercepts(&req) {
             let token = self.w().id();
-            self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: None, auth: false, script: false });
+            self.w().paused_reqs.push(super::world::PausedReq {
+                token,
+                subject: subject.clone(),
+                is_xhr,
+                req,
+                announced: false,
+                response: None,
+                auth: false,
+                script: false,
+            });
             return None;
         }
         let outcome = self.engine.net_fetch(&req);
         if let Ok(f) = &outcome {
-            let challenged = f.status == 401 && f.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("www-authenticate")) && self.engine.net_handles_auth();
+            let challenged = f.status == 401
+                && f.headers
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("www-authenticate"))
+                && self.engine.net_handles_auth();
             if challenged || self.engine.net_intercepts_response(&req) {
                 let token = self.w().id();
-                self.w().paused_reqs.push(super::world::PausedReq { token, subject: subject.clone(), is_xhr, req, announced: false, response: Some(f.clone()), auth: challenged, script: false });
+                self.w().paused_reqs.push(super::world::PausedReq {
+                    token,
+                    subject: subject.clone(),
+                    is_xhr,
+                    req,
+                    announced: false,
+                    response: Some(f.clone()),
+                    auth: challenged,
+                    script: false,
+                });
                 return None;
             }
         }
@@ -384,18 +508,32 @@ impl Interp<'_> {
         if src.trim().is_empty() || src.starts_with("data:") {
             return Ok(());
         }
-        let Ok(req) = self.build_request(&V::str(&src), &V::Undef, "Image") else { return Ok(()) };
+        let Ok(req) = self.build_request(&V::str(&src), &V::Undef, "Image") else {
+            return Ok(());
+        };
         if !req.url.starts_with("http://") && !req.url.starts_with("https://") {
             return Ok(());
         }
         let promise = self.new_promise();
         let holder = V::object(vec![("%imgload", V::Num(el as f64))]);
-        let ok = V::Obj(Obj::new(Kind::Bound(holder.clone(), std::rc::Rc::from("ok"))));
+        let ok = V::Obj(Obj::new(Kind::Bound(
+            holder.clone(),
+            std::rc::Rc::from("ok"),
+        )));
         let err = V::Obj(Obj::new(Kind::Bound(holder, std::rc::Rc::from("err"))));
         self.promise_then(&promise, ok, err, false);
         if self.engine.net_intercepts(&req) {
             let token = self.w().id();
-            self.w().paused_reqs.push(super::world::PausedReq { token, subject: promise, is_xhr: false, req, announced: false, response: None, auth: false, script: false });
+            self.w().paused_reqs.push(super::world::PausedReq {
+                token,
+                subject: promise,
+                is_xhr: false,
+                req,
+                announced: false,
+                response: None,
+                auth: false,
+                script: false,
+            });
             return Ok(());
         }
         match self.engine.net_fetch(&req) {
@@ -412,34 +550,70 @@ impl Interp<'_> {
     }
 
     pub(super) fn image_settled(&mut self, holder: &V, name: &str) -> R<Option<V>> {
-        let Some(V::Num(el)) = holder.own("%imgload") else { return Ok(None) };
+        let Some(V::Num(el)) = holder.own("%imgload") else {
+            return Ok(None);
+        };
         let el = el as usize;
-        let ev = self.make_event(if name == "ok" { "load" } else { "error" }, false, false, vec![]);
+        let ev = self.make_event(
+            if name == "ok" { "load" } else { "error" },
+            false,
+            false,
+            vec![],
+        );
         ev.set_own("isTrusted", V::Bool(true));
-        self.set_expando(super::world::Tgt::Element(el), "%img_complete", V::Bool(true));
+        self.set_expando(
+            super::world::Tgt::Element(el),
+            "%img_complete",
+            V::Bool(true),
+        );
         self.dispatch_event_world(super::world::Tgt::Element(el), &ev)?;
         Ok(Some(V::Undef))
     }
 
     /// The client's answer to a paused `fetch()`/`XMLHttpRequest`: run, fulfil or fail it.
-    pub(super) fn settle_paused_request(&mut self, token: u64, decision: PausedDecision) -> R<bool> {
-        let Some(pos) = self.w().paused_reqs.iter().position(|p| p.token == token) else { return Ok(false) };
+    pub(super) fn settle_paused_request(
+        &mut self,
+        token: u64,
+        decision: PausedDecision,
+    ) -> R<bool> {
+        let Some(pos) = self.w().paused_reqs.iter().position(|p| p.token == token) else {
+            return Ok(false);
+        };
         let p = self.w().paused_reqs.remove(pos);
         let held = p.response.clone();
         let outcome: Option<Result<crate::cdp::Fetched, String>> = match decision {
-            PausedDecision::Fail(reason) => Some(Err(format!("net::ERR_{}", reason.to_ascii_uppercase()))),
-            PausedDecision::Fulfill { status, headers, body } => Some(Ok(crate::cdp::Fetched { url: p.req.url.clone(), status, headers, body, redirected: false })),
+            PausedDecision::Fail(reason) => {
+                Some(Err(format!("net::ERR_{}", reason.to_ascii_uppercase())))
+            }
+            PausedDecision::Fulfill {
+                status,
+                headers,
+                body,
+            } => Some(Ok(crate::cdp::Fetched {
+                url: p.req.url.clone(),
+                status,
+                headers,
+                body,
+                redirected: false,
+            })),
             // the response (or the challenge) goes to the page as it came
             PausedDecision::Continue { .. } if held.is_some() => held.map(Ok),
             PausedDecision::Auth(None) => held.map(Ok),
             PausedDecision::Auth(Some((user, password))) => {
                 let mut req = p.req.clone();
                 let token = super::globals::base64_encode(format!("{user}:{password}").as_bytes());
-                req.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("authorization"));
-                req.headers.push(("Authorization".to_string(), format!("Basic {token}")));
+                req.headers
+                    .retain(|(k, _)| !k.eq_ignore_ascii_case("authorization"));
+                req.headers
+                    .push(("Authorization".to_string(), format!("Basic {token}")));
                 Some(self.engine.net_fetch(&req))
             }
-            PausedDecision::Continue { url, method, post, headers } => {
+            PausedDecision::Continue {
+                url,
+                method,
+                post,
+                headers,
+            } => {
                 let mut req = p.req.clone();
                 if let Some(u) = url {
                     req.url = u;
@@ -457,14 +631,19 @@ impl Interp<'_> {
             }
         };
         // held again (its response is wanted too): the client is asked once more
-        let Some(outcome) = outcome else { return Ok(true) };
+        let Some(outcome) = outcome else {
+            return Ok(true);
+        };
         if p.script {
             if let Ok(f) = outcome {
                 if f.status < 400 {
                     let code = String::from_utf8_lossy(&f.body).into_owned();
                     if let Ok(program) = super::parse::parse_program(&code) {
                         let scope = self.global.clone();
-                        let r = self.run_script(&program, &scope).map(|_| ()).and_then(|()| self.drain_jobs());
+                        let r = self
+                            .run_script(&program, &scope)
+                            .map(|_| ())
+                            .and_then(|()| self.drain_jobs());
                         if let Err(c) = r {
                             let m = super::failure_text(self, c);
                             self.engine.report_script_error(self.env.page, m);
@@ -495,8 +674,16 @@ impl Interp<'_> {
 
     pub(super) fn construct_request(&mut self, args: &[V]) -> R {
         let req = self.build_request(&arg(args, 0), &arg(args, 1), "Fetch")?;
-        let headers = self.make_headers(&req.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect::<Vec<_>>());
-        let body = req.body.as_ref().map_or(V::Null, |b| V::str(&String::from_utf8_lossy(b)));
+        let headers = self.make_headers(
+            &req.headers
+                .iter()
+                .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+                .collect::<Vec<_>>(),
+        );
+        let body = req
+            .body
+            .as_ref()
+            .map_or(V::Null, |b| V::str(&String::from_utf8_lossy(b)));
         Ok(V::object(vec![
             ("url", V::str(&req.url)),
             ("method", V::str(&req.method)),
@@ -509,7 +696,11 @@ impl Interp<'_> {
     pub(super) fn construct_response(&mut self, args: &[V]) -> R {
         // a BufferSource body keeps its exact bytes (`%bin`); the text form is its lossy UTF-8
         let bin = match args.first() {
-            Some(v) if super::typed_array::typed_view(v).is_some() || super::array_buffer::is_array_buffer(v) || super::array_buffer::data_view(v).is_some() => {
+            Some(v)
+                if super::typed_array::typed_view(v).is_some()
+                    || super::array_buffer::is_array_buffer(v)
+                    || super::array_buffer::data_view(v).is_some() =>
+            {
                 Some(super::webobjs::bytes_of(v))
             }
             _ => None,
@@ -594,7 +785,12 @@ impl Interp<'_> {
     }
 
     pub(super) fn new_signal(&mut self) -> V {
-        V::object(vec![("aborted", V::Bool(false)), ("reason", V::Undef), ("%signal", V::Bool(true)), ("onabort", V::Null)])
+        V::object(vec![
+            ("aborted", V::Bool(false)),
+            ("reason", V::Undef),
+            ("%signal", V::Bool(true)),
+            ("onabort", V::Null),
+        ])
     }
 
     /// Abort `sig` with `reason`: drop listeners tied to it, then run its own `abort` listeners.
@@ -609,15 +805,34 @@ impl Interp<'_> {
         sig.set_own("aborted", V::Bool(true));
         sig.set_own("reason", reason);
         if let Some(h) = sig.own("%hooks") {
-            let ids: Vec<u64> = h.array_items().unwrap_or_default().iter().filter_map(|v| if let V::Num(n) = v { Some(*n as u64) } else { None }).collect();
+            let ids: Vec<u64> = h
+                .array_items()
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|v| {
+                    if let V::Num(n) = v {
+                        Some(*n as u64)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             self.w().listeners.retain(|l| !ids.contains(&l.id));
         }
-        let ev = V::object(vec![("type", V::str("abort")), ("target", sig.clone()), ("bubbles", V::Bool(false))]);
+        let ev = V::object(vec![
+            ("type", V::str("abort")),
+            ("target", sig.clone()),
+            ("bubbles", V::Bool(false)),
+        ]);
         let mut fs: Vec<V> = Vec::new();
         if let Some(h) = sig.own("onabort").filter(|h| h.is_function()) {
             fs.push(h);
         }
-        for l in sig.own("%ls").and_then(|a| a.array_items()).unwrap_or_default() {
+        for l in sig
+            .own("%ls")
+            .and_then(|a| a.array_items())
+            .unwrap_or_default()
+        {
             if let Some(f) = l.array_items().and_then(|v| v.get(1).cloned()) {
                 fs.push(f);
             }
@@ -642,7 +857,10 @@ impl Interp<'_> {
                 "addEventListener" => {
                     let ty = self.to_str(&arg(args, 0))?;
                     if ty == "abort" {
-                        let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                        let mut ls = this
+                            .own("%ls")
+                            .and_then(|a| a.array_items())
+                            .unwrap_or_default();
                         ls.push(V::array(vec![V::str("abort"), arg(args, 1)]));
                         this.set_own("%ls", V::array(ls));
                     }
@@ -650,7 +868,17 @@ impl Interp<'_> {
                 }
                 "removeEventListener" => {
                     let f = arg(args, 1);
-                    let ls: Vec<V> = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default().into_iter().filter(|l| !l.array_items().and_then(|v| v.get(1).cloned()).is_some_and(|g| strict_eq(&g, &f))).collect();
+                    let ls: Vec<V> = this
+                        .own("%ls")
+                        .and_then(|a| a.array_items())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|l| {
+                            !l.array_items()
+                                .and_then(|v| v.get(1).cloned())
+                                .is_some_and(|g| strict_eq(&g, &f))
+                        })
+                        .collect();
                     this.set_own("%ls", V::array(ls));
                     V::Undef
                 }
@@ -683,7 +911,10 @@ impl Interp<'_> {
                 let s = self.new_signal();
                 let ms = self.to_num(&arg(args, 0))?;
                 let err = self.make_error("TimeoutError", "signal timed out");
-                let cb = V::Obj(Obj::new(Kind::Bound(V::object(vec![("%abort_timer", s.clone()), ("%reason", err)]), std::rc::Rc::from("fire"))));
+                let cb = V::Obj(Obj::new(Kind::Bound(
+                    V::object(vec![("%abort_timer", s.clone()), ("%reason", err)]),
+                    std::rc::Rc::from("fire"),
+                )));
                 self.add_timer(cb, ms, vec![], false);
                 s
             }
@@ -695,7 +926,10 @@ impl Interp<'_> {
                         self.abort_signal(&s, r)?;
                         break;
                     }
-                    let mut deps = src.own("%dependents").and_then(|a| a.array_items()).unwrap_or_default();
+                    let mut deps = src
+                        .own("%dependents")
+                        .and_then(|a| a.array_items())
+                        .unwrap_or_default();
                     deps.push(s.clone());
                     src.set_own("%dependents", V::array(deps));
                 }
@@ -732,7 +966,11 @@ impl Interp<'_> {
         if let Some(h) = xhr.own(&format!("on{ty}")).filter(V::is_function) {
             fns.push(h);
         }
-        for l in xhr.own("%ls").and_then(|a| a.array_items()).unwrap_or_default() {
+        for l in xhr
+            .own("%ls")
+            .and_then(|a| a.array_items())
+            .unwrap_or_default()
+        {
             let it = l.array_items().unwrap_or_default();
             if matches!(it.first(), Some(V::Str(t)) if &**t == ty) {
                 if let Some(f) = it.get(1) {
@@ -756,8 +994,14 @@ impl Interp<'_> {
                 let method = self.to_str(&arg(args, 0))?.to_ascii_uppercase();
                 let url = self.to_str(&arg(args, 1))?;
                 this.set_own("%method", V::str(&method));
-                this.set_own("%url", V::str(&crate::cdp::input::resolve_url(&self.env.url, &url)));
-                this.set_own("%sync", V::Bool(args.get(2).is_some_and(|a| matches!(a, V::Bool(false)))));
+                this.set_own(
+                    "%url",
+                    V::str(&crate::cdp::input::resolve_url(&self.env.url, &url)),
+                );
+                this.set_own(
+                    "%sync",
+                    V::Bool(args.get(2).is_some_and(|a| matches!(a, V::Bool(false)))),
+                );
                 this.set_own("%hdrs_req", V::array(vec![]));
                 this.set_own("readyState", V::Num(1.0));
                 self.xhr_fire(this, "readystatechange")?;
@@ -766,14 +1010,20 @@ impl Interp<'_> {
             "setRequestHeader" => {
                 let k = self.to_str(&arg(args, 0))?;
                 let v = self.to_str(&arg(args, 1))?;
-                let mut list = this.own("%hdrs_req").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut list = this
+                    .own("%hdrs_req")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 list.push(V::array(vec![V::str(&k), V::str(&v)]));
                 this.set_own("%hdrs_req", V::array(list));
                 V::Undef
             }
             "overrideMimeType" => V::Undef,
             "addEventListener" => {
-                let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut ls = this
+                    .own("%ls")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 ls.push(V::array(vec![arg(args, 0), arg(args, 1)]));
                 this.set_own("%ls", V::array(ls));
                 V::Undef
@@ -787,33 +1037,61 @@ impl Interp<'_> {
             "getResponseHeader" => {
                 let key = self.to_str(&arg(args, 0))?.to_ascii_lowercase();
                 let h = this.own("%resp_headers").unwrap_or(V::Undef);
-                let all: Vec<String> =
-                    Self::headers_pairs(&h).into_iter().filter(|(k, _)| *k == key).map(|(_, v)| v).collect();
-                if all.is_empty() { V::Null } else { V::str(&all.join(", ")) }
+                let all: Vec<String> = Self::headers_pairs(&h)
+                    .into_iter()
+                    .filter(|(k, _)| *k == key)
+                    .map(|(_, v)| v)
+                    .collect();
+                if all.is_empty() {
+                    V::Null
+                } else {
+                    V::str(&all.join(", "))
+                }
             }
             "getAllResponseHeaders" => {
                 let h = this.own("%resp_headers").unwrap_or(V::Undef);
-                let text: String = Self::headers_pairs(&h).iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
+                let text: String = Self::headers_pairs(&h)
+                    .iter()
+                    .map(|(k, v)| format!("{k}: {v}\r\n"))
+                    .collect();
                 V::str(&text)
             }
             "send" => {
                 let url = match this.own("%url") {
                     Some(V::Str(u)) => u.to_string(),
-                    _ => return throw(self, "InvalidStateError", "The object's state must be OPENED.").map(Some),
+                    _ => {
+                        return throw(
+                            self,
+                            "InvalidStateError",
+                            "The object's state must be OPENED.",
+                        )
+                        .map(Some)
+                    }
                 };
                 let method = match this.own("%method") {
                     Some(V::Str(m)) => m.to_string(),
                     _ => "GET".into(),
                 };
                 let mut headers = Vec::new();
-                for p in this.own("%hdrs_req").and_then(|a| a.array_items()).unwrap_or_default() {
+                for p in this
+                    .own("%hdrs_req")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default()
+                {
                     let it = p.array_items().unwrap_or_default();
                     headers.push((self.to_str(&arg(&it, 0))?, self.to_str(&arg(&it, 1))?));
                 }
-                let body = if matches!(method.as_str(), "GET" | "HEAD") { None } else { self.encode_body(&arg(args, 0))? };
+                let body = if matches!(method.as_str(), "GET" | "HEAD") {
+                    None
+                } else {
+                    self.encode_body(&arg(args, 0))?
+                };
                 let mut bytes = None;
                 if let Some((b, ct)) = body {
-                    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type")) {
+                    if !headers
+                        .iter()
+                        .any(|(k, _)| k.eq_ignore_ascii_case("content-type"))
+                    {
                         if let Some(ct) = ct {
                             headers.push(("content-type".into(), ct));
                         }
@@ -826,7 +1104,11 @@ impl Interp<'_> {
                     method,
                     headers,
                     body: bytes,
-                    credentials: if with_cred { Credentials::Include } else { Credentials::SameOrigin },
+                    credentials: if with_cred {
+                        Credentials::Include
+                    } else {
+                        Credentials::SameOrigin
+                    },
                     redirect: RedirectMode::Follow,
                     referrer: self.env.url.clone(),
                     resource_type: "XHR",
@@ -859,7 +1141,11 @@ impl Interp<'_> {
     fn xhr_apply(&mut self, this: &V, outcome: Result<crate::cdp::Fetched, String>) {
         match outcome {
             Ok(f) => {
-                let hdrs: Vec<(String, String)> = f.headers.iter().map(|(k, v)| (k.to_ascii_lowercase(), v.clone())).collect();
+                let hdrs: Vec<(String, String)> = f
+                    .headers
+                    .iter()
+                    .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+                    .collect();
                 let hv = self.make_headers(&hdrs);
                 this.set_own("%resp_headers", hv);
                 this.set_own("%status", V::Num(f.status as f64));
@@ -883,7 +1169,11 @@ impl Interp<'_> {
         }
         let status = xhr.own("%status").unwrap_or(V::Num(0.0));
         let text = xhr.own("%text").unwrap_or(V::str(""));
-        let code = if let V::Num(n) = &status { *n as u16 } else { 0 };
+        let code = if let V::Num(n) = &status {
+            *n as u16
+        } else {
+            0
+        };
         xhr.set_own("status", status);
         xhr.set_own("statusText", V::str(status_text(code)));
         xhr.set_own("responseURL", xhr.own("%final_url").unwrap_or(V::str("")));
@@ -911,8 +1201,17 @@ impl Interp<'_> {
 
 /// The client's decision for a paused page request.
 pub(crate) enum PausedDecision {
-    Continue { url: Option<String>, method: Option<String>, post: Option<String>, headers: Option<Vec<(String, String)>> },
-    Fulfill { status: u16, headers: Vec<(String, String)>, body: Vec<u8> },
+    Continue {
+        url: Option<String>,
+        method: Option<String>,
+        post: Option<String>,
+        headers: Option<Vec<(String, String)>>,
+    },
+    Fulfill {
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    },
     Fail(String),
     /// The answer to an authentication challenge: credentials to retry with, or `None` to give up.
     Auth(Option<(String, String)>),

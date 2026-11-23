@@ -139,7 +139,9 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, String> {
 fn regex_allowed(prev: Option<&Token>) -> bool {
     match prev.map(|t| &t.tok) {
         None => true,
-        Some(Tok::Num(_) | Tok::BigInt(_) | Tok::Str(_) | Tok::Template(..) | Tok::Regex(..)) => false,
+        Some(Tok::Num(_) | Tok::BigInt(_) | Tok::Str(_) | Tok::Template(..) | Tok::Regex(..)) => {
+            false
+        }
         Some(Tok::Ident(s)) => matches!(
             s.as_str(),
             "return"
@@ -181,7 +183,11 @@ fn read_bigint(chars: &[char], start: usize) -> Option<Result<(String, usize), S
     }
     let raw = &chars[body..j];
     let bad = || Some(Err(format!("{SYNTAX_ERROR}Invalid or unexpected token")));
-    if raw.is_empty() || raw[0] == '_' || raw[raw.len() - 1] == '_' || raw.windows(2).any(|w| w[0] == '_' && w[1] == '_') {
+    if raw.is_empty()
+        || raw[0] == '_'
+        || raw[raw.len() - 1] == '_'
+        || raw.windows(2).any(|w| w[0] == '_' && w[1] == '_')
+    {
         return bad();
     }
     if radix == 10 && raw.len() > 1 && raw[0] == '0' {

@@ -1,0 +1,88 @@
+seosmith:invalid_language	content	Warning	Fires when the document language (html lang, or the Content-Language header fallback) is not a valid BCP47 tag per the language-tags parser and validate().	src/audit.rs:338
+seosmith:invalid_hreflang	links	Alert	Fires when an hreflang alternate value other than x-default (from link elements or the HTTP Link header) is not a valid BCP47 tag.	src/audit.rs:344
+seosmith:invalid_json_ld	schema	Alert	Fires on an HTML page when any application/ld+json block is not valid JSON or parses to a scalar, with one evidence item per invalid block (blocks rejected only for the 65,536-byte limit are excluded).	src/audit.rs:352
+seosmith:meta_refresh	crawl	Warning	Fires on an HTML page with a meta http-equiv=refresh whose delay parses as a finite number >= 0, reporting the delay and target (or reload).	src/audit.rs:357
+seosmith:broken_resource	links	Alert	Fires when a resource dependency (script, stylesheet, image, media, preload, CSS url) of an observed page points to an observed URL with HTTP status >= 400.	src/audit.rs:332
+seosmith:insecure_resource	security	Warning	Fires when an https: page depends on a resource whose URL starts with http:.	src/audit.rs:326
+seosmith:encoding_errors	content	Warning	Fires on HTML pages whose decoding (BOM, Content-Type charset, or early meta charset) needed replacement characters; flag set in parse, emitted by the audit flag loop.	src/parse.rs:84
+seosmith:http_redirect	crawl	Warning	Fires on any fetched URL (page, resource or external target) whose HTTP status is 300-399.	src/audit.rs:272
+seosmith:http_client_error	crawl	Critical	Fires on any fetched URL whose HTTP status is 400-499.	src/audit.rs:275
+seosmith:http_server_error	crawl	Critical	Fires on any fetched URL whose HTTP status is 500 or higher.	src/audit.rs:300
+seosmith:fetch_error	crawl	Critical	Fires when a fetch failed or was denied (page error set, currently fetch_failed_or_destination_denied).	src/audit.rs:268
+seosmith:external_link_broken	links	Alert	Fires for an external link (host differs from the seed) whose observed target status is 400 or higher; external targets are fetched only when check_external_links is true.	src/audit.rs:466
+seosmith:external_link_redirect	links	Warning	Fires for an external link whose observed target status is 300-399; external targets are fetched only when check_external_links is true.	src/audit.rs:474
+seosmith:large_image	links	Warning	Fires for an image/* response whose body is larger than 102,400 bytes (100 KiB); an image rule, filed under links per the task family definitions (it could also be read as page weight).	src/audit.rs:278
+seosmith:incorrect_media_type	crawl	Alert	Fires for a 200 response whose URL path ends in .css, .js, .jpg, .jpeg, .png, .webp or .svg but whose Content-Type lacks text/css, javascript, image/jpeg, image/png, image/webp or image/svg+xml respectively.	src/audit.rs:296
+seosmith:robots_blocked	crawl	Warning	Fires for each URL not fetched because the origin robots.txt disallows the user agent Seosmith.	src/audit.rs:262
+seosmith:missing_title	content	Alert	Fires for an HTML page whose first head title is absent or empty after whitespace collapsing; this is the only rule instrumented for pass/fail in the v2 evidence contract.	src/audit.rs:372
+seosmith:short_title	content	Warning	Fires when the title has 1 to 14 Unicode scalar characters (threshold: fewer than 15).	src/audit.rs:373
+seosmith:long_title	content	Warning	Fires when the title has more than 60 Unicode scalar characters.	src/audit.rs:374
+seosmith:missing_description	content	Alert	Fires when the first meta name=description is absent or empty.	src/audit.rs:380
+seosmith:short_description	content	Warning	Fires when the description has 1 to 49 Unicode scalar characters (threshold: fewer than 50).	src/audit.rs:381
+seosmith:long_description	content	Warning	Fires when the description has more than 160 Unicode scalar characters.	src/audit.rs:382
+seosmith:multiple_title_tags	content	Alert	Fires when the head contains more than one title element.	src/parse.rs:91
+seosmith:multiple_description_tags	content	Alert	Fires when the head contains more than one meta name=description element.	src/parse.rs:132
+seosmith:noindex	crawl	Warning	Fires when the combined X-Robots-Tag and robots/seosmith meta directive text contains the token noindex or none.	src/audit.rs:427
+seosmith:nosnippet	crawl	Warning	Fires when the combined robots directive text contains the token nosnippet (comma, space or semicolon separated).	src/audit.rs:432
+seosmith:noimageindex	crawl	Warning	Fires when the combined robots directive text contains the token noimageindex (comma, space or semicolon separated).	src/audit.rs:432
+seosmith:missing_h1	content	Alert	Fires when the page has no h1 element with nonempty text.	src/audit.rs:400
+seosmith:heading_order	content	Warning	Fires when any two consecutive headings in document order increase by more than one level (for example h2 then h4); the first heading is not compared with h1.	src/audit.rs:403
+seosmith:missing_language	content	Warning	Fires when the document language is empty after the Content-Language header fallback.	src/audit.rs:397
+seosmith:little_content	content	Warning	Fires when the extracted body text (excluding script, style, noscript and template) has fewer than 100 whitespace-separated words.	src/audit.rs:406
+seosmith:missing_image_alt	links	Alert	Fires when any img element lacks an alt attribute (an empty alt is allowed).	src/audit.rs:413
+seosmith:long_image_alt	links	Warning	Fires when any img alt attribute exceeds 125 characters.	src/audit.rs:421
+seosmith:image_without_size	links	Warning	Fires when any img lacks a width or a height attribute (presence only; values are not checked).	src/audit.rs:424
+seosmith:picture_without_img	links	Alert	Fires when a picture element has no descendant img element.	src/parse.rs:216
+seosmith:duplicate_ids	content	Alert	Fires when two or more elements in the document share the same id attribute value.	src/parse.rs:227
+seosmith:large_dom	perf	Warning	Fires when the document contains more than 1,500 elements (universal selector count).	src/audit.rs:409
+seosmith:missing_viewport	links	Alert	Fires when no meta name=viewport element appears in the head. Family links is chosen for mobile per the task definitions.	src/parse.rs:135
+seosmith:meta_in_body	content	Warning	Fires when any meta element appears inside body.	src/parse.rs:138
+seosmith:form_on_http	security	Critical	Fires once per page whose own URL scheme is http: and that contains at least one form.	src/parse.rs:231
+seosmith:insecure_form	security	Critical	Fires once per page when any form action, resolved against the base URL, uses the http: scheme.	src/parse.rs:239
+seosmith:missing_hsts	security	Warning	Fires for an https: HTML page with a 2xx response that lacks a Strict-Transport-Security header.	src/parse.rs:270
+seosmith:missing_csp	security	Warning	Fires for an HTML page with a 2xx response that lacks a Content-Security-Policy header.	src/parse.rs:273
+seosmith:missing_nosniff	security	Warning	Fires for an HTML page with a 2xx response whose X-Content-Type-Options header is not nosniff (case-insensitive).	src/parse.rs:280
+seosmith:http_scheme	security	Warning	Fires for any observed URL with the http: scheme, including resources and external targets.	src/audit.rs:305
+seosmith:http_links	security	Warning	Fires on an https: HTML page when any link targets an http: URL; each distinct link URL is an evidence item.	src/audit.rs:451
+seosmith:localhost_links	links	Alert	Fires on an HTML page when any link targets localhost, 127.0.0.1 or [::1]; each distinct link URL is an evidence item.	src/audit.rs:454
+seosmith:underscore_url	links	Warning	Fires when the URL path contains an underscore character.	src/audit.rs:308
+seosmith:space_url	links	Warning	Fires when the URL path contains the encoded sequence %20.	src/audit.rs:311
+seosmith:multiple_slashes	links	Warning	Fires when the URL path contains two consecutive slash characters.	src/audit.rs:314
+seosmith:slow_ttfb	perf	Warning	Fires for any fetched URL whose time until response headers exceeds 800 ms.	src/audit.rs:318
+seosmith:deep_page	crawl	Warning	Fires for any URL whose recorded crawl depth exceeds 4.	src/audit.rs:321
+seosmith:too_many_links	links	Warning	Fires when an HTML page has more than 200 anchor or area links with href, counting nofollow and external links.	src/audit.rs:446
+seosmith:deadend	links	Warning	Fires when an HTML page has no anchor or area href links of any kind; the catalog text says 'No outgoing navigational links', but the code counts all href links, nofollow and external included.	src/audit.rs:443
+seosmith:internal_nofollow	links	Warning	Fires on an HTML page when any nofollow link targets the seed host; each distinct link URL is an evidence item.	src/audit.rs:457
+seosmith:multiple_canonicals	content	Alert	Fires when the HTML contains more than one link rel=canonical element.	src/parse.rs:171
+seosmith:relative_canonical	content	Warning	Fires when a link rel=canonical href is not an absolute URL.	src/parse.rs:153
+seosmith:canonical_mismatch	content	Alert	Fires when the HTTP Link rel=canonical differs from the effective HTML canonical (first HTML canonical).	src/audit.rs:510
+seosmith:sitemap_noindex	crawl	Alert	Fires when a noindex or none HTML page is listed in a sitemap.	src/audit.rs:429
+seosmith:sitemap_blocked	crawl	Alert	Fires when a URL listed in a sitemap is disallowed by robots.txt.	src/audit.rs:264
+seosmith:sitemap_noncanonical	crawl	Alert	Fires when an HTML page listed in a sitemap has a canonical that differs from its own URL.	src/audit.rs:507
+seosmith:duplicate_title	content	Alert	Fires when a nonempty title is exactly shared by two or more observed HTML pages.	src/audit.rs:482
+seosmith:duplicate_description	content	Alert	Fires when a nonempty description is exactly shared by two or more observed HTML pages.	src/audit.rs:483
+seosmith:duplicate_content	content	Alert	Fires when the SHA-256 of normalized body text is exactly shared by two or more observed HTML pages with at least one word (exact match, not near-duplicate).	src/audit.rs:484
+seosmith:broken_internal_link	links	Critical	Fires on an HTML page when any same-host link target has an observed status of 400 or higher; each distinct link URL is an evidence item.	src/audit.rs:468
+seosmith:redirect_chain	crawl	Alert	Fires when a redirect or meta-refresh target is itself a page with a redirect or refresh target.	src/audit.rs:577
+seosmith:redirect_loop	crawl	Critical	Fires when following redirect or meta-refresh targets revisits a URL.	src/audit.rs:584
+seosmith:orphan_page	links	Alert	Fires for an HTML page listed in a sitemap, other than the seed, that no observed non-resource page links to; nofollow links count as incoming links.	src/audit.rs:492
+seosmith:mixed_incoming_rel	links	Warning	Fires when a page has at least one incoming follow link and at least one incoming nofollow link.	src/audit.rs:501
+seosmith:nofollow_indexable	links	Warning	Fires on an HTML page when any nofollow link targets an observed HTML page that is not noindex; each distinct link URL is an evidence item.	src/audit.rs:477
+seosmith:canonical_to_error	content	Alert	Fires when the canonical target is an observed URL with status 400 or higher.	src/audit.rs:514
+seosmith:canonical_to_redirect	content	Alert	Fires when the canonical target is an observed URL with status 300-399.	src/audit.rs:517
+seosmith:canonical_to_noindex	content	Alert	Fires when the canonical target is an observed page with noindex or none.	src/audit.rs:520
+seosmith:canonical_chain	content	Alert	Fires when the canonical target is an observed page whose own canonical differs from that target.	src/audit.rs:523
+seosmith:missing_hreflang_xdefault	links	Warning	Fires when a page has hreflang alternates but none with language exactly x-default.	src/audit.rs:529
+seosmith:missing_hreflang_self	links	Alert	Fires when a page has hreflang alternates but none whose URL equals the page URL.	src/audit.rs:532
+seosmith:hreflang_language_mismatch	links	Alert	Fires when the self-referencing alternate language (excluding x-default) differs case-insensitively from the document language.	src/audit.rs:541
+seosmith:relative_hreflang	links	Warning	Fires when a link hreflang element href is not an absolute URL.	src/parse.rs:159
+seosmith:hreflang_return_missing	links	Alert	Fires when an observed HTML alternate target does not list the page URL among its own alternates.	src/audit.rs:557
+seosmith:hreflang_to_error	links	Alert	Fires when an alternate target has an observed status of 400 or higher.	src/audit.rs:545
+seosmith:hreflang_to_redirect	links	Alert	Fires when an alternate target has an observed status of 300-399.	src/audit.rs:548
+seosmith:hreflang_to_noindex	links	Alert	Fires when an alternate target is an observed page with noindex or none.	src/audit.rs:551
+seosmith:hreflang_noncanonical	links	Alert	Fires when an alternate target has a canonical that differs from its own URL.	src/audit.rs:554
+seosmith:hreflang_multiple_languages	links	Alert	Fires when one alternate URL is labelled with two or more distinct language values other than x-default.	src/audit.rs:566
+seosmith:pagination_not_linked	crawl	Alert	Fires when a link rel=next or rel=prev target does not appear among the page anchor links.	src/parse.rs:198
+seosmith:external_link	links	-	Experimental --advisory-policy candidate only: one observation record per outgoing link from an in-scope HTML page whose target is outside scope; state is observed or unknown, not a finding.	src/policy_candidate.rs:950
+seosmith:external_target	links	-	Experimental --advisory-policy candidate only: one observation record per recorded out-of-scope page with its fetch status, or unknown when unavailable; not a finding.	src/policy_candidate.rs:736
+seosmith:alternates_observed	links	-	Experimental --advisory-policy candidate only: one observation record per in-scope HTML page reporting its hreflang alternate count and x-default presence; absence is not a defect.	src/policy_candidate.rs:735

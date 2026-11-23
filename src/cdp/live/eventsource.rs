@@ -152,7 +152,7 @@ impl EventSourceParser {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_RECONNECT_DELAY_MS, EventSourceMessage, EventSourceParser};
+    use super::{EventSourceMessage, EventSourceParser, DEFAULT_RECONNECT_DELAY_MS};
 
     fn message(event_name: &str, event_id: &str, data: &str) -> EventSourceMessage {
         EventSourceMessage {
@@ -196,11 +196,9 @@ mod tests {
     fn ignores_null_ids_invalid_retry_and_unterminated_events() {
         let mut parser = EventSourceParser::new("kept".to_owned(), DEFAULT_RECONNECT_DELAY_MS);
 
-        assert!(
-            parser
-                .push(b"id: bad\0id\nretry: 1x\ndata: pending")
-                .is_empty()
-        );
+        assert!(parser
+            .push(b"id: bad\0id\nretry: 1x\ndata: pending")
+            .is_empty());
         assert_eq!(parser.last_event_id(), "kept");
         assert_eq!(parser.reconnect_delay_ms(), DEFAULT_RECONNECT_DELAY_MS);
 

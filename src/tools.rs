@@ -155,8 +155,8 @@ pub const TOOL_DEFINITIONS: &[ToolSpec] = &[
     // ── 22. site_audit ────────────────────────────────────────────────────────
     ToolSpec {
         name: "site_audit",
-        description: "Crawl a site (up to max_pages) and produce a site-wide SEO audit report. Runs a streaming crawl, analyses every fetched page, aggregates per-page results into an overall score (0-100) with issue breakdowns by category.",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The starting URL"},"max_pages":{"type":"number","description":"Maximum pages to crawl (default 50)"}},"required":["url"]}"#,
+        description: "Crawl a site (up to max_pages, default 50) and audit it as a whole: robots.txt (including AI crawler access), sitemap (including URLs no crawled page links to), llms.txt, per-page SEO checks (title, description, canonical, robots meta, Open Graph, Twitter Card, favicon, lang, hreflang), duplicate titles and descriptions, canonicals pointing at noindex pages, broken internal links and redirect chains. Returns a 0-100 site score, a score per page, every finding with its category, and, when WEBFOLD_BROWSER_CDP_URL is set, the rendered-vs-static comparison for the start page. Core Web Vitals are not measured.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The starting URL"},"max_pages":{"type":"number","description":"Maximum pages to crawl (default 50)"},"render":{"type":"boolean","description":"Run page scripts in webfold's engine and compute layout facts for the start page (default true)"},"api_probes":{"type":"boolean","description":"Probe read-only API exposure paths such as GraphQL introspection (default true)"}},"required":["url"]}"#,
     },
     // ── 23. product_watch ─────────────────────────────────────────────────────
     ToolSpec {

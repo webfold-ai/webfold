@@ -24,20 +24,40 @@ pub(super) struct ProfileState {
 
 impl ProfileState {
     pub(super) fn new(now_us: i64) -> Self {
-        let node = |id: usize, name: &str| Node { id, name: name.to_string(), hits: 0, children: Vec::new() };
+        let node = |id: usize, name: &str| Node {
+            id,
+            name: name.to_string(),
+            hits: 0,
+            children: Vec::new(),
+        };
         let mut nodes = vec![node(1, "(root)"), node(2, "(program)"), node(3, "(idle)")];
         nodes[0].children = vec![2, 3];
         // the time before the first sample is the program starting up
         nodes[1].hits = 1;
-        ProfileState { nodes, samples: vec![2], deltas: vec![0], start: now_us, last: now_us }
+        ProfileState {
+            nodes,
+            samples: vec![2],
+            deltas: vec![0],
+            start: now_us,
+            last: now_us,
+        }
     }
 
     fn child(&mut self, parent: usize, name: &str) -> usize {
-        if let Some(&c) = self.nodes[parent - 1].children.iter().find(|&&c| self.nodes[c - 1].name == name) {
+        if let Some(&c) = self.nodes[parent - 1]
+            .children
+            .iter()
+            .find(|&&c| self.nodes[c - 1].name == name)
+        {
             return c;
         }
         let id = self.nodes.len() + 1;
-        self.nodes.push(Node { id, name: name.to_string(), hits: 0, children: Vec::new() });
+        self.nodes.push(Node {
+            id,
+            name: name.to_string(),
+            hits: 0,
+            children: Vec::new(),
+        });
         self.nodes[parent - 1].children.push(id);
         id
     }
@@ -102,7 +122,9 @@ impl Interp<'_> {
             .iter()
             .filter_map(|f| match f {
                 V::Obj(o) => match &*o.kind.borrow() {
-                    Kind::Func(c) => Some(c.def.name.as_deref().unwrap_or("(anonymous)").to_string()),
+                    Kind::Func(c) => {
+                        Some(c.def.name.as_deref().unwrap_or("(anonymous)").to_string())
+                    }
                     _ => None,
                 },
                 _ => None,
@@ -122,11 +144,15 @@ impl Interp<'_> {
                 self.w().profile = Some(ProfileState::new(now));
                 self.profiling = true;
             }
-            self.w().profile_events.push((true, title.to_string(), None));
+            self.w()
+                .profile_events
+                .push((true, title.to_string(), None));
         } else if let Some(p) = self.w().profile.take() {
             self.profiling = false;
             let profile = p.finish(now);
-            self.w().profile_events.push((false, title.to_string(), Some(profile)));
+            self.w()
+                .profile_events
+                .push((false, title.to_string(), Some(profile)));
         }
     }
 }

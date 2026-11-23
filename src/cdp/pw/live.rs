@@ -9,13 +9,39 @@ use crate::cdp::live::{self, Cmd, Event};
 
 /// What the CDP `Network` domain is told about a connection.
 pub(crate) enum LiveNote {
-    Created { id: String, url: String },
-    HandshakeRequest { id: String, headers: Vec<(String, String)> },
-    HandshakeResponse { id: String, status: u16, headers: Vec<(String, String)>, request_headers: Vec<(String, String)> },
-    Frame { id: String, sent: bool, text: bool, payload: String },
-    FrameError { id: String, message: String },
-    Closed { id: String },
-    Sse { id: String, event: String, event_id: String, data: String },
+    Created {
+        id: String,
+        url: String,
+    },
+    HandshakeRequest {
+        id: String,
+        headers: Vec<(String, String)>,
+    },
+    HandshakeResponse {
+        id: String,
+        status: u16,
+        headers: Vec<(String, String)>,
+        request_headers: Vec<(String, String)>,
+    },
+    Frame {
+        id: String,
+        sent: bool,
+        text: bool,
+        payload: String,
+    },
+    FrameError {
+        id: String,
+        message: String,
+    },
+    Closed {
+        id: String,
+    },
+    Sse {
+        id: String,
+        event: String,
+        event_id: String,
+        data: String,
+    },
 }
 
 const CONNECTING: f64 = 0.0;
@@ -27,7 +53,10 @@ impl Interp<'_> {
     pub(super) fn live_origin(&self) -> String {
         let url = &self.env.url;
         let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
-        format!("{scheme}://{}", rest.split(['/', '?', '#']).next().unwrap_or(""))
+        format!(
+            "{scheme}://{}",
+            rest.split(['/', '?', '#']).next().unwrap_or("")
+        )
     }
 
     /// `new WebSocket(url, protocols?)`.
@@ -55,11 +84,22 @@ impl Interp<'_> {
             _ => {}
         }
         let mut seen = std::collections::HashSet::new();
-        if let Some(dup) = protocols.iter().find(|p| p.is_empty() || !seen.insert((*p).clone())) {
-            return self.syntax_error(&format!("Failed to construct 'WebSocket': The subprotocol '{dup}' is invalid."));
+        if let Some(dup) = protocols
+            .iter()
+            .find(|p| p.is_empty() || !seen.insert((*p).clone()))
+        {
+            return self.syntax_error(&format!(
+                "Failed to construct 'WebSocket': The subprotocol '{dup}' is invalid."
+            ));
         }
-        let mut headers = vec![("Origin".to_string(), self.live_origin()), ("User-Agent".to_string(), self.env.user_agent.clone())];
-        if let Some(c) = self.engine.net_cookie_header(&url.replacen("ws", "http", 1)) {
+        let mut headers = vec![
+            ("Origin".to_string(), self.live_origin()),
+            ("User-Agent".to_string(), self.env.user_agent.clone()),
+        ];
+        if let Some(c) = self
+            .engine
+            .net_cookie_header(&url.replacen("ws", "http", 1))
+        {
             headers.push(("Cookie".to_string(), c));
         }
         let conn = live::spawn_websocket(url.clone(), protocols, headers);
@@ -83,9 +123,22 @@ impl Interp<'_> {
             ("%ls", V::array(vec![])),
         ]);
         let rid = format!("ws-{id}");
-        self.w().lives.push(LiveConn { id, rid: rid.clone(), obj: obj.clone(), live: conn, eventsource: false, url: url.clone() });
-        self.w().live_notes.push(LiveNote::Created { id: rid.clone(), url });
-        self.w().live_notes.push(LiveNote::HandshakeRequest { id: rid, headers: Vec::new() });
+        self.w().lives.push(LiveConn {
+            id,
+            rid: rid.clone(),
+            obj: obj.clone(),
+            live: conn,
+            eventsource: false,
+            url: url.clone(),
+        });
+        self.w().live_notes.push(LiveNote::Created {
+            id: rid.clone(),
+            url,
+        });
+        self.w().live_notes.push(LiveNote::HandshakeRequest {
+            id: rid,
+            headers: Vec::new(),
+        });
         Ok(obj)
     }
 
@@ -126,7 +179,14 @@ impl Interp<'_> {
             ("%es", V::Bool(true)),
             ("%ls", V::array(vec![])),
         ]);
-        self.w().lives.push(LiveConn { id, rid: format!("es-{id}"), obj: obj.clone(), live: conn, eventsource: true, url });
+        self.w().lives.push(LiveConn {
+            id,
+            rid: format!("es-{id}"),
+            obj: obj.clone(),
+            live: conn,
+            eventsource: true,
+            url,
+        });
         Ok(obj)
     }
 
@@ -137,7 +197,9 @@ impl Interp<'_> {
     }
 
     pub(super) fn live_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(V::Num(id)) = this.own("%ws") else { return Ok(None) };
+        let Some(V::Num(id)) = this.own("%ws") else {
+            return Ok(None);
+        };
         let id = id as u64;
         let es = this.own("%es").is_some();
         Ok(Some(match name {
@@ -147,7 +209,10 @@ impl Interp<'_> {
                     _ => CONNECTING,
                 };
                 if state == CONNECTING {
-                    let e = self.make_error("InvalidStateError", "Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.");
+                    let e = self.make_error(
+                        "InvalidStateError",
+                        "Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.",
+                    );
                     return Err(Ctl::Throw(e));
                 }
                 if state != OPEN {
@@ -155,7 +220,13 @@ impl Interp<'_> {
                 }
                 let data = arg(args, 0);
                 let cmd = match &data {
-                    v if v.is_array() => Cmd::Binary(v.array_items().unwrap_or_default().iter().map(|x| if let V::Num(n) = x { *n as u8 } else { 0 }).collect()),
+                    v if v.is_array() => Cmd::Binary(
+                        v.array_items()
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|x| if let V::Num(n) = x { *n as u8 } else { 0 })
+                            .collect(),
+                    ),
                     v => Cmd::Text(self.to_str(v)?),
                 };
                 if let Some(c) = self.w().lives.iter().find(|c| c.id == id) {
@@ -191,7 +262,10 @@ impl Interp<'_> {
                 V::Undef
             }
             "addEventListener" => {
-                let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut ls = this
+                    .own("%ls")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 ls.push(V::array(vec![arg(args, 0), arg(args, 1)]));
                 this.set_own("%ls", V::array(ls));
                 V::Undef
@@ -206,7 +280,8 @@ impl Interp<'_> {
                     .into_iter()
                     .filter(|l| {
                         let it = l.array_items().unwrap_or_default();
-                        !(matches!(it.first(), Some(V::Str(t)) if **t == *ty) && it.get(1).is_some_and(|g| strict_eq(g, &f)))
+                        !(matches!(it.first(), Some(V::Str(t)) if **t == *ty)
+                            && it.get(1).is_some_and(|g| strict_eq(g, &f)))
                     })
                     .collect();
                 this.set_own("%ls", V::array(ls));
@@ -229,7 +304,11 @@ impl Interp<'_> {
         if let Some(h) = obj.own(&format!("on{ty}")).filter(V::is_function) {
             fns.push(h);
         }
-        for l in obj.own("%ls").and_then(|a| a.array_items()).unwrap_or_default() {
+        for l in obj
+            .own("%ls")
+            .and_then(|a| a.array_items())
+            .unwrap_or_default()
+        {
             let it = l.array_items().unwrap_or_default();
             if matches!(it.first(), Some(V::Str(t)) if &**t == ty) {
                 if let Some(f) = it.get(1).filter(|f| f.is_function()) {
@@ -254,8 +333,12 @@ impl Interp<'_> {
         for id in ids {
             // events one at a time: a handler may close the connection or open others
             loop {
-                let Some(conn) = self.w().lives.iter().find(|c| c.id == id) else { break };
-                let Ok(ev) = conn.live.events.try_recv() else { break };
+                let Some(conn) = self.w().lives.iter().find(|c| c.id == id) else {
+                    break;
+                };
+                let Ok(ev) = conn.live.events.try_recv() else {
+                    break;
+                };
                 let (obj, rid, es) = (conn.obj.clone(), conn.rid.clone(), conn.eventsource);
                 any = true;
                 self.live_event(id, &obj, &rid, es, ev)?;
@@ -266,31 +349,81 @@ impl Interp<'_> {
 
     fn live_event(&mut self, id: u64, obj: &V, rid: &str, es: bool, ev: Event) -> R<()> {
         match ev {
-            Event::Open { protocol, status, request_headers, response_headers } => {
+            Event::Open {
+                protocol,
+                status,
+                request_headers,
+                response_headers,
+            } => {
                 obj.set_own("readyState", V::Num(OPEN));
                 if !es {
                     obj.set_own("protocol", V::str(&protocol));
-                    self.w().live_notes.push(LiveNote::HandshakeResponse { id: rid.to_string(), status, headers: response_headers, request_headers });
+                    self.w().live_notes.push(LiveNote::HandshakeResponse {
+                        id: rid.to_string(),
+                        status,
+                        headers: response_headers,
+                        request_headers,
+                    });
                 }
                 self.live_fire(obj, "open", vec![])?;
             }
             Event::Text(t) => {
-                self.w().live_notes.push(LiveNote::Frame { id: rid.to_string(), sent: false, text: true, payload: t.clone() });
+                self.w().live_notes.push(LiveNote::Frame {
+                    id: rid.to_string(),
+                    sent: false,
+                    text: true,
+                    payload: t.clone(),
+                });
                 let origin = self.live_origin();
-                self.live_fire(obj, "message", vec![("data", V::str(&t)), ("origin", V::str(&origin)), ("lastEventId", V::str(""))])?;
+                self.live_fire(
+                    obj,
+                    "message",
+                    vec![
+                        ("data", V::str(&t)),
+                        ("origin", V::str(&origin)),
+                        ("lastEventId", V::str("")),
+                    ],
+                )?;
             }
             Event::Binary(b) => {
-                self.w().live_notes.push(LiveNote::Frame { id: rid.to_string(), sent: false, text: false, payload: String::from_utf8_lossy(&b).into_owned() });
+                self.w().live_notes.push(LiveNote::Frame {
+                    id: rid.to_string(),
+                    sent: false,
+                    text: false,
+                    payload: String::from_utf8_lossy(&b).into_owned(),
+                });
                 let bytes = V::array(b.iter().map(|x| V::Num(f64::from(*x))).collect());
                 self.live_fire(obj, "message", vec![("data", bytes)])?;
             }
             Event::Sent { text, payload } => {
-                self.w().live_notes.push(LiveNote::Frame { id: rid.to_string(), sent: true, text, payload });
+                self.w().live_notes.push(LiveNote::Frame {
+                    id: rid.to_string(),
+                    sent: true,
+                    text,
+                    payload,
+                });
             }
-            Event::Sse { event, id: last, data } => {
-                self.w().live_notes.push(LiveNote::Sse { id: rid.to_string(), event: event.clone(), event_id: last.clone(), data: data.clone() });
+            Event::Sse {
+                event,
+                id: last,
+                data,
+            } => {
+                self.w().live_notes.push(LiveNote::Sse {
+                    id: rid.to_string(),
+                    event: event.clone(),
+                    event_id: last.clone(),
+                    data: data.clone(),
+                });
                 let origin = self.live_origin();
-                self.live_fire(obj, &event, vec![("data", V::str(&data)), ("lastEventId", V::str(&last)), ("origin", V::str(&origin))])?;
+                self.live_fire(
+                    obj,
+                    &event,
+                    vec![
+                        ("data", V::str(&data)),
+                        ("lastEventId", V::str(&last)),
+                        ("origin", V::str(&origin)),
+                    ],
+                )?;
             }
             Event::Error(message) => {
                 if es {
@@ -300,15 +433,32 @@ impl Interp<'_> {
                         obj.set_own("readyState", V::Num(2.0));
                     }
                 } else {
-                    self.w().live_notes.push(LiveNote::FrameError { id: rid.to_string(), message });
+                    self.w().live_notes.push(LiveNote::FrameError {
+                        id: rid.to_string(),
+                        message,
+                    });
                 }
                 self.live_fire(obj, "error", vec![])?;
             }
-            Event::Close { code, reason, clean } => {
+            Event::Close {
+                code,
+                reason,
+                clean,
+            } => {
                 obj.set_own("readyState", V::Num(if es { 2.0 } else { CLOSED }));
                 if !es {
-                    self.w().live_notes.push(LiveNote::Closed { id: rid.to_string() });
-                    self.live_fire(obj, "close", vec![("code", V::Num(f64::from(code))), ("reason", V::str(&reason)), ("wasClean", V::Bool(clean))])?;
+                    self.w().live_notes.push(LiveNote::Closed {
+                        id: rid.to_string(),
+                    });
+                    self.live_fire(
+                        obj,
+                        "close",
+                        vec![
+                            ("code", V::Num(f64::from(code))),
+                            ("reason", V::str(&reason)),
+                            ("wasClean", V::Bool(clean)),
+                        ],
+                    )?;
                 }
                 self.w().lives.retain(|c| c.id != id);
             }
