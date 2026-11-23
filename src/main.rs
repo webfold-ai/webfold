@@ -285,7 +285,7 @@ fn main() {
         },
         "search" => {
             let query = args.get(2).unwrap_or_else(|| {
-                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--profile web|tech|academic|all | --engines a,b,c]] [--corpus <dir>]");
+                eprintln!("usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] [--consensus [--profile web|tech|academic|all | --engines a,b,c]] [--corpus <dir>] [--planner none|stopword|rake|linguistic|llm] [--budget n] [--lang xx] [--plan-only] [--trace] [--tab general|news|code|images|videos|maps|music|science|files|social]");
                 std::process::exit(2)
             });
             if let Some(dir) = arg_val(&args, "--corpus") {
@@ -348,6 +348,38 @@ fn main() {
                     );
                 }
                 println!("]}}");
+                return;
+            }
+            // The planned path: the question is classified, planned and
+            // compiled before anything is fetched. `--plan-only` stops after
+            // the compile, which is what a harness asks for when it wants the
+            // plan without the requests.
+            if cli_search::wants_plan(&args) {
+                let budget = cli_search::budget_from_args(&args);
+                let planner = cli_search::planner_from_args(&args)
+                    .unwrap_or(webfold::search::plan::PlannerId::Rake);
+                let language = cli_search::lang_from_args(&args);
+                match cli_search::plan_json(query, planner, budget, language) {
+                    Ok(plan) => {
+                        let plan = if arg_present(&args, "--trace") {
+                            plan
+                        } else {
+                            let mut plan = plan;
+                            if let Some(object) = plan.as_object_mut() {
+                                object.remove("trace");
+                            }
+                            plan
+                        };
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&plan).unwrap_or_else(|_| "{}".to_owned())
+                        );
+                    }
+                    Err(error) => {
+                        eprintln!("planning failed: {error}");
+                        std::process::exit(1);
+                    }
+                }
                 return;
             }
             // Live SERP search. The default chain is DDG → Bing → Ecosia, with

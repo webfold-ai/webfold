@@ -1,14 +1,27 @@
-use crate::cli_document::{query_component, read_source};
-use crate::{arg_usize, arg_val};
+use crate::cli_document::{query_component, read_source_with_timeout};
+use crate::{arg_present, arg_usize, arg_val};
 
 /// Build the SERP URL for an HTML engine. `q` is already percent-encoded.
 pub(crate) fn search_url(engine: &str, q: &str) -> String {
+    // A registered engine builds its own URL, so a vertical is just another
+    // entry rather than another branch here.
+    if let Some(spec) = webfold::search::engine::registry::default_registry().get(engine) {
+        return spec.url.prefix.to_string() + q + spec.url.suffix;
+    }
     match engine {
         "bing" => format!("https://www.bing.com/search?q={q}"),
         "ecosia" => format!("https://www.ecosia.org/search?q={q}"),
         // default + duckduckgo
         _ => format!("https://html.duckduckgo.com/html/?q={q}"),
     }
+}
+
+/// The engine's own request timeout, from the registry.
+fn engine_timeout_ms(engine: &str) -> u16 {
+    webfold::search::engine::registry::default_registry()
+        .get(engine)
+        .map(|e| e.capabilities.timeout_ms)
+        .unwrap_or(15_000)
 }
 
 /// One engine's attempt at a query: the parsed response (if any) and the body size.
@@ -51,9 +64,12 @@ pub(crate) fn engines_from_args(args: &[String]) -> Vec<String> {
         .filter(|e| !e.is_empty())
         .collect();
     for e in &engines {
-        if !HTML_ENGINES.contains(&e.as_str()) && !webfold::search::api::is_api(e) {
+        // A registered engine is always a valid name; the rest have to be an
+        // HTML engine the SERP layer knows or an API engine it can parse.
+        let registered = webfold::search::engine::registry::default_registry().get(e).is_some();
+        if !registered && !HTML_ENGINES.contains(&e.as_str()) && !webfold::search::api::is_api(e) {
             eprintln!(
-                "unsupported engine {e:?}; expected one of: {}, {}",
+                "unsupported engine {e:?}; expected a registered engine, one of: {}, or one of: {}",
                 HTML_ENGINES.join(", "),
                 webfold::search::api::API_ENGINES.join(", ")
             );
@@ -61,6 +77,105 @@ pub(crate) fn engines_from_args(args: &[String]) -> Vec<String> {
         }
     }
     engines
+}
+
+
+/// The planner a `--planner` flag names.
+pub(crate) fn planner_from_args(args: &[String]) -> Option<webfold::search::plan::PlannerId> {
+    use webfold::search::plan::PlannerId;
+    match arg_val(args, "--planner").as_deref() {
+        Some("none") | Some("verbatim") => Some(PlannerId::Verbatim),
+        Some("stopword") => Some(PlannerId::Stopword),
+        Some("rake") => Some(PlannerId::Rake),
+        Some("linguistic") => Some(PlannerId::Linguistic),
+        Some("llm") => Some(PlannerId::Llm),
+        _ => None,
+    }
+}
+
+/// The tab a `--tab` flag names.
+pub(crate) fn tab_from_args(args: &[String]) -> Option<webfold::search::engine::EngineTab> {
+    use webfold::search::engine::EngineTab;
+    match arg_val(args, "--tab").as_deref() {
+        Some("general") => Some(EngineTab::General),
+        Some("news") => Some(EngineTab::News),
+        Some("code") => Some(EngineTab::Code),
+        Some("images") => Some(EngineTab::Images),
+        Some("videos") => Some(EngineTab::Videos),
+        Some("maps") => Some(EngineTab::Maps),
+        Some("music") => Some(EngineTab::Music),
+        Some("science") => Some(EngineTab::Science),
+        Some("files") => Some(EngineTab::Files),
+        Some("social") => Some(EngineTab::Social),
+        _ => None,
+    }
+}
+
+/// Whether the run should go through the planner rather than the legacy path.
+pub(crate) fn wants_plan(args: &[String]) -> bool {
+    arg_present(args, "--plan-only")
+        || arg_present(args, "--trace")
+        || planner_from_args(args).is_some()
+        || arg_present(args, "--budget")
+        || arg_present(args, "--rerank")
+        || arg_present(args, "--no-rerank")
+        || arg_present(args, "--answer")
+}
+
+/// The budget a `--budget` flag names, capped at the hard maximum.
+pub(crate) fn budget_from_args(args: &[String]) -> u8 {
+    let budget = arg_usize(args, "--budget").unwrap_or(4) as u8;
+    budget.min(webfold::search::plan::HARD_MAX_SEARCHES as u8)
+}
+
+/// The plan of `question`, as JSON, with no network call.
+pub(crate) fn plan_json(
+    question: &str,
+    planner: webfold::search::plan::PlannerId,
+    budget: u8,
+    lang: Option<webfold::search::plan::Lang>,
+) -> Result<serde_json::Value, String> {
+    use webfold::search::plan::deterministic::DeterministicPlanner;
+    use webfold::search::plan::llm_planner::LlmPlanner;
+    use webfold::search::plan::{Planner, PlanRequest};
+
+    let mut request = PlanRequest::new(question);
+    request.budget = budget;
+    request.lang_hint = lang;
+    let planner: Box<dyn Planner> = match planner {
+        webfold::search::plan::PlannerId::Stopword => Box::new(DeterministicPlanner::stopword()),
+        webfold::search::plan::PlannerId::Rake => Box::new(DeterministicPlanner::rake()),
+        webfold::search::plan::PlannerId::Linguistic => Box::new(DeterministicPlanner::linguistic()),
+        webfold::search::plan::PlannerId::Llm => Box::new(LlmPlanner::default()),
+        webfold::search::plan::PlannerId::Verbatim => Box::new(DeterministicPlanner::stopword()),
+    };
+    let plan = planner.plan(&request).map_err(|e| format!("{e}"))?;
+    serde_json::to_value(&plan).map_err(|e| format!("{e}"))
+}
+
+/// The language a `--lang` flag names.
+pub(crate) fn lang_from_args(args: &[String]) -> Option<webfold::search::plan::Lang> {
+    use webfold::search::plan::Lang;
+    match arg_val(args, "--lang").as_deref() {
+        Some("en") => Some(Lang::En),
+        Some("es") => Some(Lang::Es),
+        Some("fr") => Some(Lang::Fr),
+        Some("de") => Some(Lang::De),
+        Some("pt") => Some(Lang::Pt),
+        Some("it") => Some(Lang::It),
+        Some("tr") => Some(Lang::Tr),
+        Some("id") => Some(Lang::Id),
+        Some("ru") => Some(Lang::Ru),
+        Some("ja") => Some(Lang::Ja),
+        Some("zh") => Some(Lang::Zh),
+        Some("ko") => Some(Lang::Ko),
+        Some("ar") => Some(Lang::Ar),
+        Some("hi") => Some(Lang::Hi),
+        Some("el") => Some(Lang::El),
+        Some("he") => Some(Lang::He),
+        Some("th") => Some(Lang::Th),
+        _ => None,
+    }
 }
 
 pub(crate) fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
@@ -122,7 +237,8 @@ pub(crate) fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
         };
     }
     let url = search_url(engine, q);
-    match read_source(&url) {
+    let timeout = engine_timeout_ms(engine).to_string();
+    match read_source_with_timeout(&url, &timeout) {
         Ok((html, _)) => Attempt {
             engine: engine.into(),
             bytes: Some(html.len()),
@@ -138,18 +254,23 @@ pub(crate) fn serp_attempt(engine: &str, q: &str, count: usize) -> Attempt {
     }
 }
 
-/// Engines that answer a good query with unrelated pages do not do so every time, so a
-/// soft-blocked answer is asked again (up to three requests, a pause between).
+/// A transport failure is worth one more request. A **soft block is not**.
+///
+/// The verdict screen marks an engine whose answer does not overlap the query
+/// as soft-blocked. That engine answered with something unrelated, and asking
+/// again has been measured to cost three requests and three seconds per
+/// engine, which is what put the meta search's p95 at 20 s. An engine that
+/// cannot answer this question does not answer it better the second time, so
+/// the retry now covers only the case where the engine never answered at all.
 pub(crate) fn attempt_with_retry(query: &str, engine: &str, q: &str, count: usize) -> Attempt {
     let mut a = serp_attempt(engine, q, count);
-    while a.tries < 3
-        && attempt_verdict(query, &a) == webfold::search::consensus::Verdict::SoftBlocked
-    {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+    while a.tries < 2 && a.resp.is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(500));
         let mut next = serp_attempt(engine, q, count);
         next.tries = a.tries + 1;
         a = next;
     }
+    let _ = query;
     a
 }
 

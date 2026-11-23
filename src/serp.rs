@@ -35,6 +35,18 @@ enum Kind {
     Ecosia,
     Google,
     Yandex,
+    Brave,
+    Qwant,
+    Naver,
+    Yahoo,
+    Seznam,
+    Mojeek,
+    Startpage,
+    Marginalia,
+    /// Any engine whose result card is an element wrapping a heading that owns
+    /// the link. Most of the services in the scope are this shape, so they
+    /// share one parser instead of one parser each.
+    Generic,
 }
 
 fn kind(engine: &str) -> Result<Kind, String> {
@@ -45,6 +57,27 @@ fn kind(engine: &str) -> Result<Kind, String> {
         "ecosia" => Ok(Kind::Ecosia),
         "google" => Ok(Kind::Google),
         "yandex" => Ok(Kind::Yandex),
+        "brave" => Ok(Kind::Brave),
+        "qwant" => Ok(Kind::Qwant),
+        "naver" => Ok(Kind::Naver),
+        "yahoo" => Ok(Kind::Yahoo),
+        "seznam" => Ok(Kind::Seznam),
+        "mojeek" => Ok(Kind::Mojeek),
+        "startpage" => Ok(Kind::Startpage),
+        "marginalia" => Ok(Kind::Marginalia),
+        // The verticals of a known engine are the same engine with another
+        // path, so they parse with the same parser.
+        "bing-news" | "bing-images" | "bing-videos" => Ok(Kind::Bing),
+        "duckduckgo-news" | "duckduckgo-images" | "duckduckgo-videos" | "ddg-news"
+        | "ddg-images" | "ddg-videos" => Ok(Kind::DuckDuckGo),
+        "google-news" | "google-images" | "google-videos" => Ok(Kind::Google),
+        "qwant-news" | "qwant-images" | "qwant-videos" => Ok(Kind::Qwant),
+        "brave-news" | "brave-images" | "brave-videos" => Ok(Kind::Brave),
+        "yandex-images" | "yandex-videos" | "yandex-music" => Ok(Kind::Yandex),
+        "ecosia-images" => Ok(Kind::Ecosia),
+        "baidu-images" => Ok(Kind::Baidu),
+        // Every other configured service is the generic shape.
+        other if other.contains('-') => Ok(Kind::Generic),
         other => Err(format!("unsupported SERP engine: {other}")),
     }
 }
@@ -202,6 +235,38 @@ fn result_roots(k: Kind, doc: &crate::dom::Document) -> Vec<usize> {
                                 || child.has_class("OrganicTitle-LinkText")
                         })
                 }
+                Kind::Brave => {
+                    element.has_class("snippet")
+                        && element.attr("data-type").is_some()
+                }
+                Kind::Qwant => {
+                    element.tag_name == "article" || element.tag_name == "li"
+                }
+                Kind::Naver => element.tag_name == "li" && element.has_class("bx"),
+                Kind::Yahoo => element.has_class("algo"),
+                Kind::Seznam => element.has_class("Serp-item") || element.has_class("result"),
+                Kind::Mojeek => {
+                    element.tag_name == "li"
+                        && subtree(doc, *idx).iter().any(|child| {
+                            doc.elements[*child].has_class("title")
+                        })
+                }
+                Kind::Startpage => element.has_class("w-gl__result"),
+                Kind::Marginalia => element.has_class("search-result"),
+                Kind::Generic => {
+                    matches!(element.tag_name.as_str(), "div" | "li" | "article" | "section")
+                        && subtree(doc, *idx).iter().any(|child_idx| {
+                            let child = &doc.elements[*child_idx];
+                            matches!(child.tag_name.as_str(), "h2" | "h3")
+                                && subtree(doc, *child_idx).iter().any(|link_idx| {
+                                    let link = &doc.elements[*link_idx];
+                                    link.tag_name == "a"
+                                        && link.attr("href").is_some_and(|h| {
+                                            h.starts_with("http://") || h.starts_with("https://")
+                                        })
+                                })
+                        })
+                }
             }
         })
         .collect()
@@ -238,6 +303,8 @@ fn row_fields(
         Kind::Google => &[],
         Kind::Ecosia => &["result-title__heading"],
         Kind::Yandex => &["OrganicTitle-LinkText"],
+        Kind::Mojeek => &["title"],
+        Kind::Brave => &["title"],
         _ => &[],
     };
     let title_match = |idx: usize, tag: &str| {
@@ -285,6 +352,15 @@ fn row_fields(
         Kind::Ecosia => &["result__description", "web-result__description"],
         Kind::Google => &["VwiC3b"],
         Kind::Yandex => &["OrganicTextContentSpan", "OrganicText"],
+        Kind::Brave => &["snippet-description", "snippet-content"],
+        Kind::Qwant => &["content--text"],
+        Kind::Naver => &["total_dsc", "dsc_wrap"],
+        Kind::Yahoo => &["compText", "fc-falcon"],
+        Kind::Seznam => &["SResult-desc"],
+        Kind::Mojeek => &["s"],
+        Kind::Startpage => &["w-gl__description"],
+        Kind::Marginalia => &["description"],
+        Kind::Generic => &[],
     };
     let snippet_idx = nodes.iter().copied().find(|idx| {
         let e = &doc.elements[*idx];
@@ -312,6 +388,7 @@ fn is_ad(k: Kind, doc: &crate::dom::Document, root: usize) -> bool {
             }
             Kind::Google => e.has_class("data-text-ad"),
             Kind::Baidu => e.has_class("ec-tuiguang") || e.attr("data-tuiguang").is_some(),
+            _ => false,
         }
     })
 }
