@@ -19,7 +19,9 @@ impl Interp<'_> {
     /// The call of an async function, its parameters bound: runs the body to its first `await`, returns the result promise.
     pub(super) fn start_async(&mut self, def: &Rc<FuncDef>, scope: ScopeRef) -> R {
         let d = def.clone();
-        let cell = self.co_new(CoKind::Async, def.strict, move |it, _first| it.run_body(&d, &scope))?;
+        let cell = self.co_new(CoKind::Async, def.strict, move |it, _first| {
+            it.run_body(&d, &scope)
+        })?;
         let p = self.new_promise();
         *cell.promise.borrow_mut() = p.clone();
         let w = Wake::Next(V::Undef);
@@ -109,7 +111,9 @@ impl Interp<'_> {
             if cell.busy.get() {
                 return Ok(());
             }
-            let Some((w, p)) = cell.queue.borrow().front().cloned() else { return Ok(()) };
+            let Some((w, p)) = cell.queue.borrow().front().cloned() else {
+                return Ok(());
+            };
             if cell.state.get() == CoState::Start && !matches!(w, Wake::Next(_)) {
                 self.co_close(cell);
             }
@@ -121,7 +125,8 @@ impl Interp<'_> {
                         // `return(v)` on a finished generator waits for `v`
                         let awaited = self.promise_resolved(v);
                         let holder = V::object(vec![("%agp", p.clone())]);
-                        let ok = V::Obj(Obj::new(Kind::Bound(holder.clone(), Rc::from("%ag_done"))));
+                        let ok =
+                            V::Obj(Obj::new(Kind::Bound(holder.clone(), Rc::from("%ag_done"))));
                         let err = V::Obj(Obj::new(Kind::Bound(holder, Rc::from("%ag_fail"))));
                         self.promise_then(&awaited, ok, err, false);
                     }

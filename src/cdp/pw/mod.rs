@@ -13,64 +13,64 @@
 //! surface is an explicit error (`Ctl::Unsupported`), never a silent success.
 
 pub(crate) use world::DomEv;
-mod debug;
 pub mod budget;
-mod stack;
+mod debug;
 mod live;
+mod stack;
 pub(crate) use live::LiveNote;
 mod sw;
 pub(crate) use sw::{registration_id as sw_registration_id, SwReg};
-mod profile;
+mod array_buffer;
+mod async_fn;
 #[allow(dead_code)]
 mod bigint;
-mod builtins;
-mod f16;
-mod intrinsics;
-mod protos;
-mod dom_ops;
-mod eval;
-mod coro;
-mod generators;
-mod async_fn;
-mod interp;
-mod eval_bigint;
 mod bigint_builtins;
-mod fetchapi;
-pub(in crate::cdp) mod glue;
+mod builtins;
+mod bytes;
+mod coro;
 mod dom_extra;
 mod dom_ns;
+mod dom_ops;
+mod es_extra;
+mod eval;
+mod eval_bigint;
+mod f16;
+mod fetchapi;
+mod forms_state;
+mod generators;
 mod globals;
-mod idb;
-mod observers;
-mod remote;
-mod webobjs;
-mod bytes;
-mod typed_array;
-mod array_buffer;
+pub(in crate::cdp) mod glue;
 mod host;
 mod host_methods;
 mod host_window;
-mod forms_state;
+mod idb;
 mod injected;
+mod interp;
+mod intrinsics;
 mod json;
 mod jsre;
 mod lex;
 mod objects;
-mod platform;
-mod es_extra;
+mod observers;
 mod parse;
+mod platform;
+mod profile;
+mod protos;
 mod puppeteer;
 mod regexp;
+mod remote;
+mod runtime;
 mod stdlib;
 mod subtle;
-mod runtime;
+mod typed_array;
 mod value;
 mod webapi;
+mod webobjs;
 mod world;
 
-pub(crate) use world::{PauseInfo, PendingMessage, WorldBox};
 pub(crate) use fetchapi::PausedDecision;
 pub(crate) use idb::IdbData;
+pub(crate) use world::{PauseInfo, PendingMessage, WorldBox};
 
 /// Standard base64 of `bytes`.
 pub(in crate::cdp) fn base64(bytes: &[u8]) -> String {
@@ -144,7 +144,13 @@ pub(super) struct RunOpts<'a> {
 
 impl RunOpts<'_> {
     pub(super) fn plain() -> RunOpts<'static> {
-        RunOpts { want_handle: false, group: None, suspend: false, replay: false, await_promise: true }
+        RunOpts {
+            want_handle: false,
+            group: None,
+            suspend: false,
+            replay: false,
+            await_promise: true,
+        }
     }
 }
 
@@ -243,7 +249,10 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                 Kind::Regex(..) | Kind::Coro(_) => K::Other,
             };
             // containers are numbered on first visit and referenced afterwards
-            if matches!(k, K::Arr(_) | K::Typed(..) | K::Set(_) | K::Map(_) | K::Plain) {
+            if matches!(
+                k,
+                K::Arr(_) | K::Typed(..) | K::Set(_) | K::Map(_) | K::Plain
+            ) {
                 let key = Rc::as_ptr(o);
                 if let Some(id) = st.seen.get(&key) {
                     return Js::Ref(*id);
@@ -253,7 +262,10 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
             }
             match k {
                 K::Arr(a) => Js::Array(a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
-                K::Typed(name, a) => Js::Typed(name.into(), a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
+                K::Typed(name, a) => Js::Typed(
+                    name.into(),
+                    a.iter().map(|x| to_js(x, depth + 1, st)).collect(),
+                ),
                 K::Set(a) => Js::Set(a.iter().map(|x| to_js(x, depth + 1, st)).collect()),
                 K::Map(a) => Js::Map(
                     a.iter()
@@ -278,7 +290,9 @@ fn to_js(v: &V, depth: usize, st: &mut Detach) -> Js {
                     Js::Object(
                         props
                             .iter()
-                            .filter(|(k, _)| !objects::is_internal_key(k) && !nonenum.iter().any(|n| n == k))
+                            .filter(|(k, _)| {
+                                !objects::is_internal_key(k) && !nonenum.iter().any(|n| n == k)
+                            })
                             .map(|(k, x)| (k.to_string(), to_js(x, depth + 1, st)))
                             .collect(),
                     )
@@ -369,7 +383,13 @@ fn wants_handle(v: &V) -> bool {
     match v {
         V::Obj(o) => !matches!(
             &*o.kind.borrow(),
-            Kind::Host(Host::Element(_) | Host::Document | Host::Window | Host::Injected | Host::PuppeteerUtil)
+            Kind::Host(
+                Host::Element(_)
+                    | Host::Document
+                    | Host::Window
+                    | Host::Injected
+                    | Host::PuppeteerUtil
+            )
         ),
         _ => false,
     }
@@ -384,7 +404,10 @@ impl Interp<'_> {
         let id = format!("wf-obj:{page}:{}", w.handle_seq);
         w.handles.insert(
             id.clone(),
-            world::HandleSlot { value: v.clone(), group: group.map(ToString::to_string) },
+            world::HandleSlot {
+                value: v.clone(),
+                group: group.map(ToString::to_string),
+            },
         );
         id
     }
@@ -409,29 +432,43 @@ fn outcome_failure(it: &mut Interp<'_>, c: Ctl) -> Failure {
                 Some(V::Str(s)) => s.to_string(),
                 _ => String::new(),
             };
-            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error)) {
+            let (name, message) = if matches!(&e, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Error))
+            {
                 (get("name"), get("message"))
             } else {
-                ("Error".to_string(), format!("uncaught {}", it_to_string(it, &e)))
+                (
+                    "Error".to_string(),
+                    format!("uncaught {}", it_to_string(it, &e)),
+                )
             };
             Failure::Thrown(name, message)
         }
         Ctl::Unsupported(m) => Failure::Unsupported(m),
         // what Chrome reports for a script it terminated: an uncaught error
         Ctl::Abort(m) => Failure::Thrown("Error".to_string(), m.to_string()),
-        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => Failure::Unsupported("stray control flow".into()),
+        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => {
+            Failure::Unsupported("stray control flow".into())
+        }
     }
 }
 
 /// Finish a run: the value as plain data, and the object id it is kept under if the client will want one.
-fn finish(it: &mut Interp<'_>, outcome: eval::R, opts: &RunOpts<'_>) -> (Result<Js, Failure>, Option<String>) {
+fn finish(
+    it: &mut Interp<'_>,
+    outcome: eval::R,
+    opts: &RunOpts<'_>,
+) -> (Result<Js, Failure>, Option<String>) {
     match outcome {
         Ok(v) => {
-            let handle = (opts.want_handle && wants_handle(&v)).then(|| it.store_handle(&v, opts.group));
+            let handle =
+                (opts.want_handle && wants_handle(&v)).then(|| it.store_handle(&v, opts.group));
             if !opts.await_promise && Interp::promise_state(&v).is_some() {
                 return (Ok(Js::Promise), handle);
             }
-            (detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)), handle)
+            (
+                detach(&v).map_err(|m| Failure::Thrown("RangeError".to_string(), m)),
+                handle,
+            )
         }
         Err(c) => (Err(outcome_failure(it, c)), None),
     }
@@ -465,8 +502,16 @@ pub(super) fn run(
         let (_handle_vs, this_v, argv) = match resolved {
             Ok(x) => x,
             Err(f) => {
-                let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-                return RunOut { result: Err(f), handle: None, effects, pending: None };
+                let effects = Effects {
+                    scroll: it.scroll_request,
+                    selected_all: it.selection_request,
+                };
+                return RunOut {
+                    result: Err(f),
+                    handle: None,
+                    effects,
+                    pending: None,
+                };
             }
         };
         let outcome = (|| -> eval::R {
@@ -478,28 +523,37 @@ pub(super) fn run(
                 return Err(Ctl::Unsupported("the expression is not a function".into()));
             }
             let r = it.call(&f, this_v.clone(), argv.clone())?;
-            let r = if opts.await_promise { it.settle_r(r)? } else { r };
+            let r = if opts.await_promise {
+                it.settle_r(r)?
+            } else {
+                r
+            };
             it.drain_jobs()?;
             Ok(r)
         })();
         let pending = match &outcome {
-            Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+            Ok(v) if Interp::promise_state(v) == Some("pending") => {
+                Some(it.store_handle(v, opts.group))
+            }
             _ => None,
         };
         let (result, handle) = finish(&mut it, outcome, opts);
-        let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-        RunOut { result, handle, effects, pending }
+        let effects = Effects {
+            scroll: it.scroll_request,
+            selected_all: it.selection_request,
+        };
+        RunOut {
+            result,
+            handle,
+            effects,
+            pending,
+        }
     })
 }
 
 /// Evaluate `source` as a page script, as `Runtime.evaluate` does: one expression, or a statement list whose last expression
 /// statement is the result. Globals the script declares live on in the page's world.
-pub(super) fn evaluate(
-    engine: &mut Engine,
-    env: Env,
-    source: &str,
-    opts: &RunOpts<'_>,
-) -> RunOut {
+pub(super) fn evaluate(engine: &mut Engine, env: Env, source: &str, opts: &RunOpts<'_>) -> RunOut {
     stack::on_big_stack(|| {
         let mut it = Interp::new(engine, env);
         it.begin_call(opts);
@@ -514,7 +568,9 @@ pub(super) fn evaluate(
                         Ok(p) => p,
                         Err(e) => match e.strip_prefix(lex::SYNTAX_ERROR) {
                             Some(msg) => return eval::throw(&it, "SyntaxError", msg),
-                            None => return Err(Ctl::Unsupported(format!("cannot parse script: {e}"))),
+                            None => {
+                                return Err(Ctl::Unsupported(format!("cannot parse script: {e}")))
+                            }
                         },
                     };
                     let t = source.trim_start();
@@ -522,17 +578,31 @@ pub(super) fn evaluate(
                     it.run_script(&program, &scope)?
                 }
             };
-            let v = if opts.await_promise { it.settle_r(v)? } else { v };
+            let v = if opts.await_promise {
+                it.settle_r(v)?
+            } else {
+                v
+            };
             it.drain_jobs()?;
             Ok(v)
         })();
         let pending = match &outcome {
-            Ok(v) if opts.await_promise && Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+            Ok(v) if opts.await_promise && Interp::promise_state(v) == Some("pending") => {
+                Some(it.store_handle(v, opts.group))
+            }
             _ => None,
         };
         let (result, handle) = finish(&mut it, outcome, opts);
-        let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-        RunOut { result, handle, effects, pending }
+        let effects = Effects {
+            scroll: it.scroll_request,
+            selected_all: it.selection_request,
+        };
+        RunOut {
+            result,
+            handle,
+            effects,
+            pending,
+        }
     })
 }
 
@@ -541,24 +611,47 @@ pub(super) fn await_held(engine: &mut Engine, env: Env, id: &str, opts: &RunOpts
     stack::on_big_stack(|| {
         let mut it = Interp::new(engine, env);
         let outcome = (|| -> eval::R {
-            let v = it.w().handles.get(id).map(|h| h.value.clone()).ok_or(Ctl::Unsupported("\u{2}gone".into()))?;
+            let v = it
+                .w()
+                .handles
+                .get(id)
+                .map(|h| h.value.clone())
+                .ok_or(Ctl::Unsupported("\u{2}gone".into()))?;
             let v = it.await_value(v)?;
             it.drain_jobs()?;
             Ok(v)
         })();
         if let Err(Ctl::Unsupported(m)) = &outcome {
             if m == "\u{2}gone" {
-                let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-                return RunOut { result: Err(Failure::Gone), handle: None, effects, pending: None };
+                let effects = Effects {
+                    scroll: it.scroll_request,
+                    selected_all: it.selection_request,
+                };
+                return RunOut {
+                    result: Err(Failure::Gone),
+                    handle: None,
+                    effects,
+                    pending: None,
+                };
             }
         }
         let pending = match &outcome {
-            Ok(v) if Interp::promise_state(v) == Some("pending") => Some(it.store_handle(v, opts.group)),
+            Ok(v) if Interp::promise_state(v) == Some("pending") => {
+                Some(it.store_handle(v, opts.group))
+            }
             _ => None,
         };
         let (result, handle) = finish(&mut it, outcome, opts);
-        let effects = Effects { scroll: it.scroll_request, selected_all: it.selection_request };
-        RunOut { result, handle, effects, pending }
+        let effects = Effects {
+            scroll: it.scroll_request,
+            selected_all: it.selection_request,
+        };
+        RunOut {
+            result,
+            handle,
+            effects,
+            pending,
+        }
     })
 }
 
@@ -580,7 +673,12 @@ pub(super) struct PropOut {
 }
 
 /// The own properties of a held object: array elements and `length`, object properties, `Map`/`Set` entries.
-pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<&str>) -> Result<Vec<PropOut>, Failure> {
+pub(super) fn properties(
+    engine: &mut Engine,
+    env: Env,
+    id: &str,
+    group: Option<&str>,
+) -> Result<Vec<PropOut>, Failure> {
     stack::on_big_stack(|| {
         let mut it = Interp::new(engine, env);
         let Some(v) = it.w().handles.get(id).map(|h| h.value.clone()) else {
@@ -589,13 +687,24 @@ pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<
         let mut out = Vec::new();
         let mut push = |it: &mut Interp<'_>, name: String, x: V, enumerable: bool| {
             let handle = wants_handle(&x).then(|| it.store_handle(&x, group));
-            out.push(PropOut { name, value: detach_lossy(&x), handle, enumerable, accessor: None });
+            out.push(PropOut {
+                name,
+                value: detach_lossy(&x),
+                handle,
+                enumerable,
+                accessor: None,
+            });
         };
         if let Some(items) = v.array_items() {
             for (i, x) in items.iter().enumerate() {
                 push(&mut it, i.to_string(), x.clone(), true);
             }
-            push(&mut it, "length".to_string(), V::Num(items.len() as f64), false);
+            push(
+                &mut it,
+                "length".to_string(),
+                V::Num(items.len() as f64),
+                false,
+            );
         }
         let entries = it.own_entries(&v);
         let is_array = v.is_array();
@@ -607,12 +716,29 @@ pub(super) fn properties(engine: &mut Engine, env: Env, id: &str, group: Option<
         }
         drop(push);
         if let V::Obj(o) = &v {
-            let accessors: Vec<(String, Option<V>, Option<V>, bool)> =
-                o.accessors.borrow().iter().map(|a| (a.key.to_string(), a.get.clone(), a.set.clone(), a.enumerable)).collect();
+            let accessors: Vec<(String, Option<V>, Option<V>, bool)> = o
+                .accessors
+                .borrow()
+                .iter()
+                .map(|a| {
+                    (
+                        a.key.to_string(),
+                        a.get.clone(),
+                        a.set.clone(),
+                        a.enumerable,
+                    )
+                })
+                .collect();
             for (name, get, set, enumerable) in accessors {
                 let get = get.map(|f| it.store_handle(&f, group));
                 let set = set.map(|f| it.store_handle(&f, group));
-                out.push(PropOut { name, value: Js::Undef, handle: None, enumerable, accessor: Some((get, set)) });
+                out.push(PropOut {
+                    name,
+                    value: Js::Undef,
+                    handle: None,
+                    enumerable,
+                    accessor: Some((get, set)),
+                });
             }
         }
         Ok(out)
@@ -628,7 +754,12 @@ pub(super) struct ListenerOut {
 }
 
 /// The listeners registered on the window, document or element `target` is (an element index, or a held host object).
-pub(super) fn listeners_of(engine: &mut Engine, env: Env, target: &Arg, group: Option<&str>) -> Result<Vec<ListenerOut>, Failure> {
+pub(super) fn listeners_of(
+    engine: &mut Engine,
+    env: Env,
+    target: &Arg,
+    group: Option<&str>,
+) -> Result<Vec<ListenerOut>, Failure> {
     use world::Tgt;
     let mut it = Interp::new(engine, env);
     let tgt = match target {
@@ -643,11 +774,21 @@ pub(super) fn listeners_of(engine: &mut Engine, env: Env, target: &Arg, group: O
         },
         _ => return Err(Failure::Gone),
     };
-    let found: Vec<(String, bool, bool, V)> =
-        it.w().listeners.iter().filter(|l| l.tgt == tgt).map(|l| (l.ty.to_string(), l.capture, l.once, l.f.clone())).collect();
+    let found: Vec<(String, bool, bool, V)> = it
+        .w()
+        .listeners
+        .iter()
+        .filter(|l| l.tgt == tgt)
+        .map(|l| (l.ty.to_string(), l.capture, l.once, l.f.clone()))
+        .collect();
     Ok(found
         .into_iter()
-        .map(|(ty, capture, once, f)| ListenerOut { ty, capture, once, handler: it.store_handle(&f, group) })
+        .map(|(ty, capture, once, f)| ListenerOut {
+            ty,
+            capture,
+            once,
+            handler: it.store_handle(&f, group),
+        })
         .collect())
 }
 
@@ -670,7 +811,15 @@ pub(crate) fn call_page_function(
 ) -> Result<Value, String> {
     let env = page_env(engine, page);
     let args: Vec<Arg> = args.iter().map(|a| Arg::Js(js_from_json(a))).collect();
-    let out = run(engine, env, source, &Arg::Js(Js::Undef), &args, &[], &RunOpts::plain());
+    let out = run(
+        engine,
+        env,
+        source,
+        &Arg::Js(Js::Undef),
+        &args,
+        &[],
+        &RunOpts::plain(),
+    );
     match out.result {
         Err(Failure::Gone) => Err("Could not find object with given id".to_string()),
         Ok(js) => to_plain(&js),
@@ -747,7 +896,8 @@ pub(super) fn parse_wire(v: &Value) -> Js {
         return Js::Ref(r as usize);
     }
     if let Some(b) = o.get("bi").and_then(Value::as_str) {
-        return bigint::BigInt::parse_js_literal(b).map_or(Js::Undef, |v| Js::BigInt(v.to_string()));
+        return bigint::BigInt::parse_js_literal(b)
+            .map_or(Js::Undef, |v| Js::BigInt(v.to_string()));
     }
     if let Some(a) = o.get("a").and_then(Value::as_array) {
         return Js::Array(a.iter().map(|x| parse_wire(x)).collect());
@@ -986,7 +1136,9 @@ pub(super) fn describe(j: &Js, tag: &str) -> Value {
         Js::Undef => json!({"type": "undefined"}),
         Js::Null => json!({"type": "object", "subtype": "null", "value": Value::Null}),
         Js::Bool(b) => json!({"type": "boolean", "value": b}),
-        Js::BigInt(s) => json!({"type": "bigint", "unserializableValue": format!("{s}n"), "description": format!("{s}n")}),
+        Js::BigInt(s) => {
+            json!({"type": "bigint", "unserializableValue": format!("{s}n"), "description": format!("{s}n")})
+        }
         Js::Num(n) => match unserializable_number(*n) {
             // NaN, the infinities and -0 have no JSON form: CDP's `unserializableValue`
             Some(u) => json!({
@@ -1144,7 +1296,6 @@ pub(in crate::cdp) fn surface() -> Value {
     })
 }
 
-
 /// What became of one page script.
 pub(in crate::cdp) enum ScriptOutcome {
     Ran,
@@ -1163,12 +1314,19 @@ fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
         }
         Ctl::Unsupported(m) => format!("Uncaught webfold: {m}"),
         Ctl::Abort(m) => format!("Uncaught Error: {m}"),
-        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => "Uncaught SyntaxError: illegal control flow".to_string(),
+        Ctl::Return(_) | Ctl::Break(_) | Ctl::Continue(_) => {
+            "Uncaught SyntaxError: illegal control flow".to_string()
+        }
     }
 }
 
 /// Run a document's scripts in the page's world, then fire `DOMContentLoaded` and `load` at its listeners.
-pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[String], tags: &[u32]) -> (Vec<ScriptOutcome>, Effects) {
+pub(in crate::cdp) fn run_scripts(
+    engine: &mut Engine,
+    env: Env,
+    scripts: &[String],
+    tags: &[u32],
+) -> (Vec<ScriptOutcome>, Effects) {
     stack::on_big_stack(|| {
         let page = env.page;
         let mut it = Interp::new(engine, env);
@@ -1185,7 +1343,10 @@ pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[Stri
             };
             // each script of the document is an entry of its own, with its own budget
             it.reset_budget();
-            let r = it.run_script(&program, &scope).map(|_| ()).and_then(|()| it.drain_jobs());
+            let r = it
+                .run_script(&program, &scope)
+                .map(|_| ())
+                .and_then(|()| it.drain_jobs());
             match r {
                 Ok(()) => out.push(ScriptOutcome::Ran),
                 Err(c) => {
@@ -1202,7 +1363,10 @@ pub(in crate::cdp) fn run_scripts(engine: &mut Engine, env: Env, scripts: &[Stri
             (world::Tgt::Window, "load"),
         ] {
             let ev = it.make_event(ty, ty == "DOMContentLoaded", false, vec![]);
-            if let Err(c) = it.dispatch_event_world(tgt, &ev).and_then(|_| it.drain_jobs()) {
+            if let Err(c) = it
+                .dispatch_event_world(tgt, &ev)
+                .and_then(|_| it.drain_jobs())
+            {
                 let m = failure_text(&mut it, c);
                 it.engine.report_script_error(page, m);
             }
@@ -1250,8 +1414,16 @@ pub(crate) fn dispatch_in_world(
 }
 
 /// The client answered the dialog a dispatch stopped at: run that dispatch again with the answer in hand.
-pub(crate) fn resume_dispatch(engine: &mut Engine, page: u64, kind: &str, accept: bool, text: Option<String>) -> bool {
-    let Some(mut world) = engine.take_world(page) else { return false };
+pub(crate) fn resume_dispatch(
+    engine: &mut Engine,
+    page: u64,
+    kind: &str,
+    accept: bool,
+    text: Option<String>,
+) -> bool {
+    let Some(mut world) = engine.take_world(page) else {
+        return false;
+    };
     let resume = world.0.resume.take();
     let Some(resume) = resume else {
         engine.put_world(page, world);
@@ -1264,7 +1436,15 @@ pub(crate) fn resume_dispatch(engine: &mut Engine, page: u64, kind: &str, accept
     };
     world.0.dialog_log.push(answer);
     engine.put_world(page, world);
-    run_dispatch(engine, page, resume.element, &resume.name, resume.bubbles, &resume.fields, true)
+    run_dispatch(
+        engine,
+        page,
+        resume.element,
+        &resume.name,
+        resume.bubbles,
+        &resume.fields,
+        true,
+    )
 }
 
 fn run_dispatch(
@@ -1333,21 +1513,34 @@ fn run_dispatch(
 
 /// A history traversal that stayed in the document: `popstate` (with the entry's state) and, when only the fragment
 /// moved, `hashchange`.
-pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usize, old: &str, new: &str) {
+pub(crate) fn same_document_traversal(
+    engine: &mut Engine,
+    page: u64,
+    entry: usize,
+    old: &str,
+    new: &str,
+) {
     stack::on_big_stack(|| {
         let env = page_env(engine, page);
         let mut it = Interp::new(engine, env);
-        let state = it.get_expando(&world::Tgt::Window, &format!("__hs:{entry}")).unwrap_or(V::Null);
+        let state = it
+            .get_expando(&world::Tgt::Window, &format!("__hs:{entry}"))
+            .unwrap_or(V::Null);
         it.set_expando(world::Tgt::Window, "%history_state", state.clone());
         let pop = it.make_event("popstate", true, false, vec![("state".to_string(), state)]);
         let strip = |u: &str| u.split('#').next().unwrap_or("").to_string();
-        let mut result = it.dispatch_event_world(world::Tgt::Window, &pop).map(|_| ());
+        let mut result = it
+            .dispatch_event_world(world::Tgt::Window, &pop)
+            .map(|_| ());
         if result.is_ok() && strip(old) == strip(new) && old != new {
             let hc = it.make_event(
                 "hashchange",
                 false,
                 false,
-                vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))],
+                vec![
+                    ("oldURL".into(), V::str(old)),
+                    ("newURL".into(), V::str(new)),
+                ],
             );
             result = it.dispatch_event_world(world::Tgt::Window, &hc).map(|_| ());
         }
@@ -1359,10 +1552,16 @@ pub(crate) fn same_document_traversal(engine: &mut Engine, page: u64, entry: usi
 }
 
 /// The files chosen on file input `el`: `(name, type, bytes)`.
-pub(crate) fn input_file_payloads(engine: &mut Engine, page: u64, el: usize) -> Vec<(String, String, Vec<u8>)> {
+pub(crate) fn input_file_payloads(
+    engine: &mut Engine,
+    page: u64,
+    el: usize,
+) -> Vec<(String, String, Vec<u8>)> {
     let env = page_env(engine, page);
     let mut it = Interp::new(engine, env);
-    let list = it.get_expando(&world::Tgt::Element(el), "%files").unwrap_or(V::Undef);
+    let list = it
+        .get_expando(&world::Tgt::Element(el), "%files")
+        .unwrap_or(V::Undef);
     list.array_items()
         .unwrap_or_default()
         .iter()
@@ -1377,12 +1576,19 @@ pub(crate) fn input_file_payloads(engine: &mut Engine, page: u64, el: usize) -> 
 }
 
 /// `DOM.setFileInputFiles`: choose `paths` on file input `el` and raise `input` and `change` in the page's world.
-pub(crate) fn set_input_files_from_paths(engine: &mut Engine, page: u64, el: usize, paths: &[String]) -> Result<(), String> {
+pub(crate) fn set_input_files_from_paths(
+    engine: &mut Engine,
+    page: u64,
+    el: usize,
+    paths: &[String],
+) -> Result<(), String> {
     stack::on_big_stack(|| {
         let env = page_env(engine, page);
         let mut it = Interp::new(engine, env);
         let list = V::array(paths.iter().map(|p| V::str(p)).collect());
-        let r = it.set_input_files_from_payloads(el, &list).and_then(|()| it.drain_jobs());
+        let r = it
+            .set_input_files_from_payloads(el, &list)
+            .and_then(|()| it.drain_jobs());
         r.map_err(|c| failure_text(&mut it, c))
     })
 }
@@ -1391,11 +1597,25 @@ pub(crate) fn set_input_files_from_paths(engine: &mut Engine, page: u64, el: usi
 pub(crate) fn fragment_navigation(engine: &mut Engine, page: u64, old: &str, new: &str) {
     stack::on_big_stack(|| {
         engine.push_same_document_entry(page, new);
-        engine.note(page, crate::engine::PageNote::WithinDocument(new.to_string(), "fragment"));
+        engine.note(
+            page,
+            crate::engine::PageNote::WithinDocument(new.to_string(), "fragment"),
+        );
         let env = page_env(engine, page);
         let mut it = Interp::new(engine, env);
-        let hc = it.make_event("hashchange", false, false, vec![("oldURL".into(), V::str(old)), ("newURL".into(), V::str(new))]);
-        if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &hc).and_then(|_| it.drain_jobs()) {
+        let hc = it.make_event(
+            "hashchange",
+            false,
+            false,
+            vec![
+                ("oldURL".into(), V::str(old)),
+                ("newURL".into(), V::str(new)),
+            ],
+        );
+        if let Err(c) = it
+            .dispatch_event_world(world::Tgt::Window, &hc)
+            .and_then(|_| it.drain_jobs())
+        {
             let m = failure_text(&mut it, c);
             it.engine.report_script_error(page, m);
         }
@@ -1409,7 +1629,10 @@ pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &st
         let mut it = Interp::new(engine, env);
         let ev = it.make_event(name, false, false, vec![]);
         ev.set_own("isTrusted", V::Bool(true));
-        if let Err(c) = it.dispatch_event_world(world::Tgt::Window, &ev).and_then(|_| it.drain_jobs()) {
+        if let Err(c) = it
+            .dispatch_event_world(world::Tgt::Window, &ev)
+            .and_then(|_| it.drain_jobs())
+        {
             let m = failure_text(&mut it, c);
             it.engine.report_script_error(page, m);
         }
@@ -1417,7 +1640,13 @@ pub(crate) fn dispatch_window_in_world(engine: &mut Engine, page: u64, name: &st
 }
 
 /// `Debugger.enable` / `disable` / `pause` / `setSkipAllPauses` on a page's interpreter.
-pub(in crate::cdp) fn debug_sync(engine: &mut Engine, env: Env, breakpoints: Vec<(String, u32, u32)>, off: bool, tag: u32) {
+pub(in crate::cdp) fn debug_sync(
+    engine: &mut Engine,
+    env: Env,
+    breakpoints: Vec<(String, u32, u32)>,
+    off: bool,
+    tag: u32,
+) {
     let mut it = Interp::new(engine, env);
     let cfg = &mut it.w().dbg;
     cfg.breakpoints = breakpoints;
@@ -1443,13 +1672,24 @@ pub(in crate::cdp) fn debug_control(engine: &mut Engine, env: Env, op: &str, fla
 }
 
 /// Dispatch a worker event from the `ServiceWorker` domain (`push`, `sync`, `periodicsync`) in registration `idx`, on page `env.page`.
-pub(in crate::cdp) fn sw_event(engine: &mut Engine, env: Env, idx: usize, kind: &str, fields: Vec<(&str, Js)>) -> Result<(), String> {
+pub(in crate::cdp) fn sw_event(
+    engine: &mut Engine,
+    env: Env,
+    idx: usize,
+    kind: &str,
+    fields: Vec<(&str, Js)>,
+) -> Result<(), String> {
     stack::on_big_stack(|| {
         let mut it = Interp::new(engine, env);
-        let fields: Vec<(&str, V)> = fields.into_iter().map(|(k, j)| (k, from_js(&j, &[], &mut Vec::new()))).collect();
+        let fields: Vec<(&str, V)> = fields
+            .into_iter()
+            .map(|(k, j)| (k, from_js(&j, &[], &mut Vec::new())))
+            .collect();
         match it.sw_dispatch_event(idx, kind, fields) {
             Ok(()) => Ok(()),
-            Err(Ctl::Throw(e)) => Err(it.to_str(&e).unwrap_or_else(|_| "the worker's event handler threw".to_string())),
+            Err(Ctl::Throw(e)) => Err(it
+                .to_str(&e)
+                .unwrap_or_else(|_| "the worker's event handler threw".to_string())),
             Err(_) => Err("the worker could not run the event".to_string()),
         }
     })
@@ -1488,18 +1728,36 @@ pub(in crate::cdp) fn hold_scripts(engine: &mut Engine, env: Env, urls: &[String
             resource_type: "Script",
         };
         let token = it.w().id();
-        it.w().paused_reqs.push(world::PausedReq { token, subject: V::Undef, is_xhr: false, req, announced: false, response: None, auth: false, script: true });
+        it.w().paused_reqs.push(world::PausedReq {
+            token,
+            subject: V::Undef,
+            is_xhr: false,
+            req,
+            announced: false,
+            response: None,
+            auth: false,
+            script: true,
+        });
     }
 }
 
 /// The response body of the held request `token`, if it is held at the response stage.
 pub(in crate::cdp) fn paused_body(engine: &mut Engine, env: Env, token: u64) -> Option<Vec<u8>> {
     let mut it = Interp::new(engine, env);
-    it.w().paused_reqs.iter().find(|p| p.token == token).and_then(|p| p.response.as_ref().map(|r| r.body.clone()))
+    it.w()
+        .paused_reqs
+        .iter()
+        .find(|p| p.token == token)
+        .and_then(|p| p.response.as_ref().map(|r| r.body.clone()))
 }
 
 /// Apply the client's decision to a request page script has paused at `Fetch.requestPaused`.
-pub(in crate::cdp) fn settle_paused(engine: &mut Engine, env: Env, token: u64, decision: PausedDecision) -> bool {
+pub(in crate::cdp) fn settle_paused(
+    engine: &mut Engine,
+    env: Env,
+    token: u64,
+    decision: PausedDecision,
+) -> bool {
     stack::on_big_stack(|| {
         let mut it = Interp::new(engine, env);
         match it.settle_paused_request(token, decision) {

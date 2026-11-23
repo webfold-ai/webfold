@@ -334,7 +334,11 @@ pub(super) async fn page_navigate_to_history_entry(
     let id = target_id(session)?;
     let frame_id = id.to_string();
     // A traversal between entries of one document (pushState, fragments) loads nothing.
-    let same = session.engine.lock().await.traverse_same_document(id, entry_id);
+    let same = session
+        .engine
+        .lock()
+        .await
+        .traverse_same_document(id, entry_id);
     if let Some((old, new)) = same {
         {
             let mut engine = session.engine.lock().await;

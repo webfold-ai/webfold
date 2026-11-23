@@ -209,13 +209,13 @@ async fn cdp_dom_query_selector_all_unsupported_selector_errors() {
         .as_u64()
         .unwrap();
     for sel in [
-        "a:made-up",  // a pseudo-class that does not exist
-        "::before",   // pseudo-element
-        "div:has(",   // unterminated functional pseudo-class
-        "a:not()",    // empty argument
-        "[x",         // unterminated attribute selector
-        "> p",        // leading combinator
-        "",           // empty
+        "a:made-up", // a pseudo-class that does not exist
+        "::before",  // pseudo-element
+        "div:has(",  // unterminated functional pseudo-class
+        "a:not()",   // empty argument
+        "[x",        // unterminated attribute selector
+        "> p",       // leading combinator
+        "",          // empty
     ] {
         let r = dispatch(
             &mut session,
@@ -700,7 +700,12 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
                     tokio::spawn(async move {
                         if let Some(hub) = hub::start(stream).await {
                             let (event_tx, event_rx) = mpsc::unbounded_channel();
-                            message_loop(hub, Session::with_gate(engine, event_tx, navigation_gate), event_rx).await;
+                            message_loop(
+                                hub,
+                                Session::with_gate(engine, event_tx, navigation_gate),
+                                event_rx,
+                            )
+                            .await;
                         }
                     });
                 }
@@ -903,10 +908,10 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
     accept_task.abort();
 }
 
-#[path = "held_domains.rs"]
-mod held_domains;
+mod aspnet;
 mod capabilities;
 mod extras;
-mod aspnet;
+#[path = "held_domains.rs"]
+mod held_domains;
 #[cfg(feature = "secrets")]
 mod login_flow;

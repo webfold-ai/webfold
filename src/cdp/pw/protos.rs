@@ -291,9 +291,17 @@ pub(super) fn statics_of(g: &str) -> &'static [&'static str] {
         ],
         "Symbol" => &["for", "keyFor", "iterator", "prototype"],
         "TypedArray" => &["length", "name", "prototype", "of", "from"],
-        "Uint8Array" => &["length", "name", "prototype", "BYTES_PER_ELEMENT", "fromBase64", "fromHex"],
-        "Float64Array" | "Int8Array" | "Uint16Array" | "Int16Array" | "Uint32Array" | "Int32Array"
-        | "Float32Array" | "Float16Array" | "Uint8ClampedArray" | "BigInt64Array" | "BigUint64Array" => {
+        "Uint8Array" => &[
+            "length",
+            "name",
+            "prototype",
+            "BYTES_PER_ELEMENT",
+            "fromBase64",
+            "fromHex",
+        ],
+        "Float64Array" | "Int8Array" | "Uint16Array" | "Int16Array" | "Uint32Array"
+        | "Int32Array" | "Float32Array" | "Float16Array" | "Uint8ClampedArray"
+        | "BigInt64Array" | "BigUint64Array" => {
             &["length", "name", "prototype", "BYTES_PER_ELEMENT"]
         }
         _ => &[],

@@ -228,7 +228,14 @@ pub struct Robots {
 }
 
 impl Robots {
+    /// Rules that apply to the `webfold` crawler (falling back to `*`).
     pub fn parse(text: &str) -> Robots {
+        Robots::parse_for(text, "webfold")
+    }
+
+    /// Rules that apply to `agent` (falling back to `*`), and the sitemaps the file names.
+    pub fn parse_for(text: &str, agent: &str) -> Robots {
+        let agent = agent.to_ascii_lowercase();
         let mut groups: Vec<(Vec<String>, Vec<(bool, String)>)> = Vec::new();
         let mut cur: Option<usize> = None;
         let mut last_was_agent = false;
@@ -265,7 +272,7 @@ impl Robots {
             }
         }
         let pick = |name: &str| groups.iter().find(|g| g.0.iter().any(|a| a == name));
-        let rules = pick("webfold")
+        let rules = pick(&agent)
             .or_else(|| pick("*"))
             .map(|g| g.1.clone())
             .unwrap_or_default();

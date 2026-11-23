@@ -67,6 +67,8 @@ pub struct SeoAnalysis {
     pub favicon: Option<String>,
     /// All links with text — internal first, then external.
     pub links: Vec<Link>,
+    /// `lang` attribute of the `<html>` element.
+    pub lang: Option<String>,
 }
 
 /// One link with text and href.
@@ -138,6 +140,7 @@ pub fn analyze(url: &str, resolved_url: &str, markdown: &str, html: &str) -> Seo
 
     // --- Meta tags (from raw HTML) ----------------------------------------
     extract_meta(url, html, &mut a);
+    a.lang = first_tag_attr(html, "html", "lang");
 
     // --- Content analysis (from markdown) ----------------------------------
     let origin = origin_of(url);
@@ -203,14 +206,9 @@ pub fn analyze(url: &str, resolved_url: &str, markdown: &str, html: &str) -> Seo
             body_chars += trimmed.split_whitespace().count();
         }
 
-        // Link counting + collection
-        if trimmed.starts_with('[') {
-            if let Some(link_url) = extract_link_url(trimmed) {
-                let link_text = trimmed
-                    .strip_prefix('[')
-                    .and_then(|rest| rest.find(']').map(|end| &rest[..end]))
-                    .unwrap_or_default()
-                    .to_string();
+        // Link counting + collection: every inline link on the line, outside code blocks.
+        if !in_code_block {
+            for (link_text, link_url) in markdown_links(trimmed) {
                 let resolved_href = resolve_href(url, &link_url);
                 let is_internal = link_url.starts_with('/') || same_origin(&origin, &link_url);
                 if is_internal {
@@ -260,6 +258,7 @@ pub fn analyze(url: &str, resolved_url: &str, markdown: &str, html: &str) -> Seo
 
     // --- Quality signals ---------------------------------------------------
     a.signals = build_signals(&a);
+    a.signals.extend(build_page_signals(&a));
     a
 }
 
@@ -335,11 +334,7 @@ fn extract_meta(url: &str, html: &str, a: &mut SeoAnalysis) {
     }
 
     // hreflang
-    for hreflang_val in tag_attr_values(html, "link", "rel", "alternate", "hreflang") {
-        if let Some((lang, href)) = hreflang_val.split_once('|') {
-            a.hreflang.push((lang.to_string(), href.to_string()));
-        }
-    }
+    a.hreflang = hreflang_entries(html);
 
     // JSON-LD
     a.json_ld = extract_json_ld(html);
@@ -455,40 +450,6 @@ fn tag_attr_value(
     None
 }
 
-fn tag_attr_values(
-    html: &str,
-    tag: &str,
-    attr_name: &str,
-    attr_val: &str,
-    target_attr: &str,
-) -> Vec<String> {
-    let mut out = Vec::new();
-    let open_pat = format!("<{tag}");
-    let mut pos = 0usize;
-    while let Some(idx) = html[pos..].find(&open_pat) {
-        let start = pos + idx;
-        let after_open = start + open_pat.len();
-        let rest = &html[after_open..];
-        if let Some(gt_off) = rest.find('>') {
-            let end_of_open = after_open + gt_off;
-            let elem = &html[start..end_of_open + 1];
-            let av_pat = format!(r#"{attr_name}="{attr_val}""#);
-            if elem.contains(&av_pat) {
-                let ta_pat = format!(r#"{target_attr}=""#);
-                if let Some(ta_start) = elem.find(&ta_pat) {
-                    let raw = &elem[ta_start..];
-                    let content = &raw[ta_pat.len() - 1..]; // after ="...
-                    if let Some(en) = content[1..].find('"') {
-                        out.push(content[1..en + 1].to_string());
-                    }
-                }
-            }
-        }
-        pos = start + 1;
-    }
-    out
-}
-
 fn extract_json_ld(html: &str) -> Vec<JsonLdBlock> {
     let mut out = Vec::new();
     let mut pos = 0;
@@ -515,7 +476,8 @@ fn extract_json_ld(html: &str) -> Vec<JsonLdBlock> {
 fn json_type(raw: &str) -> Option<String> {
     // Try to extract @type field
     if let Some(start) = raw.find(r#""@type""#) {
-        let rest = &raw[start + 8..];
+        // `"@type"` is seven bytes; skipping eight would also skip the colon and read the next key.
+        let rest = &raw[start + 7..];
         // find : and then the value
         if let Some(col) = rest.find(':') {
             let v = rest[col + 1..].trim_start();
@@ -587,16 +549,34 @@ fn heading_level(line: &str) -> Option<u8> {
     }
 }
 
-fn extract_link_url(markdown_link: &str) -> Option<String> {
-    // [text](url) or [text](url "title")
-    let paren_start = markdown_link.find('(')? + 1;
-    let rest = &markdown_link[paren_start..];
-    let paren_end = rest.find(')');
-    if let Some(pe) = paren_end {
-        Some(rest[..pe].to_string())
-    } else {
-        None
+/// Every inline `[text](target)` link on one line of markdown, as `(text, target)`. A link title
+/// (`"..."` after the target) is dropped, and image syntax `![alt](src)` is not a link.
+fn markdown_links(line: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let is_image = open > 0 && rest.as_bytes()[open - 1] == b'!';
+        let after_open = &rest[open + 1..];
+        let Some(close) = after_open.find(']') else {
+            break;
+        };
+        let text = &after_open[..close];
+        let after_close = &after_open[close + 1..];
+        match after_close
+            .strip_prefix('(')
+            .and_then(|inner| inner.find(')').map(|end| (inner, end)))
+        {
+            Some((inner, end)) => {
+                let target = inner[..end].split_whitespace().next().unwrap_or("");
+                if !is_image && !target.is_empty() {
+                    out.push((text.to_string(), target.to_string()));
+                }
+                rest = &inner[end + 1..];
+            }
+            None => rest = after_close,
+        }
     }
+    out
 }
 
 fn origin_of(url: &str) -> String {
@@ -1001,10 +981,386 @@ fn build_signals(a: &SeoAnalysis) -> Vec<SeoSignal> {
     s
 }
 
+/// Checks on fields `analyze` already extracts but `build_signals` never judged: Open Graph,
+/// Twitter Card, favicon, `<html lang>`, robots meta and hreflang.
+fn build_page_signals(a: &SeoAnalysis) -> Vec<SeoSignal> {
+    let mut s = Vec::new();
+
+    for (key, ok, missing) in [
+        ("title", "OG_TITLE_OK", "OG_TITLE_MISSING"),
+        ("description", "OG_DESCRIPTION_OK", "OG_DESCRIPTION_MISSING"),
+        ("image", "OG_IMAGE_OK", "OG_IMAGE_MISSING"),
+    ] {
+        if a.og.get(key).is_some_and(|v| !v.trim().is_empty()) {
+            s.push(signal(SignalSeverity::Pass, ok, format!("og:{key} is set")));
+        } else {
+            s.push(signal(
+                SignalSeverity::Warn,
+                missing,
+                format!("No og:{key} meta tag; social previews fall back to scraped text"),
+            ));
+        }
+    }
+
+    if a.twitter.get("card").is_some_and(|v| !v.trim().is_empty()) {
+        s.push(signal(
+            SignalSeverity::Pass,
+            "TWITTER_CARD_OK",
+            "twitter:card is set".into(),
+        ));
+    } else {
+        s.push(signal(
+            SignalSeverity::Warn,
+            "TWITTER_CARD_MISSING",
+            "No twitter:card meta tag".into(),
+        ));
+    }
+
+    if a.favicon.is_none() {
+        s.push(signal(
+            SignalSeverity::Warn,
+            "FAVICON_MISSING",
+            "No icon <link> in <head>".into(),
+        ));
+    }
+
+    match a.lang.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+        Some(lang) => s.push(signal(
+            SignalSeverity::Pass,
+            "LANG_OK",
+            format!("<html lang=\"{lang}\">"),
+        )),
+        None => s.push(signal(
+            SignalSeverity::Warn,
+            "LANG_MISSING",
+            "<html> has no lang attribute".into(),
+        )),
+    }
+
+    if let Some(robots) = a.robots.as_deref() {
+        let lower = robots.to_ascii_lowercase();
+        if lower
+            .split(',')
+            .any(|d| d.trim() == "noindex" || d.trim() == "none")
+        {
+            s.push(signal(
+                SignalSeverity::Fail,
+                "NOINDEX",
+                format!("robots meta is \"{robots}\": the page is excluded from search"),
+            ));
+        }
+        if lower
+            .split(',')
+            .any(|d| d.trim() == "nofollow" || d.trim() == "none")
+        {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "NOFOLLOW",
+                format!("robots meta is \"{robots}\": links on the page are not followed"),
+            ));
+        }
+    }
+
+    if !a.hreflang.is_empty() {
+        let mut bad_code = Vec::new();
+        let mut relative = Vec::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for (code, href) in &a.hreflang {
+            if !is_valid_hreflang(code) {
+                bad_code.push(code.clone());
+            }
+            if !href.starts_with("http://") && !href.starts_with("https://") {
+                relative.push(href.clone());
+            }
+            *seen.entry(code.to_ascii_lowercase()).or_insert(0) += 1;
+        }
+        let self_ref = a
+            .hreflang
+            .iter()
+            .any(|(_, href)| same_page(href, &a.resolved_url) || same_page(href, &a.url));
+        let has_default = a
+            .hreflang
+            .iter()
+            .any(|(c, _)| c.eq_ignore_ascii_case("x-default"));
+        let mut duplicates: Vec<&String> = seen
+            .iter()
+            .filter(|(_, n)| **n > 1)
+            .map(|(c, _)| c)
+            .collect();
+        duplicates.sort();
+
+        if !bad_code.is_empty() {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "HREFLANG_INVALID_CODE",
+                format!(
+                    "hreflang codes are not valid language tags: {}",
+                    bad_code.join(", ")
+                ),
+            ));
+        }
+        if !relative.is_empty() {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "HREFLANG_RELATIVE_URL",
+                format!("hreflang hrefs must be absolute: {}", relative.join(", ")),
+            ));
+        }
+        if !duplicates.is_empty() {
+            let list: Vec<&str> = duplicates.iter().map(|c| c.as_str()).collect();
+            s.push(signal(
+                SignalSeverity::Warn,
+                "HREFLANG_DUPLICATE",
+                format!(
+                    "hreflang lists a language more than once: {}",
+                    list.join(", ")
+                ),
+            ));
+        }
+        if !self_ref {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "HREFLANG_SELF_MISSING",
+                "hreflang set does not include this page itself".into(),
+            ));
+        }
+        if !has_default {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "HREFLANG_X_DEFAULT_MISSING",
+                "hreflang set has no x-default entry".into(),
+            ));
+        }
+        if bad_code.is_empty()
+            && relative.is_empty()
+            && duplicates.is_empty()
+            && self_ref
+            && has_default
+        {
+            s.push(signal(
+                SignalSeverity::Pass,
+                "HREFLANG_OK",
+                "hreflang set is complete".into(),
+            ));
+        }
+    }
+
+    s
+}
+
+/// A BCP 47 tag of the form `xx`, `xxx`, `xx-YY` or `xx-Yyyy-ZZ`, or the literal `x-default`.
+fn is_valid_hreflang(code: &str) -> bool {
+    if code.eq_ignore_ascii_case("x-default") {
+        return true;
+    }
+    let mut parts = code.split('-');
+    let Some(lang) = parts.next() else {
+        return false;
+    };
+    if !(2..=3).contains(&lang.len()) || !lang.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return false;
+    }
+    parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// Two URLs name the same page when they differ only by fragment or a trailing slash.
+fn same_page(a: &str, b: &str) -> bool {
+    let norm = |u: &str| {
+        u.split('#')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('/')
+            .to_ascii_lowercase()
+    };
+    !a.is_empty() && !b.is_empty() && norm(a) == norm(b)
+}
+
+/// The value of `attr` on the first `<tag ...>` element, if it is quoted.
+fn first_tag_attr(html: &str, tag: &str, attr: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find(&format!("<{tag}"))?;
+    let rest = &html[start..];
+    let head = &rest[..rest.find('>')?];
+    attr_in(head, attr)
+}
+
+/// The quoted value of `attr` inside one tag's text, matched as a whole attribute name.
+pub(crate) fn attr_in(elem: &str, attr: &str) -> Option<String> {
+    let lower = elem.to_ascii_lowercase();
+    let key = format!("{attr}=");
+    let mut from = 0usize;
+    while let Some(idx) = lower[from..].find(&key) {
+        let pos = from + idx;
+        let whole_name = pos == 0 || lower.as_bytes()[pos - 1].is_ascii_whitespace();
+        if whole_name {
+            let after = &elem[pos + key.len()..];
+            let quote = after.chars().next()?;
+            if quote == '"' || quote == '\'' {
+                let inner = &after[1..];
+                let close = inner.find(quote)?;
+                return Some(inner[..close].trim().to_string());
+            }
+            return None;
+        }
+        from = pos + key.len();
+    }
+    None
+}
+
+/// Every `<link rel="alternate" hreflang=".." href="..">` element, as (language, href).
+fn hreflang_entries(html: &str) -> Vec<(String, String)> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut from = 0usize;
+    while let Some(idx) = lower[from..].find("<link") {
+        let start = from + idx;
+        let Some(end) = lower[start..].find('>') else {
+            break;
+        };
+        let elem = &html[start..start + end];
+        let is_alternate = attr_in(elem, "rel").is_some_and(|rel| {
+            rel.split_whitespace()
+                .any(|token| token.eq_ignore_ascii_case("alternate"))
+        });
+        if is_alternate {
+            if let (Some(lang), Some(href)) = (attr_in(elem, "hreflang"), attr_in(elem, "href")) {
+                out.push((lang, href));
+            }
+        }
+        from = start + end + 1;
+    }
+    out
+}
+
 fn signal(severity: SignalSeverity, code: &'static str, message: String) -> SeoSignal {
     SeoSignal {
         severity,
         code,
         message,
+    }
+}
+
+#[cfg(test)]
+mod page_signal_tests {
+    use super::*;
+
+    fn codes(html: &str) -> Vec<&'static str> {
+        analyze("https://ex.test/", "https://ex.test/", "", html)
+            .signals
+            .iter()
+            .filter(|s| s.severity != SignalSeverity::Pass)
+            .map(|s| s.code)
+            .collect()
+    }
+
+    #[test]
+    fn html_lang_is_read_from_the_html_element_only() {
+        assert_eq!(
+            first_tag_attr("<!doctype html><html lang=\"en-AU\"><head>", "html", "lang").as_deref(),
+            Some("en-AU")
+        );
+        assert_eq!(
+            first_tag_attr("<html data-xlang='x'><body>", "html", "lang"),
+            None
+        );
+        assert_eq!(first_tag_attr("<html><body>", "html", "lang"), None);
+    }
+
+    #[test]
+    fn hreflang_codes_are_bcp47_shaped() {
+        assert!(is_valid_hreflang("en"));
+        assert!(is_valid_hreflang("en-AU"));
+        assert!(is_valid_hreflang("zh-Hant-TW"));
+        assert!(is_valid_hreflang("x-default"));
+        assert!(!is_valid_hreflang("english"));
+        assert!(!is_valid_hreflang("en_US"));
+        assert!(!is_valid_hreflang(""));
+    }
+
+    #[test]
+    fn missing_open_graph_and_lang_are_reported() {
+        let c =
+            codes("<html><head><title>A page with a reasonable title here</title></head></html>");
+        assert!(c.contains(&"OG_TITLE_MISSING"));
+        assert!(c.contains(&"OG_IMAGE_MISSING"));
+        assert!(c.contains(&"TWITTER_CARD_MISSING"));
+        assert!(c.contains(&"LANG_MISSING"));
+        assert!(c.contains(&"FAVICON_MISSING"));
+    }
+
+    #[test]
+    fn noindex_robots_meta_is_a_fail() {
+        let html = "<html lang=\"en\"><head><meta name=\"robots\" content=\"noindex, nofollow\"></head></html>";
+        let analysis = analyze("https://ex.test/", "https://ex.test/", "", html);
+        let noindex = analysis
+            .signals
+            .iter()
+            .find(|s| s.code == "NOINDEX")
+            .expect("noindex");
+        assert_eq!(noindex.severity, SignalSeverity::Fail);
+        assert!(analysis.signals.iter().any(|s| s.code == "NOFOLLOW"));
+    }
+
+    #[test]
+    fn hreflang_without_self_or_default_is_flagged() {
+        let html = "<html lang=\"en\"><head><link rel=\"alternate\" hreflang=\"fr\" href=\"https://ex.test/fr/\"></head></html>";
+        let c = codes(html);
+        assert!(c.contains(&"HREFLANG_SELF_MISSING"), "{c:?}");
+        assert!(c.contains(&"HREFLANG_X_DEFAULT_MISSING"), "{c:?}");
+    }
+
+    #[test]
+    fn complete_hreflang_set_passes() {
+        let html = "<html lang=\"en\"><head>\
+            <link rel=\"alternate\" hreflang=\"en\" href=\"https://ex.test/\">\
+            <link rel=\"alternate\" hreflang=\"x-default\" href=\"https://ex.test/\">\
+            </head></html>";
+        let analysis = analyze("https://ex.test/", "https://ex.test/", "", html);
+        assert!(analysis.signals.iter().any(|s| s.code == "HREFLANG_OK"));
+    }
+
+    #[test]
+    fn every_inline_link_on_a_line_is_extracted() {
+        let links = markdown_links(r#"[A](/a)[Old](/old "Title")[Chain](https://ex.test/chain)"#);
+        assert_eq!(
+            links,
+            vec![
+                ("A".to_string(), "/a".to_string()),
+                ("Old".to_string(), "/old".to_string()),
+                ("Chain".to_string(), "https://ex.test/chain".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn images_and_empty_targets_are_not_links() {
+        assert!(markdown_links("![logo](/logo.png)").is_empty());
+        assert!(markdown_links("[text]()").is_empty());
+        assert_eq!(markdown_links("![i](/i.png) and [t](/t)").len(), 1);
+    }
+
+    #[test]
+    fn analyze_sees_links_that_share_a_line() {
+        let html = "<html><body><h1>Home</h1><a href=\"/a\">A</a><a href=\"/b\">B</a><a href=\"/c\">C</a></body></html>";
+        let analysis = analyze(
+            "https://ex.test/",
+            "https://ex.test/",
+            "# Home\n\n[A](/a)[B](/b)[C](/c)",
+            html,
+        );
+        assert_eq!(analysis.internal_links, 3);
+        assert_eq!(analysis.links.len(), 3);
+    }
+
+    #[test]
+    fn json_type_reads_type_before_other_keys() {
+        assert_eq!(
+            json_type(r#"{"@type":"Product","name":"x"}"#).as_deref(),
+            Some("Product")
+        );
+        assert_eq!(
+            json_type(r#"{"name":"x", "@type": "Article"}"#).as_deref(),
+            Some("Article")
+        );
     }
 }

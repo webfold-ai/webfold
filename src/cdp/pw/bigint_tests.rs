@@ -866,7 +866,10 @@ fn parse_js_literal_trims_all_js_whitespace() {
     assert!(BigInt::parse_js_literal("\u{85}12").is_err());
     assert!(BigInt::parse_js_literal("12\u{85}").is_err());
     // U+2028 and U+2029 are LineTerminators and are trimmed.
-    assert_eq!(BigInt::parse_js_literal("\u{2028}12\u{2029}").unwrap(), n(12));
+    assert_eq!(
+        BigInt::parse_js_literal("\u{2028}12\u{2029}").unwrap(),
+        n(12)
+    );
     // Interior whitespace and U+200B (zero-width space, not White_Space) are still syntax errors.
     assert_eq!(
         BigInt::parse_js_literal("1\u{a0}2"),
@@ -985,7 +988,10 @@ fn kernel_divrem_mag_identity() {
             multi_limb += 1;
         }
     }
-    assert!(multi_limb > 500, "Knuth D path must be exercised, got {multi_limb}");
+    assert!(
+        multi_limb > 500,
+        "Knuth D path must be exercised, got {multi_limb}"
+    );
 }
 
 #[test]

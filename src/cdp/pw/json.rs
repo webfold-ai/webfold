@@ -44,7 +44,9 @@ impl P<'_> {
 
     fn value_inner(&mut self) -> Result<V, String> {
         self.ws();
-        let Some(&ch) = self.c.get(self.i) else { return Err(self.err()) };
+        let Some(&ch) = self.c.get(self.i) else {
+            return Err(self.err());
+        };
         match ch {
             '{' => {
                 self.i += 1;
@@ -108,7 +110,10 @@ impl P<'_> {
                 if self.c[self.i] == '-' {
                     self.i += 1;
                 }
-                while self.i < self.c.len() && (self.c[self.i].is_ascii_digit() || matches!(self.c[self.i], '.' | 'e' | 'E' | '+' | '-')) {
+                while self.i < self.c.len()
+                    && (self.c[self.i].is_ascii_digit()
+                        || matches!(self.c[self.i], '.' | 'e' | 'E' | '+' | '-'))
+                {
                     self.i += 1;
                 }
                 let t: String = self.c[s..self.i].iter().collect();
@@ -136,7 +141,9 @@ impl P<'_> {
             match ch {
                 '"' => return Ok(out),
                 '\\' => {
-                    let Some(&e) = self.c.get(self.i) else { return Err(self.err()) };
+                    let Some(&e) = self.c.get(self.i) else {
+                        return Err(self.err());
+                    };
                     self.i += 1;
                     match e {
                         'n' => out.push('\n'),
@@ -148,12 +155,24 @@ impl P<'_> {
                         '\\' => out.push('\\'),
                         '"' => out.push('"'),
                         'u' => {
-                            let h: String = self.c.get(self.i..self.i + 4).ok_or_else(|| self.err())?.iter().collect();
+                            let h: String = self
+                                .c
+                                .get(self.i..self.i + 4)
+                                .ok_or_else(|| self.err())?
+                                .iter()
+                                .collect();
                             self.i += 4;
                             let mut cp = u32::from_str_radix(&h, 16).map_err(|_| self.err())?;
                             // a surrogate pair
-                            if (0xD800..0xDC00).contains(&cp) && self.c.get(self.i) == Some(&'\\') && self.c.get(self.i + 1) == Some(&'u') {
-                                let h2: String = self.c.get(self.i + 2..self.i + 6).map(|x| x.iter().collect()).unwrap_or_default();
+                            if (0xD800..0xDC00).contains(&cp)
+                                && self.c.get(self.i) == Some(&'\\')
+                                && self.c.get(self.i + 1) == Some(&'u')
+                            {
+                                let h2: String = self
+                                    .c
+                                    .get(self.i + 2..self.i + 6)
+                                    .map(|x| x.iter().collect())
+                                    .unwrap_or_default();
                                 if let Ok(lo) = u32::from_str_radix(&h2, 16) {
                                     if (0xDC00..0xE000).contains(&lo) {
                                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
@@ -210,7 +229,12 @@ struct Ctx {
 impl Interp<'_> {
     pub(super) fn json_parse(&mut self, text: &str, reviver: &V) -> R {
         let chars: Vec<char> = text.chars().collect();
-        let mut p = P { c: &chars, i: 0, depth: 0, too_deep: false };
+        let mut p = P {
+            c: &chars,
+            i: 0,
+            depth: 0,
+            too_deep: false,
+        };
         let v = match p.value() {
             Ok(v) => v,
             Err(e) if p.too_deep => return throw(self, "RangeError", &e),
@@ -240,7 +264,9 @@ impl Interp<'_> {
         let val = self.get_member(holder, key)?;
         if matches!(val, V::Obj(_)) {
             let keys: Vec<String> = if val.is_array() {
-                (0..val.array_items().map_or(0, |a| a.len())).map(|i| i.to_string()).collect()
+                (0..val.array_items().map_or(0, |a| a.len()))
+                    .map(|i| i.to_string())
+                    .collect()
             } else {
                 self.own_keys(&val, false)
             };
@@ -258,8 +284,18 @@ impl Interp<'_> {
         self.call(reviver, holder.clone(), vec![V::str(key), val])
     }
 
-    pub(super) fn json_stringify_full(&mut self, v: &V, replacer: &V, space: &V) -> R<Option<String>> {
-        let mut ctx = Ctx { replacer_fn: None, allow: None, gap: String::new(), stack: Vec::new() };
+    pub(super) fn json_stringify_full(
+        &mut self,
+        v: &V,
+        replacer: &V,
+        space: &V,
+    ) -> R<Option<String>> {
+        let mut ctx = Ctx {
+            replacer_fn: None,
+            allow: None,
+            gap: String::new(),
+            stack: Vec::new(),
+        };
         if replacer.is_function() {
             ctx.replacer_fn = Some(replacer.clone());
         } else if let Some(items) = replacer.array_items() {
@@ -281,7 +317,14 @@ impl Interp<'_> {
         self.json_ser(&holder, "", v.clone(), &mut ctx, "")
     }
 
-    fn json_ser(&mut self, holder: &V, key: &str, mut value: V, ctx: &mut Ctx, indent: &str) -> R<Option<String>> {
+    fn json_ser(
+        &mut self,
+        holder: &V,
+        key: &str,
+        mut value: V,
+        ctx: &mut Ctx,
+        indent: &str,
+    ) -> R<Option<String>> {
         if matches!(value, V::Obj(_)) {
             if value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none() {
                 // a Date serializes through its own toJSON (its ISO string), which is not a data property
@@ -289,14 +332,18 @@ impl Interp<'_> {
                     value = s;
                 }
             }
-            let is_symbol = matches!(&value, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)));
-            let date_builtin = value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none();
+            let is_symbol =
+                matches!(&value, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Symbol(..)));
+            let date_builtin =
+                value.own("%date").is_some() && self.user_proto_lookup(&value, "toJSON")?.is_none();
             let to_json = if value.is_array() || date_builtin || is_symbol {
                 V::Undef
             } else {
                 match self.find_data(&value, "toJSON") {
                     Some(f) => f,
-                    None => self.user_proto_lookup(&value, "toJSON")?.unwrap_or(V::Undef),
+                    None => self
+                        .user_proto_lookup(&value, "toJSON")?
+                        .unwrap_or(V::Undef),
                 }
             };
             if to_json.is_function() {
@@ -316,24 +363,36 @@ impl Interp<'_> {
             V::Undef => None,
             V::Null => Some("null".into()),
             V::Bool(b) => Some(b.to_string()),
-            V::Num(n) => Some(if n.is_finite() { num_to_string(*n) } else { "null".into() }),
+            V::Num(n) => Some(if n.is_finite() {
+                num_to_string(*n)
+            } else {
+                "null".into()
+            }),
             V::Str(s) => Some(quote(s)),
-            V::BigInt(_) => return throw(self, "TypeError", "Do not know how to serialize a BigInt").map(|_: V| None),
+            V::BigInt(_) => {
+                return throw(self, "TypeError", "Do not know how to serialize a BigInt")
+                    .map(|_: V| None)
+            }
             V::Obj(o) => {
                 if value.is_function() || matches!(&*o.kind.borrow(), Kind::Symbol(..)) {
                     return Ok(None);
                 }
                 let ptr = Rc::as_ptr(o);
                 if ctx.stack.contains(&ptr) {
-                    return throw(self, "TypeError", "Converting circular structure to JSON").map(|_: V| None);
+                    return throw(self, "TypeError", "Converting circular structure to JSON")
+                        .map(|_: V| None);
                 }
                 if ctx.stack.len() > MAX_JSON_DEPTH || super::stack::low() {
-                    return throw(self, "RangeError", "Maximum call stack size exceeded").map(|_: V| None);
+                    return throw(self, "RangeError", "Maximum call stack size exceeded")
+                        .map(|_: V| None);
                 }
                 ctx.stack.push(ptr);
                 let inner = format!("{indent}{}", ctx.gap);
                 // a typed array serializes as an object of its indexes, not as an array
-                let out = if let Some(items) = value.array_items().filter(|_| super::typed_array::typed_view(&value).is_none()) {
+                let out = if let Some(items) = value
+                    .array_items()
+                    .filter(|_| super::typed_array::typed_view(&value).is_none())
+                {
                     let mut parts = Vec::new();
                     for (i, x) in items.into_iter().enumerate() {
                         let s = self.json_ser(&value, &i.to_string(), x, ctx, &inner)?;
@@ -344,9 +403,17 @@ impl Interp<'_> {
                     } else if ctx.gap.is_empty() {
                         format!("[{}]", parts.join(","))
                     } else {
-                        format!("[\n{inner}{}\n{indent}]", parts.join(&format!(",\n{inner}")))
+                        format!(
+                            "[\n{inner}{}\n{indent}]",
+                            parts.join(&format!(",\n{inner}"))
+                        )
                     }
-                } else if value.host_kind().is_some() || matches!(&*o.kind.borrow(), Kind::Set(_) | Kind::Map(_) | Kind::Regex(..) | Kind::Promise(_)) {
+                } else if value.host_kind().is_some()
+                    || matches!(
+                        &*o.kind.borrow(),
+                        Kind::Set(_) | Kind::Map(_) | Kind::Regex(..) | Kind::Promise(_)
+                    )
+                {
                     "{}".to_string()
                 } else if matches!(&*o.kind.borrow(), Kind::Error) {
                     "{}".to_string()
@@ -374,7 +441,10 @@ impl Interp<'_> {
                     } else if ctx.gap.is_empty() {
                         format!("{{{}}}", parts.join(","))
                     } else {
-                        format!("{{\n{inner}{}\n{indent}}}", parts.join(&format!(",\n{inner}")))
+                        format!(
+                            "{{\n{inner}{}\n{indent}}}",
+                            parts.join(&format!(",\n{inner}"))
+                        )
                     }
                 };
                 ctx.stack.pop();
@@ -389,10 +459,12 @@ impl Interp<'_> {
                 let s = self.to_str(&arg(args, 0))?;
                 Some(self.json_parse(&s, &arg(args, 1))?)
             }
-            "stringify" => Some(match self.json_stringify_full(&arg(args, 0), &arg(args, 1), &arg(args, 2))? {
-                Some(s) => V::str(&s),
-                None => V::Undef,
-            }),
+            "stringify" => Some(
+                match self.json_stringify_full(&arg(args, 0), &arg(args, 1), &arg(args, 2))? {
+                    Some(s) => V::str(&s),
+                    None => V::Undef,
+                },
+            ),
             _ => None,
         })
     }

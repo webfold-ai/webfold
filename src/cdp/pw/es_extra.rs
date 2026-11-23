@@ -5,7 +5,13 @@ use super::host::arg;
 use super::value::*;
 
 impl Interp<'_> {
-    pub(super) fn array_extra(&mut self, this: &V, items: &[V], name: &str, args: &[V]) -> R<Option<V>> {
+    pub(super) fn array_extra(
+        &mut self,
+        this: &V,
+        items: &[V],
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
         let a0 = arg(args, 0);
         let len = items.len() as i64;
         let rel = |me: &mut Self, v: &V, default: i64| -> R<i64> {
@@ -40,7 +46,14 @@ impl Interp<'_> {
             }
             "findLastIndex" => {
                 for i in (0..items.len()).rev() {
-                    if self.call(&a0, V::Undef, vec![items[i].clone(), V::Num(i as f64), this.clone()])?.truthy() {
+                    if self
+                        .call(
+                            &a0,
+                            V::Undef,
+                            vec![items[i].clone(), V::Num(i as f64), this.clone()],
+                        )?
+                        .truthy()
+                    {
                         return Ok(Some(V::Num(i as f64)));
                     }
                 }
@@ -55,11 +68,19 @@ impl Interp<'_> {
                             idx.remove(0);
                             items[i].clone()
                         }
-                        None => return self.type_error("Reduce of empty array with no initial value").map(Some),
+                        None => {
+                            return self
+                                .type_error("Reduce of empty array with no initial value")
+                                .map(Some)
+                        }
                     },
                 };
                 for i in idx {
-                    acc = self.call(&a0, V::Undef, vec![acc, items[i].clone(), V::Num(i as f64), this.clone()])?;
+                    acc = self.call(
+                        &a0,
+                        V::Undef,
+                        vec![acc, items[i].clone(), V::Num(i as f64), this.clone()],
+                    )?;
                 }
                 acc
             }
@@ -83,8 +104,23 @@ impl Interp<'_> {
         }))
     }
 
-    pub(super) fn set_extra(&mut self, this: &V, mine: &[V], name: &str, other: &V) -> R<Option<V>> {
-        if !matches!(name, "union" | "intersection" | "difference" | "symmetricDifference" | "isSubsetOf" | "isSupersetOf" | "isDisjointFrom") {
+    pub(super) fn set_extra(
+        &mut self,
+        this: &V,
+        mine: &[V],
+        name: &str,
+        other: &V,
+    ) -> R<Option<V>> {
+        if !matches!(
+            name,
+            "union"
+                | "intersection"
+                | "difference"
+                | "symmetricDifference"
+                | "isSubsetOf"
+                | "isSupersetOf"
+                | "isDisjointFrom"
+        ) {
             return Ok(None);
         }
         let _ = this;
@@ -125,14 +161,20 @@ impl Interp<'_> {
         let mut groups: Vec<(V, Vec<V>)> = Vec::new();
         for (i, x) in self.iterate(items)?.into_iter().enumerate() {
             let k = self.call(f, V::Undef, vec![x.clone(), V::Num(i as f64)])?;
-            let k = if as_map { k } else { V::str(&self.to_prop_key(&k)?) };
+            let k = if as_map {
+                k
+            } else {
+                V::str(&self.to_prop_key(&k)?)
+            };
             match groups.iter_mut().find(|(g, _)| same_value_zero(g, &k)) {
                 Some((_, v)) => v.push(x),
                 None => groups.push((k, vec![x])),
             }
         }
         if as_map {
-            return Ok(V::Obj(Obj::new(Kind::Map(groups.into_iter().map(|(k, v)| (k, V::array(v))).collect()))));
+            return Ok(V::Obj(Obj::new(Kind::Map(
+                groups.into_iter().map(|(k, v)| (k, V::array(v))).collect(),
+            ))));
         }
         let o = V::object(vec![]);
         for (k, v) in groups {
@@ -149,11 +191,17 @@ impl Interp<'_> {
             let holder = V::object(vec![("%pres", p.clone()), ("%mode", V::str(mode))]);
             V::Obj(Obj::new(Kind::Bound(holder, std::rc::Rc::from("settle"))))
         };
-        V::object(vec![("promise", p.clone()), ("resolve", mk("resolve")), ("reject", mk("reject"))])
+        V::object(vec![
+            ("promise", p.clone()),
+            ("resolve", mk("resolve")),
+            ("reject", mk("reject")),
+        ])
     }
 
     pub(super) fn promise_settle_fn(&mut self, this: &V, args: &[V]) -> R<Option<V>> {
-        let Some(p) = this.own("%pres") else { return Ok(None) };
+        let Some(p) = this.own("%pres") else {
+            return Ok(None);
+        };
         let v = arg(args, 0);
         if matches!(this.own("%mode"), Some(V::Str(m)) if &*m == "reject") {
             if Self::promise_state(&p) == Some("pending") {
@@ -173,7 +221,11 @@ impl Interp<'_> {
 
     /// `addEventListener(type, fn, { once })`, `removeEventListener`, `dispatchEvent(event)` on an `EventTarget`.
     pub(super) fn event_target_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let listeners = |t: &V| t.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+        let listeners = |t: &V| {
+            t.own("%ls")
+                .and_then(|a| a.array_items())
+                .unwrap_or_default()
+        };
         match name {
             "addEventListener" => {
                 let ty = self.to_str(&arg(args, 0))?;
@@ -185,7 +237,8 @@ impl Interp<'_> {
                 let mut ls = listeners(this);
                 let same = |l: &V| {
                     let v = l.array_items().unwrap_or_default();
-                    matches!(v.first(), Some(V::Str(t)) if **t == *ty) && v.get(1).is_some_and(|g| strict_eq(g, &f))
+                    matches!(v.first(), Some(V::Str(t)) if **t == *ty)
+                        && v.get(1).is_some_and(|g| strict_eq(g, &f))
                 };
                 if !ls.iter().any(same) {
                     ls.push(V::array(vec![V::str(&ty), f, V::Bool(once)]));
@@ -200,7 +253,8 @@ impl Interp<'_> {
                     .into_iter()
                     .filter(|l| {
                         let v = l.array_items().unwrap_or_default();
-                        !(matches!(v.first(), Some(V::Str(t)) if **t == *ty) && v.get(1).is_some_and(|g| strict_eq(g, &f)))
+                        !(matches!(v.first(), Some(V::Str(t)) if **t == *ty)
+                            && v.get(1).is_some_and(|g| strict_eq(g, &f)))
                     })
                     .collect();
                 this.set_own("%ls", V::array(ls));
@@ -223,16 +277,22 @@ impl Interp<'_> {
                 // `once` listeners are removed before they run, as the spec does
                 ls.retain(|l| {
                     let v = l.array_items().unwrap_or_default();
-                    !(matches!(v.first(), Some(V::Str(t)) if **t == *ty) && v.get(2).is_some_and(|o| o.truthy()))
+                    !(matches!(v.first(), Some(V::Str(t)) if **t == *ty)
+                        && v.get(2).is_some_and(|o| o.truthy()))
                 });
                 this.set_own("%ls", V::array(ls));
                 for l in hits {
-                    let f = l.array_items().and_then(|v| v.get(1).cloned()).unwrap_or(V::Undef);
+                    let f = l
+                        .array_items()
+                        .and_then(|v| v.get(1).cloned())
+                        .unwrap_or(V::Undef);
                     if let Err(Ctl::Throw(e)) = self.call(&f, this.clone(), vec![ev.clone()]) {
                         self.report_uncaught(&e);
                     }
                 }
-                Ok(Some(V::Bool(!ev.own("defaultPrevented").is_some_and(|v| v.truthy()))))
+                Ok(Some(V::Bool(
+                    !ev.own("defaultPrevented").is_some_and(|v| v.truthy()),
+                )))
             }
             _ => Ok(None),
         }

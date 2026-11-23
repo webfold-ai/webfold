@@ -19,10 +19,11 @@
 //!   approval, a passkey, a CAPTCHA) ends the login as `challenge` with the kind, before any guess is
 //!   typed into it.
 
-use super::input::{
-    ancestors_or_self, click_default_action, fire, implicit_submit, insert_into, read_doc, set_control_value, write_doc,
-};
 use super::dom::styled_visible;
+use super::input::{
+    ancestors_or_self, click_default_action, fire, implicit_submit, insert_into, read_doc,
+    set_control_value, write_doc,
+};
 use super::*;
 use crate::dom::Document;
 
@@ -68,7 +69,11 @@ const USER_PREFERRED: &[&str] = &[
     "input[type=text][autocomplete=username]",
 ];
 const USER_FALLBACK: &[&str] = &["input[type=text]", "input:not([type])", "input[type=tel]"];
-const SUBMIT: &[&str] = &["button[type=submit]", "input[type=submit]", "button:not([type])"];
+const SUBMIT: &[&str] = &[
+    "button[type=submit]",
+    "input[type=submit]",
+    "button:not([type])",
+];
 const MAX_STEPS: usize = 8;
 
 /// The sign-in controls on a page, as element indices.
@@ -81,15 +86,24 @@ pub(super) struct Fields {
 }
 
 fn attr(doc: &Document, i: usize, n: &str) -> String {
-    doc.elements.get(i).and_then(|e| e.attr(n)).unwrap_or("").to_string()
+    doc.elements
+        .get(i)
+        .and_then(|e| e.attr(n))
+        .unwrap_or("")
+        .to_string()
 }
 
 fn tag(doc: &Document, i: usize) -> String {
-    doc.elements.get(i).map(|e| e.tag_name.to_ascii_lowercase()).unwrap_or_default()
+    doc.elements
+        .get(i)
+        .map(|e| e.tag_name.to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 fn usable(doc: &Document, i: usize) -> bool {
-    let Some(e) = doc.elements.get(i) else { return false };
+    let Some(e) = doc.elements.get(i) else {
+        return false;
+    };
     e.attr("disabled").is_none()
         && e.attr("readonly").is_none()
         && !attr(doc, i, "type").eq_ignore_ascii_case("hidden")
@@ -97,16 +111,27 @@ fn usable(doc: &Document, i: usize) -> bool {
 }
 
 fn form_of(doc: &Document, i: usize) -> Option<usize> {
-    ancestors_or_self(doc, i).into_iter().skip(1).find(|&a| tag(doc, a) == "form")
+    ancestors_or_self(doc, i)
+        .into_iter()
+        .skip(1)
+        .find(|&a| tag(doc, a) == "form")
 }
 
 /// Text that names a field: its attributes plus the label that points at it or wraps it.
 fn hints(doc: &Document, i: usize) -> String {
-    let mut h = ["name", "id", "autocomplete", "placeholder", "aria-label", "inputmode", "title"]
-        .iter()
-        .map(|n| attr(doc, i, n))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let mut h = [
+        "name",
+        "id",
+        "autocomplete",
+        "placeholder",
+        "aria-label",
+        "inputmode",
+        "title",
+    ]
+    .iter()
+    .map(|n| attr(doc, i, n))
+    .collect::<Vec<_>>()
+    .join(" ");
     let id = attr(doc, i, "id");
     for l in doc.get_elements_by_tag_name("label") {
         let points = !id.is_empty() && attr(doc, l, "for") == id;
@@ -125,30 +150,66 @@ fn is_otp(doc: &Document, i: usize, page: &str) -> bool {
         return false;
     }
     let ty = attr(doc, i, "type").to_ascii_lowercase();
-    if !matches!(ty.as_str(), "" | "text" | "tel" | "number" | "password" | "numeric") {
+    if !matches!(
+        ty.as_str(),
+        "" | "text" | "tel" | "number" | "password" | "numeric"
+    ) {
         return false;
     }
-    if attr(doc, i, "autocomplete").to_ascii_lowercase().contains("one-time-code") {
+    if attr(doc, i, "autocomplete")
+        .to_ascii_lowercase()
+        .contains("one-time-code")
+    {
         return true;
     }
     let h = hints(doc, i);
-    const OFF: &[&str] = &["zip", "postal", "promo", "coupon", "country", "area", "discount", "captcha", "gift", "email", "user"];
+    const OFF: &[&str] = &[
+        "zip", "postal", "promo", "coupon", "country", "area", "discount", "captcha", "gift",
+        "email", "user",
+    ];
     if OFF.iter().any(|w| h.contains(w)) {
         return false;
     }
     const STRONG: &[&str] = &[
-        "otp", "totp", "2fa", "mfa", "one-time", "one time", "onetime", "verification", "authenticator",
-        "passcode", "security code", "security_code", "securitycode", "6-digit", "6 digit", "authentication code",
+        "otp",
+        "totp",
+        "2fa",
+        "mfa",
+        "one-time",
+        "one time",
+        "onetime",
+        "verification",
+        "authenticator",
+        "passcode",
+        "security code",
+        "security_code",
+        "securitycode",
+        "6-digit",
+        "6 digit",
+        "authentication code",
     ];
     if STRONG.iter().any(|w| h.contains(w)) {
         return true;
     }
     // A short numeric box on a page that is plainly asking for a code.
     let maxlen = attr(doc, i, "maxlength").parse::<usize>().unwrap_or(0);
-    let numeric = h.contains("numeric") || ty == "tel" || ty == "number" || attr(doc, i, "pattern").contains("\\d") || attr(doc, i, "pattern").contains("0-9");
-    let asks = ["verification code", "security code", "authentication code", "enter the code", "6-digit", "two-factor", "2-step", "two-step"]
-        .iter()
-        .any(|w| page.contains(w));
+    let numeric = h.contains("numeric")
+        || ty == "tel"
+        || ty == "number"
+        || attr(doc, i, "pattern").contains("\\d")
+        || attr(doc, i, "pattern").contains("0-9");
+    let asks = [
+        "verification code",
+        "security code",
+        "authentication code",
+        "enter the code",
+        "6-digit",
+        "two-factor",
+        "2-step",
+        "two-step",
+    ]
+    .iter()
+    .any(|w| page.contains(w));
     (4..=8).contains(&maxlen) && numeric && asks
         || (h.contains("code") && asks && (maxlen == 0 || (4..=8).contains(&maxlen)))
 }
@@ -156,26 +217,45 @@ fn is_otp(doc: &Document, i: usize, page: &str) -> bool {
 /// The sign-in controls of `doc`. `page` is its lower-cased visible text.
 pub(super) fn detect(doc: &Document, page: &str, url: &str) -> Fields {
     let inputs = doc.get_elements_by_tag_name("input");
-    let pass = inputs
-        .iter()
-        .copied()
-        .find(|&i| attr(doc, i, "type").eq_ignore_ascii_case("password") && usable(doc, i) && !is_otp(doc, i, page));
-    let otp = if pass.is_some() { None } else { inputs.iter().copied().find(|&i| is_otp(doc, i, page)) };
+    let pass = inputs.iter().copied().find(|&i| {
+        attr(doc, i, "type").eq_ignore_ascii_case("password")
+            && usable(doc, i)
+            && !is_otp(doc, i, page)
+    });
+    let otp = if pass.is_some() {
+        None
+    } else {
+        inputs.iter().copied().find(|&i| is_otp(doc, i, page))
+    };
     let scope = pass.or(otp).and_then(|f| form_of(doc, f));
     let in_scope = |i: usize| scope.is_none() || form_of(doc, i) == scope;
     let loginish = {
         let u = url.to_ascii_lowercase();
-        ["login", "signin", "sign-in", "sign_in", "log-in", "auth", "sso", "session", "identifier", "account", "oauth"]
-            .iter()
-            .any(|w| u.contains(w))
-            || ["sign in", "log in", "login", "sign-in"].iter().any(|w| page.contains(w))
+        [
+            "login",
+            "signin",
+            "sign-in",
+            "sign_in",
+            "log-in",
+            "auth",
+            "sso",
+            "session",
+            "identifier",
+            "account",
+            "oauth",
+        ]
+        .iter()
+        .any(|w| u.contains(w))
+            || ["sign in", "log in", "login", "sign-in"]
+                .iter()
+                .any(|w| page.contains(w))
     };
     let mut user = None;
     if otp.is_none() && (pass.is_some() || loginish) {
         for sel in USER_PREFERRED.iter().chain(USER_FALLBACK) {
-            user = crate::css::select_all(doc, sel)
-                .into_iter()
-                .find(|&i| usable(doc, i) && in_scope(i) && Some(i) != pass && !is_otp(doc, i, page));
+            user = crate::css::select_all(doc, sel).into_iter().find(|&i| {
+                usable(doc, i) && in_scope(i) && Some(i) != pass && !is_otp(doc, i, page)
+            });
             if user.is_some() {
                 break;
             }
@@ -194,38 +274,89 @@ pub(super) fn detect(doc: &Document, page: &str, url: &str) -> Fields {
             // not a <form>, or a button that only runs script: go by what the control says
             .or_else(|| submit_by_text(doc, a))
     });
-    Fields { user, pass, otp, submit }
+    Fields {
+        user,
+        pass,
+        otp,
+        submit,
+    }
 }
 
 /// Words on a control that submits a sign-in step.
 const SUBMIT_WORDS: &[&str] = &[
-    "sign in", "sign-in", "signin", "log in", "log-in", "login", "continue", "next", "verify", "submit", "confirm", "go",
-    "enter", "send", "unlock", "authenticate",
+    "sign in",
+    "sign-in",
+    "signin",
+    "log in",
+    "log-in",
+    "login",
+    "continue",
+    "next",
+    "verify",
+    "submit",
+    "confirm",
+    "go",
+    "enter",
+    "send",
+    "unlock",
+    "authenticate",
 ];
 
 /// A button-like control whose own words say it submits, near `anchor` (same form, else same container, else page).
 fn submit_by_text(doc: &Document, anchor: usize) -> Option<usize> {
     let scope = form_of(doc, anchor).or_else(|| {
         // the smallest ancestor that holds a button
-        ancestors_or_self(doc, anchor).into_iter().skip(1).find(|&a| {
-            crate::css::select_all(doc, "button, [role=button], input[type=button], input[type=submit], a[role=button]")
+        ancestors_or_self(doc, anchor)
+            .into_iter()
+            .skip(1)
+            .find(|&a| {
+                crate::css::select_all(
+                    doc,
+                    "button, [role=button], input[type=button], input[type=submit], a[role=button]",
+                )
                 .into_iter()
                 .any(|b| ancestors_or_self(doc, b).contains(&a))
-        })
+            })
     });
-    crate::css::select_all(doc, "button, [role=button], input[type=button], input[type=submit], a[role=button]")
-        .into_iter()
-        .filter(|&b| usable(doc, b) && scope.map_or(true, |s| ancestors_or_self(doc, b).contains(&s)))
-        .find(|&b| {
-            let label = if tag(doc, b) == "input" { attr(doc, b, "value") } else { doc.inner_text(b) };
-            let label = format!("{} {}", label, attr(doc, b, "aria-label")).to_ascii_lowercase();
-            let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
-            !label.trim().is_empty()
-                && !["cancel", "back", "forgot", "resend", "create", "register", "sign up", "signup", "google", "apple", "facebook", "github", "microsoft"]
-                    .iter()
-                    .any(|w| label.contains(w))
-                && SUBMIT_WORDS.iter().any(|w| label.split(|c: char| !c.is_alphanumeric() && c != '-').any(|t| t == *w) || label.contains(w) && w.contains(' '))
-        })
+    crate::css::select_all(
+        doc,
+        "button, [role=button], input[type=button], input[type=submit], a[role=button]",
+    )
+    .into_iter()
+    .filter(|&b| usable(doc, b) && scope.map_or(true, |s| ancestors_or_self(doc, b).contains(&s)))
+    .find(|&b| {
+        let label = if tag(doc, b) == "input" {
+            attr(doc, b, "value")
+        } else {
+            doc.inner_text(b)
+        };
+        let label = format!("{} {}", label, attr(doc, b, "aria-label")).to_ascii_lowercase();
+        let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
+        !label.trim().is_empty()
+            && ![
+                "cancel",
+                "back",
+                "forgot",
+                "resend",
+                "create",
+                "register",
+                "sign up",
+                "signup",
+                "google",
+                "apple",
+                "facebook",
+                "github",
+                "microsoft",
+            ]
+            .iter()
+            .any(|w| label.contains(w))
+            && SUBMIT_WORDS.iter().any(|w| {
+                label
+                    .split(|c: char| !c.is_alphanumeric() && c != '-')
+                    .any(|t| t == *w)
+                    || label.contains(w) && w.contains(' ')
+            })
+    })
 }
 
 /// A sign-in step webfold cannot take for the user, if the page is asking for one.
@@ -238,17 +369,46 @@ pub(super) fn challenge(doc: &Document, page: &str, has_totp: bool) -> Option<&'
     let captcha_class = ["g-recaptcha", "h-captcha", "cf-turnstile"]
         .iter()
         .any(|c| !crate::css::select_all(doc, &format!(".{c}")).is_empty());
-    if captcha_frame || captcha_class || has(&["i'm not a robot", "i am not a robot", "complete the captcha", "verify you are human"]) {
+    if captcha_frame
+        || captcha_class
+        || has(&[
+            "i'm not a robot",
+            "i am not a robot",
+            "complete the captcha",
+            "verify you are human",
+        ])
+    {
         return Some("captcha");
     }
-    if has(&["passkey", "security key", "webauthn", "touch your security key"]) {
+    if has(&[
+        "passkey",
+        "security key",
+        "webauthn",
+        "touch your security key",
+    ]) {
         return Some("passkey");
     }
     // A page that says "check your phone" but also shows a code box and says the code came by text or email is
     // asking for that code, not for a tap on a push prompt. Only the code can be supplied, so name it correctly.
-    let code_box = doc.get_elements_by_tag_name("input").into_iter().any(|i| is_otp(doc, i, page));
-    let by_text = has(&["text message", "sent to your phone", "sms", "sent a code to +", "sent you a code by text"]);
-    let by_email = has(&["check your email", "sent to your email", "emailed you", "code to your email", "email you a code", "we emailed"]);
+    let code_box = doc
+        .get_elements_by_tag_name("input")
+        .into_iter()
+        .any(|i| is_otp(doc, i, page));
+    let by_text = has(&[
+        "text message",
+        "sent to your phone",
+        "sms",
+        "sent a code to +",
+        "sent you a code by text",
+    ]);
+    let by_email = has(&[
+        "check your email",
+        "sent to your email",
+        "emailed you",
+        "code to your email",
+        "email you a code",
+        "we emailed",
+    ]);
     if code_box && !(has(&["authenticator", "authentication app", "totp"]) && has_totp) {
         if by_text {
             return Some("sms_code");
@@ -257,15 +417,35 @@ pub(super) fn challenge(doc: &Document, page: &str, has_totp: bool) -> Option<&'
             return Some("email_code");
         }
     }
-    if has(&["push notification", "check your phone", "approve the sign-in", "approve this sign-in", "approve this request", "open the app on your"]) {
+    if has(&[
+        "push notification",
+        "check your phone",
+        "approve the sign-in",
+        "approve this sign-in",
+        "approve this request",
+        "open the app on your",
+    ]) {
         return Some("push_approval");
     }
     let authenticator = has(&["authenticator", "authentication app", "totp"]);
     if !authenticator || !has_totp {
-        if has(&["text message", "sent to your phone", "sms", "sent a code to +", "sent you a code by text"]) {
+        if has(&[
+            "text message",
+            "sent to your phone",
+            "sms",
+            "sent a code to +",
+            "sent you a code by text",
+        ]) {
             return Some("sms_code");
         }
-        if has(&["check your email", "sent to your email", "emailed you", "code to your email", "email you a code", "we emailed"]) {
+        if has(&[
+            "check your email",
+            "sent to your email",
+            "emailed you",
+            "code to your email",
+            "email you a code",
+            "we emailed",
+        ]) {
             return Some("email_code");
         }
     }
@@ -299,7 +479,15 @@ async fn fill(session: &mut Session, id: u64, idx: usize, text: &str) -> Result<
 
 /// The error text a page is showing, to say why a login stopped.
 fn visible_error(doc: &Document) -> Option<String> {
-    for sel in ["[role=alert]", ".error", ".errors", ".alert", ".invalid", "[class*=error i]", "[class*=invalid i]"] {
+    for sel in [
+        "[role=alert]",
+        ".error",
+        ".errors",
+        ".alert",
+        ".invalid",
+        "[class*=error i]",
+        "[class*=invalid i]",
+    ] {
         for i in crate::css::select_all(doc, sel) {
             let t = doc.inner_text(i);
             let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -349,7 +537,11 @@ async fn click(session: &mut Session, id: u64, idx: usize) -> Result<(), (i64, S
 
 /// Press Enter in `idx`.
 async fn press_enter(session: &mut Session, id: u64, idx: usize) -> Result<(), (i64, String)> {
-    session.engine.lock().await.set_focused_element(id, Some(idx));
+    session
+        .engine
+        .lock()
+        .await
+        .set_focused_element(id, Some(idx));
     for kind in ["keyDown", "keyUp"] {
         super::input::input_dispatch_key_event(
             session,
@@ -372,7 +564,8 @@ async fn submit_step(
     let (in_form, native) = read_doc(session, id, |d| {
         let native = submit.is_some_and(|b| {
             form_of(d, b).is_some()
-                && (attr(d, b, "type").eq_ignore_ascii_case("submit") || (tag(d, b) == "button" && attr(d, b, "type").is_empty()))
+                && (attr(d, b, "type").eq_ignore_ascii_case("submit")
+                    || (tag(d, b) == "button" && attr(d, b, "type").is_empty()))
         });
         (form_of(d, anchor).is_some(), native)
     })
@@ -392,12 +585,19 @@ async fn submit_step(
 }
 
 fn cookie_count(session: &Session) -> usize {
-    session.contexts.get("default").map_or(0, |c| c.cookies.all().len())
+    session
+        .contexts
+        .get("default")
+        .map_or(0, |c| c.cookies.all().len())
 }
 
 /// Sign in with `cred` on the current page target. Returns `{state, steps, url, evidence, detail?}` where `state`
 /// is `authenticated`, `challenge` (a person is needed; `detail` is the kind) or `failed`.
-pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &LoginOpts) -> Result<Value, (i64, String)> {
+pub(super) async fn login(
+    session: &mut Session,
+    cred: &LoginCredential,
+    opts: &LoginOpts,
+) -> Result<Value, (i64, String)> {
     let id = target_id(session)?;
     let mut allowed: Vec<String> = cred.origins.iter().filter_map(|u| origin(u)).collect();
     let home = origin(&cred.url).ok_or((-32602, "credential url is not http(s)".to_string()))?;
@@ -421,10 +621,24 @@ pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &
         let (url, page) = page_state(session, id).await;
         let here = origin(&url).unwrap_or_default();
         if !allowed.contains(&here) {
-            return Ok(result("failed", Some(&format!("page origin {here} is not the credential's; nothing was typed there")), &steps, &url));
+            return Ok(result(
+                "failed",
+                Some(&format!(
+                    "page origin {here} is not the credential's; nothing was typed there"
+                )),
+                &steps,
+                &url,
+            ));
         }
         let totp = cred.totp.is_some() || code.is_some();
-        let (fields, chal, err) = read_doc(session, id, |d| (detect(d, &page, &url), challenge(d, &page, totp), visible_error(d))).await?;
+        let (fields, chal, err) = read_doc(session, id, |d| {
+            (
+                detect(d, &page, &url),
+                challenge(d, &page, totp),
+                visible_error(d),
+            )
+        })
+        .await?;
         let sig = (url.clone(), format!("{fields:?}"));
         if fields == Fields::default() {
             // Nothing to fill. A page that is still drawing gets a moment; one that is done is signed in.
@@ -435,14 +649,32 @@ pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &
             }
             // Already signed in means no sign-in step was ever taken. (`round == 0` was wrong: a page that is still
             // drawing costs a couple of waiting rounds before it is judged to have nothing to fill.)
-            started_signed_in = !steps.iter().any(|s| matches!(s.as_str(), "username" | "password" | "otp" | "submit" | "click" | "enter"));
+            started_signed_in = !steps.iter().any(|s| {
+                matches!(
+                    s.as_str(),
+                    "username" | "password" | "otp" | "submit" | "click" | "enter"
+                )
+            });
             // After a submit, a page with no sign-in controls that is showing an error is a
             // rejected sign-in, not a successful one.
-            let submitted = steps.iter().any(|s| matches!(s.as_str(), "submit" | "click" | "enter"));
+            let submitted = steps
+                .iter()
+                .any(|s| matches!(s.as_str(), "submit" | "click" | "enter"));
             return match (chal, err) {
                 (Some(kind), _) => Ok(result("challenge", Some(kind), &steps, &url)),
                 (None, Some(why)) if submitted => Ok(result("failed", Some(&why), &steps, &url)),
-                (None, _) => finish(session, cred, id, steps, &url, cookies_before, started_signed_in).await,
+                (None, _) => {
+                    finish(
+                        session,
+                        cred,
+                        id,
+                        steps,
+                        &url,
+                        cookies_before,
+                        started_signed_in,
+                    )
+                    .await
+                }
             };
         }
         if let Some(kind) = chal {
@@ -463,7 +695,14 @@ pub(super) async fn login(session: &mut Session, cred: &LoginCredential, opts: &
             let (value, label) = match (code.take(), &cred.totp) {
                 (Some(c), _) => (c, "otp_supplied"),
                 (None, Some(seed)) => (totp_now(seed).await.map_err(|e| (-32000, e))?, "otp"),
-                (None, None) => return Ok(result("challenge", Some("otp_required_no_seed"), &steps, &url)),
+                (None, None) => {
+                    return Ok(result(
+                        "challenge",
+                        Some("otp_required_no_seed"),
+                        &steps,
+                        &url,
+                    ))
+                }
             };
             fill(session, id, o, &value).await?;
             steps.push(label.into());
@@ -501,18 +740,32 @@ async fn finish(
     already_signed_in: bool,
 ) -> Result<Value, (i64, String)> {
     let cookies_added = cookie_count(session).saturating_sub(cookies_before);
-    let left_sign_in_page = origin(url) != origin(&cred.url) || url.split(['?', '#']).next() != cred.url.split(['?', '#']).next();
+    let left_sign_in_page = origin(url) != origin(&cred.url)
+        || url.split(['?', '#']).next() != cred.url.split(['?', '#']).next();
     let mut check = "none";
     if let Some(check_url) = &cred.check_url {
         let allowed_origin = origin(check_url);
         if allowed_origin.is_none() {
-            return Ok(result("failed", Some("check_url is not http(s)"), &steps, url));
+            return Ok(result(
+                "failed",
+                Some("check_url is not http(s)"),
+                &steps,
+                url,
+            ));
         }
         page::run_navigation(session, check_url, None, None).await?;
         let (landed, page) = page_state(session, id).await;
-        let back = read_doc(session, id, |d| detect(d, &page, &landed) != Fields::default()).await?;
+        let back = read_doc(session, id, |d| {
+            detect(d, &page, &landed) != Fields::default()
+        })
+        .await?;
         if back {
-            let mut v = result("failed", Some("the signed-in page sent the visitor back to a sign-in form"), &steps, &landed);
+            let mut v = result(
+                "failed",
+                Some("the signed-in page sent the visitor back to a sign-in form"),
+                &steps,
+                &landed,
+            );
             v["evidence"] = json!({"cookies_added": cookies_added, "check": "failed"});
             return Ok(v);
         }
@@ -532,7 +785,12 @@ async fn finish(
 /// server checks it.
 async fn totp_now(seed: &str) -> Result<String, String> {
     let secret = crate::totp::Secret::parse(seed).map_err(|e| format!("totp seed: {e:?}"))?;
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    };
     let left = secret.seconds_remaining(now());
     if left < 3 {
         tokio::time::sleep(std::time::Duration::from_secs(left + 1)).await;
@@ -545,17 +803,25 @@ mod tests {
     use super::*;
 
     fn parse(html: &str) -> Document {
-        crate::headless::build_dom_tree(&format!("<html><body>{html}</body></html>"), "https://x.test/")
+        crate::headless::build_dom_tree(
+            &format!("<html><body>{html}</body></html>"),
+            "https://x.test/",
+        )
     }
     fn found(html: &str, url: &str) -> Fields {
         let d = parse(html);
-        let page = d.inner_text(d.document_element.unwrap_or(0)).to_ascii_lowercase();
+        let page = d
+            .inner_text(d.document_element.unwrap_or(0))
+            .to_ascii_lowercase();
         detect(&d, &page, url)
     }
 
     #[test]
     fn password_form_with_odd_names() {
-        let f = found(r#"<form><input name="acct_handle" type="text"><input name="pw" type="password"><button>Go</button></form>"#, "https://x.test/");
+        let f = found(
+            r#"<form><input name="acct_handle" type="text"><input name="pw" type="password"><button>Go</button></form>"#,
+            "https://x.test/",
+        );
         assert!(f.user.is_some() && f.pass.is_some() && f.otp.is_none());
     }
 
@@ -563,43 +829,91 @@ mod tests {
     fn identifier_first_page_needs_a_loginish_page() {
         let html = r#"<form><input type="email" name="identifier"><button type="submit">Next</button></form>"#;
         assert!(found(html, "https://x.test/signin").user.is_some());
-        assert!(found(html, "https://x.test/pricing").user.is_none(), "a newsletter box is not a login");
+        assert!(
+            found(html, "https://x.test/pricing").user.is_none(),
+            "a newsletter box is not a login"
+        );
     }
 
     #[test]
     fn otp_by_autocomplete_by_label_and_by_shape() {
-        assert!(found(r#"<form><input autocomplete="one-time-code" name="x1"></form>"#, "https://x.test/v").otp.is_some());
-        assert!(found(r#"<form><label for="c">Authenticator code</label><input id="c" name="q"></form>"#, "https://x.test/v").otp.is_some());
+        assert!(found(
+            r#"<form><input autocomplete="one-time-code" name="x1"></form>"#,
+            "https://x.test/v"
+        )
+        .otp
+        .is_some());
+        assert!(found(
+            r#"<form><label for="c">Authenticator code</label><input id="c" name="q"></form>"#,
+            "https://x.test/v"
+        )
+        .otp
+        .is_some());
         assert!(found(r#"<p>Enter the 6-digit verification code</p><form><input type="tel" maxlength="6" name="z"></form>"#, "https://x.test/v").otp.is_some());
-        assert!(found(r#"<form><input name="zipcode" maxlength="5"></form>"#, "https://x.test/v").otp.is_none());
+        assert!(found(
+            r#"<form><input name="zipcode" maxlength="5"></form>"#,
+            "https://x.test/v"
+        )
+        .otp
+        .is_none());
     }
 
     #[test]
     fn hidden_and_disabled_fields_are_ignored() {
-        let f = found(r#"<form><input type="hidden" name="user"><input name="u" style="display:none"><input type="password" disabled></form>"#, "https://x.test/login");
+        let f = found(
+            r#"<form><input type="hidden" name="user"><input name="u" style="display:none"><input type="password" disabled></form>"#,
+            "https://x.test/login",
+        );
         assert_eq!(f, Fields::default());
     }
 
     #[test]
     fn challenges_are_named_and_authenticator_pages_are_not_challenges() {
         let d = parse("<p>x</p>");
-        assert_eq!(challenge(&d, "we sent a text message to your phone", true), Some("sms_code"));
-        assert_eq!(challenge(&d, "we emailed you a code", false), Some("email_code"));
+        assert_eq!(
+            challenge(&d, "we sent a text message to your phone", true),
+            Some("sms_code")
+        );
+        assert_eq!(
+            challenge(&d, "we emailed you a code", false),
+            Some("email_code")
+        );
         assert_eq!(challenge(&d, "open your authenticator app", true), None);
-        assert_eq!(challenge(&d, "approve this sign-in on your phone", true), Some("push_approval"));
+        assert_eq!(
+            challenge(&d, "approve this sign-in on your phone", true),
+            Some("push_approval")
+        );
         assert_eq!(challenge(&d, "use your passkey", true), Some("passkey"));
         // "Check your phone" with a code box and a text-message code is an SMS challenge, not a push prompt.
-        let sms = parse(r#"<p>We sent a text message to your phone with a verification code</p><form><input name="code" autocomplete="one-time-code" maxlength="6"></form>"#);
-        assert_eq!(challenge(&sms, "check your phone. we sent a text message to your phone with a verification code", false), Some("sms_code"));
+        let sms = parse(
+            r#"<p>We sent a text message to your phone with a verification code</p><form><input name="code" autocomplete="one-time-code" maxlength="6"></form>"#,
+        );
+        assert_eq!(
+            challenge(
+                &sms,
+                "check your phone. we sent a text message to your phone with a verification code",
+                false
+            ),
+            Some("sms_code")
+        );
         // The same words with no code box to type into are still a push prompt.
-        assert_eq!(challenge(&d, "check your phone to approve this sign-in", false), Some("push_approval"));
+        assert_eq!(
+            challenge(&d, "check your phone to approve this sign-in", false),
+            Some("push_approval")
+        );
         assert_eq!(challenge(&d, "verify you are human", true), Some("captcha"));
     }
 
     #[test]
     fn origins_normalise_default_ports_and_userinfo() {
-        assert_eq!(origin("https://Example.com:443/a?b").as_deref(), Some("https://example.com"));
-        assert_eq!(origin("http://u:p@h:8080/").as_deref(), Some("http://h:8080"));
+        assert_eq!(
+            origin("https://Example.com:443/a?b").as_deref(),
+            Some("https://example.com")
+        );
+        assert_eq!(
+            origin("http://u:p@h:8080/").as_deref(),
+            Some("http://h:8080")
+        );
         assert_eq!(origin("about:blank"), None);
     }
 }
@@ -607,14 +921,22 @@ mod tests {
 /// `webfold.login {credential, url?, code?, resume?}`: sign in on the current page target with the kleis credential
 /// `login/<credential>` (see `secrets::login_get`). `url` replaces the credential's own start URL but not its origin allowlist.
 /// `code` answers a challenge the page is showing (and resumes there); `resume` continues without navigating.
-pub(super) async fn webfold_login(session: &mut Session, params: &Value) -> Result<Value, (i64, String)> {
-    let name = params["credential"].as_str().ok_or((-32602, "missing credential".to_string()))?;
+pub(super) async fn webfold_login(
+    session: &mut Session,
+    params: &Value,
+) -> Result<Value, (i64, String)> {
+    let name = params["credential"]
+        .as_str()
+        .ok_or((-32602, "missing credential".to_string()))?;
     let mut cred = crate::secrets::login_get(name).map_err(|e| (-32000, e))?;
     if let Some(url) = params["url"].as_str() {
         cred.url = url.to_string();
     }
     let opts = LoginOpts {
-        code: params["code"].as_str().filter(|c| !c.is_empty()).map(str::to_string),
+        code: params["code"]
+            .as_str()
+            .filter(|c| !c.is_empty())
+            .map(str::to_string),
         resume: params["resume"].as_bool().unwrap_or(false),
     };
     let out = login(session, &cred, &opts).await?;

@@ -184,7 +184,12 @@ fn key_from_ival(v: &IVal) -> Option<Key> {
         IVal::Num(n) if !n.is_nan() => Key::Num(*n),
         IVal::Date(d) if !d.is_nan() => Key::Date(*d),
         IVal::Str(s) => Key::Str(s.clone()),
-        IVal::Arr(items) => Key::Arr(items.iter().map(key_from_ival).collect::<Option<Vec<_>>>()?),
+        IVal::Arr(items) => Key::Arr(
+            items
+                .iter()
+                .map(key_from_ival)
+                .collect::<Option<Vec<_>>>()?,
+        ),
         _ => return None,
     })
 }
@@ -201,7 +206,9 @@ fn eval_path(path: &KeyPath, v: &IVal) -> Option<IVal> {
         Some(cur.clone())
     };
     if path.1 {
-        Some(IVal::Arr(path.0.iter().map(|p| one(p)).collect::<Option<Vec<_>>>()?))
+        Some(IVal::Arr(
+            path.0.iter().map(|p| one(p)).collect::<Option<Vec<_>>>()?,
+        ))
     } else {
         one(&path.0[0])
     }
@@ -273,7 +280,9 @@ impl Store {
     fn index_entries(&self, ix: &Index) -> Vec<(Key, Key, IVal)> {
         let mut out = Vec::new();
         for (pk, val) in &self.rows {
-            let Some(raw) = eval_path(&ix.path, val) else { continue };
+            let Some(raw) = eval_path(&ix.path, val) else {
+                continue;
+            };
             let keys: Vec<Key> = match (&raw, ix.multi) {
                 (IVal::Arr(items), true) => {
                     let mut ks: Vec<Key> = items.iter().filter_map(key_from_ival).collect();
@@ -330,7 +339,12 @@ impl Interp<'_> {
                 // Blob and File keep their internal parts too
                 if v.own("%blob").is_some() {
                     let raw: Vec<(String, V)> = match v {
-                        V::Obj(o) => o.props.borrow().iter().map(|(k, x)| (k.to_string(), x.clone())).collect(),
+                        V::Obj(o) => o
+                            .props
+                            .borrow()
+                            .iter()
+                            .map(|(k, x)| (k.to_string(), x.clone()))
+                            .collect(),
                         _ => Vec::new(),
                     };
                     let mut props = Vec::new();
@@ -354,7 +368,9 @@ impl Interp<'_> {
             IVal::Null => V::Null,
             IVal::Bool(b) => V::Bool(*b),
             IVal::Num(n) => V::Num(*n),
-            IVal::BigInt(s) => V::BigInt(std::rc::Rc::new(super::bigint::BigInt::parse(s, 10).unwrap_or_default())),
+            IVal::BigInt(s) => V::BigInt(std::rc::Rc::new(
+                super::bigint::BigInt::parse(s, 10).unwrap_or_default(),
+            )),
             IVal::Str(s) => V::str(s),
             IVal::Date(ms) => Self::date_object(*ms),
             IVal::Arr(items) => {
@@ -396,7 +412,9 @@ impl Interp<'_> {
         if matches!(q, V::Undef | V::Null) {
             return Ok(Ok(None));
         }
-        if q.own("%idb").is_some_and(|k| matches!(k, V::Str(s) if &*s == "range")) {
+        if q.own("%idb")
+            .is_some_and(|k| matches!(k, V::Str(s) if &*s == "range"))
+        {
             let get = |me: &mut Self, name: &str| -> R<Option<Key>> {
                 let v = q.own(name).unwrap_or(V::Undef);
                 if matches!(v, V::Undef) {
@@ -412,7 +430,12 @@ impl Interp<'_> {
             })));
         }
         Ok(self.key_from_v(q)?.map(|k| {
-            Some(Range { lower: Some(k.clone()), upper: Some(k), lower_open: false, upper_open: false })
+            Some(Range {
+                lower: Some(k.clone()),
+                upper: Some(k),
+                lower_open: false,
+                upper_open: false,
+            })
         }))
     }
 
@@ -434,7 +457,13 @@ impl Interp<'_> {
 
     /// Fire `ty` on `path[0]`, then up the rest of the path for events that bubble. `true` unless a handler called
     /// `preventDefault`.
-    fn idb_fire(&mut self, path: &[V], ty: &str, bubbles: bool, extra: Vec<(String, V)>) -> R<bool> {
+    fn idb_fire(
+        &mut self,
+        path: &[V],
+        ty: &str,
+        bubbles: bool,
+        extra: Vec<(String, V)>,
+    ) -> R<bool> {
         let ev = self.make_event(ty, bubbles, true, extra);
         ev.set_own("isTrusted", V::Bool(true));
         ev.set_own("target", path[0].clone());
@@ -454,7 +483,15 @@ impl Interp<'_> {
             for h in handlers {
                 if let Err(Ctl::Throw(e)) = self.call(&h, node.clone(), vec![ev.clone()]) {
                     self.report_uncaught(&e);
-                    if let Some(tx) = path.iter().find_map(|n| n.own("%tx").and_then(|v| if let V::Num(n) = v { Some(n as u64) } else { None })) {
+                    if let Some(tx) = path.iter().find_map(|n| {
+                        n.own("%tx").and_then(|v| {
+                            if let V::Num(n) = v {
+                                Some(n as u64)
+                            } else {
+                                None
+                            }
+                        })
+                    }) {
                         self.idb_abort(tx, None);
                     }
                 }
@@ -521,7 +558,9 @@ impl Interp<'_> {
                     Some(v) if !matches!(v, V::Undef) => {
                         let n = self.to_num(v)?;
                         if !(n >= 1.0) || n.fract() != 0.0 {
-                            return self.type_error("The version provided must be a positive integer.").map(Some);
+                            return self
+                                .type_error("The version provided must be a positive integer.")
+                                .map(Some);
                         }
                         Some(n as u64)
                     }
@@ -553,7 +592,12 @@ impl Interp<'_> {
                     .map(|((_, n), d)| (n.clone(), d.version))
                     .collect();
                 found.sort();
-                let list: Vec<V> = found.into_iter().map(|(n, v)| V::object(vec![("name", V::str(&n)), ("version", V::Num(v as f64))])).collect();
+                let list: Vec<V> = found
+                    .into_iter()
+                    .map(|(n, v)| {
+                        V::object(vec![("name", V::str(&n)), ("version", V::Num(v as f64))])
+                    })
+                    .collect();
                 self.promise_resolved(V::array(list))
             }
             "cmp" => {
@@ -561,7 +605,10 @@ impl Interp<'_> {
                 let b = self.key_from_v(&arg(args, 1))?;
                 match (a, b) {
                     (Ok(a), Ok(b)) => V::Num(a.cmp(&b) as i32 as f64),
-                    _ => return throw(self, "DataError", "The parameter is not a valid key.").map(Some),
+                    _ => {
+                        return throw(self, "DataError", "The parameter is not a valid key.")
+                            .map(Some)
+                    }
                 }
             }
             _ => return Ok(None),
@@ -602,13 +649,23 @@ impl Interp<'_> {
             let (a, b) = (self.key_from_v(&lower)?, self.key_from_v(&upper)?);
             if let (Ok(a), Ok(b)) = (a, b) {
                 if a > b || (a == b && (lo || uo)) {
-                    return throw(self, "DataError", "The lower key is greater than the upper key.").map(Some);
+                    return throw(
+                        self,
+                        "DataError",
+                        "The lower key is greater than the upper key.",
+                    )
+                    .map(Some);
                 }
             }
         }
         Ok(Some(self.idb_obj(
             "range",
-            vec![("lower", lower), ("upper", upper), ("lowerOpen", V::Bool(lo)), ("upperOpen", V::Bool(uo))],
+            vec![
+                ("lower", lower),
+                ("upper", upper),
+                ("lowerOpen", V::Bool(lo)),
+                ("upperOpen", V::Bool(uo)),
+            ],
         )))
     }
 
@@ -629,14 +686,30 @@ impl Interp<'_> {
         let current = existing.as_ref().map_or(0, |d| d.version);
         let target = wanted.unwrap_or(current.max(1));
         if target < current {
-            let e = self.dom_error(&("VersionError", "The requested version is less than the existing version.".into()));
+            let e = self.dom_error(&(
+                "VersionError",
+                "The requested version is less than the existing version.".into(),
+            ));
             return self.idb_fail_request(req, e);
         }
         let conn_id = self.idb_id();
-        let db = self.idb_obj("db", vec![("name", V::str(&name)), ("version", V::Num(target as f64))]);
+        let db = self.idb_obj(
+            "db",
+            vec![("name", V::str(&name)), ("version", V::Num(target as f64))],
+        );
         db.set_own("%conn", V::Num(conn_id as f64));
-        self.w_idb().conns.insert(conn_id, Conn { origin: origin.clone(), name: name.clone(), closed: false, handle: db.clone() });
-        let names = existing.as_ref().map_or(Vec::new(), |d| d.stores.iter().map(|s| s.name.clone()).collect());
+        self.w_idb().conns.insert(
+            conn_id,
+            Conn {
+                origin: origin.clone(),
+                name: name.clone(),
+                closed: false,
+                handle: db.clone(),
+            },
+        );
+        let names = existing.as_ref().map_or(Vec::new(), |d| {
+            d.stores.iter().map(|s| s.name.clone()).collect()
+        });
         let list = self.string_list(names);
         db.set_own("objectStoreNames", list);
         req.set_own("result", db.clone());
@@ -644,16 +717,29 @@ impl Interp<'_> {
             let existed = existing.is_some();
             let snapshot = existing.clone();
             self.engine.idb_data().dbs.entry(key).or_default().version = target;
-            let tx = self.idb_new_tx(conn_id, Vec::new(), Mode::VersionChange, snapshot, existed, &db);
+            let tx = self.idb_new_tx(
+                conn_id,
+                Vec::new(),
+                Mode::VersionChange,
+                snapshot,
+                existed,
+                &db,
+            );
             let txv = self.w_idb().txs[&tx].handle.clone();
-            self.w_idb().txs.get_mut(&tx).map(|t| t.open_request = Some(req.clone()));
+            self.w_idb()
+                .txs
+                .get_mut(&tx)
+                .map(|t| t.open_request = Some(req.clone()));
             req.set_own("transaction", txv);
             let old = current as f64;
             self.idb_fire(
                 &[req.clone()],
                 "upgradeneeded",
                 false,
-                vec![("oldVersion".into(), V::Num(old)), ("newVersion".into(), V::Num(target as f64))],
+                vec![
+                    ("oldVersion".into(), V::Num(old)),
+                    ("newVersion".into(), V::Num(target as f64)),
+                ],
             )?;
             self.idb_queue_check(tx);
         } else {
@@ -669,14 +755,26 @@ impl Interp<'_> {
             _ => String::new(),
         };
         let origin = self.origin();
-        let old = self.engine.idb_data().dbs.remove(&(origin.clone(), name.clone()));
-        for c in self.w_idb().conns.values_mut().filter(|c| c.origin == origin && c.name == name) {
+        let old = self
+            .engine
+            .idb_data()
+            .dbs
+            .remove(&(origin.clone(), name.clone()));
+        for c in self
+            .w_idb()
+            .conns
+            .values_mut()
+            .filter(|c| c.origin == origin && c.name == name)
+        {
             c.closed = true;
         }
         req.set_own("readyState", V::str("done"));
         req.set_own("result", V::Undef);
         let ev_extra = vec![
-            ("oldVersion".into(), V::Num(old.map_or(0.0, |d| d.version as f64))),
+            (
+                "oldVersion".into(),
+                V::Num(old.map_or(0.0, |d| d.version as f64)),
+            ),
             ("newVersion".into(), V::Null),
         ];
         self.idb_fire(&[req.clone()], "success", false, ev_extra)?;
@@ -692,7 +790,15 @@ impl Interp<'_> {
 
     // ───────────────────────────── transactions ─────────────────────────────
 
-    fn idb_new_tx(&mut self, conn: u64, scope: Vec<String>, mode: Mode, snapshot: Option<Db>, existed: bool, db: &V) -> u64 {
+    fn idb_new_tx(
+        &mut self,
+        conn: u64,
+        scope: Vec<String>,
+        mode: Mode,
+        snapshot: Option<Db>,
+        existed: bool,
+        db: &V,
+    ) -> u64 {
         let id = self.idb_id();
         let mode_name = match mode {
             Mode::ReadOnly => "readonly",
@@ -701,14 +807,30 @@ impl Interp<'_> {
         };
         let handle = self.idb_obj(
             "tx",
-            vec![("mode", V::str(mode_name)), ("db", db.clone()), ("error", V::Null), ("durability", V::str("default"))],
+            vec![
+                ("mode", V::str(mode_name)),
+                ("db", db.clone()),
+                ("error", V::Null),
+                ("durability", V::str("default")),
+            ],
         );
         handle.set_own("%tx", V::Num(id as f64));
         let names = self.string_list(scope.clone());
         handle.set_own("objectStoreNames", names);
         self.w_idb().txs.insert(
             id,
-            Tx { conn, scope, mode, snapshot, existed, pending: 0, state: TxState::Active, handle, open_request: None, check_queued: false },
+            Tx {
+                conn,
+                scope,
+                mode,
+                snapshot,
+                existed,
+                pending: 0,
+                state: TxState::Active,
+                handle,
+                open_request: None,
+                check_queued: false,
+            },
         );
         // a transaction nobody gives work to still completes
         self.idb_queue_check(id);
@@ -727,7 +849,9 @@ impl Interp<'_> {
     }
 
     fn idb_check_tx(&mut self, tx: u64) -> R<()> {
-        let Some(t) = self.w_idb().txs.get_mut(&tx) else { return Ok(()) };
+        let Some(t) = self.w_idb().txs.get_mut(&tx) else {
+            return Ok(());
+        };
         t.check_queued = false;
         if t.state != TxState::Active || t.pending > 0 {
             return Ok(());
@@ -748,12 +872,20 @@ impl Interp<'_> {
     }
 
     pub(super) fn idb_abort(&mut self, tx: u64, error: Option<V>) {
-        let Some(t) = self.w_idb().txs.get_mut(&tx) else { return };
+        let Some(t) = self.w_idb().txs.get_mut(&tx) else {
+            return;
+        };
         if t.state != TxState::Active {
             return;
         }
         t.state = TxState::Finished;
-        let (conn, snapshot, existed, handle, open) = (t.conn, t.snapshot.take(), t.existed, t.handle.clone(), t.open_request.take());
+        let (conn, snapshot, existed, handle, open) = (
+            t.conn,
+            t.snapshot.take(),
+            t.existed,
+            t.handle.clone(),
+            t.open_request.take(),
+        );
         let version_change = t.mode == Mode::VersionChange;
         if let Some(e) = error {
             handle.set_own("error", e);
@@ -777,7 +909,9 @@ impl Interp<'_> {
     }
 
     fn idb_fire_aborted(&mut self, tx: u64) -> R<()> {
-        let Some(t) = self.w_idb().txs.get(&tx) else { return Ok(()) };
+        let Some(t) = self.w_idb().txs.get(&tx) else {
+            return Ok(());
+        };
         let handle = t.handle.clone();
         let db = handle.own("db").unwrap_or(V::Null);
         self.idb_fire(&[handle.clone(), db], "abort", true, vec![])?;
@@ -787,11 +921,24 @@ impl Interp<'_> {
     // ───────────────────────────── requests ─────────────────────────────
 
     /// Run `op` now against the data and queue the request's `success` or `error` event.
-    fn idb_request(&mut self, source: &V, tx: u64, op: impl FnOnce(&mut Self) -> R<Result<V, DomErr>>) -> R<V> {
+    fn idb_request(
+        &mut self,
+        source: &V,
+        tx: u64,
+        op: impl FnOnce(&mut Self) -> R<Result<V, DomErr>>,
+    ) -> R<V> {
         let handle = self.w_idb().txs.get(&tx).map(|t| t.handle.clone());
-        let active = self.w_idb().txs.get(&tx).is_some_and(|t| t.state == TxState::Active);
+        let active = self
+            .w_idb()
+            .txs
+            .get(&tx)
+            .is_some_and(|t| t.state == TxState::Active);
         if !active {
-            return throw(self, "TransactionInactiveError", "The transaction has finished.");
+            return throw(
+                self,
+                "TransactionInactiveError",
+                "The transaction has finished.",
+            );
         }
         let req = self.new_request(source.clone(), handle.as_ref());
         req.set_own("%tx", V::Num(tx as f64));
@@ -813,7 +960,11 @@ impl Interp<'_> {
         let tx = Self::tx_id_of(req);
         req.set_own("readyState", V::str("done"));
         let err = req.own("%error");
-        let (ty, bubbles) = if err.is_some() { ("error", true) } else { ("success", false) };
+        let (ty, bubbles) = if err.is_some() {
+            ("error", true)
+        } else {
+            ("success", false)
+        };
         if let Some(e) = &err {
             req.set_own("error", e.clone());
         } else {
@@ -871,7 +1022,10 @@ impl Interp<'_> {
             "addEventListener" | "removeEventListener" => {
                 let ty = self.to_str(&arg(args, 0))?;
                 let key = format!("%l_{ty}");
-                let mut list = this.own(&key).and_then(|l| l.array_items()).unwrap_or_default();
+                let mut list = this
+                    .own(&key)
+                    .and_then(|l| l.array_items())
+                    .unwrap_or_default();
                 let f = arg(args, 1);
                 if name == "addEventListener" {
                     list.push(f);
@@ -899,7 +1053,9 @@ impl Interp<'_> {
             "cursor" => self.idb_cursor_method(this, name, args),
             "range" => match name {
                 "includes" => {
-                    let Some(r) = self.range_from_v(this)?.ok().flatten() else { return Ok(Some(V::Bool(true))) };
+                    let Some(r) = self.range_from_v(this)?.ok().flatten() else {
+                        return Ok(Some(V::Bool(true)));
+                    };
                     match self.key_from_v(&arg(args, 0))? {
                         Ok(k) => Ok(Some(V::Bool(r.contains(&k)))),
                         Err(e) => {
@@ -913,8 +1069,13 @@ impl Interp<'_> {
             "strlist" => match name {
                 "contains" => {
                     let n = self.to_str(&arg(args, 0))?;
-                    let items = this.own("%gen_items").and_then(|i| i.array_items()).unwrap_or_default();
-                    Ok(Some(V::Bool(items.iter().any(|x| matches!(x, V::Str(s) if **s == *n)))))
+                    let items = this
+                        .own("%gen_items")
+                        .and_then(|i| i.array_items())
+                        .unwrap_or_default();
+                    Ok(Some(V::Bool(
+                        items.iter().any(|x| matches!(x, V::Str(s) if **s == *n)),
+                    )))
                 }
                 "item" => {
                     let i = self.to_num(&arg(args, 0))? as usize;
@@ -934,11 +1095,16 @@ impl Interp<'_> {
     }
 
     fn db_key(&mut self, conn: u64) -> Option<(String, String)> {
-        self.w_idb().conns.get(&conn).map(|c| (c.origin.clone(), c.name.clone()))
+        self.w_idb()
+            .conns
+            .get(&conn)
+            .map(|c| (c.origin.clone(), c.name.clone()))
     }
 
     fn idb_db_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(conn) = self.conn_of(this) else { return Ok(None) };
+        let Some(conn) = self.conn_of(this) else {
+            return Ok(None);
+        };
         Ok(Some(match name {
             "close" => {
                 if let Some(c) = self.w_idb().conns.get_mut(&conn) {
@@ -947,8 +1113,23 @@ impl Interp<'_> {
                 V::Undef
             }
             "createObjectStore" => {
-                let Some(tx) = self.w_idb().txs.iter().find(|(_, t)| t.conn == conn && t.mode == Mode::VersionChange && t.state == TxState::Active).map(|(id, _)| *id) else {
-                    return throw(self, "InvalidStateError", "The database is not running a version change transaction.").map(Some);
+                let Some(tx) = self
+                    .w_idb()
+                    .txs
+                    .iter()
+                    .find(|(_, t)| {
+                        t.conn == conn
+                            && t.mode == Mode::VersionChange
+                            && t.state == TxState::Active
+                    })
+                    .map(|(id, _)| *id)
+                else {
+                    return throw(
+                        self,
+                        "InvalidStateError",
+                        "The database is not running a version change transaction.",
+                    )
+                    .map(Some);
                 };
                 let store_name = self.to_str(&arg(args, 0))?;
                 let opts = arg(args, 1);
@@ -967,9 +1148,21 @@ impl Interp<'_> {
                 let auto = opts.own("autoIncrement").is_some_and(|v| v.truthy());
                 let db = self.engine.idb_data().dbs.entry(key).or_default();
                 if db.stores.iter().any(|s| s.name == store_name) {
-                    return throw(self, "ConstraintError", "A store with the specified name already exists.").map(Some);
+                    return throw(
+                        self,
+                        "ConstraintError",
+                        "A store with the specified name already exists.",
+                    )
+                    .map(Some);
                 }
-                db.stores.push(Store { name: store_name.clone(), path, auto, next: 1, rows: Vec::new(), indexes: Vec::new() });
+                db.stores.push(Store {
+                    name: store_name.clone(),
+                    path,
+                    auto,
+                    next: 1,
+                    rows: Vec::new(),
+                    indexes: Vec::new(),
+                });
                 self.idb_refresh_names(this, conn);
                 if let Some(t) = self.w_idb().txs.get_mut(&tx) {
                     t.scope.push(store_name.clone());
@@ -983,14 +1176,24 @@ impl Interp<'_> {
                 let before = db.stores.len();
                 db.stores.retain(|s| s.name != store_name);
                 if db.stores.len() == before {
-                    return throw(self, "NotFoundError", "The specified object store was not found.").map(Some);
+                    return throw(
+                        self,
+                        "NotFoundError",
+                        "The specified object store was not found.",
+                    )
+                    .map(Some);
                 }
                 self.idb_refresh_names(this, conn);
                 V::Undef
             }
             "transaction" => {
                 if self.w_idb().conns.get(&conn).is_some_and(|c| c.closed) {
-                    return throw(self, "InvalidStateError", "The database connection is closing.").map(Some);
+                    return throw(
+                        self,
+                        "InvalidStateError",
+                        "The database connection is closing.",
+                    )
+                    .map(Some);
                 }
                 let scope: Vec<String> = match arg(args, 0) {
                     V::Str(s) => vec![s.to_string()],
@@ -1006,17 +1209,37 @@ impl Interp<'_> {
                     Some(V::Str(m)) if &**m == "readwrite" => Mode::ReadWrite,
                     Some(V::Str(m)) if &**m == "readonly" => Mode::ReadOnly,
                     None | Some(V::Undef) => Mode::ReadOnly,
-                    _ => return self.type_error("The mode provided is not a valid enum value.").map(Some),
+                    _ => {
+                        return self
+                            .type_error("The mode provided is not a valid enum value.")
+                            .map(Some)
+                    }
                 };
                 let key = self.db_key(conn).ok_or(Ctl::Unsupported("db".into()))?;
-                let db = self.engine.idb_data().dbs.get(&key).cloned().unwrap_or_default();
+                let db = self
+                    .engine
+                    .idb_data()
+                    .dbs
+                    .get(&key)
+                    .cloned()
+                    .unwrap_or_default();
                 for s in &scope {
                     if !db.stores.iter().any(|st| &st.name == s) {
-                        return throw(self, "NotFoundError", "One of the specified object stores was not found.").map(Some);
+                        return throw(
+                            self,
+                            "NotFoundError",
+                            "One of the specified object stores was not found.",
+                        )
+                        .map(Some);
                     }
                 }
                 if scope.is_empty() {
-                    return throw(self, "InvalidAccessError", "The storeNames parameter is empty.").map(Some);
+                    return throw(
+                        self,
+                        "InvalidAccessError",
+                        "The storeNames parameter is empty.",
+                    )
+                    .map(Some);
                 }
                 let snapshot = (mode == Mode::ReadWrite).then(|| db);
                 let id = self.idb_new_tx(conn, scope, mode, snapshot, true, this);
@@ -1028,18 +1251,39 @@ impl Interp<'_> {
 
     fn idb_refresh_names(&mut self, db: &V, conn: u64) {
         let Some(key) = self.db_key(conn) else { return };
-        let names: Vec<String> = self.engine.idb_data().dbs.get(&key).map_or(Vec::new(), |d| d.stores.iter().map(|s| s.name.clone()).collect());
+        let names: Vec<String> = self
+            .engine
+            .idb_data()
+            .dbs
+            .get(&key)
+            .map_or(Vec::new(), |d| {
+                d.stores.iter().map(|s| s.name.clone()).collect()
+            });
         let list = self.string_list(names);
         db.set_own("objectStoreNames", list);
     }
 
     fn idb_store_obj(&mut self, tx: u64, store: &str) -> V {
-        let Some(t) = self.w_idb().txs.get(&tx) else { return V::Null };
+        let Some(t) = self.w_idb().txs.get(&tx) else {
+            return V::Null;
+        };
         let (conn, handle) = (t.conn, t.handle.clone());
         let key = self.db_key(conn);
         let (path, auto, index_names) = key
-            .and_then(|k| self.engine.idb_data().dbs.get(&k).and_then(|d| d.stores.iter().find(|s| s.name == store).cloned()))
-            .map_or((None, false, Vec::new()), |s| (s.path.clone(), s.auto, s.indexes.iter().map(|i| i.name.clone()).collect()));
+            .and_then(|k| {
+                self.engine
+                    .idb_data()
+                    .dbs
+                    .get(&k)
+                    .and_then(|d| d.stores.iter().find(|s| s.name == store).cloned())
+            })
+            .map_or((None, false, Vec::new()), |s| {
+                (
+                    s.path.clone(),
+                    s.auto,
+                    s.indexes.iter().map(|i| i.name.clone()).collect(),
+                )
+            });
         let kp = match &path {
             None => V::Null,
             Some(KeyPath(p, false)) => V::str(&p[0]),
@@ -1048,28 +1292,59 @@ impl Interp<'_> {
         let names = self.string_list(index_names);
         let o = self.idb_obj(
             "store",
-            vec![("name", V::str(store)), ("keyPath", kp), ("autoIncrement", V::Bool(auto)), ("transaction", handle), ("indexNames", names)],
+            vec![
+                ("name", V::str(store)),
+                ("keyPath", kp),
+                ("autoIncrement", V::Bool(auto)),
+                ("transaction", handle),
+                ("indexNames", names),
+            ],
         );
         o.set_own("%tx", V::Num(tx as f64));
         o
     }
 
     fn idb_tx_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(tx) = Self::tx_id_of(this) else { return Ok(None) };
+        let Some(tx) = Self::tx_id_of(this) else {
+            return Ok(None);
+        };
         Ok(Some(match name {
             "objectStore" => {
                 let n = self.to_str(&arg(args, 0))?;
-                let mode_vc = self.w_idb().txs.get(&tx).is_some_and(|t| t.mode == Mode::VersionChange);
-                let in_scope = self.w_idb().txs.get(&tx).is_some_and(|t| t.scope.contains(&n) || t.mode == Mode::VersionChange);
+                let mode_vc = self
+                    .w_idb()
+                    .txs
+                    .get(&tx)
+                    .is_some_and(|t| t.mode == Mode::VersionChange);
+                let in_scope = self
+                    .w_idb()
+                    .txs
+                    .get(&tx)
+                    .is_some_and(|t| t.scope.contains(&n) || t.mode == Mode::VersionChange);
                 if !in_scope {
-                    return throw(self, "NotFoundError", "The requested object store is not part of this transaction.").map(Some);
+                    return throw(
+                        self,
+                        "NotFoundError",
+                        "The requested object store is not part of this transaction.",
+                    )
+                    .map(Some);
                 }
                 let _ = mode_vc;
                 self.idb_store_obj(tx, &n)
             }
             "abort" => {
-                if self.w_idb().txs.get(&tx).is_none_or(|t| t.state != TxState::Active) {
-                    return throw(self, "InvalidStateError", "The transaction has already finished.").map(Some);
+                if self
+                    .w_idb()
+                    .txs
+                    .get(&tx)
+                    .is_none_or(|t| t.state != TxState::Active)
+                {
+                    return throw(
+                        self,
+                        "InvalidStateError",
+                        "The transaction has already finished.",
+                    )
+                    .map(Some);
                 }
                 self.idb_abort(tx, None);
                 V::Undef
@@ -1084,7 +1359,12 @@ impl Interp<'_> {
 
     // ───────────────────────────── store and index operations ─────────────────────────────
 
-    fn with_store<T>(&mut self, tx: u64, store: &str, f: impl FnOnce(&mut Store) -> T) -> Option<T> {
+    fn with_store<T>(
+        &mut self,
+        tx: u64,
+        store: &str,
+        f: impl FnOnce(&mut Store) -> T,
+    ) -> Option<T> {
         let conn = self.w_idb().txs.get(&tx)?.conn;
         let key = self.db_key(conn)?;
         let db = self.engine.idb_data().dbs.get_mut(&key)?;
@@ -1098,13 +1378,27 @@ impl Interp<'_> {
         }
     }
 
-    fn idb_store_method(&mut self, store_obj: &V, name: &str, args: &[V], index_obj: Option<&V>) -> R<Option<V>> {
-        let Some(tx) = Self::tx_id_of(store_obj) else { return Ok(None) };
+    fn idb_store_method(
+        &mut self,
+        store_obj: &V,
+        name: &str,
+        args: &[V],
+        index_obj: Option<&V>,
+    ) -> R<Option<V>> {
+        let Some(tx) = Self::tx_id_of(store_obj) else {
+            return Ok(None);
+        };
         let store_name = match store_obj.own("name") {
             Some(V::Str(s)) => s.to_string(),
             _ => return Ok(None),
         };
-        let index_name = index_obj.and_then(|i| if let Some(V::Str(s)) = i.own("name") { Some(s.to_string()) } else { None });
+        let index_name = index_obj.and_then(|i| {
+            if let Some(V::Str(s)) = i.own("name") {
+                Some(s.to_string())
+            } else {
+                None
+            }
+        });
         let source = index_obj.cloned().unwrap_or_else(|| store_obj.clone());
         Ok(Some(match name {
             "add" | "put" if index_obj.is_none() => {
@@ -1115,26 +1409,36 @@ impl Interp<'_> {
                 };
                 let overwrite = name == "put";
                 let sn = store_name.clone();
-                return self.idb_request(&source, tx, move |me| {
-                    if let Err(e) = me.require_write(tx) {
-                        return Ok(Err(e));
-                    }
-                    let explicit = match explicit {
-                        Some(Ok(k)) => Some(k),
-                        Some(Err(e)) => return Ok(Err(e)),
-                        None => None,
-                    };
-                    let r = me.with_store(tx, &sn, |s| store_put(s, value, explicit, overwrite));
-                    match r {
-                        Some(Ok(k)) => Ok(Ok(me.key_to_v(&k))),
-                        Some(Err(e)) => Ok(Err(e)),
-                        None => Ok(Err(("NotFoundError", "The object store was deleted.".into()))),
-                    }
-                })
-                .map(Some);
+                return self
+                    .idb_request(&source, tx, move |me| {
+                        if let Err(e) = me.require_write(tx) {
+                            return Ok(Err(e));
+                        }
+                        let explicit = match explicit {
+                            Some(Ok(k)) => Some(k),
+                            Some(Err(e)) => return Ok(Err(e)),
+                            None => None,
+                        };
+                        let r =
+                            me.with_store(tx, &sn, |s| store_put(s, value, explicit, overwrite));
+                        match r {
+                            Some(Ok(k)) => Ok(Ok(me.key_to_v(&k))),
+                            Some(Err(e)) => Ok(Err(e)),
+                            None => Ok(Err((
+                                "NotFoundError",
+                                "The object store was deleted.".into(),
+                            ))),
+                        }
+                    })
+                    .map(Some);
             }
-            "get" | "getKey" | "getAll" | "getAllKeys" | "count" | "openCursor" | "openKeyCursor" | "delete" | "clear" => {
-                let range = if matches!(name, "clear") { Ok(None) } else { self.range_from_v(&arg(args, 0))? };
+            "get" | "getKey" | "getAll" | "getAllKeys" | "count" | "openCursor"
+            | "openKeyCursor" | "delete" | "clear" => {
+                let range = if matches!(name, "clear") {
+                    Ok(None)
+                } else {
+                    self.range_from_v(&arg(args, 0))?
+                };
                 let range = match range {
                     Ok(r) => r,
                     Err(e) => {
@@ -1158,7 +1462,17 @@ impl Interp<'_> {
                         Some(V::Str(s)) => s.to_string(),
                         _ => "next".to_string(),
                     };
-                    return self.idb_open_cursor(&source, tx, &store_name, index_name.as_deref(), range, &dir, name == "openKeyCursor").map(Some);
+                    return self
+                        .idb_open_cursor(
+                            &source,
+                            tx,
+                            &store_name,
+                            index_name.as_deref(),
+                            range,
+                            &dir,
+                            name == "openKeyCursor",
+                        )
+                        .map(Some);
                 }
                 let sn = store_name.clone();
                 let ix = index_name.clone();
@@ -1170,15 +1484,39 @@ impl Interp<'_> {
                                 return Ok(Err(e));
                             }
                         }
-                        let found = me.with_store(tx, &sn, |s| store_query(s, ix.as_deref(), &op, range.as_ref(), limit));
-                        let Some(found) = found else { return Ok(Err(("NotFoundError", "The object store was deleted.".into()))) };
+                        let found = me.with_store(tx, &sn, |s| {
+                            store_query(s, ix.as_deref(), &op, range.as_ref(), limit)
+                        });
+                        let Some(found) = found else {
+                            return Ok(Err((
+                                "NotFoundError",
+                                "The object store was deleted.".into(),
+                            )));
+                        };
                         let out = match found {
                             Query::One(Some((_, pk, v))) => {
-                                if op == "getKey" { me.key_to_v(&pk) } else { me.ival_to_v(&v) }
+                                if op == "getKey" {
+                                    me.key_to_v(&pk)
+                                } else {
+                                    me.ival_to_v(&v)
+                                }
                             }
                             Query::One(None) => V::Undef,
                             Query::Many(rows) => {
-                                let items: Vec<V> = rows.iter().map(|(k, pk, v)| if op == "getAllKeys" { me.key_to_v(&if ix.is_some() { pk.clone() } else { k.clone() }) } else { me.ival_to_v(v) }).collect();
+                                let items: Vec<V> = rows
+                                    .iter()
+                                    .map(|(k, pk, v)| {
+                                        if op == "getAllKeys" {
+                                            me.key_to_v(&if ix.is_some() {
+                                                pk.clone()
+                                            } else {
+                                                k.clone()
+                                            })
+                                        } else {
+                                            me.ival_to_v(v)
+                                        }
+                                    })
+                                    .collect();
                                 V::array(items)
                             }
                             Query::Count(n) => V::Num(n as f64),
@@ -1200,20 +1538,44 @@ impl Interp<'_> {
                         }
                         KeyPath(ps, true)
                     }
-                    _ => return throw(self, "SyntaxError", "The keyPath argument contains an invalid key path.").map(Some),
+                    _ => {
+                        return throw(
+                            self,
+                            "SyntaxError",
+                            "The keyPath argument contains an invalid key path.",
+                        )
+                        .map(Some)
+                    }
                 };
                 let unique = opts.own("unique").is_some_and(|v| v.truthy());
                 let multi = opts.own("multiEntry").is_some_and(|v| v.truthy());
-                let in_upgrade = self.w_idb().txs.get(&tx).is_some_and(|t| t.mode == Mode::VersionChange);
+                let in_upgrade = self
+                    .w_idb()
+                    .txs
+                    .get(&tx)
+                    .is_some_and(|t| t.mode == Mode::VersionChange);
                 if !in_upgrade {
-                    return throw(self, "InvalidStateError", "The database is not running a version change transaction.").map(Some);
+                    return throw(
+                        self,
+                        "InvalidStateError",
+                        "The database is not running a version change transaction.",
+                    )
+                    .map(Some);
                 }
                 let ixc = ix_name.clone();
                 let r = self.with_store(tx, &store_name, move |s| {
                     if s.indexes.iter().any(|i| i.name == ixc) {
-                        return Err(("ConstraintError", "An index with the specified name already exists.".to_string()));
+                        return Err((
+                            "ConstraintError",
+                            "An index with the specified name already exists.".to_string(),
+                        ));
                     }
-                    s.indexes.push(Index { name: ixc, path, unique, multi });
+                    s.indexes.push(Index {
+                        name: ixc,
+                        path,
+                        unique,
+                        multi,
+                    });
                     Ok(())
                 });
                 if let Some(Err(e)) = r {
@@ -1232,9 +1594,12 @@ impl Interp<'_> {
             }
             "index" if index_obj.is_none() => {
                 let ix_name = self.to_str(&arg(args, 0))?;
-                let exists = self.with_store(tx, &store_name, |s| s.index(&ix_name).is_some()).unwrap_or(false);
+                let exists = self
+                    .with_store(tx, &store_name, |s| s.index(&ix_name).is_some())
+                    .unwrap_or(false);
                 if !exists {
-                    return throw(self, "NotFoundError", "The specified index was not found.").map(Some);
+                    return throw(self, "NotFoundError", "The specified index was not found.")
+                        .map(Some);
                 }
                 self.idb_index_obj(store_obj, tx, &ix_name)
             }
@@ -1243,7 +1608,11 @@ impl Interp<'_> {
     }
 
     fn idb_refresh_store_indexes(&mut self, store_obj: &V, tx: u64, store: &str) {
-        let names = self.with_store(tx, store, |s| s.indexes.iter().map(|i| i.name.clone()).collect::<Vec<_>>()).unwrap_or_default();
+        let names = self
+            .with_store(tx, store, |s| {
+                s.indexes.iter().map(|i| i.name.clone()).collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let list = self.string_list(names);
         store_obj.set_own("indexNames", list);
     }
@@ -1253,9 +1622,15 @@ impl Interp<'_> {
             Some(V::Str(s)) => s.to_string(),
             _ => String::new(),
         };
-        let info = self.with_store(tx, &store_name, |s| s.index(ix_name).cloned()).flatten();
+        let info = self
+            .with_store(tx, &store_name, |s| s.index(ix_name).cloned())
+            .flatten();
         let Some(ix) = info else { return V::Null };
-        let kp = if ix.path.1 { V::array(ix.path.0.iter().map(|x| V::str(x)).collect()) } else { V::str(&ix.path.0[0]) };
+        let kp = if ix.path.1 {
+            V::array(ix.path.0.iter().map(|x| V::str(x)).collect())
+        } else {
+            V::str(&ix.path.0[0])
+        };
         let o = self.idb_obj(
             "index",
             vec![
@@ -1264,7 +1639,10 @@ impl Interp<'_> {
                 ("unique", V::Bool(ix.unique)),
                 ("multiEntry", V::Bool(ix.multi)),
                 ("objectStore", store_obj.clone()),
-                ("transaction", store_obj.own("transaction").unwrap_or(V::Null)),
+                (
+                    "transaction",
+                    store_obj.own("transaction").unwrap_or(V::Null),
+                ),
             ],
         );
         o.set_own("%tx", V::Num(tx as f64));
@@ -1275,16 +1653,35 @@ impl Interp<'_> {
     // ───────────────────────────── cursors ─────────────────────────────
 
     #[allow(clippy::too_many_arguments)]
-    fn idb_open_cursor(&mut self, source: &V, tx: u64, store: &str, index: Option<&str>, range: Option<Range>, dir: &str, key_only: bool) -> R<V> {
+    fn idb_open_cursor(
+        &mut self,
+        source: &V,
+        tx: u64,
+        store: &str,
+        index: Option<&str>,
+        range: Option<Range>,
+        dir: &str,
+        key_only: bool,
+    ) -> R<V> {
         let sn = store.to_string();
         let ix = index.map(str::to_string);
         let entries = self
             .with_store(tx, &sn, |s| match &ix {
-                Some(i) => s.index(i).map(|ixd| s.index_entries(ixd)).unwrap_or_default(),
-                None => s.rows.iter().map(|(k, v)| (k.clone(), k.clone(), v.clone())).collect(),
+                Some(i) => s
+                    .index(i)
+                    .map(|ixd| s.index_entries(ixd))
+                    .unwrap_or_default(),
+                None => s
+                    .rows
+                    .iter()
+                    .map(|(k, v)| (k.clone(), k.clone(), v.clone()))
+                    .collect(),
             })
             .unwrap_or_default();
-        let mut entries: Vec<(Key, Key, IVal)> = entries.into_iter().filter(|(k, _, _)| range.as_ref().is_none_or(|r| r.contains(k))).collect();
+        let mut entries: Vec<(Key, Key, IVal)> = entries
+            .into_iter()
+            .filter(|(k, _, _)| range.as_ref().is_none_or(|r| r.contains(k)))
+            .collect();
         let reverse = dir.starts_with("prev");
         if reverse {
             entries.reverse();
@@ -1309,14 +1706,32 @@ impl Interp<'_> {
         let req = self.idb_request(source, tx, |me| {
             let cursor = me.idb_obj(
                 "cursor",
-                vec![("source", src), ("direction", V::str(&dir_s)), ("key", V::Undef), ("primaryKey", V::Undef)],
+                vec![
+                    ("source", src),
+                    ("direction", V::str(&dir_s)),
+                    ("key", V::Undef),
+                    ("primaryKey", V::Undef),
+                ],
             );
             cursor.set_own("%cursor", V::Num(id as f64));
             req_cell.set(Some(cursor.clone()));
             Ok(Ok(V::Undef))
         })?;
         let handle = req_cell.take().unwrap_or(V::Null);
-        self.w_idb().cursors.insert(id, CursorState { entries, pos: 0, tx, store: sn2, index: ix2, key_only, request: req.clone(), handle: handle.clone(), direction: dir.to_string() });
+        self.w_idb().cursors.insert(
+            id,
+            CursorState {
+                entries,
+                pos: 0,
+                tx,
+                store: sn2,
+                index: ix2,
+                key_only,
+                request: req.clone(),
+                handle: handle.clone(),
+                direction: dir.to_string(),
+            },
+        );
         let first = self.idb_cursor_position(id);
         req.set_own("%result", first);
         Ok(req)
@@ -1324,7 +1739,9 @@ impl Interp<'_> {
 
     /// Point the cursor object at its current entry and return what the request resolves to.
     fn idb_cursor_position(&mut self, id: u64) -> V {
-        let Some(c) = self.w_idb().cursors.get(&id) else { return V::Null };
+        let Some(c) = self.w_idb().cursors.get(&id) else {
+            return V::Null;
+        };
         let handle = c.handle.clone();
         match c.entries.get(c.pos).cloned() {
             Some((k, pk, v)) => {
@@ -1343,7 +1760,9 @@ impl Interp<'_> {
     }
 
     fn idb_cursor_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(V::Num(idn)) = this.own("%cursor") else { return Ok(None) };
+        let Some(V::Num(idn)) = this.own("%cursor") else {
+            return Ok(None);
+        };
         let id = idn as u64;
         let (tx, store, req) = match self.w_idb().cursors.get(&id) {
             Some(c) => (c.tx, c.store.clone(), c.request.clone()),
@@ -1351,9 +1770,18 @@ impl Interp<'_> {
         };
         Ok(Some(match name {
             "continue" | "advance" | "continuePrimaryKey" => {
-                let active = self.w_idb().txs.get(&tx).is_some_and(|t| t.state == TxState::Active);
+                let active = self
+                    .w_idb()
+                    .txs
+                    .get(&tx)
+                    .is_some_and(|t| t.state == TxState::Active);
                 if !active {
-                    return throw(self, "TransactionInactiveError", "The transaction is not active.").map(Some);
+                    return throw(
+                        self,
+                        "TransactionInactiveError",
+                        "The transaction is not active.",
+                    )
+                    .map(Some);
                 }
                 let target = if name == "advance" {
                     let n = self.to_num(&arg(args, 0))?;
@@ -1373,7 +1801,11 @@ impl Interp<'_> {
                         _ => None,
                     }
                 };
-                let count = if name == "advance" { self.to_num(&arg(args, 0))? as usize } else { 1 };
+                let count = if name == "advance" {
+                    self.to_num(&arg(args, 0))? as usize
+                } else {
+                    1
+                };
                 if let Some(c) = self.w_idb().cursors.get_mut(&id) {
                     let reverse = c.direction.starts_with("prev");
                     c.pos += count;
@@ -1400,7 +1832,12 @@ impl Interp<'_> {
             }
             "update" => {
                 let value = self.v_to_ival(&arg(args, 0), 0)?;
-                let pk = self.w_idb().cursors.get(&id).and_then(|c| c.entries.get(c.pos)).map(|e| e.1.clone());
+                let pk = self
+                    .w_idb()
+                    .cursors
+                    .get(&id)
+                    .and_then(|c| c.entries.get(c.pos))
+                    .map(|e| e.1.clone());
                 let src = this.own("source").unwrap_or(V::Undef);
                 let sn = store.clone();
                 return self
@@ -1408,17 +1845,30 @@ impl Interp<'_> {
                         if let Err(e) = me.require_write(tx) {
                             return Ok(Err(e));
                         }
-                        let Some(pk) = pk else { return Ok(Err(("InvalidStateError", "The cursor is exhausted.".into()))) };
+                        let Some(pk) = pk else {
+                            return Ok(Err((
+                                "InvalidStateError",
+                                "The cursor is exhausted.".into(),
+                            )));
+                        };
                         match me.with_store(tx, &sn, |s| store_put(s, value, Some(pk), true)) {
                             Some(Ok(k)) => Ok(Ok(me.key_to_v(&k))),
                             Some(Err(e)) => Ok(Err(e)),
-                            None => Ok(Err(("NotFoundError", "The object store was deleted.".into()))),
+                            None => Ok(Err((
+                                "NotFoundError",
+                                "The object store was deleted.".into(),
+                            ))),
                         }
                     })
                     .map(Some);
             }
             "delete" => {
-                let pk = self.w_idb().cursors.get(&id).and_then(|c| c.entries.get(c.pos)).map(|e| e.1.clone());
+                let pk = self
+                    .w_idb()
+                    .cursors
+                    .get(&id)
+                    .and_then(|c| c.entries.get(c.pos))
+                    .map(|e| e.1.clone());
                 let src = this.own("source").unwrap_or(V::Undef);
                 let sn = store.clone();
                 return self
@@ -1444,10 +1894,18 @@ impl Interp<'_> {
 
 // ───────────────────────────── store algorithms ─────────────────────────────
 
-fn store_put(s: &mut Store, mut value: IVal, explicit: Option<Key>, overwrite: bool) -> Result<Key, DomErr> {
+fn store_put(
+    s: &mut Store,
+    mut value: IVal,
+    explicit: Option<Key>,
+    overwrite: bool,
+) -> Result<Key, DomErr> {
     let inline = s.path.is_some();
     if inline && explicit.is_some() {
-        return Err(("DataError", "The object store uses in-line keys and the key parameter was provided.".into()));
+        return Err((
+            "DataError",
+            "The object store uses in-line keys and the key parameter was provided.".into(),
+        ));
     }
     let key = if let Some(path) = &s.path {
         match eval_path(path, &value).as_ref().and_then(key_from_ival) {
@@ -1455,11 +1913,19 @@ fn store_put(s: &mut Store, mut value: IVal, explicit: Option<Key>, overwrite: b
             None if s.auto && !path.1 => {
                 let k = s.next;
                 if !set_path(&mut value, &path.0[0], IVal::Num(k as f64)) {
-                    return Err(("DataError", "Evaluating the object store's key path did not yield a value.".into()));
+                    return Err((
+                        "DataError",
+                        "Evaluating the object store's key path did not yield a value.".into(),
+                    ));
                 }
                 Key::Num(k as f64)
             }
-            None => return Err(("DataError", "Evaluating the object store's key path did not yield a value.".into())),
+            None => {
+                return Err((
+                    "DataError",
+                    "Evaluating the object store's key path did not yield a value.".into(),
+                ))
+            }
         }
     } else {
         match explicit {
@@ -1475,7 +1941,10 @@ fn store_put(s: &mut Store, mut value: IVal, explicit: Option<Key>, overwrite: b
     }
     let existing = s.find(&key);
     if existing.is_ok() && !overwrite {
-        return Err(("ConstraintError", "Unable to add key to index: a record with the key already exists.".into()));
+        return Err((
+            "ConstraintError",
+            "Unable to add key to index: a record with the key already exists.".into(),
+        ));
     }
     // unique indexes
     for ix in &s.indexes {
@@ -1492,7 +1961,9 @@ fn store_put(s: &mut Store, mut value: IVal, explicit: Option<Key>, overwrite: b
                 continue;
             }
             let theirs: Vec<Key> = match eval_path(&ix.path, row) {
-                Some(IVal::Arr(items)) if ix.multi => items.iter().filter_map(key_from_ival).collect(),
+                Some(IVal::Arr(items)) if ix.multi => {
+                    items.iter().filter_map(key_from_ival).collect()
+                }
                 Some(v) => key_from_ival(&v).into_iter().collect(),
                 None => Vec::new(),
             };
@@ -1515,12 +1986,28 @@ enum Query {
     Done,
 }
 
-fn store_query(s: &mut Store, index: Option<&str>, op: &str, range: Option<&Range>, limit: Option<usize>) -> Query {
+fn store_query(
+    s: &mut Store,
+    index: Option<&str>,
+    op: &str,
+    range: Option<&Range>,
+    limit: Option<usize>,
+) -> Query {
     let all: Vec<(Key, Key, IVal)> = match index {
-        Some(i) => s.index(i).map(|ixd| s.index_entries(ixd)).unwrap_or_default(),
-        None => s.rows.iter().map(|(k, v)| (k.clone(), k.clone(), v.clone())).collect(),
+        Some(i) => s
+            .index(i)
+            .map(|ixd| s.index_entries(ixd))
+            .unwrap_or_default(),
+        None => s
+            .rows
+            .iter()
+            .map(|(k, v)| (k.clone(), k.clone(), v.clone()))
+            .collect(),
     };
-    let mut hits: Vec<(Key, Key, IVal)> = all.into_iter().filter(|(k, _, _)| range.is_none_or(|r| r.contains(k))).collect();
+    let mut hits: Vec<(Key, Key, IVal)> = all
+        .into_iter()
+        .filter(|(k, _, _)| range.is_none_or(|r| r.contains(k)))
+        .collect();
     match op {
         "get" | "getKey" => Query::One(hits.into_iter().next()),
         "getAll" | "getAllKeys" => {

@@ -71,7 +71,9 @@ pub(in crate::cdp) fn parse(selector: &str) -> Result<SelectorList, SelectorErro
         }
         let (mut parsed, dropped) = css::parse_selector_list_checked(member);
         if !dropped.is_empty() || parsed.len() != 1 {
-            return Err(SelectorError(format!("unsupported or malformed selector {member:?}")));
+            return Err(SelectorError(format!(
+                "unsupported or malformed selector {member:?}"
+            )));
         }
         list.push(parsed.remove(0));
     }
@@ -90,7 +92,13 @@ pub(in crate::cdp) struct Ctx<'a> {
 impl Ctx<'_> {
     fn state(&self, scope: Option<usize>) -> MatchState {
         let mut ms = match self.focused {
-            Some(f) => MatchState::forced(f, StateSet { focus: true, ..StateSet::NONE }),
+            Some(f) => MatchState::forced(
+                f,
+                StateSet {
+                    focus: true,
+                    ..StateSet::NONE
+                },
+            ),
             None => MatchState::NONE,
         };
         ms.scope = scope;
@@ -106,7 +114,9 @@ impl SelectorList {
 
     fn matches_scoped(&self, cx: Ctx<'_>, idx: usize, scope: Option<usize>) -> bool {
         let ms = cx.state(scope);
-        self.0.iter().any(|s| css::selector_matches_with(cx.doc, idx, s, &ms))
+        self.0
+            .iter()
+            .any(|s| css::selector_matches_with(cx.doc, idx, s, &ms))
     }
 
     /// Every descendant of `root` (document order) matching the list.
@@ -199,14 +209,7 @@ mod tests {
 
     #[test]
     fn unsupported_syntax_is_an_error_not_an_empty_match() {
-        for bad in [
-            "p::before",
-            "",
-            "a,",
-            "> p",
-            "p >",
-            "[x",
-        ] {
+        for bad in ["p::before", "", "a,", "> p", "p >", "[x"] {
             assert!(parse(bad).is_err(), "{bad:?} must be rejected");
         }
     }

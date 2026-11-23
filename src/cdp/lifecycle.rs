@@ -396,7 +396,11 @@ pub(super) async fn page_handle_dialog(
         json!({"result": accept, "userInput": user_input}),
     );
     // A dispatch that stopped at this dialog runs again with the answer.
-    let answered = if dialog.kind == "prompt" && accept { Some(user_input.clone()) } else { None };
+    let answered = if dialog.kind == "prompt" && accept {
+        Some(user_input.clone())
+    } else {
+        None
+    };
     let resumed = {
         let mut engine = session.engine.lock().await;
         crate::cdp::resume_dispatch(&mut engine, id, &dialog.kind, accept, answered)
@@ -404,8 +408,16 @@ pub(super) async fn page_handle_dialog(
     if resumed {
         flush_page_events(session, id).await;
     } else {
-        let text = if dialog.kind == "prompt" && accept { Some(user_input.clone()) } else { None };
-        session.engine.lock().await.record_dialog_answer(id, &dialog.kind, accept, text);
+        let text = if dialog.kind == "prompt" && accept {
+            Some(user_input.clone())
+        } else {
+            None
+        };
+        session
+            .engine
+            .lock()
+            .await
+            .record_dialog_answer(id, &dialog.kind, accept, text);
     }
     Ok(empty())
 }
@@ -523,7 +535,10 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
         if let Some((status, response_headers)) = &p.response {
             paused["responseStatusCode"] = json!(status);
             paused["responseStatusText"] = json!("");
-            paused["responseHeaders"] = json!(response_headers.iter().map(|(k, v)| json!({"name": k, "value": v})).collect::<Vec<_>>());
+            paused["responseHeaders"] = json!(response_headers
+                .iter()
+                .map(|(k, v)| json!({"name": k, "value": v}))
+                .collect::<Vec<_>>());
         }
         session.emit_event("Fetch.requestPaused", paused);
     }
@@ -572,7 +587,13 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
     emit_notes(session, id).await;
     let refused = session.engine.lock().await.take_csp_violations(id);
     for v in refused {
-        let url = session.engine.lock().await.page_url(id).unwrap_or("").to_string();
+        let url = session
+            .engine
+            .lock()
+            .await
+            .page_url(id)
+            .unwrap_or("")
+            .to_string();
         domains::audit_issue(
             session,
             id,
@@ -587,7 +608,13 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
                 }}
             }),
         );
-        let what = if v.blocked != "inline" { format!("load the script '{}'", v.blocked) } else if v.directive.ends_with("attr") { "execute inline event handler".to_string() } else { "execute inline script".to_string() };
+        let what = if v.blocked != "inline" {
+            format!("load the script '{}'", v.blocked)
+        } else if v.directive.ends_with("attr") {
+            "execute inline event handler".to_string()
+        } else {
+            "execute inline script".to_string()
+        };
         domains::log_entry(
             session,
             id,
@@ -615,9 +642,15 @@ pub(super) async fn flush_page_events(session: &mut Session, id: u64) {
             let location = json!({"scriptId": "0", "lineNumber": 0, "columnNumber": 0});
             let pid = format!("{}", n + 1);
             if started {
-                session.emit_event("Profiler.consoleProfileStarted", json!({"id": pid, "location": location, "title": title}));
+                session.emit_event(
+                    "Profiler.consoleProfileStarted",
+                    json!({"id": pid, "location": location, "title": title}),
+                );
             } else {
-                session.emit_event("Profiler.consoleProfileFinished", json!({"id": pid, "location": location, "profile": profile, "title": title}));
+                session.emit_event(
+                    "Profiler.consoleProfileFinished",
+                    json!({"id": pid, "location": location, "profile": profile, "title": title}),
+                );
             }
         }
     }

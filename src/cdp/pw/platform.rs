@@ -17,11 +17,18 @@ impl Interp<'_> {
     }
 
     pub(super) fn caches_object(&mut self) -> V {
-        self.window_singleton("%caches", || V::object(vec![("%caches", V::Bool(true)), ("%store", V::array(vec![]))]))
+        self.window_singleton("%caches", || {
+            V::object(vec![
+                ("%caches", V::Bool(true)),
+                ("%store", V::array(vec![])),
+            ])
+        })
     }
 
     pub(super) fn clipboard_object(&mut self) -> V {
-        self.window_singleton("%clipboard", || V::object(vec![("%clip", V::Bool(true)), ("%text", V::str(""))]))
+        self.window_singleton("%clipboard", || {
+            V::object(vec![("%clip", V::Bool(true)), ("%text", V::str(""))])
+        })
     }
 
     fn request_url(&mut self, v: &V) -> R<String> {
@@ -40,10 +47,15 @@ impl Interp<'_> {
         if this.own("%caches").is_some() {
             let store = this.own("%store").unwrap_or(V::Undef);
             let named = |me: &mut Self, n: &str| -> Option<V> {
-                store.array_items().unwrap_or_default().into_iter().find(|c| matches!(c.own("%name"), Some(V::Str(s)) if &*s == n)).map(|c| {
-                    let _ = me;
-                    c
-                })
+                store
+                    .array_items()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|c| matches!(c.own("%name"), Some(V::Str(s)) if &*s == n))
+                    .map(|c| {
+                        let _ = me;
+                        c
+                    })
             };
             return Ok(Some(match name {
                 "open" => {
@@ -51,7 +63,11 @@ impl Interp<'_> {
                     let c = match named(self, &n) {
                         Some(c) => c,
                         None => {
-                            let c = V::object(vec![("%cache", V::Bool(true)), ("%name", V::str(&n)), ("%entries", V::array(vec![]))]);
+                            let c = V::object(vec![
+                                ("%cache", V::Bool(true)),
+                                ("%name", V::str(&n)),
+                                ("%entries", V::array(vec![])),
+                            ]);
                             if let V::Obj(o) = &store {
                                 if let Kind::Array(a) = &mut *o.kind.borrow_mut() {
                                     a.push(c.clone());
@@ -80,7 +96,12 @@ impl Interp<'_> {
                     self.promise_resolved(V::Bool(found))
                 }
                 "keys" => {
-                    let names: Vec<V> = store.array_items().unwrap_or_default().iter().filter_map(|c| c.own("%name")).collect();
+                    let names: Vec<V> = store
+                        .array_items()
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|c| c.own("%name"))
+                        .collect();
                     self.promise_resolved(V::array(names))
                 }
                 "match" => {
@@ -150,7 +171,9 @@ impl Interp<'_> {
         let url = self.request_url(req)?;
         let entries = cache.own("%entries").unwrap_or(V::Undef);
         for e in entries.array_items().unwrap_or_default() {
-            let Some(items) = e.array_items() else { continue };
+            let Some(items) = e.array_items() else {
+                continue;
+            };
             if matches!(items.first(), Some(V::Str(u)) if **u == *url) {
                 let res = items.get(1).cloned().unwrap_or(V::Undef);
                 let body = res.own("%body").unwrap_or_else(|| V::str(""));
@@ -165,7 +188,10 @@ impl Interp<'_> {
     /// `navigator.permissions.query({name})`: the state the browser context gives the page's origin.
     /// The emulated `navigator.language` (`Emulation.setLocaleOverride`), else `en-US`.
     pub(super) fn page_locale(&self) -> String {
-        self.engine.page_env(self.env.page).and_then(|e| e.locale).unwrap_or_else(|| "en-US".to_string())
+        self.engine
+            .page_env(self.env.page)
+            .and_then(|e| e.locale)
+            .unwrap_or_else(|| "en-US".to_string())
     }
 
     /// `navigator.geolocation`: the emulated position when the permission is granted, else
@@ -175,7 +201,8 @@ impl Interp<'_> {
         match name {
             "getCurrentPosition" | "watchPosition" => {
                 let env = self.engine.page_env(self.env.page);
-                let (allowed, position) = env.map_or((false, None), |e| (e.geolocation_allowed, e.geolocation));
+                let (allowed, position) =
+                    env.map_or((false, None), |e| (e.geolocation_allowed, e.geolocation));
                 let (cb, payload) = match (allowed, position) {
                     (true, Some((lat, lon, acc))) => {
                         let coords = V::object(vec![
@@ -187,10 +214,20 @@ impl Interp<'_> {
                             ("heading", V::Null),
                             ("speed", V::Null),
                         ]);
-                        (arg(args, 0), V::object(vec![("coords", coords), ("timestamp", V::Num(self.w().now()))]))
+                        (
+                            arg(args, 0),
+                            V::object(vec![
+                                ("coords", coords),
+                                ("timestamp", V::Num(self.w().now())),
+                            ]),
+                        )
                     }
                     (allowed, _) => {
-                        let (code, msg) = if allowed { (2.0, "Position unavailable") } else { (1.0, "User denied Geolocation") };
+                        let (code, msg) = if allowed {
+                            (2.0, "Position unavailable")
+                        } else {
+                            (1.0, "User denied Geolocation")
+                        };
                         (
                             arg(args, 1),
                             V::object(vec![
@@ -203,8 +240,16 @@ impl Interp<'_> {
                         )
                     }
                 };
-                let id = if matches!(cb, V::Undef | V::Null) { 0.0 } else { self.add_timer(cb, 0.0, vec![payload], false) };
-                Ok(Some(V::Num(if name == "watchPosition" { id.max(1.0) } else { 0.0 })))
+                let id = if matches!(cb, V::Undef | V::Null) {
+                    0.0
+                } else {
+                    self.add_timer(cb, 0.0, vec![payload], false)
+                };
+                Ok(Some(V::Num(if name == "watchPosition" {
+                    id.max(1.0)
+                } else {
+                    0.0
+                })))
             }
             "clearWatch" => Ok(Some(V::Undef)),
             _ => Ok(None),
@@ -217,10 +262,18 @@ impl Interp<'_> {
         }
         let d = arg(args, 0);
         let Some(V::Str(permission)) = d.own("name") else {
-            return self.type_error("Failed to execute 'query' on 'Permissions': Required member is undefined.").map(Some);
+            return self
+                .type_error(
+                    "Failed to execute 'query' on 'Permissions': Required member is undefined.",
+                )
+                .map(Some);
         };
         let state = self.engine.page_permission(self.env.page, &permission);
-        let status = V::object(vec![("name", V::Str(permission)), ("state", V::str(state)), ("onchange", V::Null)]);
+        let status = V::object(vec![
+            ("name", V::Str(permission)),
+            ("state", V::str(state)),
+            ("onchange", V::Null),
+        ]);
         Ok(Some(self.promise_resolved(status)))
     }
 
@@ -245,7 +298,12 @@ impl Interp<'_> {
     // ───────────── constructable stylesheets ─────────────
 
     pub(super) fn construct_stylesheet(&mut self, args: &[V]) -> R {
-        let s = V::object(vec![("%sheet", V::Bool(true)), ("%css", V::str("")), ("disabled", V::Bool(false)), ("type", V::str("text/css"))]);
+        let s = V::object(vec![
+            ("%sheet", V::Bool(true)),
+            ("%css", V::str("")),
+            ("disabled", V::Bool(false)),
+            ("type", V::str("text/css")),
+        ]);
         s.set_own("cssRules", V::array(vec![]));
         if let Some(init) = args.first().and_then(|o| o.own("media")) {
             s.set_own("media", init);
@@ -286,7 +344,12 @@ impl Interp<'_> {
         let sheets: Vec<V> = styles
             .into_iter()
             .map(|(idx, css)| {
-                let s = V::object(vec![("%sheet", V::Bool(true)), ("disabled", V::Bool(false)), ("type", V::str("text/css")), ("ownerNode", V::host(Host::Element(idx)))]);
+                let s = V::object(vec![
+                    ("%sheet", V::Bool(true)),
+                    ("disabled", V::Bool(false)),
+                    ("type", V::str("text/css")),
+                    ("ownerNode", V::host(Host::Element(idx))),
+                ]);
                 self.sheet_set_css(&s, css);
                 s.set_own("%style_el", V::Num(idx as f64));
                 s
@@ -345,11 +408,21 @@ impl Interp<'_> {
             }
         }
         // a shadow root's sheets live in the document head: the cascade only reads the document tree
-        let host = self.with_doc(|d| d.get_elements_by_tag_name("head").first().copied().or(d.document_element)).flatten();
+        let host = self
+            .with_doc(|d| {
+                d.get_elements_by_tag_name("head")
+                    .first()
+                    .copied()
+                    .or(d.document_element)
+            })
+            .flatten();
         let mut made = Vec::new();
         // for a shadow root, `:host` rules are retargeted at the host element
         let shadow_host = match owner {
-            Tgt::Element(fi) => match self.get_expando(&Tgt::Element(*fi), "host").and_then(|h| h.host_kind()) {
+            Tgt::Element(fi) => match self
+                .get_expando(&Tgt::Element(*fi), "host")
+                .and_then(|h| h.host_kind())
+            {
                 Some(Host::Element(h)) => Some(h),
                 _ => None,
             },
@@ -382,7 +455,12 @@ impl Interp<'_> {
 
     /// `console.<name>(...args)`: queued for `Runtime.consoleAPICalled` with the type Chromium reports.
     pub(super) fn console_call(&mut self, name: &str, args: &[V]) -> R<()> {
-        let text = |me: &mut Self, v: Option<&V>| -> R<String> { Ok(match v { Some(v) => me.to_str(v)?, None => "default".into() }) };
+        let text = |me: &mut Self, v: Option<&V>| -> R<String> {
+            Ok(match v {
+                Some(v) => me.to_str(v)?,
+                None => "default".into(),
+            })
+        };
         let (ty, out): (&str, Vec<V>) = match name {
             "log" => ("log", args.to_vec()),
             "debug" => ("debug", args.to_vec()),
@@ -394,8 +472,22 @@ impl Interp<'_> {
             "table" => ("table", args.to_vec()),
             "trace" => ("trace", args.to_vec()),
             "clear" => ("clear", vec![V::str("console.clear()")]),
-            "group" => ("startGroup", if args.is_empty() { vec![V::str("console.group")] } else { args.to_vec() }),
-            "groupCollapsed" => ("startGroupCollapsed", if args.is_empty() { vec![V::str("console.groupCollapsed")] } else { args.to_vec() }),
+            "group" => (
+                "startGroup",
+                if args.is_empty() {
+                    vec![V::str("console.group")]
+                } else {
+                    args.to_vec()
+                },
+            ),
+            "groupCollapsed" => (
+                "startGroupCollapsed",
+                if args.is_empty() {
+                    vec![V::str("console.groupCollapsed")]
+                } else {
+                    args.to_vec()
+                },
+            ),
             "groupEnd" => ("endGroup", vec![]),
             "assert" => {
                 if args.first().is_some_and(V::truthy) {
@@ -439,7 +531,9 @@ impl Interp<'_> {
             "timeEnd" | "timeLog" => {
                 let label = text(self, args.first())?;
                 let key = format!("%time:{label}");
-                let Some(V::Num(start)) = self.get_expando(&Tgt::Window, &key) else { return Ok(()) };
+                let Some(V::Num(start)) = self.get_expando(&Tgt::Window, &key) else {
+                    return Ok(());
+                };
                 let ms = self.wall_ms() - start;
                 if name == "timeEnd" {
                     self.set_expando(Tgt::Window, &key, V::Undef);
@@ -456,7 +550,14 @@ impl Interp<'_> {
     // ───────────── dialog ─────────────
 
     pub(super) fn dialog_method(&mut self, i: usize, name: &str, args: &[V]) -> R<Option<V>> {
-        if !self.with_doc(|d| d.elements.get(i).is_some_and(|e| e.tag_name.eq_ignore_ascii_case("dialog"))).unwrap_or(false) {
+        if !self
+            .with_doc(|d| {
+                d.elements
+                    .get(i)
+                    .is_some_and(|e| e.tag_name.eq_ignore_ascii_case("dialog"))
+            })
+            .unwrap_or(false)
+        {
             return Ok(None);
         }
         Ok(Some(match name {
@@ -527,7 +628,14 @@ impl Interp<'_> {
             parts.push(match style.as_str() {
                 "long" => format!("{num} {long}{}", if n == 1.0 { "" } else { "s" }),
                 "narrow" => format!("{num}{narrow}"),
-                _ => format!("{num} {short}{}", if n == 1.0 || matches!(*short, "min" | "ms" | "μs" | "ns" | "sec" | "hr") { "" } else { "s" }),
+                _ => format!(
+                    "{num} {short}{}",
+                    if n == 1.0 || matches!(*short, "min" | "ms" | "μs" | "ns" | "sec" | "hr") {
+                        ""
+                    } else {
+                        "s"
+                    }
+                ),
             });
         }
         Ok(parts.join(if style == "narrow" { " " } else { ", " }))
@@ -540,11 +648,17 @@ impl Interp<'_> {
     }
 
     pub(super) fn csm_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
-        let Some(V::Num(i)) = this.own("%csm") else { return Ok(None) };
+        let Some(V::Num(i)) = this.own("%csm") else {
+            return Ok(None);
+        };
         let a0 = arg(args, 0);
         let style = {
             let w = V::host(Host::Window);
-            self.call_method(&w, "getComputedStyle", vec![V::host(Host::Element(i as usize))])?
+            self.call_method(
+                &w,
+                "getComputedStyle",
+                vec![V::host(Host::Element(i as usize))],
+            )?
         };
         Ok(Some(match name {
             "get" | "getAll" => {
@@ -573,16 +687,38 @@ impl Interp<'_> {
         if cb.is_function() {
             done = self.call(&cb, V::Undef, vec![])?;
         }
-        let done_p = if matches!(&done, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Promise(..))) { done } else { self.promise_resolved(V::Undef) };
+        let done_p = if matches!(&done, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Promise(..)))
+        {
+            done
+        } else {
+            self.promise_resolved(V::Undef)
+        };
         let ready = self.promise_resolved(V::Undef);
         let finished = self.promise_resolved(V::Undef);
-        Ok(V::object(vec![("ready", ready), ("finished", finished), ("updateCallbackDone", done_p), ("%vt", V::Bool(true))]))
+        Ok(V::object(vec![
+            ("ready", ready),
+            ("finished", finished),
+            ("updateCallbackDone", done_p),
+            ("%vt", V::Bool(true)),
+        ]))
     }
 
     pub(super) fn element_animate(&mut self, el: usize, args: &[V]) -> V {
         let opts = arg(args, 1);
         let id = opts.own("id").unwrap_or_else(|| V::str(""));
-        let a = V::object(vec![("%anim", V::Bool(true)), ("id", id), ("playState", V::str("running")), ("currentTime", V::Num(0.0)), ("pending", V::Bool(false)), ("effect", V::object(vec![("target", V::host(Host::Element(el)))])), ("onfinish", V::Null), ("oncancel", V::Null)]);
+        let a = V::object(vec![
+            ("%anim", V::Bool(true)),
+            ("id", id),
+            ("playState", V::str("running")),
+            ("currentTime", V::Num(0.0)),
+            ("pending", V::Bool(false)),
+            (
+                "effect",
+                V::object(vec![("target", V::host(Host::Element(el)))]),
+            ),
+            ("onfinish", V::Null),
+            ("oncancel", V::Null),
+        ]);
         let fin = self.promise_resolved(a.clone());
         let list = self.window_singleton("%anims", || V::array(vec![]));
         if let V::Obj(o) = &list {
@@ -627,7 +763,11 @@ impl Interp<'_> {
                 this.set_own("playState", V::str("idle"));
                 V::Undef
             }
-            "updatePlaybackRate" | "commitStyles" | "persist" | "addEventListener" | "removeEventListener" => V::Undef,
+            "updatePlaybackRate"
+            | "commitStyles"
+            | "persist"
+            | "addEventListener"
+            | "removeEventListener" => V::Undef,
             _ => return Ok(None),
         }))
     }
@@ -638,16 +778,33 @@ fn css_rule_object(rule: &str) -> V {
     let (head, body) = rule.split_once('{').unwrap_or((rule, ""));
     let head = head.trim();
     let body = body.trim_end().trim_end_matches('}');
-    let o = V::object(vec![("cssText", V::str(rule)), ("type", V::Num(if head.starts_with('@') { 4.0 } else { 1.0 }))]);
+    let o = V::object(vec![
+        ("cssText", V::str(rule)),
+        (
+            "type",
+            V::Num(if head.starts_with('@') { 4.0 } else { 1.0 }),
+        ),
+    ]);
     if head.starts_with('@') {
-        o.set_own("conditionText", V::str(head.trim_start_matches(|c: char| c == '@' || c.is_ascii_alphabetic()).trim()));
+        o.set_own(
+            "conditionText",
+            V::str(
+                head.trim_start_matches(|c: char| c == '@' || c.is_ascii_alphabetic())
+                    .trim(),
+            ),
+        );
         return o;
     }
     o.set_own("selectorText", V::str(head));
     let style = V::object(vec![("cssText", V::str(body.trim()))]);
     for decl in body.split(';') {
-        let Some((k, v)) = decl.split_once(':') else { continue };
-        let (k, mut v) = (k.trim().to_ascii_lowercase(), v.trim().trim_end_matches("!important").trim().to_string());
+        let Some((k, v)) = decl.split_once(':') else {
+            continue;
+        };
+        let (k, mut v) = (
+            k.trim().to_ascii_lowercase(),
+            v.trim().trim_end_matches("!important").trim().to_string(),
+        );
         if let Some(c) = crate::css::color::parse_css_color(&v) {
             v = crate::css::color::serialize_color(c);
         }
@@ -669,13 +826,18 @@ fn css_rule_object(rule: &str) -> V {
 /// `"21px"` → a `CSSUnitValue`-like object with `value`, `unit` and `toString()`.
 fn css_value(s: &str) -> V {
     let t = s.trim();
-    let split = t.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+')).unwrap_or(t.len());
+    let split = t
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
+        .unwrap_or(t.len());
     let (num, unit) = t.split_at(split);
     let o = V::object(vec![("%cssval", V::str(t))]);
     match num.parse::<f64>() {
         Ok(n) if !num.is_empty() => {
             o.set_own("value", V::Num(n));
-            o.set_own("unit", V::str(if unit.is_empty() { "number" } else { unit }));
+            o.set_own(
+                "unit",
+                V::str(if unit.is_empty() { "number" } else { unit }),
+            );
         }
         _ => o.set_own("value", V::str(t)),
     }
@@ -744,10 +906,22 @@ impl Interp<'_> {
     pub(super) fn construct_data_transfer(&mut self) -> V {
         let files = V::array(vec![]);
         let items = V::object(vec![("%dtitems", files.clone())]);
-        V::object(vec![("%dt", V::Bool(true)), ("files", files), ("items", items), ("dropEffect", V::str("none")), ("effectAllowed", V::str("all")), ("types", V::array(vec![]))])
+        V::object(vec![
+            ("%dt", V::Bool(true)),
+            ("files", files),
+            ("items", items),
+            ("dropEffect", V::str("none")),
+            ("effectAllowed", V::str("all")),
+            ("types", V::array(vec![])),
+        ])
     }
 
-    pub(super) fn data_transfer_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
+    pub(super) fn data_transfer_method(
+        &mut self,
+        this: &V,
+        name: &str,
+        args: &[V],
+    ) -> R<Option<V>> {
         if let Some(files) = this.own("%dtitems") {
             return Ok(Some(match name {
                 "add" => {
@@ -780,7 +954,16 @@ impl Interp<'_> {
     }
 
     pub(super) fn construct_file_reader(&mut self) -> V {
-        V::object(vec![("%fr", V::Bool(true)), ("readyState", V::Num(0.0)), ("result", V::Null), ("error", V::Null), ("onload", V::Null), ("onloadend", V::Null), ("onerror", V::Null), ("onprogress", V::Null)])
+        V::object(vec![
+            ("%fr", V::Bool(true)),
+            ("readyState", V::Num(0.0)),
+            ("result", V::Null),
+            ("error", V::Null),
+            ("onload", V::Null),
+            ("onloadend", V::Null),
+            ("onerror", V::Null),
+            ("onprogress", V::Null),
+        ])
     }
 
     pub(super) fn file_reader_method(&mut self, this: &V, name: &str, args: &[V]) -> R<Option<V>> {
@@ -790,7 +973,9 @@ impl Interp<'_> {
                 let bytes = super::webobjs::blob_bytes(&blob);
                 let result = match name {
                     "readAsText" => V::str(&String::from_utf8_lossy(&bytes)),
-                    "readAsBinaryString" => V::str(&bytes.iter().map(|b| *b as char).collect::<String>()),
+                    "readAsBinaryString" => {
+                        V::str(&bytes.iter().map(|b| *b as char).collect::<String>())
+                    }
                     "readAsDataURL" => {
                         let ty = match blob.own("type") {
                             Some(V::Str(t)) if !t.is_empty() => t.to_string(),
@@ -807,7 +992,10 @@ impl Interp<'_> {
                 };
                 this.set_own("readyState", V::Num(2.0));
                 this.set_own("result", result);
-                let cb = V::Obj(Obj::new(Kind::Bound(this.clone(), std::rc::Rc::from("%finish"))));
+                let cb = V::Obj(Obj::new(Kind::Bound(
+                    this.clone(),
+                    std::rc::Rc::from("%finish"),
+                )));
                 self.add_timer(cb, 0.0, vec![], false);
                 Ok(Some(V::Undef))
             }
@@ -818,7 +1006,11 @@ impl Interp<'_> {
                     if let Some(h) = this.own(&format!("on{ty}")).filter(V::is_function) {
                         fs.push(h);
                     }
-                    for l in this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default() {
+                    for l in this
+                        .own("%ls")
+                        .and_then(|a| a.array_items())
+                        .unwrap_or_default()
+                    {
                         let it = l.array_items().unwrap_or_default();
                         if matches!(it.first(), Some(V::Str(t)) if &**t == ty) {
                             if let Some(f) = it.get(1) {
@@ -835,7 +1027,10 @@ impl Interp<'_> {
                 Ok(Some(V::Undef))
             }
             "addEventListener" => {
-                let mut ls = this.own("%ls").and_then(|a| a.array_items()).unwrap_or_default();
+                let mut ls = this
+                    .own("%ls")
+                    .and_then(|a| a.array_items())
+                    .unwrap_or_default();
                 ls.push(V::array(vec![arg(args, 0), arg(args, 1)]));
                 this.set_own("%ls", V::array(ls));
                 Ok(Some(V::Undef))
@@ -851,20 +1046,45 @@ impl Interp<'_> {
         for p in self.iterate(payloads)? {
             let (name, mime, bytes, modified) = match &p {
                 V::Str(path) => {
-                    let data = std::fs::read(&**path).map_err(|e| Ctl::Throw(self.make_error("Error", &format!("cannot read {path}: {e}"))))?;
-                    let name = std::path::Path::new(&**path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let data = std::fs::read(&**path).map_err(|e| {
+                        Ctl::Throw(self.make_error("Error", &format!("cannot read {path}: {e}")))
+                    })?;
+                    let name = std::path::Path::new(&**path)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
                     (name, String::new(), data, self.wall_ms())
                 }
                 _ => {
-                    let name = match p.own("name") { Some(n) => self.to_str(&n)?, None => String::new() };
-                    let mime = match p.own("mimeType") { Some(n) => self.to_str(&n)?, None => String::new() };
-                    let b64 = match p.own("buffer") { Some(n) => self.to_str(&n)?, None => String::new() };
-                    let modified = match p.own("lastModifiedMs") { Some(V::Num(n)) => n, _ => self.wall_ms() };
-                    (name, mime, super::globals::base64_decode(&b64).unwrap_or_default(), modified)
+                    let name = match p.own("name") {
+                        Some(n) => self.to_str(&n)?,
+                        None => String::new(),
+                    };
+                    let mime = match p.own("mimeType") {
+                        Some(n) => self.to_str(&n)?,
+                        None => String::new(),
+                    };
+                    let b64 = match p.own("buffer") {
+                        Some(n) => self.to_str(&n)?,
+                        None => String::new(),
+                    };
+                    let modified = match p.own("lastModifiedMs") {
+                        Some(V::Num(n)) => n,
+                        _ => self.wall_ms(),
+                    };
+                    (
+                        name,
+                        mime,
+                        super::globals::base64_decode(&b64).unwrap_or_default(),
+                        modified,
+                    )
                 }
             };
             let part = self.bytes_array(&bytes);
-            let opts = V::object(vec![("type", V::str(&mime)), ("lastModified", V::Num(modified))]);
+            let opts = V::object(vec![
+                ("type", V::str(&mime)),
+                ("lastModified", V::Num(modified)),
+            ]);
             files.push(self.construct_blob("File", &[V::array(vec![part]), V::str(&name), opts])?);
         }
         self.set_expando(Tgt::Element(el), "%files", V::array(files));

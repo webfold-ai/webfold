@@ -30,7 +30,10 @@ fn now_ms() -> f64 {
 
 pub(super) async fn dom_set_attribute_value(session: &mut Session, params: &Value) -> R {
     let (page, idx) = super::dom::element_param(session, params)?;
-    let name = params["name"].as_str().ok_or_else(|| missing("name"))?.to_string();
+    let name = params["name"]
+        .as_str()
+        .ok_or_else(|| missing("name"))?
+        .to_string();
     let value = params["value"].as_str().unwrap_or("").to_string();
     write_doc(session, page, |d| d.set_attribute(idx, &name, Some(&value))).await?;
     if dom_enabled(session) {
@@ -44,10 +47,16 @@ pub(super) async fn dom_set_attribute_value(session: &mut Session, params: &Valu
 
 pub(super) async fn dom_remove_attribute(session: &mut Session, params: &Value) -> R {
     let (page, idx) = super::dom::element_param(session, params)?;
-    let name = params["name"].as_str().ok_or_else(|| missing("name"))?.to_string();
+    let name = params["name"]
+        .as_str()
+        .ok_or_else(|| missing("name"))?
+        .to_string();
     write_doc(session, page, |d| d.set_attribute(idx, &name, None)).await?;
     if dom_enabled(session) {
-        session.emit_event("DOM.attributeRemoved", json!({"nodeId": params["nodeId"], "name": name}));
+        session.emit_event(
+            "DOM.attributeRemoved",
+            json!({"nodeId": params["nodeId"], "name": name}),
+        );
     }
     Ok(empty())
 }
@@ -94,7 +103,10 @@ fn parse_attribute_text(text: &str) -> Vec<(String, String)> {
 
 pub(super) async fn dom_set_attributes_as_text(session: &mut Session, params: &Value) -> R {
     let (page, idx) = super::dom::element_param(session, params)?;
-    let text = params["text"].as_str().ok_or_else(|| missing("text"))?.to_string();
+    let text = params["text"]
+        .as_str()
+        .ok_or_else(|| missing("text"))?
+        .to_string();
     let replace = params["name"].as_str().map(ToString::to_string);
     let attrs = parse_attribute_text(&text);
     let applied = attrs.clone();
@@ -109,7 +121,10 @@ pub(super) async fn dom_set_attributes_as_text(session: &mut Session, params: &V
     .await?;
     if dom_enabled(session) {
         for (k, v) in attrs {
-            session.emit_event("DOM.attributeModified", json!({"nodeId": params["nodeId"], "name": k, "value": v}));
+            session.emit_event(
+                "DOM.attributeModified",
+                json!({"nodeId": params["nodeId"], "name": k, "value": v}),
+            );
         }
     }
     Ok(empty())
@@ -139,10 +154,22 @@ pub(super) async fn sw_announce(session: &mut Session) {
     if list.is_empty() {
         return;
     }
-    let regs: Vec<Value> = list.iter().map(|(id, scope, _, _)| sw_registration_json(id, scope)).collect();
-    let versions: Vec<Value> = list.iter().map(|(id, _, script, running)| sw_version_json(id, script, *running)).collect();
-    session.emit_event("ServiceWorker.workerRegistrationUpdated", json!({"registrations": regs}));
-    session.emit_event("ServiceWorker.workerVersionUpdated", json!({"versions": versions}));
+    let regs: Vec<Value> = list
+        .iter()
+        .map(|(id, scope, _, _)| sw_registration_json(id, scope))
+        .collect();
+    let versions: Vec<Value> = list
+        .iter()
+        .map(|(id, _, script, running)| sw_version_json(id, script, *running))
+        .collect();
+    session.emit_event(
+        "ServiceWorker.workerRegistrationUpdated",
+        json!({"registrations": regs}),
+    );
+    session.emit_event(
+        "ServiceWorker.workerVersionUpdated",
+        json!({"versions": versions}),
+    );
 }
 
 pub(super) async fn sw_enable(session: &mut Session) -> R {
@@ -156,16 +183,29 @@ async fn sw_target(session: &mut Session, params: &Value) -> Result<(u64, usize)
     let engine = session.engine.lock().await;
     let idx = match params["registrationId"].as_str() {
         Some(id) => engine.sw_by_id(page, id),
-        None => params["scopeURL"].as_str().and_then(|scope| engine.sw_by_id(page, &super::sw_registration_id(scope))),
+        None => params["scopeURL"]
+            .as_str()
+            .and_then(|scope| engine.sw_by_id(page, &super::sw_registration_id(scope))),
     };
-    idx.map(|i| (page, i)).ok_or((-32000, "No registration for the given id or scope".to_string()))
+    idx.map(|i| (page, i)).ok_or((
+        -32000,
+        "No registration for the given id or scope".to_string(),
+    ))
 }
 
 /// `ServiceWorker.deliverPushMessage`: a `push` event with `data` in the worker.
 pub(super) async fn sw_deliver_push(session: &mut Session, params: &Value) -> R {
     let (page, idx) = sw_target(session, params).await?;
     let data = params["data"].as_str().unwrap_or("").to_string();
-    pw::glue::sw_event(session, page, idx, "push", vec![("data", crate::cdp::Js::Str(data))]).await.map_err(|e| (-32000, e))?;
+    pw::glue::sw_event(
+        session,
+        page,
+        idx,
+        "push",
+        vec![("data", crate::cdp::Js::Str(data))],
+    )
+    .await
+    .map_err(|e| (-32000, e))?;
     Ok(empty())
 }
 
@@ -175,13 +215,27 @@ pub(super) async fn sw_dispatch_sync(session: &mut Session, params: &Value, peri
     let tag = params["tag"].as_str().unwrap_or("").to_string();
     let last = params["lastChance"].as_bool().unwrap_or(false);
     let kind = if periodic { "periodicsync" } else { "sync" };
-    pw::glue::sw_event(session, page, idx, kind, vec![("tag", crate::cdp::Js::Str(tag)), ("lastChance", crate::cdp::Js::Bool(last))]).await.map_err(|e| (-32000, e))?;
+    pw::glue::sw_event(
+        session,
+        page,
+        idx,
+        kind,
+        vec![
+            ("tag", crate::cdp::Js::Str(tag)),
+            ("lastChance", crate::cdp::Js::Bool(last)),
+        ],
+    )
+    .await
+    .map_err(|e| (-32000, e))?;
     Ok(empty())
 }
 
 pub(super) async fn sw_unregister(session: &mut Session, params: &Value) -> R {
     let page = target_id(session)?;
-    let scope = params["scopeURL"].as_str().ok_or_else(|| missing("scopeURL"))?.to_string();
+    let scope = params["scopeURL"]
+        .as_str()
+        .ok_or_else(|| missing("scopeURL"))?
+        .to_string();
     let id = super::sw_registration_id(&scope);
     let removed = session.engine.lock().await.sw_remove(page, &scope);
     if removed {
@@ -209,7 +263,9 @@ pub(super) async fn sw_stop(session: &mut Session, params: &Value, all: bool) ->
 /// `Network.setBypassServiceWorker`: this page's requests skip its service worker.
 pub(super) async fn network_set_bypass_service_worker(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let on = params["bypass"].as_bool().ok_or_else(|| missing("bypass"))?;
+    let on = params["bypass"]
+        .as_bool()
+        .ok_or_else(|| missing("bypass"))?;
     session.engine.lock().await.set_sw_bypass(id, on);
     Ok(empty())
 }
@@ -217,15 +273,22 @@ pub(super) async fn network_set_bypass_service_worker(session: &mut Session, par
 /// `Page.setBypassCSP`: the page's Content-Security-Policy is not enforced (for the documents loaded from now on).
 pub(super) async fn page_set_bypass_csp(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let on = params["enabled"].as_bool().ok_or_else(|| missing("enabled"))?;
+    let on = params["enabled"]
+        .as_bool()
+        .ok_or_else(|| missing("enabled"))?;
     session.engine.lock().await.set_bypass_csp(id, on);
     Ok(empty())
 }
 
 pub(super) async fn dom_set_node_value(session: &mut Session, params: &Value) -> R {
     let (page, node) = super::dom::node_param(session, params)?;
-    let value = params["value"].as_str().ok_or_else(|| missing("value"))?.to_string();
-    let NodeRef::Text(t) = node else { return Err(bad("Can only set value of text nodes.")) };
+    let value = params["value"]
+        .as_str()
+        .ok_or_else(|| missing("value"))?
+        .to_string();
+    let NodeRef::Text(t) = node else {
+        return Err(bad("Can only set value of text nodes."));
+    };
     write_doc(session, page, move |d| {
         if let Some(n) = d.nodes.get_mut(t) {
             n.node_value = value;
@@ -245,7 +308,10 @@ pub(super) async fn dom_remove_node(session: &mut Session, params: &Value) -> R 
     .ok_or_else(|| bad("Cannot remove a node without a parent"))?;
     if dom_enabled(session) && parent.1 {
         let pid = session.nodes.id_for(page, NodeRef::Element(parent.0));
-        session.emit_event("DOM.childNodeRemoved", json!({"parentNodeId": pid, "nodeId": params["nodeId"]}));
+        session.emit_event(
+            "DOM.childNodeRemoved",
+            json!({"parentNodeId": pid, "nodeId": params["nodeId"]}),
+        );
     }
     Ok(empty())
 }
@@ -272,7 +338,10 @@ pub(super) async fn dom_move_to(session: &mut Session, params: &Value) -> R {
 
 pub(super) async fn dom_set_node_name(session: &mut Session, params: &Value) -> R {
     let (page, idx) = super::dom::element_param(session, params)?;
-    let name = params["name"].as_str().ok_or_else(|| missing("name"))?.to_string();
+    let name = params["name"]
+        .as_str()
+        .ok_or_else(|| missing("name"))?
+        .to_string();
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err(bad("Invalid node name"));
     }
@@ -288,9 +357,15 @@ pub(super) async fn dom_set_node_name(session: &mut Session, params: &Value) -> 
 
 pub(super) async fn dom_set_outer_html(session: &mut Session, params: &Value) -> R {
     let (page, idx) = super::dom::element_param(session, params)?;
-    let html = params["outerHTML"].as_str().ok_or_else(|| missing("outerHTML"))?.to_string();
+    let html = params["outerHTML"]
+        .as_str()
+        .ok_or_else(|| missing("outerHTML"))?
+        .to_string();
     let url = session_url(session, page).await;
-    let done = write_doc(session, page, |d| crate::engine::replace_with_html(d, idx, &html, &url)).await?;
+    let done = write_doc(session, page, |d| {
+        crate::engine::replace_with_html(d, idx, &html, &url)
+    })
+    .await?;
     if done {
         Ok(empty())
     } else {
@@ -300,7 +375,9 @@ pub(super) async fn dom_set_outer_html(session: &mut Session, params: &Value) ->
 
 /// `DOM.requestNode`: the node id for a remote object that is a node.
 pub(super) async fn dom_request_node(session: &mut Session, params: &Value) -> R {
-    let object_id = params["objectId"].as_str().ok_or_else(|| missing("objectId"))?;
+    let object_id = params["objectId"]
+        .as_str()
+        .ok_or_else(|| missing("objectId"))?;
     let n = object_id
         .strip_prefix("node:")
         .and_then(|n| n.parse::<u64>().ok())
@@ -314,14 +391,19 @@ pub(super) async fn dom_request_node(session: &mut Session, params: &Value) -> R
 /// `Runtime.awaitPromise`: every value the runtime holds is already settled, so the promise's value is the handle's.
 pub(super) async fn runtime_await_promise(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let object_id = params["promiseObjectId"].as_str().ok_or_else(|| missing("promiseObjectId"))?;
+    let object_id = params["promiseObjectId"]
+        .as_str()
+        .ok_or_else(|| missing("promiseObjectId"))?;
     let by_value = params["returnByValue"].as_bool().unwrap_or(false);
     pw::glue::render_handle(session, id, object_id, by_value).await
 }
 
 pub(super) async fn runtime_compile_script(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let expr = params["expression"].as_str().ok_or_else(|| missing("expression"))?.to_string();
+    let expr = params["expression"]
+        .as_str()
+        .ok_or_else(|| missing("expression"))?
+        .to_string();
     let st = session.page_state(id);
     st.compiled_scripts.push(expr);
     Ok(json!({"scriptId": format!("wf-script-{}", st.compiled_scripts.len())}))
@@ -329,7 +411,9 @@ pub(super) async fn runtime_compile_script(session: &mut Session, params: &Value
 
 pub(super) async fn runtime_run_script(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let sid = params["scriptId"].as_str().ok_or_else(|| missing("scriptId"))?;
+    let sid = params["scriptId"]
+        .as_str()
+        .ok_or_else(|| missing("scriptId"))?;
     let n = sid
         .strip_prefix("wf-script-")
         .and_then(|n| n.parse::<usize>().ok())
@@ -355,7 +439,9 @@ pub(super) async fn runtime_global_lexical_scope_names(session: &mut Session) ->
 
 pub(super) async fn runtime_query_objects(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    params["prototypeObjectId"].as_str().ok_or_else(|| missing("prototypeObjectId"))?;
+    params["prototypeObjectId"]
+        .as_str()
+        .ok_or_else(|| missing("prototypeObjectId"))?;
     pw::glue::empty_array_handle(session, id).await
 }
 
@@ -363,7 +449,10 @@ pub(super) async fn runtime_query_objects(session: &mut Session, params: &Value)
 
 pub(super) async fn page_search_in_resource(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let query = params["query"].as_str().ok_or_else(|| missing("query"))?.to_string();
+    let query = params["query"]
+        .as_str()
+        .ok_or_else(|| missing("query"))?
+        .to_string();
     let case_sensitive = params["caseSensitive"].as_bool().unwrap_or(false);
     let is_regex = params["isRegex"].as_bool().unwrap_or(false);
     let html = session
@@ -373,7 +462,8 @@ pub(super) async fn page_search_in_resource(session: &mut Session, params: &Valu
         .with_document(id, |d| d.serialize_html())
         .ok_or_else(|| bad("no document"))?;
     let matcher: Box<dyn Fn(&str) -> bool> = if is_regex {
-        let re = apeiron::map::hashtrinity::tregex::Regex::new(&query).map_err(|e| bad(&format!("Invalid regular expression: {e}")))?;
+        let re = apeiron::map::hashtrinity::tregex::Regex::new(&query)
+            .map_err(|e| bad(&format!("Invalid regular expression: {e}")))?;
         Box::new(move |l: &str| re.is_match(l.as_bytes()))
     } else if case_sensitive {
         Box::new(move |l: &str| l.contains(&query))
@@ -407,10 +497,22 @@ pub(super) fn browser_get_command_line() -> R {
 }
 
 pub(super) async fn browser_set_permission(session: &mut Session, params: &Value) -> R {
-    let name = params["permission"]["name"].as_str().ok_or_else(|| missing("permission"))?.to_string();
-    let setting = params["setting"].as_str().ok_or_else(|| missing("setting"))?;
-    let origin = params["origin"].as_str().filter(|o| !o.is_empty()).unwrap_or("*").to_string();
-    let ctx = params["browserContextId"].as_str().unwrap_or("default").to_string();
+    let name = params["permission"]["name"]
+        .as_str()
+        .ok_or_else(|| missing("permission"))?
+        .to_string();
+    let setting = params["setting"]
+        .as_str()
+        .ok_or_else(|| missing("setting"))?;
+    let origin = params["origin"]
+        .as_str()
+        .filter(|o| !o.is_empty())
+        .unwrap_or("*")
+        .to_string();
+    let ctx = params["browserContextId"]
+        .as_str()
+        .unwrap_or("default")
+        .to_string();
     if !session.contexts.contains_key(&ctx) {
         return Err(bad("Failed to find browser context with given id"));
     }
@@ -447,7 +549,10 @@ pub(super) fn schema_get_domains() -> R {
         .collect();
     names.sort_unstable();
     names.dedup();
-    let domains: Vec<Value> = names.into_iter().map(|n| json!({"name": n, "version": "1.3"})).collect();
+    let domains: Vec<Value> = names
+        .into_iter()
+        .map(|n| json!({"name": n, "version": "1.3"}))
+        .collect();
     Ok(json!({"domains": domains}))
 }
 
@@ -474,7 +579,9 @@ pub(super) async fn input_synthesize_scroll_gesture(session: &mut Session, param
 }
 
 fn storage_area(params: &Value) -> Result<bool, (i64, String)> {
-    params["storageId"]["isLocalStorage"].as_bool().ok_or_else(|| missing("storageId"))
+    params["storageId"]["isLocalStorage"]
+        .as_bool()
+        .ok_or_else(|| missing("storageId"))
 }
 
 pub(super) async fn dom_storage_get_items(session: &mut Session, params: &Value) -> R {
@@ -490,7 +597,11 @@ pub(super) async fn dom_storage_set_item(session: &mut Session, params: &Value) 
     let local = storage_area(params)?;
     let key = params["key"].as_str().ok_or_else(|| missing("key"))?;
     let value = params["value"].as_str().unwrap_or("");
-    session.engine.lock().await.storage_set(id, local, key, Some(value));
+    session
+        .engine
+        .lock()
+        .await
+        .storage_set(id, local, key, Some(value));
     Ok(empty())
 }
 
@@ -498,7 +609,11 @@ pub(super) async fn dom_storage_remove_item(session: &mut Session, params: &Valu
     let id = target_id(session)?;
     let local = storage_area(params)?;
     let key = params["key"].as_str().ok_or_else(|| missing("key"))?;
-    session.engine.lock().await.storage_set(id, local, key, None);
+    session
+        .engine
+        .lock()
+        .await
+        .storage_set(id, local, key, None);
     Ok(empty())
 }
 
@@ -531,7 +646,9 @@ pub(super) async fn profiler_start(session: &mut Session) -> R {
 
 pub(super) async fn profiler_stop(session: &mut Session) -> R {
     let id = target_id(session)?;
-    let profile = pw::glue::profile_control(session, id, false).await.ok_or((-32000, "Profiler is not started".to_string()))?;
+    let profile = pw::glue::profile_control(session, id, false)
+        .await
+        .ok_or((-32000, "Profiler is not started".to_string()))?;
     Ok(json!({"profile": profile}))
 }
 
@@ -543,13 +660,19 @@ pub(super) fn tracing_start(session: &mut Session, params: &Value) -> R {
         return Err((-32000, "Tracing is already started".to_string()));
     }
     let stream = params["transferMode"].as_str() == Some("ReturnAsStream");
-    session.trace = Some(crate::cdp::session::Trace { events: Vec::new(), started: std::time::Instant::now(), stream });
+    session.trace = Some(crate::cdp::session::Trace {
+        events: Vec::new(),
+        started: std::time::Instant::now(),
+        stream,
+    });
     Ok(empty())
 }
 
 /// A command ran for `us` microseconds: a trace event while tracing.
 pub(super) fn trace_command(session: &mut Session, method: &str, us: u64) {
-    let Some(t) = session.trace.as_mut() else { return };
+    let Some(t) = session.trace.as_mut() else {
+        return;
+    };
     if t.events.len() >= 20_000 {
         return;
     }
@@ -564,7 +687,10 @@ pub(super) fn trace_command(session: &mut Session, method: &str, us: u64) {
 
 /// `Tracing.end`: the trace goes to the client as `Tracing.dataCollected` (or a stream), then `Tracing.tracingComplete`.
 pub(super) fn tracing_end(session: &mut Session) -> R {
-    let t = session.trace.take().ok_or((-32000, "Tracing is not started".to_string()))?;
+    let t = session
+        .trace
+        .take()
+        .ok_or((-32000, "Tracing is not started".to_string()))?;
     let mut events = vec![
         json!({"ph": "M", "cat": "__metadata", "name": "process_name", "pid": 1, "tid": 0, "ts": 0, "args": {"name": "Browser"}}),
         json!({"ph": "M", "cat": "__metadata", "name": "thread_name", "pid": 1, "tid": 1, "ts": 0, "args": {"name": "CrRendererMain"}}),
@@ -583,13 +709,17 @@ pub(super) fn tracing_end(session: &mut Session) -> R {
     Ok(empty())
 }
 
-
 pub(super) fn debugger_set_instrumentation_breakpoint(params: &Value) -> R {
-    Ok(json!({"breakpointId": format!("wf-instr:{}", params["instrumentation"].as_str().unwrap_or(""))}))
+    Ok(
+        json!({"breakpointId": format!("wf-instr:{}", params["instrumentation"].as_str().unwrap_or(""))}),
+    )
 }
 
 pub(super) async fn dom_debugger_get_event_listeners(session: &mut Session, params: &Value) -> R {
-    let object_id = params["objectId"].as_str().ok_or_else(|| missing("objectId"))?.to_string();
+    let object_id = params["objectId"]
+        .as_str()
+        .ok_or_else(|| missing("objectId"))?
+        .to_string();
     pw::glue::event_listeners(session, &object_id).await
 }
 
@@ -601,13 +731,29 @@ pub(super) async fn page_get_app_manifest(session: &mut Session) -> R {
     let doc_href = session.engine.lock().await.with_document(id, |d| {
         d.elements
             .iter()
-            .find(|e| e.tag_name.eq_ignore_ascii_case("link") && e.attributes.iter().any(|(k, v)| k.as_ref() as &str == "rel" && v.split_whitespace().any(|t| t.eq_ignore_ascii_case("manifest"))))
-            .and_then(|e| e.attributes.iter().find(|(k, _)| k.as_ref() as &str == "href").map(|(_, v)| v.to_string()))
+            .find(|e| {
+                e.tag_name.eq_ignore_ascii_case("link")
+                    && e.attributes.iter().any(|(k, v)| {
+                        k.as_ref() as &str == "rel"
+                            && v.split_whitespace()
+                                .any(|t| t.eq_ignore_ascii_case("manifest"))
+                    })
+            })
+            .and_then(|e| {
+                e.attributes
+                    .iter()
+                    .find(|(k, _)| k.as_ref() as &str == "href")
+                    .map(|(_, v)| v.to_string())
+            })
     });
     let dir = |u: &str| {
         let no_query = u.split(['?', '#']).next().unwrap_or(u);
         match no_query.rfind('/') {
-            Some(i) if no_query[..i].contains("://") && i > no_query.find("://").unwrap_or(0) + 2 => no_query[..=i].to_string(),
+            Some(i)
+                if no_query[..i].contains("://") && i > no_query.find("://").unwrap_or(0) + 2 =>
+            {
+                no_query[..=i].to_string()
+            }
             _ => format!("{no_query}/"),
         }
     };
@@ -619,7 +765,9 @@ pub(super) async fn page_get_app_manifest(session: &mut Session) -> R {
             "parsed": {"scope": scope},
         })
     };
-    let Some(href) = doc_href.flatten() else { return Ok(default(String::new(), String::new(), vec![])) };
+    let Some(href) = doc_href.flatten() else {
+        return Ok(default(String::new(), String::new(), vec![]));
+    };
     let manifest_url = super::input::resolve_url(&page_url, &href);
     pw::glue::net_begin(session, id).await;
     let req = SubReq {
@@ -635,19 +783,44 @@ pub(super) async fn page_get_app_manifest(session: &mut Session) -> R {
     let fetched = session.engine.lock().await.net_fetch(&req);
     let _ = session.engine.lock().await.take_net_ctx();
     let Ok(f) = fetched else {
-        return Ok(default(manifest_url, String::new(), vec![json!({"message": "Manifest could not be fetched.", "critical": true, "line": 0, "column": 0})]));
+        return Ok(default(
+            manifest_url,
+            String::new(),
+            vec![
+                json!({"message": "Manifest could not be fetched.", "critical": true, "line": 0, "column": 0}),
+            ],
+        ));
     };
     let text = String::from_utf8_lossy(&f.body).into_owned();
     let Ok(m) = serde_json::from_str::<Value>(&text) else {
-        return Ok(default(manifest_url, text, vec![json!({"message": "Manifest is not valid JSON.", "critical": true, "line": 1, "column": 1})]));
+        return Ok(default(
+            manifest_url,
+            text,
+            vec![
+                json!({"message": "Manifest is not valid JSON.", "critical": true, "line": 1, "column": 1}),
+            ],
+        ));
     };
-    let start_url = m["start_url"].as_str().map_or_else(|| page_url.clone(), |s| super::input::resolve_url(&manifest_url, s));
-    let scope = m["scope"].as_str().map_or_else(|| dir(&start_url), |s| super::input::resolve_url(&manifest_url, s));
+    let start_url = m["start_url"].as_str().map_or_else(
+        || page_url.clone(),
+        |s| super::input::resolve_url(&manifest_url, s),
+    );
+    let scope = m["scope"].as_str().map_or_else(
+        || dir(&start_url),
+        |s| super::input::resolve_url(&manifest_url, s),
+    );
     let mut parsed = serde_json::Map::new();
     parsed.insert("scope".into(), json!(scope));
     for k in ["name", "short_name"] {
         if let Some(s) = m[k].as_str() {
-            parsed.insert(if k == "name" { "name".into() } else { "shortName".into() }, json!(s));
+            parsed.insert(
+                if k == "name" {
+                    "name".into()
+                } else {
+                    "shortName".into()
+                },
+                json!(s),
+            );
         }
     }
     parsed.insert("startUrl".into(), json!(start_url));
@@ -664,15 +837,24 @@ pub(super) fn new_stream(session: &mut Session, bytes: Vec<u8>) -> String {
 
 pub(super) async fn network_load_network_resource(session: &mut Session, params: &Value) -> R {
     let id = target_id(session)?;
-    let url = params["url"].as_str().ok_or_else(|| missing("url"))?.to_string();
-    let include_credentials = params["options"]["includeCredentials"].as_bool().unwrap_or(false);
+    let url = params["url"]
+        .as_str()
+        .ok_or_else(|| missing("url"))?
+        .to_string();
+    let include_credentials = params["options"]["includeCredentials"]
+        .as_bool()
+        .unwrap_or(false);
     pw::glue::net_begin(session, id).await;
     let req = SubReq {
         url: url.clone(),
         method: "GET".into(),
         headers: Vec::new(),
         body: None,
-        credentials: if include_credentials { Credentials::Include } else { Credentials::Omit },
+        credentials: if include_credentials {
+            Credentials::Include
+        } else {
+            Credentials::Omit
+        },
         redirect: RedirectMode::Follow,
         referrer: session_url(session, id).await,
         resource_type: "Other",
@@ -683,7 +865,11 @@ pub(super) async fn network_load_network_resource(session: &mut Session, params:
     Ok(match fetched {
         Ok(f) => {
             let stream = new_stream(session, f.body.clone());
-            let headers: serde_json::Map<String, Value> = f.headers.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+            let headers: serde_json::Map<String, Value> = f
+                .headers
+                .iter()
+                .map(|(k, v)| (k.clone(), json!(v)))
+                .collect();
             json!({"resource": {"success": true, "stream": stream, "httpStatusCode": f.status, "headers": headers}})
         }
         Err(e) => json!({"resource": {"success": false, "netError": -2, "netErrorName": e}}),
@@ -692,7 +878,10 @@ pub(super) async fn network_load_network_resource(session: &mut Session, params:
 
 pub(super) fn io_read(session: &mut Session, params: &Value) -> R {
     let handle = params["handle"].as_str().ok_or_else(|| missing("handle"))?;
-    let (bytes, pos) = session.streams.get_mut(handle).ok_or((-32602, "Invalid stream handle".to_string()))?;
+    let (bytes, pos) = session
+        .streams
+        .get_mut(handle)
+        .ok_or((-32602, "Invalid stream handle".to_string()))?;
     if let Some(off) = params["offset"].as_u64() {
         *pos = (off as usize).min(bytes.len());
     }
@@ -703,7 +892,9 @@ pub(super) fn io_read(session: &mut Session, params: &Value) -> R {
     let eof = *pos >= bytes.len();
     Ok(match String::from_utf8(chunk.clone()) {
         Ok(text) => json!({"data": text, "eof": eof, "base64Encoded": false}),
-        Err(_) => json!({"data": crate::cdp::pw::base64(&chunk), "eof": eof, "base64Encoded": true}),
+        Err(_) => {
+            json!({"data": crate::cdp::pw::base64(&chunk), "eof": eof, "base64Encoded": true})
+        }
     })
 }
 
@@ -714,6 +905,10 @@ pub(super) fn io_close(session: &mut Session, params: &Value) -> R {
 }
 
 pub(super) async fn io_resolve_blob(session: &mut Session, params: &Value) -> R {
-    let _object = params["objectId"].as_str().ok_or_else(|| missing("objectId"))?;
-    Ok(json!({"uuid": format!("{:032x}", u128::from(session.next_node_id()) ^ 0xB10B_B10B_B10B_B10B)}))
+    let _object = params["objectId"]
+        .as_str()
+        .ok_or_else(|| missing("objectId"))?;
+    Ok(
+        json!({"uuid": format!("{:032x}", u128::from(session.next_node_id()) ^ 0xB10B_B10B_B10B_B10B)}),
+    )
 }
