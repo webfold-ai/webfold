@@ -30,7 +30,10 @@ impl FetchBackend for SiteBackend {
             };
             Ok(FetchResponse {
                 status,
-                headers: vec![("content-type".to_string(), "application/javascript".to_string())],
+                headers: vec![(
+                    "content-type".to_string(),
+                    "application/javascript".to_string(),
+                )],
                 body: body.into_bytes(),
             })
         })
@@ -81,7 +84,10 @@ fn render_fixture(page: &str, script: &str) -> RenderFacts {
 #[test]
 fn fixture_js_noindex_added_is_rendered() {
     let f = render_fixture("d/js-noindex-added.html", "defect-robots-tag.js");
-    eprintln!("noindex: ran={} error={:?} unsupported={:?} js_errors={:?} external={:?}", f.ran, f.error, f.unsupported_features, f.js_errors, f.external_scripts);
+    eprintln!(
+        "noindex: ran={} error={:?} unsupported={:?} js_errors={:?} external={:?}",
+        f.ran, f.error, f.unsupported_features, f.js_errors, f.external_scripts
+    );
     assert!(f.ran, "{:?}", f.error);
     assert!(
         f.rendered_html.contains(r#"name="robots""#) && f.rendered_html.contains("noindex"),
@@ -92,30 +98,49 @@ fn fixture_js_noindex_added_is_rendered() {
 #[test]
 fn fixture_js_canonical_changed_is_rendered() {
     let f = render_fixture("d/js-canonical-changed.html", "defect-canonical.js");
-    eprintln!("canonical: ran={} error={:?} unsupported={:?} js_errors={:?}", f.ran, f.error, f.unsupported_features, f.js_errors);
+    eprintln!(
+        "canonical: ran={} error={:?} unsupported={:?} js_errors={:?}",
+        f.ran, f.error, f.unsupported_features, f.js_errors
+    );
     assert!(f.ran, "{:?}", f.error);
-    assert!(f.rendered_html.contains("/clean/4.html"), "canonical not changed");
+    assert!(
+        f.rendered_html.contains("/clean/4.html"),
+        "canonical not changed"
+    );
 }
 
 #[test]
 fn fixture_js_article_content_is_rendered() {
     let f = render_fixture("d/js-article-content.html", "defect-article.js");
-    eprintln!("article: ran={} error={:?} unsupported={:?} js_errors={:?}", f.ran, f.error, f.unsupported_features, f.js_errors);
+    eprintln!(
+        "article: ran={} error={:?} unsupported={:?} js_errors={:?}",
+        f.ran, f.error, f.unsupported_features, f.js_errors
+    );
     assert!(f.ran, "{:?}", f.error);
-    assert!(f.rendered_html.contains("Getting started"), "article body missing");
+    assert!(
+        f.rendered_html.contains("Getting started"),
+        "article body missing"
+    );
 }
 
 #[test]
 fn fixture_js_title_description_is_rendered() {
     let f = render_fixture("d/js-title-description.html", "defect-title.js");
-    eprintln!("title: ran={} error={:?} unsupported={:?} js_errors={:?}", f.ran, f.error, f.unsupported_features, f.js_errors);
+    eprintln!(
+        "title: ran={} error={:?} unsupported={:?} js_errors={:?}",
+        f.ran, f.error, f.unsupported_features, f.js_errors
+    );
     assert!(f.ran, "{:?}", f.error);
     assert!(
-        f.rendered_html.contains("<title>Tools Overview for Cold Frames | Harbor Garden</title>"),
+        f.rendered_html
+            .contains("<title>Tools Overview for Cold Frames | Harbor Garden</title>"),
         "title element not set: {}",
         f.rendered_html.chars().take(400).collect::<String>()
     );
-    assert!(f.rendered_html.contains("A plain guide to cold frames"), "description not set");
+    assert!(
+        f.rendered_html.contains("A plain guide to cold frames"),
+        "description not set"
+    );
 }
 
 /// The static analysis of the same page, as the crawl builds it (`CrawledPage::analysis`).
@@ -139,11 +164,16 @@ fn fixture_defects_yield_their_js_codes_from_the_collector() {
     let noindex = render_fixture("d/js-noindex-added.html", "defect-robots-tag.js");
     assert!(js_codes("d/js-noindex-added.html", &noindex).contains(&"JS_NOINDEX_ADDED".to_string()));
     let canonical = render_fixture("d/js-canonical-changed.html", "defect-canonical.js");
-    assert!(js_codes("d/js-canonical-changed.html", &canonical).contains(&"JS_CANONICAL_CHANGED".to_string()));
+    assert!(js_codes("d/js-canonical-changed.html", &canonical)
+        .contains(&"JS_CANONICAL_CHANGED".to_string()));
     let article = render_fixture("d/js-article-content.html", "defect-article.js");
-    assert!(js_codes("d/js-article-content.html", &article).contains(&"JS_CONTENT_ONLY_RENDERED".to_string()));
+    assert!(js_codes("d/js-article-content.html", &article)
+        .contains(&"JS_CONTENT_ONLY_RENDERED".to_string()));
     let title = render_fixture("d/js-title-description.html", "defect-title.js");
     let codes = js_codes("d/js-title-description.html", &title);
     assert!(codes.contains(&"JS_TITLE_CHANGED".to_string()), "{codes:?}");
-    assert!(codes.contains(&"JS_DESCRIPTION_CHANGED".to_string()), "{codes:?}");
+    assert!(
+        codes.contains(&"JS_DESCRIPTION_CHANGED".to_string()),
+        "{codes:?}"
+    );
 }

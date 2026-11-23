@@ -828,3 +828,31 @@ fn main_document_server_time_is_the_head_time_for_a_measured_page() {
         .unwrap();
     assert_eq!(doc.server_response_ms, Some(40.0));
 }
+
+#[test]
+fn audit_outcomes_do_not_depend_on_observed_wall_clock_timings() {
+    // The host's wall clock varies from run to run. Scaling the observed fetch and head times by
+    // 30% either way must leave every audit's pass or fail outcome unchanged: decisions come from
+    // the simulated load.
+    let outcomes = |factor: f64| {
+        let mut inputs = site(true, true);
+        let page = &mut inputs.pages[0];
+        page.fetch_ms = (page.fetch_ms as f64 * factor).round() as u64;
+        page.ttfb_ms = page.ttfb_ms.map(|t| (t as f64 * factor).round() as u64);
+        let lhr = crate::lighthouse::run(&inputs, 0, &[], &mobile());
+        lhr.audits
+            .iter()
+            .map(|a| {
+                let pass = a.score.is_some_and(|s| s >= 0.9);
+                (a.id, a.score_display_mode, pass)
+            })
+            .collect::<Vec<_>>()
+    };
+    let base = outcomes(1.0);
+    for factor in [0.7, 1.3] {
+        let perturbed = outcomes(factor);
+        for (b, p) in base.iter().zip(&perturbed) {
+            assert_eq!(b, p, "audit {} changed at x{factor}", b.0);
+        }
+    }
+}

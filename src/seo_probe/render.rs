@@ -973,6 +973,8 @@ fn elapsed_ms(started: Instant) -> u64 {
 mod tests;
 
 #[cfg(test)]
-mod network_tests;
 mod fixture_tests;
+#[cfg(test)]
+mod network_tests;
+#[cfg(test)]
 mod script_tests;

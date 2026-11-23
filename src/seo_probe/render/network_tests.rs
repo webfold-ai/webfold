@@ -152,7 +152,11 @@ fn probe_control_listener_counts_connections() {
 }
 
 /// Each probe: the page's script makes one request kind, and no connection may reach the listener.
-fn assert_no_socket(name: &str, snippet: &str, options: &AuditOptions) -> (RenderFacts, Vec<String>) {
+fn assert_no_socket(
+    name: &str,
+    snippet: &str,
+    options: &AuditOptions,
+) -> (RenderFacts, Vec<String>) {
     let listener = Listener::start();
     let (facts, asked) = probe(snippet, &listener, options);
     report(name, &listener, &facts, &asked);
@@ -165,92 +169,164 @@ const LIVE: fn() -> AuditOptions = AuditOptions::default;
 
 #[test]
 fn probe_fetch_get_no_socket_offline() {
-    assert_no_socket("fetch_get/offline", r#"<script>fetch("http://127.0.0.1:PORT/get").catch(function(e){console.log("rejected "+e)});</script>"#, &AuditOptions::offline());
+    assert_no_socket(
+        "fetch_get/offline",
+        r#"<script>fetch("http://127.0.0.1:PORT/get").catch(function(e){console.log("rejected "+e)});</script>"#,
+        &AuditOptions::offline(),
+    );
 }
 
 #[test]
 fn probe_fetch_get_no_socket_live() {
-    assert_no_socket("fetch_get/live", r#"<script>fetch("http://127.0.0.1:PORT/get").catch(function(e){console.log("rejected "+e)});</script>"#, &LIVE());
+    assert_no_socket(
+        "fetch_get/live",
+        r#"<script>fetch("http://127.0.0.1:PORT/get").catch(function(e){console.log("rejected "+e)});</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_fetch_post_no_socket() {
-    assert_no_socket("fetch_post/live", r#"<script>fetch("http://127.0.0.1:PORT/post",{method:"POST",body:"x=1"}).catch(function(e){console.log("rejected "+e)});</script>"#, &LIVE());
+    assert_no_socket(
+        "fetch_post/live",
+        r#"<script>fetch("http://127.0.0.1:PORT/post",{method:"POST",body:"x=1"}).catch(function(e){console.log("rejected "+e)});</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_xhr_get_no_socket() {
-    assert_no_socket("xhr_get/live", r#"<script>var x=new XMLHttpRequest();x.open("GET","http://127.0.0.1:PORT/xhr");x.onerror=function(){console.log("xhr error")};x.send();</script>"#, &LIVE());
+    assert_no_socket(
+        "xhr_get/live",
+        r#"<script>var x=new XMLHttpRequest();x.open("GET","http://127.0.0.1:PORT/xhr");x.onerror=function(){console.log("xhr error")};x.send();</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_xhr_post_no_socket() {
-    assert_no_socket("xhr_post/live", r#"<script>var x=new XMLHttpRequest();x.open("POST","http://127.0.0.1:PORT/xhrpost");x.onerror=function(){console.log("xhr error")};x.send("a=1");</script>"#, &LIVE());
+    assert_no_socket(
+        "xhr_post/live",
+        r#"<script>var x=new XMLHttpRequest();x.open("POST","http://127.0.0.1:PORT/xhrpost");x.onerror=function(){console.log("xhr error")};x.send("a=1");</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_beacon_no_socket() {
-    assert_no_socket("beacon/live", r#"<script>try{console.log("beacon "+navigator.sendBeacon("http://127.0.0.1:PORT/beacon","x"))}catch(e){console.log("beacon threw "+e)}</script>"#, &LIVE());
+    assert_no_socket(
+        "beacon/live",
+        r#"<script>try{console.log("beacon "+navigator.sendBeacon("http://127.0.0.1:PORT/beacon","x"))}catch(e){console.log("beacon threw "+e)}</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_dynamic_script_no_socket() {
-    assert_no_socket("dynamic_script/live", r#"<script>var s=document.createElement("script");s.src="http://127.0.0.1:PORT/late.js";document.body.appendChild(s);</script>"#, &LIVE());
+    assert_no_socket(
+        "dynamic_script/live",
+        r#"<script>var s=document.createElement("script");s.src="http://127.0.0.1:PORT/late.js";document.body.appendChild(s);</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_dynamic_image_no_socket() {
-    assert_no_socket("dynamic_image/live", r#"<script>var i=document.createElement("img");i.src="http://127.0.0.1:PORT/i.png";document.body.appendChild(i);</script>"#, &LIVE());
+    assert_no_socket(
+        "dynamic_image/live",
+        r#"<script>var i=document.createElement("img");i.src="http://127.0.0.1:PORT/i.png";document.body.appendChild(i);</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_new_image_no_socket() {
-    assert_no_socket("new_image/live", r#"<script>new Image().src="http://127.0.0.1:PORT/n.png";</script>"#, &LIVE());
+    assert_no_socket(
+        "new_image/live",
+        r#"<script>new Image().src="http://127.0.0.1:PORT/n.png";</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_import_no_socket() {
-    assert_no_socket("import/live", r#"<script>import("http://127.0.0.1:PORT/m.js").catch(function(e){console.log("import rejected "+e)});</script>"#, &LIVE());
+    assert_no_socket(
+        "import/live",
+        r#"<script>import("http://127.0.0.1:PORT/m.js").catch(function(e){console.log("import rejected "+e)});</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_websocket_no_socket_offline() {
-    assert_no_socket("websocket/offline", r#"<script>try{var w=new WebSocket("ws://127.0.0.1:PORT/ws");w.onerror=function(){console.log("ws error")}}catch(e){console.log("ws threw "+e)}</script>"#, &AuditOptions::offline());
+    assert_no_socket(
+        "websocket/offline",
+        r#"<script>try{var w=new WebSocket("ws://127.0.0.1:PORT/ws");w.onerror=function(){console.log("ws error")}}catch(e){console.log("ws threw "+e)}</script>"#,
+        &AuditOptions::offline(),
+    );
 }
 
 #[test]
 fn probe_websocket_no_socket_live() {
-    assert_no_socket("websocket/live", r#"<script>try{var w=new WebSocket("ws://127.0.0.1:PORT/ws");w.onerror=function(){console.log("ws error")}}catch(e){console.log("ws threw "+e)}</script>"#, &LIVE());
+    assert_no_socket(
+        "websocket/live",
+        r#"<script>try{var w=new WebSocket("ws://127.0.0.1:PORT/ws");w.onerror=function(){console.log("ws error")}}catch(e){console.log("ws threw "+e)}</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_eventsource_no_socket_live() {
-    assert_no_socket("eventsource/live", r#"<script>try{var e=new EventSource("http://127.0.0.1:PORT/es");e.onerror=function(){console.log("es error")}}catch(err){console.log("es threw "+err)}</script>"#, &LIVE());
+    assert_no_socket(
+        "eventsource/live",
+        r#"<script>try{var e=new EventSource("http://127.0.0.1:PORT/es");e.onerror=function(){console.log("es error")}}catch(err){console.log("es threw "+err)}</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_form_submit_no_socket() {
-    assert_no_socket("form_submit/live", r#"<form id="f" action="http://127.0.0.1:PORT/form" method="post"><input name="a" value="1"></form><script>document.getElementById("f").submit();</script>"#, &LIVE());
+    assert_no_socket(
+        "form_submit/live",
+        r#"<form id="f" action="http://127.0.0.1:PORT/form" method="post"><input name="a" value="1"></form><script>document.getElementById("f").submit();</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_location_assign_no_socket() {
-    assert_no_socket("location/live", r#"<script>location = "http://127.0.0.1:PORT/loc";</script>"#, &LIVE());
+    assert_no_socket(
+        "location/live",
+        r#"<script>location = "http://127.0.0.1:PORT/loc";</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_window_open_no_socket() {
-    assert_no_socket("window_open/live", r#"<script>try{window.open("http://127.0.0.1:PORT/open")}catch(e){console.log("open threw "+e)}</script>"#, &LIVE());
+    assert_no_socket(
+        "window_open/live",
+        r#"<script>try{window.open("http://127.0.0.1:PORT/open")}catch(e){console.log("open threw "+e)}</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_service_worker_no_socket() {
-    assert_no_socket("service_worker/live", r#"<script>try{navigator.serviceWorker.register("http://127.0.0.1:PORT/sw.js").then(function(){console.log("sw ok")},function(e){console.log("sw rejected "+e)})}catch(e){console.log("sw threw "+e)}</script>"#, &LIVE());
+    assert_no_socket(
+        "service_worker/live",
+        r#"<script>try{navigator.serviceWorker.register("http://127.0.0.1:PORT/sw.js").then(function(){console.log("sw ok")},function(e){console.log("sw rejected "+e)})}catch(e){console.log("sw threw "+e)}</script>"#,
+        &LIVE(),
+    );
 }
 
 #[test]
 fn probe_iframe_src_no_socket() {
-    assert_no_socket("iframe_src/live", r#"<script>var f=document.createElement("iframe");f.src="http://127.0.0.1:PORT/frame";document.body.appendChild(f);</script>"#, &LIVE());
+    assert_no_socket(
+        "iframe_src/live",
+        r#"<script>var f=document.createElement("iframe");f.src="http://127.0.0.1:PORT/frame";document.body.appendChild(f);</script>"#,
+        &LIVE(),
+    );
 }
 
 /// The stub cannot be removed by the page: deleting it and looking it up again still finds a refused socket.
@@ -261,7 +337,11 @@ fn probe_websocket_stub_survives_delete_no_socket() {
     let (facts, _) = probe(snippet, &listener, &AuditOptions::default());
     report("websocket_after_delete/live", &listener, &facts, &[]);
     assert!(facts.ran);
-    assert_eq!(listener.hits(), 0, "a socket reached the listener after delete");
+    assert_eq!(
+        listener.hits(),
+        0,
+        "a socket reached the listener after delete"
+    );
 }
 
 /// Known gaps (ignored; see docs/seo/RENDER-NETWORK.md): a bare `location = url` and `window.open` do not record a navigation.
@@ -269,14 +349,33 @@ fn probe_websocket_stub_survives_delete_no_socket() {
 #[ignore = "runtime gap: bare `location = url` assigns a global property instead of navigating (src/cdp/pw/webapi.rs, host_window.rs)"]
 fn bare_location_assignment_is_recorded_as_navigation() {
     let listener = Listener::start();
-    let (facts, _) = probe(r#"<script>location = "http://127.0.0.1:PORT/loc";</script>"#, &listener, &AuditOptions::default());
-    assert!(facts.script_navigations.iter().any(|u| u.ends_with("/loc")), "{:?}", facts.script_navigations);
+    let (facts, _) = probe(
+        r#"<script>location = "http://127.0.0.1:PORT/loc";</script>"#,
+        &listener,
+        &AuditOptions::default(),
+    );
+    assert!(
+        facts.script_navigations.iter().any(|u| u.ends_with("/loc")),
+        "{:?}",
+        facts.script_navigations
+    );
 }
 
 #[test]
 #[ignore = "runtime gap: window.open does not record a navigation (src/cdp/pw)"]
 fn window_open_is_recorded_as_navigation() {
     let listener = Listener::start();
-    let (facts, _) = probe(r#"<script>window.open("http://127.0.0.1:PORT/open");</script>"#, &listener, &AuditOptions::default());
-    assert!(facts.script_navigations.iter().any(|u| u.ends_with("/open")), "{:?}", facts.script_navigations);
+    let (facts, _) = probe(
+        r#"<script>window.open("http://127.0.0.1:PORT/open");</script>"#,
+        &listener,
+        &AuditOptions::default(),
+    );
+    assert!(
+        facts
+            .script_navigations
+            .iter()
+            .any(|u| u.ends_with("/open")),
+        "{:?}",
+        facts.script_navigations
+    );
 }

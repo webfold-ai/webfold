@@ -43,7 +43,11 @@ pub(super) struct Served {
 }
 
 /// Answer one request a page script made. `Err` is the network error the page sees.
-pub(super) fn serve(cx: &ProbeCx<'_>, req: &SubReq, served: &mut Served) -> Result<Fetched, String> {
+pub(super) fn serve(
+    cx: &ProbeCx<'_>,
+    req: &SubReq,
+    served: &mut Served,
+) -> Result<Fetched, String> {
     if served.requests >= MAX_SCRIPT_REQUESTS || served.spent >= SCRIPT_REQUEST_TIME {
         served.exhausted = true;
         return Err("net::ERR_INSUFFICIENT_RESOURCES".to_string());
@@ -93,7 +97,12 @@ fn kind_of(resource_type: &str) -> &'static str {
 }
 
 /// GET (or HEAD, sent as GET) through the audit's backend, which follows redirects with the guard on every hop.
-fn get(cx: &ProbeCx<'_>, req: &SubReq, method: &str, remaining: Duration) -> Result<Fetched, String> {
+fn get(
+    cx: &ProbeCx<'_>,
+    req: &SubReq,
+    method: &str,
+    remaining: Duration,
+) -> Result<Fetched, String> {
     let options = FetchOptions {
         follow_redirects: true,
         max_redirects: 10,

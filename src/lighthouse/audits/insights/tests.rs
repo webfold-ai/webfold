@@ -48,7 +48,29 @@ fn run(id: &str, fixture: &Fixture) -> AuditResult {
         .iter()
         .find(|d| d.id == id)
         .unwrap_or_else(|| panic!("{id} is not registered"));
-    (def.run)(&fixture.cx())
+    // The audits decide from the simulated first and largest contentful paints. Where a test sets
+    // only the observed value, the simulation is taken to agree with it.
+    let mut metrics = fixture.metrics.clone();
+    let simulated = |value: f64| MetricValue {
+        value,
+        optimistic: None,
+        pessimistic: None,
+        simulated: true,
+    };
+    if metrics.first_contentful_paint.is_none() {
+        metrics.first_contentful_paint = fixture.artifacts.observed.fcp_ms.map(simulated);
+    }
+    if metrics.largest_contentful_paint.is_none() {
+        metrics.largest_contentful_paint = fixture.artifacts.observed.lcp_ms.map(simulated);
+    }
+    let cx = AuditCx {
+        artifacts: &fixture.artifacts,
+        settings: &fixture.settings,
+        metrics: &metrics,
+        inputs: &fixture.inputs,
+        findings: &[],
+    };
+    (def.run)(&cx)
 }
 
 /// A page with its main document at `DOC_URL` and no other facts.
@@ -276,7 +298,7 @@ fn render_blocking_is_an_error_without_an_observed_first_paint() {
     art.network_requests = vec![document(0)];
     assert_error(
         &run("render-blocking-insight", &Fixture::new(art)),
-        "first paint",
+        "first contentful paint",
     );
 }
 
