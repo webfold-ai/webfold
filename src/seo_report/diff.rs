@@ -78,7 +78,11 @@ fn finding_map(report: &Value) -> BTreeMap<(String, String), FindingRef> {
         .map_or(&[][..], Vec::as_slice)
     {
         let code = text(f, "code");
-        let url = f.get("url").and_then(Value::as_str).unwrap_or("").to_string();
+        let url = f
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let r = FindingRef {
             code: code.clone(),
             url: url.clone(),
@@ -195,8 +199,18 @@ fn signed(old: Option<i64>, new: Option<i64>) -> String {
 }
 
 fn finding_line(f: &FindingRef) -> String {
-    let url = if f.url.is_empty() { "(site)" } else { f.url.as_str() };
-    format!("{} {} {} — {}", f.severity.to_uppercase(), f.code, url, f.message)
+    let url = if f.url.is_empty() {
+        "(site)"
+    } else {
+        f.url.as_str()
+    };
+    format!(
+        "{} {} {} — {}",
+        f.severity.to_uppercase(),
+        f.code,
+        url,
+        f.message
+    )
 }
 
 /// The diff as readable text.
@@ -240,11 +254,24 @@ pub fn to_text(d: &Diff) -> String {
 pub fn to_md(d: &Diff) -> String {
     let cell = super::export::md_cell;
     let mut out = String::new();
-    let _ = writeln!(out, "# SEO diff\n\n- Old: {}\n- New: {}", d.old_url, d.new_url);
-    let _ = writeln!(out, "- Overall score: {}\n", signed(d.old_score, d.new_score));
+    let _ = writeln!(
+        out,
+        "# SEO diff\n\n- Old: {}\n- New: {}",
+        d.old_url, d.new_url
+    );
+    let _ = writeln!(
+        out,
+        "- Overall score: {}\n",
+        signed(d.old_score, d.new_score)
+    );
     out.push_str("## Category scores\n\n| Category | Change |\n| --- | --- |\n");
     for c in &d.categories {
-        let _ = writeln!(out, "| {} | {} |", cell(&c.name), cell(&signed(c.old, c.new)));
+        let _ = writeln!(
+            out,
+            "| {} | {} |",
+            cell(&c.name),
+            cell(&signed(c.old, c.new))
+        );
     }
     let _ = writeln!(
         out,
@@ -289,9 +316,7 @@ pub fn to_md(d: &Diff) -> String {
 
 /// The diff as JSON.
 pub fn to_json(d: &Diff) -> Value {
-    let finding = |f: &FindingRef| {
-        json!({"code": f.code, "url": f.url, "severity": f.severity, "message": f.message})
-    };
+    let finding = |f: &FindingRef| json!({"code": f.code, "url": f.url, "severity": f.severity, "message": f.message});
     json!({
         "old_url": d.old_url,
         "new_url": d.new_url,

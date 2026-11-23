@@ -169,24 +169,33 @@ pub fn collapse(s: &str) -> String {
 
 /// The text of each `<p>` element, visible text only.
 pub fn paragraphs(html: &str) -> Vec<String> {
+    elements(html, "p")
+}
+
+/// The visible text of each element named `name` (for example `h1`), in document order.
+pub fn elements(html: &str, name: &str) -> Vec<String> {
     let html = strip_comments(html);
     let lower = html.to_ascii_lowercase();
+    let open = format!("<{name}");
+    let close = format!("</{name}");
     let mut out = Vec::new();
     let mut from = 0;
-    while let Some(rel) = lower[from..].find("<p") {
+    while let Some(rel) = lower[from..].find(&open) {
         let at = from + rel;
-        from = at + 2;
-        let next = lower.as_bytes().get(at + 2).copied();
-        if !matches!(next, Some(b' ' | b'>' | b'\t' | b'\n' | b'\r')) {
+        from = at + open.len();
+        let next = lower.as_bytes().get(at + open.len()).copied();
+        if !matches!(next, Some(b' ' | b'>' | b'\t' | b'\n' | b'\r' | b'/')) {
             continue;
         }
         let open_end = match lower[at..].find('>') {
             Some(k) => at + k + 1,
             None => break,
         };
-        let close = lower[open_end..].find("</p").map_or(html.len(), |k| open_end + k);
-        out.push(visible_text(&html[open_end..close]));
-        from = close.max(from);
+        let end = lower[open_end..]
+            .find(&close)
+            .map_or(html.len(), |k| open_end + k);
+        out.push(visible_text(&html[open_end..end]));
+        from = end.max(from);
     }
     out
 }
@@ -289,7 +298,8 @@ mod tests {
 
     #[test]
     fn tags_read_attributes_and_skip_comments() {
-        let html = r#"<!-- <img src="no"> --><IMG SRC='a.png' alt="A &amp; B"><img src=b.jpg alt=>"#;
+        let html =
+            r#"<!-- <img src="no"> --><IMG SRC='a.png' alt="A &amp; B"><img src=b.jpg alt=>"#;
         let imgs = tags(html, "img");
         assert_eq!(imgs.len(), 2);
         assert_eq!(attr(&imgs[0], "src"), Some("a.png"));

@@ -33,7 +33,9 @@ pub fn parse_extract(raw: &str) -> Result<Selector, String> {
         return Err(format!("--extract needs NAME=SELECTOR, got {raw:?}"));
     }
     if name.chars().any(|c| c.is_whitespace() || c == ':') {
-        return Err(format!("--extract name may not contain spaces or ':': {name:?}"));
+        return Err(format!(
+            "--extract name may not contain spaces or ':': {name:?}"
+        ));
     }
     let (_, dropped) = crate::css::parse_selector_list_checked(css);
     if !dropped.is_empty() {

@@ -87,7 +87,10 @@ fn boolean(v: &JsonValue) -> bool {
 
 #[test]
 fn page_table_reports_the_per_page_fields() {
-    let inp = inputs(vec![page("https://ex.test/", 200, HOME), page("https://ex.test/b", 200, SECOND)]);
+    let inp = inputs(vec![
+        page("https://ex.test/", 200, HOME),
+        page("https://ex.test/b", 200, SECOND),
+    ]);
     let report = seo_audit::audit(&inp);
     let rows = pages::table(&inp, &report.findings);
     assert_eq!(rows.len(), 2);
@@ -112,7 +115,10 @@ fn page_table_reports_the_per_page_fields() {
     assert_eq!(named_string(&field(home, "h1"), "h1"), "Welcome");
     assert_eq!(number(&field(home, "h1_count")), 1.0);
     assert_eq!(number(&field(home, "h2_count")), 1.0);
-    assert_eq!(named_string(&field(home, "canonical"), "canonical"), "https://ex.test/");
+    assert_eq!(
+        named_string(&field(home, "canonical"), "canonical"),
+        "https://ex.test/"
+    );
     assert!(boolean(&field(home, "canonical_self")));
     assert_eq!(named_string(&field(home, "lang"), "lang"), "en");
     assert_eq!(number(&field(home, "images")), 2.0);
@@ -121,22 +127,34 @@ fn page_table_reports_the_per_page_fields() {
     assert_eq!(number(&field(home, "stylesheets")), 1.0);
     assert_eq!(number(&field(home, "internal_links_out")), 1.0);
     assert_eq!(number(&field(home, "external_links_out")), 1.0);
-    assert_eq!(named_string(&field(home, "json_ld_types"), "json_ld_types"), "WebSite");
+    assert_eq!(
+        named_string(&field(home, "json_ld_types"), "json_ld_types"),
+        "WebSite"
+    );
     assert!(boolean(&field(home, "open_graph")));
     assert!(!boolean(&field(home, "twitter_card")));
     assert!(boolean(&field(home, "in_sitemap")));
     assert_eq!(number(&field(home, "click_depth")), 0.0);
     assert!(number(&field(home, "text_html_ratio")) > 0.0);
     assert!(named_string(&field(home, "top_keywords"), "top_keywords").contains("easy"));
-    assert_eq!(named_string(&field(home, "viewport_meta"), "viewport_meta"), "width=device-width");
+    assert_eq!(
+        named_string(&field(home, "viewport_meta"), "viewport_meta"),
+        "width=device-width"
+    );
     assert_eq!(number(&field(home, "url_depth")), 0.0);
     assert!(boolean(&field(home, "https")));
     assert!(number(&field(home, "score")) <= 100.0);
-    assert!(matches!(field(home, "category_scores"), JsonValue::Object(_)));
+    assert!(matches!(
+        field(home, "category_scores"),
+        JsonValue::Object(_)
+    ));
 
     let second = &rows[1];
     assert!(!boolean(&field(second, "indexable")));
-    assert_eq!(named_string(&field(second, "indexable_reason"), "indexable_reason"), "noindex (meta robots)");
+    assert_eq!(
+        named_string(&field(second, "indexable_reason"), "indexable_reason"),
+        "noindex (meta robots)"
+    );
     assert_eq!(number(&field(second, "click_depth")), 1.0);
     assert_eq!(number(&field(second, "inbound_internal_links")), 1.0);
     assert!(boolean(&field(second, "in_sitemap")));
@@ -151,10 +169,16 @@ fn page_table_marks_redirects_and_non_2xx_pages() {
     let inp = inputs(vec![start, gone]);
     let report = seo_audit::audit(&inp);
     let rows = pages::table(&inp, &report.findings);
-    assert_eq!(named_string(&field(&rows[0], "final_url"), "final_url"), "https://ex.test/index");
+    assert_eq!(
+        named_string(&field(&rows[0], "final_url"), "final_url"),
+        "https://ex.test/index"
+    );
     assert_eq!(number(&field(&rows[1], "status")), 404.0);
     assert!(!boolean(&field(&rows[1], "indexable")));
-    assert_eq!(named_string(&field(&rows[1], "indexable_reason"), "indexable_reason"), "HTTP 404");
+    assert_eq!(
+        named_string(&field(&rows[1], "indexable_reason"), "indexable_reason"),
+        "HTTP 404"
+    );
     assert_eq!(number(&field(&rows[1], "score")), 0.0);
 }
 
@@ -223,7 +247,10 @@ fn catalogue_covers_every_code_an_audit_emits() {
         .map(|f| f.code)
         .filter(|c| !known.contains(c))
         .collect();
-    assert!(missing.is_empty(), "emitted but missing from catalogue.rs: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "emitted but missing from catalogue.rs: {missing:?}"
+    );
     for f in &report.findings {
         assert!(
             CATEGORY_IDS.contains(&f.category),
@@ -241,7 +268,12 @@ fn catalogue_entries_are_unique_and_well_formed() {
     let codes: BTreeSet<&str> = entries.iter().map(|e| e.code).collect();
     assert_eq!(codes.len(), entries.len(), "duplicate code in catalogue.rs");
     for e in &entries {
-        assert!(CATEGORY_IDS.contains(&e.category), "{}: category {}", e.code, e.category);
+        assert!(
+            CATEGORY_IDS.contains(&e.category),
+            "{}: category {}",
+            e.code,
+            e.category
+        );
         assert!(matches!(e.severity, "fail" | "warn" | "info"), "{}", e.code);
         assert!(!e.description.is_empty(), "{} has no description", e.code);
     }
@@ -283,10 +315,11 @@ fn policy_parses_warns_on_unknown_codes_and_applies_before_scoring() {
                    "unscored": ["MISSING_H1"],
                    "disable_categories": ["legal", "nonsense"]}"#;
     let policy = Policy::from_json(text).expect("policy parses");
-    assert!(policy
-        .warnings
-        .iter()
-        .any(|w| w.contains("NOT_A_CODE")), "{:?}", policy.warnings);
+    assert!(
+        policy.warnings.iter().any(|w| w.contains("NOT_A_CODE")),
+        "{:?}",
+        policy.warnings
+    );
     assert!(policy.warnings.iter().any(|w| w.contains("nonsense")));
     assert!(!policy.warnings.iter().any(|w| w.contains("LINK_BROKEN")));
 
@@ -294,21 +327,29 @@ fn policy_parses_warns_on_unknown_codes_and_applies_before_scoring() {
     let before = seo_audit::audit(&inp);
     assert!(before.findings.iter().any(|f| f.code == "LINK_BROKEN"));
     let after = policy::apply(&inp, before.clone(), &policy);
-    assert!(!after.findings.iter().any(|f| f.code == "LINK_BROKEN"), "disabled code kept");
+    assert!(
+        !after.findings.iter().any(|f| f.code == "LINK_BROKEN"),
+        "disabled code kept"
+    );
     let long = after
         .findings
         .iter()
         .filter(|f| f.code == "TITLE_TOO_LONG")
         .collect::<Vec<_>>();
     assert!(!long.is_empty());
-    assert!(long.iter().all(|f| !f.penalized && f.severity == crate::seo::SignalSeverity::Pass));
+    assert!(long
+        .iter()
+        .all(|f| !f.penalized && f.severity == crate::seo::SignalSeverity::Pass));
     let unscored = after
         .findings
         .iter()
         .filter(|f| f.code == "MISSING_H1")
         .collect::<Vec<_>>();
     assert!(unscored.iter().all(|f| !f.penalized));
-    assert!(after.score >= before.score, "dropping penalties cannot lower the score");
+    assert!(
+        after.score >= before.score,
+        "dropping penalties cannot lower the score"
+    );
 }
 
 #[test]
@@ -322,8 +363,9 @@ fn policy_rejects_bad_documents() {
 
 #[test]
 fn policy_is_echoed_in_the_report_json() {
-    let policy = Policy::from_json(r#"{"disable": ["LINK_BROKEN"], "severity": {"X_CODE": "warn"}}"#)
-        .expect("parses");
+    let policy =
+        Policy::from_json(r#"{"disable": ["LINK_BROKEN"], "severity": {"X_CODE": "warn"}}"#)
+            .expect("parses");
     let json = policy.to_json();
     let JsonValue::Object(fields) = json else {
         panic!("policy is an object")
@@ -352,10 +394,16 @@ fn extractor_returns_first_matches_and_search_hits() {
     assert_eq!(values.len(), extract::MAX_MATCHES);
     assert_eq!(values[0], "$10");
     assert_eq!(values[1], "$12");
-    assert_eq!(results[0].searches, vec![("hello world".into(), true), ("missing text".into(), false)]);
+    assert_eq!(
+        results[0].searches,
+        vec![("hello world".into(), true), ("missing text".into(), false)]
+    );
 
     let rows = pages::table_with(&inp, &[], &results);
-    assert_eq!(string(rows[0].get("extract:price").expect("column")), "$10 | $12 | $14 | $16 | $18");
+    assert_eq!(
+        string(rows[0].get("extract:price").expect("column")),
+        "$10 | $12 | $14 | $16 | $18"
+    );
     assert!(boolean(rows[0].get("search:hello world").expect("column")));
 }
 
@@ -363,7 +411,11 @@ fn extractor_returns_first_matches_and_search_hits() {
 fn extractor_caps_text_length() {
     let long = "x".repeat(500);
     let html = format!("<p class=\"t\">{long}</p>");
-    let inp = inputs(vec![page("https://ex.test/", 200, &format!("<html><body>{html}</body></html>"))]);
+    let inp = inputs(vec![page(
+        "https://ex.test/",
+        200,
+        &format!("<html><body>{html}</body></html>"),
+    )]);
     let sel = Selector {
         name: "t".into(),
         css: "p.t".into(),
@@ -371,7 +423,10 @@ fn extractor_caps_text_length() {
     let results = extract::run(&inp, &[sel], &[]);
     let class_only = extract::run(
         &inp,
-        &[Selector { name: "t".into(), css: ".t".into() }],
+        &[Selector {
+            name: "t".into(),
+            css: ".t".into(),
+        }],
         &[],
     );
     assert_eq!(
@@ -386,7 +441,10 @@ fn extractor_caps_text_length() {
         "compound selector 'p.t' should match: {:?}",
         results[0].selectors
     );
-    assert_eq!(results[0].selectors[0].1[0].chars().count(), extract::MAX_TEXT_CHARS);
+    assert_eq!(
+        results[0].selectors[0].1[0].chars().count(),
+        extract::MAX_TEXT_CHARS
+    );
 }
 
 #[test]
@@ -443,7 +501,10 @@ fn internal_link_score_matches_the_rule_message() {
     let rows = pages::table(&inp, &report.findings);
     for f in emitted {
         let url = f.url.as_deref().unwrap_or_default();
-        let row = rows.iter().find(|r| r.url == url).expect("row for the page");
+        let row = rows
+            .iter()
+            .find(|r| r.url == url)
+            .expect("row for the page");
         let shown = number(&field(row, "internal_link_score"));
         let stated: f64 = f
             .message
@@ -451,20 +512,37 @@ fn internal_link_score_matches_the_rule_message() {
             .nth(3)
             .and_then(|s| s.parse().ok())
             .unwrap_or(-1.0);
-        assert_eq!(format!("{shown:.0}"), format!("{stated:.0}"), "{}", f.message);
+        assert_eq!(
+            format!("{shown:.0}"),
+            format!("{stated:.0}"),
+            "{}",
+            f.message
+        );
     }
     let g = graph::build(&inp);
     assert_eq!(graph::link_scores(&g).len(), inp.pages.len());
 }
 
 fn hub_html(links: &[&str]) -> String {
-    let anchors: Vec<String> = links.iter().map(|l| format!("<a href=\"/{l}\">{l}</a>")).collect();
-    format!("<html><head><title>Hub</title></head><body><h1>Hub</h1>{}</body></html>", anchors.join(""))
+    let anchors: Vec<String> = links
+        .iter()
+        .map(|l| format!("<a href=\"/{l}\">{l}</a>"))
+        .collect();
+    format!(
+        "<html><head><title>Hub</title></head><body><h1>Hub</h1>{}</body></html>",
+        anchors.join("")
+    )
 }
 
 fn links_html(links: &[String]) -> String {
-    let anchors: Vec<String> = links.iter().map(|l| format!("<a href=\"{l}\">link</a>")).collect();
-    format!("<html><head><title>Page</title></head><body><h1>Page</h1>{}</body></html>", anchors.join(""))
+    let anchors: Vec<String> = links
+        .iter()
+        .map(|l| format!("<a href=\"{l}\">link</a>"))
+        .collect();
+    format!(
+        "<html><head><title>Page</title></head><body><h1>Page</h1>{}</body></html>",
+        anchors.join("")
+    )
 }
 
 /// A unique directory under the system temp dir, removed by the caller.
@@ -490,7 +568,10 @@ fn history_stores_reports_and_prunes_to_the_newest() {
     let newest = std::fs::read_to_string(files.last().expect("newest")).expect("read");
     assert_eq!(newest, format!("{{\"n\":{}}}", history::KEEP as u64 + 4));
     // Five reports were pruned: the oldest kept is the sixth one stored, 300 seconds after the first.
-    let oldest = files.first().and_then(|p| p.file_name()).and_then(|n| n.to_str());
+    let oldest = files
+        .first()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str());
     assert_eq!(oldest, Some("20231114T221820Z.json"));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -526,7 +607,10 @@ fn history_names_and_stamps() {
     use super::history;
     assert_eq!(history::timestamp_stem(0), "19700101T000000Z");
     assert_eq!(history::timestamp_stem(1_700_000_000), "20231114T221320Z");
-    assert_eq!(history::host_dir_name("Ex.test:8080").as_deref(), Some("ex.test_8080"));
+    assert_eq!(
+        history::host_dir_name("Ex.test:8080").as_deref(),
+        Some("ex.test_8080")
+    );
     assert_eq!(history::host_dir_name(""), None);
     assert_eq!(history::host_dir_name("..evil"), None);
 }
@@ -546,7 +630,13 @@ fn report_fields_carry_table_policy_and_extractions() {
     let opts = ReportOptions::default();
     let fields = super::report_fields(&inp, &report, &opts);
     let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
-    for key in ["pages_table_columns", "pages_table", "extractions", "policy", "policy_warnings"] {
+    for key in [
+        "pages_table_columns",
+        "pages_table",
+        "extractions",
+        "policy",
+        "policy_warnings",
+    ] {
         assert!(keys.contains(&key), "missing {key}");
     }
 }

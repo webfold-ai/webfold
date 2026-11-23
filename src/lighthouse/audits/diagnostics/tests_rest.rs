@@ -670,11 +670,18 @@ fn the_screenshot_audits_error_without_a_screenshot_and_show_one_when_present() 
             a.screenshot_height = 20;
         });
         let shown = run(id, &shot);
-        assert_eq!(shown.score_display_mode, ScoreDisplayMode::Informative, "{id}");
+        assert_eq!(
+            shown.score_display_mode,
+            ScoreDisplayMode::Informative,
+            "{id}"
+        );
         assert!(shown.modelled);
         assert!(shown.details.is_some());
         assert!(
-            result.error_message.as_deref().is_some_and(|m| !m.is_empty()),
+            result
+                .error_message
+                .as_deref()
+                .is_some_and(|m| !m.is_empty()),
             "{id} names the missing screenshot"
         );
     }

@@ -851,10 +851,7 @@ fn map_of(url: &str, sources: &[&str]) -> SourceMap {
         status: 200,
         valid: true,
         sources: sources.iter().map(|s| s.to_string()).collect(),
-        source_sizes: sources
-            .iter()
-            .map(|s| (s.to_string(), 20_000))
-            .collect(),
+        source_sizes: sources.iter().map(|s| (s.to_string(), 20_000)).collect(),
         ..SourceMap::default()
     }
 }

@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use super::extract::Extraction;
 use super::graph;
 use super::html;
-use crate::crawl_plan::{normalize, resolve};
+use crate::crawl_plan::{host_of, normalize, resolve};
 use crate::mcp::JsonValue;
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
@@ -147,6 +147,29 @@ fn path_depth(url: &str) -> usize {
     path.split('/').filter(|seg| !seg.is_empty()).count()
 }
 
+/// Internal and external http(s) links out of a page, counted from its anchors.
+fn link_counts(page: &CrawledPage) -> (usize, usize) {
+    let host = host_of(&page.url);
+    let (mut internal, mut external) = (0, 0);
+    for attrs in html::tags(&page.html, "a") {
+        let Some(href) = html::attr(&attrs, "href") else {
+            continue;
+        };
+        let Some(target) = resolve(&page.url, href) else {
+            continue;
+        };
+        if !target.starts_with("http") {
+            continue;
+        }
+        if host_of(&target) == host {
+            internal += 1;
+        } else {
+            external += 1;
+        }
+    }
+    (internal, external)
+}
+
 /// Absolute URLs of the images, scripts and stylesheets a page references.
 fn resources(page: &CrawledPage) -> (Vec<(String, bool)>, Vec<String>, Vec<String>) {
     let mut images = Vec::new();
@@ -221,16 +244,13 @@ impl Ctx<'_> {
         let html = p.html.as_str();
         let (indexable, why) = self.indexability();
         let visible = html::visible_text(html);
-        let text_ratio = (!html.is_empty()).then(|| visible.len() as f64 * 100.0 / html.len() as f64);
+        let text_ratio =
+            (!html.is_empty()).then(|| visible.len() as f64 * 100.0 / html.len() as f64);
         let paragraphs = html::paragraphs(html).join(". ");
         let flesch = html::flesch(&paragraphs);
-        let h1s: Vec<&str> = a
-            .headings
-            .iter()
-            .filter(|h| h.level == 1)
-            .map(|h| h.text.as_str())
-            .collect();
-        let h2_count = a.headings.iter().filter(|h| h.level == 2).count();
+        let link_out = link_counts(p);
+        let h1s = html::elements(html, "h1");
+        let h2_count = html::elements(html, "h2").len();
         let canon = canonical_key(p);
         let own_key = normalize(&p.url);
         let content_type = crate::seo_rules::header_of(&p.headers, "content-type")
@@ -263,14 +283,12 @@ impl Ctx<'_> {
         let layout = self.inputs.probes.layout.get(self.index);
         let vitals = self.inputs.probes.vitals.get(self.index);
         let chain = self.chain();
-        let viewport = layout
-            .and_then(|l| l.viewport_meta.clone())
-            .or_else(|| {
-                html::tags(html, "meta").into_iter().find_map(|m| {
-                    (html::attr(&m, "name")?.eq_ignore_ascii_case("viewport"))
-                        .then(|| html::attr(&m, "content").unwrap_or("").to_string())
-                })
-            });
+        let viewport = layout.and_then(|l| l.viewport_meta.clone()).or_else(|| {
+            html::tags(html, "meta").into_iter().find_map(|m| {
+                (html::attr(&m, "name")?.eq_ignore_ascii_case("viewport"))
+                    .then(|| html::attr(&m, "content").unwrap_or("").to_string())
+            })
+        });
         let own = self.own().collect::<Vec<_>>();
         let fails = own
             .iter()
@@ -281,11 +299,9 @@ impl Ctx<'_> {
             .filter(|f| f.penalized && f.severity == SignalSeverity::Warn)
             .count();
         let card = page_card(&p.url, p.status, self.findings);
-        let in_sitemap = self
-            .sitemap
-            .map_or(JsonValue::Null, |set| {
-                JsonValue::Bool(own_key.as_ref().is_some_and(|k| set.contains(k)))
-            });
+        let in_sitemap = self.sitemap.map_or(JsonValue::Null, |set| {
+            JsonValue::Bool(own_key.as_ref().is_some_and(|k| set.contains(k)))
+        });
         let broken_out = self
             .inputs
             .link_targets
@@ -310,14 +326,20 @@ impl Ctx<'_> {
             ("ttfb_ms", opt_f(p.ttfb_ms.map(|v| v as f64))),
             ("html_bytes", num(html.len())),
             ("word_count", num(a.word_count)),
-            ("text_html_ratio", opt_f(text_ratio.map(|r| (r * 100.0).round() / 100.0))),
+            (
+                "text_html_ratio",
+                opt_f(text_ratio.map(|r| (r * 100.0).round() / 100.0)),
+            ),
             ("title", s(a.title.as_str())),
             ("title_len", num(a.title.chars().count())),
             ("title_px", opt_f(layout.and_then(|l| l.title_px))),
             ("description", s(a.meta_description.as_str())),
             ("description_len", num(a.meta_description.chars().count())),
-            ("description_px", opt_f(layout.and_then(|l| l.description_px))),
-            ("h1", opt_s(h1s.first().copied())),
+            (
+                "description_px",
+                opt_f(layout.and_then(|l| l.description_px)),
+            ),
+            ("h1", opt_s(h1s.first().map(String::as_str))),
             ("h1_count", num(h1s.len())),
             ("h2_count", num(h2_count)),
             ("canonical", opt_s(a.canonical.as_deref())),
@@ -328,16 +350,25 @@ impl Ctx<'_> {
                 }),
             ),
             ("meta_robots", opt_s(a.robots.as_deref())),
-            ("x_robots_tag", opt_s(crate::seo_rules::header_of(&p.headers, "x-robots-tag"))),
+            (
+                "x_robots_tag",
+                opt_s(crate::seo_rules::header_of(&p.headers, "x-robots-tag")),
+            ),
             ("lang", opt_s(a.lang.as_deref())),
             ("hreflang_count", num(a.hreflang.len())),
-            ("internal_links_out", num(a.links.iter().filter(|l| l.internal).count())),
-            ("external_links_out", num(a.external_links)),
+            ("internal_links_out", num(link_out.0)),
+            ("external_links_out", num(link_out.1)),
             ("broken_links_out", num(broken_out)),
-            ("inbound_internal_links", num(self.graph.sources.get(self.index).map_or(0, BTreeSet::len))),
+            (
+                "inbound_internal_links",
+                num(self.graph.sources.get(self.index).map_or(0, BTreeSet::len)),
+            ),
             ("click_depth", opt_f(self.depth.map(f64::from))),
             ("images", num(images.len())),
-            ("images_without_alt", num(images.iter().filter(|(_, alt)| !alt).count())),
+            (
+                "images_without_alt",
+                num(images.iter().filter(|(_, alt)| !alt).count()),
+            ),
             ("image_bytes", JsonValue::Number(image_bytes as f64)),
             ("scripts", num(scripts.len())),
             ("script_bytes", JsonValue::Number(script_bytes as f64)),
@@ -347,7 +378,10 @@ impl Ctx<'_> {
             ("json_ld_types", s(json_types.join(", "))),
             ("open_graph", JsonValue::Bool(!a.og.is_empty())),
             ("twitter_card", JsonValue::Bool(!a.twitter.is_empty())),
-            ("readability_flesch", opt_f(flesch.map(|f| (f * 10.0).round() / 10.0))),
+            (
+                "readability_flesch",
+                opt_f(flesch.map(|f| (f * 10.0).round() / 10.0)),
+            ),
             ("readability_class", opt_s(flesch.map(html::flesch_class))),
             ("top_keywords", s(keywords)),
             ("in_sitemap", in_sitemap),
@@ -357,15 +391,27 @@ impl Ctx<'_> {
             ("viewport_meta", opt_s(viewport.as_deref())),
             ("url_depth", num(path_depth(&p.url))),
             ("set_cookie_count", num(set_cookie)),
-            ("fcp_ms", opt_f(vitals.and_then(|v| v.fcp_ms).map(|v| v as f64))),
-            ("lcp_ms", opt_f(vitals.and_then(|v| v.lcp_ms).map(|v| v as f64))),
+            (
+                "fcp_ms",
+                opt_f(vitals.and_then(|v| v.fcp_ms).map(|v| v as f64)),
+            ),
+            (
+                "lcp_ms",
+                opt_f(vitals.and_then(|v| v.lcp_ms).map(|v| v as f64)),
+            ),
             ("cls", opt_f(vitals.and_then(|v| v.cls).map(f64::from))),
-            ("tbt_ms", opt_f(vitals.and_then(|v| v.tbt_ms).map(|v| v as f64))),
+            (
+                "tbt_ms",
+                opt_f(vitals.and_then(|v| v.tbt_ms).map(|v| v as f64)),
+            ),
             ("score", num(card.score as usize)),
             ("category_scores", scores_json(&card.categories)),
             ("fails", num(fails)),
             ("warns", num(warns)),
-            ("internal_link_score", opt_f(self.link_score.map(|v| (v * 10.0).round() / 10.0))),
+            (
+                "internal_link_score",
+                opt_f(self.link_score.map(|v| (v * 10.0).round() / 10.0)),
+            ),
         ]
     }
 
@@ -393,7 +439,10 @@ pub fn column_names(rows: &[PageRow]) -> Vec<String> {
 /// The table as JSON: `pages_table_columns` names the columns in order, `pages_table` holds the
 /// rows as objects.
 pub fn to_json(rows: &[PageRow]) -> (JsonValue, JsonValue) {
-    let columns: Vec<JsonValue> = column_names(rows).into_iter().map(JsonValue::String).collect();
+    let columns: Vec<JsonValue> = column_names(rows)
+        .into_iter()
+        .map(JsonValue::String)
+        .collect();
     let body: Vec<JsonValue> = rows
         .iter()
         .map(|r| {

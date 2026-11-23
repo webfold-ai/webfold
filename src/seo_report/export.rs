@@ -72,7 +72,14 @@ fn text_of<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-const FINDING_COLUMNS: [&str; 6] = ["category", "code", "severity", "penalized", "url", "message"];
+const FINDING_COLUMNS: [&str; 6] = [
+    "category",
+    "code",
+    "severity",
+    "penalized",
+    "url",
+    "message",
+];
 
 fn finding_cells(f: &Value) -> [String; 6] {
     [
@@ -172,24 +179,20 @@ pub fn report_md(report: &Value) -> String {
         cell_text(report.get("total_fails")),
         cell_text(report.get("total_warns"))
     );
-    let _ = writeln!(
-        out,
-        "- Findings: {} in total\n",
-        findings(report).len()
-    );
+    let _ = writeln!(out, "- Findings: {} in total\n", findings(report).len());
 
-    out.push_str("## Category scores\n\n| Category | Score | Fail | Warn |\n| --- | --- | --- | --- |\n");
+    out.push_str(
+        "## Category scores\n\n| Category | Score | Fail | Warn |\n| --- | --- | --- | --- |\n",
+    );
     let scores = report.get("category_scores").and_then(Value::as_object);
     let cats = report.get("categories");
     for (name, score) in scores.into_iter().flatten() {
-        let (fails, warns) = cats
-            .and_then(|c| c.get(name))
-            .map_or((0, 0), |c| {
-                (
-                    c.get("fails").and_then(Value::as_u64).unwrap_or(0),
-                    c.get("warns").and_then(Value::as_u64).unwrap_or(0),
-                )
-            });
+        let (fails, warns) = cats.and_then(|c| c.get(name)).map_or((0, 0), |c| {
+            (
+                c.get("fails").and_then(Value::as_u64).unwrap_or(0),
+                c.get("warns").and_then(Value::as_u64).unwrap_or(0),
+            )
+        });
         push_md_row(
             &mut out,
             &[
@@ -342,8 +345,14 @@ mod tests {
     fn markdown_tables_escape_cells_and_report_has_sections() {
         let r = sample();
         let pages = pages_md(&r);
-        assert!(pages.contains("| https://ex.test/ | Home, \"main\" | 200 |"), "{pages}");
-        assert!(pages.contains("| https://ex.test/b | A \\| B | 404 |"), "{pages}");
+        assert!(
+            pages.contains("| https://ex.test/ | Home, \"main\" | 200 |"),
+            "{pages}"
+        );
+        assert!(
+            pages.contains("| https://ex.test/b | A \\| B | 404 |"),
+            "{pages}"
+        );
         let report = report_md(&r);
         for section in [
             "# SEO audit: https://ex.test/",
@@ -354,7 +363,10 @@ mod tests {
             assert!(report.contains(section), "missing {section}");
         }
         assert!(report.contains("| https://ex.test/b | 404 | 0 | 1 | 0 |"));
-        assert!(findings_md(&r).contains("| Fail | PAGE_HTTP_ERROR |") || findings_md(&r).contains("PAGE_HTTP_ERROR"));
+        assert!(
+            findings_md(&r).contains("| Fail | PAGE_HTTP_ERROR |")
+                || findings_md(&r).contains("PAGE_HTTP_ERROR")
+        );
     }
 
     #[test]
@@ -366,7 +378,10 @@ mod tests {
             .iter()
             .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_string))
             .collect();
-        assert_eq!(names, ["pages.csv", "findings.csv", "report.md", "report.json"]);
+        assert_eq!(
+            names,
+            ["pages.csv", "findings.csv", "report.md", "report.json"]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

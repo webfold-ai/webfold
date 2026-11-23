@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::mcp::JsonValue;
 use crate::seo::SignalSeverity;
-use crate::seo_audit::{Finding, SiteInputs, SiteReport};
 use crate::seo_audit::PageScore;
+use crate::seo_audit::{Finding, SiteInputs, SiteReport};
 use crate::seo_score::{page_card, site_card, PageCard, CATEGORY_IDS};
 
 /// The severity a policy can set.
@@ -53,9 +53,7 @@ impl Policy {
     pub fn from_json(text: &str) -> Result<Policy, String> {
         let value: serde_json::Value =
             serde_json::from_str(text).map_err(|e| format!("policy is not JSON: {e}"))?;
-        let object = value
-            .as_object()
-            .ok_or("policy must be a JSON object")?;
+        let object = value.as_object().ok_or("policy must be a JSON object")?;
         const KEYS: [&str; 5] = [
             "disable",
             "severity",

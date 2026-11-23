@@ -44,7 +44,10 @@ pub fn build(inputs: &SiteInputs) -> Graph {
         let host = host_of(&page.url);
         for attrs in super::html::tags(&page.html, "a") {
             let rel = super::html::attr(&attrs, "rel").unwrap_or("");
-            if rel.split_ascii_whitespace().any(|r| r.eq_ignore_ascii_case("nofollow")) {
+            if rel
+                .split_ascii_whitespace()
+                .any(|r| r.eq_ignore_ascii_case("nofollow"))
+            {
                 continue;
             }
             let Some(href) = super::html::attr(&attrs, "href") else {
