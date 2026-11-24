@@ -357,7 +357,7 @@ const PROBE: &str = r#"
     label=xauth_read t cat $XAUTHORITY
     label=xauth_write t sh -c 'echo x >> $XAUTHORITY'
     label=session_dir t ls $HOME/..
-    label=repo_source t cat /home/user/at-spi2-cua/Cargo.toml
+    label=repo_source t cat "$REPO_SOURCE"
     echo done >> $out
 "#;
 
