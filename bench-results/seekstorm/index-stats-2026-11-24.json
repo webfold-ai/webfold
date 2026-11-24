@@ -1,0 +1,9 @@
+{
+  "avgdl": 183.03155517578125,
+  "build_seconds": 14.406695825,
+  "corpus": "/home/ctown-admin/factory/wsb-g2/.box/corpus.json",
+  "n_docs": 100000,
+  "n_postings": 8800623,
+  "n_terms": 338367,
+  "total_tokens": 18303155
+}

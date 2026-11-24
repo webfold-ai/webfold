@@ -12,5 +12,6 @@ pub mod plan;
 pub mod rerank;
 pub mod resolve;
 pub mod route;
+pub mod seekstorm; // the seekstorm reference protocol, measured against webfold's index
 pub mod service;
 pub mod urlset;

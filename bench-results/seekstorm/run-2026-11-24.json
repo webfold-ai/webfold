@@ -1,0 +1,682 @@
+{
+  "arms": {
+    "bm25-floats": {
+      "COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 31971,
+        "median": 66.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 2110,
+        "per_shape": {
+          "intersection": {
+            "median": 37.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 13748.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 79.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 126.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 1.0,
+        "unranked": 0
+      },
+      "TOP_10": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 29078,
+        "median": 63.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 2093,
+        "per_shape": {
+          "intersection": {
+            "median": 35.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 13682.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 77.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 122.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 1.0,
+        "unranked": 171
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 28517,
+        "median": 66.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 2060,
+        "per_shape": {
+          "intersection": {
+            "median": 36.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 14663.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 81.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 127.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 1.0,
+        "unranked": 0
+      }
+    },
+    "cell-meet": {
+      "COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 53084,
+        "median": 92.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 3023,
+        "per_shape": {
+          "intersection": {
+            "median": 50.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 25901.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 130.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 146.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.7720547945205471,
+        "unranked": 2
+      },
+      "TOP_10": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 54192,
+        "median": 89.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 2996,
+        "per_shape": {
+          "intersection": {
+            "median": 48.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 25999.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 128.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 141.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.7720547945205471,
+        "unranked": 173
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 53298,
+        "median": 86.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 2987,
+        "per_shape": {
+          "intersection": {
+            "median": 47.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 25857.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 124.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 138.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.7720547945205471,
+        "unranked": 2
+      }
+    },
+    "cell-meet-shuffled": {
+      "COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 62052,
+        "median": 95.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 3055,
+        "per_shape": {
+          "intersection": {
+            "median": 53.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 26793.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 138.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 154.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.5061559507523957,
+        "unranked": 1
+      },
+      "TOP_10": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 56766,
+        "median": 92.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 3082,
+        "per_shape": {
+          "intersection": {
+            "median": 50.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 27657.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 132.5,
+            "n": 3000
+          },
+          "union": {
+            "median": 147.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.5061559507523957,
+        "unranked": 172
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 57679,
+        "median": 94.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 3123,
+        "per_shape": {
+          "intersection": {
+            "median": 50.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 27235.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 135.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 151.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.5061559507523957,
+        "unranked": 1
+      }
+    },
+    "rrf-exact": {
+      "COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 86858,
+        "median": 198.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 5141,
+        "per_shape": {
+          "intersection": {
+            "median": 68.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 42360.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 180.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 376.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.8640710382513644,
+        "unranked": 0
+      },
+      "TOP_10": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 83163,
+        "median": 192.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 5073,
+        "per_shape": {
+          "intersection": {
+            "median": 66.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 41431.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 176.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 366.0,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.8640710382513644,
+        "unranked": 171
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "count_agreement": "903/903",
+        "max": 81385,
+        "median": 195.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 5305,
+        "per_shape": {
+          "intersection": {
+            "median": 67.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 41900.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 178.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 372.5,
+            "n": 3010
+          }
+        },
+        "top10_overlap": 0.8640710382513644,
+        "unranked": 0
+      }
+    }
+  },
+  "baseline": {
+    "iotadb-planner": {
+      "COUNT": {
+        "answered": 903,
+        "max": 8323,
+        "median": 58.0,
+        "n_queries": 903,
+        "n_samples": 6020,
+        "p95": 1624,
+        "per_shape": {
+          "intersection": {
+            "median": 39.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 1430.0,
+            "n": 10
+          },
+          "union": {
+            "median": 149.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10": {
+        "answered": 903,
+        "max": 4656,
+        "median": 40.0,
+        "n_queries": 903,
+        "n_samples": 6020,
+        "p95": 247,
+        "per_shape": {
+          "intersection": {
+            "median": 32.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 1398.5,
+            "n": 10
+          },
+          "union": {
+            "median": 52.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "max": 8865,
+        "median": 83.0,
+        "n_queries": 903,
+        "n_samples": 6020,
+        "p95": 1787,
+        "per_shape": {
+          "intersection": {
+            "median": 45.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 2832.0,
+            "n": 10
+          },
+          "union": {
+            "median": 229.0,
+            "n": 3010
+          }
+        }
+      }
+    },
+    "lucene-10.3.0-bp": {
+      "COUNT": {
+        "answered": 903,
+        "max": 3403,
+        "median": 63.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 118,
+        "per_shape": {
+          "intersection": {
+            "median": 60.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 205.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 61.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 68.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10": {
+        "answered": 903,
+        "max": 1696,
+        "median": 62.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 142,
+        "per_shape": {
+          "intersection": {
+            "median": 56.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 253.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 56.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 75.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "max": 2744,
+        "median": 68.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 446,
+        "per_shape": {
+          "intersection": {
+            "median": 58.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 486.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 58.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 105.0,
+            "n": 3010
+          }
+        }
+      }
+    },
+    "seekstorm-1.0.0": {
+      "COUNT": {
+        "answered": 903,
+        "max": 3841,
+        "median": 90.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 151,
+        "per_shape": {
+          "intersection": {
+            "median": 89.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 86.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 89.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 92.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10": {
+        "answered": 903,
+        "max": 1650,
+        "median": 79.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 161,
+        "per_shape": {
+          "intersection": {
+            "median": 74.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 70.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 72.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 101.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "max": 5417,
+        "median": 104.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 339,
+        "per_shape": {
+          "intersection": {
+            "median": 96.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 92.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 91.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 140.5,
+            "n": 3010
+          }
+        }
+      }
+    },
+    "tantivy-0.25": {
+      "COUNT": {
+        "answered": 903,
+        "max": 4486,
+        "median": 45.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 151,
+        "per_shape": {
+          "intersection": {
+            "median": 43.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 1296.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 46.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 47.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10": {
+        "answered": 903,
+        "max": 3038,
+        "median": 39.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 133,
+        "per_shape": {
+          "intersection": {
+            "median": 33.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 1234.5,
+            "n": 20
+          },
+          "phrase": {
+            "median": 35.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 50.0,
+            "n": 3010
+          }
+        }
+      },
+      "TOP_10_COUNT": {
+        "answered": 903,
+        "max": 2935,
+        "median": 41.0,
+        "n_queries": 903,
+        "n_samples": 9030,
+        "p95": 260,
+        "per_shape": {
+          "intersection": {
+            "median": 35.0,
+            "n": 3000
+          },
+          "other": {
+            "median": 1379.0,
+            "n": 20
+          },
+          "phrase": {
+            "median": 36.0,
+            "n": 3000
+          },
+          "union": {
+            "median": 61.0,
+            "n": 3010
+          }
+        }
+      }
+    }
+  },
+  "evidence": {
+    "binary_sha256": "94e34fb0033a71d4fe966ad5590047e9e593f6b8938f8e0222da18be4ed3c13b",
+    "cores": "8",
+    "corpus_sha256": "0a1d53444fbba789bb32fa79b80175acf26ebebf8daa480aa0982d857a3acebd",
+    "cpu": "AMD Ryzen 7 5700X 8-Core Processor",
+    "date": "2026-11-24T01:02:15+00:00",
+    "disk": "/dev/mapper/ubuntu--vg-ubuntu--lv  706G  670G  5.7G 100% /",
+    "host": "nervous-system-twn",
+    "load": "5.97 4.09 3.56 5/643 4181721",
+    "mem": "Mem:              71           4          17           0          50          66",
+    "queries_sha256": "f6582fb82dad220ff5f5c02e28ce0c2fd5b4f3c74740c902a1cd778fa6d0509b"
+  }
+}
