@@ -11,7 +11,6 @@ use crate::warc::*;
 mod tests_reader {
     use super::*;
 
-
     fn synth_record(version_line: &[u8], body: &[u8]) -> Vec<u8> {
         let mut s = Vec::new();
         s.extend_from_slice(version_line);
@@ -164,7 +163,6 @@ use super::find_subsequence_simd;
 #[cfg(test)]
 mod tests_simd_integration {
     use super::*;
-
 
     #[test]
     fn simd_finds_subsequence_on_simple_cases() {

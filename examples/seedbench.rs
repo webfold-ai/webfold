@@ -720,7 +720,12 @@ impl RamIndex {
                         let idf = iotadb_bm25::idf(df, n);
                         for &(doc_id, tf) in list {
                             let dl = self.docs[doc_id as usize].0.token_count as f64;
-                            let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
+                            let tf_norm = iotadb_bm25::tf_norm(
+                                tf as f64,
+                                dl,
+                                self.avgdl,
+                                iotadb_bm25::Params::default(),
+                            );
                             *acc.entry(doc_id).or_insert(0.0) += idf * tf_norm;
                         }
                     }
@@ -774,7 +779,12 @@ impl RamIndex {
                         };
                         let tf = l[pos].1;
                         let dl = self.docs[doc_id as usize].0.token_count as f64;
-                        let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
+                        let tf_norm = iotadb_bm25::tf_norm(
+                            tf as f64,
+                            dl,
+                            self.avgdl,
+                            iotadb_bm25::Params::default(),
+                        );
                         s += idf * tf_norm;
                     }
                     v.push((s, doc_id));
@@ -1220,7 +1230,12 @@ impl SeedIndex {
                         let doc_id = postings[k];
                         let tf = tfs[k];
                         let dl = docs[doc_id as usize].token_count as f64;
-                        let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
+                        let tf_norm = iotadb_bm25::tf_norm(
+                            tf as f64,
+                            dl,
+                            self.avgdl,
+                            iotadb_bm25::Params::default(),
+                        );
                         *acc.entry(doc_id).or_insert(0.0) += idf * tf_norm;
                     }
                 }
@@ -1289,7 +1304,12 @@ impl SeedIndex {
                         };
                         let tf = tfs[pos];
                         let dl = docs[doc_id as usize].token_count as f64;
-                        let tf_norm = iotadb_bm25::tf_norm(tf as f64, dl, self.avgdl, iotadb_bm25::Params::default());
+                        let tf_norm = iotadb_bm25::tf_norm(
+                            tf as f64,
+                            dl,
+                            self.avgdl,
+                            iotadb_bm25::Params::default(),
+                        );
                         s += idf * tf_norm;
                     }
                     v.push((s, doc_id));

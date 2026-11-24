@@ -53,12 +53,12 @@ pub mod pyramid;
 mod tests;
 pub mod tree_optimize;
 
-use wirefold::codec::syntax::{render_surface, Atom, Surface, SyntaxTerm};
 use apeiron::map::hashtrinity::Table;
 use pyramid::{Pyramid, LEVELS};
 use tree_optimize::{
     should_expand, should_merge, Cost, DEFAULT_ROUTING_COST, DEFAULT_TRIGGER_PAGES,
 };
+use wirefold::codec::syntax::{render_surface, Atom, Surface, SyntaxTerm};
 
 use std::fmt::Write as _;
 

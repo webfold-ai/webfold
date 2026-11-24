@@ -109,7 +109,8 @@ pub fn login_get(name: &str) -> Result<crate::cdp::LoginCredential, String> {
 
 #[cfg(feature = "native")]
 fn parse_login(json: &str) -> Result<crate::cdp::LoginCredential, String> {
-    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("credential json: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("credential json: {e}"))?;
     let field = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_string);
     let url = field("url").ok_or("credential needs a url")?;
     if !(url.starts_with("https://") || url.starts_with("http://")) {
@@ -127,7 +128,11 @@ fn parse_login(json: &str) -> Result<crate::cdp::LoginCredential, String> {
         check_url: field("check_url"),
         origins: v["origins"]
             .as_array()
-            .map(|a| a.iter().filter_map(|o| o.as_str().map(str::to_string)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|o| o.as_str().map(str::to_string))
+                    .collect()
+            })
             .unwrap_or_default(),
     })
 }

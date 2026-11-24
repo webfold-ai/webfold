@@ -655,8 +655,8 @@ pub mod native {
             // One absolute deadline for the whole fetch: every hop's response head and
             // body read share it, so a slow head cannot buy a second full budget for the
             // body, and redirects do not reset it.
-            let expires =
-                tokio::time::Instant::now() + Duration::from_millis(fetch_deadline_ms(options.timeout_ms));
+            let expires = tokio::time::Instant::now()
+                + Duration::from_millis(fetch_deadline_ms(options.timeout_ms));
             // The origin the caller's credential headers belong to, fixed at hop 0 and
             // carried forward. A redirect to another origin refuses rather than carrying
             // the credential off-origin (see `hop_client`).
@@ -1402,5 +1402,4 @@ pub mod native {
             effective_url,
         })
     }
-
 }

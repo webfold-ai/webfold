@@ -47,12 +47,21 @@ fn main() {
     let folder = webfold::folder::Index::build(&root).expect("folder index");
     let engine = webfold::folder_ix::Engine::open(&root, false).expect("folder_ix engine");
     let files = md_files(&root);
-    let texts: Vec<String> = files.iter().map(|p| std::fs::read_to_string(p).expect("read md")).collect();
-    let trees: Vec<webfold::doctree::DocTree> =
-        texts.iter().map(|t| webfold::doctree::DocTree::from_markdown(t)).collect();
+    let texts: Vec<String> = files
+        .iter()
+        .map(|p| std::fs::read_to_string(p).expect("read md"))
+        .collect();
+    let trees: Vec<webfold::doctree::DocTree> = texts
+        .iter()
+        .map(|t| webfold::doctree::DocTree::from_markdown(t))
+        .collect();
     let mut nodes = webfold::corpus::doctree::NodeIndex::new();
     for (fi, t) in texts.iter().enumerate() {
-        let paras: Vec<&str> = t.split("\n\n").map(str::trim).filter(|p| p.len() >= 40).collect();
+        let paras: Vec<&str> = t
+            .split("\n\n")
+            .map(str::trim)
+            .filter(|p| p.len() >= 40)
+            .collect();
         let tree = webfold::corpus::doctree::DocTree {
             source_id: format!("f{fi}"),
             nodes: paras
@@ -73,11 +82,33 @@ fn main() {
     eprintln!("webfold: {} files, {} queries", files.len(), queries.len());
 
     for (qi, q) in queries.iter().enumerate() {
-        for (rank, h) in folder.query(q, 10).expect("folder query").iter().enumerate() {
-            println!("folder\t{qi}\t{rank}\t{}:{}-{}\t{:08x}", rel(&h.path), h.first_line, h.last_line, h.score.to_bits());
+        for (rank, h) in folder
+            .query(q, 10)
+            .expect("folder query")
+            .iter()
+            .enumerate()
+        {
+            println!(
+                "folder\t{qi}\t{rank}\t{}:{}-{}\t{:08x}",
+                rel(&h.path),
+                h.first_line,
+                h.last_line,
+                h.score.to_bits()
+            );
         }
-        for (rank, h) in engine.query(q, 10).expect("engine query").iter().enumerate() {
-            println!("folder_ix\t{qi}\t{rank}\t{}:{}-{}\t{:08x}", rel(&h.path), h.first_line, h.last_line, h.score.to_bits());
+        for (rank, h) in engine
+            .query(q, 10)
+            .expect("engine query")
+            .iter()
+            .enumerate()
+        {
+            println!(
+                "folder_ix\t{qi}\t{rank}\t{}:{}-{}\t{:08x}",
+                rel(&h.path),
+                h.first_line,
+                h.last_line,
+                h.score.to_bits()
+            );
         }
         let mut th: Vec<(usize, usize, f64)> = Vec::new();
         for (fi, t) in trees.iter().enumerate() {

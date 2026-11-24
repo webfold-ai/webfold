@@ -160,7 +160,10 @@ impl NodeIndex {
             let df = post.entries.len() as f32;
             // The one BM25 formula (iotadb-bm25); this index only gathers tf, df and lengths.
             let idf = iotadb_bm25::idf(df, n_docs);
-            let params = iotadb_bm25::Params { k1: f64::from(K1), b: f64::from(B) };
+            let params = iotadb_bm25::Params {
+                k1: f64::from(K1),
+                b: f64::from(B),
+            };
             for (gid, freq) in &post.entries {
                 let tf = *freq as f32;
                 let dl = *self.lengths.get(gid).unwrap_or(&1) as f32;

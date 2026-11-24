@@ -41,9 +41,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use crate::fetch::{FetchBackend, FetchOptions};
 #[cfg(test)]
 use crate::fetch::FetchResponse;
+use crate::fetch::{FetchBackend, FetchOptions};
 use crate::warc::{WarcMeta, WarcRecord, WarcRequest, WarcWriter};
 
 // ── Feed / sitemap discovery ──────────────────────────────────────────────

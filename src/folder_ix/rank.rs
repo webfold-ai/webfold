@@ -97,7 +97,8 @@ pub(crate) fn search_weighted(
         q.docs = r.docs(&q.rec)?;
         for &(doc, tf) in &q.docs {
             let d = doc as usize;
-            scores[d] += q.idf * iotadb_bm25::tf_norm(tf as f32, r.chunk_len(d) as f32, avgdl, params);
+            scores[d] +=
+                q.idf * iotadb_bm25::tf_norm(tf as f32, r.chunk_len(d) as f32, avgdl, params);
             if count[d] == 0 {
                 touched.push(doc);
             }

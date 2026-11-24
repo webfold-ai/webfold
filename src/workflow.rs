@@ -788,14 +788,8 @@ impl Runner {
                 return number(total);
             }
             if let Some(operands) = object.get("$sub").and_then(JsonValue::as_array) {
-                let first = operands
-                    .first()
-                    .and_then(JsonValue::as_f64)
-                    .unwrap_or(0.0);
-                let second = operands
-                    .get(1)
-                    .and_then(JsonValue::as_f64)
-                    .unwrap_or(0.0);
+                let first = operands.first().and_then(JsonValue::as_f64).unwrap_or(0.0);
+                let second = operands.get(1).and_then(JsonValue::as_f64).unwrap_or(0.0);
                 return number(first - second);
             }
         }
@@ -1014,7 +1008,13 @@ impl Runner {
                 }
                 Ok(())
             }
-            Action::Extract { name, fields, into, regex, groups } => {
+            Action::Extract {
+                name,
+                fields,
+                into,
+                regex,
+                groups,
+            } => {
                 let fields = substitute(fields, &self.vars);
                 let result = extract_schema(&mut self.engine, self.page_id, &fields)?;
                 // A pattern over the extracted text: its groups become variables (the page number and the
@@ -1037,8 +1037,10 @@ impl Runner {
                         if let Some(groups) = groups {
                             for (group, index) in groups {
                                 if let Some(matched) = captures.get(*index) {
-                                    self.vars
-                                        .insert(group.clone(), JsonValue::String(matched.as_str().to_string()));
+                                    self.vars.insert(
+                                        group.clone(),
+                                        JsonValue::String(matched.as_str().to_string()),
+                                    );
                                 }
                             }
                         }

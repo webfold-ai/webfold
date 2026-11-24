@@ -54,9 +54,26 @@ fn splitmix(mut s: u64) -> impl FnMut() -> u64 {
 /// the ratio a real page would give rather than a toy one.
 fn page(i: u64, kb: usize, rng: &mut impl FnMut() -> u64) -> String {
     let words = [
-        "australian", "public", "data", "dataset", "agency", "department", "annual",
-        "report", "statistics", "quarter", "revision", "download", "csv", "summary",
-        "council", "regional", "policy", "framework", "consultation", "response",
+        "australian",
+        "public",
+        "data",
+        "dataset",
+        "agency",
+        "department",
+        "annual",
+        "report",
+        "statistics",
+        "quarter",
+        "revision",
+        "download",
+        "csv",
+        "summary",
+        "council",
+        "regional",
+        "policy",
+        "framework",
+        "consultation",
+        "response",
     ];
     let mut s = String::with_capacity(kb * 1024);
     s.push_str("<!doctype html><html><head><title>");
@@ -152,7 +169,11 @@ fn main() {
     let mut plain = Vec::new();
     std::io::Read::read_to_end(&mut dec, &mut plain).expect("gzip decode");
     let gzip_read_s = t.elapsed().as_secs_f64();
-    assert_eq!(plain.len() as u64, payload_bytes, "gzip must round-trip the corpus");
+    assert_eq!(
+        plain.len() as u64,
+        payload_bytes,
+        "gzip must round-trip the corpus"
+    );
 
     // ---- lanes: WARC (plain and gzip) ------------------------------------
     let mut warc_results: Vec<(String, u64, f64, f64, f64, u64)> = Vec::new();
@@ -169,7 +190,10 @@ fn main() {
                 let response = FetchResponse {
                     status: 200,
                     headers: vec![
-                        ("Content-Type".to_string(), "text/html; charset=utf-8".to_string()),
+                        (
+                            "Content-Type".to_string(),
+                            "text/html; charset=utf-8".to_string(),
+                        ),
                         ("Content-Length".to_string(), b.len().to_string()),
                     ],
                     body: b.clone(),
@@ -190,14 +214,8 @@ fn main() {
         let mut total_bytes = 0u64;
         for name in [
             warc_path.file_name().unwrap().to_str().unwrap().to_string(),
-            format!(
-                "{}.cdx",
-                warc_path.file_name().unwrap().to_str().unwrap()
-            ),
-            format!(
-                "{}.idx",
-                warc_path.file_name().unwrap().to_str().unwrap()
-            ),
+            format!("{}.cdx", warc_path.file_name().unwrap().to_str().unwrap()),
+            format!("{}.idx", warc_path.file_name().unwrap().to_str().unwrap()),
         ] {
             if let Ok(m) = std::fs::metadata(out_dir.join(name)) {
                 total_bytes += m.len();
@@ -213,8 +231,7 @@ fn main() {
         let mut bodies_seen = 0usize;
         for rec in records.iter().filter(|r| r.warc_type == "response") {
             assert_eq!(
-                &rec.body,
-                &bodies[bodies_seen],
+                &rec.body, &bodies[bodies_seen],
                 "the {label} round-trip changed a body"
             );
             bodies_seen += 1;
@@ -224,8 +241,8 @@ fn main() {
         let mut random_latencies: Vec<f64> = Vec::new();
         for (offset, length) in placements.iter().take(200) {
             let t = Instant::now();
-            let rec = warc::random::read_record_at(&warc_path, *offset, *length)
-                .expect("random read");
+            let rec =
+                warc::random::read_record_at(&warc_path, *offset, *length).expect("random read");
             std::hint::black_box(rec.warc_type.len());
             random_latencies.push(t.elapsed().as_secs_f64() * 1e6);
         }
@@ -237,7 +254,10 @@ fn main() {
             total_bytes,
             write_s,
             read_s,
-            random_latencies.get(random_latencies.len() / 2).copied().unwrap_or(0.0),
+            random_latencies
+                .get(random_latencies.len() / 2)
+                .copied()
+                .unwrap_or(0.0),
             bodies_seen as u64,
         ));
     }
@@ -245,9 +265,7 @@ fn main() {
     // ---- the report -------------------------------------------------------
     println!(
         "{{\"corpus\":\"capture_bench_v1\",\"pages\":{},\"page_kb\":{},\"html_bytes\":{},",
-        pages,
-        page_kb,
-        payload_bytes
+        pages, page_kb, payload_bytes
     );
     println!("\"lanes\":[");
     println!(
@@ -286,9 +304,13 @@ fn main() {
             bodies,
         );
     }
-    println!("],\"roundtrip\":{{\"note\":\"the WARC write -> read -> byte-compare is the \
+    println!(
+        "],\"roundtrip\":{{\"note\":\"the WARC write -> read -> byte-compare is the \
          byte-level roundtrip; the document-level roundtrip (capture -> extracted document -> \
-         re-derive) is the roadmap's P1/P3 and does not exist yet\"}},");
-    println!("\"corpus_note\":\"{} pages x {} KB of synthetic Australian-public-data-shaped HTML\"}}",
-        pages, page_kb);
+         re-derive) is the roadmap's P1/P3 and does not exist yet\"}},"
+    );
+    println!(
+        "\"corpus_note\":\"{} pages x {} KB of synthetic Australian-public-data-shaped HTML\"}}",
+        pages, page_kb
+    );
 }

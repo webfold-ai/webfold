@@ -85,7 +85,6 @@ impl Fixture {
         v
     }
 
-
     fn body_len(&self, path: &str) -> u64 {
         self.hits.lock().unwrap().routes[path].body.len() as u64
     }
@@ -155,7 +154,10 @@ fn serve_one(mut stream: TcpStream, hits: Arc<Mutex<Hits>>) {
 /// over a real socket to the fixture. Failures are read from the wire: an
 /// empty read is the bare close the server sent.
 struct LoopbackBackend {
-    #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
+    #[expect(
+        dead_code,
+        reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md"
+    )]
     origin: String,
 }
 
@@ -164,8 +166,7 @@ impl FetchBackend for LoopbackBackend {
         &'a self,
         url: &'a str,
         _options: &'a FetchOptions,
-    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
-    {
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         let target = url.to_string();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || http_get(&target))

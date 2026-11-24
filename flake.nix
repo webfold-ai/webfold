@@ -34,38 +34,28 @@
       flake = false;
     };
     ruler = {
-      url = "git+https://github.com/webfold-ai/ruler?rev=6994c74203641fecf16b0d7b147a950f0e1fae06&shallow=1";
+      url = "git+https://github.com/Ptyktos/ruler?rev=6994c74203641fecf16b0d7b147a950f0e1fae06&shallow=1";
       flake = false;
     };
     # Cargo.lock names iotadb at two revs: one input per rev ("<url>#<rev>" keys in gitInputs below).
+    iotadb-1d8f2a8 = {
+      url = "git+https://github.com/webfold-ai/iotadb?rev=1d8f2a85ef20df77baf7cf40abaac3c4ea334862&shallow=1";
+      flake = false;
+    };
+    iotadb-4d4e5af = {
+      url = "git+https://github.com/webfold-ai/iotadb?rev=4d4e5afaa419f11012b2cdf2f6c52e3eb82dd6c9&shallow=1";
+      flake = false;
+    };
     glossa = {
       url = "git+https://github.com/webfold-ai/glossa?rev=5ea0ad1d986be6d6818b70aa63885a444817aded&shallow=1";
       flake = false;
     };
     superdocuments = {
-      url = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147&shallow=1";
-      flake = false;
-    };
-    # The lock names a second apeiron rev (a different crate graph), a second wirefold rev, the
-    # current iotadb rev, and transport as a git source (it used to be a path member).
-    apeiron-85b404b8 = {
-      url = "git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc&shallow=1";
-      flake = false;
-    };
-    wirefold-28d87579 = {
-      url = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0&shallow=1";
-      flake = false;
-    };
-    iotadb-62cf42e9 = {
-      url = "git+https://github.com/webfold-ai/iotadb?rev=62cf42e935b44d9a50cab01828a59d44cdb47eee&shallow=1";
-      flake = false;
-    };
-    transport-8371c4bc = {
-      url = "git+https://github.com/webfold-ai/transport?rev=8371c4bc0b7399a2838e231f697668207f0e43ae&shallow=1";
+      url = "git+https://github.com/Ptyktos/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147&shallow=1";
       flake = false;
     };
     transcode = {
-      url = "git+https://github.com/webfold-ai/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
+      url = "git+https://github.com/Ptyktos/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
       flake = false;
     };
   };
@@ -98,20 +88,15 @@
         # The repository's own policy (valid TOML; sources.allow-org covers the Ptyktos git inputs).
         denyConfig = ./deny.toml;
         gitInputs = {
-          # One key per git source Cargo.lock names, at the lock's rev. The lib looks up
-          # "<url>#<rev>" first and falls back to "<url>"; where one workspace locks the same
-          # repository at two revisions the rev-qualified key is the one that matches, and the
-          # input's own rev is asserted against the lock's.
-          "https://github.com/webfold-ai/apeiron#1c3d4a1da565cde409f6f3cb343086aa6853eb9c" = inputs.apeiron;
-          "https://github.com/webfold-ai/apeiron#85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" = inputs.apeiron-85b404b8;
-          "https://github.com/webfold-ai/wirefold#98df8bfb8051fb24ca43ce3ddc446641684ef8f9" = inputs.wirefold;
-          "https://github.com/webfold-ai/wirefold#28d875794d4541eb952d23984be411348dc3f1c0" = inputs.wirefold-28d87579;
-          "https://github.com/webfold-ai/iotadb#62cf42e935b44d9a50cab01828a59d44cdb47eee" = inputs.iotadb-62cf42e9;
-          "https://github.com/webfold-ai/glossa#5ea0ad1d986be6d6818b70aa63885a444817aded" = inputs.glossa;
-          "https://github.com/webfold-ai/ruler#6994c74203641fecf16b0d7b147a950f0e1fae06" = inputs.ruler;
-          "https://github.com/webfold-ai/superdocuments#ea1dbe5714a3923136c1dd61e3e4ae4051e13147" = inputs.superdocuments;
-          "https://github.com/webfold-ai/transcode#8e65c5afeb8adb9663511760b80e19156970207e" = inputs.transcode;
-          "https://github.com/webfold-ai/transport#8371c4bc0b7399a2838e231f697668207f0e43ae" = inputs.transport-8371c4bc;
+          "https://github.com/webfold-ai/apeiron" = inputs.apeiron;
+          "https://github.com/webfold-ai/wirefold" = inputs.wirefold;
+          "https://github.com/Ptyktos/relayfold" = inputs.relayfold;
+          "https://github.com/Ptyktos/ruler" = inputs.ruler;
+          "https://github.com/webfold-ai/iotadb#1d8f2a85ef20df77baf7cf40abaac3c4ea334862" = inputs.iotadb-1d8f2a8;
+          "https://github.com/webfold-ai/iotadb#4d4e5afaa419f11012b2cdf2f6c52e3eb82dd6c9" = inputs.iotadb-4d4e5af;
+          "https://github.com/webfold-ai/glossa" = inputs.glossa;
+          "https://github.com/Ptyktos/superdocuments" = inputs.superdocuments;
+          "https://github.com/Ptyktos/transcode" = inputs.transcode;
         };
         # The lib's default licence label is the platform's AGPL; webfold's LICENSE is Apache-2.0.
         # The images carry curl (src/headless.rs and the proxy path shell out to it) and the system CA

@@ -281,7 +281,11 @@ impl PageNode {
     /// Build a page node from raw HTML and its URL. No archive, no
     /// licence — tests and synthetic builders land here.
     pub fn from_html(url: &str, html: &str) -> Self {
-        Self::from_html_with_options(url, html, &crate::html_extract::ExtractionOptions::default())
+        Self::from_html_with_options(
+            url,
+            html,
+            &crate::html_extract::ExtractionOptions::default(),
+        )
     }
 
     /// [`PageNode::from_html`] with an explicit extraction policy: `IncludeNonControlText` keeps the text of an
@@ -807,12 +811,22 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
             timeout_ms: self.fetch_timeout_ms,
             ..Default::default()
         };
-        let resp = self.backend.fetch(url, &opts).await.map_err(|e| (e, None))?;
+        let resp = self
+            .backend
+            .fetch(url, &opts)
+            .await
+            .map_err(|e| (e, None))?;
         let header_ct = resp
             .headers
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-            .map(|(_, v)| v.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+            .map(|(_, v)| {
+                v.split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_lowercase()
+            })
             .filter(|v| !v.is_empty());
         let content_type = match header_ct {
             Some(ct) if ct != "application/octet-stream" && ct != "binary/octet-stream" => Some(ct),
@@ -821,7 +835,10 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
         if resp.status >= 400 {
             return Err((format!("HTTP {}", resp.status), content_type));
         }
-        Ok(RawFetch { content_type, body: resp.body })
+        Ok(RawFetch {
+            content_type,
+            body: resp.body,
+        })
     }
 
     /// Fetch raw HTML for a URL.

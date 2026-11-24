@@ -370,7 +370,10 @@ async fn set_file_input_files_validates_and_fires_change() {
     // the files are really read, so they must exist
     let dir = std::env::temp_dir().join(format!("webfold-setfiles-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let (a, b) = (dir.join("a.txt").display().to_string(), dir.join("b.txt").display().to_string());
+    let (a, b) = (
+        dir.join("a.txt").display().to_string(),
+        dir.join("b.txt").display().to_string(),
+    );
     std::fs::write(&a, "a").unwrap();
     std::fs::write(&b, "b").unwrap();
     let (mut c, _fx) = load(
@@ -507,7 +510,10 @@ async fn document_tree_depth_flattening_and_scoped_queries() {
         .await
         .unwrap()["root"]
         .clone();
-    assert_eq!(one["children"][0]["nodeName"], "html", "the doctype comes first");
+    assert_eq!(
+        one["children"][0]["nodeName"], "html",
+        "the doctype comes first"
+    );
     assert_eq!(one["children"][0]["nodeType"], 10);
     assert_eq!(one["children"][1]["nodeName"], "HTML");
     assert!(

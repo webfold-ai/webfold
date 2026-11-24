@@ -438,7 +438,9 @@ pub(super) fn emit_replaced(cx: &mut Cx, r: &ReplacedBox, x: i64, y: i64) {
             });
         }
         let focused = r.el_idx.is_some() && super::style::focused_element() == r.el_idx;
-        if let Some(op) = super::outline_op(&res.rich, &res.style, &res.own, focused, (x, y, r.w, r.h)) {
+        if let Some(op) =
+            super::outline_op(&res.rich, &res.style, &res.own, focused, (x, y, r.w, r.h))
+        {
             cx.outlined.extend(r.el_idx);
             cx.ops.push(op);
         }

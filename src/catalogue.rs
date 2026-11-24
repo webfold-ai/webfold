@@ -197,16 +197,29 @@ impl Template {
     pub fn for_schema_type(t: &str) -> Option<Template> {
         let t = t.rsplit(['/', '#']).next().unwrap_or(t);
         Some(match t {
-            "Product" | "ProductGroup" | "ProductModel" | "IndividualProduct" | "Vehicle" | "Car" => {
-                Template::Product
+            "Product" | "ProductGroup" | "ProductModel" | "IndividualProduct" | "Vehicle"
+            | "Car" => Template::Product,
+            "RealEstateListing"
+            | "Residence"
+            | "House"
+            | "Apartment"
+            | "SingleFamilyResidence"
+            | "Accommodation"
+            | "ApartmentComplex" => Template::RealEstate,
+            "Organization" | "Corporation" | "LocalBusiness" | "OnlineBusiness" => {
+                Template::Company
             }
-            "RealEstateListing" | "Residence" | "House" | "Apartment" | "SingleFamilyResidence"
-            | "Accommodation" | "ApartmentComplex" => Template::RealEstate,
-            "Organization" | "Corporation" | "LocalBusiness" | "OnlineBusiness" => Template::Company,
-            "Article" | "NewsArticle" | "BlogPosting" | "Report" | "ScholarlyArticle" | "TechArticle"
+            "Article"
+            | "NewsArticle"
+            | "BlogPosting"
+            | "Report"
+            | "ScholarlyArticle"
+            | "TechArticle"
             | "AnalysisNewsArticle" => Template::Article,
-            "Event" | "MusicEvent" | "BusinessEvent" | "EducationEvent" | "SocialEvent" | "TheaterEvent"
-            | "ComedyEvent" | "SportsEvent" | "Festival" | "ExhibitionEvent" => Template::Event,
+            "Event" | "MusicEvent" | "BusinessEvent" | "EducationEvent" | "SocialEvent"
+            | "TheaterEvent" | "ComedyEvent" | "SportsEvent" | "Festival" | "ExhibitionEvent" => {
+                Template::Event
+            }
             "JobPosting" => Template::JobPosting,
             "Recipe" => Template::Recipe,
             "SoftwareApplication" | "WebApplication" | "MobileApplication" | "VideoGame" => {
@@ -288,7 +301,9 @@ pub fn extract(html: &str, url: &str, hint: Option<Template>) -> Extraction {
         match block {
             Ok(body) => match serde_json::from_str::<Value>(&body) {
                 Ok(v) => flatten_items(v, &mut ld_items),
-                Err(e) => out.problems.push(format!("JSON-LD block is not valid JSON: {e}")),
+                Err(e) => out
+                    .problems
+                    .push(format!("JSON-LD block is not valid JSON: {e}")),
             },
             Err(e) => out.problems.push(e),
         }
@@ -315,7 +330,9 @@ pub fn extract(html: &str, url: &str, hint: Option<Template>) -> Extraction {
     let ld = pick(&ld_items);
     let md = pick(&md_items);
 
-    let chosen = hint.or(ld.as_ref().map(|x| x.0)).or(md.as_ref().map(|x| x.0));
+    let chosen = hint
+        .or(ld.as_ref().map(|x| x.0))
+        .or(md.as_ref().map(|x| x.0));
     out.detected_type = ld
         .as_ref()
         .or(md.as_ref())
@@ -378,7 +395,10 @@ fn flatten_items(v: Value, out: &mut Vec<Value>) {
 fn types_of(v: &Value) -> Vec<String> {
     match v.get("@type") {
         Some(Value::String(s)) => vec![s.clone()],
-        Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -428,7 +448,9 @@ pub fn parse_number(s: &str) -> Option<f64> {
         return None;
     }
     let cleaned = match (s.rfind(','), s.rfind('.')) {
-        (Some(c), None) if s.len() - c - 1 <= 2 && s.matches(',').count() == 1 => s.replacen(',', ".", 1),
+        (Some(c), None) if s.len() - c - 1 <= 2 && s.matches(',').count() == 1 => {
+            s.replacen(',', ".", 1)
+        }
         _ => s.replace(',', ""),
     };
     cleaned.parse::<f64>().ok()
@@ -468,7 +490,8 @@ impl Ctx<'_> {
             if let Some(v) = at(self.item, p).and_then(text) {
                 out.set(Field {
                     key: key.into(),
-                    number: parse_number(&v).filter(|_| v.chars().any(|c| c.is_ascii_digit()) && v.len() < 24),
+                    number: parse_number(&v)
+                        .filter(|_| v.chars().any(|c| c.is_ascii_digit()) && v.len() < 24),
                     value: v,
                     currency: None,
                     source: self.src(p),
@@ -498,7 +521,11 @@ impl Ctx<'_> {
     /// A money field from an `offers`-style object (`price`/`lowPrice` + `priceCurrency`).
     fn money_field(&self, out: &mut Extraction, key: &str, base: &str) {
         for leaf in ["price", "lowPrice", "priceSpecification.price", "minPrice"] {
-            let p = if base.is_empty() { leaf.to_string() } else { format!("{base}.{leaf}") };
+            let p = if base.is_empty() {
+                leaf.to_string()
+            } else {
+                format!("{base}.{leaf}")
+            };
             if let Some(n) = at(self.item, &p).and_then(number) {
                 let cur_path = if base.is_empty() {
                     "priceCurrency".to_string()
@@ -506,7 +533,12 @@ impl Ctx<'_> {
                     format!("{base}.priceCurrency")
                 };
                 let currency = at(self.item, &cur_path)
-                    .or_else(|| at(self.item, &format!("{base}.priceSpecification.priceCurrency")))
+                    .or_else(|| {
+                        at(
+                            self.item,
+                            &format!("{base}.priceSpecification.priceCurrency"),
+                        )
+                    })
                     .and_then(text)
                     .map(|c| c.to_ascii_uppercase());
                 out.set(Field {
@@ -601,8 +633,20 @@ pub fn duration_minutes(s: &str) -> Option<f64> {
     Some(mins)
 }
 
-fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32, out: &mut Extraction) {
-    let c = Ctx { item, ty, reader, conf };
+fn read_item(
+    item: &Value,
+    template: Template,
+    ty: &str,
+    reader: &str,
+    conf: f32,
+    out: &mut Extraction,
+) {
+    let c = Ctx {
+        item,
+        ty,
+        reader,
+        conf,
+    };
     c.text_field(out, "name", &["name", "headline", "title"]);
     match template {
         Template::Product => {
@@ -625,15 +669,31 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
                 }
             }
             c.number_field(out, "rating", &["aggregateRating.ratingValue"]);
-            c.number_field(out, "review_count", &["aggregateRating.reviewCount", "aggregateRating.ratingCount"]);
+            c.number_field(
+                out,
+                "review_count",
+                &["aggregateRating.reviewCount", "aggregateRating.ratingCount"],
+            );
             c.text_field(out, "sku", &["sku", "mpn", "gtin13", "gtin"]);
             c.text_field(out, "shop", &["offers.seller", "offers.seller.name"]);
             c.text_field(out, "image", &["image.url", "image"]);
         }
         Template::RealEstate => {
             c.money_field(out, "price", "offers");
-            c.number_field(out, "bedrooms", &["numberOfBedrooms", "numberOfRooms", "about.numberOfBedrooms"]);
-            c.number_field(out, "bathrooms", &["numberOfBathroomsTotal", "numberOfFullBathrooms"]);
+            c.number_field(
+                out,
+                "bedrooms",
+                &[
+                    "numberOfBedrooms",
+                    "numberOfRooms",
+                    "about.numberOfBedrooms",
+                ],
+            );
+            c.number_field(
+                out,
+                "bathrooms",
+                &["numberOfBathroomsTotal", "numberOfFullBathrooms"],
+            );
             if let Some(v) = at(item, "floorSize.value").and_then(number) {
                 let unit = at(item, "floorSize.unitText")
                     .or_else(|| at(item, "floorSize.unitCode"))
@@ -662,7 +722,15 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
         }
         Template::Company => {
             c.text_field(out, "sector", &["industry", "knowsAbout", "naics"]);
-            c.text_field(out, "headquarters", &["address.addressLocality", "location.address.addressLocality", "location"]);
+            c.text_field(
+                out,
+                "headquarters",
+                &[
+                    "address.addressLocality",
+                    "location.address.addressLocality",
+                    "location",
+                ],
+            );
             if let Some(d) = at(item, "foundingDate").and_then(text) {
                 if let Some(y) = d.get(..4).and_then(|y| y.parse::<f64>().ok()) {
                     out.set(Field {
@@ -680,7 +748,10 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
             c.text_field(out, "outlet", &["publisher"]);
             c.text_field(out, "author", &["author"]);
             c.text_field(out, "date", &["datePublished", "dateCreated"]);
-            if let Some(m) = at(item, "timeRequired").and_then(text).and_then(|t| duration_minutes(&t)) {
+            if let Some(m) = at(item, "timeRequired")
+                .and_then(text)
+                .and_then(|t| duration_minutes(&t))
+            {
                 out.set(Field {
                     key: "reading_time".into(),
                     value: fmt_num(m.round()),
@@ -741,10 +812,17 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
                     confidence: conf,
                 });
             }
-            c.text_field(out, "city", &["location.address.addressLocality", "location.name"]);
+            c.text_field(
+                out,
+                "city",
+                &["location.address.addressLocality", "location.name"],
+            );
             c.money_field(out, "price", "offers");
             let free = at(item, "isAccessibleForFree")
-                .and_then(|v| v.as_bool().or_else(|| v.as_str().map(|s| s.eq_ignore_ascii_case("true"))))
+                .and_then(|v| {
+                    v.as_bool()
+                        .or_else(|| v.as_str().map(|s| s.eq_ignore_ascii_case("true")))
+                })
                 .or_else(|| out.field("price").and_then(|p| p.number).map(|n| n == 0.0));
             if let Some(b) = free {
                 out.set(Field {
@@ -780,8 +858,12 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
                     confidence: conf * 0.9,
                 });
             }
-            let cur = at(item, "baseSalary.currency").and_then(text).map(|s| s.to_ascii_uppercase());
-            let unit = at(item, "baseSalary.value.unitText").and_then(text).map(|u| u.to_lowercase());
+            let cur = at(item, "baseSalary.currency")
+                .and_then(text)
+                .map(|s| s.to_ascii_uppercase());
+            let unit = at(item, "baseSalary.value.unitText")
+                .and_then(text)
+                .map(|u| u.to_lowercase());
             let lo = at(item, "baseSalary.value.minValue").and_then(number);
             let hi = at(item, "baseSalary.value.maxValue").and_then(number);
             let single = at(item, "baseSalary.value.value").and_then(number);
@@ -826,7 +908,10 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
         Template::Recipe => {
             c.text_field(out, "cuisine", &["recipeCuisine"]);
             for p in ["totalTime", "cookTime"] {
-                if let Some(m) = at(item, p).and_then(text).and_then(|t| duration_minutes(&t)) {
+                if let Some(m) = at(item, p)
+                    .and_then(text)
+                    .and_then(|t| duration_minutes(&t))
+                {
                     out.set(Field {
                         key: "cook_time".into(),
                         value: fmt_num(m.round()),
@@ -869,7 +954,12 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
                 .iter()
                 .filter_map(|o| {
                     o.get("price").and_then(number).map(|n| {
-                        (n, o.get("priceCurrency").and_then(text).map(|c| c.to_ascii_uppercase()))
+                        (
+                            n,
+                            o.get("priceCurrency")
+                                .and_then(text)
+                                .map(|c| c.to_ascii_uppercase()),
+                        )
                     })
                 })
                 .collect();
@@ -899,7 +989,11 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
                 }
             }
             c.text_field(out, "license", &["license"]);
-            c.text_field(out, "platform", &["operatingSystem", "applicationCategory", "gamePlatform"]);
+            c.text_field(
+                out,
+                "platform",
+                &["operatingSystem", "applicationCategory", "gamePlatform"],
+            );
         }
         Template::Venue => {
             out.set(Field {
@@ -911,17 +1005,33 @@ fn read_item(item: &Value, template: Template, ty: &str, reader: &str, conf: f32
                 confidence: conf,
             });
             c.text_field(out, "price", &["priceRange"]);
-            c.number_field(out, "capacity", &["maximumAttendeeCapacity", "maximumOccupancy"]);
-            c.text_field(out, "city", &["address.addressLocality", "location.address.addressLocality"]);
+            c.number_field(
+                out,
+                "capacity",
+                &["maximumAttendeeCapacity", "maximumOccupancy"],
+            );
+            c.text_field(
+                out,
+                "city",
+                &[
+                    "address.addressLocality",
+                    "location.address.addressLocality",
+                ],
+            );
         }
     }
 }
 
 fn address_field(c: &Ctx, out: &mut Extraction, key: &str, base: &str) {
-    let parts: Vec<String> = ["streetAddress", "addressLocality", "addressRegion", "postalCode"]
-        .iter()
-        .filter_map(|p| at(c.item, &format!("{base}.{p}")).and_then(text))
-        .collect();
+    let parts: Vec<String> = [
+        "streetAddress",
+        "addressLocality",
+        "addressRegion",
+        "postalCode",
+    ]
+    .iter()
+    .filter_map(|p| at(c.item, &format!("{base}.{p}")).and_then(text))
+    .collect();
     if !parts.is_empty() {
         out.set(Field {
             key: key.into(),
@@ -939,7 +1049,12 @@ fn address_field(c: &Ctx, out: &mut Extraction, key: &str, base: &str) {
 /// `<meta>` tags: OpenGraph name/image and the product price/availability tags shops publish.
 fn read_meta(html: &str, url: &str, template: Template, out: &mut Extraction, title_only: bool) {
     let metas = meta_tags(html);
-    let get = |k: &str| metas.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
+    let get = |k: &str| {
+        metas
+            .iter()
+            .find(|(key, _)| key == k)
+            .map(|(_, v)| v.clone())
+    };
     let before = out.fields.len();
     let set_text = |out: &mut Extraction, key: &str, mk: &str| {
         if let Some(v) = get(mk) {
@@ -1027,7 +1142,10 @@ fn read_meta(html: &str, url: &str, template: Template, out: &mut Extraction, ti
 
 fn host_of(url: &str) -> Option<String> {
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    let host = rest.split(['/', '?', '#']).next()?.trim_start_matches("www.");
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()?
+        .trim_start_matches("www.");
     (!host.is_empty()).then(|| host.to_string())
 }
 
@@ -1075,7 +1193,11 @@ fn visible_text(html: &str) -> String {
         if b[i] == b'<' {
             for skip in ["<script", "<style"] {
                 if lower[i..].starts_with(skip) {
-                    let close = if skip == "<script" { "</script>" } else { "</style>" };
+                    let close = if skip == "<script" {
+                        "</script>"
+                    } else {
+                        "</style>"
+                    };
                     if let Some(e) = lower[i..].find(close) {
                         i += e + close.len();
                         continue;

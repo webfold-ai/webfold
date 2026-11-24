@@ -910,7 +910,12 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             let name = required(args, "credential")?;
             let url = opt_str(args, "url");
             let code = opt_str(args, "code");
-            let out = run_fetch(webfold::cdp::login_in_process(name, url, code, profile.as_deref()))?;
+            let out = run_fetch(webfold::cdp::login_in_process(
+                name,
+                url,
+                code,
+                profile.as_deref(),
+            ))?;
             Ok(out.to_string())
         }
         #[cfg(feature = "secrets")]

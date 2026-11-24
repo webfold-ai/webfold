@@ -15,8 +15,8 @@
 //! lower case and `=` padding tolerated), or an `otpauth://totp/…` URI with `secret`, `algorithm`,
 //! `digits`, `period` and `issuer`.
 
-use transport::base32::RFC4648;
 use apeiron::map::hashtrinity::crypto::{ct_eq, hmac_sha256, hmac_sha512};
+use transport::base32::RFC4648;
 
 /// The HMAC hash. SHA-1 is the default of every authenticator app and the only one most sites accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

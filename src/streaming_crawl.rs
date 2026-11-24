@@ -1093,7 +1093,6 @@ pub mod streaming {
         origin_of(url)
     }
 
-
     fn normalize_url(base: &str, url: &str) -> String {
         if url.starts_with("http://") || url.starts_with("https://") {
             url.to_string()

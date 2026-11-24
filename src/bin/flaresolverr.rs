@@ -28,9 +28,6 @@
 //! remaining half (real bytes in, from an actual `fetch()` + `WebAssembly.instantiate()` in the
 //! challenge page) is tracked in webfold/TEMP_INSTRU.md.
 
-use wirefold::codec::syntax::{
-    parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json,
-};
 use std::collections::HashMap; // LOOP-EXEMPT: get_mut/remove/retain needed for session lifecycle (mirrors headless::Browser's own `contexts` field)
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -42,6 +39,7 @@ use webfold::headless::{BrowserConfig, BrowserContext};
 use webfold::metrics::{Counter, Gauge, Registry};
 use webfold::router::{Method, Request, Response, Router, StatusCode};
 use webfold::stealth::StealthConfig;
+use wirefold::codec::syntax::{parse_surface, render_surface, Atom, Surface, SyntaxTerm as Json};
 
 const VERSION: &str = concat!("webfold-flaresolverr/", env!("CARGO_PKG_VERSION"));
 const DEFAULT_MAX_TIMEOUT_MS: u64 = 60_000;

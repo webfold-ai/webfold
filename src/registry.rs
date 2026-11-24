@@ -662,7 +662,6 @@ impl<B: crate::fetch::FetchBackend + Send + Sync> Probe for TransportProbe<B> {
     }
 }
 
-
 #[cfg(feature = "native")]
 fn user_agent_for(c: &Candidate) -> String {
     // Chrome 145 baseline; the profile_index is the trailing
