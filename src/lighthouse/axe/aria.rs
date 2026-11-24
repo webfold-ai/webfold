@@ -6,10 +6,13 @@
 
 use super::RuleDef;
 
+pub(crate) mod braille;
 pub(crate) mod focus;
 pub(crate) mod html_roles;
+pub(crate) mod roledescription;
 pub(crate) mod roles;
 pub(crate) mod support;
+pub(crate) mod tab_name;
 
 mod attrs;
 mod relations;
@@ -38,6 +41,12 @@ pub const RULES: &[RuleDef] = &[
         impact: "minor",
         tags: &["cat.aria", "best-practice"],
         check: relations::allowed_role,
+    },
+    RuleDef {
+        id: "aria-braille-equivalent",
+        impact: "serious",
+        tags: &["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2"],
+        check: braille::braille_equivalent,
     },
     RuleDef {
         id: "aria-conditional-attr",
@@ -156,6 +165,19 @@ pub const RULES: &[RuleDef] = &[
         check: relations::required_parent,
     },
     RuleDef {
+        id: "aria-roledescription",
+        impact: "serious",
+        tags: &[
+            "cat.aria",
+            "wcag2a",
+            "wcag412",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "deprecated",
+        ],
+        check: roledescription::roledescription,
+    },
+    RuleDef {
         id: "aria-roles",
         impact: "critical",
         tags: &[
@@ -168,6 +190,23 @@ pub const RULES: &[RuleDef] = &[
             "RGAA-7.1.1",
         ],
         check: relations::roles_valid,
+    },
+    RuleDef {
+        id: "aria-tab-name",
+        impact: "serious",
+        tags: &[
+            "cat.aria",
+            "wcag2a",
+            "wcag412",
+            "TTv5",
+            "TT5.c",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "ACT",
+            "RGAAv4",
+            "RGAA-7.1.1",
+        ],
+        check: tab_name::tab_name,
     },
     RuleDef {
         id: "aria-text",

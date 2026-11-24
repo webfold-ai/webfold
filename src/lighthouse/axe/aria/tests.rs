@@ -21,6 +21,26 @@ macro_rules! rule_cases {
     };
 }
 
+/// One test per rule whose failures axe reports as a review (an incomplete) and never as a
+/// violation: the failing HTML (with its node count), the passing HTML, and the HTML with
+/// nothing to select.
+macro_rules! review_cases {
+    ($($test:ident: $id:literal, review = $review:literal, nodes = $n:literal, pass = $pass:literal, na = $na:literal;)*) => {
+        $(
+            #[test]
+            fn $test() {
+                let rule = find(RULES, $id);
+                match run(rule, $review) {
+                    Outcome::Incomplete(nodes) => assert_eq!(nodes.len(), $n, "{nodes:?}"),
+                    other => panic!("expected a review, got {other:?}"),
+                }
+                assert!(matches!(run(rule, $pass), Outcome::Pass), "{} should pass", $id);
+                assert!(matches!(run(rule, $na), Outcome::NotApplicable), "{} should be not applicable", $id);
+            }
+        )*
+    };
+}
+
 rule_cases! {
     allowed_attr: "aria-allowed-attr",
         fail = r#"<div role="img" aria-checked="true">Hi</div>"#, nodes = 1,
@@ -81,6 +101,21 @@ rule_cases! {
     presentation_conflict: "presentation-role-conflict",
         fail = r#"<button role="presentation">Go</button>"#, nodes = 1,
         pass = r#"<h2 role="presentation">Title</h2>"#,
+        na = "<p>x</p>";
+    roledescription: "aria-roledescription",
+        fail = r#"<div aria-roledescription="table of contents">x</div>"#, nodes = 1,
+        pass = r#"<button aria-roledescription="table of contents">x</button>"#,
+        na = "<p>x</p>";
+    tab_name: "aria-tab-name",
+        fail = r#"<div role="tab"></div>"#, nodes = 1,
+        pass = r#"<div role="tab">Tab</div>"#,
+        na = "<p>x</p>";
+}
+
+review_cases! {
+    braille_equivalent: "aria-braille-equivalent",
+        review = r#"<button id="b" aria-braillelabel="hello"></button>"#, nodes = 1,
+        pass = r#"<button id="b" aria-braillelabel="hello">Hello</button>"#,
         na = "<p>x</p>";
 }
 
@@ -180,5 +215,123 @@ fn hidden_focus_ignores_content_the_cascade_hides() {
             r#"<div aria-hidden="true"><button style="display:none">Go</button></div>"#
         ),
         Outcome::Pass
+    ));
+}
+
+#[test]
+fn braille_equivalent_reports_a_review_and_never_a_violation() {
+    let rule = find(RULES, "aria-braille-equivalent");
+    // Whether the braille label says what the visible label says cannot be read off the page,
+    // so axe (and this port) report a review, not a violation.
+    match run(
+        rule,
+        r#"<button id="b" aria-braillelabel="hello"></button>"#,
+    ) {
+        Outcome::Incomplete(nodes) => assert_eq!(nodes.len(), 1, "{nodes:?}"),
+        other => panic!("expected a review, got {other:?}"),
+    }
+}
+
+#[test]
+fn braille_equivalent_needs_a_role_description_beside_the_braille_one() {
+    let rule = find(RULES, "aria-braille-equivalent");
+    assert!(matches!(
+        run(
+            rule,
+            r#"<aside aria-brailleroledescription="table of contents"></aside>"#
+        ),
+        Outcome::Incomplete(n) if n.len() == 1
+    ));
+    assert!(matches!(
+        run(
+            rule,
+            r#"<aside aria-roledescription="" aria-brailleroledescription="table of contents"></aside>"#
+        ),
+        Outcome::Incomplete(n) if n.len() == 1
+    ));
+    assert!(matches!(
+        run(
+            rule,
+            r#"<aside aria-roledescription="table of contents" aria-brailleroledescription="table of contents"></aside>"#
+        ),
+        Outcome::Pass
+    ));
+}
+
+#[test]
+fn braille_equivalent_leaves_the_page_without_braille_attributes_alone() {
+    let rule = find(RULES, "aria-braille-equivalent");
+    assert!(matches!(
+        run(rule, r#"<button>Hello</button>"#),
+        Outcome::NotApplicable
+    ));
+}
+
+#[test]
+fn roledescription_on_a_role_that_does_not_support_it_is_a_review() {
+    let rule = find(RULES, "aria-roledescription");
+    assert!(matches!(
+        run(rule, r#"<p aria-roledescription="table of contents">x</p>"#),
+        Outcome::Incomplete(n) if n.len() == 1
+    ));
+}
+
+#[test]
+fn roledescription_keeps_the_implicit_role_when_the_presentation_is_contradicted() {
+    let rule = find(RULES, "aria-roledescription");
+    // ARIA's conflict resolution: a global aria attribute (or focus) keeps the implicit role,
+    // so a <button role="none"> that carries a role description is still a button.
+    assert!(matches!(
+        run(
+            rule,
+            r#"<button role="none" aria-roledescription="go">Go</button>"#
+        ),
+        Outcome::Pass
+    ));
+}
+
+#[test]
+fn tab_name_takes_a_name_from_any_of_its_routes() {
+    let rule = find(RULES, "aria-tab-name");
+    assert!(matches!(
+        run(rule, r#"<div role="tab" title="Item"></div>"#),
+        Outcome::Pass
+    ));
+    assert!(matches!(
+        run(rule, r#"<div role="tab" aria-label="Item"></div>"#),
+        Outcome::Pass
+    ));
+    assert!(matches!(
+        run(
+            rule,
+            r#"<span id="t">Tab Name</span><div role="tab" aria-labelledby="t"></div>"#
+        ),
+        Outcome::Pass
+    ));
+}
+
+#[test]
+fn tab_name_fails_when_the_labelledby_target_is_missing_or_empty() {
+    let rule = find(RULES, "aria-tab-name");
+    assert_violation(
+        &run(rule, r#"<div role="tab" aria-labelledby="nope"></div>"#),
+        1,
+    );
+    assert_violation(
+        &run(
+            rule,
+            r#"<span id="t"></span><div role="tab" aria-labelledby="t"></div>"#,
+        ),
+        1,
+    );
+}
+
+#[test]
+fn tab_name_leaves_the_elements_html_aam_names_out() {
+    let rule = find(RULES, "aria-tab-name");
+    // A button is named by its own content, so aria-tab-name does not look at it.
+    assert!(matches!(
+        run(rule, r#"<button role="tab">Go</button>"#),
+        Outcome::NotApplicable
     ));
 }
