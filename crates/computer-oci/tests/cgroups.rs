@@ -372,6 +372,10 @@ fn a_desktop_that_exits_by_itself_is_a_different_fault() {
 #[test]
 fn hosts_that_cannot_enforce_limits_are_refused_not_run_unbounded() {
     let mut h = HostCaps::detect();
+    // The refusals are checked in order, so each case has to satisfy the preconditions of the ones
+    // before it: this case is about the pids controller, and on a host without cgroup delegation the
+    // delegation refusal would answer first and hide it.
+    h.cgroup_writable = true;
     h.limits.pids = false;
     let base = tempfile::tempdir().unwrap();
     let mut cfg = config(&base.path().join("s"));
