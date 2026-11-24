@@ -2,11 +2,16 @@
 """Regenerate docs/SEO-COVERAGE.md from the COVERAGE tables in src/seo_rules/.
 
 Run from the repository root:  python3 scripts/seo_coverage.py
-Exit status is 1 when --require-full is passed and any incumbent entry is unmapped.
+Exit status is 1 when --require-full is passed and any incumbent entry is unmapped, or when the
+axe-core rule set the port implements is not complete.
 """
-import collections, glob, os, re, sys
+import collections, glob, json, os, re, sys
 
 INCUMBENTS = "docs/seo/incumbents"
+# The committed list of axe-core's rules: ids with their impact and tags, generated from
+# axe-core 4.14.0's own rule descriptors by scripts/axe_rule_list.py.
+AXE_LIST = "src/lighthouse/axe/rule_ids.json"
+AXE_DIR = "src/lighthouse/axe"
 PATTERNS = [
     r'\(\s*"((?:seomator|squirrelscan|rustyseo|seosmith|lighthouse|ansvisor|oneglanse|canonry):[^"]+)"\s*,\s*"([A-Z0-9_]+)"\s*,?\s*\)',
     r'"((?:seomator|squirrelscan|rustyseo|seosmith|lighthouse|ansvisor|oneglanse|canonry):[^"]+)"\s*=>\s*"([A-Z0-9_]+)"',
@@ -14,6 +19,25 @@ PATTERNS = [
 
 # A constant list of bare string literals: `const CODES: &[&str] = &[ "A", "B", ];`.
 CODE_LIST = r'(?:const|static)\s+\w+\s*:\s*&\[&(?:\'static\s+)?str\]\s*=\s*&\[[^\]]*\]\s*;'
+
+def axe_rule_set():
+    """The axe-core rules the port implements.
+
+    The committed list is the truth (axe-core 4.14.0's own rule descriptors); the port's rule
+    definitions are what the port registers. The difference is the port's own gap.
+    """
+    with open(AXE_LIST, encoding="utf-8") as handle:
+        committed = json.load(handle)
+    ids = [rule["id"] for rule in committed["rules"]]
+    pattern = re.compile(r'RuleDef\s*\{\s*id:\s*"([^"]+)",\s*impact:\s*"[^"]+"', re.S)
+    registered = set()
+    for path in glob.glob(f"{AXE_DIR}/**/*.rs", recursive=True):
+        if "tests" in os.path.basename(path):
+            continue
+        with open(path, encoding="utf-8") as handle:
+            registered |= set(pattern.findall(handle.read()))
+    return committed, ids, registered
+
 
 def main():
     inc = {}
@@ -82,6 +106,36 @@ def main():
     for family, (m, t) in sorted(by_family.items()):
         out.append(f"| {family} | {m} | {t} |")
     out.append(f"| **total** | **{mapped}** | **{total}** |")
+    # The axe-core rule set: the committed list (axe-core 4.14.0's own rule descriptors) and the
+    # rules the port registers. Two sets, kept apart: the rules Lighthouse's accessibility
+    # category audits (one audit per axe rule id) and every rule axe-core ships.
+    axe_committed, axe_ids, axe_registered = axe_rule_set()
+    axe_set = set(axe_ids)
+    axe_missing = [i for i in axe_ids if i not in axe_registered]
+    axe_extra = sorted(axe_registered - axe_set)
+    lighthouse_axe = sorted(key.split(":", 1)[1] for key in inc
+                            if key.startswith("lighthouse:") and key.split(":", 1)[1] in axe_set)
+    axe_only = [i for i in axe_ids if i not in set(lighthouse_axe)]
+    out += ["", "## axe-core rules", ""]
+    out.append("The accessibility rules are axe-core's. The port re-implements them in Rust, over "
+               "webfold's own document, cascade, accessible-name computation and layout. The ids, "
+               "impacts and tags are committed at `src/lighthouse/axe/rule_ids.json`, generated from "
+               f"axe-core {axe_committed['provenance']['version']}'s own rule descriptors by "
+               "`scripts/axe_rule_list.py`.")
+    out += ["", "| | rules |", "|---|---:|"]
+    out.append(f"| axe-core {axe_committed['provenance']['version']} ships | {len(axe_ids)} |")
+    out.append(f"| implemented by the port | {len(axe_ids) - len(axe_missing)} |")
+    out.append(f"| audited by Lighthouse's accessibility category | {len(lighthouse_axe)} |")
+    out.append(f"| axe-only: no Lighthouse audit | {len(axe_only)} |")
+    out += ["", f"The {len(axe_only)} axe-only rules produce no Lighthouse audit at all, so no "
+            "Lighthouse comparison number has ever seen them; they are shown right by the direct "
+            "axe-core comparison, rule by rule."]
+    out += ["", "### Rules with no Lighthouse audit", ""]
+    out += [f"- `{i}`" for i in axe_only]
+    if axe_missing or axe_extra:
+        out += ["", "### The port and the committed list do not agree", ""]
+        out += [f"- not implemented: `{i}`" for i in axe_missing]
+        out += [f"- not in axe-core: `{i}`" for i in axe_extra]
     out += ["", "## Mapped incumbents", "", "| Incumbent | Finding code(s) |", "|---|---|"]
     for key in sorted(pairs):
         if key in inc:
@@ -101,9 +155,11 @@ def main():
     open("docs/SEO-COVERAGE.md", "w").write("\n".join(out).rstrip("\n") + "\n")
     print(f"mapped {mapped}/{total}; unknown ids in tables: {unknown}")
     print(f"  lighthouse audits registered: {len(registered)}; claims on codes never emitted: {hollow}")
+    print(f"  axe-core rules: {len(axe_ids) - len(axe_missing)}/{len(axe_ids)} implemented; "
+          f"{len(lighthouse_axe)} with a Lighthouse audit, {len(axe_only)} axe-only")
     for family in sorted(missing):
         print(f"  {family}: {len(missing[family])} unmapped")
-    if "--require-full" in sys.argv and (missing or unknown or hollow):
+    if "--require-full" in sys.argv and (missing or unknown or hollow or axe_missing or axe_extra):
         sys.exit(1)
 
 if __name__ == "__main__":

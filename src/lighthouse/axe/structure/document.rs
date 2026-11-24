@@ -24,7 +24,7 @@ pub(super) const META_REFRESH: RuleDef = RuleDef {
 
 pub(super) const META_VIEWPORT: RuleDef = RuleDef {
     id: "meta-viewport",
-    impact: "critical",
+    impact: "moderate",
     tags: &[
         "cat.sensory-and-visual-cues",
         "wcag2aa",
