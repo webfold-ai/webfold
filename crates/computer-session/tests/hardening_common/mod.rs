@@ -74,7 +74,15 @@ pub fn spec(h: Hardening) -> ComputerSpec {
 }
 
 pub fn sh(script: &str) -> WorkloadSpec {
-    WorkloadSpec::new("/bin/sh", &["-c", script])
+    let mut w = WorkloadSpec::new("/bin/sh", &["-c", script]);
+    // The probe reads one file from the checkout to show whether a session can reach the host tree.
+    // That must not be a path from whoever wrote the test: the runner's checkout lives wherever the
+    // runner put it, so the path travels in the workload's environment.
+    w.env = vec![(
+        "REPO_SOURCE".to_string(),
+        concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").to_string(),
+    )];
+    w
 }
 
 pub fn session_dir(r: &Rig) -> PathBuf {
@@ -288,7 +296,7 @@ pub const PROBE: &str = r#"
     label=exec_written t sh -c 'cp /usr/bin/true $HOME/t && $HOME/t'
     label=xauth_write t sh -c 'echo x >> $XAUTHORITY'
     label=session_dir t ls $HOME/..
-    label=repo_source t cat /home/user/at-spi2-cua/Cargo.toml
+    label=repo_source t cat "$REPO_SOURCE"
     echo done >> $out
 "#;
 
