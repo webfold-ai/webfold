@@ -275,6 +275,70 @@ extraction part of the gate, so a new obligation is a red build, not a note. **S
 decides the rest** — it is a measurement, and it should be measured before anyone promises the
 rest.
 
+### 6.3 exa-d — the recorded source, read
+
+**Found and read.** "exa-d: Data Framework to Process the Web", Hubert Yuan and Nitya Sridhar,
+13 January 2026 (`https://exa.ai/blog/exa-d`). It is a **recorded source**: the design of Exa's
+in-house data framework, written down. It is not a benchmark post.
+
+**Its three layers.**
+
+1. **The logical layer — the dependency graph.** The index is **typed columns with declared
+   dependencies**: base columns are ingested data, derived columns *declare intent* (`derive_from`).
+   Two consequences they name: the execution order comes from the graph rather than from
+   hand-maintained scripts, and **column definitions are contracts** — the builder pattern enforces
+   the types (`Tokenizer: str → Tensor`, `EmbeddingModel: Tensor → Tensor`), so a wrong
+   transformation is caught when it is written.
+2. **The storage layer — Lance on S3.** Data lives in **fragments with partial schemas**: not every
+   fragment has every column, and missing derived columns are *expected*. The core operation is
+   **writing or deleting a single column for a specific fragment without rewriting the rest of the
+   fragment**. Three properties they name: precise-granularity updates (a new derived field touches
+   only the files that hold the impacted columns, so efficiency survives as the column count grows);
+   a **global view of column validity** — no auxiliary tables, no NULL-filled results, no external
+   backfill bookkeeping, because the fragment metadata records which columns are present; and
+   **targeted debugging** — a column can be deleted or invalidated for a handful of fragments.
+   **The manifest** defines the dataset's contents and **updating it is an atomic operation on S3**;
+   a process that changes the dataset must **race to commit to the manifest**, and if the manifest
+   has moved on, its changes are **rebased onto the latest version** (easy for fragment patching).
+   The manifest as the single source of truth is what makes the distributed interaction simple to
+   reason about.
+3. **The execution layer — compute only what is necessary.** Planning is a **diff**: the ideal
+   state (every column populated) against the actual state (what the fragments really have), and
+   what is missing is the work. A topological sort fixes the order, per-fragment granularity gives
+   the parallelism, and **checkpoints after each fragment** stop an interrupted run from redoing
+   work. The single execution rule is **compute the missing or invalid columns** — a new document
+   and a changed embedding model take the *same* code path, and a backfill and an incremental
+   update take the same code path. Underneath, the sorted graph becomes **Ray Data** jobs, gated
+   by fragment completeness, with **Ray Actors** (stateful workers) that load the model once and
+   stay alive, and separate actor stages per column so the GPU embeds one fragment while the CPU
+   tokenizes the next and the network fetches a third.
+
+**Their claims, and what kind they are.** The article makes **no numeric performance claim** — no
+latency, no throughput, no "N× faster". What it claims is **structural**: parallelism from tens to
+thousands of nodes; pipelining across heterogeneous resources; scheduling gated by completeness so
+no redundant inference runs; precise updates without write amplification; one rule for backfills
+and incremental updates. So the review is not "are the numbers right" — it is "do we have the same
+properties, and can we measure them".
+
+**What it changes in our plan** — five amendments, all in §4 and §5 above:
+
+| our plan said | exa-d says | the amendment |
+|---|---|---|
+| "an immutable, content-addressed segment per object" | fragments carry partial schemas; one column of one fragment is written or deleted without rewriting the rest | the unit of content addressing is **(fragment, column)**, and a fragment's metadata records **which columns are present** — no auxiliary validity table |
+| "the manifest is the chain head; each segment commits its predecessor's hash" | the manifest is the **source of truth**, updated atomically on S3, with **rebase-on-conflict** | the manifest commit is a **compare-and-swap**, and a losing writer **rebases** its fragment patches onto the new manifest. The chain still gives us the audit trail; the CAS gives us the concurrency |
+| "the corpus is a link, so it is chained and a partial corpus is a prefix" | planning is a **diff** of ideal against actual, per fragment, checkpointed | the builder's plan is a **diff over (fragment × column)**, topologically ordered, **checkpointed per fragment** — so an interrupted run resumes at the first missing cell, not at the first missing segment |
+| "the ontology is the vocabulary; the lake is the storage" | the **type contract is the graph** (`derive_from`, typed columns) | **the OWL vocabulary we already lift *is* the typed-column contract system**: `ObjectType` is the column, `PropertyType` on its `rdfs:domain` with `rdfs:range` as the `FieldType` is the typed dependency, and `rdfs:subClassOf` is the inheritance. The corpus builder should **read the ontology** to know what derives from what. That is the ontology turn (P4) arriving from the storage side |
+| "the lake's segment format has no written spec" | the format is **Lance**, and Lance's dataset API already gives fragments, partial schemas, a manifest and atomic S3 commits | **a decision, not a port**: adopt Lance (Apache-2.0) for the corpus, or write our own fragment format and carry the same four properties. Re-inventing it is the one thing this article makes unnecessary |
+
+**The transferable pieces, ranked.** (1) the diff-as-planner (ideal against actual) — it is the
+same shape as the "plan from statistics" gap in the search core, and the same shape as apeiron's
+fold; (2) the manifest CAS + rebase; (3) the (fragment, column) granularity; (4) the actors
+(stateful workers) for the model-heavy stages.
+
+**What is not transferable.** Their scale (petabytes, thousands of nodes) is not our scale today;
+the Ray Data dependency is not ours; and their typed-column contract system is **not** a licence to
+import their framework — it is a specification we can satisfy with what we already lift.
+
 ---
 
 ## 8. The order, and the discipline
