@@ -1182,8 +1182,20 @@ mod tests {
         }
     }
 
-    fn rig(policy: SignerPolicy) -> Rig {
+    /// /tmp/filer1LMdB honours the process umask and this box runs 0002, so a plain temp dir is
+    /// group-writable and the signer refuses it (InsecurePermissions). The tests want a secure dir.
+    fn secure_tempdir() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        dir
+    }
+
+    fn rig(policy: SignerPolicy) -> Rig {
+        let dir = secure_tempdir();
         let wall = ManualWallClock::new(1_700_000_000_000);
         let key = Arc::new(SoftKey::from_seed("signer-key", [3; 32]).unwrap());
         let core = SignerCore::new(
@@ -1405,7 +1417,7 @@ mod tests {
 
     #[test]
     fn state_survives_a_restart_and_reset_clears_one_computer() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = secure_tempdir();
         let wall = ManualWallClock::new(1_700_000_000_000);
         let t = wall.now_ms();
         let key = Arc::new(SoftKey::from_seed("signer-key", [3; 32]).unwrap());
