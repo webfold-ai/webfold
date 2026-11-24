@@ -106,7 +106,15 @@ impl Fixture {
         );
         if let Some(opts) = &audited {
             let key = base.path().join("keys/anchor.key");
-            std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+            let key_dir = key.parent().unwrap();
+            std::fs::create_dir_all(key_dir).unwrap();
+            // The provider refuses a parent that group or others can reach, and a tempfile dir
+            // follows the umask (0002 on this box), so make it private explicitly.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(key_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+            }
             computer_audit::FileKeyProvider::create(&key, computer_audit::DEFAULT_KEY_NAME)
                 .unwrap();
             cfg.audit = Some(AuditConfig {

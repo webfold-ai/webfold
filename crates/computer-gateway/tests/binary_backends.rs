@@ -43,6 +43,15 @@ impl Gateway {
         cfg["allowed_origins"] = json!([ORIGIN]);
         let key = base.path().join("keys/anchor.key");
         std::fs::create_dir_all(key.parent().unwrap()).unwrap();
+        // See support/mod.rs: a temp dir follows the umask, and the provider refuses a parent that
+        // group or others can reach.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir = key.parent().unwrap();
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
         FileKeyProvider::create(&key, computer_audit::DEFAULT_KEY_NAME).unwrap();
         cfg["audit"] = json!({
             "dir": base.path().join("audit"),
