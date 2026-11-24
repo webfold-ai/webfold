@@ -97,6 +97,7 @@ fn page(i: u64, kb: usize, rng: &mut impl FnMut() -> u64) -> String {
     s
 }
 
+#[allow(dead_code)] // a bench helper kept for the lane scripts; no caller in the example
 fn dir_bytes(dir: &std::path::Path) -> u64 {
     let mut total = 0u64;
     if let Ok(entries) = std::fs::read_dir(dir) {

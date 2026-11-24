@@ -111,7 +111,6 @@ fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String
         )));
     }
     // split the trailer off: `\n<final url>\n<content-type>` after the body
-    let mut body = body;
     let split_ct = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
     let ctype = String::from_utf8_lossy(&body[split_ct..])
         .trim()

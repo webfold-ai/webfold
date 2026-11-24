@@ -1,7 +1,7 @@
 //! The `BigInt` global, its statics and prototype methods, and the BigInt cases of `Number()` and `Object()`.
 
 use super::bigint::BigInt;
-use super::eval::{throw, Ctl, Interp, R};
+use super::eval::{throw, Interp, R};
 use super::host::arg;
 use super::value::{num_to_string, Kind, V};
 use std::rc::Rc;

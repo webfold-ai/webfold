@@ -46,7 +46,7 @@ mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source,
     markdown_source_with_options, note_cmd, pdf_to_markdown_opts, print_chunks, query_component,
-    read_source, read_source_bytes_typed, read_source_with_timeout,
+    read_source, read_source_bytes_typed,
 };
 use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
@@ -1042,25 +1042,24 @@ fn main() {
             });
             // `--timeout N` (seconds) bounds every navigation of the run; the spec's `timeout_ms` is the default.
             // `--resume` continues from the spec's checkpoint instead of starting over.
-            let spec = match (
+            let (timeout, resume) = (
                 arg_usize(&args, "--timeout"),
                 arg_present(&args, "--resume"),
-            ) {
-                (timeout, resume) => {
-                    let mut spec = spec;
-                    if let Some(object) = spec.as_object_mut() {
-                        if let Some(secs) = timeout {
-                            object.insert(
-                                "timeout_ms".to_string(),
-                                serde_json::json!(secs.saturating_mul(1000)),
-                            );
-                        }
-                        if resume {
-                            object.insert("resume".to_string(), serde_json::json!(true));
-                        }
+            );
+            let spec = {
+                let mut spec = spec;
+                if let Some(object) = spec.as_object_mut() {
+                    if let Some(secs) = timeout {
+                        object.insert(
+                            "timeout_ms".to_string(),
+                            serde_json::json!(secs.saturating_mul(1000)),
+                        );
                     }
-                    spec
+                    if resume {
+                        object.insert("resume".to_string(), serde_json::json!(true));
+                    }
                 }
+                spec
             };
             let out = webfold::workflow::run(&spec).unwrap_or_else(|e| {
                 eprintln!("workflow error: {e}");
@@ -2385,10 +2384,6 @@ fn wants_jsonl(args: &[String]) -> bool {
 
 /// Gather pages: a directory of `.html` files (offline crawl corpus), or a URL (fetch + follow
 /// same-host links, BFS up to `max`). Returns (name, html, base-url) per page.
-fn gather(target: &str, max: usize) -> Vec<(String, String, String)> {
-    gather_with(target, max, 400)
-}
-
 fn gather_with(target: &str, max: usize, shape_cap: usize) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     if std::path::Path::new(target).is_dir() {
@@ -2443,7 +2438,7 @@ fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, Strin
         Ok((b, _, ct))
             if ct
                 .as_deref()
-                .map_or(true, |c| c.contains("text/plain") || !c.contains("html")) =>
+                .is_none_or(|c| c.contains("text/plain") || !c.contains("html")) =>
         {
             cp::Robots::parse(&String::from_utf8_lossy(&b))
         }
@@ -2581,10 +2576,4 @@ fn refuse_if_depth_exceeded(src: &str, html: &str, blocks_empty: bool) {
         );
         std::process::exit(3);
     }
-}
-
-fn host_of(url: &str) -> String {
-    let s = url.find("://").map(|p| p + 3).unwrap_or(0);
-    let e = url[s..].find('/').map(|p| s + p).unwrap_or(url.len());
-    url[s..e].to_string()
 }

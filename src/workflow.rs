@@ -770,11 +770,6 @@ impl Runner {
         Ok(())
     }
 
-    /// The value of a variable, as text.
-    fn var_text(&self, name: &str) -> Option<String> {
-        self.vars.get(name).map(as_text)
-    }
-
     /// The value an action assigns: the written value with its templates resolved, and its arithmetic
     /// (`{"$add": [a, b]}`, `{"$sub": [a, b]}`) evaluated.
     fn resolve_value(&self, value: &JsonValue) -> JsonValue {
@@ -1407,49 +1402,6 @@ fn load_checkpoint_captures(dir: &Path, count: u64) -> Vec<JsonValue> {
         }
     }
     out
-}
-
-fn where_matches(
-    engine: &Engine,
-    page_id: u64,
-    where_value: Option<&JsonValue>,
-) -> Result<bool, String> {
-    let Some(where_value) = where_value else {
-        return Ok(true);
-    };
-    let where_object = where_value
-        .as_object()
-        .ok_or_else(|| "workflow where must be an object".to_string())?;
-    if let Some(selectors) = where_object.get("selectors") {
-        let selectors = selectors
-            .as_array()
-            .ok_or_else(|| "workflow where.selectors must be an array".to_string())?;
-        for selector in selectors {
-            let selector = selector
-                .as_str()
-                .ok_or_else(|| "workflow where.selectors entries must be strings".to_string())?;
-            if !selector_matches(engine, page_id, selector) {
-                return Ok(false);
-            }
-        }
-    }
-    if let Some(url_rule) = where_object.get("url") {
-        let pattern = match url_rule {
-            JsonValue::String(value) => value.as_str(),
-            JsonValue::Object(rule) => rule
-                .get("$regex")
-                .and_then(JsonValue::as_str)
-                .ok_or_else(|| "workflow where.url object requires string $regex".to_string())?,
-            _ => return Err("workflow where.url must be a string or {$regex: string}".to_string()),
-        };
-        let regex = Regex::new(pattern)
-            .map_err(|error| format!("invalid workflow where.url $regex {pattern:?}: {error}"))?;
-        let current = engine.page_url(page_id).unwrap_or("");
-        if !regex.is_match(current) {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 fn selector_matches(engine: &Engine, page_id: u64, selector: &str) -> bool {

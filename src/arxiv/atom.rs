@@ -392,7 +392,6 @@ fn decode_attr(raw: &str) -> String {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Field {
-    None,
     Id,
     Title,
     Summary,
@@ -410,7 +409,6 @@ enum Field {
 impl Field {
     fn element(self) -> &'static str {
         match self {
-            Self::None => "",
             Self::Id => "id",
             Self::Title => "title",
             Self::Summary => "summary",
@@ -609,7 +607,6 @@ impl State {
             Field::Total => self.total = v.parse().unwrap_or(0),
             Field::Start => self.start = v.parse().unwrap_or(0),
             Field::PerPage => self.per_page = v.parse().unwrap_or(0),
-            Field::None => {}
         }
     }
 

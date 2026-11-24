@@ -205,7 +205,7 @@ fn detach(v: &V) -> Result<Js, String> {
 }
 
 /// Like [`detach`] for state write-back, where a too-deep value is simply dropped.
-pub(super) fn detach_lossy(v: &V) -> Js {
+pub(in crate::cdp::pw) fn detach_lossy(v: &V) -> Js {
     detach(v).unwrap_or(Js::Undef)
 }
 
